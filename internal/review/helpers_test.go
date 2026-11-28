@@ -2,8 +2,11 @@ package review_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +80,18 @@ type fakeForge struct {
 	postErr         error
 	statuses        []forge.Status
 	commitChecksErr error
+	// ci replaces the one green CI check on the head when set.
+	ci        []forge.Check
+	logs      []forge.RunLog
+	logsErr   error
+	logCalls  int
+	artifact  forge.Artifact
+	artErr    error
+	dlErr     error
+	downloads []string
+	// files is what DownloadArtifact writes into its directory; links become symlinks to their value.
+	files map[string][]byte
+	links map[string]string
 }
 
 func newForge(comments ...[]forge.Comment) *fakeForge {
@@ -97,9 +112,59 @@ func (f *fakeForge) PR(_ context.Context, _ string, _ int) (forge.PR, error) {
 		return forge.PR{}, f.prErr
 	}
 	pr := f.pr
-	pr.Checks = append([]forge.Check{{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}},
-		f.checksOf(pr.HeadSHA)...)
+	ci := f.ci
+	if ci == nil {
+		ci = []forge.Check{{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}}
+	}
+	pr.Checks = append(append([]forge.Check{}, ci...), f.checksOf(pr.HeadSHA)...)
 	return pr, nil
+}
+
+func (f *fakeForge) FailedLogs(_ context.Context, _, _ string) ([]forge.RunLog, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logCalls++
+	return f.logs, f.logsErr
+}
+
+func (f *fakeForge) Artifact(_ context.Context, _, sha, name string) (forge.Artifact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.artErr != nil {
+		return forge.Artifact{}, f.artErr
+	}
+	if sha != f.pr.HeadSHA || name != f.artifact.Name {
+		return forge.Artifact{}, fmt.Errorf("%w: artifact %q on %s", forge.ErrNotFound, name, sha)
+	}
+	return f.artifact, nil
+}
+
+// DownloadArtifact writes files and links into dir, as gh run download unpacks the artifact.
+func (f *fakeForge) DownloadArtifact(_ context.Context, _ string, _ forge.Artifact, dir string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.downloads = append(f.downloads, dir)
+	if f.dlErr != nil {
+		return f.dlErr
+	}
+	for name, data := range f.files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			return err
+		}
+	}
+	for name, target := range f.links {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeForge) Comments(_ context.Context, _ string, _ int) ([]forge.Comment, error) {

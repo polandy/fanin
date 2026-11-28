@@ -745,6 +745,21 @@ These scenarios cover sandboxed opencode workers and the PR review.
   again. The fix budget is 2.
 - Source: `loop.sh:500-505`. Test: `loop.sh#6,#7,#9b`. Mark: CHANGES (C-BUDGET).
 
+**OC-9**
+- The review prompt has two parts: evidence fanind read itself (the head's checks and, when one failed, the
+  failed-step logs, capped) and the worker's `fanin_report`, marked as unverified claims to check against the diff
+  and the evidence.
+- An unreadable log answer is an ERROR; nothing is posted.
+- Source: —. Test: `internal/review/evidence_test.go`. Mark: CHANGES (the bash review saw only the PR).
+
+**OC-10**
+- A project with a `render` review check: fanind downloads the head's CI screenshot artifact, checks names,
+  widths (default 1280 and 390), file count and bytes, hashes every file with SHA-256 and attaches them to the
+  review.
+- The review must list every attached file as inspected; one that misses a file is retried once, then ERROR.
+- No artifact, a file over a cap, a wrong name or a missing width is an ERROR; nothing is posted.
+- Source: —. Test: `internal/review/evidence_test.go`. Mark: CHANGES (new check).
+
 ## 13. deploy-release
 
 **DR-1**

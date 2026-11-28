@@ -192,6 +192,22 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+func TestLoadReviewChecksOC10(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+		"  - kind: render\n    artifact: shots\n    widths: [800]\n    max_files: 3\n    max_bytes: 1000\n"}))
+	want := []ReviewCheck{
+		{Kind: ReviewCheckRender, Artifact: "fanin-render", Widths: []int{1280, 390}, MaxFiles: 20, MaxBytes: 20971520},
+		{Kind: ReviewCheckRender, Artifact: "shots", Widths: []int{800}, MaxFiles: 3, MaxBytes: 1000},
+	}
+	alpha, beta := cfg.Projects[0], cfg.Projects[1]
+	if diff := cmp.Diff(want, alpha.ReviewChecks); diff != "" {
+		t.Errorf("review_checks (-want +got):\n%s", diff)
+	}
+	if len(beta.ReviewChecks) != 0 {
+		t.Errorf("beta review_checks = %+v, want none", beta.ReviewChecks)
+	}
+}
+
 func TestLoadOptionalFilesMayBeMissing(t *testing.T) {
 	cfg, _ := mustLoad(t, map[string]string{fileFanin: faninYAML})
 	if len(cfg.Projects) != 0 || cfg.Log.Level != LevelInfo {
@@ -237,6 +253,14 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/path"}},
 		{"SP-12_relative_worktree_dir", map[string]string{alpha: alphaYAML + "worktree_dir: trees\n"}, alpha,
 			[]string{"/worktree_dir"}},
+		{"OC-10_unknown_review_check_kind", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: lint\n"},
+			alpha, []string{"/review_checks/0/kind"}},
+		{"OC-10_render_width_zero", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+			"    widths: [0]\n"}, alpha, []string{"/review_checks/0/widths/0"}},
+		{"OC-10_render_unknown_key", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+			"    colour: blue\n"}, alpha, []string{"/review_checks/0"}},
+		{"OC-10_review_checks_not_a_default", map[string]string{fileFanin: faninYAML + "  review_checks: []\n"},
+			fileFanin, []string{"/defaults"}},
 		{"ST-4_bad_duration", map[string]string{alpha: alphaYAML + "stall_after: soon\n"}, alpha,
 			[]string{"/stall_after", "soon"}},
 		{"ST-4_bad_project_file_name", map[string]string{"projects/Alpha Two.yaml": alphaYAML}, "Alpha Two.yaml",

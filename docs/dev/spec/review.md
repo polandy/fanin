@@ -61,6 +61,51 @@ Then fanin posts `fanin/review` `success` on the head with the description
 the first parent; no token usage is recorded. Any other git exit or an unreadable forge answer is an error and
 posts nothing, as for a run.
 
+## Evidence and claims (SCENARIOS OC-9)
+
+The prompt keeps what fanind read itself apart from what the worker says:
+
+- **Evidence collected by fanind (verified)**: every check on the head from `forge.PR` except `fanin/review`,
+  with its state. When a check failed or was cancelled, the failed-step logs of the head's CI runs
+  (`forge.CILogs`, `gh run view <id> --log-failed`): at most `review.MaxLogs` runs, each cut to its last
+  `review.LogMax` bytes on a character boundary. Then the render files (below).
+- **Worker's report (unverified claims)**: the kind, PR or branch and text of the run's last `fanin_report`
+  (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
+  name a claim the evidence contradicts as a finding.
+
+A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing.
+
+## The render check (SCENARIOS OC-10)
+
+`review_checks` in a project file lists extra evidence; the one kind is `render`. The project's CI renders
+screenshots and uploads them as an artifact; fanind never runs PR code to render them.
+
+| Key | Default | Use |
+|---|---|---|
+| `kind` | required | `render` |
+| `artifact` | `fanin-render` | name of the CI artifact on the head |
+| `widths` | `[1280, 390]` | viewport widths in px; each needs at least one file |
+| `max_files` | `20` | most files the artifact may hold |
+| `max_bytes` | `20971520` | most bytes, of the artifact and of its files in sum |
+
+Per render check, before the run:
+
+1. `forge.Artifacts.Artifact` finds the newest unexpired artifact of that name from a run on the head SHA
+   (`gh api repos/<repo>/actions/artifacts?name=<artifact>`); none is `forge.ErrNotFound`.
+2. An artifact larger than `max_bytes` is `review.ErrEvidence` before the download.
+3. It is downloaded (`gh run download <run> --name <artifact> --dir <dir>`) into
+   `<worktree>/.fanin-render/<artifact>`, which must not exist yet (a path the PR tracks is `review.ErrEvidence`).
+4. Every entry must be a regular file named `<name>-<width>.png` with a configured width and the PNG signature;
+   a directory, a symlink, another name, more than `max_files` files, more than `max_bytes` in sum or a width
+   without a file is `review.ErrEvidence`.
+5. Each file is SHA-256 hashed. The prompt lists its path, width, size and hash, and tells the review to open
+   each with `Read` and name all of them on a line `Inspected: <file>, <file>`.
+
+After the run, a comment that does not name every attached file on its `Inspected:` lines is unreadable: one retry
+with the correction note naming the missing files, then `review.ErrUnreadable`. `Result.Files` lists the files
+with their hashes. Any failure here posts nothing; the next gate tick tries again. A project with a render check
+gets no carried review: a base merge can change what renders, so its head is reviewed.
+
 ## The verdict (SCENARIOS OC-5)
 
 The comment's first line is `## PR quality review`, its verdict a line `Merge readiness: Ready` or
