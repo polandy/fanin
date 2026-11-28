@@ -26,10 +26,12 @@ const (
 	QuestionTranscript QuestionKind = "transcript"
 	// QuestionDialog is a dialog in the worker's pane; only an option number is pressed (see SCENARIOS OA-1, AW-9).
 	QuestionDialog QuestionKind = "dialog"
+	// QuestionPlan asks the owner to approve a plan revision; the scheduler reads the answer (see SCENARIOS PL-3).
+	QuestionPlan QuestionKind = "plan"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

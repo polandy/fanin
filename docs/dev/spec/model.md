@@ -12,7 +12,7 @@ fanin's domain types follow OpenAI's Symphony SPEC, pinned at commit
 |---|---|---|
 | `Task` | §4.1.1 Issue | fanin owns its tasks in the store instead of reading a tracker. `ID` is the dispatch identity (`id`); `Title`, `Prompt` map to `title`, `description` |
 | `Task.After` | §4.1.1 `blocked_by` | Hard dependencies: a task is dispatched only after every listed task is `done` (SCENARIOS CH-1) |
-| `Task.Shape` (`pr`, `analysis`, `decision`) | — | **fanin**: how a task ends (a PR, a report, an owner decision) |
+| `Task.Shape` (`pr`, `analysis`, `decision`, `plan`) | — | **fanin**: how a task ends (a PR, a report, an owner decision, queued tasks) |
 | `Task.OwnerTask` | — | **fanin**: a task the owner named; its project loop ends after its first merge (SCENARIOS PK-6) |
 | `Task.Model()` | — | Owner model, else project model, else picked model (SCENARIOS PK-5); **fanin**. Worker kinds without a model choice (opencode) ignore it in the runtime adapter |
 | `Run` | §4.1.5 Run Attempt | `Number` counts from 1 (the SPEC's `attempt` is `null` for the first run) |

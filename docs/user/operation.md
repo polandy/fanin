@@ -72,6 +72,7 @@ fanin resume alpha             # clear that pause
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
+fanin task add --project alpha --plan "split the store by table"     # plan it first, queue on your approval
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
@@ -87,14 +88,18 @@ fanin task cancel t1 --reason "merged outside fanind"                # end a sta
   open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
   read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
   closes the open question.
-- `task add` takes `--task` or `--analyze`, never both, plus `--model`, `--worker`, `--after <id>` and `--allow <path>` (both repeatable). An
-  unknown model or worker, `--worker opencode` for an analysis or a Gitea project, or an unknown `--after` task is a
+- `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--after <id>` and `--allow <path>` (both repeatable). An
+  unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
+- A plan explores the repo read-only and asks you one question: 2-3 approaches with risks and non-goals (or, for
+  a concrete plan of yours, only its risks and gaps), then the tasks of the recommended one with their paths and
+  checks. `fanin answer <id> 1` (approve) queues them as `<id>-<key>`, `2` (drop) ends the plan, and any other text
+  is feedback for a revised plan. A plan the planner cannot produce fails the task and notifies you.
 - `task import` reads one `model|task` per line; `#` lines and blank lines are skipped but counted. Each task waits
   for the one before it. Importing a changed file again adds only the new lines.
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
