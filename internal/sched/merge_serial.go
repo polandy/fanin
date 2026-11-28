@@ -273,10 +273,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) m
 			return mergeEnd{err: err}
 		}
 	}
-	kind, stopped := model.HoldMerge, "merging"
-	if j.p.PostMergeFail == config.PostMergeFailStopAll {
-		kind, stopped = model.HoldStop, "merging and new workers"
-	}
+	kind, stopped := hookHold(j.p)
 	err = s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
 		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std()})
 	var failed *hook.FailedError

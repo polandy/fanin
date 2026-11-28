@@ -321,3 +321,11 @@ func heldDetail(h model.Hold) string {
 	}
 	return CIHeldDetail
 }
+
+// hookHold is the kind of hold p's post-merge hook keeps and what it stops, for the failed detail (SCENARIOS MG-9).
+func hookHold(p config.Project) (model.HoldKind, string) {
+	if p.PostMergeFail == config.PostMergeFailStopAll {
+		return model.HoldStop, "merging and new workers"
+	}
+	return model.HoldMerge, "merging"
+}
