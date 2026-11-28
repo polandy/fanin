@@ -455,8 +455,7 @@ func TestOA9BoundAnswerIsDelivered(t *testing.T) {
 	}
 }
 
-// A writer that moves the task on while the answer is delivered wins: the question closes, the task stays as that
-// writer left it (see SCENARIOS OA-10).
+// A writer that moves the task on during delivery wins; only the question closes (see SCENARIOS OA-10).
 func TestOA10AnswerLosesToAWriterDuringDelivery(t *testing.T) {
 	e := newEnv(t)
 	e.ask(t, model.QuestionDialog, false)

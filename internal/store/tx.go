@@ -131,8 +131,7 @@ func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskSta
 	return t.setTaskState(ctx, task, task.Revision, to, detail)
 }
 
-// SetTaskStateAt is SetTaskState for a writer that read the task at revision rev; a task written since is a
-// *StaleRevisionError and nothing is written (see SCENARIOS OA-10).
+// SetTaskStateAt is SetTaskState at revision rev; a task written since is a *StaleRevisionError (OA-10).
 func (t *Tx) SetTaskStateAt(ctx context.Context, id model.TaskID, rev int64, to model.TaskState, detail string) error {
 	task, err := readTask(ctx, t.tx, id)
 	if err != nil {

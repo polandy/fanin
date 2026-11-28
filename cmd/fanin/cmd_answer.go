@@ -23,8 +23,7 @@ func init() {
 	})
 }
 
-// runAnswer answers a task's open question; --question and --revision refuse it once that question is stale
-// (SCENARIOS OA-9).
+// runAnswer answers a task's open question; --question and --revision refuse a stale one (SCENARIOS OA-9).
 func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
 		return cli.Usagef(answerUsage)

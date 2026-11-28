@@ -53,8 +53,7 @@ var (
 	ErrStaleAnswer = errors.New("owner: stale answer")
 )
 
-// Ref binds an answer to the question the owner read: its ID and the task revision it showed. An empty field is
-// not checked (see SCENARIOS OA-9).
+// Ref binds an answer to the question and task revision the owner read; empty fields are not checked (OA-9).
 type Ref struct {
 	QuestionID string
 	Revision   int64
@@ -268,6 +267,10 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 	if err != nil {
 		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
 	}
+	seen, err := s.store.Task(ctx, task)
+	if err != nil {
+		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
+	}
 	if ref.QuestionID != "" && ref.QuestionID != q.ID {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q is not its newest open one %q; answer that one",
 			ErrStaleAnswer, ref.QuestionID, task, q.ID)
@@ -284,7 +287,13 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
 			return err
 		}
-		return resumeTask(ctx, tx, q)
+		err := resumeTaskAt(ctx, tx, q, seen.Revision)
+		if errors.Is(err, store.ErrStaleRevision) {
+			s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
+				"run_id", q.RunID, "project", q.Project, "err", err)
+			return nil
+		}
+		return err
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "owner: answer delivered but not recorded", "task_id", task, "run_id", q.RunID,
@@ -294,8 +303,7 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 	return d, nil
 }
 
-// checkRef refuses an answer bound to a question that is not the task's open one, or to a revision the task has
-// left: the owner answered in the pane, a newer dialog replaced it, or the task moved on.
+// checkRef refuses an answer bound to a closed or foreign question, or to a revision the task has left.
 func (s *Service) checkRef(ctx context.Context, task model.TaskID, ref Ref) error {
 	if ref.QuestionID != "" {
 		named, err := s.store.Question(ctx, ref.QuestionID)
@@ -333,14 +341,23 @@ func resumeTask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) error 
 	if err != nil {
 		return err
 	}
-	if task.State != model.TaskNeedsOwner {
+	return resumeTaskAt(ctx, tx, q, task.Revision)
+}
+
+// resumeTaskAt is resumeTask for a task read at revision rev; a task written since is store.ErrStaleRevision.
+func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev int64) error {
+	task, err := tx.Task(ctx, q.TaskID)
+	if err != nil {
+		return err
+	}
+	if task.State != model.TaskNeedsOwner && task.Revision == rev {
 		return nil
 	}
 	to := model.TaskQueued
 	if q.RunID != "" {
 		to = model.TaskRunning
 	}
-	return tx.SetTaskState(ctx, q.TaskID, to, answeredDetail)
+	return tx.SetTaskStateAt(ctx, q.TaskID, rev, to, answeredDetail)
 }
 
 // Parse reads raw as an answer to q: an option number 1..MaxOptionNumber that q has, or free text when q allows

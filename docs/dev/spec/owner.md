@@ -38,6 +38,8 @@ question of another task, one that is not the newest open one, or a revision oth
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
 3. Record: in one transition the question is answered (`question_answered` with `owner answer for <run>: <answer>`,
    SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
+   The task write expects the revision read before delivery: a task another writer moved on meanwhile is left as
+   that writer left it, and only the question closes (SCENARIOS OA-10).
 
 Answers and pane answers are serialised, so one question is never delivered twice. `Service.SetDeliverer` sets the
 deliverer: with a `loop: fanin` project fanind sets the scheduler's `sched.OwnerDelivery` (key press or prompt into

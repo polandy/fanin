@@ -913,6 +913,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   both revisions, and the transaction writes nothing.
 - Two writers that read the same revision: the first write lands, the second is refused. This complements the
   project leases (C-LOCK), which serialise merges, not task rows.
+- An owner answer is such a writer: when the task moved on while the answer was delivered, the question closes
+  and the task stays as the other writer left it.
 - Source: —. Test: —. Mark: CHANGES.
 
 ## 17. Failure paths
