@@ -67,6 +67,16 @@ func TestHolds(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-9_stop_hold_stops_every_merge_and_every_fresh_worker_until_lifted", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: "failed: deploy exited 1"})
+		for _, task := range []model.TaskID{"t1", "t2"} {
+			checkHolds(t, s, task, holdCheck{merge: id, dispatch: id})
+		}
+		liftHold(t, s, id)
+		checkHolds(t, s, "t1", holdCheck{})
+	})
+
 	t.Run("MG-8_ci_hold_stops_workers_and_merges_but_its_fix_task", func(t *testing.T) {
 		s, _ := newStore(t)
 		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "main red", FixTask: "fix"})

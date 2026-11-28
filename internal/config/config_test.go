@@ -172,7 +172,8 @@ func TestLoad(t *testing.T) {
 		}
 		if beta.Base != "main" || beta.OCMerge != OCMergeAuto || beta.Loop != LoopBash || beta.StallAfter != Duration(15*time.Minute) ||
 			beta.WorkerTimeout != Duration(45*time.Minute) || beta.WorkerMaxWall != Duration(90*time.Minute) ||
-			beta.ReviewSkill != "/team-review" {
+			beta.ReviewSkill != "/team-review" || beta.PostMergeFail != PostMergeFailHoldMerges ||
+			beta.PostMergeHookTimeout != Duration(30*time.Minute) {
 			t.Errorf("beta defaults = %+v", beta)
 		}
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), MaxWaits: 12,
@@ -269,6 +270,10 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"ST-4_not_yaml", map[string]string{fileFanin: "listen: ["}, fileFanin, []string{"yaml"}},
 		{"ST-4_missing_store", map[string]string{fileFanin: strings.Replace(faninYAML, "store: data/fanin.db\n", "",
 			1)}, fileFanin, []string{"store"}},
+		{"MG-9_unknown_post_merge_fail", map[string]string{alpha: alphaYAML + "post_merge_fail: retry\n"}, alpha,
+			[]string{"/post_merge_fail"}},
+		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
+			alpha, []string{"/post_merge_hook_timeout"}},
 		// max_parallel replaces lanes (see SCENARIOS LN-2).
 		{"LN-2_max_parallel_zero", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2",
 			"max_parallel: 0", 1)}, alpha, []string{"/max_parallel", "minimum"}},
