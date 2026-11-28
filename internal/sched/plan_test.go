@@ -1,0 +1,323 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/plan"
+	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/store"
+)
+
+const planGoal = "add a plan shape"
+
+var errPlannerDown = errors.New("planner down")
+
+// fakePlanner answers each Plan call with the next result of its queue; the last one repeats.
+type fakePlanner struct {
+	mu   sync.Mutex
+	reqs []plan.Request
+	res  []plan.Result
+	err  error
+	// during, when set, runs inside Plan.
+	during func()
+}
+
+func (f *fakePlanner) Plan(_ context.Context, req plan.Request) (plan.Result, error) {
+	f.mu.Lock()
+	f.reqs = append(f.reqs, req)
+	res, err, during := plan.Result{}, f.err, f.during
+	if len(f.res) > 0 {
+		res = f.res[0]
+		if len(f.res) > 1 {
+			f.res = f.res[1:]
+		}
+	}
+	f.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	return res, err
+}
+
+func (f *fakePlanner) requests() []plan.Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]plan.Request(nil), f.reqs...)
+}
+
+func testPlan(model string) plan.Plan {
+	return plan.Plan{Mode: plan.ModeOptions, Summary: "two steps",
+		Approaches: []plan.Approach{{Name: "a", Summary: "first"}, {Name: "b", Summary: "second"}},
+		Tasks: []plan.Task{
+			{Key: "schema", Title: "plan schema", Prompt: "write the schema", Model: model,
+				AllowedPaths: []string{"internal/plan/**"}, Checks: []string{"make ci"}},
+			{Key: "sched", Title: "plan in sched", Prompt: "wire it", AllowedPaths: []string{"internal/sched/**"},
+				Checks: []string{"go test ./internal/sched"}, After: []string{"schema"}},
+		}}
+}
+
+func planTask(id model.TaskID) model.Task {
+	return model.Task{ID: id, Project: projAlpha, Title: planGoal, Prompt: planGoal, Shape: model.ShapePlan,
+		OwnerTask: true}
+}
+
+// planHarness is a started harness with the real owner channel and pl as the planner.
+func planHarness(t *testing.T, pl *fakePlanner) (*harness, *owner.Service) {
+	t.Helper()
+	h := newHarness(t, testConfig())
+	svc := h.withOwner()
+	if pl != nil {
+		h.planner = pl
+	}
+	h.start()
+	return h, svc
+}
+
+func (h *harness) answerPlan(svc *owner.Service, id model.TaskID, raw string) {
+	h.t.Helper()
+	if _, err := svc.Answer(h.t.Context(), id, raw, owner.Ref{}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestPlanAsked(t *testing.T) {
+	t.Run("PL-3_the_plan_run_reads_the_repo_and_the_owner_gets_a_plan_question", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan(""), Usage: headless.Usage{Input: 3, Output: 4}}}}
+		h, _ := planHarness(t, pl)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+
+		want := []plan.Request{{Project: projAlpha, Dir: pathAlpha, Base: baseMain, Model: modelSonnet, Text: planGoal}}
+		if diff := cmp.Diff(want, pl.requests()); diff != "" {
+			t.Errorf("plan requests (-want +got):\n%s", diff)
+		}
+		qs := h.openQuestions()
+		if len(qs) != 1 || qs[0].Kind != model.QuestionPlan || !qs[0].AllowText {
+			t.Fatalf("open questions = %+v, want one plan question that takes text", qs)
+		}
+		labels := []string{qs[0].Options[0].Label, qs[0].Options[1].Label}
+		if diff := cmp.Diff([]string{PlanApprove, PlanDrop}, labels); diff != "" {
+			t.Errorf("options (-want +got):\n%s", diff)
+		}
+		if !strings.Contains(qs[0].Question, "Plan revision 1 of task p1") || len(h.runs("p1")) != 0 {
+			t.Errorf("question = %q with %d runs, want revision 1 and no worker run", qs[0].Question, len(h.runs("p1")))
+		}
+		latest, err := h.st.LatestPlan(t.Context(), "p1")
+		if err != nil || latest.Revision != 1 || latest.QuestionID != qs[0].ID {
+			t.Errorf("latest plan = %+v, %v; want revision 1 bound to question %s", latest, err, qs[0].ID)
+		}
+		if got := h.events("p1", model.EventTokenUsage); len(got) != 1 || !strings.HasPrefix(got[0], planUsageWhat+": 7 tokens") {
+			t.Errorf("token_usage = %q, want one plan usage of 7 tokens", got)
+		}
+	})
+}
+
+func TestPlanApproved(t *testing.T) {
+	t.Run("PL-4_approve_queues_the_revisions_tasks_with_scope_checks_and_order", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan(modelOpus)}}})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskDone))
+
+		if got, want := h.lastDetail("p1"), "plan revision 1 approved: queued 2 tasks"; got != want {
+			t.Errorf("plan task detail = %q, want %q", got, want)
+		}
+		first, second := h.task("p1-schema"), h.task("p1-sched")
+		if !first.OwnerTask || first.OwnerModel != modelOpus || first.Shape != model.ShapePR {
+			t.Errorf("first task = %+v, want an owner PR task on %s", first, modelOpus)
+		}
+		if !strings.Contains(first.Prompt, "write the schema") || !strings.Contains(first.Prompt, "- make ci") {
+			t.Errorf("first prompt = %q, want the plan prompt and its checks", first.Prompt)
+		}
+		if diff := cmp.Diff([]string{"internal/plan/**"}, first.AllowedPaths); diff != "" {
+			t.Errorf("first allowed_paths (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]model.TaskID{"p1-schema"}, second.After); diff != "" {
+			t.Errorf("second after (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("PL-4_approve_with_a_taken_task_id_queues_nothing_and_fails_the_plan", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
+		h.addTask(model.Task{ID: "p1-sched", Title: "taken", Prompt: "taken", OwnerTask: true, State: model.TaskDone})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, "p1-sched") {
+			t.Errorf("plan task detail = %q, want a plan failure naming p1-sched", got)
+		}
+		if _, err := h.st.Task(t.Context(), "p1-schema"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("p1-schema = %v, want ErrNotFound: an approval queues all or nothing", err)
+		}
+	})
+}
+
+func TestPlanDropped(t *testing.T) {
+	t.Run("PL-4_drop_ends_the_plan_and_queues_nothing", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.answerPlan(svc, "p1", "2")
+		h.until(h.taskIn("p1", model.TaskDone))
+
+		if got, want := h.lastDetail("p1"), "plan revision 1 dropped by the owner"; got != want {
+			t.Errorf("plan task detail = %q, want %q", got, want)
+		}
+		if _, err := h.st.Task(t.Context(), "p1-schema"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("p1-schema = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestPlanRevised(t *testing.T) {
+	t.Run("PL-4_a_text_answer_reruns_the_planner_with_the_feedback_as_revision_2", func(t *testing.T) {
+		second := testPlan("")
+		second.Summary = "one step"
+		second.Tasks = second.Tasks[:1]
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}, {Plan: second}}}
+		h, svc := planHarness(t, pl)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		first, err := h.st.LatestPlan(t.Context(), "p1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.answerPlan(svc, "p1", "merge the two steps")
+		h.until(func() bool {
+			latest, err := h.st.LatestPlan(t.Context(), "p1")
+			return err == nil && latest.Revision == 2 && h.task("p1").State == model.TaskNeedsOwner
+		})
+
+		reqs := pl.requests()
+		if len(reqs) != 2 || reqs[1].Feedback != "merge the two steps" || reqs[1].Previous != first.JSON {
+			t.Fatalf("plan requests = %+v, want a second run with the feedback and revision 1", reqs)
+		}
+		latest, err := h.st.LatestPlan(t.Context(), "p1")
+		if err != nil || latest.Feedback != "merge the two steps" {
+			t.Errorf("latest plan = %+v, %v; want revision 2 with its feedback", latest, err)
+		}
+		if qs := h.openQuestions(); len(qs) != 1 || !strings.Contains(qs[0].Question, "Plan revision 2") {
+			t.Errorf("open questions = %+v, want the revision 2 question", qs)
+		}
+	})
+}
+
+func TestPlanFailed(t *testing.T) {
+	t.Run("PL-2_a_failed_plan_run_fails_the_task_and_tells_the_owner", func(t *testing.T) {
+		h, _ := planHarness(t, &fakePlanner{err: errPlannerDown})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskFailed))
+		h.until(func() bool { return len(h.nt.sent()) == 1 })
+
+		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, errPlannerDown.Error()) {
+			t.Errorf("detail = %q, want a plan failure with the planner's error", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+
+	t.Run("PL-2_a_plan_task_the_config_refuses_fails_before_the_owner_sees_it", func(t *testing.T) {
+		h, _ := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("gpt")}}})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.Contains(got, `plan task "schema"`) {
+			t.Errorf("detail = %q, want the refused plan task named", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+
+	t.Run("PL-2_a_plan_task_on_a_model_its_worker_lacks_fails_before_a_run", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+		h, _ := planHarness(t, pl)
+		task := planTask("p1")
+		task.OwnerModel = "gpt"
+		h.addTask(task)
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || len(pl.requests()) != 0 {
+			t.Errorf("detail = %q after %d runs, want a plan failure and no run", got, len(pl.requests()))
+		}
+	})
+
+	t.Run("PL-2_no_planner_fails_closed", func(t *testing.T) {
+		h, _ := planHarness(t, nil)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.Contains(got, ErrNoPlanner.Error()) || len(h.runs("p1")) != 0 {
+			t.Errorf("detail = %q with %d runs, want %v and no run", got, len(h.runs("p1")), ErrNoPlanner)
+		}
+	})
+
+	t.Run("PL-3_a_plan_task_canceled_during_its_run_asks_nothing", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+		h, _ := planHarness(t, pl)
+		pl.during = func() {
+			if err := h.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskState(ctx, "p1", model.TaskCanceled, "canceled by the owner")
+			}); err != nil {
+				t.Error(err)
+			}
+		}
+		h.addTask(planTask("p1"))
+		h.until(h.logged(planLeftDetail))
+
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+		if _, err := h.st.LatestPlan(t.Context(), "p1"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("latest plan = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestPlanRequeued(t *testing.T) {
+	t.Run("PL-3_a_requeued_plan_task_with_an_open_question_waits_for_it_again", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+		h, _ := planHarness(t, pl)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "p1", model.TaskQueued, "requeued by hand")
+		})
+		h.until(func() bool { return strings.HasPrefix(h.lastDetail("p1"), "plan revision 1 waits") })
+
+		if got := h.task("p1").State; got != model.TaskNeedsOwner || len(pl.requests()) != 1 {
+			t.Errorf("state = %s after %d plan runs, want needs_owner and no second run", got, len(pl.requests()))
+		}
+	})
+
+	t.Run("PL-4_an_approved_revision_that_no_longer_decodes_fails_the_plan", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		latest, err := h.st.LatestPlan(t.Context(), "p1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.AddPlan(ctx, store.Plan{TaskID: "p1", Revision: 2, JSON: `{"mode":"x"}`, QuestionID: latest.QuestionID})
+		})
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.Contains(got, "plan revision 2 not queued") {
+			t.Errorf("detail = %q, want revision 2 not queued", got)
+		}
+	})
+}

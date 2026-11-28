@@ -483,3 +483,39 @@ func TestOA10AnswerLosesToAWriterDuringDelivery(t *testing.T) {
 		t.Errorf("delivered question %s = %+v %v, want it answered", first.ID, q, err)
 	}
 }
+
+func TestAskWith(t *testing.T) {
+	planQ := model.OwnerQuestion{TaskID: taskID, Kind: model.QuestionPlan, AllowText: true, Question: "approve?",
+		Options: []model.Option{{Label: optShip}, {Label: optWait}}}
+
+	t.Run("PL-3_a_failing_before_asks_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.AskWith(context.Background(), planQ, func(context.Context, *store.Tx) error {
+			return errSend
+		}); !errors.Is(err, errSend) {
+			t.Fatalf("AskWith err = %v, want %v", err, errSend)
+		}
+		if got := e.state(t); got != model.TaskRunning {
+			t.Errorf("state = %s, want running", got)
+		}
+		if open, err := e.st.OpenQuestions(context.Background()); err != nil || len(open) != 0 {
+			t.Errorf("open questions = %v %v, want none", open, err)
+		}
+	})
+
+	t.Run("PL-3_before_writes_in_the_question's_transition", func(t *testing.T) {
+		e := newEnv(t)
+		id, err := e.svc.AskWith(context.Background(), planQ, func(ctx context.Context, tx *store.Tx) error {
+			return tx.AddPlan(ctx, store.Plan{TaskID: taskID, Revision: 1, JSON: "{}", QuestionID: "q1"})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskNeedsOwner {
+			t.Errorf("state = %s, want needs_owner", got)
+		}
+		if p, err := e.st.LatestPlan(context.Background(), taskID); err != nil || p.Revision != 1 || id == "" {
+			t.Errorf("plan = %+v %v, question %q; want revision 1 and a question", p, err, id)
+		}
+	})
+}

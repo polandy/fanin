@@ -70,6 +70,7 @@ type harness struct {
 	rt         *fakeRuntime
 	wt         *fakeWorktrees
 	pk         *fakePicker
+	planner    Planner
 	up         *fakeUnpushed
 	nt         *fakeNotifier
 	gates      PRGates
@@ -131,7 +132,7 @@ func (h *harness) start() {
 	if h.hookRun != nil {
 		post = hook.New(h.st, h.hookRun)
 	}
-	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Files: h.files, Clock: h.clk,
+	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Owner: h.questions, Worktrees: trees,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
