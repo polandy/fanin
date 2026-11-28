@@ -256,6 +256,27 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-10_open_question_past_stall_after_is_not_stalled", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
+			t.Fatal(err)
+		}
+		h.advance(2 * stallAfter)
+		if got := h.run(run.ID); got.Budget.Stalls != 0 {
+			t.Errorf("run = %s with %d stalls, want none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no nudge while the owner is asked", got)
+		}
+		if !strings.Contains(h.logs.String(), "stall spared") {
+			t.Errorf("logs lack the spared line:\n%s", h.logs)
+		}
+	})
+
 	t.Run("AW-10_answered_dialog_then_progress_is_not_stalled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
