@@ -125,6 +125,9 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		if h.FixTask != "" {
 			item += " (fix " + h.FixTask + ")"
 		}
+		if h.Kind != string(model.HoldCI) && h.Reason != "" {
+			item += " (" + h.Reason + ")"
+		}
 		items = append(items, item)
 	}
 	fields := []string{

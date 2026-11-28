@@ -23,6 +23,8 @@
         "stall_after": {"description": "a run without a heartbeat for this long is stalled", "$ref": "#/$defs/duration", "default": "15m"},
         "worker_timeout": {"description": "a run without a heartbeat or result for this long is ended", "$ref": "#/$defs/duration", "default": "45m"},
         "worker_max_wall": {"description": "a run past this since its start is handed over to a fresh run, even while it works", "$ref": "#/$defs/duration", "default": "90m"},
+        "post_merge_fail": {"description": "a failed post_merge_hook holds merges (hold_merges) or also new workers (stop_all) until fanin hold lift (MG-9)", "enum": ["hold_merges", "stop_all"], "default": "hold_merges"},
+        "post_merge_hook_timeout": {"description": "a post_merge_hook past this is killed and counts as failed (MG-10)", "$ref": "#/$defs/duration", "default": "30m"},
         "merge": {
           "type": "object",
           "additionalProperties": false,

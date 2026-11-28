@@ -308,6 +308,13 @@ runs at a time:
   <id>'` and the owner gets a note. A restart inside the hook keeps the running hold (MG-5).
 - The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT` and `FANIN_PR` and no lane
   variable; an empty `post_merge_hook` runs nothing and holds nothing.
+- `post_merge_fail` picks the hold kind (MG-9). `hold_merges` writes a `merge` hold. `stop_all` writes a `stop`
+  hold, which also stops every fresh worker of the project: `nextTask` skips the held tasks, and a task held while
+  its picker ran is logged with `paused: post-merge hook failed, no new worker`. Running workers go on. Its failed
+  detail reads `merging and new workers held for all slots until 'fanin hold lift <id>'`. The lift starts the held
+  merges again and the next step fills the free slots.
+- `post_merge_hook_timeout` kills the hook through its ctx on `Deps.Clock` (MG-10). A killed hook fails like a
+  non-zero exit, with the last line `post-merge hook timed out after <d>`.
 
 ### Pre-go check (GT-8)
 

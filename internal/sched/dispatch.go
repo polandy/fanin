@@ -124,11 +124,11 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
-	if _, held, err := s.d.Store.DispatchHold(ctx, p.Name, id); err != nil {
+	if h, held, err := s.d.Store.DispatchHold(ctx, p.Name, id); err != nil {
 		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {
-		log.InfoContext(ctx, "sched: "+CIHeldDetail)
+		log.InfoContext(ctx, "sched: "+heldDetail(h))
 		return
 	}
 	if err := s.recordUsage(ctx, p, id, pickUsageWhat, res.Usage); err != nil {
@@ -312,4 +312,12 @@ func (s *Scheduler) consumePause(ctx context.Context, p config.Project) (bool, e
 		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
 	}
 	return paused, nil
+}
+
+// heldDetail is the log line of a task hold h keeps from a fresh worker.
+func heldDetail(h model.Hold) string {
+	if h.Kind == model.HoldStop {
+		return StopHeldDetail
+	}
+	return CIHeldDetail
 }

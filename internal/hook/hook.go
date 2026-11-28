@@ -5,11 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -41,6 +46,9 @@ func RunningReason(pr int) string {
 	return "post-merge hook after #" + strconv.Itoa(pr) + " running; the deploy state is unknown until it ends"
 }
 
+// TimeoutLine is the last line of a hook killed after d (SCENARIOS MG-10).
+func TimeoutLine(d time.Duration) string { return "post-merge hook timed out after " + d.String() }
+
 // Request is one hook run after the merge of PR in Project.
 type Request struct {
 	Project string
@@ -50,6 +58,10 @@ type Request struct {
 	Command string
 	// Dir is fanind's state directory, the hook's working directory.
 	Dir string
+	// Hold is the kind of hold the hook keeps: HoldMerge (the default when empty) or HoldStop (SCENARIOS MG-9).
+	Hold model.HoldKind
+	// Timeout kills the hook after it; zero runs it without one (SCENARIOS MG-10).
+	Timeout time.Duration
 }
 
 // FailedError is a hook that ran and failed: merges of Project stay held by HoldID until the owner lifts it.
@@ -72,15 +84,20 @@ func (e *FailedError) Unwrap() []error { return []error{ErrFailed, e.Err} }
 
 // Hook runs post-merge hooks and keeps their holds in the store.
 type Hook struct {
-	st *store.Store
-	r  runtime.Runner
+	st  *store.Store
+	r   runtime.Runner
+	clk clock.Clock
+	log *slog.Logger
 }
 
-// New returns a Hook that records in st and runs through r.
-func New(st *store.Store, r runtime.Runner) *Hook { return &Hook{st: st, r: r} }
+// New returns a Hook that records in st, runs through r and times the hook on clk.
+func New(st *store.Store, r runtime.Runner, clk clock.Clock, log *slog.Logger) *Hook {
+	return &Hook{st: st, r: r, clk: clk, log: log}
+}
 
-// Run writes a merge hold, runs the hook and lifts the hold on success. A failed hook leaves the hold with its last
-// output line and returns a *FailedError; a ctx that ends inside the hook leaves the running hold (MG-5).
+// Run writes the request's hold, runs the hook and lifts the hold on success. A failed or timed-out hook leaves the
+// hold with its last output line and returns a *FailedError; a ctx that ends inside the hook leaves the running hold
+// (MG-5).
 func (h *Hook) Run(ctx context.Context, req Request) error {
 	if req.Command == "" {
 		return nil
@@ -92,7 +109,7 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 	var id string
 	err := h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		if id, err = tx.SetHold(ctx, model.Hold{Project: req.Project, Kind: model.HoldMerge,
+		if id, err = tx.SetHold(ctx, model.Hold{Project: req.Project, Kind: req.holdKind(),
 			Reason: RunningReason(req.PR)}); err != nil {
 			return err
 		}
@@ -101,8 +118,7 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 	if err != nil {
 		return fmt.Errorf("hook: hold project %q before the hook after %s: %w", req.Project, ref, err)
 	}
-	res, runErr := h.r.Run(ctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: req.Dir,
-		Env: []string{EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR)}})
+	res, timedOut, runErr := h.run(ctx, req)
 	if ctx.Err() != nil {
 		return fmt.Errorf("hook: post-merge hook of project %q after %s cut off; hold %s stays: %w", req.Project, ref,
 			id, ctx.Err())
@@ -119,7 +135,11 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 		}
 		return nil
 	}
-	failed := &FailedError{Project: req.Project, PR: req.PR, HoldID: id, LastLine: tail(res, runErr), Err: runErr}
+	last := tail(res, runErr)
+	if timedOut {
+		last = TimeoutLine(req.Timeout)
+	}
+	failed := &FailedError{Project: req.Project, PR: req.PR, HoldID: id, LastLine: last, Err: runErr}
 	err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetHoldReason(ctx, id, FailedPrefix+failed.LastLine); err != nil {
 			return err
@@ -133,8 +153,39 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 	return failed
 }
 
+// run runs the hook command, killed after req.Timeout; timedOut says the timeout killed it.
+func (h *Hook) run(ctx context.Context, req Request) (res runtime.Result, timedOut bool, err error) {
+	rctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var fired atomic.Bool
+	if req.Timeout > 0 {
+		after := h.clk.After(req.Timeout)
+		safego.Go(rctx, h.log, func(ctx context.Context) {
+			select {
+			case <-after:
+				fired.Store(true)
+				cancel()
+			case <-ctx.Done():
+			}
+		})
+	}
+	res, err = h.r.Run(rctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: req.Dir,
+		Env: []string{EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR)}})
+	return res, fired.Load(), err
+}
+
+func (req Request) holdKind() model.HoldKind {
+	if req.Hold == "" {
+		return model.HoldMerge
+	}
+	return req.Hold
+}
+
 func (req Request) validate() error {
 	switch {
+	case req.holdKind() != model.HoldMerge && req.holdKind() != model.HoldStop:
+		return fmt.Errorf("%w: hold kind %q for the hook of project %q; set Request.Hold to %s or %s", ErrInvalid,
+			req.Hold, req.Project, model.HoldMerge, model.HoldStop)
 	case req.Project == "":
 		return fmt.Errorf("%w: no project; set Request.Project", ErrInvalid)
 	case req.PR <= 0:

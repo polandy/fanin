@@ -52,7 +52,8 @@ fanin --daemon-url http://127.0.0.1:7420 status alpha    # only alpha
 - `merge=free`, `held by <holder>` or `stale (<holder>)`: the project lock. `stale` means the lease ran out or its
   holder is gone; the lock is free to take.
 - `last:` the newest event of the project.
-- `open:` ready, blocked, paused, needs-owner and failed tasks, and the active holds.
+- `open:` ready, blocked, paused, needs-owner and failed tasks, and the active holds; a `merge` or `stop` hold
+  names its reason, the failed post-merge hook's last output line.
 
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 

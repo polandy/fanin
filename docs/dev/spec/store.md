@@ -96,10 +96,10 @@ One row per project in `project_locks`, with a holder (a task or run ID) and a l
 ## Holds
 
 - `Holds(ctx, project)` lists the active holds.
-- `MergeHold(ctx, project, task)` returns the oldest hold that stops `task` from merging: every `merge` hold, and a
-  `ci` hold unless `task` is its `FixTask` (SCENARIOS MG-4, MG-8).
-- `DispatchHold(ctx, project, task)` returns the oldest `ci` hold that stops a fresh worker for `task`; its fix
-  task is let through (SCENARIOS MG-8).
+- `MergeHold(ctx, project, task)` returns the oldest hold that stops `task` from merging: every `merge` and `stop`
+  hold, and a `ci` hold unless `task` is its `FixTask` (SCENARIOS MG-4, MG-8, MG-9).
+- `DispatchHold(ctx, project, task)` returns the oldest hold that stops a fresh worker for `task`: every `stop`
+  hold, and a `ci` hold unless `task` is its fix task (SCENARIOS MG-8, MG-9).
 - `LiftHold` lifts one hold by ID; the project's other holds stay.
 - `Tx.SetHoldReason` rewrites the reason of an active hold, as a failed post-merge hook does with its last output
   line (SCENARIOS MG-4); it writes no event.

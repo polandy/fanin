@@ -65,6 +65,16 @@ On the owner's go, fanind squash-merges the PR through the same forge with the s
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
 worktrees under `state/prego/`.
 
+### Post-merge hook
+
+While the hook runs, and after it fails, the project is held. A hook fails when it exits non-zero, runs past
+`post_merge_hook_timeout`, or `fanind` stops inside it (the deploy state is then unknown). The hold stays until
+`fanin hold lift <id>`; `fanin status` and `fanin overview` show it with the hook's last output line.
+
+- `post_merge_fail: hold_merges` (the default) holds every further merge of the project; new workers still start.
+- `post_merge_fail: stop_all` also starts no new worker of the project. Running workers go on and their PRs wait
+  for the lift. The hold has kind `stop`, and a running hook already holds new workers back.
+
 ### Review checks
 
 `review_checks` gives fanind's review of each PR head more evidence. The one kind is `render`: the project's CI
@@ -150,6 +160,8 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | tokens that roll over to a fresh run; each response of a Claude worker adds its whole context (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
+| `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
+| `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
 | `gate.github.watch_timeout` | duration | `30m` | longest wait on pending checks |

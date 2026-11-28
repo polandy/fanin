@@ -860,9 +860,6 @@ func TestMergePostMergeFail(t *testing.T) {
 		if runs := r.runs("q1"); len(runs) != 0 {
 			t.Errorf("runs of q1 = %+v, want no fresh worker during the stop hold", runs)
 		}
-		if !strings.Contains(r.logs.String(), StopHeldDetail) {
-			t.Errorf("logs lack %q", StopHeldDetail)
-		}
 		if got := r.run(running.ID).State; got != model.RunWorking {
 			t.Errorf("running worker = %s, want it still %s", got, model.RunWorking)
 		}
@@ -870,6 +867,28 @@ func TestMergePostMergeFail(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.until(r.runIn(RunID("q1", 1), model.RunWorking))
+	})
+
+	t.Run("MG-9_a_stop_hold_set_during_the_pick_starts_no_worker", func(t *testing.T) {
+		r := newMergeRig(t, stopAll())
+		holdErr := make(chan error, 1)
+		r.pk.during = func() {
+			holdErr <- r.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldStop,
+					Reason: hook.FailedPrefix + hookLast})
+				return err
+			})
+		}
+		r.start()
+		r.addTask(model.Task{ID: "t1", Title: "loop task", Prompt: "do t1"})
+		if err := <-holdErr; err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.logged(StopHeldDetail))
+		r.quiet()
+		if runs := r.runs("t1"); len(runs) != 0 {
+			t.Errorf("runs of t1 = %+v, want no worker after the hold", runs)
+		}
 	})
 
 	t.Run("MG-9_stop_all_keeps_the_stop_hold_of_a_holder_that_dies_inside_the_hook", func(t *testing.T) {

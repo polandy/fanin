@@ -66,6 +66,12 @@ const (
 	OCMergeManual = "manual"
 )
 
+// post_merge_fail values: what a failed post-merge hook holds (SCENARIOS MG-4, MG-9).
+const (
+	PostMergeFailHoldMerges = "hold_merges"
+	PostMergeFailStopAll    = "stop_all"
+)
+
 // loop values: who drives a project's workers.
 const (
 	LoopBash  = "bash"
@@ -166,7 +172,11 @@ type Project struct {
 	OCMerge       string   `yaml:"oc_merge"`
 	Loop          string   `yaml:"loop"`
 	PostMergeHook string   `yaml:"post_merge_hook,omitempty"`
-	PreGoCheck    string   `yaml:"pre_go_check,omitempty"`
+	// PostMergeFail is hold_merges or stop_all (SCENARIOS MG-9).
+	PostMergeFail string `yaml:"post_merge_fail"`
+	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).
+	PostMergeHookTimeout Duration `yaml:"post_merge_hook_timeout"`
+	PreGoCheck           string   `yaml:"pre_go_check,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
