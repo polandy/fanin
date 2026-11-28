@@ -82,6 +82,14 @@ func TestTaskAddCommand(t *testing.T) {
 			t.Errorf("exit %d, stderr %q, tasks %+v", code, errOut, ts)
 		}
 	})
+	t.Run("PL-1_plan_makes_a_plan_task", func(t *testing.T) {
+		st, url := startIntakeDaemon(t)
+		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, "--plan", "split the store")
+		ts := queued(t, st)
+		if code != cli.ExitOK || len(ts) != 1 || ts[0].Shape != model.ShapePlan || ts[0].Prompt != "split the store" {
+			t.Errorf("exit %d, stderr %q, tasks %+v", code, errOut, ts)
+		}
+	})
 	t.Run("SC-1_allow_sets_the_scope", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
 		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "a", "--allow",
@@ -100,6 +108,8 @@ func TestTaskAddCommand(t *testing.T) {
 	})
 	for name, args := range map[string][]string{
 		"task_with_analyze":      {flagTask, "a", "--analyze", "b"},
+		"task_with_plan":         {flagTask, "a", "--plan", "b"},
+		"plan_with_allow":        {"--plan", "b", "--allow", "docs/**"},
 		"opencode_without_task":  {"--analyze", "b", "--worker", intake.KindOpencode},
 		"unknown_model":          {flagTask, "a", "--model", "gpt-0"},
 		"neither_task_nor_query": {},

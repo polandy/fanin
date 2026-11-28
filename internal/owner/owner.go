@@ -127,59 +127,6 @@ type Dialog struct {
 	Options []string
 }
 
-// Ask stores q and moves its task to needs_owner in one transition (see SCENARIOS AW-9).
-func (s *Service) Ask(ctx context.Context, q model.OwnerQuestion) (string, error) {
-	var id, project string
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		var err error
-		id, project, err = ask(ctx, tx, q)
-		return err
-	})
-	if err != nil {
-		return "", fmt.Errorf("owner: ask for task %q: %w", q.TaskID, err)
-	}
-	s.notifyQuestion(ctx, project, id, q)
-	return id, nil
-}
-
-// ask stores q and moves its task to needs_owner; it returns the question's ID and the task's project.
-func ask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) (string, string, error) {
-	task, err := tx.Task(ctx, q.TaskID)
-	if err != nil {
-		return "", "", err
-	}
-	if task.State != model.TaskNeedsOwner {
-		if err := tx.SetTaskState(ctx, q.TaskID, model.TaskNeedsOwner, askedPrefix+q.Question); err != nil {
-			return "", "", err
-		}
-	}
-	id, err := tx.AskQuestion(ctx, q)
-	return id, task.Project, err
-}
-
-// notifyQuestion pushes a note about the stored question and logs the outcome as an event. A failed push
-// is logged and never undoes the question (see SCENARIOS OA-7).
-func (s *Service) notifyQuestion(ctx context.Context, project, id string, q model.OwnerQuestion) {
-	if s.notifier == nil {
-		return
-	}
-	ev := model.Event{Type: model.EventNotified, Project: project, TaskID: q.TaskID, RunID: q.RunID,
-		Detail: notifiedDetail + id}
-	if err := s.notifier.Notify(ctx, notify.Note{Project: project, TaskID: q.TaskID, Text: q.Question}); err != nil {
-		ev.Type = model.EventNotifyFailed
-		ev.Detail = fmt.Sprintf(notifyFailedText, id, err)
-		s.log.ErrorContext(ctx, "owner: note failed", "task_id", q.TaskID, "run_id", q.RunID, "project", project, "err", err)
-	}
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, ev)
-		return err
-	})
-	if err != nil {
-		s.log.ErrorContext(ctx, "owner: note event not recorded", "task_id", q.TaskID, "run_id", q.RunID,
-			"project", project, "err", err)
-	}
-}
-
 // AskDialog asks a worker's dialog once per run and supersedes the run's other open dialogs (see SCENARIOS AW-9).
 func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 	text := strings.TrimSpace(d.Text)

@@ -29,7 +29,7 @@ const (
 func init() {
 	register(Command{
 		Name:    "task",
-		Summary: "queue, list and cancel tasks: task add|list|import|cancel (--project, --task or --analyze, --reason)",
+		Summary: "queue, list and cancel tasks: task add|list|import|cancel (--project, --task, --analyze or --plan, --reason)",
 		Run:     runTask,
 	})
 }
@@ -104,6 +104,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	var after listFlag
 	task := fs.String("task", "", "owner task text")
 	analyze := fs.String("analyze", "", "owner question to analyse")
+	planText := fs.String("plan", "", "goal or concrete plan to plan into tasks")
 	mdl := fs.String("model", "", "worker model")
 	worker := fs.String("worker", "", "worker kind")
 	fs.Var(&after, "after", "task that must be done first (repeatable)")
@@ -112,12 +113,12 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
-	req := wire.TaskRequest{Project: *project, Task: *task, Analyze: *analyze, Model: *mdl, Worker: *worker, After: after,
+	req := wire.TaskRequest{Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
 		AllowedPaths: allow}
 	if *project == "" || fs.NArg() != 0 {
-		return cli.Usagef("task add needs --project and --task or --analyze: fanin task add --project P --task TEXT")
+		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
-	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Worker: *worker, AllowedPaths: allow}).CheckFlags(); err != nil {
+	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")

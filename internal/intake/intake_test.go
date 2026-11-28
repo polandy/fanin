@@ -88,6 +88,41 @@ func testPK6AnalyzeMakesAnAnalysisTask(t *testing.T) {
 	}
 }
 
+func testPL1PlanMakesAPlanTask(t *testing.T) {
+	svc, _ := newService(t)
+	got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Plan: "split the store\nby table"})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	if !got.OwnerTask || got.Shape != model.ShapePlan || got.Prompt != "split the store\nby table" ||
+		got.Title != "split the store" {
+		t.Errorf("task = %+v; want an owner task of shape plan", got)
+	}
+}
+
+func testPL1PlanUsageErrorsQueueNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		req  TaskRequest
+	}{
+		{"task and plan", TaskRequest{Project: projGH, Task: "a", Plan: "b"}},
+		{"analyze and plan", TaskRequest{Project: projGH, Analyze: "a", Plan: "b"}},
+		{"opencode plan", TaskRequest{Project: projGH, Plan: "b", Worker: KindOpencode}},
+		{"plan with allowed_paths", TaskRequest{Project: projGH, Plan: "b", AllowedPaths: []string{"docs/**"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, st := newService(t)
+			if _, err := svc.Enqueue(context.Background(), tt.req); !errors.Is(err, ErrInvalid) {
+				t.Errorf("Enqueue err = %v; want ErrInvalid", err)
+			}
+			if n := len(openTasks(t, st)); n != 0 {
+				t.Errorf("%d tasks queued; want none", n)
+			}
+		})
+	}
+}
+
 func testPK7UsageErrorsQueueNothing(t *testing.T) {
 	tests := []struct {
 		name string
@@ -231,6 +266,8 @@ func TestIntake(t *testing.T) {
 	t.Run("PK-6_owner_task_is_marked", testPK6OwnerTaskIsMarked)
 	t.Run("PK-6_analyze_makes_an_analysis_task", testPK6AnalyzeMakesAnAnalysisTask)
 	t.Run("PK-7_usage_errors_queue_nothing", testPK7UsageErrorsQueueNothing)
+	t.Run("PL-1_plan_makes_a_plan_task", testPL1PlanMakesAPlanTask)
+	t.Run("PL-1_plan_usage_errors_queue_nothing", testPL1PlanUsageErrorsQueueNothing)
 	t.Run("unknown_project", testIntakeUnknownProject)
 	t.Run("SP-9_opencode_only_for_github_tasks", testSP9OpencodeOnlyForGitHubTasks)
 	t.Run("CH-1_chain_file_becomes_after_chain", testCH1ChainFileBecomesAfterChain)

@@ -83,8 +83,12 @@ func boolOrder(b bool) int {
 	return 0
 }
 
-// begin spawns an owner task at once; any other task runs the picker first (SCENARIOS PK-6).
+// begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
+// task (SCENARIOS PK-6).
 func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
+	if task.Shape == model.ShapePlan {
+		return s.beginPlan(ctx, p, task, slot)
+	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
@@ -127,7 +131,7 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		log.InfoContext(ctx, "sched: "+CIHeldDetail)
 		return
 	}
-	if err := s.recordPickUsage(ctx, p, id, res.Usage); err != nil {
+	if err := s.recordUsage(ctx, p, id, pickUsageWhat, res.Usage); err != nil {
 		s.fail(ctx, err)
 		return
 	}
@@ -147,20 +151,24 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	}
 }
 
-// recordPickUsage appends the picker's tokens as a token_usage event of the task; it carries counts only.
-func (s *Scheduler) recordPickUsage(ctx context.Context, p config.Project, id model.TaskID, u headless.Usage) error {
+// pickUsageWhat labels the picker's token_usage event.
+const pickUsageWhat = "pick"
+
+// recordUsage appends a headless run's tokens as a token_usage event of the task, labelled what; counts only.
+func (s *Scheduler) recordUsage(ctx context.Context, p config.Project, id model.TaskID, what string,
+	u headless.Usage) error {
 	if u.Total() == 0 {
 		return nil
 	}
 	ev := model.Event{Type: model.EventTokenUsage, Project: p.Name, TaskID: id,
-		Detail: fmt.Sprintf("pick: %d tokens (input %d, output %d, cache creation %d, cache read %d)",
-			u.Total(), u.Input, u.Output, u.CacheCreation, u.CacheRead)}
+		Detail: fmt.Sprintf("%s: %d tokens (input %d, output %d, cache creation %d, cache read %d)",
+			what, u.Total(), u.Input, u.Output, u.CacheCreation, u.CacheRead)}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, ev)
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("sched: record the pick usage of task %s: %w", id, err)
+		return fmt.Errorf("sched: record the %s usage of task %s: %w", what, id, err)
 	}
 	return nil
 }

@@ -187,6 +187,14 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 
+## Plan tasks (PL-2 to PL-4)
+
+A plan task (`fanin task add --plan`) runs no worker. `begin` runs `Deps.Planner` in the background on the task's
+slot. A valid plan is stored and asked as an owner question of kind `plan`, and the task waits in `needs_owner`. Once
+answered it is queued again: `approve` queues the revision's tasks and ends it done, `drop` ends it done, and any
+other text runs the planner for the next revision. A bad plan, a refused plan task, or a nil `Deps.Planner` or
+`Deps.Owner` ends it failed with `plan failed: …` and a note. Details in the [plan spec](plan.md).
+
 ## PR tasks (GH-7 to GH-14, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
 
 A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an

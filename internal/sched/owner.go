@@ -19,8 +19,9 @@ var ErrNoWorker = errors.New("sched: no live worker for the answer")
 // unreadableNote is the note on a dialog the owner can only answer in the pane (SCENARIOS AW-9).
 const unreadableNote = "%s shows a dialog fanin cannot answer (dialog: %s); answer it in the pane"
 
-// Questions takes the workers' dialogs and pane answers; *owner.Service is the real one.
+// Questions takes the workers' dialogs and pane answers and asks plan revisions; *owner.Service is the real one.
 type Questions interface {
+	AskWith(ctx context.Context, q model.OwnerQuestion, before func(ctx context.Context, tx *store.Tx) error) (string, error)
 	AskDialog(ctx context.Context, d owner.Dialog) (string, error)
 	AnsweredInPane(ctx context.Context, run model.RunID) (int, error)
 }
@@ -31,9 +32,13 @@ type OwnerDelivery struct {
 	Runtime runtime.WorkerRuntime
 }
 
-// Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker.
+// Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
+// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
+	if q.Kind == model.QuestionPlan {
+		return nil
+	}
 	if q.RunID == "" {
 		return fmt.Errorf("%w: question %q of task %q names no run; answer the worker by hand", ErrNoWorker, q.ID,
 			q.TaskID)

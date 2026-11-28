@@ -137,7 +137,7 @@ builds them.
   triggers), validated against an embedded JSON Schema; unknown keys are rejected. Secrets are referenced by
   name and never stored in config.
 - **Task shapes.** Besides "implement and merge a PR" a task can end in a report (analysis, alert analysis) or
-  in a decision request for the owner.
+  in a decision request for the owner, or in queued tasks: a plan the owner approves ([`spec/plan.md`](spec/plan.md)).
 - **Intake.** CLI, forge webhooks and labels, cron, alert webhooks and chat commands all produce the same task
   request.
 - **Context and token budget.** One fresh worker per task; runs are bounded and handed over instead of nudged

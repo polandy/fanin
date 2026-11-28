@@ -3,13 +3,14 @@
 Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/webhook_routes.go`,
 `cmd/fanin/cmd_task.go` and `cmd/fanind/intake.go`. Direction: [concept](../concept.md), Intake. Every source
 produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and release deploys
-(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-5, DR-1, DR-2.
+(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-5, DR-1, DR-2, PL-1.
 
 ## TaskRequest
 
-`Project`, exactly one of `Task` (owner task, shape `pr`) and `Analyze` (owner question, shape `analysis`), optional
+`Project`, exactly one of `Task` (owner task, shape `pr`), `Analyze` (owner question, shape `analysis`) and `Plan`
+(owner goal, shape `plan`, see [plan](plan.md)), optional
 `Model`, `Worker` (worker kind), `After` (task IDs) and `AllowedPaths` (the file scope, see
-[gate](gate.md#task-scope-scenarios-sc-1-sc-2)), and an optional `ID`. Both forms set `OwnerTask`
+[gate](gate.md#task-scope-scenarios-sc-1-sc-2)), and an optional `ID`. All three set `OwnerTask`
 (SCENARIOS PK-6), so no picker runs and the project loop ends after the first merge. The title is the first line of
 the text, cut at 80 runes.
 
@@ -17,9 +18,9 @@ the text, cut at 80 runes.
 
 `Service.Enqueue` validates and queues in one transaction; on any error nothing is queued.
 
-- `CheckFlags` (no config needed, so the CLI runs it before any call): `task` with `analyze`, neither, or
-  `--worker opencode` without a task is `ErrInvalid` (PK-7); `AllowedPaths` that break `scope.Validate` are
-  `ErrInvalid` (SC-1).
+- `CheckFlags` (no config needed, so the CLI runs it before any call): more than one of `task`, `analyze` and
+  `plan`, none, or `--worker opencode` without a task is `ErrInvalid` (PK-7, PL-1); `AllowedPaths` that break
+  `scope.Validate`, or any on a plan, are `ErrInvalid` (SC-1, PL-1).
 - `Validate`: an unknown project is `ErrUnknownProject`; an unknown worker kind, or a model the effective kind
   (the request's worker, else the project's) does not list, is `ErrInvalid` (PK-7). A kind without models takes no
   model.
@@ -27,6 +28,8 @@ the text, cut at 80 runes.
   refused (SP-9).
 - `After` tasks must exist in the same project, else `ErrInvalid`.
 - An explicit `ID` that exists is `ErrExists`; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
+- `intake.Queue` runs these checks and creates the task in a caller's transaction; an approved plan queues its tasks
+  through it (PL-4).
 
 The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usage error (exit 2).
 
@@ -94,5 +97,5 @@ is lost, and the sender's redelivery starts it again.
 
 ## CLI
 
-`fanin task add --project P (--task TEXT | --analyze TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]...` prints the new
+`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]...` prints the new
 ID. `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.

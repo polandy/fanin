@@ -70,6 +70,8 @@ type Deps struct {
 	Store   *store.Store
 	Runtime runtime.WorkerRuntime
 	Picker  Picker
+	// Planner runs the plan run of a plan task; nil fails every plan task (SCENARIOS PL-2).
+	Planner Planner
 	Files   RunFiles
 	Clock   clock.Clock
 	Log     *slog.Logger
@@ -116,7 +118,7 @@ type Scheduler struct {
 	projects []config.Project
 	cursor   int64
 	watched  map[model.RunID]*watch
-	// picking holds the slot of each task whose picker runs.
+	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool

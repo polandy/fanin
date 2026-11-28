@@ -17,7 +17,10 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
   (`owner.AnsweredInPaneAnswer`, logged `owner answer for <run>: answered in the pane`) and moves the task back to
   `running`; nothing is delivered (SCENARIOS WA-3). A run without an open question changes nothing.
 - Kinds: `dialog` (a worker's numbered menu; only an option number is a valid answer) and `transcript` (a
-  question in the worker's output; free text too when `allow_text` is set).
+  question in the worker's output; free text too when `allow_text` is set) and `plan` (a plan revision to approve,
+  drop or answer with feedback; nothing is delivered, the scheduler reads the recorded answer, see [plan](plan.md)).
+- `AskWith(ctx, q, before)` is `Ask` that first runs `before` in the same transaction, so a caller's own write (the
+  plan revision) and the question land together or not at all (SCENARIOS PL-3).
 
 `Service.SetNotifier` sets the push channel ([notify](notify.md)). After the question is stored, `Ask` sends one
 note and logs `notified` or `notify_failed` with the project; a failed send never undoes the question

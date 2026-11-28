@@ -27,6 +27,7 @@ import (
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/pick"
+	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
@@ -252,6 +253,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 		Worktrees: worktree.New(runner),
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		Scopes:    fg,
+		Planner:   plan.New(headless.New(exec.Runner{}, d.clock, log), 0),
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, nil
 }
 

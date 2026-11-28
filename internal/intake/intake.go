@@ -37,9 +37,11 @@ type TaskRequest struct {
 	// ID names the task; empty takes the next "<project>-<n>".
 	ID      model.TaskID
 	Project string
-	// Task is an owner task (shape pr); Analyze is an owner question (shape analysis). Exactly one is set.
+	// Task is an owner task (shape pr), Analyze an owner question (shape analysis) and Plan a goal or plan to plan
+	// (shape plan, SCENARIOS PL-1). Exactly one is set.
 	Task    string
 	Analyze string
+	Plan    string
 	// Model and Worker override the project's model and worker kind.
 	Model  string
 	Worker string
@@ -62,16 +64,24 @@ func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
 }
 
-// CheckFlags checks the rules that need no config: exactly one of Task and Analyze, opencode only for a task and
-// a valid scope (see SCENARIOS PK-7, SC-1).
+// CheckFlags checks the rules that need no config: exactly one of Task, Analyze and Plan, opencode only for a task,
+// no scope on a plan and a valid scope (see SCENARIOS PK-7, SC-1, PL-1).
 func (r TaskRequest) CheckFlags() error {
+	set := 0
+	for _, text := range []string{r.Task, r.Analyze, r.Plan} {
+		if strings.TrimSpace(text) != "" {
+			set++
+		}
+	}
 	switch {
-	case strings.TrimSpace(r.Task) != "" && strings.TrimSpace(r.Analyze) != "":
-		return invalidf("task and analyze together; give the owner task or the owner question, not both")
-	case strings.TrimSpace(r.Task) == "" && strings.TrimSpace(r.Analyze) == "":
-		return invalidf("no task text; give the task or the analysis question")
+	case set > 1:
+		return invalidf("more than one of task, analyze and plan; give exactly one")
+	case set == 0:
+		return invalidf("no task text; give the task, the analysis question or the plan goal")
 	case r.Worker == KindOpencode && strings.TrimSpace(r.Task) == "":
-		return invalidf("worker %s without a task; opencode takes owner tasks only, never analyses", KindOpencode)
+		return invalidf("worker %s without a task; opencode takes owner tasks only, never analyses or plans", KindOpencode)
+	case strings.TrimSpace(r.Plan) != "" && len(r.AllowedPaths) > 0:
+		return invalidf("allowed_paths on a plan; the plan gives each of its tasks its own scope")
 	}
 	if err := scope.Validate(r.AllowedPaths); err != nil {
 		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
@@ -111,46 +121,57 @@ func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
 
 // Enqueue validates r and queues it as a task in one transaction; nothing is queued on an error.
 func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error) {
-	if _, err := r.Validate(s.cfg); err != nil {
-		return model.Task{}, err
-	}
-	var task model.Task
+	var id model.TaskID
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		for _, dep := range r.After {
-			d, err := tx.Task(ctx, dep)
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-				return invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
-			case err != nil:
-				return err
-			case d.Project != r.Project:
-				return invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
-			}
-		}
-		task = r.task()
-		if task.ID == "" {
-			id, err := tx.NextTaskID(ctx, r.Project)
-			if err != nil {
-				return err
-			}
-			task.ID = id
-		} else if _, err := tx.Task(ctx, task.ID); err == nil {
-			return fmt.Errorf("%w: %q", ErrExists, task.ID)
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		return tx.CreateTask(ctx, task)
+		var err error
+		id, err = Queue(ctx, tx, s.cfg, r)
+		return err
 	})
 	if err != nil {
 		return model.Task{}, err
 	}
-	return s.st.Task(ctx, task.ID)
+	return s.st.Task(ctx, id)
+}
+
+// Queue validates r against cfg and creates its task inside tx, so a caller can queue several tasks in one
+// transition (SCENARIOS PL-4); it returns the task's ID.
+func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) (model.TaskID, error) {
+	if _, err := r.Validate(cfg); err != nil {
+		return "", err
+	}
+	for _, dep := range r.After {
+		d, err := tx.Task(ctx, dep)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return "", invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
+		case err != nil:
+			return "", err
+		case d.Project != r.Project:
+			return "", invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
+		}
+	}
+	task := r.task()
+	if task.ID == "" {
+		id, err := tx.NextTaskID(ctx, r.Project)
+		if err != nil {
+			return "", err
+		}
+		task.ID = id
+	} else if _, err := tx.Task(ctx, task.ID); err == nil {
+		return "", fmt.Errorf("%w: %q", ErrExists, task.ID)
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	return task.ID, tx.CreateTask(ctx, task)
 }
 
 func (r TaskRequest) task() model.Task {
 	text, shape := r.Task, model.ShapePR
-	if strings.TrimSpace(r.Analyze) != "" {
+	switch {
+	case strings.TrimSpace(r.Analyze) != "":
 		text, shape = r.Analyze, model.ShapeAnalysis
+	case strings.TrimSpace(r.Plan) != "":
+		text, shape = r.Plan, model.ShapePlan
 	}
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,

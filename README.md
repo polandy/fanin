@@ -66,7 +66,7 @@ The plan below is built. The bash loops are retired project by project, followin
 - [x] Config as validated YAML
 - [x] Shadow store: `fanind` follows the old state and fills SQLite
 - [x] Owner channel: questions answered through CLI, MCP and UI
-- [x] New task shapes: analysis tasks end to end (alerts follow)
+- [x] New task shapes: analysis tasks end to end (alerts follow), plan tasks
 - [x] The PR path moves to fanin, project by project
 - [x] The bash loops are retired
 

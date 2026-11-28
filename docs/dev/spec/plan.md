@@ -1,0 +1,67 @@
+# Plan tasks
+
+Status: implemented in `internal/plan`, `internal/sched/shape_plan.go`, `internal/store/plan.go` and
+`fanin task add --plan`. Scenarios: PL-1 to PL-4.
+
+A plan task turns an owner goal into queued tasks. A short read-only headless run explores the repo and answers with a
+plan. The owner approves one revision of it through the owner channel, and fanind then queues the plan's tasks.
+
+## Intake (PL-1)
+
+`fanin task add --project P --plan TEXT` (wire `plan`, `intake.TaskRequest.Plan`) queues an owner task of shape
+`plan`. It takes `--model`, `--worker` and `--after` like any owner task. It is refused (400, exit 2) with
+`--task` or `--analyze`, with `--worker opencode` (opencode never plans), or with `--allow`, because each task of
+the plan carries its own scope.
+
+## The plan (PL-2)
+
+The planner's answer is the last fenced ` ```json ` block of its output. It is validated against the embedded
+`internal/plan/plan.schema.json` and then against the rules the schema cannot state:
+
+| Field | Rule |
+|---|---|
+| `mode` | `options` for a goal: 2 or 3 `approaches` (each with `name`, `summary`, `risks`, `non_goals`) and `recommended`, an index into them. `review` for a concrete owner plan: no approaches, `recommended` 0, only `risks` and `gaps` |
+| `summary` | one text |
+| `tasks` | 1 to 20, the tasks of the recommended approach only (or of the reviewed plan) |
+| `tasks[].key` | `^[a-z0-9][a-z0-9-]{0,31}$`, unique in the plan |
+| `tasks[].title`, `prompt` | the queued task's first line and body |
+| `tasks[].allowed_paths` | at most 20, each passing `scope.Validate` (SC-1); empty means no scope |
+| `tasks[].checks` | 1 to 10 commands or acceptance points |
+| `tasks[].model` | optional; checked against the worker kind's models |
+| `tasks[].after` | keys of earlier tasks of the plan only |
+
+Unknown keys, no block, junk, a broken rule, a failed run or a timeout are `plan.ErrBadPlan`, never a plan: the
+plan task ends `failed` with `plan failed: <cause>` and the owner gets a note. The same happens when a plan task
+breaks the config (an unknown model, say) or when `Deps.Planner` or `Deps.Owner` is nil (`sched.ErrNoPlanner`):
+fanind fails closed.
+
+## The run (PL-3)
+
+`plan.Planner` runs `claude -p` through the headless runtime (see [headless runtime](headless-picker.md)) in the
+project's repo with the tools `Read`, `Glob` and `Grep` only, so it changes nothing. It runs with the model of the
+task's worker (`config.WorkerModel`) and a 600 s timeout. The prompt carries the owner's text, the schema and, for a
+revision, the previous plan and the owner's feedback. The run holds the task's slot as a pick does, and its tokens
+are a `token_usage` event `plan: <n> tokens …`.
+
+A valid plan is stored as revision `n` (`plans` table, with its feedback and question ID). In the same transaction
+the task moves to `needs_owner`, and an owner question of kind `plan` is asked (`owner.Service.AskWith`). The
+question text stands alone: the approaches with risks and non-goals, the recommended one marked, the risks, the gaps,
+and each task with its paths, checks and order. A task that left `queued` during the run, a cancel for example, is
+asked nothing and its plan is dropped.
+
+## The answer (PL-4)
+
+The answer goes through the owner channel like any other: CLI, MCP or UI, bound to the task revision (OA-9). A plan
+answer is not delivered to a worker; it is recorded and the task goes back to `queued`. The scheduler then reads it:
+
+- `approve` (option 1) queues every task of that revision in one transaction and ends the plan task `done` with
+  `plan revision <n> approved: queued <k> tasks`. Each task is an owner PR task `<plan task ID>-<key>` in the
+  plan task's project, with the plan task's worker kind, the plan task's `model`, `allowed_paths` and `after`
+  (mapped to sibling IDs). Its prompt is the title, the prompt and the checks, which the worker must pass and the
+  review verifies (see [worker contract](worker-contract.md)). If one task cannot be queued (its ID exists, say),
+  nothing is queued and the plan task fails.
+- `drop` (option 2) ends the plan task `done` with `plan revision <n> dropped by the owner` and queues nothing.
+- Any other text is feedback: the planner runs again with the previous plan and the text, and its answer is
+  revision `n+1`. To choose another approach, the owner names it in the feedback.
+
+While a plan question is open, a scheduler restart finds the task `needs_owner` and leaves it there.

@@ -15,10 +15,12 @@ const (
 	ShapePR       Shape = "pr"
 	ShapeAnalysis Shape = "analysis"
 	ShapeDecision Shape = "decision"
+	// ShapePlan ends in an approved plan whose tasks are queued (see SCENARIOS PL-1).
+	ShapePlan Shape = "plan"
 )
 
 // AllShapes lists every Shape.
-var AllShapes = []Shape{ShapePR, ShapeAnalysis, ShapeDecision}
+var AllShapes = []Shape{ShapePR, ShapeAnalysis, ShapeDecision, ShapePlan}
 
 // ParseShape reads a stored shape; an unknown value is ErrUnknownValue.
 func ParseShape(s string) (Shape, error) { return parse("shape", s, AllShapes) }

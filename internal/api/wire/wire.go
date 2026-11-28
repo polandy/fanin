@@ -267,12 +267,13 @@ type Ack struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// TaskRequest is the body of POST /api/v1/tasks: an owner task or an owner question.
+// TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
 type TaskRequest struct {
 	ID      string   `json:"id,omitempty"`
 	Project string   `json:"project"`
 	Task    string   `json:"task,omitempty"`
 	Analyze string   `json:"analyze,omitempty"`
+	Plan    string   `json:"plan,omitempty"`
 	Model   string   `json:"model,omitempty"`
 	Worker  string   `json:"worker,omitempty"`
 	After   []string `json:"after,omitempty"`
