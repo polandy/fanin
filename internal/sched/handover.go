@@ -157,7 +157,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, run model.Run,
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
-	spec.MCPConfig, spec.Settings = paths.MCPConfig, paths.Settings
+	spec.MCPConfig, spec.Settings, spec.OpencodeConfig = paths.MCPConfig, paths.Settings, paths.OpencodeConfig
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: spawning", "agent", spec.Agent, "slot", run.Slot, "model", spec.Model,
 		"worktree", spec.Worktree)
