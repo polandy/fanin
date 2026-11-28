@@ -117,8 +117,8 @@ func (s *Scheduler) resultAnswered(ctx context.Context, ev model.Event) error {
 	return nil
 }
 
-// waitsOnOwner says whether run waits on the owner: its last event is a dialog no sign of work or answer followed,
-// or it has an open question.
+// waitsOnOwner says whether run waits on the owner: its last event is a dialog with no later sign of work or
+// answer, or its task has an open question of run.
 func (s *Scheduler) waitsOnOwner(ctx context.Context, run model.Run, act time.Time) (bool, error) {
 	if w := s.watched[run.ID]; w != nil && w.last.Type == runtime.RunEventDialog && !act.After(w.dialogAt) {
 		return true, nil
