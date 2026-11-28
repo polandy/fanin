@@ -17,6 +17,7 @@ const (
 	keyMaxParallel = "max_parallel"
 	wordRetired    = "retired"
 	fileAlpha      = "projects/alpha.yaml"
+	ptrDefaults    = "/defaults"
 )
 
 const (
@@ -192,6 +193,22 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+func TestLoadReviewChecksOC10(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+		"  - kind: render\n    artifact: shots\n    widths: [800]\n    max_files: 3\n    max_bytes: 1000\n"}))
+	want := []ReviewCheck{
+		{Kind: ReviewCheckRender, Artifact: "fanin-render", Widths: []int{1280, 390}, MaxFiles: 20, MaxBytes: 20971520},
+		{Kind: ReviewCheckRender, Artifact: "shots", Widths: []int{800}, MaxFiles: 3, MaxBytes: 1000},
+	}
+	alpha, beta := cfg.Projects[0], cfg.Projects[1]
+	if diff := cmp.Diff(want, alpha.ReviewChecks); diff != "" {
+		t.Errorf("review_checks (-want +got):\n%s", diff)
+	}
+	if len(beta.ReviewChecks) != 0 {
+		t.Errorf("beta review_checks = %+v, want none", beta.ReviewChecks)
+	}
+}
+
 func TestLoadOptionalFilesMayBeMissing(t *testing.T) {
 	cfg, _ := mustLoad(t, map[string]string{fileFanin: faninYAML})
 	if len(cfg.Projects) != 0 || cfg.Log.Level != LevelInfo {
@@ -223,7 +240,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"ST-4_unknown_nested_key", map[string]string{fileFanin: strings.Replace(faninYAML, "format: text",
 			"format: text\n  colour: blue", 1)}, fileFanin, []string{"/log", unknownKey}},
 		{"ST-4_unknown_defaults_key", map[string]string{fileFanin: faninYAML + "  colour: blue\n"}, fileFanin,
-			[]string{"/defaults", unknownKey}},
+			[]string{ptrDefaults, unknownKey}},
 		{"ST-4_unknown_file", map[string]string{"extra.yaml": "a: 1\n"}, "extra.yaml", []string{fileFanin}},
 		{"ST-4_project_yml_is_not_skipped", map[string]string{"projects/gamma.yml": alphaYAML}, "gamma.yml",
 			[]string{ruleFileKnown, extYAML}},
@@ -237,6 +254,14 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/path"}},
 		{"SP-12_relative_worktree_dir", map[string]string{alpha: alphaYAML + "worktree_dir: trees\n"}, alpha,
 			[]string{"/worktree_dir"}},
+		{"OC-10_unknown_review_check_kind", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: lint\n"},
+			alpha, []string{"/review_checks/0/kind"}},
+		{"OC-10_render_width_zero", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+			"    widths: [0]\n"}, alpha, []string{"/review_checks/0/widths/0"}},
+		{"OC-10_render_unknown_key", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
+			"    colour: blue\n"}, alpha, []string{"/review_checks/0"}},
+		{"OC-10_review_checks_not_a_default", map[string]string{fileFanin: faninYAML + "  review_checks: []\n"},
+			fileFanin, []string{ptrDefaults}},
 		{"ST-4_bad_duration", map[string]string{alpha: alphaYAML + "stall_after: soon\n"}, alpha,
 			[]string{"/stall_after", "soon"}},
 		{"ST-4_bad_project_file_name", map[string]string{"projects/Alpha Two.yaml": alphaYAML}, "Alpha Two.yaml",
@@ -250,7 +275,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"LN-2_max_parallel_missing", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2\n", "",
 			1)}, alpha, []string{keyMaxParallel, "required"}},
 		{"LN-2_max_parallel_not_a_default", map[string]string{fileFanin: faninYAML + "  max_parallel: 3\n"},
-			fileFanin, []string{"/defaults", keyMaxParallel}},
+			fileFanin, []string{ptrDefaults, keyMaxParallel}},
 		{"LN-2_retired_lanes", map[string]string{alpha: alphaYAML + "lanes: [a, b]\n"}, alpha,
 			[]string{"/lanes", wordRetired, keyMaxParallel}},
 		{"ST-4_retired_machine", map[string]string{alpha: alphaYAML + "machine: host-a\n"}, alpha,

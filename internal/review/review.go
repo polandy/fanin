@@ -83,6 +83,8 @@ type Config struct {
 	Skill   string
 	Model   string
 	Timeout time.Duration
+	// Render lists the project's render checks (review_checks of kind render).
+	Render []RenderCheck
 }
 
 // Request is the review of one PR of one project.
@@ -94,6 +96,8 @@ type Request struct {
 	Number  int
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
+	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
+	Claim *model.Result
 }
 
 // Result is a posted verdict.
@@ -108,6 +112,8 @@ type Result struct {
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text  string
 	Usage headless.Usage
+	// Files are the render files the review was given and named as inspected.
+	Files []File
 }
 
 // Reviewer runs reviews through a headless runtime and git through a runtime.Runner.
@@ -146,18 +152,24 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
 		return Result{}, err
 	}
-	reviewed, err := r.carriedReview(ctx, req, pr)
-	if err != nil {
-		return Result{}, err
-	}
-	if reviewed != "" {
-		return r.carry(ctx, req, pr, reviewed)
+	if len(r.cfg.Render) == 0 {
+		reviewed, err := r.carriedReview(ctx, req, pr)
+		if err != nil {
+			return Result{}, err
+		}
+		if reviewed != "" {
+			return r.carry(ctx, req, pr, reviewed)
+		}
 	}
 	wt := Worktree(req.Dir, req.Number)
 	if err := r.addWorktree(ctx, req.Dir, wt, pr); err != nil {
 		return Result{}, err
 	}
-	res, err := r.run(ctx, req, pr, wt, before)
+	var res Result
+	ev, err := r.collect(ctx, req, pr, wt)
+	if err == nil {
+		res, err = r.run(ctx, req, pr, wt, before, ev)
+	}
 	if err == nil {
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
 	}
@@ -177,7 +189,7 @@ func (r *Reviewer) validate(req Request) error {
 		return fmt.Errorf("%w: review of %q has skill %q, model %q, timeout %s; set review_skill, review_model "+
 			"and a positive review_timeout", runtime.ErrInvalidSpec, req.Project, r.cfg.Skill, r.cfg.Model, r.cfg.Timeout)
 	}
-	return nil
+	return validateRender(req.Project, r.cfg.Render)
 }
 
 // prReader reads a PR.
@@ -226,9 +238,10 @@ func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
 }
 
 // run runs the skill and reads its comment, once more with CorrectionNote when the comment has no verdict.
-func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA}
-	prompt := Prompt(r.cfg.Skill, pr)
+func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
+	ev evidence) (Result, error) {
+	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files}
+	prompt := Prompt(r.cfg.Skill, pr) + ev.text
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
 			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: lfsEnv,
@@ -248,6 +261,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
+			err = uninspected(c.Body, ev.files)
+		}
+		if err == nil {
 			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
 			return res, nil
 		}
@@ -255,7 +271,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
-		prompt = Prompt(r.cfg.Skill, pr) + correction(ue.reason)
+		prompt = Prompt(r.cfg.Skill, pr) + ev.text + correction(ue.reason)
 	}
 }
 

@@ -65,6 +65,25 @@ On the owner's go, fanind squash-merges the PR through the same forge with the s
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
 worktrees under `state/prego/`.
 
+### Review checks
+
+`review_checks` gives fanind's review of each PR head more evidence. The one kind is `render`: the project's CI
+renders screenshots of the head and uploads them as an artifact; fanind never renders them itself.
+
+```yaml
+review_checks:
+  - kind: render
+    artifact: fanin-render   # default
+    widths: [1280, 390]      # default; each width needs a file <name>-<width>.png
+    max_files: 20            # default
+    max_bytes: 20971520      # default, for the artifact and its files in sum
+```
+
+fanind downloads the newest unexpired artifact of that name from a run on the head, hashes each PNG and hands them
+to the review, which must name every file on an `Inspected:` line. A missing artifact, a file that is no PNG, a
+width without a file or a limit passed posts no review status; the gate keeps the PR red until the next try works.
+A project with a render check gets no carried review for a base merge.
+
 ## worker-kinds.yaml
 
 ```yaml
@@ -110,6 +129,7 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
+| `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 
 Settings, in a project file or under `defaults`:
 

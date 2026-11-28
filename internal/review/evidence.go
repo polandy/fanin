@@ -1,0 +1,141 @@
+package review
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// The limits of the evidence a review prompt carries (SCENARIOS OC-9).
+const (
+	// LogMax is the most bytes of one run's failed-step log, its tail.
+	LogMax = 8000
+	// MaxLogs is the most failed runs whose logs the prompt carries.
+	MaxLogs = 3
+)
+
+// The headers that keep fanind's evidence apart from the worker's claims in the prompt.
+const (
+	EvidenceHeader = "Evidence collected by fanind (verified)"
+	ClaimsHeader   = "Worker's report (unverified claims)"
+)
+
+// ErrEvidence is evidence fanind cannot attach as configured; match it with errors.Is.
+var ErrEvidence = errors.New("review: unusable evidence")
+
+// evidence is the prompt part fanind adds to a run and the files the review must name as inspected.
+type evidence struct {
+	text  string
+	files []File
+}
+
+// collect reads the head's checks, the failed-step logs and the render files into the prompt part of the run.
+func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n## %s\n\nfanind read this from the forge itself, for head %s.\n\nChecks:\n", EvidenceHeader,
+		pr.HeadSHA)
+	failed := false
+	n := 0
+	for _, c := range pr.Checks {
+		if c.Name == gate.ReviewContext {
+			continue
+		}
+		n++
+		fmt.Fprintf(&b, "- %s: %s\n", oneLine(c.Name, TextLimit), c.State)
+		failed = failed || c.State == forge.CheckFailure || c.State == forge.CheckCancelled
+	}
+	if n == 0 {
+		b.WriteString("- none\n")
+	}
+	if failed {
+		if err := r.writeLogs(ctx, &b, req, pr); err != nil {
+			return evidence{}, err
+		}
+	}
+	files, err := r.collectRender(ctx, req, pr, wt)
+	if err != nil {
+		return evidence{}, err
+	}
+	writeFiles(&b, files)
+	writeClaim(&b, req.Claim)
+	return evidence{text: b.String(), files: files}, nil
+}
+
+func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {
+	cl, ok := r.forge.(forge.CILogs)
+	if !ok {
+		return fmt.Errorf("%w: a check on %s@%s failed and the forge reads no CI logs; review this PR by hand",
+			ErrEvidence, req.Repo, pr.HeadSHA)
+	}
+	logs, err := cl.FailedLogs(ctx, req.Repo, pr.HeadSHA)
+	if err != nil {
+		return fmt.Errorf("review: failed-step logs of %s@%s: %w", req.Repo, pr.HeadSHA, err)
+	}
+	fmt.Fprintf(b, "\nFailed-step logs, the last %d bytes of each:\n", LogMax)
+	for i, l := range logs {
+		if i == MaxLogs {
+			fmt.Fprintf(b, "\n(%d more failed runs not shown)\n", len(logs)-MaxLogs)
+			break
+		}
+		fmt.Fprintf(b, "\n### %s (run %d)\n\n", oneLine(l.Name, TextLimit), l.ID)
+		writeFenced(b, tail(l.Text, LogMax))
+	}
+	if len(logs) == 0 {
+		b.WriteString("- none: the forge lists no failed run on this head\n")
+	}
+	return nil
+}
+
+func writeClaim(b *strings.Builder, c *model.Result) {
+	fmt.Fprintf(b, "\n## %s\n\nWhat the worker said in its last fanin_report; nothing here is checked. Check every "+
+		"claim against the diff and the evidence above, and name a claim they contradict as a finding.\n\n", ClaimsHeader)
+	if c == nil {
+		b.WriteString("- none: the worker sent no report\n")
+		return
+	}
+	fmt.Fprintf(b, "- kind: %s\n", c.Kind)
+	if c.PR > 0 {
+		fmt.Fprintf(b, "- PR: #%d\n", c.PR)
+	}
+	if c.Branch != "" {
+		fmt.Fprintf(b, "- branch: %s\n", oneLine(c.Branch, TextLimit))
+	}
+	if c.Issue > 0 {
+		fmt.Fprintf(b, "- issue: #%d\n", c.Issue)
+	}
+	b.WriteString("- text:\n\n")
+	writeFenced(b, c.Text)
+}
+
+// writeFenced fences s with more backticks than any run in it, so s cannot close the fence.
+func writeFenced(b *strings.Builder, s string) {
+	longest, run := 0, 0
+	for _, r := range s {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+			continue
+		}
+		run = 0
+	}
+	fence := strings.Repeat("`", max(3, longest+1))
+	fmt.Fprintf(b, "%s\n%s\n%s\n", fence, strings.TrimRight(s, "\n"), fence)
+}
+
+// tail is the last n bytes of s, starting on a character boundary.
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	start := len(s) - n
+	for start < len(s) && !utf8.RuneStart(s[start]) {
+		start++
+	}
+	return s[start:]
+}

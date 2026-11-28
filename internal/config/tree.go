@@ -26,6 +26,8 @@ const (
 	extYML          = ".yml"
 	// keyDefaults holds the project settings defaults in fanin.yaml.
 	keyDefaults = "defaults"
+	// keyReviewChecks holds a project's review checks, whose entries get their defaults from the schema.
+	keyReviewChecks = "review_checks"
 )
 
 // rootSchemas maps each root file to its schema; only fanin.yaml is required.
@@ -248,7 +250,11 @@ func (t tree) build() (Config, error) {
 	}
 	daemonDefaults, _ := t.root[fileFanin].m[keyDefaults].(map[string]any)
 	for _, d := range t.projects {
-		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), d.m)
+		m, err := withReviewCheckDefaults(d.m)
+		if err != nil {
+			return Config{}, err
+		}
+		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)
 		var p Project
 		if err := decodeStrict(d.path, merged, &p); err != nil {
 			return Config{}, err

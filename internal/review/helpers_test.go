@@ -2,8 +2,11 @@ package review_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +33,8 @@ const (
 	parentSHA   = "0123456789abcdef"
 	baseSHA     = "9876543210fedcba"
 	reviewModel = "sonnet"
+	claudeBin   = "claude"
+	gitWorktree = "worktree"
 	commentURL  = "https://github.com/acme/widget/pull/42#issuecomment-9"
 	okJSON      = `{"is_error":false,"result":"review posted","usage":` +
 		`{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":3,"cache_read_input_tokens":7}}`
@@ -53,9 +58,9 @@ var (
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	addArgv     = []string{gitBin, "-C", repoDir, "worktree", "add", "-q", "--detach", worktree, headSHA}
-	removeArgv  = []string{gitBin, "-C", repoDir, "worktree", "remove", "--force", worktree}
-	claudeArgv  = []string{"claude", "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
+	addArgv     = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
+	removeArgv  = []string{gitBin, "-C", repoDir, gitWorktree, "remove", "--force", worktree}
+	claudeArgv  = []string{claudeBin, "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
 		strings.Join(review.AllowedTools, ",")}
 	start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )
@@ -77,6 +82,18 @@ type fakeForge struct {
 	postErr         error
 	statuses        []forge.Status
 	commitChecksErr error
+	// ci replaces the one green CI check on the head when set.
+	ci        []forge.Check
+	logs      []forge.RunLog
+	logsErr   error
+	logCalls  int
+	artifact  forge.Artifact
+	artErr    error
+	dlErr     error
+	downloads []string
+	// files is what DownloadArtifact writes into its directory; links become symlinks to their value.
+	files map[string][]byte
+	links map[string]string
 }
 
 func newForge(comments ...[]forge.Comment) *fakeForge {
@@ -97,9 +114,59 @@ func (f *fakeForge) PR(_ context.Context, _ string, _ int) (forge.PR, error) {
 		return forge.PR{}, f.prErr
 	}
 	pr := f.pr
-	pr.Checks = append([]forge.Check{{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}},
-		f.checksOf(pr.HeadSHA)...)
+	ci := f.ci
+	if ci == nil {
+		ci = []forge.Check{{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}}
+	}
+	pr.Checks = append(append([]forge.Check{}, ci...), f.checksOf(pr.HeadSHA)...)
 	return pr, nil
+}
+
+func (f *fakeForge) FailedLogs(_ context.Context, _, _ string) ([]forge.RunLog, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logCalls++
+	return f.logs, f.logsErr
+}
+
+func (f *fakeForge) Artifact(_ context.Context, _, sha, name string) (forge.Artifact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.artErr != nil {
+		return forge.Artifact{}, f.artErr
+	}
+	if sha != f.pr.HeadSHA || name != f.artifact.Name {
+		return forge.Artifact{}, fmt.Errorf("%w: artifact %q on %s", forge.ErrNotFound, name, sha)
+	}
+	return f.artifact, nil
+}
+
+// DownloadArtifact writes files and links into dir, as gh run download unpacks the artifact.
+func (f *fakeForge) DownloadArtifact(_ context.Context, _ string, _ forge.Artifact, dir string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.downloads = append(f.downloads, dir)
+	if f.dlErr != nil {
+		return f.dlErr
+	}
+	for name, data := range f.files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			return err
+		}
+	}
+	for name, target := range f.links {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *fakeForge) Comments(_ context.Context, _ string, _ int) ([]forge.Comment, error) {
