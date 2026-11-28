@@ -29,13 +29,17 @@ var errSend = errors.New("send failed")
 
 // fakeDeliverer records every delivery and fails with err when set.
 type fakeDeliverer struct {
-	got []Delivery
-	err error
+	got    []Delivery
+	err    error
+	during func() // another writer, run while the answer is delivered
 }
 
 func (f *fakeDeliverer) Deliver(_ context.Context, d Delivery) error {
 	if f.err != nil {
 		return f.err
+	}
+	if f.during != nil {
+		f.during()
 	}
 	f.got = append(f.got, d)
 	return nil
@@ -448,5 +452,35 @@ func TestOA9BoundAnswerIsDelivered(t *testing.T) {
 	}
 	if len(e.del.got) != 1 || e.del.got[0].Question.ID != q.ID {
 		t.Errorf("deliveries %+v, want one for question %s", e.del.got, q.ID)
+	}
+}
+
+// A writer that moves the task on while the answer is delivered wins: the question closes, the task stays as that
+// writer left it (see SCENARIOS OA-10).
+func TestOA10AnswerLosesToAWriterDuringDelivery(t *testing.T) {
+	e := newEnv(t)
+	e.ask(t, model.QuestionDialog, false)
+	first := e.open(t)
+	var second string
+	e.del.during = func() {
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, taskID, model.TaskRunning, "another writer")
+		}); err != nil {
+			t.Fatalf("another writer: %v", err)
+		}
+		second = e.ask(t, model.QuestionDialog, false)
+	}
+	if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	if got := e.state(t); got != model.TaskNeedsOwner {
+		t.Errorf("task state = %s, want needs_owner (the newer question's)", got)
+	}
+	if got := e.open(t); got.ID != second {
+		t.Errorf("open question = %s, want the newer %s", got.ID, second)
+	}
+	q, err := e.st.Question(context.Background(), first.ID)
+	if err != nil || q.AnsweredAt.IsZero() {
+		t.Errorf("delivered question %s = %+v %v, want it answered", first.ID, q, err)
 	}
 }
