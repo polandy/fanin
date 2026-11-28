@@ -21,19 +21,25 @@ const (
 	runID   = model.RunID("r1")
 	optShip = "ship"
 	optWait = "wait"
+	gitPush = "Allow git push?"
+	unknown = "nope"
 )
 
 var errSend = errors.New("send failed")
 
 // fakeDeliverer records every delivery and fails with err when set.
 type fakeDeliverer struct {
-	got []Delivery
-	err error
+	got    []Delivery
+	err    error
+	during func() // another writer, run while the answer is delivered
 }
 
 func (f *fakeDeliverer) Deliver(_ context.Context, d Delivery) error {
 	if f.err != nil {
 		return f.err
+	}
+	if f.during != nil {
+		f.during()
 	}
 	f.got = append(f.got, d)
 	return nil
@@ -118,7 +124,7 @@ func TestAnswer(t *testing.T) {
 		for _, raw := range []string{"ship it", "0", "3", "12", ""} {
 			e := newEnv(t)
 			id := e.ask(t, model.QuestionDialog, false)
-			_, err := e.svc.Answer(context.Background(), taskID, raw)
+			_, err := e.svc.Answer(context.Background(), taskID, raw, Ref{})
 			if !errors.Is(err, ErrInvalidAnswer) {
 				t.Fatalf("Answer(%q) = %v, want ErrInvalidAnswer", raw, err)
 			}
@@ -134,7 +140,7 @@ func TestAnswer(t *testing.T) {
 	t.Run("OA-1_option_number_is_pressed_as_a_key", func(t *testing.T) {
 		e := newEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		if _, err := e.svc.Answer(context.Background(), taskID, " 2 "); err != nil {
+		if _, err := e.svc.Answer(context.Background(), taskID, " 2 ", Ref{}); err != nil {
 			t.Fatal(err)
 		}
 		if len(e.del.got) != 1 || e.del.got[0].Mode != DeliverKey || e.del.got[0].Option != 2 || e.del.got[0].Text != optWait {
@@ -147,7 +153,7 @@ func TestAnswer(t *testing.T) {
 	t.Run("OA-2_transcript_answer_goes_in_as_a_prompt_and_is_logged", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.ask(t, model.QuestionTranscript, true)
-		d, err := e.svc.Answer(context.Background(), taskID, "ship after the audit")
+		d, err := e.svc.Answer(context.Background(), taskID, "ship after the audit", Ref{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +173,7 @@ func TestAnswer(t *testing.T) {
 		e := newEnv(t)
 		id := e.ask(t, model.QuestionTranscript, false)
 		e.del.err = errSend
-		_, err := e.svc.Answer(context.Background(), taskID, "1")
+		_, err := e.svc.Answer(context.Background(), taskID, "1", Ref{})
 		if !errors.Is(err, ErrDelivery) || !errors.Is(err, errSend) {
 			t.Fatalf("Answer = %v, want ErrDelivery wrapping the send error", err)
 		}
@@ -183,13 +189,13 @@ func TestAnswer(t *testing.T) {
 		e := newEnv(t)
 		e.ask(t, model.QuestionTranscript, false)
 		svc := New(e.st, NoDeliverer{}, nil)
-		if _, err := svc.Answer(context.Background(), taskID, "1"); !errors.Is(err, ErrNoDeliverer) {
+		if _, err := svc.Answer(context.Background(), taskID, "1", Ref{}); !errors.Is(err, ErrNoDeliverer) {
 			t.Errorf("Answer = %v, want ErrNoDeliverer", err)
 		}
 	})
 	t.Run("no_open_question", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.Answer(context.Background(), taskID, "1"); !errors.Is(err, store.ErrNotFound) {
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("Answer = %v, want ErrNotFound", err)
 		}
 	})
@@ -199,7 +205,7 @@ func TestAnswer(t *testing.T) {
 			Question: "q?", Options: []model.Option{{Label: optShip}, {Label: optWait}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.svc.Answer(context.Background(), taskID, "1"); err != nil {
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {
@@ -212,7 +218,7 @@ func TestAskDialog(t *testing.T) {
 	t.Run("AW-9_a_dialog_becomes_a_question_row", func(t *testing.T) {
 		e := newEnv(t)
 		id, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID,
-			Text: "Allow git push?", Options: yesNo()})
+			Text: gitPush, Options: yesNo()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +227,7 @@ func TestAskDialog(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(open) != 1 || open[0].ID != id || open[0].Kind != model.QuestionDialog || open[0].AllowText ||
-			open[0].Question != "Allow git push?" || open[0].Project != proj {
+			open[0].Question != gitPush || open[0].Project != proj {
 			t.Errorf("open questions %+v, want one dialog row for %s", open, proj)
 		}
 		if got := e.state(t); got != model.TaskNeedsOwner {
@@ -307,14 +313,14 @@ func TestAskDialog(t *testing.T) {
 			Options: opts}); err != nil {
 			t.Fatalf("AskDialog with %d options: %v", len(opts), err)
 		}
-		d, err := e.svc.Answer(context.Background(), taskID, "5")
+		d, err := e.svc.Answer(context.Background(), taskID, "5", Ref{})
 		if err != nil || d.Mode != DeliverKey || d.Option != 5 {
 			t.Errorf("Answer 5 = %+v %v, want key 5", d, err)
 		}
 	})
 	t.Run("unknown_task", func(t *testing.T) {
 		e := newEnv(t)
-		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: "nope", Text: "x?", Options: []string{"a", "b"}})
+		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: unknown, Text: "x?", Options: []string{"a", "b"}})
 		if !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("AskDialog = %v, want ErrNotFound", err)
 		}
@@ -360,3 +366,120 @@ var cmpIgnoreQuestion = cmp.FilterPath(func(p cmp.Path) bool { return p.String()
 
 // yesNo is the option labels of a push approval dialog.
 func yesNo() []string { return []string{"Yes", "No"} }
+
+func (e *env) open(t *testing.T) model.OwnerQuestion {
+	t.Helper()
+	q, err := e.st.OpenTaskQuestion(context.Background(), taskID)
+	if err != nil {
+		t.Fatalf("OpenTaskQuestion: %v", err)
+	}
+	return q
+}
+
+func TestOA9StaleAnswerIsRejected(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		// stale changes the task after the owner read q and returns the binding the owner answers with.
+		stale func(t *testing.T, e *env, q model.OwnerQuestion) Ref
+		want  string
+	}{
+		{"answered_in_the_pane", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
+			if _, err := e.svc.AnsweredInPane(ctx, runID); err != nil {
+				t.Fatal(err)
+			}
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
+		}, AnsweredInPaneAnswer},
+		{"superseded_by_a_newer_dialog", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
+			if _, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: "Allow rm?",
+				Options: yesNo()}); err != nil {
+				t.Fatal(err)
+			}
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
+		}, SupersededAnswer},
+		{"task_moved_on_since_the_question", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
+			if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
+					return err
+				}
+				return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, "")
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
+		}, "revision"},
+		{"older_open_question", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
+			e.ask(t, model.QuestionTranscript, false)
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
+		}, "newest open"},
+		{"revision_never_seen", func(_ *testing.T, _ *env, q model.OwnerQuestion) Ref {
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision + 7}
+		}, "revision"},
+		{"unknown_question", func(_ *testing.T, _ *env, q model.OwnerQuestion) Ref {
+			return Ref{QuestionID: unknown, Revision: q.TaskRevision}
+		}, unknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			if _, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: gitPush,
+				Options: yesNo()}); err != nil {
+				t.Fatal(err)
+			}
+			ref := tt.stale(t, e, e.open(t))
+			answered := len(e.events(t, model.EventQuestionAnswered))
+			_, err := e.svc.Answer(ctx, taskID, "1", ref)
+			if !errors.Is(err, ErrStaleAnswer) {
+				t.Fatalf("Answer(%+v) = %v, want ErrStaleAnswer", ref, err)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Answer error %q does not say %q", err, tt.want)
+			}
+			if len(e.del.got) != 0 || len(e.events(t, model.EventQuestionAnswered)) != answered {
+				t.Errorf("stale answer sent %v or recorded an answer; want nothing", e.del.got)
+			}
+		})
+	}
+}
+
+func TestOA9BoundAnswerIsDelivered(t *testing.T) {
+	e := newEnv(t)
+	e.ask(t, model.QuestionDialog, false)
+	q := e.open(t)
+	if _, err := e.svc.Answer(context.Background(), taskID, "1",
+		Ref{QuestionID: q.ID, Revision: q.TaskRevision}); err != nil {
+		t.Fatalf("Answer bound to the open question: %v", err)
+	}
+	if len(e.del.got) != 1 || e.del.got[0].Question.ID != q.ID {
+		t.Errorf("deliveries %+v, want one for question %s", e.del.got, q.ID)
+	}
+}
+
+// A writer that moves the task on during delivery wins; only the question closes (see SCENARIOS OA-10).
+func TestOA10AnswerLosesToAWriterDuringDelivery(t *testing.T) {
+	e := newEnv(t)
+	e.ask(t, model.QuestionDialog, false)
+	first := e.open(t)
+	var second string
+	e.del.during = func() {
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, taskID, model.TaskRunning, "another writer")
+		}); err != nil {
+			t.Fatalf("another writer: %v", err)
+		}
+		second = e.ask(t, model.QuestionDialog, false)
+	}
+	if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	if got := e.state(t); got != model.TaskNeedsOwner {
+		t.Errorf("task state = %s, want needs_owner (the newer question's)", got)
+	}
+	if got := e.open(t); got.ID != second {
+		t.Errorf("open question = %s, want the newer %s", got.ID, second)
+	}
+	q, err := e.st.Question(context.Background(), first.ID)
+	if err != nil || q.AnsweredAt.IsZero() {
+		t.Errorf("delivered question %s = %+v %v, want it answered", first.ID, q, err)
+	}
+}

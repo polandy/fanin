@@ -25,7 +25,11 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
 
 ## Answers
 
-`Service.Answer(ctx, task, raw)` takes the newest open question of the task:
+`Service.Answer(ctx, task, raw, ref)` takes the newest open question of the task. `ask` moves the task to
+`needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
+`owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
+question of another task, one that is not the newest open one, or a revision other than the task's current one is
+`owner.ErrStaleAnswer`, and nothing is sent or recorded (SCENARIOS OA-9). Empty fields are not checked.
 
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded
@@ -34,6 +38,8 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
 3. Record: in one transition the question is answered (`question_answered` with `owner answer for <run>: <answer>`,
    SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
+   The task write expects the revision read before delivery: a task another writer moved on meanwhile is left as
+   that writer left it, and only the question closes (SCENARIOS OA-10).
 
 Answers and pane answers are serialised, so one question is never delivered twice. `Service.SetDeliverer` sets the
 deliverer: with a `loop: fanin` project fanind sets the scheduler's `sched.OwnerDelivery` (key press or prompt into

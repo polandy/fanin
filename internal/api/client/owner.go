@@ -12,10 +12,11 @@ import (
 // FromNow is the Wait cursor that skips every event already logged.
 const FromNow int64 = -1
 
-// Answer calls POST /api/v1/tasks/{id}/answer with an option number or free text.
-func (c *Client) Answer(ctx context.Context, task, answer string) (wire.Ack, error) {
+// Answer calls POST /api/v1/tasks/{id}/answer with an option number or free text, bound to a question and
+// revision when req names them.
+func (c *Client) Answer(ctx context.Context, task string, req wire.AnswerRequest) (wire.Ack, error) {
 	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/answer", wire.AnswerRequest{Answer: answer}, &ack)
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/answer", req, &ack)
 	return ack, err
 }
 

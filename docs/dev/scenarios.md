@@ -897,6 +897,26 @@ These scenarios cover how owner answers reach workers and what the owner session
   task is 404, a missing token 401. A go that waits for the lock when the cancel lands drops its merge.
 - Source: —. Test: —. Mark: CHANGES (a task merged outside fanind blocked its slot in `gating`).
 
+**OA-9**
+- Every owner question carries its ID and the task revision it was asked at (`wire.Question.id`,
+  `task_revision`). An answer may name both (`question_id`, `revision`; `fanin answer --question --revision`, the
+  `fanin_answer` arguments, and always from the web UI).
+- An answer that names a closed question (answered in the pane, superseded by a newer dialog), a question that
+  is not the task's newest open one, an unknown question, or a revision the task has moved on from is refused
+  with 409 `stale` and a message that says to read the question again. Nothing is delivered or recorded; the UI
+  refreshes its inbox. An answer that names neither still takes the newest open question.
+- Source: watcher (an answer typed in the pane while the owner answered the old question). Test: —. Mark: CHANGES.
+
+**OA-10**
+- Every task row has a `revision`, 1 at creation and one more on every write. `Tx.SetTaskStateAt` writes only
+  at the revision the caller read; any other is `*store.StaleRevisionError` (`store.ErrStaleRevision`) naming
+  both revisions, and the transaction writes nothing.
+- Two writers that read the same revision: the first write lands, the second is refused. This complements the
+  project leases (C-LOCK), which serialise merges, not task rows.
+- An owner answer is such a writer: when the task moved on while the answer was delivered, the question closes
+  and the task stays as the other writer left it.
+- Source: —. Test: —. Mark: CHANGES.
+
 ## 17. Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.

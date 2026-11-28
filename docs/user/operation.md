@@ -64,6 +64,7 @@ the task, hold or project and what happened. A refused or failed command exits w
 ```sh
 fanin answer t1 2              # pick option 2 of t1's open question
 fanin answer t1 ship it today  # free text, only where the question allows it
+fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
 fanin go t1                    # give the go for a task in its gates
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin pause alpha              # stop alpha before its next worker, once
@@ -78,7 +79,9 @@ fanin task cancel t1 --reason "merged outside fanind"                # end a sta
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
-- `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then. When
+- `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
+  `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
+  answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
   the answer cannot be delivered, nothing is recorded and the question stays open.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
   open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
@@ -152,7 +155,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 ```
 
 - `fanin_questions`: the open questions with their options.
-- `fanin_answer` (`task`, `answer`): same rules as `fanin answer`; an invalid option is refused with the options.
+- `fanin_answer` (`task`, `answer`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`): same as `fanin go`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 

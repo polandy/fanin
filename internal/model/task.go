@@ -48,6 +48,9 @@ var AllTaskStates = []TaskState{
 // ParseTaskState reads a stored task state; an unknown value is ErrUnknownValue.
 func ParseTaskState(s string) (TaskState, error) { return parse("task state", s, AllTaskStates) }
 
+// FirstRevision is the revision of a new task; every write of its row adds one (see SCENARIOS OA-10).
+const FirstRevision int64 = 1
+
 // Task is one unit of work of a project; it ends as a PR, a report or an owner decision.
 type Task struct {
 	ID      TaskID
@@ -67,8 +70,10 @@ type Task struct {
 	OwnerModel   string
 	ProjectModel string
 	PickedModel  string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Revision counts the writes of the task row; a write names the revision it read (see SCENARIOS OA-10).
+	Revision  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Model returns the worker model: the owner's, else the project's, else the picked one (see SCENARIOS PK-5).

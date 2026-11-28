@@ -35,6 +35,7 @@ func TestOwnerQuestions(t *testing.T) {
 	}
 	want := question("t1")
 	want.ID, want.Project, want.Kind, want.AskedAt = id, project, model.QuestionTranscript, t0
+	want.TaskRevision = model.FirstRevision
 	if d := cmp.Diff([]model.OwnerQuestion{want}, open); d != "" {
 		t.Errorf("open questions (-want +got):\n%s", d)
 	}

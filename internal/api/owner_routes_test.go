@@ -93,6 +93,16 @@ func (e *ownerEnv) ask(t *testing.T, kind model.QuestionKind, text bool) {
 	})
 }
 
+// question reads the open question as the owner sees it in GET /api/v1/questions.
+func (e *ownerEnv) question(t *testing.T) wire.Question {
+	t.Helper()
+	qs, err := e.c.Questions(context.Background())
+	if err != nil || len(qs.Questions) != 1 {
+		t.Fatalf("Questions = %+v %v, want one", qs, err)
+	}
+	return qs.Questions[0]
+}
+
 func (e *ownerEnv) events(t *testing.T, typ model.EventType) []model.Event {
 	t.Helper()
 	evs, err := e.st.EventsAfter(context.Background(), 0, 100)
@@ -121,7 +131,7 @@ func TestAnswerRoute(t *testing.T) {
 	t.Run("OA-1_free_text_on_a_dialog_is_refused_with_the_options", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		_, err := e.c.Answer(ctx, "t1", "ship it")
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "ship it"})
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 		if !strings.Contains(err.Error(), "1) ship, 2) wait") {
 			t.Errorf("error %q does not list the options", err)
@@ -133,7 +143,7 @@ func TestAnswerRoute(t *testing.T) {
 	t.Run("OA-1_option_number", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		ack, err := e.c.Answer(ctx, "t1", "2")
+		ack, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "2"})
 		if err != nil || ack.Detail != "option 2: wait" {
 			t.Fatalf("Answer = %+v %v, want option 2: wait", ack, err)
 		}
@@ -144,7 +154,7 @@ func TestAnswerRoute(t *testing.T) {
 	t.Run("OA-2_transcript_answer_is_a_prompt_and_an_event", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionTranscript, true)
-		if _, err := e.c.Answer(ctx, "t1", "ship after the audit"); err != nil {
+		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "ship after the audit"}); err != nil {
 			t.Fatal(err)
 		}
 		if len(e.del.got) != 1 || e.del.got[0].Mode != owner.DeliverPrompt {
@@ -159,7 +169,7 @@ func TestAnswerRoute(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionTranscript, false)
 		e.del.err = errSend
-		_, err := e.c.Answer(ctx, "t1", "1")
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1"})
 		wantAPIError(t, err, http.StatusBadGateway, wire.CodeDeliveryFailed)
 		if len(e.events(t, model.EventQuestionAnswered)) != 0 {
 			t.Error("a failed delivery recorded an answer")
@@ -167,7 +177,7 @@ func TestAnswerRoute(t *testing.T) {
 	})
 	t.Run("no_open_question", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.Answer(ctx, "t1", "1")
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1"})
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("bad_body", func(t *testing.T) {
@@ -179,14 +189,53 @@ func TestAnswerRoute(t *testing.T) {
 	t.Run("too_large_body", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionTranscript, true)
-		_, err := e.c.Answer(ctx, "t1", strings.Repeat("x", MaxBodyBytes))
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: strings.Repeat("x", MaxBodyBytes)})
 		wantAPIError(t, err, http.StatusRequestEntityTooLarge, wire.CodeTooLarge)
+	})
+	t.Run("OA-9_answer_bound_to_the_open_question", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.ask(t, model.QuestionDialog, false)
+		q := e.question(t)
+		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: q.ID,
+			Revision: q.TaskRevision}); err != nil {
+			t.Fatal(err)
+		}
+		if len(e.del.got) != 1 {
+			t.Errorf("deliveries %+v, want one", e.del.got)
+		}
+	})
+	t.Run("OA-9_answer_to_a_question_answered_in_the_pane_is_stale", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.ask(t, model.QuestionDialog, false)
+		q := e.question(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.AnswerQuestion(ctx, q.ID, owner.AnsweredInPaneAnswer)
+		})
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: q.ID, Revision: q.TaskRevision})
+		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
+		if !strings.Contains(err.Error(), owner.AnsweredInPaneAnswer) {
+			t.Errorf("error %q does not say the question was %s", err, owner.AnsweredInPaneAnswer)
+		}
+		if len(e.del.got) != 0 {
+			t.Errorf("a stale answer was sent: %v", e.del.got)
+		}
+	})
+	t.Run("OA-9_answer_at_a_stale_revision_is_refused", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.ask(t, model.QuestionDialog, false)
+		q := e.question(t)
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: q.ID,
+			Revision: q.TaskRevision - 1})
+		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
+		if len(e.del.got) != 0 || len(e.events(t, model.EventQuestionAnswered)) != 0 {
+			t.Errorf("sent %v; want nothing sent or recorded", e.del.got)
+		}
 	})
 	t.Run("needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionDialog, false)
 		c := client.New(e.url, "", nil)
-		_, err := c.Answer(ctx, "t1", "1")
+		_, err := c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1"})
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 }

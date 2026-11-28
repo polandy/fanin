@@ -64,9 +64,17 @@ async function post(path, body) {
   if (resp.ok) { notice(''); await refresh(); return true; }
   if (resp.status === 401) forgetToken();
   let msg = resp.status + ' ' + resp.statusText;
-  try { msg = (await resp.json()).error.message; } catch (e) { /* keep the status line */ }
+  let code = '';
+  try { ({ code, message: msg } = (await resp.json()).error); } catch (e) { /* keep the status line */ }
   notice('Not done: ' + msg);
+  if (code === 'stale') await refresh();
   return false;
+}
+
+// answer sends the question and task revision the card shows, so the daemon refuses it once they are stale.
+function answer(q, text) {
+  return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer',
+    { answer: text, question_id: q.id, revision: q.task_revision });
 }
 
 async function refresh() {
@@ -136,7 +144,7 @@ function renderInbox() {
     const opts = q.options.map((o, i) => el('button', {
       class: i + 1 === q.recommended ? 'recommended' : '',
       onclick: (ev) => { ev.target.closest('.card').querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        post('/tasks/' + encodeURIComponent(q.task_id) + '/answer', { answer: String(i + 1) }).then((ok) => { if (!ok) render(); }); },
+        answer(q, String(i + 1)).then((ok) => { if (!ok) render(); }); },
     }, (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : ''),
     o.description ? el('small', {}, o.description) : null));
     const free = q.allow_text ? el('form', {
@@ -144,7 +152,7 @@ function renderInbox() {
       onsubmit: (ev) => {
         ev.preventDefault();
         const text = ev.target.elements.text.value.trim();
-        if (text) post('/tasks/' + encodeURIComponent(q.task_id) + '/answer', { answer: text });
+        if (text) answer(q, text);
       },
     }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }),
     el('button', { type: 'submit' }, 'Send')) : null;

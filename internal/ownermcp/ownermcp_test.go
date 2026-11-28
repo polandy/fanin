@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/api/wire"
 )
 
 const (
@@ -99,6 +102,29 @@ func TestOwnerMCPMissingArguments(t *testing.T) {
 	}
 	if !res.IsError || !strings.Contains(resultText(res), "needs task and answer") {
 		t.Errorf("IsError=%v text=%q; want the missing-argument error before any daemon call", res.IsError, resultText(res))
+	}
+}
+
+func TestOA9AnswerPassesTheQuestionAndRevision(t *testing.T) {
+	var got wire.AnswerRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "option 1: yes"})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolAnswer,
+		Arguments: map[string]any{argTask: "a1", argAnswer: "1", "question_id": "q1", "revision": 3}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	want := wire.AnswerRequest{Answer: "1", QuestionID: "q1", Revision: 3}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("request body (-want +got):\n%s", d)
 	}
 }
 

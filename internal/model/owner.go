@@ -56,6 +56,8 @@ type OwnerQuestion struct {
 	Options  []Option
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
+	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).
+	TaskRevision int64
 	// Answer is the picked option's label or the owner's free text; empty while open.
 	Answer     string
 	AskedAt    time.Time

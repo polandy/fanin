@@ -19,6 +19,8 @@ const (
 	CodeBusy = "busy"
 	// CodeDeliveryFailed is an answer that could not reach the worker; nothing was recorded.
 	CodeDeliveryFailed = "delivery_failed"
+	// CodeStale is an answer to a question or task revision that is no longer open; nothing was sent.
+	CodeStale = "stale"
 )
 
 // Error is the body of every non-2xx answer, wrapped as {"error": {...}}.
@@ -58,9 +60,11 @@ type Task struct {
 	Model     string   `json:"model"`
 	Worker    string   `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
-	AllowedPaths []string  `json:"allowed_paths,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Revision counts the writes of the task.
+	Revision  int64     `json:"revision"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Budget is the usage of one run.
@@ -105,16 +109,18 @@ type Option struct {
 
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID          string    `json:"id"`
-	TaskID      string    `json:"task_id"`
-	RunID       string    `json:"run_id"`
-	Project     string    `json:"project"`
-	Kind        string    `json:"kind"`
-	AllowText   bool      `json:"allow_text"`
-	Question    string    `json:"question"`
-	Options     []Option  `json:"options"`
-	Recommended int       `json:"recommended"`
-	AskedAt     time.Time `json:"asked_at"`
+	ID          string   `json:"id"`
+	TaskID      string   `json:"task_id"`
+	RunID       string   `json:"run_id"`
+	Project     string   `json:"project"`
+	Kind        string   `json:"kind"`
+	AllowText   bool     `json:"allow_text"`
+	Question    string   `json:"question"`
+	Options     []Option `json:"options"`
+	Recommended int      `json:"recommended"`
+	// TaskRevision is the task's revision when the question was asked; an answer names it.
+	TaskRevision int64     `json:"task_revision"`
+	AskedAt      time.Time `json:"asked_at"`
 }
 
 // Hold is an active project hold.
@@ -243,9 +249,11 @@ type Questions struct {
 }
 
 // AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the
-// question allows it.
+// question allows it. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
 type AnswerRequest struct {
-	Answer string `json:"answer"`
+	Answer     string `json:"answer"`
+	QuestionID string `json:"question_id,omitempty"`
+	Revision   int64  `json:"revision,omitempty"`
 }
 
 // CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one.

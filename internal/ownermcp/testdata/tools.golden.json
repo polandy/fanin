@@ -1,12 +1,20 @@
 [
   {
-    "description": "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent.",
+    "description": "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "answer": {
           "description": "option number 1-9, or free text when the question allows text",
           "type": "string"
+        },
+        "question_id": {
+          "description": "id of the question you answer, from fanin_questions",
+          "type": "string"
+        },
+        "revision": {
+          "description": "task_revision of that question, from fanin_questions",
+          "type": "integer"
         },
         "task": {
           "description": "task id of the open question",
