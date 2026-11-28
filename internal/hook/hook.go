@@ -75,7 +75,7 @@ type FailedError struct {
 
 // Error names the project, the PR, the last output line and the lift command.
 func (e *FailedError) Error() string {
-	return fmt.Sprintf("hook: post-merge hook of project %q after #%d failed: %s; merging held until 'fanin hold lift %s'",
+	return fmt.Sprintf("hook: post-merge hook of project %q after #%d failed: %s; project held until 'fanin hold lift %s'",
 		e.Project, e.PR, e.LastLine, e.HoldID)
 }
 
