@@ -84,11 +84,14 @@ recorded is logged as having unknown status and keeps its slot: no second worker
 ## Timers (WD-1, WD-2, WD-3, WD-5, FP-6)
 
 The timers are store rows armed on the injected clock, so they survive a restart. The newest sign of work is the
-run's start, a `progress` event, or a runtime `working` event.
+run's start, a `progress` event, an owner answer (`question_answered`), or a runtime `working` event.
 
 - **`stall`**: once `stall_after` has passed without a sign of work, a working run becomes stalled and climbs the
   stall ladder (below). A runtime `stalled` event with reason `quiet` does the same. A `progress` event or a
-  `working` event moves it back. A `bg-shell` stall only marks the run.
+  `working` event moves it back. A `bg-shell` stall only marks the run. A run that waits on the owner is spared
+  (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
+  dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
+  stall clock (AW-10).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work, the run ends `timed_out` with
   detail `worker timeout: no heartbeat or result for <d>`, and the task fails.
 - **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares

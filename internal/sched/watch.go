@@ -26,6 +26,8 @@ type watch struct {
 	// activity is the newest runtime sign of work; bgSince is when a bg-shell stall began.
 	activity time.Time
 	bgSince  time.Time
+	// dialogAt is when the newest dialog event arrived.
+	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
 	owed *runtime.RunEvent
 }
@@ -153,7 +155,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			err = errors.Join(err, s.payOwner(ctx, w))
 		}
 	case runtime.RunEventDialog:
-		w.unknown, w.bgSince, w.owed = false, time.Time{}, &ev
+		w.unknown, w.bgSince, w.owed, w.dialogAt = false, time.Time{}, &ev, now
 		err = s.payOwner(ctx, w)
 	case runtime.RunEventStalled:
 		w.unknown = false

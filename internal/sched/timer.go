@@ -183,6 +183,15 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
 			return err
 		}
+		waits, err := s.waitsOnOwner(ctx, run, act)
+		if err != nil {
+			return err
+		}
+		if waits {
+			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: waits on the owner",
+				"agent", run.Worker.Agent)
+			return nil
+		}
 		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit), "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
@@ -288,7 +297,8 @@ func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Tas
 	return "", time.Time{}, nil
 }
 
-// activity is the newest sign of work of run: its start, a progress event or a runtime working event.
+// activity is the newest sign of work of run: its start, a progress event, an owner answer or a runtime working
+// event.
 func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, error) {
 	act := run.StartedAt
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
@@ -296,7 +306,8 @@ func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, err
 		return time.Time{}, err
 	}
 	for _, ev := range evs {
-		if ev.RunID == run.ID && ev.Type == model.EventProgress && ev.At.After(act) {
+		if ev.RunID == run.ID && (ev.Type == model.EventProgress || ev.Type == model.EventQuestionAnswered) &&
+			ev.At.After(act) {
 			act = ev.At
 		}
 	}

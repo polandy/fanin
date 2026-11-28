@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
@@ -114,4 +115,20 @@ func (s *Scheduler) resultAnswered(ctx context.Context, ev model.Event) error {
 		return fmt.Errorf("sched: close the questions of reported run %s: %w", ev.RunID, err)
 	}
 	return nil
+}
+
+// waitsOnOwner says whether run waits on the owner: its last event is a dialog no sign of work or answer followed,
+// or it has an open question.
+func (s *Scheduler) waitsOnOwner(ctx context.Context, run model.Run, act time.Time) (bool, error) {
+	if w := s.watched[run.ID]; w != nil && w.last.Type == runtime.RunEventDialog && !act.After(w.dialogAt) {
+		return true, nil
+	}
+	q, err := s.d.Store.OpenTaskQuestion(ctx, run.TaskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("sched: read the open question of task %s: %w", run.TaskID, err)
+	}
+	return q.RunID == run.ID, nil
 }
