@@ -249,7 +249,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, pushDialogEvent())
-		if _, err := svc.Answer(h.t.Context(), "a1", "2"); err != nil {
+		if _, err := svc.Answer(h.t.Context(), "a1", "2", owner.Ref{}); err != nil {
 			t.Fatal(err)
 		}
 		if diff := cmp.Diff([]string{"2"}, h.rt.pressed(run.Worker.Agent)); diff != "" {
@@ -270,7 +270,7 @@ func TestOwnerDelivery(t *testing.T) {
 			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Answer(h.t.Context(), "a1", "after the audit"); err != nil {
+		if _, err := svc.Answer(h.t.Context(), "a1", "after the audit", owner.Ref{}); err != nil {
 			t.Fatal(err)
 		}
 		if got := h.rt.sent(run.Worker.Agent)[before:]; !cmp.Equal([]string{"after the audit"}, got) {
@@ -301,7 +301,7 @@ func TestOwnerDelivery(t *testing.T) {
 			run := h.startOwner("a1")
 			h.send(run.Worker.Agent, pushDialogEvent())
 			tc.setup(h, run)
-			_, err := svc.Answer(h.t.Context(), "a1", "1")
+			_, err := svc.Answer(h.t.Context(), "a1", "1", owner.Ref{})
 			if !errors.Is(err, owner.ErrDelivery) || !errors.Is(err, tc.want) {
 				t.Fatalf("Answer = %v, want ErrDelivery wrapping %v", err, tc.want)
 			}

@@ -21,6 +21,8 @@ const (
 	runID   = model.RunID("r1")
 	optShip = "ship"
 	optWait = "wait"
+	gitPush = "Allow git push?"
+	unknown = "nope"
 )
 
 var errSend = errors.New("send failed")
@@ -212,7 +214,7 @@ func TestAskDialog(t *testing.T) {
 	t.Run("AW-9_a_dialog_becomes_a_question_row", func(t *testing.T) {
 		e := newEnv(t)
 		id, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID,
-			Text: "Allow git push?", Options: yesNo()})
+			Text: gitPush, Options: yesNo()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +223,7 @@ func TestAskDialog(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(open) != 1 || open[0].ID != id || open[0].Kind != model.QuestionDialog || open[0].AllowText ||
-			open[0].Question != "Allow git push?" || open[0].Project != proj {
+			open[0].Question != gitPush || open[0].Project != proj {
 			t.Errorf("open questions %+v, want one dialog row for %s", open, proj)
 		}
 		if got := e.state(t); got != model.TaskNeedsOwner {
@@ -314,7 +316,7 @@ func TestAskDialog(t *testing.T) {
 	})
 	t.Run("unknown_task", func(t *testing.T) {
 		e := newEnv(t)
-		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: "nope", Text: "x?", Options: []string{"a", "b"}})
+		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: unknown, Text: "x?", Options: []string{"a", "b"}})
 		if !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("AskDialog = %v, want ErrNotFound", err)
 		}
@@ -402,17 +404,21 @@ func TestOA9StaleAnswerIsRejected(t *testing.T) {
 			}
 			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
 		}, "revision"},
+		{"older_open_question", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
+			e.ask(t, model.QuestionTranscript, false)
+			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
+		}, "newest open"},
 		{"revision_never_seen", func(_ *testing.T, _ *env, q model.OwnerQuestion) Ref {
 			return Ref{QuestionID: q.ID, Revision: q.TaskRevision + 7}
 		}, "revision"},
 		{"unknown_question", func(_ *testing.T, _ *env, q model.OwnerQuestion) Ref {
-			return Ref{QuestionID: "nope", Revision: q.TaskRevision}
-		}, "nope"},
+			return Ref{QuestionID: unknown, Revision: q.TaskRevision}
+		}, unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newEnv(t)
-			if _, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: "Allow git push?",
+			if _, err := e.svc.AskDialog(ctx, Dialog{TaskID: taskID, RunID: runID, Text: gitPush,
 				Options: yesNo()}); err != nil {
 				t.Fatal(err)
 			}

@@ -18,7 +18,7 @@ The nav has three views, chosen by the URL hash; the task page is the link targe
 
 | Hash | View |
 |---|---|
-| `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>"}`, the same call as `fanin answer`, so the logged event is identical. A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
+| `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>", "question_id": "<id>", "revision": <task_revision>}`, the same call as `fanin answer`, so the logged event is identical. A 409 `stale` refreshes the inbox (SCENARIOS OA-9). A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
 | `#board` | One card per project, in snapshot order, with the ST-2 sections below. |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |

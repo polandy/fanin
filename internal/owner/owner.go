@@ -49,7 +49,16 @@ var (
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
+	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
+	ErrStaleAnswer = errors.New("owner: stale answer")
 )
+
+// Ref binds an answer to the question the owner read: its ID and the task revision it showed. An empty field is
+// not checked (see SCENARIOS OA-9).
+type Ref struct {
+	QuestionID string
+	Revision   int64
+}
 
 // DeliveryMode is how an answer reaches the worker.
 type DeliveryMode string
@@ -140,11 +149,13 @@ func ask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) (string, stri
 	if err != nil {
 		return "", "", err
 	}
-	id, err := tx.AskQuestion(ctx, q)
-	if err != nil || task.State == model.TaskNeedsOwner {
-		return id, task.Project, err
+	if task.State != model.TaskNeedsOwner {
+		if err := tx.SetTaskState(ctx, q.TaskID, model.TaskNeedsOwner, askedPrefix+q.Question); err != nil {
+			return "", "", err
+		}
 	}
-	return id, task.Project, tx.SetTaskState(ctx, q.TaskID, model.TaskNeedsOwner, askedPrefix+q.Question)
+	id, err := tx.AskQuestion(ctx, q)
+	return id, task.Project, err
 }
 
 // notifyQuestion pushes a note about the stored question and logs the outcome as an event. A failed push
@@ -245,14 +256,21 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 	return n, nil
 }
 
-// Answer validates raw against the task's open question, delivers it and only then records it. An invalid
-// answer or a failed delivery records nothing (see SCENARIOS OA-1, OA-2, OA-3).
-func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string) (Delivery, error) {
+// Answer validates raw against the task's open question and ref, delivers it and only then records it. An
+// invalid or stale answer or a failed delivery records nothing (see SCENARIOS OA-1, OA-2, OA-3, OA-9).
+func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref Ref) (Delivery, error) {
 	s.answering.Lock()
 	defer s.answering.Unlock()
+	if err := s.checkRef(ctx, task, ref); err != nil {
+		return Delivery{}, err
+	}
 	q, err := s.store.OpenTaskQuestion(ctx, task)
 	if err != nil {
 		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
+	}
+	if ref.QuestionID != "" && ref.QuestionID != q.ID {
+		return Delivery{}, fmt.Errorf("%w: question %q of task %q is not its newest open one %q; answer that one",
+			ErrStaleAnswer, ref.QuestionID, task, q.ID)
 	}
 	d, err := Parse(q, raw)
 	if err != nil {
@@ -274,6 +292,39 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string) (De
 		return Delivery{}, fmt.Errorf("owner: record the answer to question %q: %w", q.ID, err)
 	}
 	return d, nil
+}
+
+// checkRef refuses an answer bound to a question that is not the task's open one, or to a revision the task has
+// left: the owner answered in the pane, a newer dialog replaced it, or the task moved on.
+func (s *Service) checkRef(ctx context.Context, task model.TaskID, ref Ref) error {
+	if ref.QuestionID != "" {
+		named, err := s.store.Question(ctx, ref.QuestionID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return fmt.Errorf("%w: task %q has no question %q; read its open question again", ErrStaleAnswer, task,
+				ref.QuestionID)
+		case err != nil:
+			return fmt.Errorf("owner: answer task %q: %w", task, err)
+		case named.TaskID != task:
+			return fmt.Errorf("%w: question %q belongs to task %q, not %q; answer it on its own task",
+				ErrStaleAnswer, ref.QuestionID, named.TaskID, task)
+		case !named.AnsweredAt.IsZero():
+			return fmt.Errorf("%w: question %q of task %q is already closed: %s; read its open question again",
+				ErrStaleAnswer, ref.QuestionID, task, named.Answer)
+		}
+	}
+	if ref.Revision == 0 {
+		return nil
+	}
+	t, err := s.store.Task(ctx, task)
+	if err != nil {
+		return fmt.Errorf("owner: answer task %q: %w", task, err)
+	}
+	if t.Revision != ref.Revision {
+		return fmt.Errorf("%w: task %q is at revision %d, the answer names revision %d; read its open question again",
+			ErrStaleAnswer, task, t.Revision, ref.Revision)
+	}
+	return nil
 }
 
 // resumeTask moves a needs_owner task on once its question is answered: back to its run, else to the queue.

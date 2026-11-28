@@ -11,10 +11,10 @@ import (
 )
 
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
-	asked_at, answered_at`
+	asked_at, answered_at, task_revision`
 
 // AskQuestion stores a validated owner question, with a new ID when q.ID is empty and kind transcript when q.Kind
-// is empty, and appends question_asked.
+// is empty, at the task's current revision, and appends question_asked.
 func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, error) {
 	if q.Kind == "" {
 		q.Kind = model.QuestionTranscript
@@ -34,8 +34,9 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		return "", fmt.Errorf("store: encode options of question %q: %w", q.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO owner_questions (`+questionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
-		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now)); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
+		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now),
+		task.Revision); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -77,7 +78,7 @@ func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 		text, asked, ans     int64
 	)
 	if err := sc.Scan(&q.ID, &task, &run, &q.Project, &kind, &text, &q.Question, &opt, &q.Recommended, &q.Answer,
-		&asked, &ans); err != nil {
+		&asked, &ans, &q.TaskRevision); err != nil {
 		return model.OwnerQuestion{}, err
 	}
 	var err error
@@ -104,7 +105,7 @@ func (s *Store) Question(ctx context.Context, id string) (model.OwnerQuestion, e
 
 // openTaskQuestion selects the newest open question of a task.
 const openTaskQuestion = `SELECT ` + questionColumns + ` FROM owner_questions
-	WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at DESC, id DESC LIMIT 1`
+	WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at DESC, rowid DESC LIMIT 1`
 
 // OpenTaskQuestion reads the newest open question of a task; none is ErrNotFound.
 func (s *Store) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.OwnerQuestion, error) {
@@ -127,7 +128,7 @@ func (t *Tx) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.Own
 // OpenRunQuestions returns the unanswered questions of a run inside the transaction, oldest first.
 func (t *Tx) OpenRunQuestions(ctx context.Context, run model.RunID) ([]model.OwnerQuestion, error) {
 	rows, err := t.tx.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
-		WHERE run_id = ? AND answered_at = 0 ORDER BY asked_at, id`, string(run))
+		WHERE run_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(run))
 	if err != nil {
 		return nil, fmt.Errorf("store: read open questions of run %q: %w", run, err)
 	}
@@ -137,7 +138,7 @@ func (t *Tx) OpenRunQuestions(ctx context.Context, run model.RunID) ([]model.Own
 // OpenQuestions returns every unanswered owner question, oldest first.
 func (s *Store) OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions WHERE answered_at = 0
-		ORDER BY asked_at, id`)
+		ORDER BY asked_at, rowid`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read open questions: %w", err)
 	}
@@ -147,7 +148,7 @@ func (s *Store) OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error
 // ProjectQuestions returns every owner question of a project, open or answered, oldest first.
 func (s *Store) ProjectQuestions(ctx context.Context, project string) ([]model.OwnerQuestion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions WHERE project = ?
-		ORDER BY asked_at, id`, project)
+		ORDER BY asked_at, rowid`, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read questions of project %q: %w", project, err)
 	}

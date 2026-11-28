@@ -36,6 +36,9 @@ type TaskInput struct {
 type AnswerInput struct {
 	Task   string `json:"task" jsonschema:"task id of the open question"`
 	Answer string `json:"answer" jsonschema:"option number 1-9, or free text when the question allows text"`
+	// QuestionID and Revision come from fanin_questions; a question answered or replaced since is refused.
+	QuestionID string `json:"question_id,omitempty" jsonschema:"id of the question you answer, from fanin_questions"`
+	Revision   int64  `json:"revision,omitempty" jsonschema:"task_revision of that question, from fanin_questions"`
 }
 
 // StatusInput is the input of fanin_status.
@@ -62,7 +65,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, s.questions)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        ToolAnswer,
-		Description: "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent.",
+		Description: "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
 	}, s.answer)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        ToolGo,
@@ -87,7 +90,8 @@ func (s *server) answer(ctx context.Context, _ *mcp.CallToolRequest, in AnswerIn
 	if in.Task == "" || in.Answer == "" {
 		return failText("%s needs task and answer; pass both", ToolAnswer), nil, nil
 	}
-	ack, err := s.c.Answer(ctx, in.Task, in.Answer)
+	ack, err := s.c.Answer(ctx, in.Task, wire.AnswerRequest{Answer: in.Answer, QuestionID: in.QuestionID,
+		Revision: in.Revision})
 	if err != nil {
 		return s.fail(ToolAnswer+" "+in.Task, err), nil, nil
 	}

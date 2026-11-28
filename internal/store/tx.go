@@ -106,23 +106,57 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	return err
 }
 
+// StaleRevisionError is a task write at Expected while the row is at Actual; it matches ErrStaleRevision.
+type StaleRevisionError struct {
+	Task     model.TaskID
+	Expected int64
+	Actual   int64
+}
+
+// Error names the task, both revisions and the fix.
+func (e *StaleRevisionError) Error() string {
+	return fmt.Sprintf("%v: task %q is at revision %d, the write expected %d; read the task again and retry",
+		ErrStaleRevision, e.Task, e.Actual, e.Expected)
+}
+
+// Is matches ErrStaleRevision.
+func (e *StaleRevisionError) Is(target error) bool { return target == ErrStaleRevision }
+
 // SetTaskState moves a task to state to, if the model allows it, and appends task_state with detail.
 func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskState, detail string) error {
 	task, err := readTask(ctx, t.tx, id)
 	if err != nil {
 		return err
 	}
+	return t.setTaskState(ctx, task, task.Revision, to, detail)
+}
+
+// SetTaskStateAt is SetTaskState for a writer that read the task at revision rev; a task written since is a
+// *StaleRevisionError and nothing is written (see SCENARIOS OA-10).
+func (t *Tx) SetTaskStateAt(ctx context.Context, id model.TaskID, rev int64, to model.TaskState, detail string) error {
+	task, err := readTask(ctx, t.tx, id)
+	if err != nil {
+		return err
+	}
+	return t.setTaskState(ctx, task, rev, to, detail)
+}
+
+func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string) error {
+	id := task.ID
+	if task.Revision != rev {
+		return &StaleRevisionError{Task: id, Expected: rev, Actual: task.Revision}
+	}
 	if err := task.State.CanTransition(to); err != nil {
 		return fmt.Errorf("store: task %q: %w", id, err)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ? WHERE id = ?`,
-		string(to), toDB(t.now), string(id)); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(to), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
 	}
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
+	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail,
 	})
 	return err

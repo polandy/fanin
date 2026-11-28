@@ -25,7 +25,11 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
 
 ## Answers
 
-`Service.Answer(ctx, task, raw)` takes the newest open question of the task:
+`Service.Answer(ctx, task, raw, ref)` takes the newest open question of the task. `ask` moves the task to
+`needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
+`owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
+question of another task, one that is not the newest open one, or a revision other than the task's current one is
+`owner.ErrStaleAnswer`, and nothing is sent or recorded (SCENARIOS OA-9). Empty fields are not checked.
 
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded

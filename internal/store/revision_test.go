@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -21,6 +22,7 @@ func readRevision(t *testing.T, s *Store, id model.TaskID) int64 {
 	return task.Revision
 }
 
+// Every write bumps the revision (see SCENARIOS OA-10).
 func TestOA10TaskRevisionCountsEveryWrite(t *testing.T) {
 	s, _ := newStore(t)
 	createTasks(t, s, "t1")
@@ -52,6 +54,9 @@ func TestOA10StaleRevisionWritesNothing(t *testing.T) {
 	if d := cmp.Diff(want, *stale); d != "" {
 		t.Errorf("stale error (-want +got):\n%s", d)
 	}
+	if msg := err.Error(); !strings.Contains(msg, "revision 1, the write expected 6; read the task again") {
+		t.Errorf("stale message = %q, want both revisions and the fix", msg)
+	}
 	got, err := s.Task(context.Background(), "t1")
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +70,7 @@ func TestOA10StaleRevisionWritesNothing(t *testing.T) {
 	}
 }
 
-// Two stores on one file are two writers: each reads the task, and only the first write at that revision lands.
+// Two stores on one file are two writers; only the first write at the read revision lands (see SCENARIOS OA-10).
 func TestOA10ConcurrentWritersLoseOnStaleRevision(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	clk := clock.NewManual(t0)
@@ -108,5 +113,57 @@ func TestOA9QuestionKeepsTheRevisionItWasAskedAt(t *testing.T) {
 	}
 	if q.TaskRevision != model.FirstRevision+1 {
 		t.Errorf("question revision = %d, want %d", q.TaskRevision, model.FirstRevision+1)
+	}
+}
+
+// Questions asked at the same instant are ordered as they were asked, never by their random IDs.
+func TestOA9NewestOpenQuestionIsTheLastAsked(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "t1")
+	var last string
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, id := range []string{"z-first", "m-second", "a-third"} {
+			q := question("t1")
+			q.ID = id
+			if _, err := tx.AskQuestion(ctx, q); err != nil {
+				return err
+			}
+			last = id
+		}
+		return nil
+	})
+	got, err := s.OpenTaskQuestion(context.Background(), "t1")
+	if err != nil || got.ID != last {
+		t.Errorf("OpenTaskQuestion = %q %v, want %q", got.ID, err, last)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if got, err := tx.OpenTaskQuestion(ctx, "t1"); err != nil || got.ID != last {
+			t.Errorf("Tx.OpenTaskQuestion = %q %v, want %q", got.ID, err, last)
+		}
+		if _, err := tx.OpenTaskQuestion(ctx, "t2"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Tx.OpenTaskQuestion(t2) = %v, want ErrNotFound", err)
+		}
+		return nil
+	})
+	open, err := s.OpenQuestions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, q := range open {
+		ids = append(ids, q.ID)
+	}
+	if d := cmp.Diff([]string{"z-first", "m-second", "a-third"}, ids); d != "" {
+		t.Errorf("open questions (-want +got):\n%s", d)
+	}
+}
+
+func TestOA10StaleRevisionOfAnUnknownTaskIsNotFound(t *testing.T) {
+	s, _ := newStore(t)
+	err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+		return tx.SetTaskStateAt(ctx, "nope", model.FirstRevision, model.TaskRunning, "")
+	})
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetTaskStateAt(unknown) = %v, want ErrNotFound", err)
 	}
 }

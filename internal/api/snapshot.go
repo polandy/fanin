@@ -138,7 +138,7 @@ func taskDTO(t model.Task) wire.Task {
 	return wire.Task{
 		ID: string(t.ID), Project: t.Project, Title: t.Title, Prompt: t.Prompt, Shape: string(t.Shape),
 		State: string(t.State), OwnerTask: t.OwnerTask, After: after, Model: t.Model(), Worker: t.WorkerKind,
-		AllowedPaths: t.AllowedPaths, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		AllowedPaths: t.AllowedPaths, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }
 
@@ -164,7 +164,8 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description})
 	}
 	return wire.Question{ID: q.ID, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
-		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended, AskedAt: q.AskedAt}
+		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended,
+		TaskRevision: q.TaskRevision, AskedAt: q.AskedAt}
 }
 
 func holdDTO(h model.Hold) wire.Hold {

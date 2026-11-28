@@ -23,7 +23,9 @@ fanin's domain types follow OpenAI's Symphony SPEC, pinned at commit
 | `Event` | §10.4 emitted runtime events | fanin's events are durable store rows, appended in the state change's transaction (concept D3) |
 | `Verdict` | — | **fanin**: forge gates (below) |
 | `Hold` | — | **fanin**: project holds (below) |
+| `Task.Revision` | — | **fanin**: counts the writes of the task row from `model.FirstRevision`; a write at a stale revision is refused (SCENARIOS OA-10) |
 | `OwnerQuestion` | §10.5 user input policy | **fanin**: the SPEC fails or auto-answers input requests; fanin parks the task as `needs_owner` |
+| `OwnerQuestion.TaskRevision` | — | **fanin**: the task's revision when the question was asked; an answer naming another is stale (SCENARIOS OA-9) |
 
 ## Task states
 

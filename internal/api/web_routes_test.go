@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -57,6 +59,19 @@ func TestWebUIListensToEveryEventType(t *testing.T) {
 	}
 }
 
+// TestOA9WebUIBindsItsAnswers keeps app.js sending the question and revision it shows, so a stale answer is refused.
+func TestOA9WebUIBindsItsAnswers(t *testing.T) {
+	src, err := fs.ReadFile(webFS, "web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"question_id: q.id", "revision: q.task_revision", "'" + wire.CodeStale + "'"} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("app.js lacks %s; the inbox would answer unbound or keep a stale question", want)
+		}
+	}
+}
+
 // TestWebUIHasNoGoFiles keeps internal/api/web a plain static tree: no build step, no Go package.
 func TestWebUIHasNoGoFiles(t *testing.T) {
 	err := fs.WalkDir(webFS, ".", func(path string, _ fs.DirEntry, err error) error {
@@ -75,13 +90,15 @@ func TestWebUIHasNoGoFiles(t *testing.T) {
 func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	cli := newOwnerEnv(t)
 	cli.ask(t, model.QuestionDialog, false)
-	if _, err := cli.c.Answer(t.Context(), "t1", "2"); err != nil {
+	q := cli.question(t)
+	if _, err := cli.c.Answer(t.Context(), "t1", wire.AnswerRequest{Answer: "2", QuestionID: q.ID,
+		Revision: q.TaskRevision}); err != nil {
 		t.Fatalf("CLI answer: %v", err)
 	}
 	ui := newOwnerEnv(t)
 	ui.ask(t, model.QuestionDialog, false)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ui.url+"/api/v1/tasks/t1/answer",
-		strings.NewReader(`{"answer":"2"}`))
+		strings.NewReader(fmt.Sprintf(`{"answer":"2","question_id":%q,"revision":%d}`, q.ID, q.TaskRevision)))
 	if err != nil {
 		t.Fatal(err)
 	}

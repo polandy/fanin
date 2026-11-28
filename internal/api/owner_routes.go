@@ -27,7 +27,7 @@ const (
 
 // The body shapes a bodyError names.
 const (
-	shapeAnswer = `{"answer": "<option number or text>"}`
+	shapeAnswer = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
 	shapeCancel = `{"reason": "<text>"} or no body`
 )
 
@@ -110,7 +110,8 @@ func answer(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return wire.Ack{}, &bodyError{shape: shapeAnswer, err: err}
 	}
-	d, err := s.cfg.Owner.Answer(r.Context(), model.TaskID(r.PathValue("id")), req.Answer)
+	d, err := s.cfg.Owner.Answer(r.Context(), model.TaskID(r.PathValue("id")), req.Answer,
+		owner.Ref{QuestionID: req.QuestionID, Revision: req.Revision})
 	if err != nil {
 		return wire.Ack{}, err
 	}
@@ -160,6 +161,8 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
+	case errors.Is(err, owner.ErrStaleAnswer):
+		WriteError(w, http.StatusConflict, wire.CodeStale, err.Error())
 	case errors.Is(err, owner.ErrDelivery):
 		WriteError(w, http.StatusBadGateway, wire.CodeDeliveryFailed, err.Error())
 	default:

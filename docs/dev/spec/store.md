@@ -29,13 +29,13 @@ tags C-STORE and C-LOCK.
 
 | Table | Key | Holds |
 |---|---|---|
-| `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty |
+| `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes |
 | `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006) |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
-| `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open |
+| `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
 | `project_pauses` | `project` | the one-shot pause flag and its `requested_at` (0002) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
@@ -59,6 +59,11 @@ nil and rolls back every row and event otherwise. Each `Tx` write appends its ev
 | `AskQuestion` (validated) / `AnswerQuestion` | `question_asked` / `question_answered` |
 | `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
 | `AppendEvent` | any other event type, such as `notified` and `notify_failed` |
+
+Every task write bumps `tasks.revision`. `Tx.SetTaskStateAt(ctx, id, rev, to, detail)` writes only when the task
+is still at `rev`; otherwise it returns `*store.StaleRevisionError` (task, expected and actual revision), matching
+`store.ErrStaleRevision`, and writes nothing (SCENARIOS OA-10). `SetTaskState` writes at the revision it reads.
+Questions are ordered by insertion (`rowid`), so two asked at the same instant keep their order.
 
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.

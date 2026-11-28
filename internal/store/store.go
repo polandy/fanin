@@ -33,6 +33,8 @@ var (
 	ErrInvalid = errors.New("store: invalid record")
 	// ErrCorrupt is returned when a stored value cannot be read back.
 	ErrCorrupt = errors.New("store: corrupt row")
+	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
+	ErrStaleRevision = errors.New("store: stale task revision")
 	// ErrMigration is returned when the schema cannot be brought up to date.
 	ErrMigration = errors.New("store: migration failed")
 )
