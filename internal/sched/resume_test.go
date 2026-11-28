@@ -185,7 +185,7 @@ func TestFilesPrepare(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := RunPaths{MCPConfig: filepath.Join(dir, "a1-run-1", MCPConfigName),
-		Settings: filepath.Join(dir, "a1-run-1", SettingsName)}
+		Settings: filepath.Join(dir, "a1-run-1", SettingsName), OpencodeConfig: filepath.Join(dir, "a1-run-1", OpencodeConfigName)}
 	if diff := cmp.Diff(want, paths); diff != "" {
 		t.Errorf("paths (-want +got):\n%s", diff)
 	}
@@ -212,7 +212,7 @@ func TestFilesPrepare(t *testing.T) {
 		t.Errorf("MCP config (-want +got):\n%s", diff)
 	}
 	wantSettings := claudeSettings{StatusLine: statusLine{Type: StatusLineType,
-		Command: "'fanin' " + WorkerUsageArg + " '" + paths.MCPConfig + "'"}}
+		Command: "'fanin' " + WorkerUsageArg + " '" + paths.MCPConfig + "'"}, Permissions: permissions{Deny: deniedClaude}}
 	if diff := cmp.Diff(wantSettings, readSettings(t, paths.Settings)); diff != "" {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)
 	}

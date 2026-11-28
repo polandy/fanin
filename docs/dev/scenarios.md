@@ -173,6 +173,14 @@ These scenarios cover starting a worker and handing it its prompt.
   start.
 - Source: —. Mark: CHANGES. The bash worker created its worktree from the prompt.
 
+**SP-13**
+- Given: a worker is spawned for a task.
+- Then: the run's Claude settings deny `fanin answer`, `fanin task`, `gh pr merge`, `gh api` calls on commit
+  statuses and the owner MCP server's `fanin_answer`; the run's opencode config denies the same commands. The
+  worker's environment holds only the daemon URL, the run ID and the run token: `fanin/review` and `fanin/scope`
+  are posted by fanind with a credential the worker does not carry.
+- Source: —. Test: `internal/sched/deny_test.go`. Mark: CHANGES. The bash worker could run any of these.
+
 ## 3. Await, stall, nudge budgets
 
 These scenarios cover waiting for a worker's result and nudging it when it stops.

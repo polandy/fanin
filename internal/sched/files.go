@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/ownermcp"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -22,7 +23,10 @@ const (
 	// SettingsName is the Claude settings file whose status line sends the worker's usage (SCENARIOS AW-14).
 	SettingsName   = "settings.json"
 	StatusLineType = "command"
-	WorkerUsageArg = "worker-usage"
+	// OpencodeConfigName is the opencode config that denies the worker the owner's commands (SCENARIOS SP-13).
+	OpencodeConfigName = "opencode.json"
+	opencodeDeny       = "deny"
+	WorkerUsageArg     = "worker-usage"
 	// DefaultCommand is the fanin CLI the worker's MCP server runs, found on PATH.
 	DefaultCommand = "fanin"
 	dirPerm        = 0o700
@@ -33,7 +37,18 @@ const (
 type RunPaths struct {
 	MCPConfig string
 	Settings  string
+	// OpencodeConfig is the opencode config with the same denials as Settings.
+	OpencodeConfig string
 }
+
+// deniedClaude are the permission rules that keep a Claude worker from approving its own work.
+var deniedClaude = []string{
+	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
+	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
+}
+
+// deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
+var deniedOpencode = []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*"}
 
 // Files writes each run's MCP config and Claude settings into <Dir>/<run ID>/, the run directory that also takes
 // result.json.
@@ -49,8 +64,17 @@ type statusLine struct {
 	Command string `json:"command"`
 }
 
+type permissions struct {
+	Deny []string `json:"deny"`
+}
+
 type claudeSettings struct {
-	StatusLine statusLine `json:"statusLine"`
+	StatusLine  statusLine  `json:"statusLine"`
+	Permissions permissions `json:"permissions"`
+}
+
+type opencodeConfig struct {
+	Permission map[string]any `json:"permission"`
 }
 
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
@@ -74,8 +98,18 @@ func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunP
 		return RunPaths{}, err
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
-	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line}}
+	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
+		Permissions: permissions{Deny: deniedClaude}}
 	if err := writeJSON(paths.Settings, "settings", run.ID, settings); err != nil {
+		return RunPaths{}, err
+	}
+	bash := map[string]string{}
+	for _, pattern := range deniedOpencode {
+		bash[pattern] = opencodeDeny
+	}
+	oc := opencodeConfig{Permission: map[string]any{"bash": bash, ownermcp.ServerName + "_*": opencodeDeny}}
+	paths.OpencodeConfig = filepath.Join(dir, OpencodeConfigName)
+	if err := writeJSON(paths.OpencodeConfig, "opencode config", run.ID, oc); err != nil {
 		return RunPaths{}, err
 	}
 	return paths, nil

@@ -77,6 +77,15 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
 
+## Approval is the owner's
+
+The run's `settings.json` also carries `permissions.deny`: `Bash(fanin answer *)`, `Bash(fanin task *)`,
+`Bash(gh pr merge *)`, `Bash(gh api *statuses*)` and the owner MCP tool `mcp__fanin-owner__fanin_answer`. The run's
+`opencode.json` denies the same commands as bash patterns and every tool of the `fanin-owner` server. The worker's
+MCP config env holds only the daemon URL, run ID and run token; the forge credential that posts `fanin/review` and
+`fanin/scope` stays in fanind's own environment (SCENARIOS SP-13). The opencode launcher must load `opencode.json`
+(`RunSpec.OpencodeConfig`); the sandbox has no network and no forge credential either way.
+
 ## Usage
 
 fanind starts each Claude worker with `--settings <run directory>/settings.json`. Its `statusLine` runs
