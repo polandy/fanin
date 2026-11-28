@@ -7,8 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -226,6 +230,78 @@ func TestStopIsNoFailure(t *testing.T) {
 		}
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task = %s, want running", got)
+		}
+	})
+}
+
+func TestStallSparesTheOwnerWait(t *testing.T) {
+	t.Run("AW-10_dialog_open_past_stall_after_is_not_stalled", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, pushDialogEvent())
+		h.advance(2 * stallAfter)
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Fatalf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no nudge while the owner is asked", got)
+		}
+		if due, ok := h.timers("a1")[TimerStall]; !ok || !due.After(h.clk.Now()) {
+			t.Errorf("stall timer = %v (armed %t), want one after %v", due, ok, h.clk.Now())
+		}
+		if !strings.Contains(h.logs.String(), "stall spared") {
+			t.Errorf("logs lack the spared line:\n%s", h.logs)
+		}
+	})
+
+	t.Run("AW-10_answered_dialog_then_progress_is_not_stalled", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, pushDialogEvent())
+		h.advance(stallAfter)
+		if _, err := svc.Answer(h.t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.advance(stallAfter / 2)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "a1",
+				RunID: run.ID, Detail: "pushed"})
+			return err
+		})
+		h.advance(stallAfter - time.Minute)
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Errorf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none", got)
+		}
+	})
+
+	t.Run("AW-10_answered_dialog_then_a_real_stall_is_nudged", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, pushDialogEvent())
+		h.advance(stallAfter + time.Minute)
+		if _, err := svc.Answer(h.t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		h.advance(stallAfter - time.Minute)
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Fatalf("prompts %v after the answer = %q, want none yet", stallAfter-time.Minute, got)
+		}
+		h.advance(time.Minute)
+		if got := h.rt.sent(run.Worker.Agent); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeStall)}) {
+			t.Errorf("prompts one stall_after after the answer = %q, want one stall nudge", got)
+		}
+		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {
+			t.Errorf("run = %s with %d stalls, want stalled with 1", got.State, got.Budget.Stalls)
 		}
 	})
 }
