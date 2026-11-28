@@ -169,6 +169,20 @@ type Project struct {
 	PreGoCheck    string   `yaml:"pre_go_check,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
+	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
+	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
+}
+
+// ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
+const ReviewCheckRender = "render"
+
+// ReviewCheck is one review_checks entry of a project file; the schema fills its defaults.
+type ReviewCheck struct {
+	Kind     string `yaml:"kind"`
+	Artifact string `yaml:"artifact"`
+	Widths   []int  `yaml:"widths"`
+	MaxFiles int    `yaml:"max_files"`
+	MaxBytes int64  `yaml:"max_bytes"`
 }
 
 // Budgets bound a run and a task (C-BUDGET).

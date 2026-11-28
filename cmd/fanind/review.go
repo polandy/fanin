@@ -47,13 +47,30 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return "", fmt.Errorf("fanind: repo of project %s for the review of PR #%d: %w", p.Name, pr, err)
 	}
-	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std()}
+	cfg, err := reviewConfig(p)
+	if err != nil {
+		return "", err
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
-		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Dir: p.Path})
+		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Dir: p.Path, Claim: run.Result})
 	if err != nil {
 		return "", fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
 	return res.HeadSHA, nil
+}
+
+// reviewConfig maps the project's review settings and review_checks to the review's config.
+func reviewConfig(p config.Project) (review.Config, error) {
+	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std()}
+	for i, c := range p.ReviewChecks {
+		if c.Kind != config.ReviewCheckRender {
+			return review.Config{}, fmt.Errorf("%w: project %s review_checks[%d] has kind %q; use %s",
+				runtime.ErrInvalidSpec, p.Name, i, c.Kind, config.ReviewCheckRender)
+		}
+		cfg.Render = append(cfg.Render, review.RenderCheck{Artifact: c.Artifact, Widths: c.Widths,
+			MaxFiles: c.MaxFiles, MaxBytes: c.MaxBytes})
+	}
+	return cfg, nil
 }
 
 // storeEvents appends each event in its own transaction.

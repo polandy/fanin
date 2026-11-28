@@ -33,6 +33,8 @@ const (
 	parentSHA   = "0123456789abcdef"
 	baseSHA     = "9876543210fedcba"
 	reviewModel = "sonnet"
+	claudeBin   = "claude"
+	gitWorktree = "worktree"
 	commentURL  = "https://github.com/acme/widget/pull/42#issuecomment-9"
 	okJSON      = `{"is_error":false,"result":"review posted","usage":` +
 		`{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":3,"cache_read_input_tokens":7}}`
@@ -56,9 +58,9 @@ var (
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	addArgv     = []string{gitBin, "-C", repoDir, "worktree", "add", "-q", "--detach", worktree, headSHA}
-	removeArgv  = []string{gitBin, "-C", repoDir, "worktree", "remove", "--force", worktree}
-	claudeArgv  = []string{"claude", "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
+	addArgv     = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
+	removeArgv  = []string{gitBin, "-C", repoDir, gitWorktree, "remove", "--force", worktree}
+	claudeArgv  = []string{claudeBin, "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
 		strings.Join(review.AllowedTools, ",")}
 	start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )

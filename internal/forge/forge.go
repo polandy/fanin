@@ -220,3 +220,34 @@ type FailLogs interface {
 type CommitChecks interface {
 	CommitChecks(ctx context.Context, repo, sha string) ([]Check, error)
 }
+
+// RunLog is the failed-step log of one CI run on a commit (see SCENARIOS OC-9).
+type RunLog struct {
+	ID   int64
+	Name string
+	// Text is the log, redacted.
+	Text string
+}
+
+// CILogs reads the failed-step logs of a commit's CI runs (see SCENARIOS OC-9).
+type CILogs interface {
+	// FailedLogs returns one RunLog per run on sha that did not succeed.
+	FailedLogs(ctx context.Context, repo, sha string) ([]RunLog, error)
+}
+
+// Artifact is one CI artifact of a run on a commit (see SCENARIOS OC-10).
+type Artifact struct {
+	ID    int64
+	RunID int64
+	Name  string
+	// Size is the artifact's size in bytes as the forge reports it.
+	Size int64
+}
+
+// Artifacts finds and downloads CI artifacts (see SCENARIOS OC-10).
+type Artifacts interface {
+	// Artifact returns the newest unexpired artifact name of a run on sha; ErrNotFound when there is none.
+	Artifact(ctx context.Context, repo, sha, name string) (Artifact, error)
+	// DownloadArtifact unpacks a into dir, which it creates.
+	DownloadArtifact(ctx context.Context, repo string, a Artifact, dir string) error
+}

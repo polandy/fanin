@@ -17,6 +17,7 @@ const (
 	keyMaxParallel = "max_parallel"
 	wordRetired    = "retired"
 	fileAlpha      = "projects/alpha.yaml"
+	ptrDefaults    = "/defaults"
 )
 
 const (
@@ -239,7 +240,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"ST-4_unknown_nested_key", map[string]string{fileFanin: strings.Replace(faninYAML, "format: text",
 			"format: text\n  colour: blue", 1)}, fileFanin, []string{"/log", unknownKey}},
 		{"ST-4_unknown_defaults_key", map[string]string{fileFanin: faninYAML + "  colour: blue\n"}, fileFanin,
-			[]string{"/defaults", unknownKey}},
+			[]string{ptrDefaults, unknownKey}},
 		{"ST-4_unknown_file", map[string]string{"extra.yaml": "a: 1\n"}, "extra.yaml", []string{fileFanin}},
 		{"ST-4_project_yml_is_not_skipped", map[string]string{"projects/gamma.yml": alphaYAML}, "gamma.yml",
 			[]string{ruleFileKnown, extYAML}},
@@ -260,7 +261,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"OC-10_render_unknown_key", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
 			"    colour: blue\n"}, alpha, []string{"/review_checks/0"}},
 		{"OC-10_review_checks_not_a_default", map[string]string{fileFanin: faninYAML + "  review_checks: []\n"},
-			fileFanin, []string{"/defaults"}},
+			fileFanin, []string{ptrDefaults}},
 		{"ST-4_bad_duration", map[string]string{alpha: alphaYAML + "stall_after: soon\n"}, alpha,
 			[]string{"/stall_after", "soon"}},
 		{"ST-4_bad_project_file_name", map[string]string{"projects/Alpha Two.yaml": alphaYAML}, "Alpha Two.yaml",
@@ -274,7 +275,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"LN-2_max_parallel_missing", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2\n", "",
 			1)}, alpha, []string{keyMaxParallel, "required"}},
 		{"LN-2_max_parallel_not_a_default", map[string]string{fileFanin: faninYAML + "  max_parallel: 3\n"},
-			fileFanin, []string{"/defaults", keyMaxParallel}},
+			fileFanin, []string{ptrDefaults, keyMaxParallel}},
 		{"LN-2_retired_lanes", map[string]string{alpha: alphaYAML + "lanes: [a, b]\n"}, alpha,
 			[]string{"/lanes", wordRetired, keyMaxParallel}},
 		{"ST-4_retired_machine", map[string]string{alpha: alphaYAML + "machine: host-a\n"}, alpha,

@@ -29,6 +29,8 @@ const (
 	schemaName = schemaSettings + "#/$defs/name"
 	// settingsPointer locates the overridable project settings inside schemaSettings.
 	settingsPointer = "/$defs/settings"
+	// reviewChecksPointer locates one review_checks entry inside schemaProject.
+	reviewChecksPointer = "/properties/review_checks/items"
 	// schemaBase makes schema locations absolute so they never resolve against the working directory.
 	schemaBase = "https://fanin.invalid/schema/"
 )

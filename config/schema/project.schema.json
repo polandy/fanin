@@ -14,6 +14,22 @@
     "max_parallel": {"description": "runs of this project at once", "type": "integer", "minimum": 1},
     "post_merge_hook": {"description": "command run after a merge, under the project lock", "type": "string", "minLength": 1},
     "pre_go_check": {"description": "command whose output goes with a ready PR before the owner's go", "type": "string", "minLength": 1},
+    "review_checks": {
+      "description": "extra evidence fanind attaches to the review of each head (SCENARIOS OC-10)",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind"],
+        "properties": {
+          "kind": {"description": "render: screenshots a CI artifact on the head carries", "enum": ["render"]},
+          "artifact": {"description": "name of the CI artifact", "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "not": {"enum": [".", ".."]}, "default": "fanin-render"},
+          "widths": {"description": "viewport widths in px; each needs a file <name>-<width>.png", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}, "default": [1280, 390]},
+          "max_files": {"description": "most files the artifact may hold", "type": "integer", "minimum": 1, "default": 20},
+          "max_bytes": {"description": "most bytes of the artifact and of its files in sum", "type": "integer", "minimum": 1, "default": 20971520}
+        }
+      }
+    },
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}
   }
 }

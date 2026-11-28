@@ -20,8 +20,8 @@ var (
 	artifactsArgv = []string{"gh", api, "repos/acme/widget/actions/artifacts?name=fanin-render&per_page=100"}
 	downloadArgv  = []string{"gh", verbRun, "download", "70", flagRepo, repo, "--name", artifactName, "--dir",
 		artifactDir}
-	failedRunsArgv = []string{"gh", verbRun, verbList, flagRepo, repo, "--commit", headSHA, flagLimit, "100",
-		"--json", "databaseId,name,conclusion"}
+	failedRunsArgv = []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "100",
+		flagJSON, "databaseId,name,conclusion"}
 )
 
 func TestArtifactOC10(t *testing.T) {
@@ -77,9 +77,9 @@ func TestFailedLogsOC9(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(failedRunsArgv, testutil.Reply{Stdout: `[{"databaseId":1,"name":"ci","conclusion":"success"},
 			{"databaseId":2,"name":"e2e","conclusion":"failure"},{"databaseId":3,"name":"deploy","conclusion":"timed_out"}]`})
-		r.Expect([]string{"gh", verbRun, verbView, "2", flagRepo, repo, "--log-failed"},
+		r.Expect([]string{"gh", verbRun, verbView, "2", flagRepo, repo, flagLogFailed},
 			testutil.Reply{Stdout: "step x failed with " + token})
-		r.Expect([]string{"gh", verbRun, verbView, "3", flagRepo, repo, "--log-failed"},
+		r.Expect([]string{"gh", verbRun, verbView, "3", flagRepo, repo, flagLogFailed},
 			testutil.Reply{Stdout: "timed out"})
 		got, err := c.FailedLogs(context.Background(), repo, headSHA)
 		if err != nil {
@@ -101,7 +101,7 @@ func TestFailedLogsOC9(t *testing.T) {
 	t.Run("OC-9_failed_log_read_is_an_error", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(failedRunsArgv, testutil.Reply{Stdout: `[{"databaseId":2,"name":"e2e","conclusion":"failure"}]`})
-		r.Expect([]string{"gh", verbRun, verbView, "2", flagRepo, repo, "--log-failed"},
+		r.Expect([]string{"gh", verbRun, verbView, "2", flagRepo, repo, flagLogFailed},
 			testutil.Reply{ExitCode: 1, Stderr: netStderr})
 		if _, err := c.FailedLogs(context.Background(), repo, headSHA); !errors.Is(err, forge.ErrNetwork) {
 			t.Errorf("err = %v, want ErrNetwork", err)

@@ -80,6 +80,10 @@ A forge without `forge.CILogs` while a check failed, or an unreadable log answer
 `review_checks` in a project file lists extra evidence; the one kind is `render`. The project's CI renders
 screenshots and uploads them as an artifact; fanind never runs PR code to render them.
 
+Owner decision (2026-11-28): the screenshots come from the PR head's CI run artifact. The worker never makes
+them, and no PR code runs on the control host, so a worker cannot hand the review pictures of a page it did not
+build.
+
 | Key | Default | Use |
 |---|---|---|
 | `kind` | required | `render` |
@@ -94,17 +98,21 @@ Per render check, before the run:
    (`gh api repos/<repo>/actions/artifacts?name=<artifact>`); none is `forge.ErrNotFound`.
 2. An artifact larger than `max_bytes` is `review.ErrEvidence` before the download.
 3. It is downloaded (`gh run download <run> --name <artifact> --dir <dir>`) into
-   `<worktree>/.fanin-render/<artifact>`, which must not exist yet (a path the PR tracks is `review.ErrEvidence`).
+   `<worktree>/.fanin-render/<artifact>`. `.fanin-render` must not exist before the first download (a path the PR
+   tracks is `review.ErrEvidence`), nor may two checks name one artifact.
 4. Every entry must be a regular file named `<name>-<width>.png` with a configured width and the PNG signature;
    a directory, a symlink, another name, more than `max_files` files, more than `max_bytes` in sum or a width
-   without a file is `review.ErrEvidence`.
+   without a file is `review.ErrEvidence`. A file name in two artifacts is `review.ErrEvidence` too. A forge
+   without `forge.Artifacts` is `review.ErrEvidence` before any download.
 5. Each file is SHA-256 hashed. The prompt lists its path, width, size and hash, and tells the review to open
    each with `Read` and name all of them on a line `Inspected: <file>, <file>`.
 
 After the run, a comment that does not name every attached file on its `Inspected:` lines is unreadable: one retry
 with the correction note naming the missing files, then `review.ErrUnreadable`. `Result.Files` lists the files
-with their hashes. Any failure here posts nothing; the next gate tick tries again. A project with a render check
+with their hashes, by width, then name. Any failure here posts nothing; the next gate tick tries again. A project with a render check
 gets no carried review: a base merge can change what renders, so its head is reviewed.
+
+The opencode review (below) gets neither evidence nor claims yet.
 
 ## The verdict (SCENARIOS OC-5)
 

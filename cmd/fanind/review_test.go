@@ -104,15 +104,16 @@ func TestDaemonReviewer(t *testing.T) {
 	})
 
 	t.Run("OC-10_render_checks_reach_the_review_config_and_a_bad_one_runs_nothing", func(t *testing.T) {
+		const shots = "shots"
 		p := config.Project{ReviewSkill: "/pr-review", ReviewModel: "sonnet", ReviewTimeout: config.Duration(time.Minute),
-			ReviewChecks: []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: "shots", Widths: []int{1280, 390},
+			ReviewChecks: []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: shots, Widths: []int{1280, 390},
 				MaxFiles: 4, MaxBytes: 1000}}}
 		got, err := reviewConfig(p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := review.Config{Skill: "/pr-review", Model: "sonnet", Timeout: time.Minute, Render: []review.RenderCheck{
-			{Artifact: "shots", Widths: []int{1280, 390}, MaxFiles: 4, MaxBytes: 1000}}}
+			{Artifact: shots, Widths: []int{1280, 390}, MaxFiles: 4, MaxBytes: 1000}}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("config (-want +got):\n%s", diff)
 		}
@@ -123,7 +124,7 @@ func TestDaemonReviewer(t *testing.T) {
 		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
 		r.Expect(originArgv, origin)
 		beta := betaOf(t, cfg)
-		beta.ReviewChecks = []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: "shots"}}
+		beta.ReviewChecks = []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: shots}}
 		if _, err := rv.Review(t.Context(), beta, reviewRun, ghPRNumber); !errors.Is(err, runtime.ErrInvalidSpec) {
 			t.Errorf("Review = %v, want ErrInvalidSpec", err)
 		}

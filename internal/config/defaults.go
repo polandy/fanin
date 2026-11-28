@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 
@@ -20,6 +21,31 @@ var settingsDefaults = sync.OnceValues(func() (map[string]any, error) {
 var releaseDefaults = sync.OnceValues(func() (map[string]any, error) {
 	return schemaDefaults(schemaTriggers, releasePointer)
 })
+
+// reviewCheckDefaults returns the schema defaults of one review_checks entry of a project file.
+var reviewCheckDefaults = sync.OnceValues(func() (map[string]any, error) {
+	return schemaDefaults(schemaProject, reviewChecksPointer)
+})
+
+// withReviewCheckDefaults fills the defaults into each review_checks entry of the project mapping m.
+func withReviewCheckDefaults(m map[string]any) (map[string]any, error) {
+	items, ok := m[keyReviewChecks].([]any)
+	if !ok {
+		return m, nil
+	}
+	defaults, err := reviewCheckDefaults()
+	if err != nil {
+		return nil, err
+	}
+	filled := make([]any, len(items))
+	for i, it := range items {
+		im, _ := it.(map[string]any)
+		filled[i] = merge(merge(map[string]any{}, defaults), im)
+	}
+	out := maps.Clone(m)
+	out[keyReviewChecks] = filled
+	return out, nil
+}
 
 // schemaDefaults returns the defaults of the object schema at ptr in the embedded schema file.
 func schemaDefaults(file, ptr string) (map[string]any, error) {

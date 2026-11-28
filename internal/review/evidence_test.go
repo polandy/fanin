@@ -41,7 +41,7 @@ func promptOf(t *testing.T, rr *testutil.RecordingRunner, n int) string {
 	t.Helper()
 	seen := 0
 	for _, c := range rr.Calls() {
-		if c.Argv[0] == "claude" {
+		if c.Argv[0] == claudeBin {
 			if seen == n {
 				return string(c.Stdin)
 			}
@@ -97,7 +97,8 @@ func TestReviewEvidenceOC9(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		prompt := promptOf(t, rr, 0)
-		if !strings.Contains(prompt[strings.Index(prompt, claimsHeader):], "none") {
+		cl := strings.Index(prompt, claimsHeader)
+		if cl < 0 || !strings.Contains(prompt[cl:], "none") {
 			t.Errorf("claims part does not say there is no report:\n%s", prompt)
 		}
 	})
@@ -173,11 +174,11 @@ func newRenderSetup(t *testing.T, comments ...[]forge.Comment) *renderSetup {
 // script queues fetch, worktree, the claude replies and the removal; a render check never asks for the parents.
 func (r *renderSetup) script(claude ...testutil.Reply) {
 	r.rr.Expect([]string{gitBin, "-C", r.dir, gitFetch, "-q", gitRemote, headBranch}, testutil.Reply{})
-	r.rr.Expect([]string{gitBin, "-C", r.dir, "worktree", "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
 	for _, c := range claude {
 		r.rr.Expect(claudeArgv, c)
 	}
-	r.rr.Expect([]string{gitBin, "-C", r.dir, "worktree", "remove", "--force", r.wt}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "remove", "--force", r.wt}, testutil.Reply{})
 }
 
 func (r *renderSetup) review() (review.Result, error) {

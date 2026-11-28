@@ -12,13 +12,15 @@ import (
 )
 
 const (
-	workflow = "docker.yml"
-	flagJSON = "--json"
-	runID    = 4711
+	workflow      = "docker.yml"
+	flagJSON      = "--json"
+	flagCommit    = "--commit"
+	flagLogFailed = "--log-failed"
+	runID         = 4711
 )
 
 var (
-	runListArgv = []string{"gh", verbRun, verbList, flagRepo, repo, "--workflow", workflow, "--commit", headSHA,
+	runListArgv = []string{"gh", verbRun, verbList, flagRepo, repo, "--workflow", workflow, flagCommit, headSHA,
 		flagLimit, "1", flagJSON, "databaseId"}
 	runWatchArgv = []string{"gh", verbRun, "watch", "4711", flagRepo, repo, "--exit-status"}
 )
@@ -83,9 +85,9 @@ func TestWatchRun(t *testing.T) {
 var _ forge.Workflows = (*github.Client)(nil)
 
 func TestFailedLog(t *testing.T) {
-	listArgv := []string{"gh", verbRun, verbList, flagRepo, repo, "--commit", headSHA, flagLimit, "20", flagJSON,
+	listArgv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "20", flagJSON,
 		"databaseId,conclusion"}
-	viewArgv := []string{"gh", verbRun, verbView, "2", flagRepo, repo, "--log-failed"}
+	viewArgv := []string{"gh", verbRun, verbView, "2", flagRepo, repo, flagLogFailed}
 	const runs = `[{"databaseId":3,"conclusion":""},{"databaseId":2,"conclusion":"failure"},{"databaseId":1,"conclusion":"success"}]`
 
 	t.Run("GH-9_the_failed_step_log_is_cut_to_its_tail_and_redacted", func(t *testing.T) {
