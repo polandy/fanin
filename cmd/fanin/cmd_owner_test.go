@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -100,6 +101,39 @@ func TestAnswerCommand(t *testing.T) {
 		del.err = errPaneGone
 		if code, _, errOut := ownerRun(t, url, "answer", "a1", "1"); code != cli.ExitError {
 			t.Errorf("exit %d, stderr %q; want 1", code, errOut)
+		}
+	})
+	t.Run("OA-9_answer_to_a_question_answered_in_the_pane_is_stale", func(t *testing.T) {
+		st, del, url := startOwnerDaemon(t)
+		ctx := context.Background()
+		q, err := st.OpenTaskQuestion(ctx, "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := owner.New(st, del, nil).AnsweredInPane(ctx, "r1"); err != nil {
+			t.Fatal(err)
+		}
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "--question", q.ID, "--revision",
+			strconv.FormatInt(q.TaskRevision, 10), "1")
+		if code != cli.ExitError || !strings.Contains(errOut, owner.AnsweredInPaneAnswer) || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want a stale refusal and nothing sent", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-9_bound_answer_is_delivered", func(t *testing.T) {
+		st, del, url := startOwnerDaemon(t)
+		q, err := st.OpenTaskQuestion(context.Background(), "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, "answer", "a1", "--question", q.ID, "--revision",
+			strconv.FormatInt(q.TaskRevision, 10), "2")
+		if code != cli.ExitOK || out != "a1: option 2: no\n" || len(del.got) != 1 {
+			t.Errorf("exit %d, stdout %q, stderr %q, sent %v", code, out, errOut, del.got)
+		}
+	})
+	t.Run("bad_revision_is_a_usage_error", func(t *testing.T) {
+		if code, _, _ := ownerRun(t, "", "answer", "a1", "--revision", "x", "1"); code != cli.ExitUsage {
+			t.Errorf("exit %d, want %d", code, cli.ExitUsage)
 		}
 	})
 	t.Run("missing_answer_is_a_usage_error", func(t *testing.T) {
