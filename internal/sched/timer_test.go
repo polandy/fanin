@@ -325,4 +325,21 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 			t.Errorf("run = %s with %d stalls, want stalled with 1", got.State, got.Budget.Stalls)
 		}
 	})
+
+	t.Run("AW-10_unreadable_question_never_stalls", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.advance(stallAfter - time.Minute)
+		h.sql(`DROP TABLE owner_questions`)
+		h.clk.Advance(time.Minute)
+		h.until(h.logged(stepFailed))
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Errorf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no nudge on an unreadable store", got)
+		}
+	})
 }
