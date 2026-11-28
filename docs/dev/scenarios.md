@@ -252,6 +252,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: one stall nudge. A second stall gives `blocked …: no progress for 20 min after the stall nudge; tail: …`.
 - Source: `loop.sh:572-580`. Test: `loop.sh#29`. Mark: CHANGES (C-BUDGET).
   The second stall may roll over to a fresh run while `runs < max_runs_per_task`, else `needs_owner`.
+  A run that waits on the owner has no stall mark: while its last event is a dialog with no later sign of work,
+  or its task has an open question of this run, the stall is spared (`stall spared: waits on the owner`). The
+  owner's answer restarts the `stall_after` clock.
 
 **AW-11**
 - Given: NO-STATUS without dialog or stall.
