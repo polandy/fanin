@@ -79,10 +79,14 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s | 3 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| GitHub PENDING | `gate_wait`, `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits` |
+| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits` |
 | Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls` |
+
+A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`, and the gate reads again every
+`gate.WatchInterval` inside it, so checks that turn green, or a mergeable state GitHub has just computed, are read
+within 30 s. A PENDING read after the wait has run out opens the next wait.
 
 An invalid target is final at once with `forge.ErrInvalidRequest`.

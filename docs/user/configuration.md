@@ -165,7 +165,7 @@ Settings, in a project file or under `defaults`:
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
-| `gate.github.watch_timeout` | duration | `30m` | longest wait on pending checks |
+| `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |

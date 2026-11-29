@@ -38,6 +38,9 @@ const (
 const closeByHand = "sched: cannot close the pane of an ended analysis; close it by hand"
 
 // The states of a task's gate turn; a timer that fires while its own turn is in flight reads again after it.
+// GateWaits is logged once per GitHub wait with the pending reason; the reads inside the wait are debug lines.
+const GateWaits = "sched: gate waits on a pending PR"
+
 type turnState int
 
 const (
@@ -217,12 +220,21 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 // analysis PR waits for the owner's go, any other final answer goes to the owner.
 func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 	step gate.Step, files []string, filesErr error) error {
+	ref := "#" + strconv.Itoa(pr)
 	if !step.Final {
+		prev := s.gates[run.TaskID]
 		s.gates[run.TaskID] = step.State
+		log := s.logFor(p.Name, run.TaskID, run.ID)
+		if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
+			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
+				"until", step.State.WaitEnds)
+		} else {
+			log.DebugContext(ctx, "sched: gate reads again", "pr", ref, "wait", step.Result.Wait,
+				"timer", step.Timer.Kind, "due", step.Timer.DueAt)
+		}
 		return nil
 	}
 	delete(s.gates, run.TaskID)
-	ref := "#" + strconv.Itoa(pr)
 	switch {
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.review(ctx, p, run, pr, step.Result.Head)

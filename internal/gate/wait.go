@@ -31,6 +31,9 @@ const (
 	MaxReadErrors = 3
 )
 
+// WatchInterval is how often a GitHub wait reads pending checks again, like gh pr checks --watch (SCENARIOS GH-7).
+const WatchInterval = 30 * time.Second
+
 // Timers arms timer rows; a store.Tx is one.
 type Timers interface {
 	ArmTimer(ctx context.Context, timer store.Timer) (string, error)
@@ -42,6 +45,8 @@ type State struct {
 	ReadErrors int
 	// Waits counts the GitHub waits on pending checks.
 	Waits int
+	// WaitEnds is when the current GitHub wait has used up watch_timeout.
+	WaitEnds time.Time
 	// WatchFailures counts the network failures while waiting; they use up no wait.
 	WatchFailures int
 	// Settled is set once the settle re-read is armed.
@@ -129,7 +134,8 @@ func (w *Watcher) readFailed(st State, err error) Step {
 	return w.arm(st, TimerRetry, RetryInterval)
 }
 
-// githubNext waits on pending checks up to MaxWaits times, then settles once (see SCENARIOS GH-7).
+// githubNext waits on pending checks up to MaxWaits times of WatchTimeout each, reading every WatchInterval, then
+// settles once (see SCENARIOS GH-7).
 func (w *Watcher) githubNext(st State, res Result) Step {
 	lim := w.limits.GitHub
 	if res.Verdict != Pending {
@@ -139,12 +145,16 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 		}
 		return Step{Final: true, Result: res, State: st}
 	}
-	if st.Waits >= lim.MaxWaits {
-		return Step{Final: true, State: st, Result: red(CauseTimeout, fmt.Sprintf("still %s after %d waits", res.Wait, st.Waits))}
-	}
-	st.Waits++
 	st.Settled = false
-	return w.arm(st, TimerWait, lim.WatchTimeout.Std())
+	now := w.clock.Now()
+	if st.Waits == 0 || !now.Before(st.WaitEnds) {
+		if st.Waits >= lim.MaxWaits {
+			return Step{Final: true, State: st, Result: red(CauseTimeout, fmt.Sprintf("still %s after %d waits", res.Wait, st.Waits))}
+		}
+		st.Waits++
+		st.WaitEnds = now.Add(lim.WatchTimeout.Std())
+	}
+	return w.arm(st, TimerWait, min(WatchInterval, st.WaitEnds.Sub(now)))
 }
 
 // giteaNext polls a pending gate: no status becomes NOCI, running checks become RED (see SCENARIOS GT-4).
