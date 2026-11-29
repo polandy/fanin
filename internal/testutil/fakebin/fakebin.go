@@ -107,18 +107,27 @@ func (b *Bin) Calls(name string) []Call { return b.read(name, callLog) }
 const (
 	callLog       = "calls"
 	unexpectedLog = "unexpected"
+	// doneSuffix marks a record the fake finished writing.
+	doneSuffix = ".done"
 )
 
 // read parses the per-call records name.kind.1, name.kind.2, ... in the order the calls claimed them.
+// A record without its done marker belongs to a call still writing it or killed meanwhile and is skipped.
 func (b *Bin) read(name, kind string) []Call {
 	var calls []Call
 	for i := 1; ; i++ {
-		data, err := os.ReadFile(filepath.Join(b.dir, name+"."+kind+"."+strconv.Itoa(i)))
+		record := filepath.Join(b.dir, name+"."+kind+"."+strconv.Itoa(i))
+		data, err := os.ReadFile(record)
 		if os.IsNotExist(err) {
 			return calls
 		}
 		if err != nil {
 			b.t.Fatalf("fakebin: cannot read the %s log of %s: %v", kind, name, err)
+		}
+		if _, err := os.Stat(record + doneSuffix); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			b.t.Fatalf("fakebin: cannot read the done marker of the %s log of %s: %v", kind, name, err)
 		}
 		call, err := parseLog(data)
 		if err != nil {
@@ -184,11 +193,13 @@ func (f *Fake) script(dir string) string {
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
 	b.WriteString("s=$(printf '\\037')\n")
-	// Log the call before matching; each call claims its own numbered file, so parallel calls never interleave.
+	// Log the call before matching; each call claims its own numbered file, so parallel calls never interleave,
+	// and marks it done once whole, so a reader never sees a partial record.
 	logCall := func(file string) string {
 		base := quote(filepath.Join(dir, f.name+"."+file))
 		return fmt.Sprintf("set -C; i=1; while ! printf '' 2>/dev/null > %s.$i; do i=$((i + 1)); done; set +C\n"+
-			"{ pwd -P; echo $#; printf '%%s\\0' \"$@\"; } >> %s.$i\n", base, base)
+			"{ pwd -P; echo $#; printf '%%s\\0' \"$@\"; } >> %s.$i\n"+
+			"printf '' > %s.$i%s\n", base, base, base, doneSuffix)
 	}
 	b.WriteString(logCall(callLog))
 	// Drain stdin so a writer never blocks or breaks on a closed pipe.

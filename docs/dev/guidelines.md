@@ -257,4 +257,5 @@ Notes on the targets:
 - **Integration.** `make integration` runs the `-tags integration` tests; GitHub CI runs it as its own step.
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
-  test. The real `internal/runtime/exec` runner drives them, as the bash tests do today.
+  test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was
+  killed by a cancelled context. The real `internal/runtime/exec` runner drives them, as the bash tests do today.
