@@ -186,8 +186,22 @@ type Project struct {
 	PreGoCheck           string   `yaml:"pre_go_check,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
+	// Roles names the model of the picker, worker and reviewer role; an empty one keeps today's choice (RL-1).
+	Roles Roles `yaml:"roles,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
+}
+
+// Roles are the per-project model overrides by role.
+type Roles struct {
+	Picker   Role `yaml:"picker,omitempty"`
+	Worker   Role `yaml:"worker,omitempty"`
+	Reviewer Role `yaml:"reviewer,omitempty"`
+}
+
+// Role is the model one role runs with.
+type Role struct {
+	Model string `yaml:"model,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

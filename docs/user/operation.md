@@ -238,6 +238,8 @@ no usage.
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
   number and gate verdict line), holds with the command that lifts them, and decisions.
 - `fanin doctor` checks config, store, herdr, the forge login and the `fanin/review` branch protection per project,
-  and the systemd unit. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
+  runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a `render`
+  review check, that the reviewer takes image input (`review-image`; only `review_kind: claude` qualifies). It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.

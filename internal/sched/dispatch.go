@@ -104,7 +104,7 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
-		BaseBranch: p.Base, InProgress: taken}
+		BaseBranch: p.Base, Model: p.Roles.Picker.Model, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
 	safego.Go(ctx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
