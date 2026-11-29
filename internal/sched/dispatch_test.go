@@ -352,6 +352,34 @@ func TestDispatchStops(t *testing.T) {
 		}
 	})
 
+	t.Run("WI-5_instructions_end_every_worker_prompt", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Instructions = "Run ci.yml locally."
+		h := newHarness(t, cfg)
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := h.rt.starts()[0].Prompt; !strings.Contains(got, prompt.InstructionsHeading+"\nRun ci.yml locally.\n") {
+			t.Errorf("prompt lacks the instructions block:\n%s", got)
+		}
+	})
+
+	t.Run("WI-3_missing_instructions_file_fails_the_task", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Path = t.TempDir()
+		cfg.Projects[0].InstructionsFile = "docs/none.md"
+		h := newHarness(t, cfg)
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.events("a1", model.EventTaskState); !strings.Contains(got[len(got)-1], config.ErrInstructions.Error()) {
+			t.Errorf("detail = %q, want %v", got[len(got)-1], config.ErrInstructions)
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+	})
+
 	t.Run("worker_kind_without_herdr_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
