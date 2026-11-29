@@ -40,11 +40,11 @@ func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string
 	return nil
 }
 
-// ReleaseTask drops the waits of a queued task on failed or canceled tasks and appends task_released (see
-// SCENARIOS OA-12).
-func (s *Service) ReleaseTask(ctx context.Context, id model.TaskID, reason string) error {
+// ReleaseTask drops the waits of a queued task on failed or canceled tasks and appends task_released; a
+// non-empty drop names the one wait to drop, which must be on a failed or canceled task (see SCENARIOS OA-12).
+func (s *Service) ReleaseTask(ctx context.Context, id, drop model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return releaseTx(ctx, tx, id, reason)
+		return releaseTx(ctx, tx, id, drop, reason)
 	}); err != nil {
 		return fmt.Errorf("owner: release task %q: %w", id, err)
 	}
@@ -92,7 +92,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		case StuckResume:
 			return resumeTx(ctx, tx, q.TaskID, reason)
 		case StuckRelease:
-			return releaseTx(ctx, tx, q.TaskID, reason)
+			return releaseTx(ctx, tx, q.TaskID, "", reason)
 		case StuckReleaseDependents:
 			task, err := tx.Task(ctx, q.TaskID)
 			if err != nil {
@@ -103,7 +103,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 				return err
 			}
 			for _, dep := range deps {
-				if err := releaseTx(ctx, tx, dep.ID, reason); err != nil {
+				if err := releaseTx(ctx, tx, dep.ID, "", reason); err != nil {
 					return err
 				}
 			}
@@ -156,7 +156,7 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 }
 
 // releaseTx is ReleaseTask inside tx.
-func releaseTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
+func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason string) error {
 	task, err := tx.Task(ctx, id)
 	if err != nil {
 		return err
@@ -168,6 +168,14 @@ func releaseTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string
 	dead, err := strandedOn(ctx, tx, task)
 	if err != nil {
 		return err
+	}
+	if drop != "" {
+		i := slices.IndexFunc(dead, func(d model.Task) bool { return d.ID == drop })
+		if i < 0 {
+			return fmt.Errorf("%w: task %q does not wait on a %s or %s task %q; --drop-after takes one of %s",
+				ErrNotStranded, id, model.TaskFailed, model.TaskCanceled, drop, deadIDs(dead))
+		}
+		dead = dead[i : i+1]
 	}
 	if len(dead) == 0 {
 		return fmt.Errorf("%w: task %q waits on no %s or %s task; it starts once its waits are done",
@@ -190,6 +198,18 @@ func releaseTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project, TaskID: id,
 		Detail: detail})
 	return err
+}
+
+// deadIDs lists the IDs of dead tasks for an error message, or "none".
+func deadIDs(dead []model.Task) string {
+	if len(dead) == 0 {
+		return "none"
+	}
+	ids := make([]string, 0, len(dead))
+	for _, d := range dead {
+		ids = append(ids, string(d.ID))
+	}
+	return strings.Join(ids, ", ")
 }
 
 // stuckQuestion builds the stuck question of task; ok is false when the task is not stuck.

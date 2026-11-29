@@ -271,6 +271,13 @@ type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to
+// drop, empty drops them all (SCENARIOS OA-12).
+type ReleaseRequest struct {
+	Reason    string `json:"reason,omitempty"`
+	DropAfter string `json:"drop_after,omitempty"`
+}
+
 // Ack is the answer of an owner command; Detail says what it did.
 type Ack struct {
 	Status string `json:"status"`

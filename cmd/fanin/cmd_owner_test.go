@@ -289,6 +289,22 @@ func TestTaskReleaseCommand(t *testing.T) {
 			t.Errorf("a2 after = %v %v, want none", task.After, err)
 		}
 	})
+	t.Run("OA-12_drop_after_of_a_live_task_fails_and_keeps_the_wait", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "follow-up", Shape: model.ShapePR,
+				After: []model.TaskID{"a1"}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := ownerRun(t, url, argTask, taskRelease, "a2", "--drop-after", "a1"); code != cli.ExitError ||
+			!strings.Contains(errOut, "a1") {
+			t.Errorf("exit %d, stderr %q; want 1 naming a1", code, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a2"); err != nil || len(task.After) != 1 {
+			t.Errorf("a2 after = %v %v, want the wait on a1", task.After, err)
+		}
+	})
 	t.Run("OA-12_release_of_a_task_without_a_stranded_wait_fails", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
 		if code, _, errOut := ownerRun(t, url, argTask, taskRelease, "a1"); code != cli.ExitError ||

@@ -40,6 +40,13 @@ type ReasonInput struct {
 	Reason string `json:"reason,omitempty" jsonschema:"why, for the log"`
 }
 
+// ReleaseInput is the input of fanin_release.
+type ReleaseInput struct {
+	Task      string `json:"task" jsonschema:"task id"`
+	DropAfter string `json:"drop_after,omitempty" jsonschema:"the one failed or canceled after-task to drop; empty drops all"`
+	Reason    string `json:"reason,omitempty" jsonschema:"why, for the log"`
+}
+
 // AnswerInput is the input of fanin_answer.
 type AnswerInput struct {
 	Task   string `json:"task" jsonschema:"task id of the open question"`
@@ -90,7 +97,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        ToolRelease,
 		Description: "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
-	}, s.withReason(ToolRelease, (*client.Client).ReleaseTask))
+	}, s.release)
 	return srv
 }
 
@@ -127,6 +134,17 @@ func (s *server) withReason(tool string, call func(*client.Client, context.Conte
 		}
 		return textResult(in.Task + ": " + ack.Detail), nil, nil
 	}
+}
+
+func (s *server) release(ctx context.Context, _ *mcp.CallToolRequest, in ReleaseInput) (*mcp.CallToolResult, any, error) {
+	if in.Task == "" {
+		return failText("%s needs a task; pass its id", ToolRelease), nil, nil
+	}
+	ack, err := s.c.ReleaseTask(ctx, in.Task, in.DropAfter, in.Reason)
+	if err != nil {
+		return s.fail(ToolRelease+" "+in.Task, err), nil, nil
+	}
+	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }
 
 func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (*mcp.CallToolResult, any, error) {

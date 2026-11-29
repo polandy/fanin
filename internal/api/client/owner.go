@@ -39,10 +39,12 @@ func (c *Client) ResumeTask(ctx context.Context, task, reason string) (wire.Ack,
 	return ack, err
 }
 
-// ReleaseTask calls POST /api/v1/tasks/{id}/release with the owner's reason.
-func (c *Client) ReleaseTask(ctx context.Context, task, reason string) (wire.Ack, error) {
+// ReleaseTask calls POST /api/v1/tasks/{id}/release with the owner's reason; dropAfter names the one dead wait
+// to drop, empty drops them all.
+func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string) (wire.Ack, error) {
 	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/release", wire.ReasonRequest{Reason: reason}, &ack)
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/release",
+		wire.ReleaseRequest{Reason: reason, DropAfter: dropAfter}, &ack)
 	return ack, err
 }
 
