@@ -262,7 +262,37 @@ func testSC1BadAllowedPathsQueueNothing(t *testing.T) {
 	}
 }
 
+func testSP17BranchAndPR(t *testing.T) {
+	svc, _ := newService(t)
+	got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Branch: "feat/old", PR: 41})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	if got.Branch != "feat/old" || got.PR != 41 {
+		t.Errorf("task branch, pr = %q, %d; want feat/old, 41", got.Branch, got.PR)
+	}
+	for name, req := range map[string]TaskRequest{
+		"a pr without a branch":      {Project: projGH, Task: "a", PR: 41},
+		"a branch on an analysis":    {Project: projGH, Analyze: "a", Branch: "feat/old"},
+		"a branch on a plan":         {Project: projGH, Plan: "a", Branch: "feat/old"},
+		"a branch with a space":      {Project: projGH, Task: "a", Branch: "feat/old one"},
+		"a branch that is an option": {Project: projGH, Task: "a", Branch: "-D"},
+		"a negative pr":              {Project: projGH, Task: "a", Branch: "feat/old", PR: -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, st := newService(t)
+			if _, err := svc.Enqueue(context.Background(), req); !errors.Is(err, ErrInvalid) {
+				t.Errorf("Enqueue err = %v; want ErrInvalid", err)
+			}
+			if n := len(openTasks(t, st)); n != 0 {
+				t.Errorf("%d tasks queued; want none", n)
+			}
+		})
+	}
+}
+
 func TestIntake(t *testing.T) {
+	t.Run("SP-17_branch_and_pr_continue_a_pushed_branch", testSP17BranchAndPR)
 	t.Run("PK-6_owner_task_is_marked", testPK6OwnerTaskIsMarked)
 	t.Run("PK-6_analyze_makes_an_analysis_task", testPK6AnalyzeMakesAnAnalysisTask)
 	t.Run("PK-7_usage_errors_queue_nothing", testPK7UsageErrorsQueueNothing)

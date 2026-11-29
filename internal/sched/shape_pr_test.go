@@ -695,3 +695,44 @@ func TestPRWriteFaults(t *testing.T) {
 		})
 	}
 }
+
+func TestPRContinuedHead(t *testing.T) {
+	cases := []struct {
+		name   string
+		branch string
+		pr     int
+		want   string
+	}{
+		{name: "GH-15_a_PR_other_than_the_tasks_is_blocked", branch: headBranch, pr: 7,
+			want: "#42 is not the task's PR #7"},
+		{name: "GH-15_a_head_other_than_the_tasks_branch_is_blocked", branch: "feat/old", pr: 42,
+			want: "#42 heads feat/alpha-42, not the task's branch feat/old"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := prRig(t, mergeConfig(), greenPR())
+			r.start()
+			task := ownerTask("a1")
+			task.Branch, task.PR = tc.branch, tc.pr
+			r.addTask(task)
+			r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+			run := r.run(RunID("a1", 1))
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskNeedsOwner))
+			if got := r.lastDetail("a1"); !strings.Contains(got, tc.want) {
+				t.Errorf("task detail = %q, want %q", got, tc.want)
+			}
+			r.noMerge()
+		})
+	}
+	t.Run("GH-15_the_tasks_own_PR_and_branch_are_gated", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.start()
+		task := ownerTask("a1")
+		task.Branch, task.PR = headBranch, 42
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		r.report(r.run(RunID("a1", 1)), donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
