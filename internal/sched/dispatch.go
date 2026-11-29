@@ -38,10 +38,14 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 			return err
 		}
 		slot := load.free(p.MaxParallel)
+		next := s.nextTask
 		if slot == 0 {
-			return nil
+			if slot = load.free(p.MaxParallel + ciFixSlots); slot == 0 {
+				return nil
+			}
+			next = s.ciFixTask
 		}
-		task, ok, err := s.nextTask(ctx, p)
+		task, ok, err := next(ctx, p)
 		if err != nil || !ok {
 			return err
 		}
@@ -63,6 +67,44 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	})
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
+			continue
+		}
+		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		if err != nil {
+			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+		}
+		if !held {
+			return t, true, nil
+		}
+	}
+	return model.Task{}, false, nil
+}
+
+// ciFixSlots is how many slots past max_parallel a ci hold's fix task may take, so the hold cannot deadlock on
+// the runs it blocks (see SCENARIOS MG-8).
+const ciFixSlots = 1
+
+// ciFixTask returns the ready fix task of the project's ci hold that no picker holds and no other hold blocks.
+func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+	holds, err := s.d.Store.Holds(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	fixes := map[model.TaskID]bool{}
+	for _, h := range holds {
+		if h.Kind == model.HoldCI {
+			fixes[h.FixTask] = true
+		}
+	}
+	if len(fixes) == 0 {
+		return model.Task{}, false, nil
+	}
+	ready, err := s.d.Store.Ready(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	for _, t := range ready {
+		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
 			continue
 		}
 		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)

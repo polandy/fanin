@@ -321,6 +321,22 @@ func TestDispatchStops(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-8_unreadable_holds_with_every_slot_used_start_no_task", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.addTask(ownerTask("a2"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.sql(`INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at)
+			VALUES ('h1', '` + projAlpha + `', 'bogus', 'x', 'a3', 0, 0)`)
+		h.addTask(ownerTask("a3"))
+		h.until(h.logged(stepFailed))
+		if runs := h.runs("a3"); len(runs) != 0 {
+			t.Errorf("runs = %v, want none on unreadable holds", runs)
+		}
+	})
+
 	t.Run("worker_kind_without_herdr_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
