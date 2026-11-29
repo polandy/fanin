@@ -260,6 +260,7 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)
+		p.applyRoles()
 		cfg.Projects = append(cfg.Projects, p)
 	}
 	if cfg.Triggers, err = t.buildTriggers(); err != nil {

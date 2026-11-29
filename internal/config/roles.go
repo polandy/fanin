@@ -1,0 +1,55 @@
+package config
+
+import "slices"
+
+// ClaudeModelPrefix starts a full Claude model id; the aliases are ClaudeAliases.
+const ClaudeModelPrefix = "claude-"
+
+// ClaudeAliases are the Claude model aliases every Claude runtime takes.
+var ClaudeAliases = []string{"haiku", "sonnet", "opus"}
+
+// RoleModels are the models the three roles of a project run with once the defaults are applied.
+type RoleModels struct {
+	Picker   string
+	Worker   string
+	Reviewer string
+}
+
+// applyRoles lets the roles block win over the plain model and review_model keys, so the rest of the daemon
+// reads one value.
+func (p *Project) applyRoles() {
+	if m := p.Roles.Worker.Model; m != "" {
+		p.Model = m
+	}
+	if m := p.Roles.Reviewer.Model; m != "" {
+		p.ReviewModel = m
+	}
+}
+
+// RoleModels returns the model of each role of p: the roles block, else today's choice (the global picker model,
+// the project or kind-default worker model, review_model). The worker model is empty for a kind without models.
+func (c Config) RoleModels(p Project) (RoleModels, error) {
+	w, err := c.WorkerModel(p, "", "")
+	if err != nil {
+		return RoleModels{}, err
+	}
+	picker := c.Picker.Model
+	if m := p.Roles.Picker.Model; m != "" {
+		picker = m
+	}
+	return RoleModels{Picker: picker, Worker: w, Reviewer: p.ReviewModel}, nil
+}
+
+// checkRoles checks the roles block of one project against the models of its kinds.
+func (c Config) checkRoles(path string, p Project, kind WorkerKind) error {
+	if m := p.Roles.Worker.Model; m != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, m) {
+		return refErr(path, "/roles/worker/model", m, ruleModelKnown, "not a model of kind "+p.WorkerKind,
+			"use one of its models in "+fileWorkerKinds)
+	}
+	if m := p.Roles.Picker.Model; m != "" && len(c.WorkerKinds[c.Picker.Kind].Models) > 0 &&
+		!slices.Contains(c.WorkerKinds[c.Picker.Kind].Models, m) {
+		return refErr(path, "/roles/picker/model", m, ruleModelKnown, "not a model of the picker kind "+c.Picker.Kind,
+			"use one of its models in "+fileWorkerKinds)
+	}
+	return nil
+}

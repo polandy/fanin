@@ -179,3 +179,15 @@ func TestPickInvalidRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestPickRL1_RequestModelOverridesConfig(t *testing.T) {
+	rr := testutil.NewRecordingRunner(t)
+	rr.Expect([]string{"claude", "-p", "--output-format", "json", "--model", "sonnet", "--allowedTools", "Read,Glob,Grep"},
+		reply("NOTHING: idle"))
+	r := req(pick.ForgeGitea)
+	r.Model = pick.ModelSonnet
+	if _, err := picker(rr, clock.NewManual(time.Unix(0, 0))).Pick(context.Background(), r); err != nil {
+		t.Fatalf("Pick: %v", err)
+	}
+	rr.Done()
+}

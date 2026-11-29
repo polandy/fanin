@@ -108,6 +108,9 @@ Settings, in a project file or under `defaults`:
 | `review_model` | string | `sonnet` | model of the review run; under `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run (OC-3) |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |
+| `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
+| `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
+| `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go (OC-7) |
 | `loop` | `bash` \| `fanin` | `bash` | who drives the workers: the bash orchestrator or `fanind` ([sched](sched.md)) |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall (AW-4) |

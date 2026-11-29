@@ -2,6 +2,7 @@
 package pick
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -54,6 +55,8 @@ type Request struct {
 	// Dir is the project's repo directory, where the picker runs.
 	Dir        string
 	BaseBranch string
+	// Model overrides the picker's configured model for this project (RL-1).
+	Model string
 	// InProgress names the tasks that are already taken; the picker skips them.
 	InProgress []string
 }
@@ -103,7 +106,7 @@ func (p *Picker) Pick(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("%w: picker request for %q needs the repo dir and the base branch", runtime.ErrInvalidSpec, req.Project)
 	}
 	out, err := p.rt.Run(ctx, headless.Spec{
-		Model: p.cfg.Model, Prompt: Prompt(req), Dir: req.Dir, AllowedTools: tools, Timeout: p.cfg.Timeout,
+		Model: cmp.Or(req.Model, p.cfg.Model), Prompt: Prompt(req), Dir: req.Dir, AllowedTools: tools, Timeout: p.cfg.Timeout,
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: picker for %q failed: %w", ErrBadPick, req.Project, err)

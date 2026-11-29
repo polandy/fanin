@@ -40,6 +40,10 @@ const (
 	CheckForgeAuth  = "forge-auth"
 	CheckProtection = "branch-protection"
 	CheckSystemd    = "systemd"
+	// CheckModels checks the picker, worker and reviewer model of a project against their runtimes (RL-2).
+	CheckModels = "models"
+	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
+	CheckReviewImage = "review-image"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -110,6 +114,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
 		dr.protection(ctx, p)
+		dr.models(ctx, p)
 	}
 	dr.systemd(ctx)
 	return dr.res
