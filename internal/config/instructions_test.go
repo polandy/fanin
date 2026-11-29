@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	instrText = "Run the ci.yml steps locally before every push."
-	instrFile = "docs/worker-rules.md"
+	instrText           = "Run the ci.yml steps locally before every push."
+	instrFile           = "docs/worker-rules.md"
+	ptrInstructionsFile = "/instructions_file"
 )
 
 // TestInstructions covers SCENARIOS WI-1 to WI-4: a project's instructions or instructions_file are the standing
@@ -19,14 +20,14 @@ func TestInstructions(t *testing.T) {
 	alpha := fileAlpha
 	t.Run("WI-1_instructions_and_file_load", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{alpha: alphaYAML + "instructions: |\n  " + instrText + "\n"}))
-		p, _ := cfg.Project("alpha")
+		p, _ := cfg.Project(projAlpha)
 		got, err := p.LoadInstructions()
 		if err != nil || got != instrText {
 			t.Errorf("LoadInstructions = %q, %v, want %q", got, err, instrText)
 		}
 		cfg, _ = mustLoad(t, with(map[string]string{alpha: strings.Replace(alphaYAML, "/path/to/alpha", t.TempDir(), 1) +
 			"instructions_file: " + instrFile + "\n"}))
-		p, _ = cfg.Project("alpha")
+		p, _ = cfg.Project(projAlpha)
 		writeRepoFile(t, p.Path, instrFile, instrText+"\n\n")
 		if got, err := p.LoadInstructions(); err != nil || got != instrText {
 			t.Errorf("LoadInstructions(file) = %q, %v, want %q", got, err, instrText)
@@ -34,7 +35,7 @@ func TestInstructions(t *testing.T) {
 	})
 	t.Run("WI-1_none_set_is_empty", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
-		p, _ := cfg.Project("alpha")
+		p, _ := cfg.Project(projAlpha)
 		if got, err := p.LoadInstructions(); err != nil || got != "" {
 			t.Errorf("LoadInstructions = %q, %v, want none", got, err)
 		}
@@ -44,10 +45,10 @@ func TestInstructions(t *testing.T) {
 			name, yaml string
 			want       []string
 		}{
-			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{"/instructions_file", "instructions"}},
+			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{ptrInstructionsFile, "instructions"}},
 			{"empty_text", "instructions: \"\"\n", []string{"/instructions"}},
-			{"absolute_file", "instructions_file: /etc/passwd\n", []string{"/instructions_file"}},
-			{"escaping_file", "instructions_file: ../x.md\n", []string{"/instructions_file"}},
+			{"absolute_file", "instructions_file: /etc/passwd\n", []string{ptrInstructionsFile}},
+			{"escaping_file", "instructions_file: ../x.md\n", []string{ptrInstructionsFile}},
 			{"oversize_text", "instructions: " + strings.Repeat("x", MaxInstructionsBytes+1) + "\n",
 				[]string{"/instructions", ruleInstructionsSize}},
 			{"unknown_sibling", "instruction: a\n", []string{"/instruction", "unknown key"}},
@@ -66,20 +67,20 @@ func TestInstructions(t *testing.T) {
 		}
 	})
 	t.Run("WI-3_missing_file_is_an_error", func(t *testing.T) {
-		p := Project{Name: "alpha", Path: t.TempDir(), InstructionsFile: instrFile}
+		p := Project{Name: projAlpha, Path: t.TempDir(), InstructionsFile: instrFile}
 		if _, err := p.LoadInstructions(); !errors.Is(err, ErrInstructions) || !strings.Contains(err.Error(), instrFile) {
 			t.Errorf("LoadInstructions = %v, want ErrInstructions naming %s", err, instrFile)
 		}
 	})
 	t.Run("WI-3_empty_file_is_an_error", func(t *testing.T) {
-		p := Project{Name: "alpha", Path: t.TempDir(), InstructionsFile: instrFile}
+		p := Project{Name: projAlpha, Path: t.TempDir(), InstructionsFile: instrFile}
 		writeRepoFile(t, p.Path, instrFile, "\n")
 		if _, err := p.LoadInstructions(); !errors.Is(err, ErrInstructions) {
 			t.Errorf("LoadInstructions = %v, want ErrInstructions", err)
 		}
 	})
 	t.Run("WI-4_size_limit_on_the_file", func(t *testing.T) {
-		p := Project{Name: "alpha", Path: t.TempDir(), InstructionsFile: instrFile}
+		p := Project{Name: projAlpha, Path: t.TempDir(), InstructionsFile: instrFile}
 		writeRepoFile(t, p.Path, instrFile, strings.Repeat("x", MaxInstructionsBytes+1))
 		if _, err := p.LoadInstructions(); !errors.Is(err, ErrInstructions) {
 			t.Errorf("LoadInstructions = %v, want ErrInstructions", err)
@@ -90,7 +91,7 @@ func TestInstructions(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(outside, "secret.md"), []byte("s"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		p := Project{Name: "alpha", Path: t.TempDir(), InstructionsFile: instrFile}
+		p := Project{Name: projAlpha, Path: t.TempDir(), InstructionsFile: instrFile}
 		if err := os.MkdirAll(filepath.Join(p.Path, "docs"), 0o750); err != nil {
 			t.Fatal(err)
 		}
