@@ -145,7 +145,7 @@ func TestPrepareAdopt(t *testing.T) {
 	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	list := git("worktree", "list", "--porcelain")
 	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
-	remote := git("ls-remote", "--exit-code", "--heads", "origin", branch)
+	remote := git("ls-remote", "--exit-code", "origin", "refs/heads/"+branch)
 	fetch := git("fetch", "--quiet", "origin", branch)
 	add := git("worktree", "add", "-b", branch, tree, "origin/"+branch)
 	ok := testutil.Reply{}
