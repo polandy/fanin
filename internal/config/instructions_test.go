@@ -12,6 +12,7 @@ const (
 	instrText           = "Run the ci.yml steps locally before every push."
 	instrFile           = "docs/worker-rules.md"
 	ptrInstructionsFile = "/instructions_file"
+	ptrInstructions     = "/instructions"
 )
 
 // TestInstructions covers SCENARIOS WI-1 to WI-4: a project's instructions or instructions_file are the standing
@@ -46,12 +47,12 @@ func TestInstructions(t *testing.T) {
 			want       []string
 		}{
 			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{ptrInstructionsFile, "instructions"}},
-			{"blank_text", "instructions: \"  \\n \"\n", []string{"/instructions", ruleInstructionsBlank}},
-			{"empty_text", "instructions: \"\"\n", []string{"/instructions"}},
+			{"blank_text", "instructions: \"  \\n \"\n", []string{ptrInstructions, ruleInstructionsBlank}},
+			{"empty_text", "instructions: \"\"\n", []string{ptrInstructions}},
 			{"absolute_file", "instructions_file: /etc/passwd\n", []string{ptrInstructionsFile}},
 			{"escaping_file", "instructions_file: ../x.md\n", []string{ptrInstructionsFile}},
 			{"oversize_text", "instructions: " + strings.Repeat("x", MaxInstructionsBytes+1) + "\n",
-				[]string{"/instructions", ruleInstructionsSize}},
+				[]string{ptrInstructions, ruleInstructionsSize}},
 			{"unknown_sibling", "instruction: a\n", []string{"/instruction", "unknown key"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
