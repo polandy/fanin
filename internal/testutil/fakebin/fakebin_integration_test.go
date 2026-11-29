@@ -181,6 +181,11 @@ func TestKilledCallLeavesNoPartialRecord(t *testing.T) {
 		})
 		claim := filepath.Join(b.Dir(), "herdr.calls."+strconv.Itoa(i))
 		for _, err := os.Stat(claim); err != nil; _, err = os.Stat(claim) {
+			select {
+			case <-done:
+				t.Fatalf("call %d ended before it claimed %s", i, claim)
+			default:
+			}
 		}
 		cancel()
 		<-done
