@@ -1063,9 +1063,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   `fanin_release`) drops a queued task's `after` waits on `failed` or `canceled` tasks, so a chain stranded
   behind them runs on without cancel and re-add. Waits on other tasks stay. One `task_released` event records
   `released by the owner: dropped <ids>: <reason>`. `--drop-after <id>` (`drop_after`) drops only that wait.
-- A task that is not queued, has no such wait, or whose `--drop-after` names a task that is not a failed or canceled after-task, is
-  refused with 409 and nothing is logged; an unknown task is
-  404, a missing token 401.
+- A task that is not queued, has no such wait, or whose `--drop-after` names a task that is not a failed or
+  canceled after-task, is refused with 409 and nothing is logged; an unknown task is 404, a missing token 401.
 - Source: incident 2026-11-29 (H6, a chain stranded behind a failed task). Test: `internal/owner/stuck_test.go`,
   `internal/store/status_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`,
   `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES.
