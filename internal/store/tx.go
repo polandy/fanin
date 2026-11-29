@@ -94,10 +94,10 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
-		allowed_paths) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		allowed_paths, branch, pr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
-		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed)); err != nil {
+		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{

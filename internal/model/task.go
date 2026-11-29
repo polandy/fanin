@@ -69,6 +69,10 @@ type Task struct {
 	WorkerKind string
 	// AllowedPaths is the task's file scope for fanin/scope; empty means no scope (see SCENARIOS SC-1).
 	AllowedPaths []string
+	// Branch is the pushed branch the task continues instead of a new one; PR is its open PR, 0 when not named
+	// (see SCENARIOS SP-17, GH-15).
+	Branch       string
+	PR           int
 	OwnerModel   string
 	ProjectModel string
 	PickedModel  string

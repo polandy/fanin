@@ -61,6 +61,9 @@ type Task struct {
 	Worker    string   `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
+	Branch string `json:"branch,omitempty"`
+	PR     int    `json:"pr,omitempty"`
 	// Revision counts the writes of the task.
 	Revision  int64     `json:"revision"`
 	CreatedAt time.Time `json:"created_at"`
@@ -286,6 +289,9 @@ type TaskRequest struct {
 	After   []string `json:"after,omitempty"`
 	// AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
+	Branch string `json:"branch,omitempty"`
+	PR     int    `json:"pr,omitempty"`
 }
 
 // Tasks is the answer of GET /api/v1/tasks.

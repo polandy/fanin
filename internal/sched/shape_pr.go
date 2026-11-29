@@ -114,7 +114,7 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	if err != nil || task.State != model.TaskRunning {
 		return err
 	}
-	why, err := s.headClaim(ctx, p, run, pr, head.HeadBranch)
+	why, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
 	if err != nil || why != "" {
 		if err != nil {
 			return err
@@ -136,14 +136,19 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	return s.scopeHead(ctx, p, run, task, pr, head)
 }
 
-// headClaim names why the PR may not be gated for run, or "" when its head is the run's own branch.
-func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, pr int, head string) (string,
-	error) {
+// headClaim names why the PR may not be gated for run, or "" when its head is the run's own branch. A task that
+// continues a branch or PR accepts only that one (SCENARIOS GH-15).
+func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
+	head string) (string, error) {
 	ref := "#" + strconv.Itoa(pr)
 	switch {
 	case head == "" || head == p.Base:
 		return fmt.Sprintf("%s heads the base branch %s; push a feature branch and open the PR from it", ref, p.Base),
 			nil
+	case task.PR != 0 && task.PR != pr:
+		return fmt.Sprintf("%s is not the task's PR #%d", ref, task.PR), nil
+	case task.Branch != "" && task.Branch != head:
+		return fmt.Sprintf("%s heads %s, not the task's branch %s", ref, head, task.Branch), nil
 	case run.Branch != "" && run.Branch != head:
 		return fmt.Sprintf("%s heads %s, not the run's branch %s", ref, head, run.Branch), nil
 	}

@@ -304,7 +304,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		spec.Kind = runtime.KindOpencode
 	}
 	if tree, ok := treeOf(p, task, hint); ok {
-		spec.Worktree, spec.Branch = tree.Path, tree.Branch
+		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
 	spec.Prompt, err = prompt.Render(promptName(kind, task.Shape, forgeKind), prompt.Vars{Repo: p.Path, Base: p.Base,
 		Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, Handover: handover})
@@ -320,7 +320,11 @@ func treeOf(p config.Project, task model.Task, hint string) (worktree.Tree, bool
 	if cmp.Or(task.WorkerKind, p.WorkerKind) == intake.KindOpencode {
 		return worktree.Tree{}, false
 	}
-	return worktree.For(p, string(task.ID), task.Shape != model.ShapePR, cmp.Or(hint, task.Title)), true
+	tree := worktree.For(p, string(task.ID), task.Shape != model.ShapePR, cmp.Or(hint, task.Title))
+	if task.Branch != "" {
+		tree.Branch, tree.Adopt = task.Branch, true
+	}
+	return tree, true
 }
 
 // promptName picks the worker template by worker kind, task shape and forge.

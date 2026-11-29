@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -49,6 +50,10 @@ type TaskRequest struct {
 	After []model.TaskID
 	// AllowedPaths is the task's file scope; see scope.Validate for its rules (SCENARIOS SC-1).
 	AllowedPaths []string
+	// Branch is a pushed branch the task continues instead of a new one and PR its open PR; PR needs Branch
+	// (SCENARIOS SP-17).
+	Branch string
+	PR     int
 }
 
 // Service queues requests in the store, checked against the config.
@@ -82,12 +87,23 @@ func (r TaskRequest) CheckFlags() error {
 		return invalidf("worker %s without a task; opencode takes owner tasks only, never analyses or plans", KindOpencode)
 	case strings.TrimSpace(r.Plan) != "" && len(r.AllowedPaths) > 0:
 		return invalidf("allowed_paths on a plan; the plan gives each of its tasks its own scope")
+	case r.Branch == "" && r.PR != 0:
+		return invalidf("pr %d without a branch; name the PR's head branch with branch", r.PR)
+	case r.PR < 0:
+		return invalidf("pr %d; a PR number is above 0", r.PR)
+	case r.Branch != "" && strings.TrimSpace(r.Task) == "":
+		return invalidf("branch %q without a task; only an owner task continues a branch", r.Branch)
+	case r.Branch != "" && (strings.HasPrefix(r.Branch, "-") || strings.ContainsFunc(r.Branch, badBranchRune)):
+		return invalidf("branch %q has a space, a control character or a leading dash; give a pushed branch name",
+			r.Branch)
 	}
 	if err := scope.Validate(r.AllowedPaths); err != nil {
 		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
 	}
 	return nil
 }
+
+func badBranchRune(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }
 
 // Validate checks r against the config and returns the project it names.
 func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
@@ -111,6 +127,13 @@ func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
 		if strings.TrimSpace(r.Task) == "" {
 			return p, invalidf("worker %s on an analysis; opencode never runs analyses", KindOpencode)
 		}
+		if r.Branch != "" {
+			return p, invalidf("branch %q on worker %s; opencode works in a sandbox clone, use a Claude worker", r.Branch,
+				KindOpencode)
+		}
+	}
+	if r.Branch != "" && r.Branch == p.Base {
+		return p, invalidf("branch %q is project %s's base branch; name a feature branch", r.Branch, p.Name)
 	}
 	if r.Model != "" && !slices.Contains(kind.Models, r.Model) {
 		return p, invalidf("model %q is not a model of worker kind %s (%s); pick one of its models", r.Model, kindName,
@@ -176,6 +199,7 @@ func (r TaskRequest) task() model.Task {
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
+		Branch: r.Branch, PR: r.PR,
 	}
 }
 
