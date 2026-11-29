@@ -22,8 +22,8 @@ func (c *Client) Open(ctx context.Context, req forge.OpenRequest) (int, error) {
 		return 0, fmt.Errorf("%w: open PR repo %q head %q base %q title %q; set all four", forge.ErrInvalidRequest,
 			req.Repo, req.Head, req.Base, req.Title)
 	}
-	out, err := c.gh(ctx, []byte(req.Body), "pr", "create", "--repo", req.Repo, "--head", req.Head,
-		"--base", req.Base, "--title", req.Title, "--body-file", "-")
+	out, err := c.gh(ctx, []byte(c.scrub.Scrub(req.Body)), "pr", "create", "--repo", req.Repo, "--head", req.Head,
+		"--base", req.Base, "--title", c.scrub.Scrub(req.Title), "--body-file", "-")
 	if err != nil {
 		return 0, err
 	}
@@ -42,7 +42,7 @@ func (c *Client) PostComment(ctx context.Context, repo string, number int, body 
 		return "", fmt.Errorf("%w: comment on repo %q PR %d with a %d-byte body; set all three", forge.ErrInvalidRequest,
 			repo, number, len(body))
 	}
-	out, err := c.gh(ctx, []byte(body), "pr", "comment", strconv.Itoa(number), "--repo", repo, "--body-file", "-")
+	out, err := c.gh(ctx, []byte(c.scrub.Scrub(body)), "pr", "comment", strconv.Itoa(number), "--repo", repo, "--body-file", "-")
 	if err != nil {
 		return "", err
 	}
@@ -70,7 +70,7 @@ func (c *Client) PostStatus(ctx context.Context, st forge.Status) error {
 			forge.ErrInvalidRequest, st.Repo, st.SHA, st.Context, st.State, forge.AllStatusStates)
 	}
 	args := []string{"api", "--method", "POST", fmt.Sprintf("repos/%s/statuses/%s", st.Repo, st.SHA),
-		"-f", "state=" + string(st.State), "-f", "context=" + st.Context, "-f", "description=" + st.Description}
+		"-f", "state=" + string(st.State), "-f", "context=" + st.Context, "-f", "description=" + c.scrub.Scrub(st.Description)}
 	if st.TargetURL != "" {
 		args = append(args, "-f", "target_url="+st.TargetURL)
 	}

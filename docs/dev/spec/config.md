@@ -1,7 +1,7 @@
 # Config
 
 Status: implemented in `internal/config`, schemas in `config/schema/`, example tree in `config/examples/`.
-Direction: [concept](../concept.md) (Configuration, C-CONFIG). Scenarios: ST-4, PK-5, LN-2, GH-7, GT-4, GT-10,
+Direction: [concept](../concept.md) (Configuration, C-CONFIG). Scenarios: ST-4, PK-5, LN-2, GH-7, GT-4, GT-10, FG-1,
 IN-1 to IN-5, DR-1.
 
 ## The directory
@@ -52,6 +52,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `notify.signal_number` | `+<6-15 digits>` | none | the owner's own number; required with `signal`; never echoed in an error |
 | `notify.prefix` | string | `[<hostname>/fanin]` | starts every note |
 | `notify.signal_cli` | string | `signal-cli` | the program |
+| `redaction.hosts` | list of strings | none | host names replaced by `<host>` in forge posts, see [forge](forge.md#redaction-of-posted-text-scenarios-fg-1) |
+| `redaction.patterns` | list of `{match, replace}` | none | regular expressions run after the built-in filter; one that does not compile is a `regexp-compiles` error |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml

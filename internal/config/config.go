@@ -97,6 +97,8 @@ type Config struct {
 	OwnerTokenEnv string
 	// Notify is the push channel for owner notes.
 	Notify Notify
+	// Redaction is the operator part of the filter on text posted to a forge.
+	Redaction Redaction
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.
@@ -126,6 +128,19 @@ type Notify struct {
 	Prefix       string `yaml:"prefix,omitempty"`
 	SignalNumber string `yaml:"signal_number,omitempty"`
 	SignalCLI    string `yaml:"signal_cli,omitempty"`
+}
+
+// Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace
+// every match of Match with Replace.
+type Redaction struct {
+	Hosts    []string           `yaml:"hosts,omitempty"`
+	Patterns []RedactionPattern `yaml:"patterns,omitempty"`
+}
+
+// RedactionPattern is one regular expression and its replacement ($1 style references work).
+type RedactionPattern struct {
+	Match   string `yaml:"match"`
+	Replace string `yaml:"replace"`
 }
 
 // Host is a worker host; Local marks this host.

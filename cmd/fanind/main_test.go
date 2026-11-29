@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
@@ -208,5 +209,22 @@ func TestDaemonRefusesToStart(t *testing.T) {
 				t.Errorf("run: %v, want %v naming %q", err, tc.want, tc.in)
 			}
 		})
+	}
+}
+
+// TestNewScrubber covers SCENARIOS FG-1: the configured hosts and patterns reach the filter, and a bad pattern is an
+// error naming fanin.yaml.
+func TestNewScrubber(t *testing.T) {
+	s, err := newScrubber(config.Redaction{Hosts: []string{"ci.example.com"},
+		Patterns: []config.RedactionPattern{{Match: `ticket-(\d+)`, Replace: "T-$1"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := s.Scrub("ticket-7 on ci.example.com in /opt/a/b"), "T-7 on <host> in <path>"; got != want {
+		t.Errorf("Scrub = %q, want %q", got, want)
+	}
+	_, err = newScrubber(config.Redaction{Patterns: []config.RedactionPattern{{Match: "("}}})
+	if !errors.Is(err, forge.ErrInvalidRequest) || !strings.Contains(err.Error(), "fanin.yaml") {
+		t.Errorf("err = %v, want ErrInvalidRequest naming fanin.yaml", err)
 	}
 }

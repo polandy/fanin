@@ -63,7 +63,7 @@ func (c *Client) Open(ctx context.Context, req forge.OpenRequest) (int, error) {
 			req.Repo, req.Head, req.Base, req.Title)
 	}
 	var raw prJSON
-	body := openJSON{Head: req.Head, Base: req.Base, Title: req.Title, Body: req.Body}
+	body := openJSON{Head: req.Head, Base: req.Base, Title: c.scrub.Scrub(req.Title), Body: c.scrub.Scrub(req.Body)}
 	if err := c.do(ctx, call{method: http.MethodPost, path: base + "/pulls", body: body, out: &raw}); err != nil {
 		return 0, err
 	}
@@ -189,7 +189,7 @@ func (c *Client) PostStatus(ctx context.Context, st forge.Status) error {
 		return fmt.Errorf("%w: status repo %q sha %q context %q state %q; set all four, state one of %v",
 			forge.ErrInvalidRequest, st.Repo, st.SHA, st.Context, st.State, forge.AllStatusStates)
 	}
-	body := statusPostJSON{State: string(st.State), Context: st.Context, Description: st.Description, TargetURL: st.TargetURL}
+	body := statusPostJSON{State: string(st.State), Context: st.Context, Description: c.scrub.Scrub(st.Description), TargetURL: st.TargetURL}
 	return c.do(ctx, call{method: http.MethodPost, path: base + "/statuses/" + url.PathEscape(st.SHA), body: body})
 }
 

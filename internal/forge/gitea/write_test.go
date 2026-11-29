@@ -265,3 +265,36 @@ func TestDeleteBranch(t *testing.T) {
 		}
 	})
 }
+
+func TestPostsAreScrubbed(t *testing.T) {
+	const dirty = "built in /ho" + "me/andy/dev/x on 192." + "168.1.5 for git.example.com, see https://git.example.com/acme/widget/pulls/42"
+	sc, err := forge.NewScrubber(forge.ScrubConfig{Hosts: []string{"ci.example.com"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("FG-1_open_scrubs_title_and_body", func(t *testing.T) {
+		f := newFake(t)
+		f.on(openPath, reply(http.StatusCreated, prWith("number", 43)))
+		req := forge.OpenRequest{Repo: repo, Head: headBranch, Base: baseBranch, Title: "fix ~/x on ci.example.com", Body: dirty}
+		if _, err := f.client(t, gitea.WithScrubber(sc)).Open(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		got := f.body(openPath)
+		wantBody := "built in <path> on <private-ip> for git.example.com, see https://git.example.com/acme/widget/pulls/42"
+		if got["title"] != "fix <home> on <host>" || got["body"] != wantBody {
+			t.Errorf("open body = %v, want the scrubbed title and body", got)
+		}
+	})
+	t.Run("FG-1_status_description_is_scrubbed", func(t *testing.T) {
+		const path = "POST /api/v1/repos/acme/widget/statuses/abc123def456"
+		f := newFake(t)
+		f.on(path, raw(http.StatusCreated, "{}"))
+		st := forge.Status{Repo: repo, SHA: headSHA, Context: review, State: forge.StatusFailure, Description: "see /srv/x/log"}
+		if err := f.client(t).PostStatus(context.Background(), st); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.body(path)["description"]; got != "see <path>" {
+			t.Errorf("description = %v, want the scrubbed text", got)
+		}
+	})
+}

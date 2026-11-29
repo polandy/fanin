@@ -39,12 +39,20 @@ type Client struct {
 	base  string
 	token forge.Secret
 	log   *slog.Logger
+	scrub *forge.Scrubber
 }
+
+// Option configures New.
+type Option func(*Client)
+
+// WithScrubber sets the filter every PR text and status description passes before it is posted; the default is
+// forge.DefaultScrubber.
+func WithScrubber(s *forge.Scrubber) Option { return func(c *Client) { c.scrub = s } }
 
 var _ forge.Forge = (*Client)(nil)
 
 // New returns a Client for the forge at baseURL (such as https://git.example.com); a nil logger logs nowhere.
-func New(httpClient *http.Client, baseURL string, token forge.Secret, log *slog.Logger) (*Client, error) {
+func New(httpClient *http.Client, baseURL string, token forge.Secret, log *slog.Logger, opts ...Option) (*Client, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.Fragment != "" {
@@ -61,7 +69,12 @@ func New(httpClient *http.Client, baseURL string, token forge.Secret, log *slog.
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Client{http: httpClient, base: strings.TrimRight(u.String(), "/") + APIPath, token: token, log: log}, nil
+	c := &Client{http: httpClient, base: strings.TrimRight(u.String(), "/") + APIPath, token: token, log: log,
+		scrub: forge.DefaultScrubber()}
+	for _, o := range opts {
+		o(c)
+	}
+	return c, nil
 }
 
 // call is one REST call: path is already escaped; body is JSON-encoded when set, and out is decoded when set.

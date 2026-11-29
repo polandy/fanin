@@ -3,11 +3,18 @@ package config
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 )
 
 // checkRefs checks the references between the files: hosts, forges, worker kinds and models.
 func (t tree) checkRefs(c Config) error {
+	for i, p := range c.Redaction.Patterns {
+		if _, err := regexp.Compile(p.Match); err != nil {
+			return refErr(t.path(fileFanin), pointer("/redaction/patterns", fmt.Sprint(i), "match"), p.Match, ruleRegexp,
+				"not a regular expression ("+err.Error()+")", "fix the expression")
+		}
+	}
 	kindsPath := t.path(fileWorkerKinds)
 	for _, name := range slices.Sorted(maps.Keys(c.WorkerKinds)) {
 		k := c.WorkerKinds[name]

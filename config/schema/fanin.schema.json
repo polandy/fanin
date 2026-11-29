@@ -30,6 +30,31 @@
       "if": {"properties": {"kind": {"const": "signal"}}, "required": ["kind"]},
       "then": {"required": ["signal_number", "ui_url"]}
     },
+    "redaction": {
+      "description": "added to the built-in filter of PR texts, comments and review texts posted to a forge: absolute paths, ~/ paths, file:// URLs and private IPv4 addresses are always replaced",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {
+          "description": "host names replaced by <host>, case-insensitively, also inside links",
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "patterns": {
+          "description": "regular expressions run after the built-in ones, in order",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["match", "replace"],
+            "properties": {
+              "match": {"type": "string", "minLength": 1},
+              "replace": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
     "defaults": {
       "description": "project settings every project file may override",

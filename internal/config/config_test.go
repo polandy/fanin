@@ -353,3 +353,28 @@ func TestLoadSchemasIndependentOfCwd(t *testing.T) {
 		t.Fatalf("validateDoc after a cwd change: %v", err)
 	}
 }
+
+// TestLoadRedaction covers SCENARIOS FG-1: the redaction key loads, and a pattern that does not compile is a config
+// error naming it.
+func TestLoadRedaction(t *testing.T) {
+	good := faninYAML + "redaction:\n  hosts: [ci.example.com]\n  patterns:\n    - {match: 'ticket-(\\d+)', replace: 'T-$1'}\n"
+	cfg, _ := mustLoad(t, with(map[string]string{fileFanin: good}))
+	want := Redaction{Hosts: []string{"ci.example.com"}, Patterns: []RedactionPattern{{Match: `ticket-(\d+)`, Replace: "T-$1"}}}
+	if diff := cmp.Diff(want, cfg.Redaction); diff != "" {
+		t.Errorf("Redaction (-want +got):\n%s", diff)
+	}
+	bad := faninYAML + "redaction:\n  patterns:\n    - {match: '(', replace: x}\n"
+	_, err := Load(writeTree(t, with(map[string]string{fileFanin: bad})))
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Load = %v, want ErrInvalid", err)
+	}
+	for _, s := range []string{fileFanin, "/redaction/patterns/0/match", ruleRegexp} {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("error %q does not name %q", err, s)
+		}
+	}
+	unknown := faninYAML + "redaction:\n  colour: blue\n"
+	if _, err := Load(writeTree(t, with(map[string]string{fileFanin: unknown}))); !errors.Is(err, ErrInvalid) {
+		t.Errorf("unknown redaction key: Load = %v, want ErrInvalid", err)
+	}
+}
