@@ -37,8 +37,11 @@ const (
 // closeByHand is logged when an ended analysis's pane cannot be closed.
 const closeByHand = "sched: cannot close the pane of an ended analysis; close it by hand"
 
-// GateWaits is logged once per GitHub wait with the pending reason; the reads inside the wait are debug lines.
+// GateWaits is logged once per GitHub wait with the pending reason; the reads inside the wait log gateReadsAgain.
 const GateWaits = "sched: gate waits on a pending PR"
+
+// gateReadsAgain is the debug line of every non-final gate step that is not a new wait.
+const gateReadsAgain = "sched: gate reads again"
 
 // The states of a task's gate turn; a timer that fires while its own turn is in flight reads again after it.
 type turnState int
@@ -229,7 +232,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
 				"until", step.State.WaitEnds)
 		} else {
-			log.DebugContext(ctx, "sched: gate reads again", "pr", ref, "wait", step.Result.Wait,
+			log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait,
 				"timer", step.Timer.Kind, "due", step.Timer.DueAt)
 		}
 		return nil
