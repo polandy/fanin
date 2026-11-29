@@ -325,7 +325,7 @@ runs at a time:
   without `Deps.Gates`, goes to the owner.
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
-  that fails logs `task_id` and `run_id`.
+  that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
 - `Deps.Merger.Merge` merges the PR; `merged` is logged and the task moves to `post_merge` with `merged #<n>`.
   A failed merge goes to the owner.
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends

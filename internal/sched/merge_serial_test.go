@@ -238,6 +238,15 @@ func (r *mergeRig) owner() *owner.Service {
 	return owner.New(r.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
 }
 
+// armGateTimer arms a gate poll timer of id that is due now.
+func (r *mergeRig) armGateTimer(id model.TaskID) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: id, Kind: gate.TimerPoll, DueAt: r.clk.Now()})
+		return err
+	})
+}
+
 // goMerge gives the owner's go for id.
 func (r *mergeRig) goMerge(id model.TaskID) {
 	r.t.Helper()
@@ -940,11 +949,7 @@ func TestMergeInFlight(t *testing.T) {
 		r.ready("a1", prNumber)
 		r.goMerge("a1")
 		r.await(in)
-		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "a1", Kind: gate.TimerPoll,
-				DueAt: r.clk.Now()})
-			return err
-		})
+		r.armGateTimer("a1")
 		reads := r.f.prReads()
 		r.advance(time.Second)
 		if got := r.f.prReads(); got != reads {
@@ -955,5 +960,84 @@ func TestMergeInFlight(t *testing.T) {
 		}
 		close(release)
 		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("MG-11_a_merged_read_during_the_own_merge_is_its_success_and_ends_post_merge_and_done", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		in, release := make(chan struct{}, 1), make(chan struct{})
+		r.m.during = func() {
+			r.f.mu.Lock()
+			merged := greenPR()
+			merged.State = forge.StateMerged
+			r.f.prs = []forge.PR{merged}
+			r.f.mu.Unlock()
+			in <- struct{}{}
+			<-release
+		}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(in)
+		r.armGateTimer("a1")
+		r.advance(time.Second)
+		close(release)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.lastDetail("a1"); got != MergedDetail+"#42" {
+			t.Errorf("task detail = %q, want %q", got, MergedDetail+"#42")
+		}
+		if n := r.nt.sent(); len(n) != 0 {
+			t.Errorf("notes = %+v, want none: the own merge is a success", n)
+		}
+	})
+
+	t.Run("MG-11_a_merged_read_of_a_merge_fanind_did_not_make_asks_the_owner", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.start()
+		r.ready("a1", prNumber)
+		r.f.mu.Lock()
+		merged := greenPR()
+		merged.State = forge.StateMerged
+		r.f.prs = []forge.PR{merged}
+		r.f.mu.Unlock()
+		r.armGateTimer("a1")
+		r.advance(time.Second)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.Contains(got, "MERGED") {
+			t.Errorf("task detail = %q, want the MERGED cause", got)
+		}
+		r.until(r.hasEvent("a1", model.EventNotified))
+		if n := r.nt.sent(); len(n) != 1 || n[0].TaskID != "a1" || !strings.Contains(n[0].Text, "MERGED") {
+			t.Errorf("notes = %+v, want one for a1 naming MERGED: the owner is asked, not silently blocked", n)
+		}
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none", got)
+		}
+	})
+
+	t.Run("MG-11_a_record_failure_after_a_concurrent_transition_is_an_error_with_the_task_id", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.m.during = func() {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "moved by hand")
+			})
+		}
+		r.start()
+		run := r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(func() bool { return strings.Contains(r.logs.String(), "step failed") })
+		var line string
+		for _, l := range strings.Split(r.logs.String(), "\n") {
+			if strings.Contains(l, "step failed") {
+				line = l
+			}
+		}
+		for _, want := range []string{"task_id=a1", "run_id=" + string(run.ID), "record the merge of a1"} {
+			if !strings.Contains(line, want) {
+				t.Errorf("failure line lacks %q: %s", want, line)
+			}
+		}
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task = %s, want needs_owner as the concurrent transition left it", got)
+		}
 	})
 }

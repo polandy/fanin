@@ -240,20 +240,19 @@ func (s *Scheduler) step(ctx context.Context) {
 
 // fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
 func (s *Scheduler) fail(ctx context.Context, err error) {
-	if ctx.Err() != nil {
-		return
-	}
-	s.d.Log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
-	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
+	s.failWith(ctx, s.d.Log, err)
 }
 
 // failRun is fail with the task and run IDs of the step that failed.
 func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
+	s.failWith(ctx, s.logFor(project, run.TaskID, run.ID), err)
+}
+
+func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 	if ctx.Err() != nil {
 		return
 	}
-	s.logFor(project, run.TaskID, run.ID).ErrorContext(ctx, "sched: step failed, retrying", "err", err,
-		"retry_in", RetryAfter)
+	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
 	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
 }
 
