@@ -37,10 +37,10 @@ const (
 // closeByHand is logged when an ended analysis's pane cannot be closed.
 const closeByHand = "sched: cannot close the pane of an ended analysis; close it by hand"
 
-// The states of a task's gate turn; a timer that fires while its own turn is in flight reads again after it.
 // GateWaits is logged once per GitHub wait with the pending reason; the reads inside the wait are debug lines.
 const GateWaits = "sched: gate waits on a pending PR"
 
+// The states of a task's gate turn; a timer that fires while its own turn is in flight reads again after it.
 type turnState int
 
 const (
