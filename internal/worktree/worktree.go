@@ -171,7 +171,7 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 
 // onRemote is nil when origin has branch, ErrBranchMissing when it has not.
 func (m *Maker) onRemote(ctx context.Context, p config.Project, branch string) error {
-	_, err := m.git(ctx, p, "ls-remote", "--exit-code", "--heads", remote, branch)
+	_, err := m.git(ctx, p, "ls-remote", "--exit-code", remote, "refs/heads/"+branch)
 	var exit *runtime.ExitError
 	if errors.As(err, &exit) && exit.Code == lsRemoteMissing {
 		return fmt.Errorf("%w: project %s: %s has no branch %s; push it or name another branch", ErrBranchMissing,
