@@ -597,6 +597,14 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: it is killed and fails like MG-4 (or MG-9), with the reason `failed: post-merge hook timed out after <d>`.
 - Source: —. Test: `internal/sched/merge_serial_test.go`, `internal/hook/hook_test.go`. Mark: CHANGES (C-STORE).
 
+**MG-11**
+- Given: a task whose own merge is in flight (the merger has not returned) and a gate timer that falls due.
+- Then: no gate turn runs and the forge is not read; the task stays `gating` until the merge ends. A merge whose
+  PR the forge already shows MERGED therefore never reaches the closed-PR RED path and moves to `post_merge`.
+- A MERGED read of a merge fanind did not make (no merge in flight) goes to `needs_owner` and notifies the owner.
+- A merge record that fails after a concurrent transition is a `step failed` error carrying `task_id` and `run_id`.
+- Source: —. Test: `internal/sched/merge_serial_test.go`. Mark: CHANGES (C-STORE).
+
 ## 8. Lanes
 
 These scenarios cover today's named lanes, which slots replace.

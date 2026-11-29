@@ -304,7 +304,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
    `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
    model, or opencode in the sandbox).
 
-## Merge (MG-1 to MG-5, MG-8, LN-6)
+## Merge (MG-1 to MG-5, MG-8, MG-11, LN-6)
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -323,6 +323,9 @@ runs at a time:
   and the `nudge-regate` nudge; the go stands, so the next green report merges without a new go. A pending
   re-gate reads the gate again on its timers and merges once it settles green. An unreadable re-gate, or none
   without `Deps.Gates`, goes to the owner.
+- A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
+  merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
+  that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
 - `Deps.Merger.Merge` merges the PR; `merged` is logged and the task moves to `post_merge` with `merged #<n>`.
   A failed merge goes to the owner.
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends
