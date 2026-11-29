@@ -839,6 +839,24 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - No artifact, a file over a cap, a wrong name or a missing width is an ERROR; nothing is posted.
 - Source: —. Test: `internal/review/evidence_test.go`. Mark: CHANGES (new check).
 
+**OC-11**
+- Given: `review_kind: claude` (the default) and `COMMITTED oc/<branch>` from an opencode worker.
+- Then:
+  - fanind pushes the branch and opens or reuses its PR, whose body names the Claude review, its skill and model.
+  - No sandbox review runs. The PR's head gets the Claude review of OC-3 with `review_model` once CI is green,
+    with its retries and its cap; `oc_merge` applies to the verdict after it (OC-7).
+  - `review_kind: opencode` keeps the sandbox review of OC-4 right after the push.
+  - A project without the reviewer of its kind is an ERROR before the push. Another `review_kind` is a config
+    error.
+- Source: —. Test: `internal/sched/shape_oc_test.go`, `internal/sched/oc_push_test.go`. Mark: CHANGES (the bash
+  loop always reviewed opencode PRs with opencode).
+
+**OC-12**
+- fanind wires the opencode delivery and the sandbox review.
+- A checkout without the `aiagent` remote, an unreadable PR, or a verdict still unreadable after the retry is an
+  error, so the owner gets an ERROR (OC-6); nothing is posted.
+- Source: —. Test: `cmd/fanind/oc_test.go`. Mark: CHANGES (fanind left both unwired).
+
 ## 13. deploy-release
 
 **DR-1**

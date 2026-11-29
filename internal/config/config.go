@@ -66,6 +66,12 @@ const (
 	OCMergeManual = "manual"
 )
 
+// review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
+const (
+	ReviewKindClaude   = "claude"
+	ReviewKindOpencode = "opencode"
+)
+
 // post_merge_fail values: what a failed post-merge hook holds (SCENARIOS MG-4, MG-9).
 const (
 	PostMergeFailHoldMerges = "hold_merges"
@@ -161,6 +167,7 @@ type Project struct {
 	Model         string   `yaml:"model,omitempty"`
 	ReviewSkill   string   `yaml:"review_skill"`
 	ReviewModel   string   `yaml:"review_model"`
+	ReviewKind    string   `yaml:"review_kind"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	Budgets       Budgets  `yaml:"budgets"`
