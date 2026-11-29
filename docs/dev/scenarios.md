@@ -1262,7 +1262,7 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   choice: the picker model of `worker-kinds.yaml`, `model` or the kind default, `review_model`. A roles entry wins
   over the plain key. A worker or picker model outside its kind's `models`, or an unknown role, is a config error
   naming the key. The picker run of a project uses its picker role's model.
-- Source: —. Test: `internal/config/roles_test.go`, `internal/pick/pick_test.go`. Mark: CHANGES (new key).
+- Source: —. Test: `internal/config/roles_test.go`, `internal/pick/pick_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (new key).
 
 **RL-2**
 - `fanin doctor` has a `models` row per project: each role's model must exist for its runtime (kind models for

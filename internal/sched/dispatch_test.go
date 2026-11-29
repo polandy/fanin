@@ -56,6 +56,21 @@ func TestDispatch(t *testing.T) {
 		}
 	})
 
+	t.Run("RL-1_picker_request_carries_the_projects_picker_role_model", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Roles.Picker.Model = modelOpus
+		h := newHarness(t, cfg)
+		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.taskIn("a1", model.TaskDone))
+		h.pk.mu.Lock()
+		defer h.pk.mu.Unlock()
+		if len(h.pk.reqs) != 1 || h.pk.reqs[0].Model != modelOpus {
+			t.Errorf("picker requests = %+v, want one with model %q", h.pk.reqs, modelOpus)
+		}
+	})
+
 	t.Run("PK-8_picker_usage_is_recorded_as_token_usage", func(t *testing.T) {
 		usage := headless.Usage{Input: 10, Output: 5, CacheRead: 100}
 		for _, tc := range []struct {

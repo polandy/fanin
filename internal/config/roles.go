@@ -46,7 +46,8 @@ func (c Config) checkRoles(path string, p Project, kind WorkerKind) error {
 		return refErr(path, "/roles/worker/model", m, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
 	}
-	if m := p.Roles.Picker.Model; m != "" && c.Picker.Kind != "" && !slices.Contains(c.WorkerKinds[c.Picker.Kind].Models, m) {
+	if m := p.Roles.Picker.Model; m != "" && len(c.WorkerKinds[c.Picker.Kind].Models) > 0 &&
+		!slices.Contains(c.WorkerKinds[c.Picker.Kind].Models, m) {
 		return refErr(path, "/roles/picker/model", m, ruleModelKnown, "not a model of the picker kind "+c.Picker.Kind,
 			"use one of its models in "+fileWorkerKinds)
 	}

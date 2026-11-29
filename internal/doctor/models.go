@@ -22,7 +22,7 @@ func (d *doctor) models(ctx context.Context, p config.Project) {
 		return
 	}
 	var problems []string
-	if k := d.cfg.Picker.Kind; k != "" && !slices.Contains(d.cfg.WorkerKinds[k].Models, rm.Picker) {
+	if k := d.cfg.Picker.Kind; len(d.cfg.WorkerKinds[k].Models) > 0 && !slices.Contains(d.cfg.WorkerKinds[k].Models, rm.Picker) {
 		problems = append(problems, fmt.Sprintf("picker model %q is not a model of kind %s %v; fix roles.picker.model",
 			rm.Picker, k, d.cfg.WorkerKinds[k].Models))
 	}
@@ -62,7 +62,8 @@ func (d *doctor) opencodeHas(ctx context.Context, model string) error {
 		return fmt.Errorf("reviewer model %q not checked: %w; install opencode on this host or fix review_kind", model, err)
 	}
 	if !slices.Contains(strings.Fields(string(out)), model) {
-		return fmt.Errorf("reviewer model %q is not listed by `opencode models`; fix roles.reviewer.model", model)
+		return fmt.Errorf("reviewer model %q is not listed by `opencode models`; set roles.reviewer.model or review_model "+
+			"(review_model defaults to a Claude alias)", model)
 	}
 	return nil
 }
