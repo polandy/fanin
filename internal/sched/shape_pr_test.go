@@ -129,6 +129,25 @@ func TestPRGreen(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-7_checks_that_turn_green_merge_after_one_watch_interval_not_the_watch_timeout", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+		r := prRig(t, cfg, pendingPR(), greenPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
+		r.quiet()
+		if due := r.timers("a1")[gate.TimerWait].Sub(r.clk.Now()); due > gate.WatchInterval {
+			t.Fatalf("gate_wait due in %s, want the next read within %s", due, gate.WatchInterval)
+		}
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+
 	// see SCENARIOS OC-7
 	ocMerge := []struct {
 		name, merge string

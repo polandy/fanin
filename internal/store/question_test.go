@@ -242,3 +242,48 @@ func TestOpenRunQuestions(t *testing.T) {
 		t.Errorf("WA-3 open questions of r1, oldest first (-want +got):\n%s", d)
 	}
 }
+
+func TestCloseTaskQuestions(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1")
+	stuck := model.OwnerQuestion{TaskID: "t1", Kind: model.QuestionStuck, Question: "t1 waits on failed t0",
+		Options: []model.Option{{Label: "release"}, {Label: "cancel"}}}
+	var stuckID, transcriptID string
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		var err error
+		if stuckID, err = tx.AskQuestion(ctx, stuck); err != nil {
+			return err
+		}
+		transcriptID, err = tx.AskQuestion(ctx, question("t1"))
+		return err
+	})
+	t.Run("OA-14_closes_the_open_questions_of_the_kind_only", func(t *testing.T) {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.CloseTaskQuestions(ctx, "t1", model.QuestionStuck, "task started")
+		})
+		got, err := s.Question(ctx, stuckID)
+		if err != nil || got.Answer != "task started" || got.AnsweredAt.IsZero() {
+			t.Errorf("stuck question = %+v, %v; want it answered with %q", got, err, "task started")
+		}
+		open, err := s.OpenQuestions(ctx)
+		if err != nil || len(open) != 1 || open[0].ID != transcriptID {
+			t.Errorf("open questions = %+v, %v; want the transcript question only", open, err)
+		}
+		evs, err := s.Events(ctx, "t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if last := evs[len(evs)-1]; last.Type != model.EventQuestionAnswered || last.Detail != "owner answer for t1: task started" {
+			t.Errorf("last event = %+v, want question_answered with the close", last)
+		}
+	})
+	t.Run("OA-14_nothing_open_is_no_error", func(t *testing.T) {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.CloseTaskQuestions(ctx, "t1", model.QuestionStuck, "task started")
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.CloseTaskQuestions(ctx, "t9", model.QuestionStuck, "task started")
+		})
+	})
+}

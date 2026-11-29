@@ -17,7 +17,7 @@ import (
 )
 
 // maxTurns bounds a driven gate so a policy bug fails the test instead of looping.
-const maxTurns = 200
+const maxTurns = 1000
 
 // drive turns the gate until it is final, moving the manual clock to each armed timer; it returns the final step
 // and the armed timers in order.
@@ -120,19 +120,44 @@ func TestGitHubWaits(t *testing.T) {
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}
-		if diff := cmp.Diff(repeat(12, waitTimer), kinds(armed)); diff != "" {
+		if diff := cmp.Diff(repeat(12*60, waitTimer), kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
 	})
 	t.Run("GH-7_settled_checks_are_read_again_after_settle", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{pr: running}, {pr: running}, {pr: openPR()}}}
 		step, armed := drive(t, f, limits(), githubTarget())
-		if step.Result.Verdict != gate.Green || f.prCalls != 4 {
-			t.Fatalf("final %+v after %d reads, want GREEN after 4", step.Result, f.prCalls)
+		if step.Result.Verdict != gate.Green || f.prCalls != 4 || step.State.Waits != 1 {
+			t.Fatalf("final %+v after %d reads, want GREEN after 4 reads in 1 wait", step.Result, f.prCalls)
 		}
 		want := []string{waitTimer, waitTimer, "gate_settle+20s"}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-7_checks_green_mid_wait_are_read_within_the_watch_interval_not_the_watch_timeout", func(t *testing.T) {
+		unknown := openPR()
+		unknown.Mergeable = forge.MergeableUnknown
+		f := &fakeForge{reads: []read{{pr: running}, {pr: running}, {pr: unknown}, {pr: openPR()}}}
+		step, armed := drive(t, f, limits(), githubTarget())
+		if step.Result.Verdict != gate.Green || step.State.Waits != 1 {
+			t.Fatalf("final %+v state %+v, want GREEN within 1 wait", step.Result, step.State)
+		}
+		want := []string{waitTimer, waitTimer, waitTimer, "gate_settle+20s"}
+		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
+			t.Errorf("timers (-want +got):\n%s", diff)
+		}
+		if done := armed[len(armed)-1].DueAt.Sub(start); done > 3*gate.WatchInterval+20*time.Second {
+			t.Errorf("green read %s after the first PENDING, want it within %s", done, 3*gate.WatchInterval+20*time.Second)
+		}
+	})
+	t.Run("GH-7_a_wait_that_runs_out_opens_the_next_within_the_same_total", func(t *testing.T) {
+		step, armed := drive(t, answer(running), limits(), githubTarget())
+		if step.Result.Verdict != gate.Red || step.State.Waits != 12 {
+			t.Fatalf("final %+v state %+v, want RED after 12 waits", step.Result, step.State)
+		}
+		if total := armed[len(armed)-1].DueAt.Sub(start); total != 12*30*time.Minute {
+			t.Errorf("last read %s after the first PENDING, want 12 waits of 30m", total)
 		}
 	})
 	t.Run("GH-7_green_at_once_needs_no_settle", func(t *testing.T) {
@@ -178,7 +203,7 @@ func TestGitHubWaits(t *testing.T) {
 		lim := alpha.Gate
 		lim.GitHub.MaxWaits, lim.GitHub.WatchTimeout = 2, config.Duration(5*time.Minute)
 		step, armed := drive(t, answer(running), lim, githubTarget())
-		if diff := cmp.Diff(repeat(2, "gate_wait+5m0s"), kinds(armed)); diff != "" || step.Result.Verdict != gate.Red {
+		if diff := cmp.Diff(repeat(2*10, waitTimer), kinds(armed)); diff != "" || step.Result.Verdict != gate.Red {
 			t.Errorf("final %+v, timers (-want +got):\n%s", step.Result, diff)
 		}
 	})
