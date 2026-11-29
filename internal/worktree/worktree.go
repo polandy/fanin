@@ -25,6 +25,8 @@ const (
 	keyBranch   = "branch "
 	// showRefMissing is the exit code of `git show-ref --verify --quiet` for a ref that does not exist.
 	showRefMissing = 1
+	// lsRemoteMissing is the exit code of `git ls-remote --exit-code` for a ref that does not exist.
+	lsRemoteMissing = 2
 )
 
 // The branch types a hint may lead with; any other text makes a TypeDefault branch.
@@ -49,6 +51,8 @@ var (
 	ErrInUse = errors.New("worktree: in use")
 	// ErrBranchExists is a run's branch that exists locally without a worktree.
 	ErrBranchExists = errors.New("worktree: branch exists")
+	// ErrBranchMissing is a branch to continue that origin does not have.
+	ErrBranchMissing = errors.New("worktree: branch missing on origin")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
 )
@@ -62,6 +66,8 @@ var (
 type Tree struct {
 	Path   string
 	Branch string
+	// Adopt checks out origin/<Branch> as the run's branch instead of creating it from the base (SCENARIOS SP-17).
+	Adopt bool
 }
 
 // For names the worktree of a task: <dir>/<repo>-<slug> on <type>/<slug>, where dir is the project's worktree_dir
@@ -118,7 +124,8 @@ func New(r runtime.Runner) *Maker { return &Maker{r: r, locks: map[string]*sync.
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
 // run); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
-// worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit.
+// worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit. With t.Adopt the
+// new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	lock := m.lock(p.Path)
 	lock.Lock()
@@ -148,10 +155,28 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	case !errors.As(err, &exit) || exit.Code != showRefMissing:
 		return err
 	}
-	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, p.Base); err != nil {
+	from := p.Base
+	if t.Adopt {
+		from = t.Branch
+		if err := m.onRemote(ctx, p, t.Branch); err != nil {
+			return err
+		}
+	}
+	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, from); err != nil {
 		return err
 	}
-	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+p.Base)
+	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
+	return err
+}
+
+// onRemote is nil when origin has branch, ErrBranchMissing when it has not.
+func (m *Maker) onRemote(ctx context.Context, p config.Project, branch string) error {
+	_, err := m.git(ctx, p, "ls-remote", "--exit-code", remote, "refs/heads/"+branch)
+	var exit *runtime.ExitError
+	if errors.As(err, &exit) && exit.Code == lsRemoteMissing {
+		return fmt.Errorf("%w: project %s: %s has no branch %s; push it or name another branch", ErrBranchMissing,
+			p.Name, remote, branch)
+	}
 	return err
 }
 

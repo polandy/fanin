@@ -51,6 +51,8 @@ type RunSpec struct {
 	Worktree string
 	// Branch is the branch fanind checked out at Worktree; empty when the worker works in the checkout (opencode).
 	Branch string
+	// Adopt says Branch is an existing pushed branch the run continues, not a new one.
+	Adopt bool
 	// Agent is the slot's agent name; it carries no lane name (concept C-SLOTS).
 	Agent string
 	// Title is the task's short title for the session name; empty leaves it out.

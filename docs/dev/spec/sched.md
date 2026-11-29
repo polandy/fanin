@@ -63,6 +63,9 @@ Then, in the background:
 2. `Worktrees.Prepare` (`internal/worktree`) readies the run's worktree for a Claude worker (SP-12), see below.
 3. `WorkerRuntime.Start` starts the worker there.
 
+A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
+checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
+
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
 the task title), cut at 40 characters. `<type>` is the hint's Conventional Commit type, else `feat`; an analysis
@@ -214,7 +217,7 @@ answered it is queued again: `approve` queues the revision's tasks and ends it d
 other text runs the planner for the next revision. A bad plan, a refused plan task, or a nil `Deps.Planner` or
 `Deps.Owner` ends it failed with `plan failed: …` and a note. Details in the [plan spec](plan.md).
 
-## PR tasks (GH-7 to GH-14, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
+## PR tasks (GH-7 to GH-15, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
 
 A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an
 analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`).
@@ -222,6 +225,8 @@ analysis does; any other kind but `done_pr` goes to the owner as blocked (`repor
 On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
 
 - it heads the base branch, or no branch: `#<n> heads the base branch <base>; push a feature branch …`;
+- the task names a `pr` or `branch` and the PR is another or heads another (GH-15): `#<n> is not the task's PR
+  #<pr>`, `#<n> heads <head>, not the task's branch <branch>`;
 - it heads another branch than the run's: `#<n> heads <head>, not the run's branch <branch>`;
 - another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
 

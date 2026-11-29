@@ -148,3 +148,21 @@ func TestSpawnWorktree(t *testing.T) {
 		}
 	})
 }
+
+func TestSpawnContinuedBranch(t *testing.T) {
+	t.Run("SP-17_a_task_with_a_branch_adopts_it_instead_of_making_a_new_one", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
+			Branch: "feat/old-branch", PR: 41})
+		h.until(h.runIn(RunID("alpha-8", 1), model.RunWorking))
+		made := worktree.For(alphaProject(t, h.cfg), "alpha-8", false, "finish the old PR")
+		want := worktree.Tree{Path: made.Path, Branch: "feat/old-branch", Adopt: true}
+		if diff := cmp.Diff([]worktree.Tree{want}, h.wt.prepared()); diff != "" {
+			t.Errorf("prepared (-want +got):\n%s", diff)
+		}
+		if spec := h.startSpec(AgentName("alpha-8", 1)); !strings.Contains(spec.Prompt, "feat/old-branch") {
+			t.Errorf("prompt lacks the adopted branch:\n%s", spec.Prompt)
+		}
+	})
+}

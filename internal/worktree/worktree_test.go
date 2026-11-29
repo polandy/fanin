@@ -11,14 +11,15 @@ import (
 )
 
 const (
-	project  = "alpha"
-	repoPath = "/srv/alpha"
-	tree     = "/srv/alpha-7-retry-the-gate"
-	branch   = "fix/7-retry-the-gate"
+	project    = "alpha"
+	repoPath   = "/srv/alpha"
+	baseBranch = "main"
+	tree       = "/srv/alpha-7-retry-the-gate"
+	branch     = "fix/7-retry-the-gate"
 )
 
 func TestFor(t *testing.T) {
-	p := config.Project{Name: project, Path: repoPath, Base: "main"}
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	tests := []struct {
 		name     string
 		project  config.Project
@@ -74,9 +75,9 @@ func listing(entries ...[2]string) string {
 }
 
 func TestPrepare(t *testing.T) {
-	p := config.Project{Name: project, Path: repoPath, Base: "main"}
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	list := git("worktree", "list", "--porcelain")
-	fetch := git("fetch", "--quiet", "origin", "main")
+	fetch := git("fetch", "--quiet", "origin", baseBranch)
 	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	add := git("worktree", "add", "-b", branch, tree, "origin/main")
 	ok := testutil.Reply{}
@@ -129,6 +130,61 @@ func TestPrepare(t *testing.T) {
 				r.Expect(s.argv, s.reply)
 			}
 			err := New(r).Prepare(t.Context(), p, Tree{Path: tree, Branch: branch})
+			if tc.wantErr == nil && err != nil {
+				t.Errorf("Prepare = %v, want nil", err)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("Prepare = %v, want %v", err, tc.wantErr)
+			}
+			r.Done()
+		})
+	}
+}
+
+func TestPrepareAdopt(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	list := git("worktree", "list", "--porcelain")
+	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	remote := git("ls-remote", "--exit-code", "origin", "refs/heads/"+branch)
+	fetch := git("fetch", "--quiet", "origin", branch)
+	add := git("worktree", "add", "-b", branch, tree, "origin/"+branch)
+	ok := testutil.Reply{}
+	type step struct {
+		argv  []string
+		reply testutil.Reply
+	}
+	tests := []struct {
+		name    string
+		script  []step
+		wantErr error
+	}{
+		{name: "SP-17_adopts_the_pushed_branch_in_a_fresh_worktree",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}},
+				{remote, ok}, {fetch, ok}, {add, ok}}},
+		{name: "SP-17_a_worktree_that_has_the_branch_is_reused",
+			script: []step{{list, testutil.Reply{Stdout: listing([2]string{tree, branch})}}}},
+		{name: "SP-17_a_branch_checked_out_elsewhere_is_refused",
+			script:  []step{{list, testutil.Reply{Stdout: listing([2]string{"/srv/alpha-old", branch})}}},
+			wantErr: ErrInUse},
+		{name: "SP-17_a_branch_missing_on_origin_is_refused",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}},
+				{remote, testutil.Reply{ExitCode: 2}}},
+			wantErr: ErrBranchMissing},
+		{name: "SP-17_an_unreadable_origin_adds_nothing",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}},
+				{remote, testutil.Reply{ExitCode: 128, Stderr: "could not read from remote"}}},
+			wantErr: ErrGit},
+		{name: "SP-17_a_local_branch_without_a_worktree_is_refused",
+			script:  []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}},
+			wantErr: ErrBranchExists},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			for _, s := range tc.script {
+				r.Expect(s.argv, s.reply)
+			}
+			err := New(r).Prepare(t.Context(), p, Tree{Path: tree, Branch: branch, Adopt: true})
 			if tc.wantErr == nil && err != nil {
 				t.Errorf("Prepare = %v, want nil", err)
 			}

@@ -205,6 +205,17 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: incident 2026-11-29 (tabs of failed spawns left behind). Test: `internal/runtime/herdr/start_test.go`.
   Mark: CHANGES.
 
+**SP-17**
+- Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
+- Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
+  run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
+  `ErrInUse`, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree `ErrBranchExists`; each
+  fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
+  opencode.
+- Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
+  `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES.
+
 ## 3. Await, stall, nudge budgets
 
 These scenarios cover waiting for a worker's result and nudging it when it stops.
@@ -417,6 +428,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: `blocked` with the line, never gated or merged.
 - Source: `loop.sh:378-395`. Test: `loop.sh#37,#41`. Mark: CHANGES (C-REPORT).
   `fanin_report` carries the PR number; fanin checks that the PR's head is the run's branch.
+
+**GH-15**
+- Given: a task that names `pr` or `branch`, and a run that reports a PR.
+- Then: the PR must be the task's `pr` and its head the task's `branch`; any other is `blocked`, never gated. The
+  task's own PR and branch pass the head check.
+- Source: —. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
 
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 

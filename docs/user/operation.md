@@ -101,6 +101,10 @@ fanin task release t2 --reason "t1 is obsolete"                     # drop t2's 
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
+  worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
+  branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
+  `--branch` on an analysis or a plan are refused.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.

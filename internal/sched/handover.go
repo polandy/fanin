@@ -180,7 +180,8 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 		return fmt.Errorf("%w: %s on %s for project %s; wire Deps.Worktrees", ErrNoWorktrees, spec.Worktree,
 			spec.Branch, p.Name)
 	}
-	if err := s.d.Worktrees.Prepare(ctx, p, worktree.Tree{Path: spec.Worktree, Branch: spec.Branch}); err != nil {
+	if err := s.d.Worktrees.Prepare(ctx, p, worktree.Tree{Path: spec.Worktree, Branch: spec.Branch,
+		Adopt: spec.Adopt}); err != nil {
 		return fmt.Errorf("sched: prepare worktree %s on %s: %w", spec.Worktree, spec.Branch, err)
 	}
 	return nil

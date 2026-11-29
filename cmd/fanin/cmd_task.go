@@ -124,15 +124,18 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&after, "after", "task that must be done first (repeatable)")
 	var allow listFlag
 	fs.Var(&allow, "allow", "repo-relative path or glob the task may change (repeatable)")
+	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
+	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow}
+		AllowedPaths: allow, Branch: *branch, PR: *pr}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
-	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow}).CheckFlags(); err != nil {
+	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow,
+		Branch: *branch, PR: *pr}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")
