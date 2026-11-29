@@ -23,11 +23,20 @@ const (
 	OCRemote = "aiagent"
 	// OCBranchPrefix leads every opencode branch.
 	OCBranchPrefix = "oc/"
-	// OCReviewerName is who reviews an opencode PR.
+	// OCReviewerName is the reviewer of an opencode PR under review_kind opencode.
 	OCReviewerName = "opencode in the sandbox (model in its comment)"
-	// OCPRBody is the body of an opencode PR; it names the reviewer.
-	OCPRBody = "Built by an opencode worker in the sandbox. Reviewed by " + OCReviewerName + "."
+	// OCBuiltBy leads the body of an opencode PR.
+	OCBuiltBy = "Built by an opencode worker in the sandbox."
 )
+
+// OCPRBody is the body of an opencode PR of p; it names the reviewer of p's review_kind (SCENARIOS OC-1, OC-11).
+func OCPRBody(p config.Project) string {
+	if p.ReviewKind == config.ReviewKindOpencode {
+		return OCBuiltBy + " Reviewed by " + OCReviewerName + "."
+	}
+	return fmt.Sprintf("%s Reviewed by fanin's Claude review (%s, model %s) once CI is green.", OCBuiltBy,
+		p.ReviewSkill, p.ReviewModel)
+}
 
 // The opencode delivery's errors; match them with errors.Is.
 var (
@@ -61,21 +70,23 @@ type OCReviewer interface {
 	Review(ctx context.Context, p config.Project, pr OCPR) error
 }
 
-// committed delivers and reviews an opencode branch in the background, then gates it as done_pr (OC-1, OC-2, OC-6).
+// committed delivers an opencode branch in the background and, under review_kind opencode, reviews it in the
+// sandbox, then gates it as done_pr; under review_kind claude the gate's review takes the head (OC-1, OC-6, OC-11).
 func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	if kind := cmp.Or(task.WorkerKind, p.WorkerKind); kind != intake.KindOpencode {
 		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
 			"without a PR", GateErrorDetail, res.Branch, kind, intake.KindOpencode))
 	}
-	if s.d.OCDeliver == nil || s.d.OCReview == nil {
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: no opencode delivery or review is configured; push and "+
-			"review the branch by hand", GateErrorDetail, res.Branch))
+	sandbox := p.ReviewKind == config.ReviewKindOpencode
+	if s.d.OCDeliver == nil || (sandbox && s.d.OCReview == nil) || (!sandbox && s.d.Reviewer == nil) {
+		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: no opencode delivery or %s review is configured; push "+
+			"and review the branch by hand", GateErrorDetail, res.Branch, cmp.Or(p.ReviewKind, config.ReviewKindClaude)))
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	safego.Go(ctx, log, func(ctx context.Context) {
 		pr, err := s.d.OCDeliver.Deliver(ctx, p, res.Branch)
-		if err == nil {
+		if err == nil && sandbox {
 			err = s.d.OCReview.Review(ctx, p, pr)
 		}
 		if ctx.Err() != nil {
@@ -119,7 +130,7 @@ type OCPush struct {
 	Forge  OCForge
 	// Forges are the configured forges by name; Repo resolves a project's repo slug.
 	Forges map[string]config.Forge
-	Repo   func(p config.Project) (string, error)
+	Repo   func(ctx context.Context, p config.Project) (string, error)
 }
 
 // Deliver pushes branch to origin and returns its open PR, opening it with the branch's subject when none is open.
@@ -145,7 +156,7 @@ func (o OCPush) Deliver(ctx context.Context, p config.Project, branch string) (O
 		return OCPR{}, fmt.Errorf("%w: push of %s refused (it is never forced); the worker must not rewrite its "+
 			"branch: %w", ErrOCPush, branch, err)
 	}
-	repo, err := o.Repo(p)
+	repo, err := o.Repo(ctx, p)
 	if err != nil {
 		return OCPR{}, fmt.Errorf("sched: repo of project %s: %w", p.Name, err)
 	}
@@ -163,7 +174,7 @@ func (o OCPush) Deliver(ctx context.Context, p config.Project, branch string) (O
 		return OCPR{}, fmt.Errorf("sched: subject of %s: %w", branch, err)
 	}
 	n, err := o.Forge.Open(ctx, forge.OpenRequest{Repo: repo, Head: branch, Base: p.Base,
-		Title: strings.TrimSpace(subject), Body: OCPRBody})
+		Title: strings.TrimSpace(subject), Body: OCPRBody(p)})
 	if err != nil {
 		return OCPR{}, fmt.Errorf("sched: open the PR of %s on %s: %w", branch, repo, err)
 	}

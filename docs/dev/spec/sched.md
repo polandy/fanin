@@ -278,11 +278,17 @@ An opencode worker commits in the sandbox and reports `committed` with its `oc/<
 On `committed`:
 
 - from any worker kind but opencode: the owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2);
-- without `Deps.OCDeliver` and `Deps.OCReview`: the owner gets an `ERROR`, the branch is left for a hand push;
-- else, in the background, `OCDelivery.Deliver` then `OCReviewer.Review`. Either error goes to the owner as
-  `ERROR <branch>: <cause>` and the gate never runs (OC-6). On success the run's result becomes `done_pr` with
-  the PR, and the PR path above takes it, head check first. A task that moved on meanwhile is left alone. A stop
+- without `Deps.OCDeliver`, or without the project's reviewer (`Deps.Reviewer` for `review_kind: claude`,
+  `Deps.OCReview` for `review_kind: opencode`): the owner gets an `ERROR`, the branch is left for a hand push;
+- else, in the background, `OCDelivery.Deliver`, then under `review_kind: opencode` `OCReviewer.Review`. Either
+  error goes to the owner as `ERROR <branch>: <cause>` and the gate never runs (OC-6). On success the run's result
+  becomes `done_pr` with the PR, and the PR path above takes it, head check first. Under `review_kind: claude` the
+  head then has no `fanin/review`, so the Review run below reviews it once CI is green, with its retries and its
+  cap (OC-11); `oc_merge` applies to the verdict after it. A task that moved on meanwhile is left alone. A stop
   during the delivery or review asks no owner; the task stays running with its `committed` result.
+
+fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Opencode` as `Deps.OCReview`
+(OC-12).
 
 `OCPush` is the real delivery, all git through `runtime.Runner` in the project's checkout:
 
@@ -293,7 +299,8 @@ On `committed`:
 4. `git push -q origin refs/remotes/aiagent/<b>:refs/heads/<b>`: fast-forward only. A refused push, a rewritten
    branch included, is `ErrOCPush` (`it is never forced`, CF-4).
 5. Reuse the open PR whose head is the branch; else open one with the branch tip's subject as title and
-   `OCPRBody`, which names the reviewer.
+   `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
+   model, or opencode in the sandbox).
 
 ## Merge (MG-1 to MG-5, MG-8, LN-6)
 
@@ -411,7 +418,8 @@ A stop by ctx is never a task failure:
 
 - The picked model is not persisted; a resumed run keeps its stored worker but loses the picked model.
 - The MCP config path of a remote worker and a forge seam for the picker request.
-- `fanind` passes no `Deps.OCDeliver` or `Deps.OCReview` yet (no forge is wired), so a `committed` asks the owner.
+- The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
+  read by fanind yet.
 - A delivery cut short by a stop is not resumed on restart; push and review the branch by hand.
 - A review run cut short by a stop is not resumed; the `gate_retry` armed before it starts it again.
 - Wiring `resultwatch` to `report.Service`.

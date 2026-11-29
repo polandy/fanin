@@ -18,6 +18,7 @@ settings:
   model: sonnet # projects/alpha.yaml:6
   review_skill: /pr-review # fanin.yaml:9
   review_model: sonnet # default
+  review_kind: claude # default
   review_timeout: 30m0s # default
   max_parallel: 2 # projects/alpha.yaml:7
   budgets:

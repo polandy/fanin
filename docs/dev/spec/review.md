@@ -17,6 +17,11 @@ The defaults come from the config schema; `review.Config` without a skill, a mod
 `runtime.ErrInvalidSpec` before anything runs. The run is a headless `claude -p` (`internal/runtime/headless`);
 the opencode review of OC-4 is `review.Opencode` (see below).
 
+`review_kind` (default `claude`) picks who reviews an opencode PR (OC-11). `claude` gives it the run below, like
+any other PR, once CI is green: `review_model: opus` gives an Opus review. `opencode` gives it `review.Opencode`
+right after the push, with `review_model` as the opencode model and `review_timeout` as its limit. A Claude worker's
+PR always gets the run below.
+
 Only GitHub projects are reviewed for now: the skill posts its comment with `gh`, and fanin reads it back through
 `forge.Comments`, which the Gitea client does not have.
 
@@ -127,7 +132,9 @@ sudo password prompt is `review.ErrSudoPassword`, whose message names the fix.
 
 ## The opencode review (SCENARIOS OC-4)
 
-`review.Opencode` reviews an opencode PR read-only in the sandbox; opencode answers, fanin posts.
+`review.Opencode` reviews an opencode PR read-only in the sandbox; opencode answers, fanin posts. fanind runs it
+for a project with `review_kind: opencode`, in the sandbox clone named after the project, as `aiagent` with
+`/usr/local/bin/oc-sandbox` (OC-12).
 
 1. The model is `OpencodeConfig.Model`, else `classes["cloud-fallback"].model` of the LLM policy file; an
    unreadable policy is an error before anything runs.

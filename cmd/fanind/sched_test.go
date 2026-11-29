@@ -204,10 +204,13 @@ const (
 	gitBin       = "git"
 	baseBranch   = "main"
 	notARepo     = "fatal: not a git repository"
+	ghHeadBranch = "feat/x"
+	ghBadGateway = "HTTP 502"
+	gitOrigin    = "origin"
 )
 
 var (
-	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, "remote", "get-url", "origin"}
+	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, "remote", "get-url", gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", "--repo", ghRepo, "--json", ghViewFields}
 	baseArgv   = []string{"gh", "api", "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
@@ -284,7 +287,7 @@ func TestDaemonForges(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 502"})
+		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
 		reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 		if err != nil {
 			t.Fatal(err)

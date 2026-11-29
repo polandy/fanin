@@ -149,8 +149,9 @@ Settings, in a project file or under `defaults`:
 | `worker_kind` | kind name | `claude` | |
 | `model` | string | none | checked against the kind's `models` |
 | `review_skill` | string | `/pr-review` | |
-| `review_model` | string | `sonnet` | model of the review run |
+| `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
+| `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: `claude` runs `review_skill` with `review_model` once CI is green (`review_model: opus` gives an Opus review), `opencode` reviews it in the sandbox right after the push |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
 | `loop` | `bash` \| `fanin` | `bash` | `fanin` lets `fanind` start the workers, gate their PRs and nudge them; local projects only for now |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
