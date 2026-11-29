@@ -11,14 +11,15 @@ import (
 )
 
 const (
-	project  = "alpha"
-	repoPath = "/srv/alpha"
-	tree     = "/srv/alpha-7-retry-the-gate"
-	branch   = "fix/7-retry-the-gate"
+	project    = "alpha"
+	repoPath   = "/srv/alpha"
+	baseBranch = "main"
+	tree       = "/srv/alpha-7-retry-the-gate"
+	branch     = "fix/7-retry-the-gate"
 )
 
 func TestFor(t *testing.T) {
-	p := config.Project{Name: project, Path: repoPath, Base: "main"}
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	tests := []struct {
 		name     string
 		project  config.Project
@@ -74,9 +75,9 @@ func listing(entries ...[2]string) string {
 }
 
 func TestPrepare(t *testing.T) {
-	p := config.Project{Name: project, Path: repoPath, Base: "main"}
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	list := git("worktree", "list", "--porcelain")
-	fetch := git("fetch", "--quiet", "origin", "main")
+	fetch := git("fetch", "--quiet", "origin", baseBranch)
 	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	add := git("worktree", "add", "-b", branch, tree, "origin/main")
 	ok := testutil.Reply{}
@@ -141,7 +142,7 @@ func TestPrepare(t *testing.T) {
 }
 
 func TestPrepareAdopt(t *testing.T) {
-	p := config.Project{Name: project, Path: repoPath, Base: "main"}
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	list := git("worktree", "list", "--porcelain")
 	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
 	remote := git("ls-remote", "--exit-code", "--heads", "origin", branch)

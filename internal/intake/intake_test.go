@@ -18,6 +18,7 @@ import (
 
 const (
 	projGH      = "alpha"
+	oldBranch   = "feat/old"
 	projGitea   = "beta"
 	kindClaude  = "claude"
 	modelOpus   = "opus"
@@ -264,20 +265,20 @@ func testSC1BadAllowedPathsQueueNothing(t *testing.T) {
 
 func testSP17BranchAndPR(t *testing.T) {
 	svc, _ := newService(t)
-	got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Branch: "feat/old", PR: 41})
+	got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Branch: oldBranch, PR: 41})
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
-	if got.Branch != "feat/old" || got.PR != 41 {
+	if got.Branch != oldBranch || got.PR != 41 {
 		t.Errorf("task branch, pr = %q, %d; want feat/old, 41", got.Branch, got.PR)
 	}
 	for name, req := range map[string]TaskRequest{
 		"a pr without a branch":      {Project: projGH, Task: "a", PR: 41},
-		"a branch on an analysis":    {Project: projGH, Analyze: "a", Branch: "feat/old"},
-		"a branch on a plan":         {Project: projGH, Plan: "a", Branch: "feat/old"},
+		"a branch on an analysis":    {Project: projGH, Analyze: "a", Branch: oldBranch},
+		"a branch on a plan":         {Project: projGH, Plan: "a", Branch: oldBranch},
 		"a branch with a space":      {Project: projGH, Task: "a", Branch: "feat/old one"},
 		"a branch that is an option": {Project: projGH, Task: "a", Branch: "-D"},
-		"a negative pr":              {Project: projGH, Task: "a", Branch: "feat/old", PR: -1},
+		"a negative pr":              {Project: projGH, Task: "a", Branch: oldBranch, PR: -1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, st := newService(t)
