@@ -46,6 +46,7 @@ func TestInstructions(t *testing.T) {
 			want       []string
 		}{
 			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{ptrInstructionsFile, "instructions"}},
+			{"blank_text", "instructions: \"  \\n \"\n", []string{"/instructions", ruleInstructionsBlank}},
 			{"empty_text", "instructions: \"\"\n", []string{"/instructions"}},
 			{"absolute_file", "instructions_file: /etc/passwd\n", []string{ptrInstructionsFile}},
 			{"escaping_file", "instructions_file: ../x.md\n", []string{ptrInstructionsFile}},
