@@ -71,6 +71,30 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string) error {
 	return err
 }
 
+// CloseTaskQuestions answers every open question of a task of kind with answer, oldest first, as fanin's own
+// close; a task without one is left alone. Each close appends question_answered.
+func (t *Tx) CloseTaskQuestions(ctx context.Context, task model.TaskID, kind model.QuestionKind, answer string) error {
+	rows, err := t.tx.QueryContext(ctx, `SELECT id FROM owner_questions
+		WHERE task_id = ? AND kind = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task), string(kind))
+	if err != nil {
+		return fmt.Errorf("store: read the open %s questions of task %q: %w", kind, task, err)
+	}
+	ids, err := scanAll(rows, func(sc scanner) (string, error) {
+		var id string
+		err := sc.Scan(&id)
+		return id, err
+	})
+	if err != nil {
+		return fmt.Errorf("store: read the open %s questions of task %q: %w", kind, task, err)
+	}
+	for _, id := range ids {
+		if err := t.AnswerQuestion(ctx, id, answer); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 	var (
 		q                    model.OwnerQuestion

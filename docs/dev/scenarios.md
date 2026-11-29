@@ -376,7 +376,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: wait with `gh pr checks --watch` (at most 1800 s, 20 s settle), up to 12 waits, then
   `RED: still … after 12 waits`. Network failures of the watch do not use up a wait (at most 6).
 - Source: `loop.sh:206-219`. Test: `loop.sh#1,#35`. Mark: CHANGES.
-  fanin waits on webhooks or polls through `timers`; the limits become config.
+  fanin polls through `timers` every 30 s within each wait; the limits become config.
 
 **GH-8**
 - Given: DONE, and the worker ended right after its review.
@@ -1055,8 +1055,10 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-14**
 - Given: a queued task waits (`after`) on a task that ended `failed` or `canceled`.
 - Then: the waiting task gets its own `stuck` question: `<task> waits on failed <id>` with the options `release`
-  (recommended) and `cancel`. A wait on a paused task is not stranded: the paused task has its own question.
-- Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`. Mark: CHANGES.
+  (recommended) and `cancel`. A wait on a paused task is not stranded: the paused task has its own question. Once
+  the waiting task starts (the task it waited on got done), its open question closes with `task started`.
+- Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`, `internal/store/question_test.go`.
+  Mark: CHANGES.
 
 **OA-15**
 - Given: the owner answers a `stuck` question (`fanin answer`, the UI or `fanin_answer`).

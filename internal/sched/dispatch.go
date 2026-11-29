@@ -219,6 +219,9 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 			return err
 		}
+		if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, StuckStartedAnswer); err != nil {
+			return err
+		}
 		return tx.CreateRun(ctx, run)
 	})
 	if err != nil {

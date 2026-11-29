@@ -57,6 +57,7 @@ nil and rolls back every row and event otherwise. Each `Tx` write appends its ev
 | `SetRunCounts` (only the ladder counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
 | `AskQuestion` (validated) / `AnswerQuestion` | `question_asked` / `question_answered` |
+| `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
 | `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
 | `AppendEvent` | any other event type, such as `notified` and `notify_failed` |
 
