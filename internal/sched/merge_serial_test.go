@@ -927,3 +927,33 @@ func TestMergePostMergeFail(t *testing.T) {
 		}
 	})
 }
+
+func TestMergeInFlight(t *testing.T) {
+	t.Run("MG-11_a_gate_timer_due_during_the_tasks_own_merge_reads_nothing", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		in, release := make(chan struct{}, 1), make(chan struct{})
+		r.m.during = func() {
+			in <- struct{}{}
+			<-release
+		}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(in)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "a1", Kind: gate.TimerPoll,
+				DueAt: r.clk.Now()})
+			return err
+		})
+		reads := r.f.prReads()
+		r.advance(time.Second)
+		if got := r.f.prReads(); got != reads {
+			t.Errorf("PR reads = %d, want %d: no gate turn while the merge is in flight", got, reads)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want gating while the merge runs", got)
+		}
+		close(release)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
