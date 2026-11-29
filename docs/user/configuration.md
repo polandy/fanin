@@ -149,6 +149,8 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
+| `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
+| `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 
 Settings, in a project file or under `defaults`:

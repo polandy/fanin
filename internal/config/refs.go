@@ -44,6 +44,14 @@ func (t tree) checkRefs(c Config) error {
 
 // checkProject checks the references of one project; a value may also come from defaults in fanin.yaml.
 func (c Config) checkProject(path string, p Project) error {
+	if p.Instructions != "" && p.InstructionsFile != "" {
+		return refErr(path, "/instructions_file", p.InstructionsFile, ruleInstructionsBoth, "set together with instructions",
+			"keep one of instructions and instructions_file")
+	}
+	if n := len(p.Instructions); n > MaxInstructionsBytes {
+		return fmt.Errorf("%w: %s: at /instructions: %d bytes (rule %s); keep it under %d bytes or move it to instructions_file",
+			ErrInvalid, path, n, ruleInstructionsSize, MaxInstructionsBytes)
+	}
 	if _, ok := c.Hosts[p.Host]; !ok && p.Host != HostLocal {
 		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
 			"add it to "+fileHosts+" or use "+HostLocal)

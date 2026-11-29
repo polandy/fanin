@@ -38,13 +38,16 @@ var rootSchemas = map[string]string{
 
 // Rule names of the checks beyond the schema.
 const (
-	ruleFileKnown  = "file-known"
-	ruleHostKnown  = "host-known"
-	ruleForgeKnown = "forge-known"
-	ruleKindKnown  = "kind-known"
-	ruleModelKnown = "model-known"
-	ruleRetired    = "retired-key"
-	ruleRegexp     = "regexp-compiles"
+	ruleFileKnown = "file-known"
+	ruleHostKnown = "host-known"
+	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
+	ruleInstructionsSize = "instructions-size"
+	ruleInstructionsBoth = "instructions-exclusive"
+	ruleForgeKnown       = "forge-known"
+	ruleKindKnown        = "kind-known"
+	ruleModelKnown       = "model-known"
+	ruleRetired          = "retired-key"
+	ruleRegexp           = "regexp-compiles"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )

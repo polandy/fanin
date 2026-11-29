@@ -44,13 +44,13 @@ func TestInstructions(t *testing.T) {
 			name, yaml string
 			want       []string
 		}{
-			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{"instructions"}},
+			{"both_keys", "instructions: a\ninstructions_file: b.md\n", []string{"/instructions_file", "instructions"}},
 			{"empty_text", "instructions: \"\"\n", []string{"/instructions"}},
 			{"absolute_file", "instructions_file: /etc/passwd\n", []string{"/instructions_file"}},
 			{"escaping_file", "instructions_file: ../x.md\n", []string{"/instructions_file"}},
 			{"oversize_text", "instructions: " + strings.Repeat("x", MaxInstructionsBytes+1) + "\n",
 				[]string{"/instructions", ruleInstructionsSize}},
-			{"unknown_sibling", "instruction: a\n", []string{unknownKey}},
+			{"unknown_sibling", "instruction: a\n", []string{"/instruction", "unknown key"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := Load(writeTree(t, with(map[string]string{alpha: alphaYAML + tc.yaml})))

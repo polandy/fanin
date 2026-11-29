@@ -66,9 +66,14 @@ type Vars struct {
 	Branch   string
 	// Log, when set, is appended in a code fence: the tail of a failed CI step's log.
 	Log string
+	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
+	Instructions string
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
 	Handover string
 }
+
+// InstructionsHeading leads the standing-rules block of a worker prompt.
+const InstructionsHeading = "Standing rules of this project:"
 
 const (
 	templateDir = "templates"
@@ -111,6 +116,9 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 	// Placeholders are gone before the values go in, so a hint is never expanded.
 	out := strings.NewReplacer("{{REPO}}", v.Repo, "{{BASE}}", v.Base, "{{HINT}}", v.Hint, "{{WORKTREE}}", v.Worktree,
 		"{{BRANCH}}", v.Branch).Replace(p) + "\n"
+	if v.Instructions != "" {
+		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
+	}
 	if v.Log != "" {
 		fence := "```"
 		for strings.Contains(v.Log, fence) {
