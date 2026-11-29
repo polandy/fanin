@@ -20,7 +20,7 @@ var ErrNoWorker = errors.New("sched: no live worker for the answer")
 // unreadableNote is the note on a dialog the owner can only answer in the pane (SCENARIOS AW-9).
 const unreadableNote = "%s shows a dialog fanin cannot answer (dialog: %s); answer it in the pane"
 
-// Questions takes the workers' dialogs and pane answers and asks plan revisions and stuck tasks; *owner.Service is the real one.
+// Questions takes dialogs and pane answers and asks plan revisions and stuck tasks; *owner.Service is the real one.
 type Questions interface {
 	AskWith(ctx context.Context, q model.OwnerQuestion, before func(ctx context.Context, tx *store.Tx) error) (string, error)
 	AskDialog(ctx context.Context, d owner.Dialog) (string, error)
