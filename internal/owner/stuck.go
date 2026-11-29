@@ -1,0 +1,276 @@
+package owner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// Texts of resume and release events (see SCENARIOS OA-11, OA-12).
+const (
+	// ResumeDetail starts the task_resumed detail; the owner's reason follows after ": ".
+	ResumeDetail = "resumed by the owner"
+	// ReleaseDetail starts the task_released detail; the dropped task IDs and the reason follow.
+	ReleaseDetail = "released by the owner: dropped "
+)
+
+// The options of a stuck question; the answer runs the command of the same name (see SCENARIOS OA-13..OA-15).
+const (
+	StuckResume            = "resume"
+	StuckRelease           = "release"
+	StuckReleaseDependents = "release dependents"
+	StuckCancel            = "cancel"
+	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
+	StuckAnswerReason = "owner answered question "
+)
+
+// ResumeTask queues a paused, needs_owner or failed task for a fresh run: its open run ends canceled, its
+// questions close and task_resumed is appended (see SCENARIOS OA-11).
+func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
+	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return resumeTx(ctx, tx, id, reason)
+	}); err != nil {
+		return fmt.Errorf("owner: resume task %q: %w", id, err)
+	}
+	return nil
+}
+
+// ReleaseTask drops the waits of a queued task on failed or canceled tasks and appends task_released (see
+// SCENARIOS OA-12).
+func (s *Service) ReleaseTask(ctx context.Context, id model.TaskID, reason string) error {
+	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return releaseTx(ctx, tx, id, reason)
+	}); err != nil {
+		return fmt.Errorf("owner: release task %q: %w", id, err)
+	}
+	return nil
+}
+
+// AskStuck asks the owner about a task that stopped without a result the scheduler acts on, unless it has an
+// open question; asked is false when there was nothing to ask (see SCENARIOS OA-13, OA-14).
+func (s *Service) AskStuck(ctx context.Context, id model.TaskID) (asked bool, err error) {
+	var q model.OwnerQuestion
+	var qid, project string
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		task, err := tx.Task(ctx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.OpenTaskQuestion(ctx, id); !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		q, asked, err = stuckQuestion(ctx, tx, task)
+		if err != nil || !asked {
+			return err
+		}
+		project = task.Project
+		qid, err = tx.AskQuestion(ctx, q)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("owner: ask about stuck task %q: %w", id, err)
+	}
+	if asked {
+		s.notifyQuestion(ctx, project, qid, q)
+	}
+	return asked, nil
+}
+
+// answerStuck closes the stuck question q and runs the command its answer d names, in one transaction.
+func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
+	reason := StuckAnswerReason + q.ID
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+			return err
+		}
+		switch d.Text {
+		case StuckResume:
+			return resumeTx(ctx, tx, q.TaskID, reason)
+		case StuckRelease:
+			return releaseTx(ctx, tx, q.TaskID, reason)
+		case StuckReleaseDependents:
+			task, err := tx.Task(ctx, q.TaskID)
+			if err != nil {
+				return err
+			}
+			deps, err := dependents(ctx, tx, task)
+			if err != nil {
+				return err
+			}
+			for _, dep := range deps {
+				if err := releaseTx(ctx, tx, dep.ID, reason); err != nil {
+					return err
+				}
+			}
+			return nil
+		case StuckCancel:
+			return cancelTx(ctx, tx, q.TaskID, reason)
+		}
+		return fmt.Errorf("%w: %q to stuck question %q; pick one of %s", ErrInvalidAnswer, d.Text, q.ID,
+			optionList(q))
+	})
+	if err != nil {
+		return fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	return nil
+}
+
+// resumeTx is ResumeTask inside tx.
+func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) {
+		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task", ErrNotResumable, id, task.State,
+			model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
+	}
+	detail := withReason(ResumeDetail, reason)
+	var runID model.RunID
+	run, err := tx.LatestRun(ctx, id)
+	switch {
+	case err == nil:
+		if !run.State.Terminal() {
+			runID = run.ID
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return err
+	}
+	if err := cancelRun(ctx, tx, id, detail); err != nil {
+		return err
+	}
+	if err := closeQuestions(ctx, tx, id, detail); err != nil {
+		return err
+	}
+	if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: task.Project, TaskID: id,
+		RunID: runID, Detail: detail})
+	return err
+}
+
+// releaseTx is ReleaseTask inside tx.
+func releaseTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return err
+	}
+	if task.State != model.TaskQueued {
+		return fmt.Errorf("%w: task %q is %s; release takes a %s task that waits on a %s or %s one",
+			ErrNotStranded, id, task.State, model.TaskQueued, model.TaskFailed, model.TaskCanceled)
+	}
+	dead, err := strandedOn(ctx, tx, task)
+	if err != nil {
+		return err
+	}
+	if len(dead) == 0 {
+		return fmt.Errorf("%w: task %q waits on no %s or %s task; it starts once its waits are done",
+			ErrNotStranded, id, model.TaskFailed, model.TaskCanceled)
+	}
+	ids := make([]string, 0, len(dead))
+	keep := slices.DeleteFunc(slices.Clone(task.After), func(a model.TaskID) bool {
+		return slices.ContainsFunc(dead, func(d model.Task) bool { return d.ID == a })
+	})
+	for _, d := range dead {
+		ids = append(ids, string(d.ID))
+	}
+	detail := withReason(ReleaseDetail+strings.Join(ids, ", "), reason)
+	if err := tx.SetTaskAfter(ctx, id, keep); err != nil {
+		return err
+	}
+	if err := closeQuestions(ctx, tx, id, detail); err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project, TaskID: id,
+		Detail: detail})
+	return err
+}
+
+// stuckQuestion builds the stuck question of task; ok is false when the task is not stuck.
+func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.OwnerQuestion, ok bool, err error) {
+	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck}
+	switch task.State {
+	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
+		q.Question = fmt.Sprintf("%s is %s", task.ID, task.State)
+		ev, err := tx.LastTaskEvent(ctx, task.ID, model.EventTaskState)
+		switch {
+		case err == nil && ev.Detail != "":
+			q.Question += ": " + ev.Detail
+		case err != nil && !errors.Is(err, store.ErrNotFound):
+			return q, false, err
+		}
+		labels := []string{StuckResume}
+		if task.State == model.TaskFailed {
+			deps, err := dependents(ctx, tx, task)
+			if err != nil {
+				return q, false, err
+			}
+			if len(deps) > 0 {
+				labels = append(labels, StuckReleaseDependents)
+			}
+		}
+		q.Options = options(append(labels, StuckCancel)...)
+		return q, true, nil
+	case model.TaskQueued:
+		dead, err := strandedOn(ctx, tx, task)
+		if err != nil || len(dead) == 0 {
+			return q, false, err
+		}
+		waits := make([]string, 0, len(dead))
+		for _, d := range dead {
+			waits = append(waits, fmt.Sprintf("%s %s", d.State, d.ID))
+		}
+		q.Question = fmt.Sprintf("%s waits on %s", task.ID, strings.Join(waits, ", "))
+		q.Options = options(StuckRelease, StuckCancel)
+		return q, true, nil
+	}
+	return q, false, nil
+}
+
+// strandedOn returns the tasks task waits on that are failed or canceled.
+func strandedOn(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
+	var out []model.Task
+	for _, a := range task.After {
+		t, err := tx.Task(ctx, a)
+		if err != nil {
+			return nil, err
+		}
+		if t.State == model.TaskFailed || t.State == model.TaskCanceled {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// dependents returns the queued tasks of task's project that wait on it.
+func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
+	all, err := tx.ProjectTasks(ctx, task.Project)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(all, func(t model.Task) bool {
+		return t.State != model.TaskQueued || !slices.Contains(t.After, task.ID)
+	}), nil
+}
+
+func options(labels ...string) []model.Option {
+	out := make([]model.Option, 0, len(labels))
+	for _, l := range labels {
+		out = append(out, model.Option{Label: l})
+	}
+	return out
+}
+
+// withReason appends the trimmed reason to base after ": ", or returns base when there is none.
+func withReason(base, reason string) string {
+	if reason = strings.TrimSpace(reason); reason != "" {
+		return base + ": " + reason
+	}
+	return base
+}

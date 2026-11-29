@@ -17,9 +17,13 @@ const boardDoneShown = 4
 // buildBoard derives the ST-2 sections of every project in snap.Projects from the snapshot's open tasks and the
 // done tasks.
 func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task) ([]wire.BoardProject, error) {
-	open := map[string]bool{}
+	open := map[string]string{}
 	for _, t := range snap.Tasks {
-		open[t.ID] = true
+		open[t.ID] = t.State
+	}
+	isDone := map[string]bool{}
+	for _, t := range done {
+		isDone[string(t.ID)] = true
 	}
 	question := map[string]string{}
 	for _, q := range snap.Questions {
@@ -50,12 +54,24 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		switch {
 		case ok:
 			b.Ready = append(b.Ready, ready)
-		case t.State == string(model.TaskNeedsOwner) || t.State == string(model.TaskPaused):
+		case t.State == string(model.TaskNeedsOwner) || t.State == string(model.TaskPaused) ||
+			t.State == string(model.TaskFailed):
+			if bt.QuestionID == "" {
+				if bt.Reason, err = stateDetail(ctx, src, t.ID); err != nil {
+					return nil, err
+				}
+			}
 			b.Waiting = append(b.Waiting, bt)
 		case t.Shape == string(model.ShapeDecision):
 			b.Decisions = append(b.Decisions, bt)
 		case t.State == string(model.TaskQueued):
-			bt.Blocked = slices.ContainsFunc(t.After, func(id string) bool { return open[id] })
+			bt.Blocked = slices.ContainsFunc(t.After, func(id string) bool { return open[id] != "" })
+			if dead := deadWaits(t.After, open, isDone); len(dead) > 0 {
+				bt.Blocked = true
+				bt.Reason = waitsOnPrefix + strings.Join(dead, ", ")
+				b.Waiting = append(b.Waiting, bt)
+				continue
+			}
 			b.Next = append(b.Next, bt)
 		}
 	}
@@ -78,6 +94,37 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		}
 	}
 	return out, nil
+}
+
+// waitsOnPrefix starts the reason of a queued task stranded behind a failed or canceled one (SCENARIOS OA-14).
+const waitsOnPrefix = "waits on "
+
+// deadWaits names each wait in after on a failed task, or on a canceled one: neither open nor done.
+func deadWaits(after []string, open map[string]string, done map[string]bool) []string {
+	var out []string
+	for _, id := range after {
+		switch st, ok := open[id]; {
+		case st == string(model.TaskFailed):
+			out = append(out, string(model.TaskFailed)+" "+id)
+		case !ok && !done[id]:
+			out = append(out, string(model.TaskCanceled)+" "+id)
+		}
+	}
+	return out
+}
+
+// stateDetail returns the detail of the task's latest task_state event, "" when it has none.
+func stateDetail(ctx context.Context, src Source, id string) (string, error) {
+	events, err := src.Events(ctx, model.TaskID(id))
+	if err != nil {
+		return "", fmt.Errorf("read events of task %q: %w", id, err)
+	}
+	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventTaskState {
+			return e.Detail, nil
+		}
+	}
+	return "", nil
 }
 
 // readyPR reports whether task t is a gating task whose latest gate verdict is a ready verdict. A ready verdict

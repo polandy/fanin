@@ -18,6 +18,9 @@ const (
 	check      = herdr.DefaultWorkCheckInterval
 )
 
+// serverGone is the stderr of a herdr whose server died.
+const serverGone = "server gone"
+
 func TestStart(t *testing.T) {
 	t.Run("SP-1_found_workspace_new_tab_start_prompt_working", func(t *testing.T) {
 		f := newFixture(t)
@@ -259,15 +262,15 @@ func TestStart(t *testing.T) {
 		f := newFixture(t)
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{Stderr: "timed out", ExitCode: 1})
-		f.runner.Expect(getArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
-		f.runner.Expect(listArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
 		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrStatusUnknown) {
 			t.Fatalf("err = %v, want ErrStatusUnknown", err)
 		}
-		mustContain(t, err, "status of "+agent+" unknown", "no second worker started", "server gone")
+		mustContain(t, err, "status of "+agent+" unknown", "no second worker started", serverGone)
 	})
 
 	t.Run("SP-11_listed_agent_without_a_readable_status", func(t *testing.T) {
@@ -319,13 +322,13 @@ func TestStart(t *testing.T) {
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{Stderr: "agent not ready", ExitCode: 1})
-		f.runner.Expect(closeArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrPromptRefused) {
 			t.Fatalf("err = %v, want ErrPromptRefused", err)
 		}
-		mustContain(t, err, "agent not ready", "server gone", "close it by hand", pane)
+		mustContain(t, err, "agent not ready", serverGone, "close it by hand", pane)
 	})
 
 	t.Run("invalid_spec_calls_no_herdr", func(t *testing.T) {

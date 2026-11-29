@@ -9,8 +9,12 @@ import (
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
+
+// dependentTitle is the title of a task that waits on another.
+const dependentTitle = "next"
 
 // stuckQuestion waits for the open stuck question of task id and returns it.
 func (h *harness) stuckQuestion(id model.TaskID) model.OwnerQuestion {
@@ -57,7 +61,7 @@ func (h *harness) checkStuck(q model.OwnerQuestion, want []string, text string) 
 }
 
 func TestStuckQuestion(t *testing.T) {
-	stopped := []string{"resume", "cancel"}
+	stopped := []string{owner.StuckResume, owner.StuckCancel}
 
 	t.Run("OA-13_a_paused_task_frees_its_slot_and_asks_the_owner", func(t *testing.T) {
 		cfg := testConfig()
@@ -131,10 +135,10 @@ func TestStuckQuestion(t *testing.T) {
 		h.rt.startErr = errors.New("herdr: invalid_agent_name")
 		h.start()
 		h.addTask(ownerTask("a1"))
-		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
 		h.until(h.taskIn("a1", model.TaskFailed))
-		h.checkStuck(h.stuckQuestion("a1"), []string{"resume", "release dependents", "cancel"}, "a1 is failed")
-		h.checkStuck(h.stuckQuestion("a2"), []string{"release", "cancel"}, "a2 waits on failed a1")
+		h.checkStuck(h.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckReleaseDependents, owner.StuckCancel}, "a1 is failed")
+		h.checkStuck(h.stuckQuestion("a2"), []string{owner.StuckRelease, owner.StuckCancel}, "a2 waits on failed a1")
 		if got := h.task("a2").State; got != model.TaskQueued {
 			t.Errorf("dependent = %s, want it left %s", got, model.TaskQueued)
 		}
@@ -145,11 +149,11 @@ func TestStuckQuestion(t *testing.T) {
 		svc := h.withOwner()
 		h.start()
 		h.startOwner("a1")
-		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
 		if err := svc.Cancel(t.Context(), "a1", "obsolete"); err != nil {
 			t.Fatal(err)
 		}
-		h.checkStuck(h.stuckQuestion("a2"), []string{"release", "cancel"}, "a2 waits on canceled a1")
+		h.checkStuck(h.stuckQuestion("a2"), []string{owner.StuckRelease, owner.StuckCancel}, "a2 waits on canceled a1")
 	})
 
 	t.Run("OA-14_a_wait_on_a_paused_task_is_not_stranded", func(t *testing.T) {
@@ -159,7 +163,7 @@ func TestStuckQuestion(t *testing.T) {
 		h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
-		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
 		h.pauseOnBudget(run)
 		h.stuckQuestion("a1")
 		h.quiet()

@@ -55,6 +55,48 @@
     "name": "fanin_questions"
   },
   {
+    "description": "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "description": "why, for the log",
+          "type": "string"
+        },
+        "task": {
+          "description": "task id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_release"
+  },
+  {
+    "description": "Queue a paused, needs_owner or failed task for a fresh run; its open run ends and its questions close.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "description": "why, for the log",
+          "type": "string"
+        },
+        "task": {
+          "description": "task id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_resume"
+  },
+  {
     "description": "Read what is open: tasks, runs, questions, holds, project locks and the newest event per project.",
     "inputSchema": {
       "additionalProperties": false,

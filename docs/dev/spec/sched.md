@@ -361,7 +361,7 @@ through once its other waits are done.
 
 No task stops silently. A task is stuck when it is `paused` or `failed`, or `queued` with an `after` wait on a
 `failed` or `canceled` task. Every path into these states ends the task's run, so the slot is free. The loop asks
-`Questions.AskStuck` for a stuck task on each `task_state` event that leaves it stuck, for the queued tasks that
+`Questions.AskStuck` for a stuck task on each `task_state` or `task_created` event that leaves it stuck, for the queued tasks that
 wait on a task that becomes `failed` or `canceled`, and once for every stuck task at its start. `AskStuck` stores
 one `stuck` question per task (see [owner](owner.md)) and pushes a note; a task with an open question is skipped.
 Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on the next start.

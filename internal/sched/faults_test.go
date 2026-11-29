@@ -49,7 +49,9 @@ const stepFailed = "step failed"
 
 func TestStoreFaults(t *testing.T) {
 	t.Run("WD-3_unwritable_timeout_never_ends_the_run_and_is_retried", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, idle())

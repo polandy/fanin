@@ -159,7 +159,7 @@ func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "queued"})
+				_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "ok"})
 			}))
 			t.Cleanup(srv.Close)
 			cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
@@ -168,7 +168,7 @@ func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
 			if err != nil || res.IsError {
 				t.Fatalf("CallTool = %v %q", err, resultText(res))
 			}
-			if path != tc.path || got.Reason != "budget raised" || resultText(res) != "a1: queued" {
+			if path != tc.path || got.Reason != "budget raised" || resultText(res) != "a1: ok" {
 				t.Errorf("path %q body %+v text %q; want %q with the reason", path, got, resultText(res), tc.path)
 			}
 		})

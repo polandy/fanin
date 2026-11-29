@@ -24,6 +24,9 @@ type cliDeliverer struct {
 	err error
 }
 
+// argWhy is a flag no owner command knows.
+const argWhy = "--why"
+
 func (d *cliDeliverer) Deliver(_ context.Context, del owner.Delivery) error {
 	if d.err != nil {
 		return d.err
@@ -228,7 +231,7 @@ func TestTaskCancelCommand(t *testing.T) {
 	})
 	t.Run("OA-8_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskCancel}, {argTask, taskCancel, "--reason", "x"},
-			{argTask, taskCancel, "a1", "a2"}, {argTask, taskCancel, "a1", "--why", "x"}} {
+			{argTask, taskCancel, "a1", "a2"}, {argTask, taskCancel, "a1", argWhy, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
@@ -257,7 +260,7 @@ func TestTaskResumeCommand(t *testing.T) {
 	})
 	t.Run("OA-11_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskResume}, {argTask, taskResume, "a1", "a2"},
-			{argTask, taskResume, "a1", "--why", "x"}} {
+			{argTask, taskResume, "a1", argWhy, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
@@ -269,7 +272,7 @@ func TestTaskReleaseCommand(t *testing.T) {
 	t.Run("OA-12_release_drops_the_wait_on_a_canceled_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "next", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "follow-up", Shape: model.ShapePR,
 				After: []model.TaskID{"a1"}}); err != nil {
 				return err
 			}
@@ -295,7 +298,7 @@ func TestTaskReleaseCommand(t *testing.T) {
 	})
 	t.Run("OA-12_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskRelease}, {argTask, taskRelease, "a1", "a2"},
-			{argTask, taskRelease, "a1", "--why", "x"}} {
+			{argTask, taskRelease, "a1", argWhy, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}

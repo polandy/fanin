@@ -1200,7 +1200,8 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   approaches (risks, non-goals) and a recommended one, or mode `review` with only risks and gaps; then 1-20 tasks
   with a unique key, a prompt, `allowed_paths` and checks, `after` only on earlier keys. Anything else, a failed run,
   a plan task the config refuses, or no planner or owner channel ends the task failed with `plan failed: …` and a
-  note to the owner; nothing is asked or queued.
+  note to the owner; no plan question is asked and nothing is queued. The failed task gets its `stuck` question
+  (OA-13).
 - Source: —. Test: `internal/plan/plan_test.go`, `internal/sched/plan_test.go`. Mark: CHANGES (C-LOOP).
 
 **PL-3**

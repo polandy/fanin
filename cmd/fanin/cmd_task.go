@@ -20,23 +20,27 @@ import (
 
 // The task actions.
 const (
-	taskAdd    = "add"
-	taskList   = "list"
-	taskImport = "import"
-	taskCancel = "cancel"
+	taskAdd     = "add"
+	taskList    = "list"
+	taskImport  = "import"
+	taskCancel  = "cancel"
+	taskResume  = "resume"
+	taskRelease = "release"
 )
 
 func init() {
 	register(Command{
-		Name:    "task",
-		Summary: "queue, list and cancel tasks: task add|list|import|cancel (--project, --task, --analyze or --plan, --reason)",
-		Run:     runTask,
+		Name: "task",
+		Summary: "queue, list, cancel, resume and release tasks: task add|list|import|cancel|resume|release " +
+			"(--project, --task, --analyze or --plan, --reason)",
+		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s", taskAdd, taskList, taskImport, taskCancel)
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s", taskAdd, taskList, taskImport,
+			taskCancel, taskResume, taskRelease)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -46,35 +50,45 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskImport:
 		return runTaskImport(ctx, g, out, args[1:])
 	case taskCancel:
-		return runTaskCancel(ctx, g, out, args[1:])
+		return runTaskReason(ctx, g, out, args[1:], taskCancel, "why the task ends", (*client.Client).Cancel)
+	case taskResume:
+		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
+			(*client.Client).ResumeTask)
+	case taskRelease:
+		return runTaskReason(ctx, g, out, args[1:], taskRelease, "why the dead waits are dropped",
+			(*client.Client).ReleaseTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s or %s", args[0], taskAdd, taskList, taskImport,
-		taskCancel)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s or %s", args[0], taskAdd, taskList,
+		taskImport, taskCancel, taskResume, taskRelease)
 }
 
-// runTaskCancel ends a task for good with the owner's token (SCENARIOS OA-8).
-func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	const usage = "task cancel needs exactly one task: fanin task cancel <task> [--reason TEXT]"
+// reasonCall is an owner command on one task that takes the owner's reason.
+type reasonCall func(c *client.Client, ctx context.Context, task, reason string) (wire.Ack, error)
+
+// runTaskReason runs the owner command action on one task with an optional --reason (SCENARIOS OA-8, OA-11, OA-12).
+func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string, action, why string,
+	call reasonCall) error {
+	usage := fmt.Sprintf("task %s needs exactly one task: fanin task %s <task> [--reason TEXT]", action, action)
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-		return cli.Usagef(usage)
+		return cli.Usagef("%s", usage)
 	}
 	id := args[0]
-	fs := flag.NewFlagSet("task "+taskCancel, flag.ContinueOnError)
+	fs := flag.NewFlagSet("task "+action, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	reason := fs.String("reason", "", "why the task ends")
+	reason := fs.String("reason", "", why)
 	if err := parseTaskFlags(fs, args[1:]); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return cli.Usagef(usage)
+		return cli.Usagef("%s", usage)
 	}
-	c, err := daemonClient(g, "task cancel")
+	c, err := daemonClient(g, "task "+action)
 	if err != nil {
 		return err
 	}
-	ack, err := c.Cancel(ctx, id, *reason)
+	ack, err := call(c, ctx, id, *reason)
 	if err != nil {
-		return fmt.Errorf("task cancel %s: %w", id, err)
+		return fmt.Errorf("task %s %s: %w", action, id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
 	return nil

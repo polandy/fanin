@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,12 +24,15 @@ const (
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
 	detailCancelled     = "cancelled"
+	detailTaskResumed   = "queued for a fresh run"
+	detailReleased      = "waits on failed or canceled tasks dropped"
 )
 
 // The body shapes a bodyError names.
 const (
 	shapeAnswer = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
 	shapeCancel = `{"reason": "<text>"} or no body`
+	shapeReason = shapeCancel
 )
 
 func init() { RegisterBuiltin(registerOwner) }
@@ -57,6 +61,8 @@ func registerOwner(r *Registry) {
 		return wire.Ack{Detail: detailGo}, s.cfg.Owner.Go(r.Context(), model.TaskID(r.PathValue("id")))
 	})
 	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
+	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
+	cmd("POST /api/v1/tasks/{id}/release", withReason(detailReleased, Owner.ReleaseTask))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -131,6 +137,18 @@ func cancel(s *Server, r *http.Request) (wire.Ack, error) {
 		req.Reason)
 }
 
+// withReason runs a task command that takes an optional wire.ReasonRequest body (SCENARIOS OA-11, OA-12).
+func withReason(detail string, run func(Owner, context.Context, model.TaskID, string) error) func(*Server,
+	*http.Request) (wire.Ack, error) {
+	return func(s *Server, r *http.Request) (wire.Ack, error) {
+		var req wire.ReasonRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			return wire.Ack{}, &bodyError{shape: shapeReason, err: err}
+		}
+		return wire.Ack{Detail: detail}, run(s.cfg.Owner, r.Context(), model.TaskID(r.PathValue("id")), req.Reason)
+	}
+}
+
 // bodyError is a request body that is no JSON of the expected shape.
 type bodyError struct {
 	shape string
@@ -159,6 +177,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable),
+		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):

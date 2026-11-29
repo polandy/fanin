@@ -14,35 +14,57 @@ import (
 // MergeDroppedLog is logged for a merge whose task left gating before it took the lock (SCENARIOS OA-8).
 const MergeDroppedLog = "sched: merge dropped, the task is no longer gating"
 
-// cancelCloseByHand is logged when the pane of a cancelled task cannot be closed.
-const cancelCloseByHand = "sched: cannot close the pane of a cancelled task; close it by hand"
+// paneCloseByHand is logged when the pane of an ended run cannot be closed.
+const paneCloseByHand = "sched: cannot close the pane of an ended run; close it by hand"
 
 // cancelled drops what the loop keeps for a cancelled task, closes its worker's pane and frees a merge lock it
 // left; a merge in flight drops itself under the lock (SCENARIOS OA-8).
 func (s *Scheduler) cancelled(ctx context.Context, p config.Project, id model.TaskID) error {
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of cancelled task %s: %w", id, err)
+	}
+	var last *model.Run
+	if len(runs) > 0 {
+		last = &runs[len(runs)-1]
+	}
+	return s.drop(ctx, p, id, last)
+}
+
+// resumed drops what the loop keeps for a task the owner resumed and closes the pane of the run the resume ended
+// (SCENARIOS OA-11).
+func (s *Scheduler) resumed(ctx context.Context, p config.Project, ev model.Event) error {
+	if ev.RunID == "" {
+		return s.drop(ctx, p, ev.TaskID, nil)
+	}
+	run, err := s.d.Store.Run(ctx, ev.RunID)
+	if err != nil {
+		return fmt.Errorf("sched: read run %s of resumed task %s: %w", ev.RunID, ev.TaskID, err)
+	}
+	return s.drop(ctx, p, ev.TaskID, &run)
+}
+
+// drop forgets the loop's state of task id, closes the pane of run if any and frees a merge lock the task left.
+func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID, run *model.Run) error {
 	delete(s.held, id)
 	delete(s.goAgain, id)
 	delete(s.reviewed, id)
 	delete(s.reviewFails, id)
 	delete(s.gates, id)
-	runs, err := s.d.Store.Runs(ctx, id)
-	if err != nil {
-		return fmt.Errorf("sched: read the runs of cancelled task %s: %w", id, err)
-	}
-	if len(runs) > 0 && runs[len(runs)-1].Worker.Pane != "" {
-		s.closePane(ctx, p, runs[len(runs)-1])
+	if run != nil && run.Worker.Pane != "" {
+		s.closePane(ctx, p, *run)
 	}
 	if s.merging[id] {
 		return nil
 	}
-	err = s.d.Store.ReleaseLock(ctx, p.Name, string(id))
+	err := s.d.Store.ReleaseLock(ctx, p.Name, string(id))
 	if err != nil && !errors.Is(err, store.ErrLockNotHeld) {
-		return fmt.Errorf("sched: release the merge lock of cancelled task %s: %w", id, err)
+		return fmt.Errorf("sched: release the merge lock of task %s: %w", id, err)
 	}
 	return nil
 }
 
-// closePane stops the worker of a cancelled run off the loop.
+// closePane stops the worker of an ended run off the loop.
 func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.Run) {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.unwatch(run.ID)
@@ -51,7 +73,7 @@ func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.R
 		err := s.d.Runtime.Stop(ctx, h)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
-				log.ErrorContext(ctx, cancelCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
+				log.ErrorContext(ctx, paneCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 		})
 	})

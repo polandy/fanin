@@ -218,3 +218,60 @@ func TestSetTaskAfter(t *testing.T) {
 		}
 	})
 }
+
+func TestTxProjectTasksAndLastTaskEvent(t *testing.T) {
+	t.Run("OA-13_project_tasks_in_a_transaction_are_oldest_first_and_of_one_project", func(t *testing.T) {
+		s, _ := newStore(t)
+		var got []model.TaskID
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			other := task("z")
+			other.Project = "elsewhere"
+			for _, tk := range []model.Task{task("a"), task("b"), other} {
+				if err := tx.CreateTask(ctx, tk); err != nil {
+					return err
+				}
+			}
+			tasks, err := tx.ProjectTasks(ctx, project)
+			for _, tk := range tasks {
+				got = append(got, tk.ID)
+			}
+			return err
+		})
+		if diff := cmp.Diff([]model.TaskID{"a", "b"}, got); diff != "" {
+			t.Errorf("project tasks (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("OA-13_the_last_task_event_of_a_type_is_the_newest", func(t *testing.T) {
+		s, _ := newStore(t)
+		var got model.Event
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, task("a")); err != nil {
+				return err
+			}
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskFailed} {
+				if err := tx.SetTaskState(ctx, "a", st, string(st)); err != nil {
+					return err
+				}
+			}
+			var err error
+			got, err = tx.LastTaskEvent(ctx, "a", model.EventTaskState)
+			return err
+		})
+		if got.Detail != string(model.TaskFailed) {
+			t.Errorf("last task_state = %q, want %q", got.Detail, model.TaskFailed)
+		}
+	})
+	t.Run("OA-13_no_event_of_the_type_is_not_found", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, task("a")); err != nil {
+				return err
+			}
+			_, err := tx.LastTaskEvent(ctx, "a", model.EventTaskResumed)
+			return err
+		})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent = %v, want ErrNotFound", err)
+		}
+	})
+}

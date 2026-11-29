@@ -265,7 +265,8 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 	s.unwatch(run.ID)
 }
 
-// toOwner moves the run's task to state with detail and disarms its timers; the worker's pane stays open.
+// toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled and
+// closes its pane, so the slot is free (AW-16), else the worker's pane stays open.
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -283,13 +284,30 @@ func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run
 		if err := tx.SetTaskState(ctx, run.TaskID, state, detail); err != nil {
 			return err
 		}
+		if state == model.TaskPaused {
+			if err := endRun(ctx, tx, run.ID, detail); err != nil {
+				return err
+			}
+		}
 		return disarm(ctx, tx, timers)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
+	if state == model.TaskPaused && run.Worker.Pane != "" {
+		s.closePane(ctx, p, run)
+	}
 	return nil
+}
+
+// endRun ends run id canceled with detail unless it has ended.
+func endRun(ctx context.Context, tx *store.Tx, id model.RunID, detail string) error {
+	cur, err := tx.Run(ctx, id)
+	if err != nil || cur.State.Terminal() {
+		return err
+	}
+	return tx.SetRunState(ctx, id, model.RunCanceled, detail)
 }
 
 // lastWords is the worker's last words from its newest event, cut to one field.

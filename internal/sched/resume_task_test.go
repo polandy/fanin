@@ -13,7 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const resumeReason = "budget raised"
+const (
+	resumeReason = "budget raised"
+	flakyTask    = "fix the flaky test"
+)
 
 // resumeTask gives the owner's resume for id.
 func (h *harness) resumeTask(id model.TaskID) {
@@ -37,7 +40,7 @@ func TestResumeTask(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
 		h := newHarness(t, cfg)
-		h.pk.res = pick.Result{Task: "fix the flaky test"}
+		h.pk.res = pick.Result{Task: flakyTask}
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: "picked"})
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
@@ -54,7 +57,7 @@ func TestResumeTask(t *testing.T) {
 		}
 		got := h.startSpec(AgentName("a1", 2)).Prompt
 		for _, want := range []string{"Run 1 of this task ended: resumed by the owner: " + resumeReason,
-			"fix the flaky test"} {
+			flakyTask} {
 			if !strings.Contains(got, want) {
 				t.Errorf("next prompt lacks %q:\n%s", want, got)
 			}

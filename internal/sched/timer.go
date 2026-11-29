@@ -27,9 +27,6 @@ const (
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
 const TimeoutDetail = "worker timeout: no heartbeat or result for "
 
-// wallFormat is the handover reason of a run past worker_max_wall (SCENARIOS WD-5).
-const wallFormat = "wall time spent: running for %s, limit %s"
-
 // onStoreEvent applies one store event of a scheduled project.
 func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	p, ok := s.project(ev.Project)
@@ -52,8 +49,15 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		return s.finishPR(ctx, p, ev)
 	case model.EventTokenUsage:
 		return s.checkBudget(ctx, p, ev)
-	case model.EventRunState, model.EventTaskState:
+	case model.EventRunState:
 		return s.reconcile(ctx, ev.TaskID)
+	case model.EventTaskState:
+		if err := s.reconcile(ctx, ev.TaskID); err != nil {
+			return err
+		}
+		s.onStuck(ctx, ev.TaskID)
+	case model.EventTaskCreated:
+		s.onStuck(ctx, ev.TaskID)
 	case model.EventProjectResumed:
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerGo:
@@ -62,6 +66,8 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		return s.retryHeld(ctx, ev.Project)
 	case model.EventTaskCancelled:
 		return s.cancelled(ctx, p, ev.TaskID)
+	case model.EventTaskResumed:
+		return s.resumed(ctx, p, ev)
 	}
 	return nil
 }
@@ -195,106 +201,6 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit), "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
-}
-
-// fireTimeout ends a run without a heartbeat or result for worker_timeout, unless it is spared (WD-1, WD-2), and
-// hands a working run past worker_max_wall over (WD-5).
-func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.Timer, task model.Task, run model.Run,
-	act time.Time) error {
-	limit := p.WorkerTimeout.Std()
-	now := s.d.Clock.Now()
-	wall := run.StartedAt.Add(p.WorkerMaxWall.Std())
-	walled := !wall.After(now)
-	if due := act.Add(limit); due.After(now) {
-		if !walled {
-			return s.rearm(ctx, t, minTime(due, wall), nil)
-		}
-		reason, _, err := s.spared(ctx, p, task, run)
-		if err != nil {
-			return err
-		}
-		if reason != "" && reason != spareWorking {
-			return s.rearm(ctx, t, due, nil)
-		}
-		return s.wallOver(ctx, p, run, now)
-	}
-	log := s.logFor(p.Name, task.ID, run.ID)
-	reason, next, err := s.spared(ctx, p, task, run)
-	if err != nil {
-		return err
-	}
-	if reason == spareWorking && walled {
-		return s.wallOver(ctx, p, run, now)
-	}
-	if reason != "" {
-		log.InfoContext(ctx, "sched: worker timeout spared", "agent", run.Worker.Agent, "reason", reason)
-		if !walled {
-			next = minTime(next, wall)
-		}
-		return s.rearm(ctx, t, next, nil)
-	}
-	timers, err := s.taskTimers(ctx, task.ID)
-	if err != nil {
-		return err
-	}
-	detail := TimeoutDetail + limit.String()
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetRunState(ctx, run.ID, model.RunTimedOut, detail); err != nil {
-			return err
-		}
-		cur, err := tx.Task(ctx, task.ID)
-		if err != nil {
-			return err
-		}
-		if cur.State.CanTransition(model.TaskFailed) == nil {
-			if err := tx.SetTaskState(ctx, task.ID, model.TaskFailed, detail); err != nil {
-				return err
-			}
-		}
-		return disarm(ctx, tx, timers)
-	})
-	if err != nil {
-		return err
-	}
-	log.WarnContext(ctx, "sched: worker timed out; its pane stays open", "agent", run.Worker.Agent, "after", limit)
-	s.unwatch(run.ID)
-	return nil
-}
-
-// wallOver hands run over to a fresh run because it has been running for worker_max_wall.
-func (s *Scheduler) wallOver(ctx context.Context, p config.Project, run model.Run, now time.Time) error {
-	reason := fmt.Sprintf(wallFormat, now.Sub(run.StartedAt), p.WorkerMaxWall.Std())
-	return s.handOver(ctx, p, run, reason, model.TaskPaused)
-}
-
-// spared says why the timeout leaves the run alone and when it looks again; "" ends the run. An unknown status
-// spares it: an unreadable state never ends a run (WD-3, FP-6).
-func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Task, run model.Run) (string,
-	time.Time, error) {
-	now := s.d.Clock.Now()
-	next := now.Add(p.WorkerTimeout.Std())
-	w := s.watched[run.ID]
-	switch {
-	case w == nil || w.unknown || !w.seen:
-		return spareUnknown, next, nil
-	case w.last.Type == runtime.RunEventWorking:
-		return spareWorking, next, nil
-	case w.last.Type == runtime.RunEventDialog:
-		return spareDialog, next, nil
-	case w.last.Type == runtime.RunEventStalled && w.last.Reason == runtime.StallBGShell &&
-		now.Sub(w.bgSince) < BGFooterMax:
-		return spareBGShell, minTime(next, w.bgSince.Add(BGFooterMax)), nil
-	}
-	locks, err := s.d.Store.Locks(ctx)
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	for _, l := range locks {
-		if l.Project == p.Name && !l.Expired(now) && (l.Holder == string(task.ID) || l.Holder == string(run.ID)) {
-			return spareLock, next, nil
-		}
-	}
-	return "", time.Time{}, nil
 }
 
 // activity is the newest sign of work of run: its start, a progress event, an owner answer or a runtime working

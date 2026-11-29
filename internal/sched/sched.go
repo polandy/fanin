@@ -194,6 +194,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	if err := s.resume(ctx); err != nil {
 		return err
 	}
+	s.askAllStuck(ctx)
 	for {
 		changed := s.d.Store.Changed()
 		s.step(ctx)
