@@ -152,7 +152,7 @@ func TestReleaseTask(t *testing.T) {
 			e := newEnv(t)
 			e.dependent(t)
 			e.to(t, "", tc.state)
-			if err := e.svc.ReleaseTask(context.Background(), nextID, stuckWhy); err != nil {
+			if err := e.svc.ReleaseTask(context.Background(), nextID, "", stuckWhy); err != nil {
 				t.Fatal(err)
 			}
 			if got := e.task(t, nextID).After; len(got) != 0 {
@@ -167,7 +167,7 @@ func TestReleaseTask(t *testing.T) {
 	t.Run("OA-12_a_wait_on_an_open_task_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		if err := e.svc.ReleaseTask(context.Background(), nextID, stuckWhy); !errors.Is(err, ErrNotStranded) {
+		if err := e.svc.ReleaseTask(context.Background(), nextID, "", stuckWhy); !errors.Is(err, ErrNotStranded) {
 			t.Errorf("ReleaseTask = %v, want ErrNotStranded", err)
 		}
 		if got := e.task(t, nextID).After; len(got) != 1 {
@@ -177,15 +177,64 @@ func TestReleaseTask(t *testing.T) {
 			t.Errorf("task_released events %v, want none", got)
 		}
 	})
+	t.Run("OA-12_drop_after_drops_only_the_named_dead_wait", func(t *testing.T) {
+		e := newEnv(t)
+		e.dependent(t)
+		const other = model.TaskID("t3")
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: other, Project: proj, Title: "other", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, other, model.TaskCanceled, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskAfter(ctx, nextID, []model.TaskID{taskID, other})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e.to(t, "", model.TaskCanceled)
+		if err := e.svc.ReleaseTask(context.Background(), nextID, taskID, stuckWhy); err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]model.TaskID{other}, e.task(t, nextID).After); diff != "" {
+			t.Errorf("after (-want +got):\n%s", diff)
+		}
+		evs := e.events(t, model.EventTaskReleased)
+		if len(evs) != 1 || evs[0] != ReleaseDetail+string(taskID)+": "+stuckWhy {
+			t.Errorf("task_released events %+v, want one dropping only %s", evs, taskID)
+		}
+	})
+	t.Run("OA-12_drop_after_of_a_live_wait_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.dependent(t)
+		err := e.svc.ReleaseTask(context.Background(), nextID, taskID, stuckWhy)
+		if !errors.Is(err, ErrNotStranded) {
+			t.Errorf("ReleaseTask = %v, want ErrNotStranded", err)
+		}
+		if got := e.task(t, nextID).After; len(got) != 1 {
+			t.Errorf("after = %v, want the wait on %s", got, taskID)
+		}
+		if got := e.events(t, model.EventTaskReleased); len(got) != 0 {
+			t.Errorf("task_released events %v, want none", got)
+		}
+	})
+	t.Run("OA-12_drop_after_of_a_task_not_waited_on_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.dependent(t)
+		e.to(t, "", model.TaskCanceled)
+		if err := e.svc.ReleaseTask(context.Background(), nextID, unknown, stuckWhy); !errors.Is(err, ErrNotStranded) {
+			t.Errorf("ReleaseTask = %v, want ErrNotStranded", err)
+		}
+	})
 	t.Run("OA-12_a_task_that_is_not_queued_is_refused", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.svc.ReleaseTask(context.Background(), taskID, stuckWhy); !errors.Is(err, ErrNotStranded) {
+		if err := e.svc.ReleaseTask(context.Background(), taskID, "", stuckWhy); !errors.Is(err, ErrNotStranded) {
 			t.Errorf("ReleaseTask = %v, want ErrNotStranded", err)
 		}
 	})
 	t.Run("OA-12_an_unknown_task", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.svc.ReleaseTask(context.Background(), unknown, stuckWhy); !errors.Is(err, store.ErrNotFound) {
+		if err := e.svc.ReleaseTask(context.Background(), unknown, "", stuckWhy); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("ReleaseTask = %v, want ErrNotFound", err)
 		}
 	})

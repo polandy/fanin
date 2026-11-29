@@ -62,7 +62,7 @@ func registerOwner(r *Registry) {
 	})
 	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
 	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
-	cmd("POST /api/v1/tasks/{id}/release", withReason(detailReleased, Owner.ReleaseTask))
+	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -147,6 +147,16 @@ func withReason(detail string, run func(Owner, context.Context, model.TaskID, st
 		}
 		return wire.Ack{Detail: detail}, run(s.cfg.Owner, r.Context(), model.TaskID(r.PathValue("id")), req.Reason)
 	}
+}
+
+// release runs Owner.ReleaseTask with the optional wire.ReleaseRequest body (SCENARIOS OA-12).
+func release(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.ReleaseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		return wire.Ack{}, &bodyError{shape: shapeReason, err: err}
+	}
+	return wire.Ack{Detail: detailReleased}, s.cfg.Owner.ReleaseTask(r.Context(), model.TaskID(r.PathValue("id")),
+		model.TaskID(req.DropAfter), req.Reason)
 }
 
 // bodyError is a request body that is no JSON of the expected shape.

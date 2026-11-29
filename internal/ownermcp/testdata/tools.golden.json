@@ -59,6 +59,10 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "drop_after": {
+          "description": "the one failed or canceled after-task to drop; empty drops all",
+          "type": "string"
+        },
         "reason": {
           "description": "why, for the log",
           "type": "string"

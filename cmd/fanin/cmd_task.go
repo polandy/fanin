@@ -55,8 +55,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
 			(*client.Client).ResumeTask)
 	case taskRelease:
-		return runTaskReason(ctx, g, out, args[1:], taskRelease, "why the dead waits are dropped",
-			(*client.Client).ReleaseTask)
+		return runTaskRelease(ctx, g, out, args[1:])
 	}
 	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s or %s", args[0], taskAdd, taskList,
 		taskImport, taskCancel, taskResume, taskRelease)
@@ -89,6 +88,35 @@ func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string
 	ack, err := call(c, ctx, id, *reason)
 	if err != nil {
 		return fmt.Errorf("task %s %s: %w", action, id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runTaskRelease runs fanin task release <task> [--drop-after ID] [--reason TEXT] (SCENARIOS OA-12).
+func runTaskRelease(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task release needs exactly one task: fanin task release <task> [--drop-after ID] [--reason TEXT]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	id := args[0]
+	fs := flag.NewFlagSet("task release", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	drop := fs.String("drop-after", "", "the one failed or canceled after-task to drop; default all")
+	reason := fs.String("reason", "", "why the dead waits are dropped")
+	if err := parseTaskFlags(fs, args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return cli.Usagef("%s", usage)
+	}
+	c, err := daemonClient(g, "task release")
+	if err != nil {
+		return err
+	}
+	ack, err := c.ReleaseTask(ctx, id, *drop, *reason)
+	if err != nil {
+		return fmt.Errorf("task release %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
 	return nil

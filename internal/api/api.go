@@ -88,7 +88,7 @@ type Owner interface {
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
-	ReleaseTask(ctx context.Context, task model.TaskID, reason string) error
+	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 }
 
 // Server is the state the route handlers share.

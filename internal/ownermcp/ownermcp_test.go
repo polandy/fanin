@@ -149,7 +149,7 @@ func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
 	} {
 		t.Run(tc.tool, func(t *testing.T) {
 			var (
-				got  wire.ReasonRequest
+				got  wire.ReleaseRequest
 				path string
 			)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,12 +163,16 @@ func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
 			}))
 			t.Cleanup(srv.Close)
 			cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+			args := map[string]any{argTask: "a1", "reason": "budget raised"}
+			if tc.tool == ToolRelease {
+				args["drop_after"] = "a0"
+			}
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
-				Arguments: map[string]any{argTask: "a1", "reason": "budget raised"}})
+				Arguments: args})
 			if err != nil || res.IsError {
 				t.Fatalf("CallTool = %v %q", err, resultText(res))
 			}
-			if path != tc.path || got.Reason != "budget raised" || resultText(res) != "a1: ok" {
+			if path != tc.path || got.Reason != "budget raised" || (tc.tool == ToolRelease) != (got.DropAfter == "a0") || resultText(res) != "a1: ok" {
 				t.Errorf("path %q body %+v text %q; want %q with the reason", path, got, resultText(res), tc.path)
 			}
 		})

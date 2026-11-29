@@ -398,7 +398,7 @@ func TestReleaseTaskRoute(t *testing.T) {
 	t.Run("OA-12_release_drops_the_wait_on_a_failed_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		stranded(t, e)
-		ack, err := e.c.ReleaseTask(ctx, "t2", "t1 is obsolete")
+		ack, err := e.c.ReleaseTask(ctx, "t2", "", "t1 is obsolete")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -410,20 +410,36 @@ func TestReleaseTaskRoute(t *testing.T) {
 			t.Errorf("task_released events %+v, want one for t2 with the reason", evs)
 		}
 	})
+	t.Run("OA-12_drop_after_names_the_dead_wait", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		stranded(t, e)
+		if _, err := e.c.ReleaseTask(ctx, "t2", "t1", ""); err != nil {
+			t.Fatal(err)
+		}
+		if evs := e.events(t, model.EventTaskReleased); len(evs) != 1 {
+			t.Errorf("task_released events %+v, want one", evs)
+		}
+	})
+	t.Run("OA-12_drop_after_of_a_live_task_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		stranded(t, e)
+		_, err := e.c.ReleaseTask(ctx, "t2", "t2", "")
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+	})
 	t.Run("OA-12_release_of_a_task_without_a_stranded_wait_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ReleaseTask(ctx, "t1", "")
+		_, err := e.c.ReleaseTask(ctx, "t1", "", "")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("OA-12_release_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ReleaseTask(ctx, "nope", "")
+		_, err := e.c.ReleaseTask(ctx, "nope", "", "")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-12_release_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		stranded(t, e)
-		_, err := client.New(e.url, "", nil).ReleaseTask(ctx, "t2", "")
+		_, err := client.New(e.url, "", nil).ReleaseTask(ctx, "t2", "", "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 	t.Run("OA-12_release_with_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {

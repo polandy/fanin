@@ -80,6 +80,7 @@ fanin task import batch.chain --project alpha                        # queue a c
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
+fanin task release t2 --drop-after t1                               # drop only the wait on t1
 ```
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
@@ -89,7 +90,8 @@ fanin task release t2 --reason "t1 is obsolete"                     # drop t2's 
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
   budget pauses it again. Any other state is refused.
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
-  dropped, waits on other tasks stay. A task with no such wait is refused.
+  dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
+  refused. A task with no such wait is refused.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
@@ -200,7 +202,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_questions`: the open questions with their options.
 - `fanin_answer` (`task`, `answer`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`): same as `fanin go`.
-- `fanin_resume` and `fanin_release` (`task`, optional `reason`): same as `fanin task resume` and `fanin task release`.
+- `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
 A daemon that cannot be reached, or a refused call, is a tool error that names the cause, never a success message.
