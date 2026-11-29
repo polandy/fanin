@@ -42,12 +42,15 @@ const (
 	ruleHostKnown = "host-known"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
 	ruleInstructionsSize = "instructions-size"
+	// ruleInstructionsBoth is the rule a project with instructions and instructions_file breaks.
 	ruleInstructionsBoth = "instructions-exclusive"
-	ruleForgeKnown       = "forge-known"
-	ruleKindKnown        = "kind-known"
-	ruleModelKnown       = "model-known"
-	ruleRetired          = "retired-key"
-	ruleRegexp           = "regexp-compiles"
+	// ruleInstructionsBlank is the rule a whitespace-only instructions text breaks.
+	ruleInstructionsBlank = "instructions-blank"
+	ruleForgeKnown        = "forge-known"
+	ruleKindKnown         = "kind-known"
+	ruleModelKnown        = "model-known"
+	ruleRetired           = "retired-key"
+	ruleRegexp            = "regexp-compiles"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )

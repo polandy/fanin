@@ -5,6 +5,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // checkRefs checks the references between the files: hosts, forges, worker kinds and models.
@@ -47,6 +48,10 @@ func (c Config) checkProject(path string, p Project) error {
 	if p.Instructions != "" && p.InstructionsFile != "" {
 		return refErr(path, "/instructions_file", p.InstructionsFile, ruleInstructionsBoth, "set together with instructions",
 			"keep one of instructions and instructions_file")
+	}
+	if p.Instructions != "" && strings.TrimSpace(p.Instructions) == "" {
+		return refErr(path, "/instructions", p.Instructions, ruleInstructionsBlank, "only whitespace",
+			"write the rules or drop the key")
 	}
 	if n := len(p.Instructions); n > MaxInstructionsBytes {
 		return fmt.Errorf("%w: %s: at /instructions: %d bytes (rule %s); keep it under %d bytes or move it to instructions_file",
