@@ -9,6 +9,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -157,6 +158,43 @@ func TestConcurrentCallsKeepWholeRecords(t *testing.T) {
 	for _, c := range got {
 		if diff := cmp.Diff([]string{"agent", "prompt", big}, c.Argv); diff != "" {
 			t.Fatalf("argv (-want +got) cut short: %d bytes of diff", len(diff))
+		}
+	}
+}
+
+func TestKilledCallLeavesNoPartialRecord(t *testing.T) {
+	const kills = 20
+	b := fakebin.New(t)
+	b.Fake("herdr").OnPrefix([]string{"agent", "prompt"})
+	b.Install()
+
+	argv := []string{"herdr", "agent", "prompt"}
+	for range 15 {
+		argv = append(argv, strings.Repeat("x", 100<<10))
+	}
+	for i := 1; i <= kills; i++ {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		safego.Go(ctx, slog.New(slog.DiscardHandler), func(ctx context.Context) {
+			defer close(done)
+			_, _ = exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv}) //nolint:errcheck // the call is killed on purpose
+		})
+		claim := filepath.Join(b.Dir(), "herdr.calls."+strconv.Itoa(i))
+		for _, err := os.Stat(claim); err != nil; _, err = os.Stat(claim) {
+		}
+		cancel()
+		<-done
+	}
+	if _, err := run(t, "", "herdr", "agent", "prompt", "whole"); err != nil {
+		t.Fatal(err)
+	}
+	got := b.Calls("herdr")
+	if len(got) == 0 || !cmp.Equal(got[len(got)-1].Argv, []string{"agent", "prompt", "whole"}) {
+		t.Fatalf("last call = %v, want the unkilled one", got)
+	}
+	for _, c := range got {
+		if len(c.Argv) != len(argv)-1 && len(c.Argv) != 3 {
+			t.Errorf("a call with %d args, want only whole records", len(c.Argv))
 		}
 	}
 }
