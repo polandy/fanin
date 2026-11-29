@@ -53,7 +53,8 @@ fanin --daemon-url http://127.0.0.1:7420 status alpha    # only alpha
   holder is gone; the lock is free to take.
 - `last:` the newest event of the project.
 - `open:` ready, blocked, paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
-  task), and the active holds.
+  task), and the active holds; a `merge` or `stop` hold names its reason, the failed post-merge hook's last
+  output line.
 
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 

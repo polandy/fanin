@@ -27,21 +27,24 @@ const (
 	HoldMerge HoldKind = "merge"
 	// HoldCI stops fresh workers and merges while CI on main is red, until FixTask merges (see SCENARIOS MG-8).
 	HoldCI HoldKind = "ci"
+	// HoldStop stops every merge and every fresh worker after a failed post-merge hook under post_merge_fail
+	// stop_all (see SCENARIOS MG-9).
+	HoldStop HoldKind = "stop"
 )
 
 // AllHoldKinds lists every HoldKind.
-var AllHoldKinds = []HoldKind{HoldMerge, HoldCI}
+var AllHoldKinds = []HoldKind{HoldMerge, HoldCI, HoldStop}
 
 // ParseHoldKind reads a stored hold kind; an unknown value is ErrUnknownValue.
 func ParseHoldKind(s string) (HoldKind, error) { return parse("hold kind", s, AllHoldKinds) }
 
-// Hold stops further merges (and, for HoldCI, fresh workers) of one project until it is lifted.
+// Hold stops further merges (and, for HoldCI and HoldStop, fresh workers) of one project until it is lifted.
 type Hold struct {
 	ID      string
 	Project string
 	Kind    HoldKind
 	Reason  string
-	// FixTask is the task whose merge lifts a HoldCI; empty for HoldMerge.
+	// FixTask is the task whose merge lifts a HoldCI; empty for the other kinds.
 	FixTask   TaskID
 	CreatedAt time.Time
 	LiftedAt  time.Time

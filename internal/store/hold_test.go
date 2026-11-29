@@ -48,10 +48,13 @@ func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
 	}
 }
 
+// hookFailed is the reason a failed post-merge hook leaves.
+const hookFailed = "failed: deploy exited 1"
+
 func TestHolds(t *testing.T) {
 	t.Run("MG-4_merge_hold_stops_every_merge_until_lifted", func(t *testing.T) {
 		s, _ := newStore(t)
-		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldMerge, Reason: "failed: deploy exited 1"})
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldMerge, Reason: hookFailed})
 		for _, task := range []model.TaskID{"t1", "t2"} {
 			checkHolds(t, s, task, holdCheck{merge: id})
 		}
@@ -65,6 +68,16 @@ func TestHolds(t *testing.T) {
 		if d := cmp.Diff(want, eventTypes(t, s, "")); d != "" {
 			t.Errorf("project events (-want +got):\n%s", d)
 		}
+	})
+
+	t.Run("MG-9_stop_hold_stops_every_merge_and_every_fresh_worker_until_lifted", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: hookFailed})
+		for _, task := range []model.TaskID{"t1", "t2"} {
+			checkHolds(t, s, task, holdCheck{merge: id, dispatch: id})
+		}
+		liftHold(t, s, id)
+		checkHolds(t, s, "t1", holdCheck{})
 	})
 
 	t.Run("MG-8_ci_hold_stops_workers_and_merges_but_its_fix_task", func(t *testing.T) {
@@ -99,10 +112,10 @@ func TestSetHoldReason(t *testing.T) {
 		s, _ := newStore(t)
 		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldMerge, Reason: "hook running"})
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.SetHoldReason(ctx, id, "failed: deploy exited 1")
+			return tx.SetHoldReason(ctx, id, hookFailed)
 		})
 		holds, err := s.Holds(context.Background(), project)
-		if err != nil || len(holds) != 1 || holds[0].Reason != "failed: deploy exited 1" {
+		if err != nil || len(holds) != 1 || holds[0].Reason != hookFailed {
 			t.Errorf("Holds = %+v %v, want the new reason", holds, err)
 		}
 	})

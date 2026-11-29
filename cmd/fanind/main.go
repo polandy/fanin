@@ -249,7 +249,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 	rt, pk := workers(cfg, log)
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, FailLog: fg, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Worktrees: worktree.New(runner),
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		Scopes:    fg,

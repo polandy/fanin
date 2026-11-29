@@ -30,6 +30,8 @@ const (
 	RegateDetail = "re-gate "
 	// CIHeldDetail is logged for a task a CI hold keeps from a fresh worker.
 	CIHeldDetail = "paused: CI held, no new worker"
+	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9).
+	StopHeldDetail = "paused: post-merge hook failed, no new worker"
 	// CIFixTitle leads the title of the owner task a red base branch creates.
 	CIFixTitle = "fix red CI on "
 	// CleanupFailed is logged when the cleanup after a merge left something behind.
@@ -271,13 +273,14 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) m
 			return mergeEnd{err: err}
 		}
 	}
+	kind, stopped := hookHold(j.p)
 	err = s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
-		Dir: s.d.StateDir})
+		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std()})
 	var failed *hook.FailedError
 	switch {
 	case errors.As(err, &failed):
-		detail = fmt.Sprintf("%s%s: post-merge hook failed: %s; merging held for all slots until 'fanin hold lift %s'",
-			MergeErrorDetail, j.ref(), failed.LastLine, failed.HoldID)
+		detail = fmt.Sprintf("%s%s: post-merge hook failed: %s; %s held for all slots until 'fanin hold lift %s'",
+			MergeErrorDetail, j.ref(), failed.LastLine, stopped, failed.HoldID)
 		note := notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail}
 		s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
 	case err != nil:

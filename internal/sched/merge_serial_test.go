@@ -814,3 +814,116 @@ func TestMergeFails(t *testing.T) {
 		}
 	})
 }
+
+func TestMergePostMergeFail(t *testing.T) {
+	const hookTimeout = 2 * time.Minute
+	stopAll := func() config.Config {
+		cfg := mergeConfig()
+		cfg.Projects[0].PostMergeFail = config.PostMergeFailStopAll
+		return cfg
+	}
+
+	t.Run("MG-9_hold_merges_keeps_fresh_workers_starting_after_a_failed_hook", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.hr.set(errMerge)
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if hs := r.holds(); len(hs) != 1 || hs[0].Kind != model.HoldMerge {
+			t.Fatalf("holds = %+v, want one merge hold", hs)
+		}
+		r.addTask(ownerTask("q1"))
+		r.until(r.runIn(RunID("q1", 1), model.RunWorking))
+	})
+
+	t.Run("MG-9_stop_all_stops_fresh_workers_after_a_failed_hook_and_the_lift_resumes_them", func(t *testing.T) {
+		r := newMergeRig(t, stopAll())
+		r.hr.set(errMerge)
+		r.start()
+		r.ready("a1", prNumber)
+		running := r.startOwner("w1")
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].Kind != model.HoldStop || hs[0].Reason != hook.FailedPrefix+hookLast {
+			t.Fatalf("holds = %+v, want one stop hold %q", hs, hook.FailedPrefix+hookLast)
+		}
+		got := r.lastDetail("a1")
+		for _, part := range []string{hookLast, "new workers", "fanin hold lift " + hs[0].ID} {
+			if !strings.Contains(got, part) {
+				t.Errorf("task detail = %q, want it to name %q", got, part)
+			}
+		}
+		r.addTask(ownerTask("q1"))
+		r.quiet()
+		if runs := r.runs("q1"); len(runs) != 0 {
+			t.Errorf("runs of q1 = %+v, want no fresh worker during the stop hold", runs)
+		}
+		if got := r.run(running.ID).State; got != model.RunWorking {
+			t.Errorf("running worker = %s, want it still %s", got, model.RunWorking)
+		}
+		if err := r.owner().LiftHold(t.Context(), hs[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("q1", 1), model.RunWorking))
+	})
+
+	t.Run("MG-9_a_stop_hold_set_during_the_pick_starts_no_worker", func(t *testing.T) {
+		r := newMergeRig(t, stopAll())
+		holdErr := make(chan error, 1)
+		r.pk.during = func() {
+			holdErr <- r.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldStop,
+					Reason: hook.FailedPrefix + hookLast})
+				return err
+			})
+		}
+		r.start()
+		r.addTask(model.Task{ID: "t1", Title: "loop task", Prompt: "do t1"})
+		if err := <-holdErr; err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.logged(StopHeldDetail))
+		r.quiet()
+		if runs := r.runs("t1"); len(runs) != 0 {
+			t.Errorf("runs of t1 = %+v, want no worker after the hold", runs)
+		}
+	})
+
+	t.Run("MG-9_stop_all_keeps_the_stop_hold_of_a_holder_that_dies_inside_the_hook", func(t *testing.T) {
+		r := newMergeRig(t, stopAll())
+		r.blockHook()
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(r.hr.in)
+		r.restart()
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].Kind != model.HoldStop || hs[0].Reason != hook.RunningReason(prNumber) {
+			t.Fatalf("holds = %+v, want the running stop hold kept", hs)
+		}
+		r.addTask(ownerTask("q1"))
+		r.quiet()
+		if runs := r.runs("q1"); len(runs) != 0 {
+			t.Errorf("runs of q1 = %+v, want no fresh worker", runs)
+		}
+	})
+
+	t.Run("MG-10_a_hook_past_post_merge_hook_timeout_fails_and_holds", func(t *testing.T) {
+		cfg := stopAll()
+		cfg.Projects[0].PostMergeHookTimeout = config.Duration(hookTimeout)
+		r := newMergeRig(t, cfg)
+		r.blockHook()
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(r.hr.in)
+		r.advance(hookTimeout)
+		r.until(r.taskIn("a1", model.TaskDone))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].Kind != model.HoldStop || hs[0].Reason != hook.FailedPrefix+hook.TimeoutLine(hookTimeout) {
+			t.Fatalf("holds = %+v, want one stop hold naming the timeout", hs)
+		}
+	})
+}

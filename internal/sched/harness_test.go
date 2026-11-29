@@ -130,7 +130,7 @@ func (h *harness) start() {
 	}
 	var post PostMerge
 	if h.hookRun != nil {
-		post = hook.New(h.st, h.hookRun)
+		post = hook.New(h.st, h.hookRun, h.clk, slog.New(slog.DiscardHandler))
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,

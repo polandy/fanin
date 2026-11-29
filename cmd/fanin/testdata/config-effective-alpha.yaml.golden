@@ -44,6 +44,8 @@ settings:
   oc_merge: auto # default
   loop: bash # default
   post_merge_hook: /path/to/repo/scripts/deploy.sh # projects/alpha.yaml:10
+  post_merge_fail: hold_merges # default
+  post_merge_hook_timeout: 30m0s # default
 host:
   name: local # built-in
   local: true # built-in

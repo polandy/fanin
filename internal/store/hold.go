@@ -110,21 +110,21 @@ func (s *Store) AllHolds(ctx context.Context) ([]model.Hold, error) {
 	return scanAll(rows, scanHold)
 }
 
-// MergeHold returns the oldest active hold that stops task from merging: any merge hold, and a ci hold unless task
-// is its fix task. ok is false when nothing stops the merge (see SCENARIOS MG-4, MG-8).
+// MergeHold returns the oldest active hold that stops task from merging: any merge or stop hold, and a ci hold unless
+// task is its fix task. ok is false when nothing stops the merge (see SCENARIOS MG-4, MG-8, MG-9).
 func (s *Store) MergeHold(ctx context.Context, project string, task model.TaskID) (hold model.Hold, ok bool,
 	err error) {
 	return s.firstHold(ctx, project, func(h model.Hold) bool {
-		return h.Kind == model.HoldMerge || h.FixTask != task
+		return h.Kind != model.HoldCI || h.FixTask != task
 	})
 }
 
-// DispatchHold returns the oldest active ci hold that stops a fresh worker for task; its fix task is let through.
-// ok is false when the worker may start (see SCENARIOS MG-8).
+// DispatchHold returns the oldest active hold that stops a fresh worker for task: any stop hold, and a ci hold
+// unless task is its fix task. ok is false when the worker may start (see SCENARIOS MG-8, MG-9).
 func (s *Store) DispatchHold(ctx context.Context, project string, task model.TaskID) (hold model.Hold, ok bool,
 	err error) {
 	return s.firstHold(ctx, project, func(h model.Hold) bool {
-		return h.Kind == model.HoldCI && h.FixTask != task
+		return h.Kind == model.HoldStop || h.Kind == model.HoldCI && h.FixTask != task
 	})
 }
 

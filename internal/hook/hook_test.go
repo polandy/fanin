@@ -3,6 +3,7 @@ package hook
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -113,7 +114,7 @@ func TestRun(t *testing.T) {
 			during = holds(t, st)
 			return nil
 		}
-		if err := New(st, r).Run(context.Background(), request()); err != nil {
+		if err := newHook(st, r, nil).Run(context.Background(), request()); err != nil {
 			t.Fatalf("Run = %v, want nil", err)
 		}
 		want := []runtime.Cmd{{Argv: []string{Shell, ShellFlag, command}, Dir: stateDir,
@@ -146,7 +147,7 @@ func TestRun(t *testing.T) {
 		r := &fakeRunner{}
 		req := request()
 		req.Command = ""
-		if err := New(st, r).Run(context.Background(), req); err != nil {
+		if err := newHook(st, r, nil).Run(context.Background(), req); err != nil {
 			t.Fatalf("Run = %v, want nil", err)
 		}
 		if c := r.cmds(); len(c) != 0 {
@@ -174,7 +175,7 @@ func TestRun(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := newStore(t)
 			r := &fakeRunner{res: tc.res, err: tc.err}
-			err := New(st, r).Run(context.Background(), request())
+			err := newHook(st, r, nil).Run(context.Background(), request())
 			var failed *FailedError
 			if !errors.Is(err, ErrFailed) || !errors.As(err, &failed) {
 				t.Fatalf("Run = %v, want a *FailedError matching ErrFailed", err)
@@ -207,7 +208,7 @@ func TestRun(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}}
-		err := New(st, r).Run(ctx, request())
+		err := newHook(st, r, nil).Run(ctx, request())
 		if !errors.Is(err, context.Canceled) || errors.Is(err, ErrFailed) {
 			t.Fatalf("Run = %v, want context.Canceled, not ErrFailed", err)
 		}
@@ -235,7 +236,7 @@ func TestRun(t *testing.T) {
 			r := &fakeRunner{}
 			req := request()
 			tc.edit(&req)
-			if err := New(st, r).Run(context.Background(), req); !errors.Is(err, ErrInvalid) {
+			if err := newHook(st, r, nil).Run(context.Background(), req); !errors.Is(err, ErrInvalid) {
 				t.Errorf("Run = %v, want ErrInvalid", err)
 			}
 			if c := r.cmds(); len(c) != 0 {
@@ -250,7 +251,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := &fakeRunner{}
-		if err := New(st, r).Run(context.Background(), request()); err == nil || errors.Is(err, ErrFailed) {
+		if err := newHook(st, r, nil).Run(context.Background(), request()); err == nil || errors.Is(err, ErrFailed) {
 			t.Errorf("Run = %v, want a store error", err)
 		}
 		if c := r.cmds(); len(c) != 0 {
@@ -265,10 +266,109 @@ func TestRun(t *testing.T) {
 		t.Run("MG-4_an_unwritable_"+tc.name+"_after_the_hook_is_an_error", func(t *testing.T) {
 			st := newStore(t)
 			r := &fakeRunner{err: tc.err, during: func(context.Context) error { return st.Close() }}
-			err := New(st, r).Run(context.Background(), request())
+			err := newHook(st, r, nil).Run(context.Background(), request())
 			if err == nil || errors.Is(err, ErrFailed) {
 				t.Errorf("Run = %v, want a store error, not a verdict", err)
 			}
 		})
 	}
+}
+
+// newHook is a Hook on st and r with clk, or a manual clock when clk is nil.
+func newHook(st *store.Store, r runtime.Runner, clk clock.Clock) *Hook {
+	if clk == nil {
+		clk = clock.NewManual(epoch)
+	}
+	return New(st, r, clk, slog.New(slog.DiscardHandler))
+}
+
+func TestRunStopAll(t *testing.T) {
+	t.Run("MG-9_stop_all_holds_with_a_stop_hold_while_running_and_after_a_failure", func(t *testing.T) {
+		st := newStore(t)
+		var during []model.Hold
+		r := &fakeRunner{err: exitErr(lastLine + "\n"), during: func(context.Context) error {
+			during = holds(t, st)
+			return nil
+		}}
+		req := request()
+		req.Hold = model.HoldStop
+		err := newHook(st, r, nil).Run(context.Background(), req)
+		if !errors.Is(err, ErrFailed) {
+			t.Fatalf("Run = %v, want ErrFailed", err)
+		}
+		if len(during) != 1 || during[0].Kind != model.HoldStop {
+			t.Errorf("holds during the hook = %+v, want one stop hold", during)
+		}
+		hs := holds(t, st)
+		if len(hs) != 1 || hs[0].Kind != model.HoldStop || hs[0].Reason != FailedPrefix+lastLine {
+			t.Fatalf("holds = %+v, want one stop hold %q", hs, FailedPrefix+lastLine)
+		}
+	})
+
+	t.Run("MG-9_stop_all_lifts_its_hold_on_success", func(t *testing.T) {
+		st := newStore(t)
+		req := request()
+		req.Hold = model.HoldStop
+		if err := newHook(st, &fakeRunner{}, nil).Run(context.Background(), req); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		if hs := holds(t, st); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+	})
+
+	t.Run("MG-9_refuses_an_unknown_hold_kind", func(t *testing.T) {
+		st := newStore(t)
+		r := &fakeRunner{}
+		req := request()
+		req.Hold = model.HoldCI
+		if err := newHook(st, r, nil).Run(context.Background(), req); !errors.Is(err, ErrInvalid) {
+			t.Errorf("Run = %v, want ErrInvalid", err)
+		}
+		if c := r.cmds(); len(c) != 0 {
+			t.Errorf("runner calls = %v, want none", c)
+		}
+	})
+}
+
+func TestRunTimeout(t *testing.T) {
+	const timeout = 10 * time.Minute
+	for _, kind := range []model.HoldKind{model.HoldMerge, model.HoldStop} {
+		t.Run("MG-10_a_hook_past_its_timeout_is_killed_and_fails_with_a_"+string(kind)+"_hold", func(t *testing.T) {
+			st := newStore(t)
+			clk := clock.NewManual(epoch)
+			r := &fakeRunner{during: func(ctx context.Context) error {
+				clk.Advance(timeout)
+				<-ctx.Done()
+				return ctx.Err()
+			}}
+			req := request()
+			req.Hold, req.Timeout = kind, timeout
+			err := newHook(st, r, clk).Run(context.Background(), req)
+			var failed *FailedError
+			if !errors.As(err, &failed) || !errors.Is(err, ErrFailed) {
+				t.Fatalf("Run = %v, want a *FailedError", err)
+			}
+			if failed.LastLine != TimeoutLine(timeout) {
+				t.Errorf("last line = %q, want %q", failed.LastLine, TimeoutLine(timeout))
+			}
+			hs := holds(t, st)
+			if len(hs) != 1 || hs[0].Kind != kind || hs[0].Reason != FailedPrefix+TimeoutLine(timeout) {
+				t.Fatalf("holds = %+v, want one %s hold naming the timeout", hs, kind)
+			}
+		})
+	}
+
+	t.Run("MG-10_a_hook_within_its_timeout_lifts_its_hold", func(t *testing.T) {
+		st := newStore(t)
+		clk := clock.NewManual(epoch)
+		req := request()
+		req.Timeout = timeout
+		if err := newHook(st, &fakeRunner{}, clk).Run(context.Background(), req); err != nil {
+			t.Fatalf("Run = %v, want nil", err)
+		}
+		if hs := holds(t, st); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+	})
 }

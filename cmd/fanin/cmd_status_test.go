@@ -133,7 +133,7 @@ func TestStatus(t *testing.T) {
 			"alpha  loop=active  worker=1  merge=held by r1  last: 2026-03-04T05:06:07Z run_started a1: run 1" +
 				"  open: ready 1, blocked 1",
 			"gamma  loop=idle  worker=0  merge=stale (r0)  last: 2026-03-04T05:06:07Z hold_set: merge hold h2: hook failed" +
-				"  open: needs-owner 1, ci hold (fix g9), merge hold",
+				"  open: needs-owner 1, ci hold (fix g9), merge hold (hook failed)",
 		}
 		if diff := cmp.Diff(want, lines); diff != "" {
 			t.Errorf("status (-want +got):\n%s", diff)

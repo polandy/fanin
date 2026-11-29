@@ -41,6 +41,8 @@ settings:
       max_polls: 20 # projects/beta.yaml:10
   oc_merge: manual # projects/beta.yaml:6
   loop: bash # default
+  post_merge_fail: hold_merges # default
+  post_merge_hook_timeout: 30m0s # default
   pre_go_check: /path/to/repo/scripts/dry-activate.sh # projects/beta.yaml:7
 host:
   name: host-a # hosts.yaml:3
