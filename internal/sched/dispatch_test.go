@@ -298,6 +298,29 @@ func TestDispatchStops(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-8_ci_fix_task_starts_when_every_slot_is_used", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.addTask(ownerTask("a2"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.addTask(ownerTask("a4"))
+		h.addTask(ownerTask("a3"))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "a3"})
+			return err
+		})
+		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
+		h.quiet()
+		if got := h.runs("a3")[0].Slot; got != 3 {
+			t.Errorf("fix task slot = %d, want 3, one past max_parallel 2", got)
+		}
+		if runs := h.runs("a4"); len(runs) != 0 {
+			t.Errorf("held task runs = %v, want none", runs)
+		}
+	})
+
 	t.Run("worker_kind_without_herdr_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
