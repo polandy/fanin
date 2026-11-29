@@ -26,7 +26,7 @@ var (
 func TestOpen(t *testing.T) {
 	req := forge.OpenRequest{Repo: repo, Head: headBranch, Base: baseBranch, Title: title, Body: "why"}
 	argv := []string{"gh", "pr", "create", flagRepo, repo, "--head", headBranch, "--base", baseBranch,
-		"--title", title, "--body-file", "-"}
+		"--title", title, flagBodyFile, "-"}
 	t.Run("returns_the_number_and_sends_the_body_on_stdin", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42\n"})
@@ -75,7 +75,7 @@ func TestEnableAutoMerge(t *testing.T) {
 func TestPostStatus(t *testing.T) {
 	st := forge.Status{Repo: repo, SHA: headSHA, Context: reviewContext, State: forge.StatusSuccess,
 		Description: "review green"}
-	base := []string{"gh", api, "--method", "POST", "repos/acme/widget/statuses/" + headSHA,
+	base := []string{"gh", api, flagMethod, "POST", "repos/acme/widget/statuses/" + headSHA,
 		"-f", "state=success", "-f", "context=fanin/review", "-f", "description=review green"}
 	t.Run("without_target_url", func(t *testing.T) {
 		c, r := newClient(t)
@@ -111,7 +111,7 @@ func TestPostStatus(t *testing.T) {
 }
 
 func TestDeleteBranch(t *testing.T) {
-	argv := []string{"gh", api, "--method", "DELETE", "repos/acme/widget/git/refs/heads/feat/widget"}
+	argv := []string{"gh", api, flagMethod, "DELETE", "repos/acme/widget/git/refs/heads/feat/widget"}
 	t.Run("deletes_the_ref", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{})
@@ -254,7 +254,7 @@ func TestSquashMergeRetries(t *testing.T) {
 }
 
 func TestPostComment(t *testing.T) {
-	argv := []string{"gh", "pr", "comment", "42", flagRepo, repo, "--body-file", "-"}
+	argv := []string{"gh", "pr", "comment", "42", flagRepo, repo, flagBodyFile, "-"}
 	t.Run("OC-4_posts_the_body_on_stdin_and_returns_the_comment_url", func(t *testing.T) {
 		c, r := newClient(t)
 		url := "https://github.com/acme/widget/pull/42#issuecomment-9"
@@ -288,7 +288,7 @@ func TestPostsAreScrubbed(t *testing.T) {
 	t.Run("FG-1_open_sends_the_scrubbed_body", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect([]string{"gh", "pr", "create", flagRepo, repo, "--head", headBranch, "--base", baseBranch,
-			"--title", "fix <home>", "--body-file", "-"}, testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42\n"})
+			"--title", "fix <home>", flagBodyFile, "-"}, testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42\n"})
 		req := forge.OpenRequest{Repo: repo, Head: headBranch, Base: baseBranch, Title: "fix ~/dev/x", Body: dirty}
 		if _, err := c.Open(context.Background(), req); err != nil {
 			t.Fatal(err)
@@ -305,7 +305,7 @@ func TestPostsAreScrubbed(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := github.New(r, clock.NewManual(start), nil, github.WithScrubber(sc))
-		r.Expect([]string{"gh", "pr", "comment", "42", flagRepo, repo, "--body-file", "-"},
+		r.Expect([]string{"gh", "pr", "comment", "42", flagRepo, repo, flagBodyFile, "-"},
 			testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42#issuecomment-9\n"})
 		if _, err := c.PostComment(context.Background(), repo, number, "ran on ci.example.com: "+dirty); err != nil {
 			t.Fatal(err)
@@ -316,7 +316,7 @@ func TestPostsAreScrubbed(t *testing.T) {
 	})
 	t.Run("FG-1_status_description_is_scrubbed", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect([]string{"gh", "api", "--method", "POST", "repos/acme/widget/statuses/" + headSHA,
+		r.Expect([]string{"gh", "api", flagMethod, "POST", "repos/acme/widget/statuses/" + headSHA,
 			"-f", "state=success", "-f", "context=fanin/review", "-f", "description=" + clean}, testutil.Reply{})
 		st := forge.Status{Repo: repo, SHA: headSHA, Context: "fanin/review", State: forge.StatusSuccess, Description: dirty}
 		if err := c.PostStatus(context.Background(), st); err != nil {

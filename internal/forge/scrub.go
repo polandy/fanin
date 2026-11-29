@@ -67,9 +67,13 @@ func NewScrubber(cfg ScrubConfig) (*Scrubber, error) {
 	}
 	rules = append(rules, builtinRules...)
 	for i, p := range cfg.Patterns {
+		if p.Match == "" {
+			return nil, fmt.Errorf("%w: redaction pattern %d has an empty match; set the regular expression or remove it",
+				ErrInvalidRequest, i)
+		}
 		re, err := regexp.Compile(p.Match)
-		if err != nil || p.Match == "" {
-			return nil, fmt.Errorf("%w: redaction pattern %d %q does not compile (%v); fix the regular expression",
+		if err != nil {
+			return nil, fmt.Errorf("%w: redaction pattern %d %q does not compile: %w; fix the regular expression",
 				ErrInvalidRequest, i, p.Match, err)
 		}
 		rules = append(rules, scrubRule{re, p.Replace})

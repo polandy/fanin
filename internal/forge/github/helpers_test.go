@@ -26,6 +26,8 @@ const (
 	headBranch    = "feat/widget"
 	baseBranch    = "main"
 	flagRepo      = "--repo"
+	flagBodyFile  = "--body-file"
+	flagMethod    = "--method"
 	flagLimit     = "--limit"
 	verbList      = "list"
 	verbRun       = "run"
