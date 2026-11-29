@@ -42,7 +42,7 @@ func TestScrub(t *testing.T) {
 		{"empty", "", ""},
 	}
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("FG-1_"+tc.name, func(t *testing.T) {
 			if got := sc.Scrub(tc.in); got != tc.want {
 				t.Errorf("Scrub(%q) = %q, want %q", tc.in, got, tc.want)
 			}
