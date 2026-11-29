@@ -44,6 +44,7 @@ const (
 	ruleKindKnown  = "kind-known"
 	ruleModelKnown = "model-known"
 	ruleRetired    = "retired-key"
+	ruleRegexp     = "regexp-compiles"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
@@ -187,6 +188,7 @@ type faninFile struct {
 	Log           Log            `yaml:"log"`
 	OwnerTokenEnv string         `yaml:"owner_token_env"`
 	Notify        Notify         `yaml:"notify"`
+	Redaction     Redaction      `yaml:"redaction"`
 	Defaults      map[string]any `yaml:"defaults"`
 }
 
@@ -211,7 +213,7 @@ func (t tree) build() (Config, error) {
 	if err := decodeStrict(t.path(fileFanin), t.root[fileFanin].m, &f); err != nil {
 		return Config{}, err
 	}
-	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify,
+	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)

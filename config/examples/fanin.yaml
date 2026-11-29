@@ -9,3 +9,7 @@ defaults:
   review_skill: /pr-review
   budgets:
     max_runs_per_task: 3
+redaction:
+  hosts: [ci.example.com]
+  patterns:
+    - {match: 'ticket-(\d+)', replace: 'T-$1'}

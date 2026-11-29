@@ -38,16 +38,28 @@ type Client struct {
 	runner runtime.Runner
 	clock  clock.Clock
 	log    *slog.Logger
+	scrub  *forge.Scrubber
 }
+
+// Option configures New.
+type Option func(*Client)
+
+// WithScrubber sets the filter every PR text and status description passes before it is posted; the default is
+// forge.DefaultScrubber.
+func WithScrubber(s *forge.Scrubber) Option { return func(c *Client) { c.scrub = s } }
 
 var _ forge.Forge = (*Client)(nil)
 
 // New returns a Client; a nil logger logs nowhere.
-func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger) *Client {
+func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger, opts ...Option) *Client {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Client{runner: runner, clock: clk, log: log}
+	c := &Client{runner: runner, clock: clk, log: log, scrub: forge.DefaultScrubber()}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
 }
 
 // gh runs one gh call and turns a failure into a redacted error wrapping a forge sentinel where one fits.

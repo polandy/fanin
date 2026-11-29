@@ -30,9 +30,19 @@ notify:                             # optional push channel for owner questions
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
   ui_url: https://fanin.example/ui  # base URL of the web UI; the note links to <ui_url>/#/task/<id>
   prefix: "[nuc/fanin]"             # optional; default [<hostname>/fanin]
+redaction:                          # optional; added to the built-in filter of forge posts
+  hosts: [ci.example.com]              # host names replaced by <host>, also inside links
+  patterns:                         # regular expressions, run after the built-in ones
+    - {match: 'ticket-(\d+)', replace: 'T-$1'}
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
+
+PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
+local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4
+addresses (`<private-ip>`) are always replaced, plus the `redaction.hosts` and `redaction.patterns` you add. http(s)
+links and relative paths such as `internal/forge/x.go` stay. A pattern that does not compile stops `fanind` at
+start with the key named.
 
 With `notify.kind: signal`, `fanind` sends a Signal note to your own number whenever a task asks a question: the
 prefix, the question and the link to the task page, at most 600 characters. `signal-cli` must be registered for

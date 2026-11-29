@@ -111,6 +111,18 @@ and never wraps the `runtime.ExitError` (its argv and stderr would reach callers
 wrapped by `forge.RedactError`, which redacts the text and keeps the chain for `errors.Is`. Retry log lines carry
 only the redacted error.
 
+## Redaction of posted text (SCENARIOS FG-1)
+
+`forge.Scrubber` filters what fanin posts: the PR title and body of `Open`, the body of `PostComment` and the
+description of `PostStatus`, in both clients. It replaces absolute paths with two segments or more (`<path>`),
+`~/` paths (`<home>`), `file://` URLs (`<file-url>`), private IPv4 addresses (`<private-ip>`) and the configured
+host names (`<host>`, case-insensitive, also inside links); then the configured patterns run in order. http(s)
+links, relative paths and one-segment words such as `/pr-review` stay. A path is recognised after the start of
+the text, whitespace or one of `"'`(\[<=,;:`, so the path part of a link is never one. The operator sets hosts and
+patterns under `redaction:` in `fanin.yaml`; `fanind` builds one `Scrubber` for every forge client. A client
+built without one uses `forge.DefaultScrubber`, so no client posts unfiltered text. This is separate from
+`forge.Redact`, which removes secrets.
+
 `forge.Secret` prints, logs and marshals (JSON, text, YAML) as `[REDACTED]`, and an unexported `Secret` field
 prints as a pointer, so neither logs nor config dumps carry the Gitea token. The Gitea client scrubs the literal
 token and every `Redact` pattern from answer bodies and transport errors before they enter an error or a log

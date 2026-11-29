@@ -46,6 +46,10 @@ var (
 func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, clk clock.Clock,
 	log *slog.Logger) (*forges, error) {
 	named := map[string]forge.Named{}
+	scrub, err := newScrubber(cfg.Redaction)
+	if err != nil {
+		return nil, err
+	}
 	projects := map[string]string{}
 	lookup := func(k string) (string, bool) { v := getenv(k); return v, v != "" }
 	for _, p := range cfg.Projects {
@@ -62,13 +66,13 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		}
 		switch forge.Kind(f.Kind) {
 		case forge.KindGitHub:
-			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log)}
+			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, github.WithScrubber(scrub))}
 		case forge.KindGitea:
 			token, err := forge.SecretFromEnv(f.TokenEnv, lookup)
 			if err != nil {
 				return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
 			}
-			c, err := gitea.New(&http.Client{Timeout: GiteaTimeout}, f.URL, token, log)
+			c, err := gitea.New(&http.Client{Timeout: GiteaTimeout}, f.URL, token, log, gitea.WithScrubber(scrub))
 			if err != nil {
 				return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
 			}
@@ -80,6 +84,19 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
 	return &forges{res: res, runner: runner}, nil
+}
+
+// newScrubber builds the filter of every forge post from the redaction config.
+func newScrubber(r config.Redaction) (*forge.Scrubber, error) {
+	cfg := forge.ScrubConfig{Hosts: r.Hosts}
+	for _, p := range r.Patterns {
+		cfg.Patterns = append(cfg.Patterns, forge.Pattern{Match: p.Match, Replace: p.Replace})
+	}
+	s, err := forge.NewScrubber(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("fix redaction in fanin.yaml: %w", err)
+	}
+	return s, nil
 }
 
 // For returns the forge reader and gate target of PR pr of p.
