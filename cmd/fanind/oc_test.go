@@ -22,7 +22,7 @@ const (
 var (
 	betaDir   = "/path/to/" + projectBeta
 	betaPR    = sched.OCPR{Repo: ghRepo, Number: ghPRNumber}
-	ocFetch   = []string{gitBin, "-C", betaDir, "fetch", "-q", "origin", baseBranch, "feat/x"}
+	ocFetch   = []string{gitBin, "-C", betaDir, "fetch", "-q", gitOrigin, baseBranch, ghHeadBranch}
 	ocDiff    = []string{gitBin, "-C", betaDir, "diff", "origin/main..." + ocHead}
 	ocState   = []string{"sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox, projectBeta, "--script"}
 	ocRunArgv = []string{"timeout", "1800", "sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox,
@@ -82,7 +82,7 @@ func TestDaemonOpencode(t *testing.T) {
 
 	t.Run("OC-12_an_unreadable_PR_is_a_review_error_and_posts_nothing", func(t *testing.T) {
 		_, rv, p, r := ocSeam(t)
-		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 502"})
+		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
 		if err := rv.Review(t.Context(), p, betaPR); err == nil {
 			t.Error("Review = nil, want the unreadable PR")
 		}

@@ -57,7 +57,7 @@ func TestDaemonReviewer(t *testing.T) {
 	t.Run("OC-3_a_review_reads_the_PR_of_the_origin_repo_and_an_unreadable_PR_posts_nothing", func(t *testing.T) {
 		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
 		r.Expect(originArgv, origin)
-		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 502"})
+		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
 		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber); err == nil {
 			t.Error("Review = nil, want the unreadable PR")
 		}
