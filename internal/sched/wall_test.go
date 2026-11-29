@@ -109,9 +109,10 @@ func TestWorkerMaxWall(t *testing.T) {
 		if got := h.lastTaskDetail("a1"); got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
-		if got := h.run(run.ID).State; got != model.RunWorking {
-			t.Errorf("run = %s, want it left open", got)
+		if got := h.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run = %s, want %s (AW-16)", got, model.RunCanceled)
 		}
+		h.until(h.stopped(run.Worker.Agent))
 	})
 
 	for _, tc := range []struct {
@@ -182,6 +183,89 @@ func TestWorkerMaxWallFaults(t *testing.T) {
 		}
 		if got := len(h.runs("a1")); got != 1 {
 			t.Errorf("runs = %d, want no second run", got)
+		}
+	})
+}
+
+// timeoutReason is the handover reason of a run without a sign of work for workerTimeout.
+var timeoutReason = TimeoutDetail + workerTimeout.String()
+
+// idleOut lets run sit idle until its worker_timeout fires, past one stall.
+func (h *harness) idleOut(run model.Run) {
+	h.t.Helper()
+	h.send(run.Worker.Agent, idle())
+	h.advance(stallAfter)
+	h.advance(workerTimeout - stallAfter)
+}
+
+func TestTimeoutHandOver(t *testing.T) {
+	t.Run("WD-7_a_timeout_without_result_hands_over_while_runs_remain", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.idleOut(run)
+		next := RunID("a1", 2)
+		h.until(h.runIn(next, model.RunWorking))
+		if got := h.run(run.ID).State; got != model.RunRolledOver {
+			t.Errorf("timed out run = %s, want %s", got, model.RunRolledOver)
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+		if got := h.startSpec(AgentName("a1", 2)).Prompt; !strings.Contains(got, "Run 1 of this task ended: "+timeoutReason) {
+			t.Errorf("next prompt lacks the timeout handover:\n%s", got)
+		}
+	})
+
+	t.Run("WD-7_the_last_runs_timeout_fails_the_task", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 2
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.idleOut(run)
+		next := RunID("a1", 2)
+		h.until(h.runIn(next, model.RunWorking))
+		h.idleOut(h.run(next))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.run(next).State; got != model.RunTimedOut {
+			t.Errorf("last run = %s, want %s", got, model.RunTimedOut)
+		}
+		if n := len(h.runs("a1")); n != 2 {
+			t.Errorf("runs = %d, want 2", n)
+		}
+	})
+
+	t.Run("WD-6_a_timeout_after_a_reported_done_pr_gates_the_pr", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		})
+		h.until(h.taskIn("a1", model.TaskGating))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunState(ctx, run.ID, model.RunWorking, "fix nudge"); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "fix nudge"); err != nil {
+				return err
+			}
+			return armTimers(ctx, tx, h.cfg.Projects[0], "a1", h.clk.Now(), TimerStall, TimerTimeout)
+		})
+		h.quiet()
+		h.idleOut(run)
+		h.until(h.taskIn("a1", model.TaskGating))
+		if got := h.run(run.ID).State; got != model.RunReported {
+			t.Errorf("run = %s, want %s", got, model.RunReported)
+		}
+		if n := len(h.runs("a1")); n != 1 {
+			t.Errorf("runs = %d, want the reported run only", n)
+		}
+		if got := h.events("a1", model.EventRunState); slices.ContainsFunc(got, func(d string) bool {
+			return strings.HasPrefix(d, TimeoutDetail)
+		}) {
+			t.Errorf("run details = %q, want no timeout", got)
 		}
 	})
 }

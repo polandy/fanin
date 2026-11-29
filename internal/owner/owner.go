@@ -49,6 +49,10 @@ var (
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
+	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.
+	ErrNotResumable = errors.New("owner: task cannot be resumed")
+	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
+	ErrNotStranded = errors.New("owner: task is not stranded")
 	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
 	ErrStaleAnswer = errors.New("owner: stale answer")
 )
@@ -225,6 +229,9 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 	d, err := Parse(q, raw)
 	if err != nil {
 		return Delivery{}, err
+	}
+	if q.Kind == model.QuestionStuck {
+		return d, s.answerStuck(ctx, q, d)
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q: %w; nothing was recorded, answer again",

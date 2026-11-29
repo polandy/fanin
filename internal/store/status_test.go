@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -175,5 +176,102 @@ func TestNextTaskIDSkipsTakenIDs(t *testing.T) {
 			t.Errorf("NextTaskID = %q; want the count-based %s-2 skipped as taken", id, project)
 		}
 		return tx.CreateTask(ctx, model.Task{ID: id, Project: project, Title: "n", Shape: model.ShapePR})
+	})
+}
+
+func TestSetTaskAfter(t *testing.T) {
+	t.Run("OA-12_dropping_a_failed_predecessor_makes_the_dependent_ready", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, tk := range []model.Task{task("a"),
+				{ID: "b", Project: project, Title: "b", Shape: model.ShapePR, After: []model.TaskID{"a"}}} {
+				if err := tx.CreateTask(ctx, tk); err != nil {
+					return err
+				}
+			}
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskFailed} {
+				if err := tx.SetTaskState(ctx, "a", st, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		before := readRevision(t, s, "b")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskAfter(ctx, "b", nil) })
+		got, err := s.Task(ctx, "b")
+		if err != nil || len(got.After) != 0 || got.Revision != before+1 {
+			t.Errorf("b = after %v revision %d %v, want no after at revision %d", got.After, got.Revision, err, before+1)
+		}
+		ready, err := s.Ready(ctx, project)
+		if err != nil || len(ready) != 1 || ready[0].ID != "b" {
+			t.Errorf("ready = %v %v, want b", ready, err)
+		}
+	})
+	t.Run("OA-12_an_unknown_task", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskAfter(ctx, "nope", nil)
+		})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetTaskAfter = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestTxProjectTasksAndLastTaskEvent(t *testing.T) {
+	t.Run("OA-13_project_tasks_in_a_transaction_are_oldest_first_and_of_one_project", func(t *testing.T) {
+		s, _ := newStore(t)
+		var got []model.TaskID
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			other := task("z")
+			other.Project = "elsewhere"
+			for _, tk := range []model.Task{task("a"), task("b"), other} {
+				if err := tx.CreateTask(ctx, tk); err != nil {
+					return err
+				}
+			}
+			tasks, err := tx.ProjectTasks(ctx, project)
+			for _, tk := range tasks {
+				got = append(got, tk.ID)
+			}
+			return err
+		})
+		if diff := cmp.Diff([]model.TaskID{"a", "b"}, got); diff != "" {
+			t.Errorf("project tasks (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("OA-13_the_last_task_event_of_a_type_is_the_newest", func(t *testing.T) {
+		s, _ := newStore(t)
+		var got model.Event
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, task("a")); err != nil {
+				return err
+			}
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskFailed} {
+				if err := tx.SetTaskState(ctx, "a", st, string(st)); err != nil {
+					return err
+				}
+			}
+			var err error
+			got, err = tx.LastTaskEvent(ctx, "a", model.EventTaskState)
+			return err
+		})
+		if got.Detail != string(model.TaskFailed) {
+			t.Errorf("last task_state = %q, want %q", got.Detail, model.TaskFailed)
+		}
+	})
+	t.Run("OA-13_no_event_of_the_type_is_not_found", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, task("a")); err != nil {
+				return err
+			}
+			_, err := tx.LastTaskEvent(ctx, "a", model.EventTaskResumed)
+			return err
+		})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent = %v, want ErrNotFound", err)
+		}
 	})
 }

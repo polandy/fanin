@@ -22,6 +22,8 @@ const (
 	ToolAnswer    = "fanin_answer"
 	ToolGo        = "fanin_go"
 	ToolStatus    = "fanin_status"
+	ToolResume    = "fanin_resume"
+	ToolRelease   = "fanin_release"
 )
 
 // ServerName is the implementation name the server announces.
@@ -30,6 +32,12 @@ const ServerName = "fanin-owner"
 // TaskInput is the input of the tools that act on one task.
 type TaskInput struct {
 	Task string `json:"task" jsonschema:"task id, e.g. the task_id of a question"`
+}
+
+// ReasonInput is the input of the tools that act on one task with the owner's reason.
+type ReasonInput struct {
+	Task   string `json:"task" jsonschema:"task id"`
+	Reason string `json:"reason,omitempty" jsonschema:"why, for the log"`
 }
 
 // AnswerInput is the input of fanin_answer.
@@ -75,6 +83,14 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolStatus,
 		Description: "Read what is open: tasks, runs, questions, holds, project locks and the newest event per project.",
 	}, s.status)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        ToolResume,
+		Description: "Queue a paused, needs_owner or failed task for a fresh run; its open run ends and its questions close.",
+	}, s.withReason(ToolResume, (*client.Client).ResumeTask))
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        ToolRelease,
+		Description: "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
+	}, s.withReason(ToolRelease, (*client.Client).ReleaseTask))
 	return srv
 }
 
@@ -96,6 +112,21 @@ func (s *server) answer(ctx context.Context, _ *mcp.CallToolRequest, in AnswerIn
 		return s.fail(ToolAnswer+" "+in.Task, err), nil, nil
 	}
 	return textResult(in.Task + ": " + ack.Detail), nil, nil
+}
+
+// withReason is the handler of a tool that calls an owner command on one task with a reason.
+func (s *server) withReason(tool string, call func(*client.Client, context.Context, string, string) (wire.Ack,
+	error)) mcp.ToolHandlerFor[ReasonInput, any] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in ReasonInput) (*mcp.CallToolResult, any, error) {
+		if in.Task == "" {
+			return failText("%s needs a task; pass its id", tool), nil, nil
+		}
+		ack, err := call(s.c, ctx, in.Task, in.Reason)
+		if err != nil {
+			return s.fail(tool+" "+in.Task, err), nil, nil
+		}
+		return textResult(in.Task + ": " + ack.Detail), nil, nil
+	}
 }
 
 func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (*mcp.CallToolResult, any, error) {

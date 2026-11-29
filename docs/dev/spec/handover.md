@@ -22,8 +22,11 @@ sends its usage ([worker contract](worker-contract.md#usage), AW-14). All limits
 project's `budgets` in the config.
 
 When the task already has `max_runs_per_task` runs, no new run starts. The task moves to the fallback state with
-the detail `paused <agent>: <reason>; <n> of <m> runs used` (or `blocked …` for `needs_owner`). The worker's pane
-stays open.
+the detail `paused <agent>: <reason>; <n> of <m> runs used` (or `blocked …` for `needs_owner`). A `needs_owner`
+task keeps its worker's pane open; a `paused` one ends its run `canceled` and closes the pane (AW-16).
+
+A task the owner resumed (`fanin task resume`, OA-11) spawns with the handover of its last run and the reason
+`resumed` plus the resume detail.
 
 ## Format
 

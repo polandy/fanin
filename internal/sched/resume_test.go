@@ -22,7 +22,9 @@ import (
 
 func TestResume(t *testing.T) {
 	t.Run("SP-10_restart_observes_the_live_run_again_and_starts_no_second_worker", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})

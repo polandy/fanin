@@ -99,6 +99,9 @@ func taskLines(tasks []wire.BoardTask) []string {
 		if len(notes) > 0 {
 			line += " [" + strings.Join(notes, ", ") + "]"
 		}
+		if t.Reason != "" {
+			line += ": " + t.Reason
+		}
 		out = append(out, line)
 	}
 	return out

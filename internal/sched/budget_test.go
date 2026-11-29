@@ -328,6 +328,9 @@ func TestRunBudgets(t *testing.T) {
 			return tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7")
 		})
 		h.until(h.runIn(run.ID, model.RunReported))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, run.ID, model.RunWorking, "fix nudge")
+		})
 		h.spend(run.ID, model.Budget{FixRounds: 3})
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 		if got := h.task("a1").State; got != model.TaskRunning {
@@ -356,8 +359,78 @@ func TestRunBudgets(t *testing.T) {
 		if got := len(h.runs("a1")); got != 2 {
 			t.Errorf("runs = %d, want 2", got)
 		}
-		if got := h.run(next).State; got != model.RunWorking {
-			t.Errorf("last run = %s, want it left open", got)
+		if got := h.run(next).State; got != model.RunCanceled {
+			t.Errorf("last run = %s, want %s", got, model.RunCanceled)
+		}
+	})
+
+	t.Run("AW-15_a_reported_done_pr_with_a_spent_budget_is_gated_not_paused", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultDonePR, PR: 7}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7")
+		})
+		h.until(h.runIn(run.ID, model.RunReported))
+		h.spend(run.ID, model.Budget{TotalTokens: 3_000_001})
+		h.quiet()
+		if got := h.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s", got, model.TaskGating)
+		}
+		if got := h.run(run.ID).State; got != model.RunReported {
+			t.Errorf("run = %s, want %s", got, model.RunReported)
+		}
+		if got := len(h.runs("a1")); got != 1 {
+			t.Errorf("runs = %d, want 1", got)
+		}
+	})
+
+	t.Run("AW-16_a_pause_ends_the_run_closes_the_pane_and_frees_the_slot", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		cfg.Projects[0].MaxParallel = 1
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		if h.startedAgent(AgentName("a2", 1))() {
+			t.Fatal("a2 started while a1 holds the only slot")
+		}
+		h.spend(run.ID, model.Budget{TotalTokens: 3_000_001})
+		h.until(h.startedAgent(AgentName("a2", 1)))
+		h.until(h.stopped(run.Worker.Agent))
+		if got := h.task("a1").State; got != model.TaskPaused {
+			t.Errorf("task = %s, want %s", got, model.TaskPaused)
+		}
+		if got := h.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run = %s, want %s", got, model.RunCanceled)
+		}
+		want := "paused a1-1: token budget spent: 3000001 of 3000000 tokens; 1 of 1 runs used"
+		if got := h.events("a1", model.EventRunState); !slices.Contains(got, want) {
+			t.Errorf("run details = %q, want %q", got, want)
+		}
+		if got := h.timers("a1"); len(got) != 0 {
+			t.Errorf("timers = %v, want none", got)
+		}
+	})
+
+	t.Run("AW-16_a_paused_pane_that_cannot_close_is_logged", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.rt.stopErr = errPaneGone
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{TotalTokens: 3_000_001})
+		h.until(h.logged(closeByHnd))
+		if got := h.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run = %s, want %s", got, model.RunCanceled)
 		}
 	})
 

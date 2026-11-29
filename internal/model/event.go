@@ -33,6 +33,8 @@ const (
 	EventNotified         EventType = "notified"
 	EventNotifyFailed     EventType = "notify_failed"
 	EventTaskCancelled    EventType = "task_cancelled"
+	EventTaskResumed      EventType = "task_resumed"
+	EventTaskReleased     EventType = "task_released"
 )
 
 // AllEventTypes lists every EventType.
@@ -41,7 +43,7 @@ var AllEventTypes = []EventType{
 	EventResultReported, EventGateVerdict, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
-	EventNotified, EventNotifyFailed, EventTaskCancelled,
+	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

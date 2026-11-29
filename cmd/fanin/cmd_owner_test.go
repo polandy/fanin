@@ -24,6 +24,9 @@ type cliDeliverer struct {
 	err error
 }
 
+// argWhy is a flag no owner command knows.
+const argWhy = "--why"
+
 func (d *cliDeliverer) Deliver(_ context.Context, del owner.Delivery) error {
 	if d.err != nil {
 		return d.err
@@ -228,7 +231,74 @@ func TestTaskCancelCommand(t *testing.T) {
 	})
 	t.Run("OA-8_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskCancel}, {argTask, taskCancel, "--reason", "x"},
-			{argTask, taskCancel, "a1", "a2"}, {argTask, taskCancel, "a1", "--why", "x"}} {
+			{argTask, taskCancel, "a1", "a2"}, {argTask, taskCancel, "a1", argWhy, "x"}} {
+			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
+			}
+		}
+	})
+}
+
+func TestTaskResumeCommand(t *testing.T) {
+	t.Run("OA-11_resume_queues_the_needs_owner_task_with_the_reason", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		code, out, errOut := ownerRun(t, url, argTask, taskResume, "a1", "--reason", "budget raised")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		task, err := st.Task(context.Background(), "a1")
+		if err != nil || task.State != model.TaskQueued {
+			t.Errorf("task = %v %v, want %s", task.State, err, model.TaskQueued)
+		}
+	})
+	t.Run("OA-11_resume_of_an_unknown_task_fails", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		if code, _, errOut := ownerRun(t, url, argTask, taskResume, "nope"); code != cli.ExitError ||
+			!strings.Contains(errOut, "nope") {
+			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
+		}
+	})
+	t.Run("OA-11_usage_errors", func(t *testing.T) {
+		for _, args := range [][]string{{argTask, taskResume}, {argTask, taskResume, "a1", "a2"},
+			{argTask, taskResume, "a1", argWhy, "x"}} {
+			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
+			}
+		}
+	})
+}
+
+func TestTaskReleaseCommand(t *testing.T) {
+	t.Run("OA-12_release_drops_the_wait_on_a_canceled_task", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "follow-up", Shape: model.ShapePR,
+				After: []model.TaskID{"a1"}}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskRelease, "a2", "--reason", "a1 is obsolete")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		task, err := st.Task(context.Background(), "a2")
+		if err != nil || len(task.After) != 0 {
+			t.Errorf("a2 after = %v %v, want none", task.After, err)
+		}
+	})
+	t.Run("OA-12_release_of_a_task_without_a_stranded_wait_fails", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		if code, _, errOut := ownerRun(t, url, argTask, taskRelease, "a1"); code != cli.ExitError ||
+			!strings.Contains(errOut, "a1") {
+			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
+		}
+	})
+	t.Run("OA-12_usage_errors", func(t *testing.T) {
+		for _, args := range [][]string{{argTask, taskRelease}, {argTask, taskRelease, "a1", "a2"},
+			{argTask, taskRelease, "a1", argWhy, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}

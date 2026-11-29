@@ -52,7 +52,8 @@ fanin --daemon-url http://127.0.0.1:7420 status alpha    # only alpha
 - `merge=free`, `held by <holder>` or `stale (<holder>)`: the project lock. `stale` means the lease ran out or its
   holder is gone; the lock is free to take.
 - `last:` the newest event of the project.
-- `open:` ready, blocked, paused, needs-owner and failed tasks, and the active holds.
+- `open:` ready, blocked, paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
+  task), and the active holds.
 
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
@@ -76,10 +77,18 @@ fanin task add --project alpha --plan "split the store by table"     # plan it f
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
+fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
+fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 ```
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
+- `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
+  question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
+  carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
+  budget pauses it again. Any other state is refused.
+- `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
+  dropped, waits on other tasks stay. A task with no such wait is refused.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
@@ -122,7 +131,22 @@ run's prompt carries a handover: state, open items, branch, last errors and the 
 (`budgets` in the config) does the same, and so does a run still working `worker_max_wall` after its start. A worker that stops without a result is waited for while a background
 shell runs, then nudged to continue, then to push. After that its task is needs-owner, with the unpushed commits
 and the last words in the detail; its pane stays open. Once a task has used `budgets.max_runs_per_task` runs, a
-spent budget pauses it and a second stall sets it needs-owner.
+spent budget pauses it and a second stall sets it needs-owner. A pause ends the run and closes its pane, so the slot
+goes to the next task; `fanin task resume` continues it. A run that has already reported its result is not
+checked against the budget: a reported PR is gated.
+
+A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
+run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
+timeout fails the task.
+
+No task stops silently. A paused or failed task, and a queued task that waits on a failed or canceled one, frees
+its slot and gets one owner question (`fanin questions`, a push note) with the options resume, release
+dependents (or release) and cancel. Answering it with `fanin answer <task> <n>` runs that command. On start fanind
+asks for every such task that has no open question. `fanin overview` lists them under waiting for owner with the
+reason.
+
+Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
+herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
 ## Logs
 
@@ -162,6 +186,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_questions`: the open questions with their options.
 - `fanin_answer` (`task`, `answer`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`): same as `fanin go`.
+- `fanin_resume` and `fanin_release` (`task`, optional `reason`): same as `fanin task resume` and `fanin task release`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
 A daemon that cannot be reached, or a refused call, is a tool error that names the cause, never a success message.
@@ -199,8 +224,9 @@ no usage.
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It needs no token: bind `listen` to a trusted interface. An unreadable store is a
   500.
-- `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner, ready for
-  go (PR number and gate verdict line), holds with the command that lifts them, and decisions.
+- `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
+  reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
+  number and gate verdict line), holds with the command that lifts them, and decisions.
 - `fanin doctor` checks config, store, herdr, the forge login and the `fanin/review` branch protection per project,
   and the systemd unit. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.

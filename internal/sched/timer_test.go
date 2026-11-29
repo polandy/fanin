@@ -32,7 +32,9 @@ func (h *harness) alive(run model.Run) {
 
 func TestTimeout(t *testing.T) {
 	t.Run("WD-1_no_heartbeat_or_result_for_worker_timeout_ends_the_run", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, idle())
@@ -148,7 +150,9 @@ func TestTimeoutSpared(t *testing.T) {
 
 func TestTimeoutSparesTheBackgroundFooter(t *testing.T) {
 	t.Run("WD-2_own_bg_footer_up_to_180_min", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallBGShell})
@@ -163,7 +167,9 @@ func TestTimeoutSparesTheBackgroundFooter(t *testing.T) {
 	})
 
 	t.Run("WD-2_footer_gone_ends_the_spare", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallBGShell})

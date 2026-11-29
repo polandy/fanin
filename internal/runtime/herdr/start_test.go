@@ -18,6 +18,9 @@ const (
 	check      = herdr.DefaultWorkCheckInterval
 )
 
+// serverGone is the stderr of a herdr whose server died.
+const serverGone = "server gone"
+
 func TestStart(t *testing.T) {
 	t.Run("SP-1_found_workspace_new_tab_start_prompt_working", func(t *testing.T) {
 		f := newFixture(t)
@@ -63,19 +66,20 @@ func TestStart(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-2_retries_8_times_at_120s_then_names_the_last_error_and_keeps_the_tab", func(t *testing.T) {
+	t.Run("SP-2_retries_8_times_at_120s_then_names_the_last_error_and_closes_the_tab", func(t *testing.T) {
 		f := newFixture(t)
 		f.setup()
 		for range herdr.DefaultStartTries - 1 {
 			f.failedStart("timed out")
 		}
 		f.failedStart("last try timed out")
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, waits, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrStartFailed) {
 			t.Fatalf("err = %v, want ErrStartFailed", err)
 		}
-		mustContain(t, err, "last try timed out", "8 tries", "tab "+tab+" left open", pane)
+		mustContain(t, err, "last try timed out", "8 tries", pane)
 		wantWaits := append([]time.Duration{shellPause}, repeat(interval, herdr.DefaultStartTries-1)...)
 		if diff := cmp.Diff(wantWaits, waits); diff != "" {
 			t.Errorf("waits (-want +got):\n%s", diff)
@@ -133,6 +137,7 @@ func TestStart(t *testing.T) {
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{Stderr: "name taken", ExitCode: 1})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: `{"result":{"agent":{"agent_status":"working","pane_id":"w4:p1"}}}`})
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrAgentTaken) {
@@ -164,6 +169,7 @@ func TestStart(t *testing.T) {
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{Stderr: "agent not ready", ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrPromptRefused) {
@@ -239,6 +245,7 @@ func TestStart(t *testing.T) {
 			f.runner.Expect(enterArgv, testutil.Reply{})
 		}
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: idle})
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, waits, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrNotWorking) {
@@ -255,14 +262,15 @@ func TestStart(t *testing.T) {
 		f := newFixture(t)
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{Stderr: "timed out", ExitCode: 1})
-		f.runner.Expect(getArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
-		f.runner.Expect(listArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrStatusUnknown) {
 			t.Fatalf("err = %v, want ErrStatusUnknown", err)
 		}
-		mustContain(t, err, "status of "+agent+" unknown", "no second worker started", "server gone")
+		mustContain(t, err, "status of "+agent+" unknown", "no second worker started", serverGone)
 	})
 
 	t.Run("SP-11_listed_agent_without_a_readable_status", func(t *testing.T) {
@@ -272,11 +280,55 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: `{"result":{"agent":{}}}`})
 		f.runner.Expect(listArgv, testutil.Reply{Stdout: `{"result":{"agents":[{"name":"proj-3"}]}}`})
+		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrStatusUnknown) || !errors.Is(err, runtime.ErrOddAnswer) {
 			t.Fatalf("err = %v, want ErrStatusUnknown wrapping ErrOddAnswer", err)
 		}
+	})
+
+	t.Run("SP-14_an_invalid_or_long_agent_name_calls_no_herdr", func(t *testing.T) {
+		for _, name := range []string{"nix-darwin-config-nix-darwin-config-3-1", "Proj-3", "proj 3", ""} {
+			f := newFixture(t)
+			s := spec
+			s.Agent = name
+			_, _, err := f.start(t, s)
+			if !errors.Is(err, runtime.ErrInvalidSpec) {
+				t.Fatalf("agent %q: err = %v, want ErrInvalidSpec", name, err)
+			}
+			mustContain(t, err, "RunSpec.Agent")
+		}
+	})
+
+	t.Run("SP-15_a_validation_error_is_not_retried_and_closes_the_tab", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		f.runner.Expect(startArgv, testutil.Reply{Stderr: "invalid_agent_name: name must be 1-32 chars", ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{})
+
+		_, waits, err := f.start(t, spec)
+		if !errors.Is(err, runtime.ErrInvalidSpec) {
+			t.Fatalf("err = %v, want ErrInvalidSpec", err)
+		}
+		mustContain(t, err, "invalid_agent_name", agent)
+		if diff := cmp.Diff([]time.Duration{shellPause}, waits); diff != "" {
+			t.Errorf("waits (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SP-16_a_failed_close_is_named_close_it_by_hand", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		f.runner.Expect(startArgv, testutil.Reply{})
+		f.runner.Expect(promptArgv, testutil.Reply{Stderr: "agent not ready", ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+
+		_, _, err := f.start(t, spec)
+		if !errors.Is(err, runtime.ErrPromptRefused) {
+			t.Fatalf("err = %v, want ErrPromptRefused", err)
+		}
+		mustContain(t, err, "agent not ready", serverGone, "close it by hand", pane)
 	})
 
 	t.Run("invalid_spec_calls_no_herdr", func(t *testing.T) {
