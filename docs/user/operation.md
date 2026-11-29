@@ -125,6 +125,15 @@ their ids, and the board of the web UI shows them with a Lift button. Fix the ca
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it.
 
+## Opencode PRs
+
+An opencode worker commits in the sandbox and reports `committed oc/<slug>`. fanind fetches the branch from the
+checkout's `aiagent` remote (add it with `git remote add aiagent <sandbox clone>`), pushes it fast-forward only
+and opens or reuses its PR. With `review_kind: claude` (the default) the PR then gets the same Claude review as any
+other PR once CI is green, with `review_model`; with `review_kind: opencode` opencode reviews it in the sandbox right
+after the push. `oc_merge` decides whether a green PR merges. A missing remote, a refused push or a failed sandbox
+review makes the task needs-owner with an `ERROR` naming the cause.
+
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. The fresh
