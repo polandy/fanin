@@ -29,6 +29,8 @@ refused a write. Only an unreadable event cursor, or a failure while resuming, e
 A project has `max_parallel` slots, numbered from 1. A slot is used by the latest run of every task that is
 neither queued nor ended while that run is live, and by every running picker. A new run gets the lowest free
 slot. Lanes are gone: neither the agent name nor any other identifier carries a lane (LN-1 to LN-4).
+When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
+the slots may be the very runs the hold blocks, and they free no slot until it is lifted (MG-8).
 
 ## Choosing a task
 
@@ -353,7 +355,8 @@ Before a merge, `Deps.BaseCI` reads the required checks of the project's base br
 creates an owner task `fix red CI on <base>: <names>` and a `ci` hold naming it as the fix task, in one
 transaction; the merge is then held. A `ci` hold stops every merge but its fix task's, and every fresh worker but
 the fix task's: `nextTask` skips the held tasks, and a task held while its picker ran is logged with `paused: CI
-held, no new worker` and stays queued. The fix task's own merge skips the base check and lifts the hold with the
+held, no new worker` and stays queued. The fix task never waits for a slot: with every slot used it takes slot
+`max_parallel + 1` (see Slots). The fix task's own merge skips the base check and lifts the hold with the
 merge; the project's other live workers get the `nudge-ci-fixed` nudge, and a nudge that fails is named in the
 merged detail. An unreadable base CI goes to the owner; without `Deps.BaseCI` nothing is read.
 

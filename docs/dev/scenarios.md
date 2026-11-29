@@ -571,10 +571,13 @@ These scenarios cover how merges are serialised and what happens after one.
 - CI hold:
   - While `state/<p>.ci-hold` stands: no fresh worker ("paused: CI held, no new worker") and no merge (CI-HELD),
     except by the named ci-fix worker.
+  - The ci-fix worker starts even when every slot is used, e.g. by a working run and a green PR the hold keeps
+    from merging: it takes one slot past `max_parallel`.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A failed nudge is named in the lift line.
   - `--ci-fix` without a hold merges like any task.
-- Source: `loop.sh:298,319-329,415-418,457`. Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`.
+- Source: `loop.sh:298,319-329,415-418,457`. Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`,
+  `internal/sched/dispatch_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.
 
