@@ -100,9 +100,9 @@ func (f *fake) body(key string) map[string]any {
 	return f.bodies[key]
 }
 
-func (f *fake) client(t *testing.T) *gitea.Client {
+func (f *fake) client(t *testing.T, opts ...gitea.Option) *gitea.Client {
 	t.Helper()
-	c, err := gitea.New(f.srv.Client(), f.srv.URL, forge.NewSecret(token), nil)
+	c, err := gitea.New(f.srv.Client(), f.srv.URL, forge.NewSecret(token), nil, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

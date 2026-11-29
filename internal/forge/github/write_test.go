@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -277,6 +278,49 @@ func TestPostComment(t *testing.T) {
 		c, _ := newClient(t)
 		if _, err := c.PostComment(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+func TestPostsAreScrubbed(t *testing.T) {
+	const dirty = "built in /ho" + "me/andy/dev/x on 10." + "0.0.7, see https://github.com/acme/widget/pull/42"
+	const clean = "built in <path> on <private-ip>, see https://github.com/acme/widget/pull/42"
+	t.Run("FG-1_open_sends_the_scrubbed_body", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect([]string{"gh", "pr", "create", flagRepo, repo, "--head", headBranch, "--base", baseBranch,
+			"--title", "fix <home>", "--body-file", "-"}, testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42\n"})
+		req := forge.OpenRequest{Repo: repo, Head: headBranch, Base: baseBranch, Title: "fix ~/dev/x", Body: dirty}
+		if _, err := c.Open(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+		if got := string(r.Calls()[0].Stdin); got != clean {
+			t.Errorf("stdin = %q, want %q", got, clean)
+		}
+	})
+	t.Run("FG-1_comment_is_scrubbed_with_the_configured_host", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		t.Cleanup(r.Done)
+		sc, err := forge.NewScrubber(forge.ScrubConfig{Hosts: []string{"ci.example.com"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := github.New(r, clock.NewManual(start), nil, github.WithScrubber(sc))
+		r.Expect([]string{"gh", "pr", "comment", "42", flagRepo, repo, "--body-file", "-"},
+			testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42#issuecomment-9\n"})
+		if _, err := c.PostComment(context.Background(), repo, number, "ran on ci.example.com: "+dirty); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(r.Calls()[0].Stdin), "ran on <host>: "+clean; got != want {
+			t.Errorf("stdin = %q, want %q", got, want)
+		}
+	})
+	t.Run("FG-1_status_description_is_scrubbed", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect([]string{"gh", "api", "--method", "POST", "repos/acme/widget/statuses/" + headSHA,
+			"-f", "state=success", "-f", "context=fanin/review", "-f", "description=" + clean}, testutil.Reply{})
+		st := forge.Status{Repo: repo, SHA: headSHA, Context: "fanin/review", State: forge.StatusSuccess, Description: dirty}
+		if err := c.PostStatus(context.Background(), st); err != nil {
+			t.Fatal(err)
 		}
 	})
 }
