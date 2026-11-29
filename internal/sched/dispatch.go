@@ -80,8 +80,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	return model.Task{}, false, nil
 }
 
-// ciFixSlots is how many slots past max_parallel a ci hold's fix task may take, so the hold cannot deadlock on
-// the runs it blocks (see SCENARIOS MG-8).
+// ciFixSlots is how many slots past max_parallel a ci hold's fix task may take (see SCENARIOS MG-8).
 const ciFixSlots = 1
 
 // ciFixTask returns the ready fix task of the project's ci hold that no picker holds and no other hold blocks.
