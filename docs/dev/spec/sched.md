@@ -378,7 +378,9 @@ No task stops silently. A task is stuck when it is `paused` or `failed`, or `que
 `Questions.AskStuck` for a stuck task on each `task_state` or `task_created` event that leaves it stuck, for the queued tasks that
 wait on a task that becomes `failed` or `canceled`, and once for every stuck task at its start. `AskStuck` stores
 one `stuck` question per task (see [owner](owner.md)) and pushes a note; a task with an open question is skipped.
-Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on the next start.
+Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on the next start. A queued task's
+`stuck` question does not outlive its wait: the dispatch that starts the task closes it in the same transaction
+(`Tx.CloseTaskQuestions`, answer `task started`), so the owner sees no stale question (SCENARIOS OA-14).
 
 ## Cancel (OA-8)
 

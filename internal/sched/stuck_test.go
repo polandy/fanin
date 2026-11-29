@@ -144,6 +144,33 @@ func TestStuckQuestion(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-14_the_question_of_a_dependent_closes_once_it_starts", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.rt.startErr = errors.New("herdr: invalid_agent_name")
+		h.start()
+		h.addTask(ownerTask("a1"))
+		next := ownerTask("a2")
+		next.After = []model.TaskID{"a1"}
+		h.addTask(next)
+		h.until(h.taskIn("a1", model.TaskFailed))
+		q := h.stuckQuestion("a2")
+		h.rt.mu.Lock()
+		h.rt.startErr = nil
+		h.rt.mu.Unlock()
+		h.resumeTask("a1")
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.report(h.run(RunID("a1", 2)), model.Result{Kind: model.ResultNothing, Text: textNoTodo})
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		if n := h.questionsOf("a2"); n != 0 {
+			t.Errorf("open questions of a2 = %d, want none once it runs", n)
+		}
+		got, err := h.st.Question(t.Context(), q.ID)
+		if err != nil || got.Answer != StuckStartedAnswer {
+			t.Errorf("question = %+v, %v; want it closed with %q", got, err, StuckStartedAnswer)
+		}
+	})
+
 	t.Run("OA-14_the_dependents_of_a_canceled_task_are_asked", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()

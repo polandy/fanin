@@ -10,6 +10,10 @@ import (
 // stuckAskFailed is logged when the owner cannot be asked about a stuck task; the next start asks again.
 const stuckAskFailed = "sched: cannot ask the owner about a stuck task; the next start asks again"
 
+// StuckStartedAnswer closes the stuck question of a queued task that starts on its own, once the task it waited on
+// is done (SCENARIOS OA-14).
+const StuckStartedAnswer = "task started"
+
 // stopStates are the states in which a task waits on the owner without a run (SCENARIOS OA-13).
 var stopStates = []model.TaskState{model.TaskPaused, model.TaskFailed}
 

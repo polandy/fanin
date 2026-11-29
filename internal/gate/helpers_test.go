@@ -22,7 +22,7 @@ const (
 	taskID  = "t-1"
 	docFile = "docs/a.md"
 
-	waitTimer = "gate_wait+30m0s"
+	waitTimer = "gate_wait+30s"
 	pollTimer = "gate_poll+1m0s"
 )
 
