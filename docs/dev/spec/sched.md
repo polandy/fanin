@@ -51,7 +51,8 @@ that a hold blocks. A ci hold lets its fix task through.
 One transaction writes the run row in state `starting`:
 
 - ID `<task>-run-<n>`;
-- agent `<task>-<n>`, where n is one past the task's latest run, so a failed run's number is never reused;
+- agent `<task>-<n>`, where n is one past the task's latest run, so a failed run's number is never reused. A name
+  over herdr's 32 characters of `[a-z0-9_-]` becomes `<prefix>-<8 hex of sha256(task)>-<n>` (`AgentName`, SP-14);
 - the task moves to running.
 
 Then, in the background:
@@ -92,8 +93,12 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
   stall clock (AW-10).
-- **`worker_timeout`**: once `worker_timeout` has passed without a sign of work, the run ends `timed_out` with
-  detail `worker timeout: no heartbeat or result for <d>`, and the task fails.
+- **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
+  - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
+    appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
+  - else, while the task has used fewer than `max_runs_per_task` runs, the run is handed over with
+    `worker timeout: no heartbeat or result for <d>` (WD-7);
+  - else the run ends `timed_out` with that detail and the task fails (then OA-13).
 - **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares
   a run when:
   - the worker is working;
@@ -171,6 +176,15 @@ AW-14):
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
 used` instead. The format and the fallbacks are in the [handover spec](handover.md).
+
+A run that has reported (`reported`) is not checked: its result is in and goes through its shape's rules, so a
+`done_pr` is gated, never paused or handed over. Its budget counts again once a nudge sends it back to working
+(AW-15).
+
+Every pause ends the task's run: in the transaction that moves the task to `paused`, its open run ends `canceled`
+with the `paused …` detail and its timers disarm. The loop then closes the worker's pane (`Runtime.Stop`; a
+failure logs that it must be closed by hand), so the slot is free at once (AW-16). This holds for a spent budget,
+the wall limit, spent review nudges and a second conflict.
 
 ## Analysis tasks (FP-3, GH-11, GH-12)
 
@@ -328,6 +342,29 @@ the fix task's: `nextTask` skips the held tasks, and a task held while its picke
 held, no new worker` and stays queued. The fix task's own merge skips the base check and lifts the hold with the
 merge; the project's other live workers get the `nudge-ci-fixed` nudge, and a nudge that fails is named in the
 merged detail. An unreadable base CI goes to the owner; without `Deps.BaseCI` nothing is read.
+
+## Resume and release (OA-11, OA-12)
+
+The owner's `ResumeTask` queues a `paused`, `needs_owner` or `failed` task again and logs `task_resumed`; its `RunID` names
+the run the resume ended, if any (see [owner](owner.md)). On that event the loop drops what it keeps for the task,
+as on a cancel, closes that run's pane and frees a merge lock the task still holds.
+
+A queued task with earlier runs is a continuation. `begin` skips the picker and spawns it at once with the last
+run's hint, so it keeps that run's worktree and branch, and its prompt ends with the last run's handover (reason
+`resumed`, see [handover](handover.md)). The resumed task has one more run: `max_runs_per_task` still counts all
+of its runs, so the next spent budget pauses it again.
+
+`ReleaseTask` drops a queued task's `after` waits on `failed` or `canceled` tasks; `Store.Ready` then lets it
+through once its other waits are done.
+
+## Stuck tasks (OA-13, OA-14)
+
+No task stops silently. A task is stuck when it is `paused` or `failed`, or `queued` with an `after` wait on a
+`failed` or `canceled` task. Every path into these states ends the task's run, so the slot is free. The loop asks
+`Questions.AskStuck` for a stuck task on each `task_state` event that leaves it stuck, for the queued tasks that
+wait on a task that becomes `failed` or `canceled`, and once for every stuck task at its start. `AskStuck` stores
+one `stuck` question per task (see [owner](owner.md)) and pushes a note; a task with an open question is skipped.
+Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on the next start.
 
 ## Cancel (OA-8)
 

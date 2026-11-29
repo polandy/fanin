@@ -56,7 +56,8 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
    - listed in another pane: `ErrAgentTaken`, no prompt (SP-3);
    - gone: read 30 pane lines; claude's `trust this folder` dialog is `ErrTrustDialog`, naming pane and tab
      (SP-4); else retry after `StartInterval`, up to `StartTries` tries. The last failure is `ErrStartFailed`
-     with herdr's last error; the tab stays open for the owner (SP-2).
+     with herdr's last error (SP-2). An error that carries a herdr validation code (`invalid_<field>`, e.g.
+     `invalid_agent_name`) is never retried: it is `ErrInvalidSpec` at once (SP-15).
 4. `agent prompt`; a refusal is `ErrPromptRefused` with herdr's reason and the pane (SP-5). A tab or workspace
    answer without its ids is `ErrOddAnswer`, before any start (SP-5).
 5. Up to `WorkChecks` times, every `WorkCheckInterval`: `working` or `blocked` ends the start. Otherwise read 6
@@ -64,6 +65,11 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
    box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status.
 
 A failed pane read, resend or Enter is an error, not a skipped step.
+
+`Start` refuses an agent name that is not 1 to 32 characters of `[a-z0-9_-]` with `ErrInvalidSpec` before any
+herdr call (SP-14). Any failure after the tab was created, except a trust dialog the owner must answer (SP-4),
+closes the tab's root pane with `pane close`, which closes the one-pane tab (SP-16). A failed close is named in
+the error with `close it by hand`.
 
 ## Observe (AW-3 to AW-9, AW-12, WA-3)
 

@@ -53,6 +53,8 @@ none of the existing ones.
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
 | `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
+| `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
+| `POST /api/v1/tasks/{id}/release` | optional body `wire.ReasonRequest`; `wire.Ack` naming the dropped waits; 409 `conflict` when the task is not queued or waits on no failed or canceled task, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `POST /api/v1/holds/{id}/lift` | `wire.Ack`; 404 for no active hold |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md) |
