@@ -191,7 +191,7 @@ func TestLoad(t *testing.T) {
 		}
 	})
 	t.Run("ST-1_projects_in_name_order", func(t *testing.T) {
-		if names := cfg.ProjectNames(); !cmp.Equal(names, []string{"alpha", "beta"}) {
+		if names := cfg.ProjectNames(); !cmp.Equal(names, []string{projAlpha, "beta"}) {
 			t.Errorf("ProjectNames = %v", names)
 		}
 	})

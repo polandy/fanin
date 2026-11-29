@@ -182,3 +182,30 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 }
+
+func TestInstructions(t *testing.T) {
+	const rules = "Run the ci.yml steps locally before every push."
+	t.Run("WI-5_block_after_the_template_in_every_worker_prompt", func(t *testing.T) {
+		for _, n := range Names {
+			v := vars
+			v.Instructions = rules
+			out := mustRender(t, n, v)
+			base := mustRender(t, n, vars)
+			if want := base + "\n" + InstructionsHeading + "\n" + rules + "\n"; out != want {
+				t.Errorf("%s: got %q, want the base prompt plus the block", n, out)
+			}
+		}
+	})
+	t.Run("WI-5_no_instructions_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, InstructionsHeading) {
+			t.Errorf("block present without instructions:\n%s", out)
+		}
+	})
+	t.Run("WI-5_instructions_are_not_expanded", func(t *testing.T) {
+		v := vars
+		v.Instructions = "use {{HINT}} and {{INCLUDE:status-line}}"
+		if out := mustRender(t, Worker, v); !strings.Contains(out, v.Instructions) {
+			t.Errorf("instructions altered:\n%s", out)
+		}
+	})
+}

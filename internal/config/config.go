@@ -203,6 +203,9 @@ type Project struct {
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
 	// Roles names the model of the picker, worker and reviewer role; an empty one keeps today's choice (RL-1).
 	Roles Roles `yaml:"roles,omitempty"`
+	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
+	Instructions     string `yaml:"instructions,omitempty"`
+	InstructionsFile string `yaml:"instructions_file,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 }

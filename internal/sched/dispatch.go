@@ -306,8 +306,12 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	if tree, ok := treeOf(p, task, hint); ok {
 		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
+	rules, err := p.LoadInstructions()
+	if err != nil {
+		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+	}
 	spec.Prompt, err = prompt.Render(promptName(kind, task.Shape, forgeKind), prompt.Vars{Repo: p.Path, Base: p.Base,
-		Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, Handover: handover})
+		Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, Instructions: rules, Handover: handover})
 	if err != nil {
 		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
