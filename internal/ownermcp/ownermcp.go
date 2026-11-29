@@ -136,6 +136,7 @@ func (s *server) withReason(tool string, call func(*client.Client, context.Conte
 	}
 }
 
+// release is the handler of fanin_release (SCENARIOS OA-12).
 func (s *server) release(ctx context.Context, _ *mcp.CallToolRequest, in ReleaseInput) (*mcp.CallToolResult, any, error) {
 	if in.Task == "" {
 		return failText("%s needs a task; pass its id", ToolRelease), nil, nil
