@@ -51,7 +51,7 @@ func newPush(t *testing.T, f *fakePRForge) (*testutil.RecordingRunner, OCPush) {
 	t.Helper()
 	r := testutil.NewRecordingRunner(t)
 	return r, OCPush{Runner: r, Forge: f, Forges: testConfig().Forges,
-		Repo: func(config.Project) (string, error) { return ocRepo, nil }}
+		Repo: func(context.Context, config.Project) (string, error) { return ocRepo, nil }}
 }
 
 func TestOCPush(t *testing.T) {
@@ -71,12 +71,10 @@ func TestOCPush(t *testing.T) {
 		if pr != (OCPR{Repo: ocRepo, Number: prNumber}) {
 			t.Errorf("pr = %+v, want %s#%d", pr, ocRepo, prNumber)
 		}
-		want := []forge.OpenRequest{{Repo: ocRepo, Head: ocBranch, Base: baseMain, Title: ocSubject, Body: OCPRBody}}
+		want := []forge.OpenRequest{{Repo: ocRepo, Head: ocBranch, Base: baseMain, Title: ocSubject,
+			Body: OCPRBody(ocProject())}}
 		if diff := cmp.Diff(want, f.opened); diff != "" {
 			t.Errorf("opened (-want +got):\n%s", diff)
-		}
-		if !strings.Contains(OCPRBody, OCReviewerName) {
-			t.Errorf("body %q does not name the reviewer %q", OCPRBody, OCReviewerName)
 		}
 		for _, c := range r.Calls() {
 			for _, a := range c.Argv {
@@ -173,4 +171,28 @@ func TestOCPush(t *testing.T) {
 			t.Errorf("opened %d PRs, want none", len(f.opened))
 		}
 	})
+}
+
+// see SCENARIOS OC-11
+func TestOCPRBody(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind string
+		want       []string
+	}{
+		{"OC-11_review_kind_claude_names_the_Claude_review_and_its_model", config.ReviewKindClaude,
+			[]string{"Claude", "/pr-review", "opus"}},
+		{"OC-11_review_kind_opencode_names_the_sandbox_review", config.ReviewKindOpencode,
+			[]string{"opencode in the sandbox"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := ocProject()
+			p.ReviewKind, p.ReviewSkill, p.ReviewModel = tc.kind, "/pr-review", "opus"
+			body := OCPRBody(p)
+			for _, w := range tc.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("body %q lacks %q", body, w)
+				}
+			}
+		})
+	}
 }

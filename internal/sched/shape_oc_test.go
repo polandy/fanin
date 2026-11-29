@@ -51,14 +51,29 @@ func (f *fakeOC) calls() []string {
 	return append([]string(nil), f.log...)
 }
 
-// ocRig is a PR rig with opencode delivery and review whose forge shows the oc branch as the PR head.
+// ocRig is a PR rig with opencode delivery and the sandbox review whose forge shows the oc branch as the PR head.
 func ocRig(t *testing.T, oc *fakeOC) *mergeRig {
 	t.Helper()
 	pr := greenPR()
 	pr.HeadBranch = ocBranch
-	r := prRig(t, mergeConfig(), pr)
+	cfg := mergeConfig()
+	cfg.Projects[0].ReviewKind = config.ReviewKindOpencode
+	r := prRig(t, cfg, pr)
 	r.ocPush, r.ocReview = oc, oc
 	return r
+}
+
+// claudeOCRig is a PR rig with opencode delivery and review_kind claude: the forge shows the oc branch without a
+// review, the Claude reviewer posts green at it.
+func claudeOCRig(t *testing.T, oc *fakeOC, merge string) (*mergeRig, *fakeReviewer) {
+	t.Helper()
+	first, posted := noReviewPR(headFirst), greenAt(headFirst)
+	first.HeadBranch, posted.HeadBranch = ocBranch, ocBranch
+	cfg := mergeConfig()
+	cfg.Projects[0].ReviewKind, cfg.Projects[0].OCMerge = config.ReviewKindClaude, merge
+	r, rv := reviewRig(t, cfg, first, posted)
+	r.ocPush, r.ocReview = oc, oc
+	return r, rv
 }
 
 func TestCommitted(t *testing.T) {
@@ -143,6 +158,75 @@ func TestCommitted(t *testing.T) {
 			t.Errorf("task detail = %q, want an ERROR", got)
 		}
 		r.noMerge()
+	})
+}
+
+// see SCENARIOS OC-11
+func TestCommittedClaudeReview(t *testing.T) {
+	t.Run("OC-11_review_kind_claude_delivers_and_the_Claude_review_gates_the_opencode_PR", func(t *testing.T) {
+		oc := &fakeOC{}
+		r, rv := claudeOCRig(t, oc, config.OCMergeAuto)
+		r.start()
+		run := r.startPR("a1", kindOC)
+		r.report(run, committed)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{"deliver " + ocBranch}, oc.calls()); diff != "" {
+			t.Errorf("oc calls (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("Claude reviewed heads (-want +got):\n%s", diff)
+		}
+		v := r.events("a1", model.EventGateVerdict)
+		if len(v) == 0 || !strings.HasSuffix(v[len(v)-1], "("+OCAutoNote+")") {
+			t.Errorf("verdicts = %q, want an opencode auto green last", v)
+		}
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OC-11_oc_merge_manual_waits_for_the_go_after_the_Claude_review", func(t *testing.T) {
+		r, rv := claudeOCRig(t, &fakeOC{}, config.OCMergeManual)
+		r.start()
+		run := r.startPR("a1", kindOC)
+		r.report(run, committed)
+		r.until(func() bool {
+			v := r.events("a1", model.EventGateVerdict)
+			return len(v) > 0 && strings.HasSuffix(v[len(v)-1], OCManualNote)
+		})
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("Claude reviewed heads (-want +got):\n%s", diff)
+		}
+		r.noMerge()
+	})
+
+	t.Run("OC-11_review_kind_claude_without_the_Claude_reviewer_is_an_ERROR_before_the_push", func(t *testing.T) {
+		oc := &fakeOC{}
+		r, _ := claudeOCRig(t, oc, config.OCMergeAuto)
+		r.reviewer = nil
+		r.start()
+		run := r.startPR("a1", kindOC)
+		r.report(run, committed)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail) || !strings.Contains(got, ocBranch) {
+			t.Errorf("task detail = %q, want an ERROR naming %s", got, ocBranch)
+		}
+		if got := oc.calls(); len(got) != 0 {
+			t.Errorf("oc calls = %q, want none", got)
+		}
+	})
+
+	t.Run("OC-11_review_kind_opencode_without_the_sandbox_review_is_an_ERROR_before_the_push", func(t *testing.T) {
+		oc := &fakeOC{}
+		r := ocRig(t, oc)
+		r.ocReview = nil
+		r.start()
+		run := r.startPR("a1", kindOC)
+		r.report(run, committed)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := oc.calls(); len(got) != 0 {
+			t.Errorf("oc calls = %q, want none", got)
+		}
 	})
 }
 

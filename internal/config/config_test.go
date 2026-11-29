@@ -182,6 +182,9 @@ func TestLoad(t *testing.T) {
 		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
+		if beta.ReviewKind != ReviewKindClaude {
+			t.Errorf("beta review_kind %q, want %s (OC-11)", beta.ReviewKind, ReviewKindClaude)
+		}
 		if beta.ReviewModel != "sonnet" || beta.ReviewTimeout != Duration(30*time.Minute) {
 			t.Errorf("beta review_model %q review_timeout %s, want sonnet and 30m (OC-3)", beta.ReviewModel,
 				time.Duration(beta.ReviewTimeout))
@@ -270,6 +273,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 		{"ST-4_not_yaml", map[string]string{fileFanin: "listen: ["}, fileFanin, []string{"yaml"}},
 		{"ST-4_missing_store", map[string]string{fileFanin: strings.Replace(faninYAML, "store: data/fanin.db\n", "",
 			1)}, fileFanin, []string{"store"}},
+		{"OC-11_unknown_review_kind", map[string]string{alpha: alphaYAML + "review_kind: codex\n"}, alpha,
+			[]string{"/review_kind"}},
 		{"MG-9_unknown_post_merge_fail", map[string]string{alpha: alphaYAML + "post_merge_fail: retry\n"}, alpha,
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
