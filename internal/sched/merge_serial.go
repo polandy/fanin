@@ -337,7 +337,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.askOwner(ctx, j.p, j.run, end.owner)
 	}
 	if err != nil {
-		s.fail(ctx, fmt.Errorf("sched: merge %s of %s: %w", j.ref(), j.run.TaskID, err))
+		s.failRun(ctx, j.p.Name, j.run, fmt.Errorf("sched: merge %s of %s: %w", j.ref(), j.run.TaskID, err))
 	}
 }
 

@@ -276,13 +276,17 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 	return nil
 }
 
-// fireGate disarms a due gate timer and reads the gate again while the task is still gating.
+// fireGate disarms a due gate timer and reads the gate again while the task is still gating; a task whose own
+// merge is in flight reads nothing (SCENARIOS MG-11), the merge's end decides.
 func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Timer, task model.Task,
 	runs []model.Run) error {
 	if err := s.rearm(ctx, t, time.Time{}, nil); err != nil {
 		return err
 	}
 	if task.State != model.TaskGating || len(runs) == 0 {
+		return nil
+	}
+	if s.merging[task.ID] {
 		return nil
 	}
 	if s.busy[task.ID] != turnIdle {

@@ -247,6 +247,16 @@ func (s *Scheduler) fail(ctx context.Context, err error) {
 	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
 }
 
+// failRun is fail with the task and run IDs of the step that failed.
+func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.logFor(project, run.TaskID, run.ID).ErrorContext(ctx, "sched: step failed, retrying", "err", err,
+		"retry_in", RetryAfter)
+	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
+}
+
 // nextWake returns a channel that fires at the next armed timer or retry, or nil when nothing is due.
 func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	var next time.Time
