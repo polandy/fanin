@@ -4,6 +4,7 @@ package herdr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -31,6 +32,12 @@ const (
 	// AnswerTail caps how much of an odd herdr answer an error quotes.
 	AnswerTail = 200
 )
+
+// AgentNamePattern is what herdr accepts as an agent name (SCENARIOS SP-14).
+var AgentNamePattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// validationError is herdr's code for an argument it refuses; such a start is never retried (SCENARIOS SP-15).
+var validationError = regexp.MustCompile(`invalid_[a-z_]+`)
 
 // TrustDialog is the text of claude's folder trust dialog.
 const TrustDialog = "trust this folder"
@@ -133,22 +140,42 @@ func (r *Runtime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunH
 	if h.Tab, h.Pane, err = r.tab(ctx, spec, h.Workspace); err != nil {
 		return h, err
 	}
+	if err := r.run(ctx, spec, h); err != nil {
+		return h, r.closeFailed(ctx, h, err)
+	}
+	return h, nil
+}
+
+// run starts the agent in the fresh pane of h and prompts it until it works.
+func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHandle) error {
 	// The fresh shell needs a moment before it sits at its prompt.
 	if err := r.wait(ctx, r.cfg.ShellPause); err != nil {
-		return h, err
+		return err
 	}
 	if spec.PathDir != "" {
 		if _, err := r.herdr(ctx, h.Host, "pane", "run", h.Pane, fmt.Sprintf(PathCommand, spec.PathDir)); err != nil {
-			return h, fmt.Errorf("cannot put %s on PATH in pane %s: %w", spec.PathDir, h.Pane, err)
+			return fmt.Errorf("cannot put %s on PATH in pane %s: %w", spec.PathDir, h.Pane, err)
 		}
 	}
 	if err := r.startAgent(ctx, spec, h); err != nil {
-		return h, err
+		return err
 	}
 	if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
-		return h, err
+		return err
 	}
-	return h, r.awaitWorking(ctx, h, spec)
+	return r.awaitWorking(ctx, h, spec)
+}
+
+// closeFailed closes the pane a failed start leaves behind, except one with a trust dialog for the owner
+// (SCENARIOS SP-2, SP-16).
+func (r *Runtime) closeFailed(ctx context.Context, h runtime.RunHandle, err error) error {
+	if errors.Is(err, runtime.ErrTrustDialog) {
+		return err
+	}
+	if cerr := r.Stop(context.WithoutCancel(ctx), h); cerr != nil {
+		return fmt.Errorf("%w; close it by hand: %w", err, cerr)
+	}
+	return err
 }
 
 func validate(s runtime.RunSpec) error {
@@ -166,6 +193,10 @@ func validate(s runtime.RunSpec) error {
 		if f.value == "" {
 			return fmt.Errorf("%w: RunSpec.%s is empty; set it for agent %q", runtime.ErrInvalidSpec, f.key, s.Agent)
 		}
+	}
+	if !AgentNamePattern.MatchString(s.Agent) {
+		return fmt.Errorf("%w: RunSpec.Agent %q is no herdr agent name (%s); derive it with sched.AgentName",
+			runtime.ErrInvalidSpec, s.Agent, AgentNamePattern)
 	}
 	return nil
 }
@@ -261,6 +292,9 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 		if startErr == nil {
 			return nil
 		}
+		if code := validationError.FindString(startErr.Error()); code != "" {
+			return fmt.Errorf("%w: herdr refused agent %q with %s: %w", runtime.ErrInvalidSpec, h.Agent, code, startErr)
+		}
 		// herdr's answer can fail after the agent was created: a listed agent is started, never started twice.
 		st, err := r.agentState(ctx, h.Host, h.Agent)
 		if err != nil {
@@ -270,8 +304,8 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 			if st.Pane == h.Pane {
 				return nil
 			}
-			return fmt.Errorf("%w: %s already lives in pane %s, not %s (tab %s left open): %w",
-				runtime.ErrAgentTaken, h.Agent, st.Pane, h.Pane, h.Tab, startErr)
+			return fmt.Errorf("%w: %s already lives in pane %s, not %s: %w",
+				runtime.ErrAgentTaken, h.Agent, st.Pane, h.Pane, startErr)
 		}
 		text, err := r.readPane(ctx, h.Host, h.Pane, TrustDialogLines)
 		if err != nil {
@@ -282,8 +316,8 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 				runtime.ErrTrustDialog, spec.Worktree, h.Pane, h.Tab)
 		}
 		if attempt >= r.cfg.StartTries {
-			return fmt.Errorf("%w in pane %s after %d tries (tab %s left open): %w",
-				runtime.ErrStartFailed, h.Pane, r.cfg.StartTries, h.Tab, startErr)
+			return fmt.Errorf("%w in pane %s after %d tries: %w",
+				runtime.ErrStartFailed, h.Pane, r.cfg.StartTries, startErr)
 		}
 		r.logger.WarnContext(ctx, "herdr agent start failed, retrying", "task_id", spec.TaskID, "run_id", spec.RunID,
 			"project", spec.Project, "agent", h.Agent, "pane", h.Pane, "attempt", attempt, "error", startErr)

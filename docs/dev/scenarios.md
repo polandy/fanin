@@ -106,8 +106,9 @@ These scenarios cover starting a worker and handing it its prompt.
 
 **SP-2**
 - Given: the start fails without an agent appearing.
-- Then: retry up to 8× at 120 s. If every try fails, the last herdr error is in the message and the tab stays.
-- Source: `spawn.sh:104-122`. Test: `spawn.sh#3,#4`. Mark: PARITY.
+- Then: retry up to 8× at 120 s. If every try fails, the last herdr error is in the message and the tab closes
+  (SP-16).
+- Source: `spawn.sh:104-122`. Test: `spawn.sh#3,#4`. Mark: CHANGES: bash left the tab open.
 
 **SP-3**
 - Given: herdr errors after the agent was created, or an older agent of that name lives elsewhere.
@@ -180,6 +181,29 @@ These scenarios cover starting a worker and handing it its prompt.
   worker's environment holds only the daemon URL, the run ID and the run token: `fanin/review` and `fanin/scope`
   are posted by fanind with a credential the worker does not carry.
 - Source: —. Test: `internal/sched/deny_test.go`. Mark: CHANGES. The bash worker could run any of these.
+
+**SP-14**
+- Given: a task whose ID is long or has characters herdr refuses, e.g. `nix-darwin-config-nix-darwin-config-3`.
+- Then: its agent name is `<task>-<n>` when that has at most 32 characters of `[a-z0-9_-]`; otherwise the task
+  ID is lowered, every other character becomes `-`, and it is cut so that `<prefix>-<8 hex of sha256(task)>-<n>`
+  fits in 32. The name is a function of task and run number, so two tasks never share one. The herdr adapter
+  refuses any other name with `ErrInvalidSpec` before its first herdr call.
+- Source: incident 2026-11-29 (`invalid_agent_name` for a 39-character name, 8 tries). Test:
+  `internal/sched/agentname_test.go`, `internal/runtime/herdr/start_test.go`. Mark: CHANGES.
+
+**SP-15**
+- Given: herdr refuses a start with a validation code (`invalid_<field>` in its error, e.g. `invalid_agent_name`).
+- Then: no retry: the start fails at once with `ErrInvalidSpec` and herdr's error, the run and task fail, and the
+  owner gets the stuck question (OA-13).
+- Source: incident 2026-11-29 (the same refusal retried 8 times). Test: `internal/runtime/herdr/start_test.go`.
+  Mark: CHANGES.
+
+**SP-16**
+- Given: a start fails after its tab was created (start, prompt or work check failed, odd answer).
+- Then: the adapter closes the tab's pane (`pane close`), so the failed spawn leaves no tab. A trust dialog
+  (SP-4) stays open for the owner. A pane that cannot be closed is named in the error with `close it by hand`.
+- Source: incident 2026-11-29 (tabs of failed spawns left behind). Test: `internal/runtime/herdr/start_test.go`.
+  Mark: CHANGES.
 
 ## 3. Await, stall, nudge budgets
 
@@ -288,6 +312,22 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   `internal/api/report_routes_test.go`, `pkg/faninmcp/statusline_test.go`, `pkg/faninmcp/mcpconfig_test.go`,
   `cmd/fanin/cmd_workerusage_test.go`,
   `internal/sched/resume_test.go`, `internal/runtime/herdr/start_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-15**
+- Given: a run has reported its result (run state `reported`), e.g. `done_pr #n`, and a `token_usage` update then
+  shows its budget spent.
+- Then: the budget check skips the run: its result goes through its shape's rules, so the PR is gated, never
+  paused or handed over. The budget counts again once a nudge sends the run back to working.
+- Source: incident 2026-11-29 (a reported `done_pr` paused by `token budget spent`). Test:
+  `internal/sched/budget_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-16**
+- Given: a task is paused (budget spent on its last run, wall time, review nudges or conflicts spent).
+- Then: in the same transaction its open run ends `canceled` with the `paused …` detail and its timers disarm;
+  its worker's pane closes (a pane that cannot be closed is logged `close it by hand`). The slot is free at once,
+  so the project's next queued task spawns.
+- Source: incident 2026-11-29 (a paused task's `reported` run kept the project's only slot). Test:
+  `internal/sched/budget_test.go`. Mark: CHANGES (C-SLOTS).
 
 ## 4. GitHub gate
 
@@ -712,6 +752,18 @@ These scenarios cover how a hung loop is detected and killed.
   runs. A dialog, a held lock, an own background shell or an unknown status still spares it.
 - Source: none; the bash watchdog has no wall limit. Mark: CHANGES (C-BUDGET).
 
+**WD-6**
+- Given: a run that reported `done_pr #n` and was nudged back to working (a fix or review nudge) times out.
+- Then: the PR is gated again as if the run had just reported it; the task neither fails nor pauses.
+- Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES.
+
+**WD-7**
+- Given: a run without a result times out (`worker_timeout`).
+- Then: while the task has used fewer than `max_runs_per_task` runs, the run is handed over to a fresh one with
+  `worker timeout: no heartbeat or result for <d>`. Only the last run's timeout fails the task, and then the
+  owner gets the stuck question (OA-13).
+- Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES (C-BUDGET).
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
@@ -812,7 +864,8 @@ These read-only views move to the snapshot API and the UI.
 
 **ST-1**
 - `status.sh`: one line per project/lane with `loop=`, `worker=`, `merge=free|held by …|stale`, `last:` and
-  `open:` (ready, blocked, paused, needs-owner, loop-all result, merge hold, CI hold with fix worker).
+  `open:` (ready, blocked, paused, needs-owner, failed, stranded, loop-all result, merge hold, CI hold with fix
+  worker).
   - A lock held after its loop died is `stale`.
   - A blocked agent that settled with a new line no longer waits.
   - Without arguments it lists the registry projects in order.
@@ -843,6 +896,15 @@ These read-only views move to the snapshot API and the UI.
   - An unknown machine dies.
 - Source: `lib.sh load_project`. Test: `registry.sh#1-#7`, `lib-header.sh#1-#6`. Mark: CHANGES (C-CONFIG).
   JSON Schema validation at load; a bad config refuses to start.
+
+**ST-5**
+- Given: a task that stopped without a result the scheduler acts on: `paused`, `failed`, `needs_owner`, or
+  `queued` behind a failed or canceled task (stranded).
+- Then: the board lists it under waiting for the owner with its reason (its latest `task_state` detail; for a
+  stranded task `waits on failed <id>` or `waits on canceled <id>`) and its open question. `fanin overview` prints
+  the reason; `fanin status` counts `failed` and `stranded`. A stranded task is not counted as next work.
+- Source: incident 2026-11-29 (stuck tasks invisible). Test: `internal/api/board_test.go`,
+  `cmd/fanin/cmd_overview_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
 
 ## 15. rotate-state
 
@@ -935,6 +997,56 @@ These scenarios cover how owner answers reach workers and what the owner session
 - An owner answer is such a writer: when the task moved on while the answer was delivered, the question closes
   and the task stays as the other writer left it.
 - Source: —. Test: —. Mark: CHANGES.
+
+**OA-11**
+- `fanin task resume <task> [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/resume`, MCP
+  `fanin_resume`) queues a `paused`, `needs_owner` or `failed` task again. In one transaction its open run ends `canceled`
+  with the resume detail, its open questions close, the task moves to `queued`, and one `task_resumed` event
+  records `resumed by the owner: <reason>` (default `resumed by the owner`); the scheduler closes the pane of the
+  run it ended and frees a merge lock the task left.
+- The next spawn of a task with earlier runs skips the picker: it keeps the last run's hint and worktree and its
+  prompt carries the handover of the last run (branch, open PR, errors, tail). The resumed task gets one more run;
+  a spent budget on it pauses the task again.
+- Any other state is refused with 409 and nothing is logged; an unknown task is 404, a missing token 401.
+- Source: incident 2026-11-29 (no way to resume a paused task). Test: `internal/owner/stuck_test.go`,
+  `internal/sched/resume_task_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`,
+  `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES.
+
+**OA-12**
+- `fanin task release <task> [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/release`, MCP
+  `fanin_release`) drops a queued task's `after` waits on `failed` or `canceled` tasks, so a chain stranded
+  behind them runs on without cancel and re-add. Waits on other tasks stay. One `task_released` event records
+  `released by the owner: dropped <ids>: <reason>`.
+- A task that is not queued, or has no such wait, is refused with 409 and nothing is logged; an unknown task is
+  404, a missing token 401.
+- Source: incident 2026-11-29 (H6, a chain stranded behind a failed task). Test: `internal/owner/stuck_test.go`,
+  `internal/store/status_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`,
+  `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES.
+
+**OA-13**
+- Given: a task stops progressing without a result the scheduler acts on: paused (budget, wall time, review
+  nudges, conflicts), or failed (worker timeout after its last run, failed spawn, failed gate).
+- Then: its slot is free and the owner gets one question of kind `stuck` (no run, no free text) through the
+  questions list and the push channel: `<task> is <state>: <detail>` with the options `resume` (recommended: a
+  fresh run with the handover of the last run), `release dependents` (only when queued tasks wait on a failed
+  task) and `cancel`. A task with an open question gets no second one. On start the loop asks for every such task
+  that has none.
+- Source: owner addition 2026-11-29 (no silent stall). Test: `internal/sched/stuck_test.go`,
+  `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-14**
+- Given: a queued task waits (`after`) on a task that ended `failed` or `canceled`.
+- Then: the waiting task gets its own `stuck` question: `<task> waits on failed <id>` with the options `release`
+  (recommended) and `cancel`. A wait on a paused task is not stranded: the paused task has its own question.
+- Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`. Mark: CHANGES.
+
+**OA-15**
+- Given: the owner answers a `stuck` question (`fanin answer`, the UI or `fanin_answer`).
+- Then: nothing goes to a worker; the picked option runs as the owner command: `resume` is `ResumeTask`,
+  `release` is `ReleaseTask`, `release dependents` releases each queued task that waits on this one, `cancel` is
+  `Cancel`, each with the reason `owner answered question <id>`. The commands close the question. A command that
+  is refused (the task moved on) is the answer's error and the question stays open.
+- Source: owner addition 2026-11-29. Test: `internal/owner/stuck_test.go`. Mark: CHANGES.
 
 ## 17. Failure paths
 
@@ -1104,7 +1216,8 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   approaches (risks, non-goals) and a recommended one, or mode `review` with only risks and gaps; then 1-20 tasks
   with a unique key, a prompt, `allowed_paths` and checks, `after` only on earlier keys. Anything else, a failed run,
   a plan task the config refuses, or no planner or owner channel ends the task failed with `plan failed: …` and a
-  note to the owner; nothing is asked or queued.
+  note to the owner; no plan question is asked and nothing is queued. The failed task gets its `stuck` question
+  (OA-13).
 - Source: —. Test: `internal/plan/plan_test.go`, `internal/sched/plan_test.go`. Mark: CHANGES (C-LOOP).
 
 **PL-3**

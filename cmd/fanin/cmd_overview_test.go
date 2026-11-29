@@ -19,7 +19,7 @@ import (
 var overviewT0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 
 // overviewSnapshot is the ST-2 fixture: alpha has a batch of five done tasks, queued work, an owner question,
-// both holds and a decision; gamma has nothing open.
+// a paused, a failed and a stranded task, both holds and a decision; gamma has nothing open.
 func overviewSnapshot() wire.Snapshot {
 	task := func(id, title, state string) wire.BoardTask {
 		return wire.BoardTask{ID: id, Title: title, State: state, Shape: "pr", UpdatedAt: overviewT0}
@@ -28,6 +28,12 @@ func overviewSnapshot() wire.Snapshot {
 	blocked.Blocked = true
 	asking := task("a8", "pick a model", string(model.TaskNeedsOwner))
 	asking.QuestionID = "q1"
+	paused := task("a9", "paused for a while", string(model.TaskPaused))
+	paused.Reason = "paused a9-1: token budget spent"
+	failed := task("a13", "spawn it", string(model.TaskFailed))
+	failed.Reason = "spawn failed: invalid_agent_name"
+	stranded := task("a14", "after the failed one", string(model.TaskQueued))
+	stranded.Blocked, stranded.Reason = true, "waits on failed a13"
 	return wire.Snapshot{
 		Projects: []string{projAlpha, projGamma},
 		Board: []wire.BoardProject{
@@ -38,7 +44,7 @@ func overviewSnapshot() wire.Snapshot {
 					task("a2", "second", string(model.TaskDone)),
 				}},
 				Next:    []wire.BoardTask{task("a6", "the next one", string(model.TaskQueued)), blocked},
-				Waiting: []wire.BoardTask{asking, task("a9", "paused for a while", string(model.TaskPaused))},
+				Waiting: []wire.BoardTask{asking, paused, failed, stranded},
 				Ready: []wire.BoardReady{{ID: "a12", Title: "ship the report", PR: 17,
 					Verdict: "GREEN ship the report; changes code", UpdatedAt: overviewT0}},
 				Holds: []wire.Hold{

@@ -89,6 +89,12 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	if task.Shape == model.ShapePlan {
 		return s.beginPlan(ctx, p, task, slot)
 	}
+	if cont, err := s.continuation(ctx, p, task); err != nil || cont.ok {
+		if err != nil {
+			return err
+		}
+		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
+	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
@@ -178,8 +184,21 @@ const IdleDetail = "idle: "
 
 // spawn writes the run row, then starts the worker in the background; a failed spawn is a failed run (SP-8).
 func (s *Scheduler) spawn(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked string) error {
+	return s.spawnRun(ctx, p, task, slot, hint, picked, "", prompt.Handover{})
+}
+
+// spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason.
+func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
+	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
-	spec, err := s.spec(p, task, hint, picked, "")
+	var doc string
+	if ho.Reason != "" {
+		if tree, ok := treeOf(p, task, hint); ok {
+			ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
+		}
+		doc = ho.Markdown()
+	}
+	spec, err := s.spec(p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.end(ctx, task, err.Error(), true)
@@ -195,7 +214,7 @@ func (s *Scheduler) spawn(ctx context.Context, p config.Project, task model.Task
 		if err != nil {
 			return err
 		}
-		run = model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint,
+		run = model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
 			Token: model.Token(rand.Text()), Worker: model.Worker{Agent: AgentName(task.ID, n)}}
 		if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 			return err
@@ -280,9 +299,6 @@ func promptName(kind string, shape model.Shape, forge string) prompt.Name {
 func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
 }
-
-// AgentName is the agent of the task's run number n; it carries no lane name (SCENARIOS LN-1).
-func AgentName(task model.TaskID, n int) string { return fmt.Sprintf("%s-%d", task, n) }
 
 // nextRunNumber is one past the task's latest run, so a failed run's number is never reused (SP-8).
 func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, error) {

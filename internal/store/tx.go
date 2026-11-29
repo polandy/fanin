@@ -166,6 +166,42 @@ func (t *Tx) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
 	return readTask(ctx, t.tx, id)
 }
 
+// ProjectTasks reads the tasks of project inside the transaction, oldest first.
+func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE project = ?
+		ORDER BY created_at, id`, project)
+	if err != nil {
+		return nil, fmt.Errorf("store: read tasks of project %q: %w", project, err)
+	}
+	return scanAll(rows, scanTask)
+}
+
+// LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
+func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
+	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail
+		FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
+	}
+	return ev, nil
+}
+
+// SetTaskAfter replaces the tasks that task id waits on; the caller logs why (see SCENARIOS OA-12).
+func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.TaskID) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	enc, err := json.Marshal(nonNil(after))
+	if err != nil {
+		return fmt.Errorf("store: encode after of task %q: %w", id, err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET after_ids = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(enc), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set after of task %q: %w", id, err)
+	}
+	return nil
+}
+
 // CreateRun inserts run (state starting when empty, started now) with its worker and appends run_started.
 func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if run.ID == "" || run.TaskID == "" || run.Number < 1 {

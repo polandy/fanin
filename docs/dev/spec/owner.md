@@ -18,7 +18,9 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
   `running`; nothing is delivered (SCENARIOS WA-3). A run without an open question changes nothing.
 - Kinds: `dialog` (a worker's numbered menu; only an option number is a valid answer) and `transcript` (a
   question in the worker's output; free text too when `allow_text` is set) and `plan` (a plan revision to approve,
-  drop or answer with feedback; nothing is delivered, the scheduler reads the recorded answer, see [plan](plan.md)).
+  drop or answer with feedback; nothing is delivered, the scheduler reads the recorded answer, see [plan](plan.md))
+  and `stuck` (a task that stopped without a result, asked by `AskStuck` with no run and no state change; its
+  answer runs an owner command, see below).
 - `AskWith(ctx, q, before)` is `Ask` that first runs `before` in the same transaction, so a caller's own write (the
   plan revision) and the question land together or not at all (SCENARIOS PL-3).
 
@@ -27,6 +29,12 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
 (SCENARIOS OA-7).
 
 ## Answers
+
+An answer to a `stuck` question delivers nothing: after the parse it runs the picked option's command with the
+reason `owner answered question <id>`: `resume` is `ResumeTask`, `release` is `ReleaseTask`, `release dependents`
+releases every queued task that waits on this one, `cancel` is `Cancel`. The command closes the question; a refused
+command is the answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other
+kind.
 
 `Service.Answer(ctx, task, raw, ref)` takes the newest open question of the task. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
@@ -54,6 +62,9 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 |---|---|
 | `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6) |
 | `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8) |
+| `ResumeTask(task, reason)` | queues a `paused`, `needs_owner` or `failed` task again: its open run ends `canceled` and its open questions are answered with the resume, and `task_resumed` with `resumed by the owner: <reason>` (`RunID`: the run it ended, if any) is logged last. Any other state is `ErrNotResumable` (SCENARIOS OA-11) |
+| `ReleaseTask(task, reason)` | drops a queued task's `after` waits on `failed` or `canceled` tasks and logs `task_released` with `released by the owner: dropped <ids>: <reason>`. A task that is not queued or has no such wait is `ErrNotStranded` (SCENARIOS OA-12) |
+| `AskStuck(task)` | stores the `stuck` question of a stuck task without changing its state and pushes a note: `resume`, `release dependents` (only when queued tasks wait on the failed task) and `cancel` for a paused or failed task, `release` and `cancel` for a queued task behind a failed or canceled one. A task with an open question, or one that is not stuck, gets none; it returns whether it asked (SCENARIOS OA-13, OA-14) |
 | `LiftHold(id)` | lifts an active hold (SCENARIOS MG-4) |
 | `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and clears it (SCENARIOS FP-2, CH-3). Returns false when already set |
 | `Resume(project)` | clears the flag |

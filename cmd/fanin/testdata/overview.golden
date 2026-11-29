@@ -7,9 +7,11 @@ alpha
   next (2):
     a6 the next one
     a7 after the next [blocked]
-  waiting for owner (2):
+  waiting for owner (4):
     a8 pick a model [needs_owner, question q1]
-    a9 paused for a while [paused]
+    a9 paused for a while [paused]: paused a9-1: token budget spent
+    a13 spawn it [failed]: spawn failed: invalid_agent_name
+    a14 after the failed one [blocked]: waits on failed a13
   ready for go (1):
     #17 a12 ship the report: GREEN ship the report; changes code
   holds (2):

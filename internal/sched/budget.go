@@ -22,10 +22,10 @@ func spent(b model.Budget, lim config.Budgets) string {
 }
 
 // checkBudget hands a live run whose budget is spent over to a fresh run, or pauses its task once the task has
-// used max_runs_per_task runs.
+// used max_runs_per_task runs; a reported run is gated, never paused (AW-15).
 func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.Event) error {
 	run, ok, err := s.liveRun(ctx, ev.TaskID, ev.RunID)
-	if err != nil || !ok {
+	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
 	if reason := spent(run.Budget, p.Budgets); reason != "" {

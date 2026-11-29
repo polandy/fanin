@@ -48,31 +48,36 @@ func (s *Service) Cancel(ctx context.Context, id model.TaskID, reason string) er
 		reason = DefaultCancelReason
 	}
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		task, err := tx.Task(ctx, id)
-		if err != nil {
-			return err
-		}
-		if task.State.Terminal() || task.State == model.TaskPostMerge {
-			return fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
-				ErrNotCancellable, id, task.State)
-		}
-		if err := cancelRun(ctx, tx, id, reason); err != nil {
-			return err
-		}
-		if err := closeQuestions(ctx, tx, id, reason); err != nil {
-			return err
-		}
-		if err := tx.SetTaskState(ctx, id, model.TaskCanceled, reason); err != nil {
-			return err
-		}
-		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
-			Detail: reason})
-		return err
+		return cancelTx(ctx, tx, id, reason)
 	})
 	if err != nil {
 		return fmt.Errorf("owner: cancel task %q: %w", id, err)
 	}
 	return nil
+}
+
+// cancelTx is Cancel inside tx.
+func cancelTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return err
+	}
+	if task.State.Terminal() || task.State == model.TaskPostMerge {
+		return fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
+			ErrNotCancellable, id, task.State)
+	}
+	if err := cancelRun(ctx, tx, id, reason); err != nil {
+		return err
+	}
+	if err := closeQuestions(ctx, tx, id, cancelAnswer+reason); err != nil {
+		return err
+	}
+	if err := tx.SetTaskState(ctx, id, model.TaskCanceled, reason); err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
+		Detail: reason})
+	return err
 }
 
 // cancelRun ends the task's latest run canceled when it is still open.
@@ -87,8 +92,8 @@ func cancelRun(ctx context.Context, tx *store.Tx, id model.TaskID, reason string
 	return tx.SetRunState(ctx, run.ID, model.RunCanceled, reason)
 }
 
-// closeQuestions answers each open question of the task with the cancel, so they leave the owner's list.
-func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
+// closeQuestions answers each open question of the task with answer, so they leave the owner's list.
+func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, answer string) error {
 	for {
 		q, err := tx.OpenTaskQuestion(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
@@ -97,7 +102,7 @@ func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, reason s
 		if err != nil {
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, cancelAnswer+reason); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, answer); err != nil {
 			return err
 		}
 	}

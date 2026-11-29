@@ -200,3 +200,41 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 	}
 	return false
 }
+
+// ResumedReason is the handover reason of a queued task with earlier runs that no resume names (SCENARIOS OA-11).
+const ResumedReason = "resumed"
+
+// continued is the continuation of a queued task with earlier runs: its last run and that run's handover.
+type continued struct {
+	ok       bool
+	last     model.Run
+	handover prompt.Handover
+}
+
+// continuation reads whether a queued task continues its last run; the reason is the latest task_resumed detail.
+func (s *Scheduler) continuation(ctx context.Context, p config.Project, task model.Task) (continued, error) {
+	runs, err := s.d.Store.Runs(ctx, task.ID)
+	if err != nil || len(runs) == 0 || task.Shape == model.ShapePlan {
+		if err != nil {
+			err = fmt.Errorf("sched: read the runs of %s: %w", task.ID, err)
+		}
+		return continued{}, err
+	}
+	evs, err := s.d.Store.Events(ctx, task.ID)
+	if err != nil {
+		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
+	}
+	reason := ResumedReason
+	for _, ev := range evs {
+		if ev.Type == model.EventTaskResumed {
+			reason = cmp.Or(ev.Detail, ResumedReason)
+		}
+	}
+	last := runs[len(runs)-1]
+	ho, err := s.handover(ctx, last, reason)
+	if err != nil {
+		return continued{}, err
+	}
+	s.logFor(p.Name, task.ID, last.ID).InfoContext(ctx, "sched: continuing the last run", "reason", reason)
+	return continued{ok: true, last: last, handover: ho}, nil
+}

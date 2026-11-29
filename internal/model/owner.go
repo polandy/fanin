@@ -28,10 +28,13 @@ const (
 	QuestionDialog QuestionKind = "dialog"
 	// QuestionPlan asks the owner to approve a plan revision; the scheduler reads the answer (see SCENARIOS PL-3).
 	QuestionPlan QuestionKind = "plan"
+	// QuestionStuck asks the owner what becomes of a task that stopped; the answer runs an owner command (see
+	// SCENARIOS OA-13, OA-15).
+	QuestionStuck QuestionKind = "stuck"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

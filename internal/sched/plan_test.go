@@ -218,13 +218,14 @@ func TestPlanFailed(t *testing.T) {
 		h, _ := planHarness(t, &fakePlanner{err: errPlannerDown})
 		h.addTask(planTask("p1"))
 		h.until(h.taskIn("p1", model.TaskFailed))
-		h.until(func() bool { return len(h.nt.sent()) == 1 })
+		h.stuckQuestion("p1")
+		h.until(func() bool { return len(h.nt.sent()) == 2 })
 
 		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, errPlannerDown.Error()) {
 			t.Errorf("detail = %q, want a plan failure with the planner's error", got)
 		}
-		if qs := h.openQuestions(); len(qs) != 0 {
-			t.Errorf("open questions = %+v, want none", qs)
+		if qs := h.openQuestions(); len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
+			t.Errorf("open questions = %+v, want the stuck question only (OA-13)", qs)
 		}
 	})
 
@@ -236,8 +237,9 @@ func TestPlanFailed(t *testing.T) {
 		if got := h.lastDetail("p1"); !strings.Contains(got, `plan task "schema"`) {
 			t.Errorf("detail = %q, want the refused plan task named", got)
 		}
-		if qs := h.openQuestions(); len(qs) != 0 {
-			t.Errorf("open questions = %+v, want none", qs)
+		h.stuckQuestion("p1")
+		if qs := h.openQuestions(); len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
+			t.Errorf("open questions = %+v, want the stuck question only (OA-13)", qs)
 		}
 	})
 

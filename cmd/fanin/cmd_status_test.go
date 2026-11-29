@@ -140,6 +140,34 @@ func TestStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("ST-5_a_failed_task_and_its_stranded_dependent_are_counted", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			for _, task := range []model.Task{
+				{ID: "a1", Project: projAlpha, Title: "build it", Shape: model.ShapePR},
+				{ID: "a2", Project: projAlpha, Title: "after it", Shape: model.ShapePR, After: []model.TaskID{"a1"}},
+				{ID: "a3", Project: projAlpha, Title: "next", Shape: model.ShapePR},
+			} {
+				if err := tx.CreateTask(ctx, task); err != nil {
+					return err
+				}
+			}
+			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "spawn failed")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, lines, errOut := statusRun(t, url, projAlpha)
+		if code != cli.ExitOK {
+			t.Fatalf("exit %d, stderr %s", code, errOut)
+		}
+		if want := "open: ready 1, failed 1, stranded 1"; len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+			t.Errorf("status = %q, want it to end in %q", lines, want)
+		}
+	})
+
 	t.Run("ST-1_lock_after_its_lease_ran_out_is_stale", func(t *testing.T) {
 		st, clk, url := startDaemon(t)
 		fillStatus(t, st)

@@ -24,6 +24,7 @@ const (
 	openReady      = "ready"
 	openBlocked    = "blocked"
 	openNeedsOwner = "needs-owner"
+	openStranded   = "stranded"
 )
 
 func init() {
@@ -65,9 +66,16 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 // statusLine renders one project; an unknown state in the snapshot is an error, never a guess.
 func statusLine(snap wire.Snapshot, project string) (string, error) {
 	var (
-		active                                bool
-		ready, blocked, paused, owner, failed int
+		active                                          bool
+		ready, blocked, paused, owner, failed, stranded int
 	)
+	// A queued task the board lists as waiting is stranded behind a failed or canceled task (SCENARIOS ST-5).
+	strand := map[string]bool{}
+	for _, b := range snap.Board {
+		for _, t := range b.Waiting {
+			strand[t.ID] = t.State == string(model.TaskQueued)
+		}
+	}
 	open := map[string]bool{}
 	tasks := map[string]bool{}
 	for _, t := range snap.Tasks {
@@ -88,9 +96,12 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		case model.TaskRunning, model.TaskGating, model.TaskPostMerge:
 			active = true
 		case model.TaskQueued:
-			if slices.ContainsFunc(t.After, func(id string) bool { return open[id] }) {
+			switch {
+			case strand[t.ID]:
+				stranded++
+			case slices.ContainsFunc(t.After, func(id string) bool { return open[id] }):
 				blocked++
-			} else {
+			default:
 				ready++
 			}
 		case model.TaskPaused:
@@ -116,7 +127,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		loop = loopActive
 	}
 	items := counts([]string{openReady, openBlocked, string(model.TaskPaused), openNeedsOwner,
-		string(model.TaskFailed)}, []int{ready, blocked, paused, owner, failed})
+		string(model.TaskFailed), openStranded}, []int{ready, blocked, paused, owner, failed, stranded})
 	for _, h := range snap.Holds {
 		if h.Project != project {
 			continue

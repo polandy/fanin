@@ -133,7 +133,7 @@ func TestDispatch(t *testing.T) {
 				cfg := testConfig()
 				cfg.Projects[0].Model = tc.projectModel
 				h := newHarness(t, cfg)
-				h.pk.res = pick.Result{Task: "fix the flaky test", Model: tc.picked}
+				h.pk.res = pick.Result{Task: flakyTask, Model: tc.picked}
 				h.start()
 				task := tc.task
 				task.ID, task.Title = "a1", "loop"
@@ -148,7 +148,7 @@ func TestDispatch(t *testing.T) {
 				if spec.Model != tc.want {
 					t.Errorf("model = %q, want %q", spec.Model, tc.want)
 				}
-				if !strings.Contains(spec.Prompt, "fix the flaky test") {
+				if !strings.Contains(spec.Prompt, flakyTask) {
 					t.Errorf("prompt lacks the picked task:\n%s", spec.Prompt)
 				}
 			})

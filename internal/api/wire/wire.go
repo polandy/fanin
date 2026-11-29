@@ -172,6 +172,8 @@ type BoardTask struct {
 	Blocked bool `json:"blocked,omitempty"`
 	// QuestionID names the open owner question of a task that waits for the owner.
 	QuestionID string `json:"question_id,omitempty"`
+	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
+	Reason string `json:"reason,omitempty"`
 }
 
 // BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -258,6 +260,11 @@ type AnswerRequest struct {
 
 // CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one.
 type CancelRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11, OA-12).
+type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
 }
 
