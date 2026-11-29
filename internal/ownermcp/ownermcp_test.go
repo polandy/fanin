@@ -79,6 +79,8 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolAnswer:    {argTask: "a1", argAnswer: "1"},
 		ToolGo:        {argTask: "a1"},
 		ToolStatus:    {},
+		ToolResume:    {argTask: "a1"},
+		ToolRelease:   {argTask: "a2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -136,4 +138,49 @@ func resultText(res *mcp.CallToolResult) string {
 		}
 	}
 	return b.String()
+}
+
+func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
+	for _, tc := range []struct {
+		tool, path string
+	}{
+		{ToolResume, "/api/v1/tasks/a1/resume"},
+		{ToolRelease, "/api/v1/tasks/a1/release"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			var (
+				got  wire.ReasonRequest
+				path string
+			)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				path = r.URL.Path
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "queued"})
+			}))
+			t.Cleanup(srv.Close)
+			cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
+				Arguments: map[string]any{argTask: "a1", "reason": "budget raised"}})
+			if err != nil || res.IsError {
+				t.Fatalf("CallTool = %v %q", err, resultText(res))
+			}
+			if path != tc.path || got.Reason != "budget raised" || resultText(res) != "a1: queued" {
+				t.Errorf("path %q body %+v text %q; want %q with the reason", path, got, resultText(res), tc.path)
+			}
+		})
+	}
+	t.Run("a_missing_task_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		for _, tool := range []string{ToolResume, ToolRelease} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
+				Arguments: map[string]any{argTask: ""}})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs a task") {
+				t.Errorf("%s: %v %q; want the missing-argument error", tool, err, resultText(res))
+			}
+		}
+	})
 }

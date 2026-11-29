@@ -1,0 +1,170 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// stuckQuestion waits for the open stuck question of task id and returns it.
+func (h *harness) stuckQuestion(id model.TaskID) model.OwnerQuestion {
+	h.t.Helper()
+	var q model.OwnerQuestion
+	h.until(func() bool {
+		var err error
+		q, err = h.st.OpenTaskQuestion(h.t.Context(), id)
+		return err == nil && q.Kind == model.QuestionStuck
+	})
+	return q
+}
+
+// labels lists the option labels of q.
+func labels(q model.OwnerQuestion) []string {
+	var out []string
+	for _, o := range q.Options {
+		out = append(out, o.Label)
+	}
+	return out
+}
+
+// questionsOf counts the open questions of task id.
+func (h *harness) questionsOf(id model.TaskID) int {
+	return len(slices.DeleteFunc(h.openQuestions(), func(q model.OwnerQuestion) bool { return q.TaskID != id }))
+}
+
+// checkStuck checks the question of a stopped task: no run, no free text, resume recommended, a note pushed.
+func (h *harness) checkStuck(q model.OwnerQuestion, want []string, text string) {
+	h.t.Helper()
+	if got := labels(q); !slices.Equal(got, want) {
+		h.t.Errorf("options = %q, want %q", got, want)
+	}
+	if q.RunID != "" || q.AllowText || q.Recommended != 0 {
+		h.t.Errorf("question = run %q, text %t, recommended %d; want no run, no text, the first option", q.RunID,
+			q.AllowText, q.Recommended)
+	}
+	if !strings.Contains(q.Question, text) {
+		h.t.Errorf("question = %q, want it to name %q", q.Question, text)
+	}
+	h.until(func() bool {
+		return slices.ContainsFunc(h.nt.sent(), func(n notify.Note) bool { return n.TaskID == q.TaskID })
+	})
+}
+
+func TestStuckQuestion(t *testing.T) {
+	stopped := []string{"resume", "cancel"}
+
+	t.Run("OA-13_a_paused_task_frees_its_slot_and_asks_the_owner", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.pauseOnBudget(run)
+		q := h.stuckQuestion("a1")
+		h.checkStuck(q, stopped, "a1 is paused: paused a1-1: token budget spent")
+		if got := h.task("a1").State; got != model.TaskPaused {
+			t.Errorf("task = %s, want it left %s", got, model.TaskPaused)
+		}
+	})
+
+	t.Run("OA-13_a_failed_spawn_asks_the_owner", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.rt.startErr = errors.New("herdr: invalid_agent_name")
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		h.checkStuck(h.stuckQuestion("a1"), stopped, "a1 is failed: spawn failed")
+	})
+
+	t.Run("OA-13_the_last_runs_timeout_asks_the_owner", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.start()
+		h.idleOut(h.startOwner("a1"))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		h.checkStuck(h.stuckQuestion("a1"), stopped, TimeoutDetail)
+	})
+
+	t.Run("OA-13_on_start_a_stuck_task_without_a_question_is_asked_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.addTask(model.Task{ID: "a1", Title: "old"})
+		h.addTask(model.Task{ID: "a2", Title: "asked"})
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			for _, id := range []model.TaskID{"a1", "a2"} {
+				if err := tx.SetTaskState(ctx, id, model.TaskRunning, "spawn"); err != nil {
+					return err
+				}
+				if err := tx.SetTaskState(ctx, id, model.TaskFailed, "spawn failed a-1: gone"); err != nil {
+					return err
+				}
+			}
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionTranscript,
+				Question: "what now?", Options: []model.Option{{Label: "x"}, {Label: "y"}}})
+			return err
+		})
+		h.start()
+		h.checkStuck(h.stuckQuestion("a1"), stopped, "a1 is failed")
+		h.quiet()
+		if n := h.questionsOf("a2"); n != 1 {
+			t.Errorf("open questions of a2 = %d, want its own one only", n)
+		}
+		h.restart()
+		if n := h.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions of a1 after a restart = %d, want 1", n)
+		}
+	})
+
+	t.Run("OA-14_the_dependents_of_a_failed_task_are_asked", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.rt.startErr = errors.New("herdr: invalid_agent_name")
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		h.until(h.taskIn("a1", model.TaskFailed))
+		h.checkStuck(h.stuckQuestion("a1"), []string{"resume", "release dependents", "cancel"}, "a1 is failed")
+		h.checkStuck(h.stuckQuestion("a2"), []string{"release", "cancel"}, "a2 waits on failed a1")
+		if got := h.task("a2").State; got != model.TaskQueued {
+			t.Errorf("dependent = %s, want it left %s", got, model.TaskQueued)
+		}
+	})
+
+	t.Run("OA-14_the_dependents_of_a_canceled_task_are_asked", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		h.startOwner("a1")
+		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		if err := svc.Cancel(t.Context(), "a1", "obsolete"); err != nil {
+			t.Fatal(err)
+		}
+		h.checkStuck(h.stuckQuestion("a2"), []string{"release", "cancel"}, "a2 waits on canceled a1")
+	})
+
+	t.Run("OA-14_a_wait_on_a_paused_task_is_not_stranded", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.addTask(model.Task{ID: "a2", Title: "next", After: []model.TaskID{"a1"}})
+		h.pauseOnBudget(run)
+		h.stuckQuestion("a1")
+		h.quiet()
+		if n := h.questionsOf("a2"); n != 0 {
+			t.Errorf("open questions of a2 = %d, want none behind a paused task", n)
+		}
+	})
+}

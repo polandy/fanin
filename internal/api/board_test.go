@@ -49,8 +49,8 @@ func newFleetEnv(t *testing.T, fleet Fleet) *env {
 	return &env{st: st, clk: clk, srv: srv, reg: reg}
 }
 
-// fillBoard builds the ST-2 fixture in alpha: one done task before the batch, five inside it, and one task of
-// every other board section.
+// fillBoard builds the ST-2 fixture in alpha: one done task before the batch, five inside it, one task of
+// every other board section, a failed task and a task stranded behind it.
 func fillBoard(t *testing.T, e *env) {
 	t.Helper()
 	step := func(fn func(ctx context.Context, tx *store.Tx) error) {
@@ -63,15 +63,22 @@ func fillBoard(t *testing.T, e *env) {
 				Shape: shape, After: after})
 		}
 	}
-	move := func(id string, states ...model.TaskState) func(context.Context, *store.Tx) error {
+	moveWith := func(id, detail string, states ...model.TaskState) func(context.Context, *store.Tx) error {
 		return func(ctx context.Context, tx *store.Tx) error {
-			for _, st := range states {
-				if err := tx.SetTaskState(ctx, model.TaskID(id), st, ""); err != nil {
+			for i, st := range states {
+				d := ""
+				if i == len(states)-1 {
+					d = detail
+				}
+				if err := tx.SetTaskState(ctx, model.TaskID(id), st, d); err != nil {
 					return err
 				}
 			}
 			return nil
 		}
+	}
+	move := func(id string, states ...model.TaskState) func(context.Context, *store.Tx) error {
+		return moveWith(id, "", states...)
 	}
 	verdict := func(id, detail string) func(context.Context, *store.Tx) error {
 		return func(ctx context.Context, tx *store.Tx) error {
@@ -99,7 +106,7 @@ func fillBoard(t *testing.T, e *env) {
 		return err
 	})
 	step(create("p1", model.ShapePR))
-	step(move("p1", model.TaskRunning, model.TaskPaused))
+	step(moveWith("p1", "paused p1-1: token budget spent", model.TaskRunning, model.TaskPaused))
 	step(create("r1", model.ShapePR))
 	step(move("r1", model.TaskRunning, model.TaskGating))
 	step(verdict("r1", "gate_unread"))
@@ -113,6 +120,9 @@ func fillBoard(t *testing.T, e *env) {
 			FixTask: "d5"})
 		return err
 	})
+	step(create("f1", model.ShapePR))
+	step(moveWith("f1", "spawn failed: invalid_agent_name", model.TaskRunning, model.TaskFailed))
+	step(create("s1", model.ShapePR, "f1"))
 }
 
 // TestSnapshot covers the board data and the hosts view (see SCENARIOS ST-2, ST-3).

@@ -13,7 +13,25 @@
       "title": "title p1",
       "state": "paused",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:24:07Z"
+      "updated_at": "2026-03-04T06:24:07Z",
+      "reason": "paused p1-1: token budget spent"
+    },
+    {
+      "id": "f1",
+      "title": "title f1",
+      "state": "failed",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:35:07Z",
+      "reason": "spawn failed: invalid_agent_name"
+    },
+    {
+      "id": "s1",
+      "title": "title s1",
+      "state": "queued",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:36:07Z",
+      "blocked": true,
+      "reason": "waits on failed f1"
     }
   ],
   "gamma": []

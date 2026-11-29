@@ -331,6 +331,128 @@ func TestCancelRoute(t *testing.T) {
 	})
 }
 
+func TestResumeTaskRoute(t *testing.T) {
+	ctx := context.Background()
+	paused := func(t *testing.T, e *ownerEnv) {
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "t1", model.TaskPaused, "paused r1: token budget spent")
+		})
+	}
+	t.Run("OA-11_resume_queues_a_paused_task_with_the_reason", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		paused(t, e)
+		ack, err := e.c.ResumeTask(ctx, "t1", "budget raised")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Status != wire.StatusOK || ack.Detail != detailTaskResumed {
+			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailTaskResumed)
+		}
+		evs := e.events(t, model.EventTaskResumed)
+		if len(evs) != 1 || evs[0].TaskID != "t1" || !strings.HasSuffix(evs[0].Detail, "budget raised") {
+			t.Errorf("task_resumed events %+v, want one for t1 with the reason", evs)
+		}
+	})
+	t.Run("OA-11_resume_of_a_running_task_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ResumeTask(ctx, "t1", "")
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+		if evs := e.events(t, model.EventTaskResumed); len(evs) != 0 {
+			t.Errorf("task_resumed events %+v, want none", evs)
+		}
+	})
+	t.Run("OA-11_resume_of_an_unknown_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ResumeTask(ctx, "nope", "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("OA-11_resume_needs_the_owner_token", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		paused(t, e)
+		_, err := client.New(e.url, "", nil).ResumeTask(ctx, "t1", "")
+		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+		if evs := e.events(t, model.EventTaskResumed); len(evs) != 0 {
+			t.Errorf("task_resumed events %+v, want none", evs)
+		}
+	})
+	t.Run("OA-11_resume_with_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		paused(t, e)
+		if got := e.postRaw(t, "/api/v1/tasks/t1/resume", "reason"); got != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)
+		}
+	})
+}
+
+func TestReleaseTaskRoute(t *testing.T) {
+	ctx := context.Background()
+	stranded := func(t *testing.T, e *ownerEnv) {
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "next", Shape: model.ShapePR,
+				After: []model.TaskID{"t1"}}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "t1", model.TaskFailed, "spawn failed")
+		})
+	}
+	t.Run("OA-12_release_drops_the_wait_on_a_failed_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		stranded(t, e)
+		ack, err := e.c.ReleaseTask(ctx, "t2", "t1 is obsolete")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Status != wire.StatusOK || ack.Detail != detailReleased {
+			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailReleased)
+		}
+		evs := e.events(t, model.EventTaskReleased)
+		if len(evs) != 1 || evs[0].TaskID != "t2" || !strings.HasSuffix(evs[0].Detail, "t1 is obsolete") {
+			t.Errorf("task_released events %+v, want one for t2 with the reason", evs)
+		}
+	})
+	t.Run("OA-12_release_of_a_task_without_a_stranded_wait_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ReleaseTask(ctx, "t1", "")
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+	})
+	t.Run("OA-12_release_of_an_unknown_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ReleaseTask(ctx, "nope", "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("OA-12_release_needs_the_owner_token", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		stranded(t, e)
+		_, err := client.New(e.url, "", nil).ReleaseTask(ctx, "t2", "")
+		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+	})
+	t.Run("OA-12_release_with_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		stranded(t, e)
+		if got := e.postRaw(t, "/api/v1/tasks/t2/release", "reason"); got != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)
+		}
+	})
+}
+
+// postRaw posts body to path with the owner token and returns the status code.
+func (e *ownerEnv) postRaw(t *testing.T, path, body string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, e.url+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode
+}
+
 func TestHoldLiftRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("MG-4_hold_lift_lifts_the_hold", func(t *testing.T) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -175,5 +176,45 @@ func TestNextTaskIDSkipsTakenIDs(t *testing.T) {
 			t.Errorf("NextTaskID = %q; want the count-based %s-2 skipped as taken", id, project)
 		}
 		return tx.CreateTask(ctx, model.Task{ID: id, Project: project, Title: "n", Shape: model.ShapePR})
+	})
+}
+
+func TestSetTaskAfter(t *testing.T) {
+	t.Run("OA-12_dropping_a_failed_predecessor_makes_the_dependent_ready", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, tk := range []model.Task{task("a"),
+				{ID: "b", Project: project, Title: "b", Shape: model.ShapePR, After: []model.TaskID{"a"}}} {
+				if err := tx.CreateTask(ctx, tk); err != nil {
+					return err
+				}
+			}
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskFailed} {
+				if err := tx.SetTaskState(ctx, "a", st, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		before := readRevision(t, s, "b")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskAfter(ctx, "b", nil) })
+		got, err := s.Task(ctx, "b")
+		if err != nil || len(got.After) != 0 || got.Revision != before+1 {
+			t.Errorf("b = after %v revision %d %v, want no after at revision %d", got.After, got.Revision, err, before+1)
+		}
+		ready, err := s.Ready(ctx, project)
+		if err != nil || len(ready) != 1 || ready[0].ID != "b" {
+			t.Errorf("ready = %v %v, want b", ready, err)
+		}
+	})
+	t.Run("OA-12_an_unknown_task", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskAfter(ctx, "nope", nil)
+		})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetTaskAfter = %v, want ErrNotFound", err)
+		}
 	})
 }
