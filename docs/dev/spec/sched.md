@@ -364,14 +364,38 @@ detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an 
 
 ### CI hold (MG-8)
 
-Before a merge, `Deps.BaseCI` reads the required checks of the project's base branch. A failed or cancelled check
-creates an owner task `fix red CI on <base>: <names>` and a `ci` hold naming it as the fix task, in one
-transaction; the merge is then held. A `ci` hold stops every merge but its fix task's, and every fresh worker but
-the fix task's: `nextTask` skips the held tasks, and a task held while its picker ran is logged with `paused: CI
-held, no new worker` and stays queued. The fix task never waits for a slot: with every slot used it takes slot
-`max_parallel + 1` (see Slots). The fix task's own merge skips the base check and lifts the hold with the
-merge; the project's other live workers get the `nudge-ci-fixed` nudge, and a nudge that fails is named in the
-merged detail. An unreadable base CI goes to the owner; without `Deps.BaseCI` nothing is read.
+`Deps.BaseCI` reads the checks on the head of the project's base branch, with the head's SHA. Every check on the
+base head counts as required. Per check name only the newest completed run counts (by its end time); pending runs
+are not completed. The base is:
+
+- red when the newest completed run of a check failed; a cancelled or skipped run never makes it red, so a run
+  superseded by a newer one counts by the newer one;
+- green when it is not red, no check is pending, the newest run of every check succeeded or was skipped, and at
+  least one succeeded;
+- unsettled otherwise (a pending check, a cancelled run with nothing newer, no checks).
+
+Before a merge the base is read. With no `ci` hold, a red base creates an owner task `fix red CI on <base>:
+<names>`, a `ci` hold naming it as the fix task and an armed `ci_hold` timer, in one transaction; the merge is then
+held. A `ci` hold stops every merge but its fix task's, and every fresh worker but the fix task's: `nextTask` skips
+the held tasks, and a task held while its picker ran is logged with `paused: CI held, no new worker` and stays
+queued. The fix task never waits for a slot: with every slot used it takes slot `max_parallel + 1` (see Slots).
+The fix task's own merge skips the base check and lifts the hold with the merge; the project's other live workers
+get the `nudge-ci-fixed` nudge, and a nudge that fails is named in the merged detail.
+
+The hold is re-read against the base as it is now: before each merge it holds, and every `CIHoldRecheck` (5 min)
+on its `ci_hold` timer, which `Run` arms at its start for a hold that has none. A green base lifts the hold with
+the detail `ci hold <id> lifted: <base> green at <sha>`. In the same transaction a fix task that never started (queued,
+no run) is cancelled with `ci hold <id> lifted: <base> green at <sha>, fix not needed`. Then every live worker of the
+project, a running fix task's too, gets the `nudge-ci-fixed` nudge; a failed nudge is logged. A red or unsettled
+base keeps the hold; the timer reads it again, and disarms once the hold is gone.
+
+The owner cancelling the fix task reads the base at once: green lifts the hold as above; red, unsettled or
+unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
+hold` lifts it now, see [owner](owner.md)).
+
+An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
+unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
+Without `Deps.BaseCI` nothing is read, no timer fires and no hold is lifted but by its fix or by hand.
 
 ## Resume and release (OA-11, OA-12)
 
@@ -455,7 +479,7 @@ A stop by ctx is never a task failure:
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The gate state of a gating task is held in memory; after a restart only an armed gate timer reads it again.
 - The squash body that `fanind`'s merger sends has no trailers yet.
-- The CI hold rule is a first simple one: any failed or cancelled check on the base branch, read before each merge.
+- The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - The merging, held and standing-go state is held in memory; after a restart a held merge needs a new go.
 - A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`, the
