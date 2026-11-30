@@ -47,11 +47,15 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `log.format` | `json` \| `text` | `json` | |
 | `log.level` | `debug` \| `info` \| `warn` \| `error` | `info` | |
 | `owner_token_env` | secret name | required | variable that holds the owner token |
-| `notify.kind` | `log` \| `signal` | `log` | push channel for owner questions, see [notify](notify.md) |
+| `notify.kind` | `log` \| `signal` \| `webhook` | `log` | push channel for owner questions, see [notify](notify.md) |
 | `notify.ui_url` | URI | none | UI base URL for the task link; required with `signal` |
 | `notify.signal_number` | `+<6-15 digits>` | none | the owner's own number; required with `signal`; never echoed in an error |
 | `notify.prefix` | string | `[<hostname>/fanin]` | starts every note |
 | `notify.signal_cli` | string | `signal-cli` | the program |
+| `notify.webhook_url` | `http(s)` URL | none | required with `webhook`; may hold credentials; never echoed or logged |
+| `notify.webhook_body` | Go template | `{"text":"{{.Message}}"}` | must render JSON; fields `Message`, `Text`, `Link`, `Prefix`, `Project`, `TaskID`, JSON-escaped |
+| `notify.webhook_header` | header name | none | one extra request header; needs `webhook_header_env` |
+| `notify.webhook_header_env` | secret name | none | variable that holds the header value; empty at start is refused |
 | `redaction.hosts` | list of strings | none | host names replaced by `<host>` in forge posts, see [forge](forge.md#redaction-of-posted-text-scenarios-fg-1) |
 | `redaction.patterns` | list of `{match, replace}` | none | regular expressions run after the built-in filter; one that does not compile is a `regexp-compiles` error |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |

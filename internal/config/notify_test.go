@@ -47,10 +47,10 @@ func TestNotify(t *testing.T) {
 		"webhook_url_not_http":     "notify:\n  kind: webhook\n  webhook_url: ftp://hook.example/x\n  ui_url: https://fanin.example/ui\n",
 		"webhook_header_no_env":    "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n  ui_url: https://fanin.example/ui\n  webhook_header: X-Api-Key\n",
 		"webhook_env_holds_secret": "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n  ui_url: https://fanin.example/ui\n  webhook_header: X-Api-Key\n  webhook_header_env: lower-secret\n",
-		"signal_without_number": "notify:\n  kind: signal\n  ui_url: https://fanin.example/ui\n",
-		"signal_without_ui_url": "notify:\n  kind: signal\n  signal_number: \"+15550100\"\n",
-		"number_not_e164":       "notify:\n  kind: signal\n  signal_number: \"+15550100x\"\n  ui_url: https://fanin.example/ui\n",
-		"unknown_key":           "notify:\n  kind: log\n  colour: red\n",
+		"signal_without_number":    "notify:\n  kind: signal\n  ui_url: https://fanin.example/ui\n",
+		"signal_without_ui_url":    "notify:\n  kind: signal\n  signal_number: \"+15550100\"\n",
+		"number_not_e164":          "notify:\n  kind: signal\n  signal_number: \"+15550100x\"\n  ui_url: https://fanin.example/ui\n",
+		"unknown_key":              "notify:\n  kind: log\n  colour: red\n",
 	} {
 		t.Run("OA-7_refused_"+name, func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yaml})))

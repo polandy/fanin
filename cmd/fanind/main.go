@@ -146,9 +146,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		log.Warn("fanind: hostname unreadable; notes are prefixed with local", "err", err)
 		host = config.HostLocal
 	}
-	notifier, err := notify.New(cfg.Notify, exec.Runner{}, host, log)
+	notifier, err := notify.New(cfg.Notify, exec.Runner{}, host, log, notify.WithGetenv(d.getenv), notify.WithClock(d.clock))
 	if err != nil {
-		return fmt.Errorf("fanind: %w; fix notify.kind in fanin.yaml of %s", err, *cfgPath)
+		return fmt.Errorf("fanind: %w; fix the notify keys in fanin.yaml of %s", err, *cfgPath)
 	}
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)

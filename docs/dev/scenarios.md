@@ -1175,6 +1175,16 @@ These scenarios cover how owner answers reach workers and what the owner session
   owner sees no stale question.
 - Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`. Mark: CHANGES.
 
+**OA-19**
+- Given: `notify.kind: webhook` with a URL, a body template and optionally a header whose value comes from a
+  named environment variable.
+- Then: each owner note is POSTed as JSON with the same message rules as Signal (prefix, at most 600 chars, link
+  to `/#/task/<id>`). A non-2xx answer, no answer or a timeout is `ErrSend` naming the status code or cause only;
+  the URL's credentials and the header value are in no log line, error or event. An empty header variable, a bad
+  URL or a template that renders no JSON stops `fanind` at start.
+- Source: owner addition 2026-11-30. Test: `internal/notify/webhook_test.go`, `internal/config/notify_test.go`.
+  Mark: CHANGES.
+
 ## 17. Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
