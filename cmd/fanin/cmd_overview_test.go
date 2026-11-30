@@ -97,6 +97,30 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("OB-6_token_totals_per_shape_model_and_phase_and_missing_readings", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Tokens = []wire.TokenTotal{
+			{Project: projAlpha, Shape: "pr", Model: "opus", Phase: "fix", Calls: 2, Input: 50, CacheCreation: 4,
+				CacheRead: 300, Output: 5, Billable: 110},
+			{Project: projAlpha, Shape: "pr", Phase: "nudge", Calls: 1, Missing: 1},
+		}
+		url := serveSnapshot(t, snap)
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
+		for _, want := range []string{
+			"tokens (billable-weighted)",
+			"pr opus fix: 2 calls, input 50, cache creation 4, cache read 300, output 5, billable 110",
+			"pr (default) nudge: 1 calls, input 0, cache creation 0, cache read 0, output 0, billable 0, 1 MISSING usage reading",
+		} {
+			if code != 0 || !strings.Contains(out, want) {
+				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+			}
+		}
+		_, gamma, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projGamma)
+		if strings.Contains(gamma, "tokens") {
+			t.Errorf("overview gamma = %q, want no tokens section", gamma)
+		}
+	})
+
 	t.Run("ST-2_one_project_by_name_and_an_unknown_one_is_an_error", func(t *testing.T) {
 		url := serveSnapshot(t, overviewSnapshot())
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projGamma)

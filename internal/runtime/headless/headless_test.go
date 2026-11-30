@@ -57,6 +57,28 @@ func TestRunArgvOutputAndUsage(t *testing.T) {
 	}
 }
 
+func TestRunAnswerWithoutUsageIsMissing(t *testing.T) {
+	t.Run("OB-6_an_answer_without_a_usage_object_is_reported_missing", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(wantArgv, testutil.Reply{Stdout: `{"type":"result","is_error":false,"result":"ok"}`})
+		got, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), spec())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if !got.Usage.Missing || got.Usage.Total() != 0 {
+			t.Errorf("usage = %+v, want Missing with no tokens", got.Usage)
+		}
+	})
+	t.Run("OB-6_a_usage_object_is_not_missing", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})
+		got, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), spec())
+		if err != nil || got.Usage.Missing {
+			t.Errorf("Run = %+v, %v; want a reading", got.Usage, err)
+		}
+	})
+}
+
 func TestRunPassesEnv(t *testing.T) {
 	rr := testutil.NewRecordingRunner(t)
 	rr.Expect(wantArgv, testutil.Reply{Stdout: okJSON})

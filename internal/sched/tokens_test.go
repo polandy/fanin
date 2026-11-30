@@ -1,0 +1,79 @@
+package sched
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/pick"
+	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/store"
+)
+
+func (h *harness) tokenTotals() map[model.Phase]model.TokenTotal {
+	h.t.Helper()
+	all, err := h.st.TokenTotals(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	out := map[model.Phase]model.TokenTotal{}
+	for _, g := range all {
+		out[g.Phase] = g
+	}
+	return out
+}
+
+func TestTokenAccounting(t *testing.T) {
+	t.Run("OB-6_a_pick_lands_in_the_ledger_with_the_pickers_model_and_the_tasks_shape", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Roles.Picker.Model = modelHaiku
+		h := newHarness(t, cfg)
+		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo,
+			Usage: headless.Usage{Input: 10, Output: 5, CacheCreation: 2, CacheRead: 100}}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.taskIn("a1", model.TaskDone))
+		want := model.TokenTotal{Project: "p1", Shape: model.ShapePR, Model: modelHaiku, Phase: model.PhasePick, Calls: 1,
+			TokenCount: model.TokenCount{Input: 10, CacheCreation: 2, CacheRead: 100, Output: 5}}
+		if diff := cmp.Diff(want, h.tokenTotals()[model.PhasePick]); diff != "" {
+			t.Errorf("pick totals (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OB-6_a_pick_without_a_usage_reading_is_reported_missing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo, Usage: headless.Usage{Missing: true}}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.taskIn("a1", model.TaskDone))
+		if got := h.tokenTotals()[model.PhasePick]; got.Missing != 1 || got.Total() != 0 {
+			t.Errorf("pick totals = %+v, want one missing reading and no tokens", got)
+		}
+		if got := h.events("a1", model.EventTokenUsage); len(got) != 1 {
+			t.Errorf("token_usage = %q, want one event naming the missing reading", got)
+		}
+	})
+
+	t.Run("OB-6_worker_tokens_split_into_implementation_and_each_fix_round", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.start()
+		run := r.startPR("a1", "")
+		add := func(in, out int64) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.AddWorkerTokens(ctx, run.ID, in, out) })
+		}
+		add(100, 10)
+		r.redRound(run, 1)
+		add(30, 3)
+		r.redRound(run, 2)
+		add(20, 2)
+		got := r.tokenTotals()
+		if g := got[model.PhaseImplementation].TokenCount; g.Input != 100 || g.Output != 10 {
+			t.Errorf("implementation = %+v, want 100 in and 10 out", g)
+		}
+		fix := got[model.PhaseFix]
+		if fix.Input != 50 || fix.Output != 5 || fix.Calls != 2 {
+			t.Errorf("fix = %+v, want two rounds with 50 in and 5 out", fix)
+		}
+	})
+}
