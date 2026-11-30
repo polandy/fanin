@@ -31,7 +31,22 @@ func TestNotify(t *testing.T) {
 			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("OA-19_webhook_keys_are_read", func(t *testing.T) {
+		y := "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n  webhook_body: '{\"text\":\"{{.Message}}\"}'\n" +
+			"  webhook_header: X-Api-Key\n  webhook_header_env: HOOK_KEY\n  ui_url: https://fanin.example/ui\n"
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + y}))
+		want := Notify{Kind: NotifyWebhook, WebhookURL: "https://hook.example/x", WebhookBody: `{"text":"{{.Message}}"}`,
+			WebhookHeader: "X-Api-Key", WebhookHeaderEnv: "HOOK_KEY", UIURL: "https://fanin.example/ui", SignalCLI: "signal-cli"}
+		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
+			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
+		}
+	})
 	for name, yaml := range map[string]string{
+		"webhook_without_url":      "notify:\n  kind: webhook\n  ui_url: https://fanin.example/ui\n",
+		"webhook_without_ui_url":   "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n",
+		"webhook_url_not_http":     "notify:\n  kind: webhook\n  webhook_url: ftp://hook.example/x\n  ui_url: https://fanin.example/ui\n",
+		"webhook_header_no_env":    "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n  ui_url: https://fanin.example/ui\n  webhook_header: X-Api-Key\n",
+		"webhook_env_holds_secret": "notify:\n  kind: webhook\n  webhook_url: https://hook.example/x\n  ui_url: https://fanin.example/ui\n  webhook_header: X-Api-Key\n  webhook_header_env: lower-secret\n",
 		"signal_without_number": "notify:\n  kind: signal\n  ui_url: https://fanin.example/ui\n",
 		"signal_without_ui_url": "notify:\n  kind: signal\n  signal_number: \"+15550100\"\n",
 		"number_not_e164":       "notify:\n  kind: signal\n  signal_number: \"+15550100x\"\n  ui_url: https://fanin.example/ui\n",
