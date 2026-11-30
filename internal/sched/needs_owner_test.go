@@ -214,3 +214,43 @@ func TestNeedsOwnerStale(t *testing.T) {
 		h.noSilentOwner()
 	})
 }
+
+func TestNeedsOwnerFaults(t *testing.T) {
+	t.Run("OA-16_an_unwritable_question_leaves_the_task_running_and_is_retried", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startAnalysis("a1")
+		h.fault("owner_questions", "INSERT")
+		h.report(run, model.Result{Kind: model.ResultBlocked, Text: "no access to the repo"})
+		h.until(h.logged(stepFailed))
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task after the fault = %s, want it left %s", got, model.TaskRunning)
+		}
+		h.noSilentOwner()
+		h.clearFault("owner_questions", "INSERT")
+		h.advance(RetryAfter)
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		h.checkStuck(h.stuckQuestion("a1"), worked, "no access to the repo")
+		h.noSilentOwner()
+	})
+
+	t.Run("GH-16_an_unwritable_nudge_back_leaves_the_run_reported_and_is_retried", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.fault("timers", "INSERT")
+		r.report(run, model.Result{Kind: model.ResultPushed, Branch: headBranch})
+		r.until(r.logged(stepFailed))
+		if got := r.run(run.ID).State; got != model.RunReported {
+			t.Errorf("run after the fault = %s, want it left %s", got, model.RunReported)
+		}
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none before the nudge is written", got)
+		}
+		r.clearFault("timers", "INSERT")
+		r.advance(RetryAfter)
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+	})
+}
