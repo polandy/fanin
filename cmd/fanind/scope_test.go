@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/sched"
@@ -54,6 +55,39 @@ func TestDaemonScopes(t *testing.T) {
 		if _, err := f.PostScope(t.Context(), alpha, ghPRNumber, "abc123", nil); !errors.Is(err,
 			forge.ErrUnknownProject) {
 			t.Errorf("PostScope(alpha) = %v, want ErrUnknownProject", err)
+		}
+	})
+}
+
+// see SCENARIOS PH-2
+func TestDaemonHygiene(t *testing.T) {
+	t.Run("PH-2_schedDeps_passes_the_forges_as_the_PR_hygiene", func(t *testing.T) {
+		cfg, err := config.Load(faninConfig(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := deps{getenv: func(string) string { return "" }, clock: clock.NewManual(t0),
+			runner: testutil.NewRecordingRunner(t),
+			workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+				return idleWorkers{}, idleWorkers{}
+			}}
+		sd, err := schedDeps(cfg, nil, nil, slog.New(slog.DiscardHandler), d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := sd.Hygiene.(*forges); !ok {
+			t.Errorf("Hygiene = %T, want *forges", sd.Hygiene)
+		}
+	})
+
+	t.Run("PH-2_a_project_without_loop_fanin_has_no_hygiene", func(t *testing.T) {
+		f, cfg, _, err := forgeSeam(t, faninConfig(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		alpha, _ := cfg.Project(project)
+		if _, err := f.Tidy(t.Context(), alpha, model.Task{}, forge.PR{}); !errors.Is(err, forge.ErrUnknownProject) {
+			t.Errorf("Tidy(alpha) = %v, want ErrUnknownProject", err)
 		}
 	})
 }

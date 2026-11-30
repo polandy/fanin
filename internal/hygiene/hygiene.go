@@ -1,0 +1,179 @@
+// Package hygiene checks and repairs in Go what a PR needs before any review or nudge and takes no judgement: a
+// conventional title and a branch that is not behind its base (SCENARIOS PH-1 to PH-4). No LLM is called.
+package hygiene
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/worktree"
+)
+
+// The git program, the remote it works against and the porcelain keys of `git worktree list`.
+const (
+	gitProgram   = "git"
+	remote       = "origin"
+	headsRef     = "refs/heads/"
+	keyWorktree  = "worktree "
+	keyBranch    = "branch "
+	mergeHeadRef = "MERGE_HEAD"
+)
+
+var (
+	// ErrGit is a git command that failed or could not run.
+	ErrGit = errors.New("hygiene: git failed")
+	// ErrPush is a push of the merged base that the remote refused; it is reported, never retried.
+	ErrPush = errors.New("hygiene: push failed")
+	// ErrTitle is a title the forge refused to change.
+	ErrTitle = errors.New("hygiene: set title failed")
+)
+
+var titleRe = regexp.MustCompile(`^(` + strings.Join(worktree.Types, "|") + `)(\([^)]+\))?!?: \S`)
+
+// ConventionalTitle reports whether title is "<type>[(scope)][!]: <subject>" with a Conventional Commit type.
+func ConventionalTitle(title string) bool { return titleRe.MatchString(title) }
+
+// Rewrite is the conventional title for a PR: the task title when it already is one, else "<type>: <task title>"
+// with the type of the head branch (<type>/<slug>) or worktree.TypeDefault. The branch is the fallback subject.
+func Rewrite(taskTitle, branch string) string {
+	subject := strings.Join(strings.Fields(taskTitle), " ")
+	if ConventionalTitle(subject) {
+		return subject
+	}
+	typ := worktree.TypeDefault
+	if t, _, ok := strings.Cut(branch, "/"); ok && slices.Contains(worktree.Types, t) {
+		typ = t
+	}
+	if subject == "" {
+		_, subject, _ = strings.Cut(branch, "/")
+		subject = strings.ReplaceAll(subject, "-", " ")
+	}
+	return typ + ": " + subject
+}
+
+// Titles changes the title of a PR on its forge.
+type Titles interface {
+	SetTitle(ctx context.Context, repo string, number int, title string) error
+}
+
+// Request is one PR to tidy: head is the PR as the scheduler read it.
+type Request struct {
+	Project   config.Project
+	Repo      string
+	Head      forge.PR
+	TaskTitle string
+}
+
+// Report says what Tidy changed on the PR.
+type Report struct {
+	// Title is the new title, empty when the title already matched.
+	Title string
+	// Merged is set when the base was merged into the branch and pushed.
+	Merged bool
+	// Conflict is set when the base does not merge cleanly: the merge is aborted and the worker is nudged.
+	Conflict bool
+}
+
+// Changed reports whether the PR head moved or its title changed, so the PR must be read again.
+func (r Report) Changed() bool { return r.Title != "" || r.Merged }
+
+// Tidy repairs PR hygiene through a forge and a runner.
+type Tidy struct {
+	Titles Titles
+	Runner runtime.Runner
+}
+
+// Run fixes the title and merges the base into the branch when it is behind. A conflicting merge is aborted and
+// reported as Conflict; a failed push is ErrPush; neither is retried here.
+func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
+	var rep Report
+	if !ConventionalTitle(req.Head.Title) {
+		title := Rewrite(req.TaskTitle, req.Head.HeadBranch)
+		if err := t.Titles.SetTitle(ctx, req.Repo, req.Head.Number, title); err != nil {
+			return rep, fmt.Errorf("%w: %s#%d title %q to %q: %w; set a Conventional Commit title by hand", ErrTitle,
+				req.Repo, req.Head.Number, req.Head.Title, title, err)
+		}
+		rep.Title = title
+	}
+	merged, conflict, err := t.catchUp(ctx, req)
+	rep.Merged, rep.Conflict = merged, conflict
+	return rep, err
+}
+
+// catchUp merges origin/<base> into the run's worktree when the branch is behind and pushes the merge. A branch
+// without a worktree (an opencode sandbox) is left alone.
+func (t Tidy) catchUp(ctx context.Context, req Request) (merged, conflict bool, err error) {
+	p, branch := req.Project, req.Head.HeadBranch
+	dir, err := t.worktreeOf(ctx, p, branch)
+	if err != nil || dir == "" {
+		return false, false, err
+	}
+	if _, err := t.git(ctx, dir, "fetch", remote, p.Base); err != nil {
+		return false, false, err
+	}
+	base := remote + "/" + p.Base
+	out, err := t.git(ctx, dir, "rev-list", "--count", "HEAD.."+base)
+	if err != nil {
+		return false, false, err
+	}
+	if n, convErr := strconv.Atoi(strings.TrimSpace(out)); convErr != nil {
+		return false, false, fmt.Errorf("%w: git rev-list --count in %s answered %q, want a number", ErrGit, dir, out)
+	} else if n == 0 {
+		return false, false, nil
+	}
+	if _, err := t.git(ctx, dir, "merge", "--no-edit", base); err != nil {
+		return false, true, t.abort(ctx, dir, err)
+	}
+	if _, err := t.git(ctx, dir, "push", remote, "HEAD:"+headsRef+branch); err != nil {
+		return false, false, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
+			err, base)
+	}
+	return true, false, nil
+}
+
+// abort leaves a failed merge: a conflict is aborted and is no error; any other merge failure is.
+func (t Tidy) abort(ctx context.Context, dir string, mergeErr error) error {
+	if _, err := t.git(ctx, dir, "rev-parse", "-q", "--verify", mergeHeadRef); err != nil {
+		return fmt.Errorf("%w: merge in %s: %w", ErrGit, dir, mergeErr)
+	}
+	if _, err := t.git(ctx, dir, "merge", "--abort"); err != nil {
+		return fmt.Errorf("%w: abort the conflicting merge in %s: %w; run git merge --abort there", ErrGit, dir, err)
+	}
+	return nil
+}
+
+// worktreeOf is the path of the worktree that has branch checked out, or "" when none has.
+func (t Tidy) worktreeOf(ctx context.Context, p config.Project, branch string) (string, error) {
+	out, err := t.git(ctx, p.Path, "worktree", "list", "--porcelain")
+	if err != nil {
+		return "", err
+	}
+	var dir string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, keyWorktree):
+			dir = filepath.Clean(strings.TrimPrefix(line, keyWorktree))
+		case line == keyBranch+headsRef+branch:
+			return dir, nil
+		}
+	}
+	return "", nil
+}
+
+func (t Tidy) git(ctx context.Context, dir string, args ...string) (string, error) {
+	res, err := t.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", dir}, args...),
+		Timeout: runtime.GitLimit(args...)})
+	if err != nil {
+		return "", fmt.Errorf("%w: git %s in %s: %w", ErrGit, strings.Join(args, " "), dir, err)
+	}
+	return string(res.Stdout), nil
+}

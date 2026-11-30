@@ -36,6 +36,16 @@ func (c *Client) Open(ctx context.Context, req forge.OpenRequest) (int, error) {
 	return n, nil
 }
 
+// SetTitle changes the title of PR number.
+func (c *Client) SetTitle(ctx context.Context, repo string, number int, title string) error {
+	if repo == "" || number <= 0 || strings.TrimSpace(title) == "" {
+		return fmt.Errorf("%w: set title of repo %q PR %d to %q; set all three", forge.ErrInvalidRequest, repo, number,
+			title)
+	}
+	_, err := c.gh(ctx, nil, "pr", "edit", strconv.Itoa(number), "--repo", repo, "--title", c.scrub.Scrub(title))
+	return err
+}
+
 // PostComment posts body as a comment on PR number and returns the comment's URL.
 func (c *Client) PostComment(ctx context.Context, repo string, number int, body string) (string, error) {
 	if repo == "" || number <= 0 || strings.TrimSpace(body) == "" {

@@ -1,0 +1,126 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hygiene"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+)
+
+const (
+	badTitle = "Add the widget"
+	oldSHA   = "0ld5ha"
+)
+
+var errPush = errors.New("remote: protected branch")
+
+// fakeHygiene records the heads it was asked to tidy and answers rep, or err.
+type fakeHygiene struct {
+	mu    sync.Mutex
+	heads []forge.PR
+	rep   hygiene.Report
+	err   error
+}
+
+func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.heads = append(f.heads, head)
+	return f.rep, f.err
+}
+
+func (f *fakeHygiene) tidied() []forge.PR {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]forge.PR(nil), f.heads...)
+}
+
+// badHead is a green PR whose title fails the conventional pattern and whose head is the old SHA.
+func badHead() forge.PR {
+	pr := greenPR()
+	pr.Title, pr.HeadSHA = badTitle, oldSHA
+	return pr
+}
+
+func TestPRHygiene(t *testing.T) {
+	t.Run("PH-1_a_bad_title_is_repaired_before_the_gate_and_the_PR_merges_without_a_nudge", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), badHead(), greenPR())
+		hy := &fakeHygiene{rep: hygiene.Report{Title: "feat: add the widget"}}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := hy.tidied(); len(got) != 1 || got[0].Title != badTitle {
+			t.Errorf("tidied heads = %v, want the one head with the bad title", got)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+
+	t.Run("PH-2_a_merged_base_moves_the_head_and_the_scope_and_gate_see_the_new_one", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), badHead(), greenPR())
+		sc := &fakeScopes{state: forge.StatusSuccess}
+		r.scopes = sc
+		r.hygiene = &fakeHygiene{rep: hygiene.Report{Merged: true}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]scopeCall{{PR: prNumber, Head: greenPR().HeadSHA}}, sc.posted()); diff != "" {
+			t.Errorf("scope posts (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+
+	t.Run("PH-3_a_conflict_hygiene_could_not_merge_still_nudges_the_worker", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), conflictPR(), greenPR())
+		hy := &fakeHygiene{rep: hygiene.Report{Conflict: true}}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		text := r.redRound(run, 1)
+		if !strings.Contains(text, "origin/main") || !strings.Contains(text, "CONFLICTING") {
+			t.Errorf("conflict nudge = %q, want merge origin/main and the reason", text)
+		}
+		if diff := cmp.Diff([]string{string(prompt.NudgeConflict)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("PH-4_a_failed_push_asks_the_owner_once_and_never_gates_or_retries", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), badHead())
+		hy := &fakeHygiene{err: errors.Join(hygiene.ErrPush, errPush)}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, HygieneFailedDetail+"#42: ") ||
+			!strings.Contains(got, errPush.Error()) {
+			t.Errorf("task detail = %q, want the hygiene failure with the push error", got)
+		}
+		r.noMerge()
+		if got := hy.tidied(); len(got) != 1 {
+			t.Errorf("tidy calls = %d, want 1", len(got))
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+		if n := r.f.prReads(); n != 1 {
+			t.Errorf("PR reads = %d, want the head read only", n)
+		}
+	})
+}

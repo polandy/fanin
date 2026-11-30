@@ -1,0 +1,210 @@
+package hygiene_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hygiene"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+const (
+	repo      = "acme/widget"
+	checkout  = "/work/widget"
+	tree      = "/work/widget-7-add-widget"
+	branch    = "feat/7-add-widget"
+	base      = "main"
+	remoteBr  = "origin/main"
+	taskText  = "add the widget"
+	goodTitle = "feat: add the widget"
+)
+
+var errBoom = errors.New("exit status 1")
+
+type fakeTitles struct {
+	set []string
+	err error
+}
+
+func (f *fakeTitles) SetTitle(_ context.Context, _ string, _ int, title string) error {
+	f.set = append(f.set, title)
+	return f.err
+}
+
+func git(dir string, args ...string) []string { return append([]string{"git", "-C", dir}, args...) }
+
+func listing() testutil.Reply {
+	return testutil.Reply{Stdout: "worktree " + checkout + "\nbranch refs/heads/main\n\nworktree " + tree +
+		"\nbranch refs/heads/" + branch + "\n"}
+}
+
+func request(title string) hygiene.Request {
+	return hygiene.Request{Project: config.Project{Name: "widget", Path: checkout, Base: base}, Repo: repo,
+		TaskTitle: taskText, Head: forge.PR{Number: 7, Title: title, HeadBranch: branch}}
+}
+
+func TestConventionalTitle(t *testing.T) {
+	for title, want := range map[string]bool{
+		goodTitle:                     true,
+		"fix(gate)!: stop the loop":   true,
+		"docs: x":                     true,
+		"Add the widget":              false,
+		"feature: add the widget":     false,
+		"feat:no space":               false,
+		"feat: ":                      false,
+		"":                            false,
+		"WIP feat: add the widget":    false,
+		"feat(): empty scope is none": false,
+	} {
+		t.Run(title, func(t *testing.T) {
+			if got := hygiene.ConventionalTitle(title); got != want {
+				t.Errorf("ConventionalTitle(%q) = %t, want %t", title, got, want)
+			}
+		})
+	}
+}
+
+func TestRewrite(t *testing.T) {
+	for _, tc := range []struct{ name, task, branch, want string }{
+		{"PH-1_takes_the_type_of_the_branch", "add the widget", "fix/7-add", "fix: add the widget"},
+		{"PH-1_defaults_to_feat", "add the widget", "odd-branch", goodTitle},
+		{"PH-1_keeps_a_conventional_task_title", "docs: describe it", "feat/7-x", "docs: describe it"},
+		{"PH-1_collapses_whitespace", "  add \n the   widget ", "feat/7-x", goodTitle},
+		{"PH-1_falls_back_to_the_branch", "", "feat/7-add-widget", "feat: 7 add widget"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hygiene.Rewrite(tc.task, tc.branch); got != tc.want {
+				t.Errorf("Rewrite = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTidy(t *testing.T) {
+	ctx := context.Background()
+	fetch := func(r *testutil.RecordingRunner) {
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"), listing())
+		r.Expect(git(tree, "fetch", "origin", base), testutil.Reply{})
+	}
+	behind := func(r *testutil.RecordingRunner, n string) {
+		r.Expect(git(tree, "rev-list", "--count", "HEAD.."+remoteBr), testutil.Reply{Stdout: n + "\n"})
+	}
+
+	t.Run("PH-1_a_bad_title_is_rewritten_from_the_task_title", func(t *testing.T) {
+		r, titles := testutil.NewRecordingRunner(t), &fakeTitles{}
+		fetch(r)
+		behind(r, "0")
+		rep, err := hygiene.Tidy{Titles: titles, Runner: r}.Run(ctx, request("Add the widget"))
+		r.Done()
+		if err != nil || rep.Title != goodTitle || !rep.Changed() || len(titles.set) != 1 ||
+			titles.set[0] != rep.Title {
+			t.Fatalf("Run = %+v, %v; titles %q; want the title rewritten", rep, err, titles.set)
+		}
+	})
+
+	t.Run("PH-1_a_conventional_title_and_a_current_branch_change_nothing", func(t *testing.T) {
+		r, titles := testutil.NewRecordingRunner(t), &fakeTitles{}
+		fetch(r)
+		behind(r, "0")
+		rep, err := hygiene.Tidy{Titles: titles, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || rep.Changed() || rep.Conflict || len(titles.set) != 0 {
+			t.Fatalf("Run = %+v, %v; titles %q; want no change", rep, err, titles.set)
+		}
+	})
+
+	t.Run("PH-1_a_title_the_forge_refuses_is_an_error", func(t *testing.T) {
+		r, titles := testutil.NewRecordingRunner(t), &fakeTitles{err: errBoom}
+		_, err := hygiene.Tidy{Titles: titles, Runner: r}.Run(ctx, request("Add the widget"))
+		if !errors.Is(err, hygiene.ErrTitle) || !errors.Is(err, errBoom) {
+			t.Fatalf("err = %v, want ErrTitle wrapping the forge error", err)
+		}
+	})
+
+	t.Run("PH-2_a_branch_behind_its_base_gets_the_base_merged_and_pushed", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "3")
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || !rep.Merged || rep.Conflict || !rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want the base merged and pushed", rep, err)
+		}
+	})
+
+	t.Run("PH-3_a_conflicting_merge_is_aborted_and_left_to_the_worker", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 1, Stderr: "CONFLICT"})
+		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{Stdout: "abc\n"})
+		r.Expect(git(tree, "merge", "--abort"), testutil.Reply{})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || !rep.Conflict || rep.Merged || rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want a reported conflict and no push", rep, err)
+		}
+	})
+
+	t.Run("PH-3_a_merge_that_fails_without_a_conflict_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 128, Stderr: "local changes"})
+		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{ExitCode: 1})
+		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if !errors.Is(err, hygiene.ErrGit) {
+			t.Fatalf("err = %v, want ErrGit", err)
+		}
+	})
+
+	t.Run("PH-4_a_refused_push_is_reported_once_and_never_retried", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "2")
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "rejected"})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if !errors.Is(err, hygiene.ErrPush) || rep.Merged {
+			t.Fatalf("Run = %+v, %v; want ErrPush and no merge reported", rep, err)
+		}
+	})
+
+	t.Run("PH-2_a_branch_without_a_worktree_is_left_alone", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"),
+			testutil.Reply{Stdout: "worktree " + checkout + "\nbranch refs/heads/main\n"})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want no change", rep, err)
+		}
+	})
+
+	t.Run("PH-2_a_fetch_that_fails_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"), listing())
+		r.Expect(git(tree, "fetch", "origin", base), testutil.Reply{ExitCode: 128})
+		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		if !errors.Is(err, hygiene.ErrGit) {
+			t.Fatalf("err = %v, want ErrGit", err)
+		}
+	})
+
+	t.Run("PH-2_an_unreadable_count_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "many")
+		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		if !errors.Is(err, hygiene.ErrGit) {
+			t.Fatalf("err = %v, want ErrGit", err)
+		}
+	})
+}

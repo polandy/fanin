@@ -298,3 +298,28 @@ func TestPostsAreScrubbed(t *testing.T) {
 		}
 	})
 }
+
+const keyTitle = "title"
+
+func TestSetTitle(t *testing.T) {
+	const patchPath = "PATCH /api/v1/repos/acme/widget/pulls/42"
+	t.Run("PH-1_patches_the_title", func(t *testing.T) {
+		f := newFake(t)
+		f.on(patchPath, reply(http.StatusCreated, prDoc()))
+		if err := f.client(t).SetTitle(context.Background(), repo, number, title); err != nil {
+			t.Fatalf("SetTitle = %v", err)
+		}
+		if diff := cmp.Diff(map[string]any{keyTitle: title}, f.body(patchPath)); diff != "" {
+			t.Errorf("patch body (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("PH-1_an_empty_title_fails_before_any_call", func(t *testing.T) {
+		f := newFake(t)
+		if err := f.client(t).SetTitle(context.Background(), repo, number, ""); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Fatalf("err = %v, want ErrInvalidRequest", err)
+		}
+		if calls := f.callList(); len(calls) != 0 {
+			t.Errorf("calls %v, want none", calls)
+		}
+	})
+}
