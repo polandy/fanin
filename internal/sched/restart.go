@@ -224,62 +224,6 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 	return nil
 }
 
-// readCutOff reports whether task id's gate was never read since its latest result or retry: a stop cut off
-// the first read before the loop stored its phase.
-func (s *Scheduler) readCutOff(ctx context.Context, id model.TaskID) (bool, error) {
-	evs, err := s.d.Store.Events(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("read the events: %w", err)
-	}
-	var asked, read int64
-	for _, ev := range evs {
-		switch ev.Type {
-		case model.EventResultReported, model.EventGateRetried:
-			asked = ev.Seq
-		case model.EventGateVerdict:
-			read = ev.Seq
-		}
-	}
-	return asked > read, nil
-}
-
-// resumeResult takes the latest run's result again when a stop kept the loop from taking it: reported while
-// fanind was down, or its handling cut off before the task left running (SCENARIOS SP-18).
-func (s *Scheduler) resumeResult(ctx context.Context, p config.Project, t model.Task) error {
-	runs, err := s.d.Store.Runs(ctx, t.ID)
-	if err != nil {
-		return fmt.Errorf("read the runs: %w", err)
-	}
-	if len(runs) == 0 {
-		return nil
-	}
-	run := runs[len(runs)-1]
-	if run.Result == nil || run.State.Terminal() {
-		return nil
-	}
-	if run.State != model.RunReported {
-		evs, err := s.d.Store.Events(ctx, t.ID)
-		if err != nil {
-			return fmt.Errorf("read the events: %w", err)
-		}
-		var result, state int64
-		for _, ev := range evs {
-			switch {
-			case ev.RunID != run.ID:
-			case ev.Type == model.EventResultReported:
-				result = ev.Seq
-			case ev.Type == model.EventRunState:
-				state = ev.Seq
-			}
-		}
-		if result <= state {
-			return nil
-		}
-	}
-	return s.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: p.Name, TaskID: t.ID,
-		RunID: run.ID})
-}
-
 // goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it (SCENARIOS
 // SP-18, MG-12): the loop's cursor starts at the last event.
 func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.Task) error {
