@@ -91,7 +91,7 @@ type Config struct {
 
 // Owner is the owner channel the command endpoints call (internal/owner).
 type Owner interface {
-	Answer(ctx context.Context, task model.TaskID, raw string, ref owner.Ref) (owner.Delivery, error)
+	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)
 	Go(ctx context.Context, task model.TaskID) error
 	LiftHold(ctx context.Context, id string) error
 	Pause(ctx context.Context, project string) (bool, error)

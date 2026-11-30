@@ -99,6 +99,13 @@ func TestAnswerCommand(t *testing.T) {
 			t.Errorf("exit %d, stderr %q, sent %v; want a refusal listing the options", code, errOut, del.got)
 		}
 	})
+	t.Run("OA-21_text_without_a_free_text_option_is_refused", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "--text", "a table")
+		if code != cli.ExitError || !strings.Contains(errOut, "no free-text option") || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want a refusal and nothing sent", code, errOut, del.got)
+		}
+	})
 	t.Run("OA-3_failed_delivery_exits_one", func(t *testing.T) {
 		_, del, url := startOwnerDaemon(t)
 		del.err = errPaneGone

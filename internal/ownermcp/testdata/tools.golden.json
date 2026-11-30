@@ -1,6 +1,6 @@
 [
   {
-    "description": "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
+    "description": "Answer the open question of a task. An option number must name one of the question's options; text is typed into a dialog's free-text option (Type something.); an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -19,11 +19,14 @@
         "task": {
           "description": "task id of the open question",
           "type": "string"
+        },
+        "text": {
+          "description": "text to type into a dialog's free-text option (Type something.); answer may name that option or stay empty",
+          "type": "string"
         }
       },
       "required": [
-        "task",
-        "answer"
+        "task"
       ],
       "type": "object"
     },

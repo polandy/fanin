@@ -120,13 +120,13 @@ func answer(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return wire.Ack{}, &bodyError{shape: shapeAnswer, err: err}
 	}
-	d, err := s.cfg.Owner.Answer(r.Context(), model.TaskID(r.PathValue("id")), req.Answer,
+	d, err := s.cfg.Owner.AnswerText(r.Context(), model.TaskID(r.PathValue("id")), req.Answer, req.Text,
 		owner.Ref{QuestionID: req.QuestionID, Revision: req.Revision})
 	if err != nil {
 		return wire.Ack{}, err
 	}
 	if d.Option > 0 {
-		return wire.Ack{Detail: fmt.Sprintf("option %d: %s", d.Option, d.Text)}, nil
+		return wire.Ack{Detail: fmt.Sprintf("option %d: %s", d.Option, d.Recorded())}, nil
 	}
 	return wire.Ack{Detail: d.Text}, nil
 }

@@ -66,6 +66,7 @@ the task, hold or project and what happened. A refused or failed command exits w
 ```sh
 fanin answer t1 2              # pick option 2 of t1's open question
 fanin answer t1 ship it today  # free text, only where the question allows it
+fanin answer t1 --text "use a table"   # types the text into the dialog's "Type something." option
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
 fanin go t1                    # give the go for a task in its gates
 fanin hold lift h1             # lift a hold after the cause is fixed
@@ -279,7 +280,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 ```
 
 - `fanin_questions`: the open questions with their options.
-- `fanin_answer` (`task`, `answer`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
+- `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`): same as `fanin go`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.

@@ -126,6 +126,9 @@ func wantAPIError(t *testing.T, err error, status int, code string) {
 	}
 }
 
+// typedTable is the text the OA-21 tests type into a dialog.
+const typedTable = "a table"
+
 func TestAnswerRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-1_free_text_on_a_dialog_is_refused_with_the_options", func(t *testing.T) {
@@ -149,6 +152,31 @@ func TestAnswerRoute(t *testing.T) {
 		}
 		if len(e.del.got) != 1 || e.del.got[0].Mode != owner.DeliverKey {
 			t.Errorf("deliveries %+v, want one key press", e.del.got)
+		}
+	})
+	t.Run("OA-21_text_on_a_free_text_dialog_option_is_typed", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t1", RunID: "r1",
+				Kind: model.QuestionDialog, Question: "alpha: layout?",
+				Options: []model.Option{{Label: "Cards"}, {Label: "Type something.", FreeText: true}}})
+			return err
+		})
+		ack, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: typedTable})
+		if err != nil || ack.Detail != "option 2: Type something.: a table" {
+			t.Fatalf("Answer = %+v %v, want option 2 with the text", ack, err)
+		}
+		if len(e.del.got) != 1 || e.del.got[0].Typed != typedTable {
+			t.Errorf("deliveries %+v, want the text typed", e.del.got)
+		}
+	})
+	t.Run("OA-21_text_without_a_free_text_option_is_refused", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.ask(t, model.QuestionDialog, false)
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: typedTable})
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if !strings.Contains(err.Error(), "no free-text option") || len(e.del.got) != 0 {
+			t.Errorf("error %q, sent %v; want a clear refusal and nothing sent", err, e.del.got)
 		}
 	})
 	t.Run("OA-2_transcript_answer_is_a_prompt_and_an_event", func(t *testing.T) {

@@ -12,13 +12,13 @@ import (
 )
 
 const answerUsage = "answer needs a task and an answer: fanin answer <task> [--question ID] [--revision N] " +
-	"<option number or text>"
+	"[--text TEXT] <option number or text>"
 
 func init() {
 	register(Command{
 		Name: "answer",
 		Summary: "answer the open question of a task: answer <task> [--question ID] [--revision N] " +
-			"<option number or text>",
+			"[--text TEXT] <option number or text>",
 		Run: runAnswer,
 	})
 }
@@ -33,11 +33,12 @@ func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) er
 	fs.SetOutput(io.Discard)
 	var req wire.AnswerRequest
 	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
+	fs.StringVar(&req.Text, "text", "", "text to type into the dialog's free-text option")
 	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
 	if err := fs.Parse(args[1:]); err != nil {
 		return cli.Usagef("%v; %s", err, answerUsage)
 	}
-	if fs.NArg() == 0 {
+	if fs.NArg() == 0 && req.Text == "" {
 		return cli.Usagef(answerUsage)
 	}
 	req.Answer = strings.Join(fs.Args(), " ")

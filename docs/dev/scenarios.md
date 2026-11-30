@@ -1231,6 +1231,15 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner addition 2026-11-30. Test: `internal/owner/priority_test.go`, `internal/api/owner_routes_test.go`,
   `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
 
+**OA-21**
+- Given: a dialog that offers `Type something.` (or `Chat about this`).
+- Then: `fanin answer <task> --text "..."` (`AnswerRequest.text`, MCP `fanin_answer` `text`) presses that option and
+  types the text into the dialog; the answer is logged as `<label>: <text>`. Text on a question without a
+  free-text option, text with a plain option number, or the free-text option without text is refused with
+  400 and a message naming the fix; nothing is sent or recorded.
+- Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
+  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
+
 ## 17. Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.

@@ -133,6 +133,8 @@ type Run struct {
 type Option struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
+	// FreeText marks a dialog option that takes text: answer it with Text.
+	FreeText bool `json:"free_text,omitempty"`
 }
 
 // Question is an owner question; it is open while AnsweredAt is zero.
@@ -283,9 +285,11 @@ type Questions struct {
 }
 
 // AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the
-// question allows it. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
+// question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
 type AnswerRequest struct {
-	Answer     string `json:"answer"`
+	Answer string `json:"answer,omitempty"`
+	// Text is typed into a dialog's free-text option; Answer may name that option or stay empty.
+	Text       string `json:"text,omitempty"`
 	QuestionID string `json:"question_id,omitempty"`
 	Revision   int64  `json:"revision,omitempty"`
 }

@@ -174,7 +174,7 @@ func runDTO(r model.Run, t model.Task, kinds KindResolver) wire.Run {
 func questionDTO(q model.OwnerQuestion) wire.Question {
 	opts := make([]wire.Option, 0, len(q.Options))
 	for _, o := range q.Options {
-		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description})
+		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description, FreeText: o.FreeText})
 	}
 	return wire.Question{ID: q.ID, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
 		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended,

@@ -45,7 +45,12 @@ func ParseQuestionKind(s string) (QuestionKind, error) {
 type Option struct {
 	Label       string
 	Description string
+	// FreeText marks a dialog option that opens a text field; the owner picks it and types the text.
+	FreeText bool
 }
+
+// FreeTextLabels are the labels of the dialog options that open a text field.
+var FreeTextLabels = []string{"Type something.", "Chat about this"}
 
 // OwnerQuestion is a decision a task waits for while it is needs_owner.
 type OwnerQuestion struct {
