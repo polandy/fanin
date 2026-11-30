@@ -1367,7 +1367,7 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
 - `wire.Run` carries `host`, `agent`, `kind`, `runtime`, `model` and `context_pct`, read from the run's store
   columns and the effective worker kind of its task. A run with an unknown host or kind, or of a project that left
   the config, leaves those fields empty and the snapshot still answers.
-- Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
 
 ## Coverage gaps today
 

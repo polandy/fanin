@@ -7,6 +7,17 @@
   "nixos-server",
   "JIT-Pack"
  ],
+ "kinds": {
+  "honeycomb": "claude",
+  "fanin": "claude",
+  "Stella": "claude",
+  "nixos-server": "claude",
+  "JIT-Pack": "opencode"
+ },
+ "runtimes": {
+  "claude": "herdr",
+  "opencode": "headless"
+ },
  "tasks": [
   {
    "ID": "fanin-cutover-2",
