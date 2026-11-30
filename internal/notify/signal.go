@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -60,17 +59,7 @@ func (s *Signal) Notify(ctx context.Context, n Note) error {
 	return nil
 }
 
-func (s *Signal) message(n Note) string {
-	link := strings.TrimRight(s.cfg.UIURL, "/") + taskPath + url.PathEscape(string(n.TaskID))
-	head := s.cfg.Prefix + " "
-	tail := " " + link
-	room := MaxChars - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)
-	text := n.Text
-	if utf8.RuneCountInString(text) > room {
-		text = string([]rune(text)[:max(room-1, 0)]) + ellipsis
-	}
-	return head + text + tail
-}
+func (s *Signal) message(n Note) string { return compose(s.cfg.Prefix, s.cfg.UIURL, n).Message }
 
 // scrub describes err without the argv or stderr of an ExitError, which name the number.
 func (s *Signal) scrub(err error) string {

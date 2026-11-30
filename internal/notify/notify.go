@@ -6,7 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"os"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -17,8 +22,9 @@ const MaxChars = 600
 
 // Kinds of adapter, as named in the config.
 const (
-	KindLog    = "log"
-	KindSignal = "signal"
+	KindLog     = "log"
+	KindSignal  = "signal"
+	KindWebhook = "webhook"
 )
 
 // Errors of the push channel.
@@ -27,7 +33,7 @@ var (
 	ErrKind = errors.New("notify: unknown kind")
 	// ErrForeignRecipient is a note addressed to anyone but the owner's own number; nothing was sent.
 	ErrForeignRecipient = errors.New("notify: foreign recipient")
-	// ErrSend is a failed send; the message names the exit code, never the number.
+	// ErrSend is a failed send; the message names the exit code or HTTP status, never the number, URL or header.
 	ErrSend = errors.New("notify: send failed")
 )
 
@@ -67,16 +73,62 @@ func (l *Log) Notify(ctx context.Context, n Note) error {
 func DefaultPrefix(host string) string { return "[" + host + "/fanin]" }
 
 // New builds the adapter the config names; host is this machine's name for the default prefix.
-func New(c config.Notify, r runtime.Runner, host string, log *slog.Logger) (Notifier, error) {
+func New(c config.Notify, r runtime.Runner, host string, log *slog.Logger, opts ...Option) (Notifier, error) {
 	switch c.Kind {
 	case KindLog, "":
 		return NewLog(log), nil
 	case KindSignal:
-		prefix := c.Prefix
-		if prefix == "" {
-			prefix = DefaultPrefix(host)
-		}
-		return NewSignal(r, SignalConfig{CLI: c.SignalCLI, Number: c.SignalNumber, Prefix: prefix, UIURL: c.UIURL}, log), nil
+		return NewSignal(r, SignalConfig{CLI: c.SignalCLI, Number: c.SignalNumber, Prefix: prefixOr(c.Prefix, host), UIURL: c.UIURL}, log), nil
+	case KindWebhook:
+		return NewWebhook(WebhookConfig{URL: c.WebhookURL, Body: c.WebhookBody, Header: c.WebhookHeader,
+			HeaderEnv: c.WebhookHeaderEnv, Prefix: prefixOr(c.Prefix, host), UIURL: c.UIURL}, log, opts...)
 	}
-	return nil, fmt.Errorf("%w: notify.kind %q; use %q or %q", ErrKind, c.Kind, KindLog, KindSignal)
+	return nil, fmt.Errorf("%w: notify.kind %q; use %q, %q or %q", ErrKind, c.Kind, KindLog, KindSignal, KindWebhook)
+}
+
+func prefixOr(prefix, host string) string {
+	if prefix == "" {
+		return DefaultPrefix(host)
+	}
+	return prefix
+}
+
+// Option sets a dependency of an adapter that needs one.
+type Option func(*options)
+
+type options struct {
+	getenv func(string) string
+	clock  clock.Clock
+}
+
+// WithGetenv reads environment variables through f instead of the process environment.
+func WithGetenv(f func(string) string) Option { return func(o *options) { o.getenv = f } }
+
+// WithClock times a send with c instead of the wall clock.
+func WithClock(c clock.Clock) Option { return func(o *options) { o.clock = c } }
+
+func newOptions(opts []Option) options {
+	o := options{getenv: os.Getenv, clock: clock.Real{}}
+	for _, f := range opts {
+		f(&o)
+	}
+	return o
+}
+
+// message is one composed note: Message is what a plain-text adapter sends.
+type message struct {
+	Message, Text, Link, Prefix string
+}
+
+// compose builds "<prefix> <text> <link>", cutting the text so the whole is at most MaxChars.
+func compose(prefix, uiURL string, n Note) message {
+	link := strings.TrimRight(uiURL, "/") + taskPath + url.PathEscape(string(n.TaskID))
+	head := prefix + " "
+	tail := " " + link
+	room := MaxChars - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)
+	text := n.Text
+	if utf8.RuneCountInString(text) > room {
+		text = string([]rune(text)[:max(room-1, 0)]) + ellipsis
+	}
+	return message{Message: head + text + tail, Text: text, Link: link, Prefix: prefix}
 }

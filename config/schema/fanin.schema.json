@@ -21,14 +21,23 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["log", "signal"], "default": "log"},
+        "kind": {"enum": ["log", "signal", "webhook"], "default": "log"},
         "ui_url": {"description": "base URL of the web UI; notes link to <ui_url>/#/task/<id>", "type": "string", "format": "uri", "minLength": 1},
         "prefix": {"description": "starts every note; default [<host>/fanin]", "type": "string", "minLength": 1},
         "signal_number": {"description": "the owner's own number: signal-cli account and only recipient", "type": "string", "pattern": "^\\+[0-9]{6,15}$"},
-        "signal_cli": {"description": "the signal-cli program", "type": "string", "minLength": 1, "default": "signal-cli"}
+        "signal_cli": {"description": "the signal-cli program", "type": "string", "minLength": 1, "default": "signal-cli"},
+        "webhook_url": {"description": "the URL each note is POSTed to; may hold credentials, is never logged", "type": "string", "pattern": "^https?://[^ ]+$"},
+        "webhook_body": {"description": "JSON body template (Go text/template over .Message .Text .Project .TaskID .Link .Prefix, each JSON-escaped); default {\"text\":\"{{.Message}}\"}", "type": "string", "minLength": 1},
+        "webhook_header": {"description": "name of one extra request header, such as Authorization", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+        "webhook_header_env": {"description": "environment variable that holds the value of webhook_header", "$ref": "secret.schema.json"}
       },
-      "if": {"properties": {"kind": {"const": "signal"}}, "required": ["kind"]},
-      "then": {"required": ["signal_number", "ui_url"]}
+      "dependentRequired": {"webhook_header": ["webhook_header_env"], "webhook_header_env": ["webhook_header"]},
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "signal"}}, "required": ["kind"]},
+         "then": {"required": ["signal_number", "ui_url"]}},
+        {"if": {"properties": {"kind": {"const": "webhook"}}, "required": ["kind"]},
+         "then": {"required": ["webhook_url", "ui_url"]}}
+      ]
     },
     "redaction": {
       "description": "added to the built-in filter of PR texts, comments and review texts posted to a forge: absolute paths, ~/ paths, file:// URLs and private IPv4 addresses are always replaced",

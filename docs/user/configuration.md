@@ -26,7 +26,7 @@ log:
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
 notify:                             # optional push channel for owner questions
-  kind: signal                      # log (default) or signal
+  kind: signal                      # log (default), signal or webhook
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
   ui_url: https://fanin.example/ui  # base URL of the web UI; the note links to <ui_url>/#/task/<id>
   prefix: "[nuc/fanin]"             # optional; default [<hostname>/fanin]
@@ -48,6 +48,27 @@ With `notify.kind: signal`, `fanind` sends a Signal note to your own number when
 prefix, the question and the link to the task page, at most 600 characters. `signal-cli` must be registered for
 that number; `signal_cli` names another program. A failed send is logged as a `notify_failed` event and the
 question stays open. The number is never logged. With the default `log`, the note only goes to the log.
+
+With `notify.kind: webhook`, `fanind` POSTs each note as JSON to `webhook_url`, so a push service or a messenger
+gateway can deliver it without a local client binary. `ui_url` is required, `prefix` and the 600-character limit
+work as for Signal.
+
+```yaml
+notify:
+  kind: webhook
+  webhook_url: https://ntfy.example/fanin   # http or https; may hold credentials, never logged
+  webhook_body: '{"topic":"fanin","title":"{{.Project}}","message":"{{.Message}}"}'   # optional
+  webhook_header: Authorization             # optional, with webhook_header_env
+  webhook_header_env: NTFY_AUTH             # the variable that holds the header value
+  ui_url: https://fanin.example/ui
+```
+
+`webhook_body` is a Go `text/template` that must render JSON; the default is `{"text":"{{.Message}}"}`. The
+fields are `Message` (prefix, text and link, cut to the limit), `Text`, `Link`, `Prefix`, `Project` and `TaskID`;
+each is already JSON-escaped, so put it inside a JSON string. `webhook_header` and `webhook_header_env` go
+together; `fanind` refuses to start when the variable is empty, or when the URL or the template is invalid. A send
+that gets a non-2xx answer, no answer or none within 10 seconds fails; the log and the `notify_failed` event name
+the status code or the cause, never the URL, its credentials or the header value.
 
 ## hosts.yaml and forges.yaml
 

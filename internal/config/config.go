@@ -38,8 +38,9 @@ const (
 
 // Notify kinds.
 const (
-	NotifyLog    = "log"
-	NotifySignal = "signal"
+	NotifyLog     = "log"
+	NotifySignal  = "signal"
+	NotifyWebhook = "webhook"
 )
 
 // DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
@@ -121,13 +122,19 @@ type Log struct {
 	Level  string `yaml:"level"`
 }
 
-// Notify selects the push channel; SignalNumber is the owner's own number and never logged.
+// Notify selects the push channel; SignalNumber and WebhookURL (it may hold credentials) are never logged, and
+// WebhookHeaderEnv names the variable that holds the header value.
 type Notify struct {
 	Kind         string `yaml:"kind"`
 	UIURL        string `yaml:"ui_url,omitempty"`
 	Prefix       string `yaml:"prefix,omitempty"`
 	SignalNumber string `yaml:"signal_number,omitempty"`
 	SignalCLI    string `yaml:"signal_cli,omitempty"`
+
+	WebhookURL       string `yaml:"webhook_url,omitempty"`
+	WebhookBody      string `yaml:"webhook_body,omitempty"`
+	WebhookHeader    string `yaml:"webhook_header,omitempty"`
+	WebhookHeaderEnv string `yaml:"webhook_header_env,omitempty"`
 }
 
 // Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace
