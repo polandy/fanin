@@ -118,8 +118,7 @@ type harness struct {
 	done     chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
-	// unchecked turns off the progress check for a test that takes a driver away on purpose; seen are the
-	// violations reported so far.
+	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
 }

@@ -486,6 +486,14 @@ Any other open task is driven by its dependencies, a hold, the dispatcher, a sta
 merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
 failed owner ask or close is logged and tried again by the next pass.
 
+The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
+failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a
+driver, a running task with a slot but no run or picker, or an open question that names no open task (nor the fix
+task of a live CI hold) fails the test. A stale timer is no violation: it is disarmed when it fires. A chain test
+runs each scenario chain once uninterrupted and once with the scheduler rebuilt on the same store after every
+step, and expects the same tasks, runs, open questions and merges. It restarts only when no run is starting: a
+stop inside a spawn keeps the slot for the owner by design (SP-11).
+
 ## Cancel (OA-8)
 
 The owner's cancel ends the task and its open run `canceled` in one transaction and logs `task_cancelled` last
@@ -547,6 +555,13 @@ the open tasks of scheduled projects and re-derives each task from the store and
   cut off by a fanind restart; the deploy state is unknown; <held> held for all slots until 'fanin hold lift
   <id>'` with a note. A hold the owner lifted meanwhile ends the task `merged #<n>`. Without `hook_started` the
   stale lock is released and the hook runs under the lock; an empty `post_merge_hook` ends the task at once.
+- `gating` with nothing in flight, no gate timer and no `gate_verdict` since the task's latest `result_reported`
+  or `gate_retried`: the stop cut off the first gate read before the loop stored its phase, so the gate is read
+  again.
+- `running` whose latest run has a result the loop did not take: the run is `reported`, or the run's
+  `result_reported` is newer than its last `run_state`. The result was reported while fanind was down, or a stop
+  cut off its head read, delivery or analysis close. It is taken again as if just reported; an opencode delivery
+  opens or reuses its PR.
 - A running task keeps its run (SP-10); a standing go and the gate state come back with it.
 
 ## Limits
@@ -555,7 +570,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
   remote hosts are scheduled.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
-- A restart loses at most the gate turn, pre-go check or review in flight; each is read or run again. The review
+- A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run again. The review
   fail count, the CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook
   that failed just before the stop are not resumed.
 
@@ -565,7 +580,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - The MCP config path of a remote worker and a forge seam for the picker request.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
-- A delivery cut short by a stop is not resumed on restart; push and review the branch by hand.
 - A review run cut short by a stop is not resumed; the `gate_retry` armed before it starts it again.
 - Wiring `resultwatch` to `report.Service`.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.

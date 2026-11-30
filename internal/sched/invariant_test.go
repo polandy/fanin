@@ -18,10 +18,7 @@ const (
 	violationNoTask    = "an open question names no open task"
 )
 
-// checkProgress runs the reconciliation pass's invariant on the loop goroutine before it blocks: every open task
-// of a scheduled project has a driver, a running task has a run or a picker, and every open question names an
-// open task or the fix task of a live ci hold. It reports each violation once and skips a step that failed, left store events unread or saw a
-// commit while it read.
+// checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() {
 		return

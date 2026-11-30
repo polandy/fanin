@@ -82,8 +82,7 @@ func resumeRun(id model.TaskID, n int) chainStep {
 	}
 }
 
-// runChain runs steps on a fresh rig, restarting the scheduler on the same store after each step when restart is
-// set, and returns the end state.
+// runChain runs steps on a fresh rig, with a restart on the same store after each step if restart is set.
 func runChain(t *testing.T, prs []forge.PR, steps []chainStep, restart bool) chainEnd {
 	t.Helper()
 	r := prRig(t, mergeConfig(), prs...)
@@ -119,8 +118,7 @@ func runChain(t *testing.T, prs []forge.PR, steps []chainStep, restart bool) cha
 	return end
 }
 
-// noSpawn reports whether no run of the project is starting: a stop inside a spawn keeps the slot for the owner
-// by design (SP-11), so a chain restarts only between spawns.
+// noSpawn reports whether no run is starting: a stop inside a spawn keeps its slot for the owner (SP-11).
 func (r *mergeRig) noSpawn() bool {
 	r.t.Helper()
 	tasks, err := r.st.ProjectTasks(r.t.Context(), projAlpha)
@@ -139,7 +137,7 @@ func (r *mergeRig) noSpawn() bool {
 
 // see SCENARIOS SP-18, WD-8
 func TestChainRestart(t *testing.T) {
-	blocked := model.Result{Kind: model.ResultBlocked, Text: "no access to the repo"}
+	blocked := model.Result{Kind: model.ResultBlocked, Text: "the repo is not readable"}
 	chains := []struct {
 		name  string
 		prs   []forge.PR
