@@ -90,6 +90,8 @@ type Delivery struct {
 	Text string
 	// Typed is the text to type once a free-text dialog option is pressed.
 	Typed string
+	// Note is set when the question was stale and closed without running the answer (OA-18).
+	Note string
 }
 
 // Recorded is the answer as the question and the event log keep it.
@@ -253,7 +255,8 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, err
 	}
 	if q.Kind == model.QuestionStuck {
-		return d, s.answerStuck(ctx, q, d)
+		d.Note, err = s.answerStuck(ctx, q, d)
+		return d, err
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q: %w; nothing was recorded, answer again",

@@ -1233,9 +1233,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   wait was resumed.
 - Then: the question closes with `no longer stuck: <task> is <state>` and a `question_answered` event, so the
   owner sees no stale question. A task that ends `done` or `canceled` closes every open question, of any kind;
-  on start the loop closes the stale questions left from before (an answer to them would get 409 `task is not
-  stranded`).
-- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`, `internal/owner/owner_wait_test.go`.
+  on start the loop closes the stale questions left from before. An answer that still reaches a stale question
+  (the task moved on after the owner read it) closes it with the same `no longer stuck` note, returned as the
+  answer's detail, runs no command and gets no 409.
+- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`, `internal/owner/owner_wait_test.go`,
+  `internal/owner/stuck_test.go`.
   Mark: CHANGES.
 
 **OA-19**

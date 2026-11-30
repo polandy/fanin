@@ -176,15 +176,19 @@ func TestAnswerNeedsOwner(t *testing.T) {
 			t.Errorf("task = %s, want it left %s", got, model.TaskNeedsOwner)
 		}
 	})
-	t.Run("OA-17_mark_done_on_a_task_that_moved_on_is_refused", func(t *testing.T) {
+	t.Run("OA-18_mark_done_on_a_task_that_moved_on_resolves_the_question_with_a_note", func(t *testing.T) {
 		e := newEnv(t)
 		qid := e.waitOwner(t)
 		e.to(t, "", model.TaskRunning)
-		if _, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: qid}); !errors.Is(err, ErrNotWaiting) {
-			t.Errorf("Answer = %v, want ErrNotWaiting", err)
+		d, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: qid})
+		if err != nil {
+			t.Fatalf("Answer = %v, want the question resolved", err)
 		}
-		if qs := e.openOf(t, taskID); len(qs) != 1 {
-			t.Errorf("open questions = %v, want the question kept", qs)
+		if want := StaleAnswer + "t1 is running"; d.Note != want {
+			t.Errorf("note = %q, want %q", d.Note, want)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions = %v, want none", qs)
 		}
 	})
 }

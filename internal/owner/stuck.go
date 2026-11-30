@@ -105,9 +105,22 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 }
 
 // answerStuck closes the stuck question q and runs the command its answer d names, in one transaction.
-func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
+// An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18).
+func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
 	reason := StuckAnswerReason + q.ID
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		note = ""
+		task, err := tx.Task(ctx, q.TaskID)
+		if err != nil {
+			return err
+		}
+		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
+			if err == nil {
+				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
+				err = tx.AnswerQuestion(ctx, q.ID, note)
+			}
+			return err
+		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
 			return err
 		}
@@ -150,9 +163,9 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			optionList(q))
 	})
 	if err != nil {
-		return fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
+		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
-	return nil
+	return note, nil
 }
 
 // resumeTx is ResumeTask inside tx.
