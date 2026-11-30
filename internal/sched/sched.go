@@ -133,6 +133,10 @@ type Scheduler struct {
 	merging map[model.TaskID]bool
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
+	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
+	// given for: only that head merges on the go (SCENARIOS MG-12).
+	readyHead map[model.TaskID]string
+	goHead    map[model.TaskID]string
 	// checking marks a task whose pre-go check runs: no merge starts before it ends.
 	checking map[model.TaskID]bool
 	// reviewing marks a review run in flight, reviewed the head each task's last review posted on and
@@ -161,6 +165,7 @@ func New(d Deps) (*Scheduler, error) {
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
+		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}

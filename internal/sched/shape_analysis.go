@@ -198,8 +198,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
-		if err == nil && step.Final && step.Err == nil && step.Result.Verdict == gate.Green &&
-			task.Shape == model.ShapeAnalysis {
+		if err == nil && step.Final && step.Err == nil && needsFiles(p, task, step.Result.Verdict) {
 			files, filesErr = r.Files(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
@@ -247,7 +246,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Err != nil:
 		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
-		return s.gatedPR(ctx, p, run, task, pr, step.Result)
+		return s.gatedPR(ctx, p, run, task, pr, step.Result, files, filesErr)
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}

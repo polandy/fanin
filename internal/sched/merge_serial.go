@@ -95,6 +95,8 @@ type mergeJob struct {
 	heldWhy string
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
+	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
+	goHead string
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -119,6 +121,8 @@ type mergeEnd struct {
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
 	pending bool
+	// moved is a green re-gate of a head other than the go's: the new head waits for a new go.
+	moved bool
 	// owner moves the task to needs_owner with this detail.
 	owner string
 	// merged ends the merged task done with this detail.
@@ -162,11 +166,22 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
 }
 
+// ownerGo applies the owner's go on task id: under merge.policy go it is for the head of the ready verdict.
+func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID) error {
+	if h := s.readyHead[id]; h != "" {
+		s.goHead[id] = h
+	}
+	return s.startMerge(ctx, p, id, false)
+}
+
 // beginMerge marks j in flight, in the store too, and runs it off the loop.
 func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
 	delete(s.held, id)
 	delete(s.goAgain, id)
+	if j.goHead = s.goHead[id]; j.goHead != "" {
+		j.regate = true
+	}
 	s.merging[id] = true
 	if err := s.flushLoop(ctx); err != nil {
 		delete(s.merging, id)
@@ -259,7 +274,8 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	return s.afterMerge(ctx, j, fixFor)
 }
 
-// regate reads the gate once more after another task's merge; only a green gate merges (SCENARIOS MG-2).
+// regate reads the gate once more after another task's merge or under a head-bound go; only a green gate merges,
+// and under such a go only the go's head (SCENARIOS MG-2, MG-12).
 func (s *Scheduler) regate(ctx context.Context, j mergeJob) (mergeEnd, bool) {
 	if s.d.Gates == nil {
 		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, true
@@ -269,6 +285,8 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (mergeEnd, bool) {
 		var res gate.Result
 		if res, err = gate.Read(ctx, r, target); err == nil {
 			switch {
+			case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
+				return mergeEnd{moved: true}, true
 			case res.Verdict.IsGreen():
 				return mergeEnd{}, false
 			case res.Verdict == gate.Pending:
@@ -322,6 +340,9 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.regateRed(ctx, j, *end.red)
 	case end.pending:
 		s.goAgain[j.run.TaskID] = true
+		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+	case end.moved:
+		delete(s.goHead, j.run.TaskID)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.merged != "":
 		err = s.mergeDone(ctx, j, end.merged)

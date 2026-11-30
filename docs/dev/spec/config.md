@@ -132,6 +132,8 @@ Settings, in a project file or under `defaults`:
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner (MG-2) |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3) |
+| `merge.policy` | `auto` \| `go` | `auto` | `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
+| `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |

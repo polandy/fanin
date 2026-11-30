@@ -51,6 +51,7 @@ const (
 	ruleModelKnown        = "model-known"
 	ruleRetired           = "retired-key"
 	ruleRegexp            = "regexp-compiles"
+	ruleGlob              = "glob-valid"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )

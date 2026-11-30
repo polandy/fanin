@@ -201,6 +201,8 @@ Settings, in a project file or under `defaults`:
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
+| `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR on its own; `go` leaves it ready, with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
+| `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |

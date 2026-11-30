@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // checkRefs checks the references between the files: hosts, forges, worker kinds and models.
@@ -72,6 +74,12 @@ func (c Config) checkProject(path string, p Project) error {
 	if _, ok := c.WorkerKinds[p.Fallback]; !ok && p.Fallback != "" {
 		return refErr(path, "/fallback", p.Fallback, ruleKindKnown, "not a kind of "+fileWorkerKinds,
 			"add it to "+fileWorkerKinds)
+	}
+	for i, g := range p.Merge.AutoPaths {
+		if err := scope.Validate([]string{g}); err != nil {
+			return refErr(path, pointer("/merge/auto_paths", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
+				"give a repo-relative path or glob such as docs/")
+		}
 	}
 	if err := c.checkRoles(path, p, kind); err != nil {
 		return err

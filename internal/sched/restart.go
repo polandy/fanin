@@ -43,8 +43,10 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 	for id := range s.busy {
 		ids[id] = true
 	}
-	for id := range s.reviewed {
-		ids[id] = true
+	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead} {
+		for id := range m {
+			ids[id] = true
+		}
 	}
 	for id := range s.held {
 		ids[id] = true
@@ -99,7 +101,7 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 // loopState is what the loop keeps of task id now.
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
-		Merging: s.merging[id]}
+		Merging: s.merging[id], ReadyHead: s.readyHead[id], GoHead: s.goHead[id]}
 	if st, ok := s.gates[id]; ok {
 		raw, err := json.Marshal(st)
 		if err != nil {
@@ -118,7 +120,7 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 
 func sameLoop(a, b store.LoopState) bool {
 	return bytes.Equal(a.Gate, b.Gate) && a.Phase == b.Phase && a.ReviewHead == b.ReviewHead && a.Held == b.Held &&
-		a.GoStands == b.GoStands && a.Merging == b.Merging
+		a.GoStands == b.GoStands && a.Merging == b.Merging && a.ReadyHead == b.ReadyHead && a.GoHead == b.GoHead
 }
 
 func emptyLoop(l store.LoopState) bool {
@@ -154,6 +156,12 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		}
 		if l.GoStands {
 			s.goAgain[t.ID] = true
+		}
+		if l.ReadyHead != "" {
+			s.readyHead[t.ID] = l.ReadyHead
+		}
+		if l.GoHead != "" {
+			s.goHead[t.ID] = l.GoHead
 		}
 		switch t.State {
 		case model.TaskGating:
@@ -202,8 +210,32 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		return s.heldStill(ctx, j)
 	case l.Phase != "" && !gateArmed(t.ID, armed):
 		return s.gateTurn(ctx, p, j.run, j.pr)
+	case l.Phase == "" && l.Gate == nil && !l.GoStands:
+		return s.goWhileDown(ctx, p, t)
 	}
 	return nil
+}
+
+// goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it (SCENARIOS
+// SP-18, MG-12): the loop's cursor starts at the last event.
+func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.Task) error {
+	evs, err := s.d.Store.Events(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("read the events: %w", err)
+	}
+	var goSeq, verdictSeq int64
+	for _, ev := range evs {
+		switch ev.Type {
+		case model.EventOwnerGo:
+			goSeq = ev.Seq
+		case model.EventGateVerdict:
+			verdictSeq = ev.Seq
+		}
+	}
+	if goSeq <= verdictSeq {
+		return nil
+	}
+	return s.ownerGo(ctx, p, t.ID)
 }
 
 // gateArmed reports whether a gate timer of task id is armed: its read then follows when it fires.

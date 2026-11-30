@@ -61,7 +61,7 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	case model.EventProjectResumed:
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerGo:
-		return s.startMerge(ctx, p, ev.TaskID, false)
+		return s.ownerGo(ctx, p, ev.TaskID)
 	case model.EventHoldSet:
 		return s.armCIHolds(ctx, ev.Project)
 	case model.EventHoldLifted:
@@ -137,6 +137,8 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 	if task.State.Terminal() {
 		delete(s.reviewed, id)
 		delete(s.reviewFails, id)
+		delete(s.readyHead, id)
+		delete(s.goHead, id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {

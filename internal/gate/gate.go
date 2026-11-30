@@ -86,7 +86,7 @@ type Result struct {
 	// Also lists the further causes of a RED whose reasons name more than one (SCENARIOS GH-17).
 	Also    []Cause
 	Reasons []string
-	// Head is the PR head a CauseNoReview RED is for.
+	// Head is the PR head a green verdict or a CauseNoReview RED is for.
 	Head string
 }
 
@@ -183,4 +183,6 @@ func sortChecks(checks []forge.Check) (bad, running []string) {
 
 func red(c Cause, reasons ...string) Result { return Result{Verdict: Red, Cause: c, Reasons: reasons} }
 func pending(w Wait) Result                 { return Result{Verdict: Pending, Wait: w, Reasons: []string{string(w)}} }
-func green(v Verdict, title string) Result  { return Result{Verdict: v, Title: title} }
+func green(v Verdict, title, head string) Result {
+	return Result{Verdict: v, Title: title, Head: head}
+}
