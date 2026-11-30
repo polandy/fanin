@@ -63,16 +63,11 @@ func (s *Store) Stopped(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: read the stopped projects: %w", err)
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
+	out, err := scanAll(rows, func(r scanner) (string, error) {
 		var p string
-		if err := rows.Scan(&p); err != nil {
-			return nil, fmt.Errorf("store: read the stopped projects: %w", err)
-		}
-		out = append(out, p)
-	}
-	if err := rows.Err(); err != nil {
+		return p, r.Scan(&p)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("store: read the stopped projects: %w", err)
 	}
 	return out, nil
