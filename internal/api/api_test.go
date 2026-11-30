@@ -302,7 +302,7 @@ func fill(t *testing.T, e *env) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		for _, task := range []model.Task{
-			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: "opus", After: []model.TaskID{"t0"}},
+			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: modelOpus, After: []model.TaskID{"t0"}},
 			{ID: "t2", Project: projBeta, Title: "second", Shape: model.ShapePR},
 			{ID: "t3", Project: "gone", Title: "of a deleted project", Shape: model.ShapePR, WorkerKind: "mystery"},
 		} {
@@ -335,7 +335,7 @@ func fill(t *testing.T, e *env) {
 		for _, u := range []model.TokenUsage{ // see SCENARIOS OB-6
 			{Project: projAlpha, TaskID: "t1", Model: "haiku", Phase: model.PhasePick, Label: "pick",
 				TokenCount: model.TokenCount{Input: 10, CacheCreation: 2, CacheRead: 100, Output: 5}},
-			{Project: projAlpha, TaskID: "t1", Model: "opus", Phase: model.PhaseReview, Label: "review", Missing: 1},
+			{Project: projAlpha, TaskID: "t1", Model: modelOpus, Phase: model.PhaseReview, Label: "review", Missing: 1},
 		} {
 			if err := tx.AddTokenUsage(ctx, u); err != nil {
 				return err
@@ -402,6 +402,9 @@ func TestSnapshotGolden(t *testing.T) {
 }
 
 // TestSnapshotTokens covers the token totals of OB-6: every value appears, a missing reading is counted apart.
+// modelOpus is the model of the token ledger fixture.
+const modelOpus = "opus"
+
 func TestSnapshotTokens(t *testing.T) {
 	t.Run("OB-6_snapshot_totals_per_project_shape_model_and_phase", func(t *testing.T) {
 		e := newEnvKinds(t, testKinds)
@@ -414,8 +417,8 @@ func TestSnapshotTokens(t *testing.T) {
 		want := []wire.TokenTotal{
 			{Project: projAlpha, Shape: "pr", Model: "haiku", Phase: "pick", Calls: 1, Input: 10, CacheCreation: 2,
 				CacheRead: 100, Output: 5, Billable: 47},
-			{Project: projAlpha, Shape: "pr", Model: "opus", Phase: "review", Calls: 1, Missing: 1},
-			{Project: projAlpha, Shape: "pr", Model: "opus", Phase: "implementation", Calls: 1, Input: 40, Output: 4,
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "review", Calls: 1, Missing: 1},
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "implementation", Calls: 1, Input: 40, Output: 4,
 				Billable: 60},
 		}
 		slices.SortFunc(want, func(a, b wire.TokenTotal) int { return strings.Compare(a.Phase, b.Phase) })

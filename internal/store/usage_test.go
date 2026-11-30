@@ -8,14 +8,23 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// Shared values of the token ledger tests.
+const (
+	usageTask    = "one"
+	usageUnknown = "nope"
+	usageModelA  = "haiku"
+	usageModelB  = "opus"
+	usageLabel   = "pick"
+)
+
 func usageRig(t *testing.T) *Store {
 	t.Helper()
 	s, _ := newStore(t)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateTask(ctx, task("one")); err != nil {
+		if err := tx.CreateTask(ctx, task(usageTask)); err != nil {
 			return err
 		}
-		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "one", Number: 1})
+		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: usageTask, Number: 1})
 	})
 	return s
 }
@@ -36,11 +45,11 @@ func TestTokenUsage(t *testing.T) {
 		s := usageRig(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			for _, u := range []model.TokenUsage{
-				{Project: project, TaskID: "one", Model: "haiku", Phase: model.PhasePick, Label: "pick",
+				{Project: project, TaskID: usageTask, Model: usageModelA, Phase: model.PhasePick, Label: usageLabel,
 					TokenCount: model.TokenCount{Input: 10, CacheRead: 100, Output: 5}},
-				{Project: project, TaskID: "one", Model: "haiku", Phase: model.PhasePick, Label: "pick",
+				{Project: project, TaskID: usageTask, Model: usageModelA, Phase: model.PhasePick, Label: usageLabel,
 					TokenCount: model.TokenCount{Input: 1, Output: 1}},
-				{Project: project, TaskID: "one", Model: "opus", Phase: model.PhaseReview, Label: "review of r#1",
+				{Project: project, TaskID: usageTask, Model: usageModelB, Phase: model.PhaseReview, Label: "review of r#1",
 					TokenCount: model.TokenCount{CacheCreation: 7}},
 			} {
 				if err := tx.AddTokenUsage(ctx, u); err != nil {
@@ -50,9 +59,9 @@ func TestTokenUsage(t *testing.T) {
 			return nil
 		})
 		want := []model.TokenTotal{
-			{Project: project, Shape: model.ShapePR, Model: "haiku", Phase: model.PhasePick, Calls: 2,
+			{Project: project, Shape: model.ShapePR, Model: usageModelA, Phase: model.PhasePick, Calls: 2,
 				TokenCount: model.TokenCount{Input: 11, CacheRead: 100, Output: 6}},
-			{Project: project, Shape: model.ShapePR, Model: "opus", Phase: model.PhaseReview, Calls: 1,
+			{Project: project, Shape: model.ShapePR, Model: usageModelB, Phase: model.PhaseReview, Calls: 1,
 				TokenCount: model.TokenCount{CacheCreation: 7}},
 		}
 		if diff := cmp.Diff(want, totals(t, s)); diff != "" {
@@ -63,10 +72,10 @@ func TestTokenUsage(t *testing.T) {
 	t.Run("OB-6_a_call_without_a_usage_reading_counts_as_missing_not_zero", func(t *testing.T) {
 		s := usageRig(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "one", Model: "haiku",
+			return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: usageTask, Model: usageModelA,
 				Phase: model.PhasePlan, Label: "plan", Missing: 1})
 		})
-		want := []model.TokenTotal{{Project: project, Shape: model.ShapePR, Model: "haiku", Phase: model.PhasePlan,
+		want := []model.TokenTotal{{Project: project, Shape: model.ShapePR, Model: usageModelA, Phase: model.PhasePlan,
 			Calls: 1, Missing: 1}}
 		if diff := cmp.Diff(want, totals(t, s)); diff != "" {
 			t.Errorf("totals (-want +got):\n%s", diff)
@@ -132,10 +141,10 @@ func TestTokenUsage(t *testing.T) {
 	t.Run("OB-6_an_entry_without_project_phase_or_label_or_of_an_unknown_task_is_an_error", func(t *testing.T) {
 		s := usageRig(t)
 		for _, u := range []model.TokenUsage{
-			{Phase: model.PhasePick, Label: "pick"},
-			{Project: project, Label: "pick"},
+			{Phase: model.PhasePick, Label: usageLabel},
+			{Project: project, Label: usageLabel},
 			{Project: project, Phase: model.PhasePick},
-			{Project: project, TaskID: "nope", Phase: model.PhasePick, Label: "pick"},
+			{Project: project, TaskID: usageUnknown, Phase: model.PhasePick, Label: usageLabel},
 		} {
 			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddTokenUsage(ctx, u) })
 			if err == nil {
@@ -143,7 +152,7 @@ func TestTokenUsage(t *testing.T) {
 			}
 		}
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.BeginPhase(ctx, "nope", model.PhaseNudge, "nudge")
+			return tx.BeginPhase(ctx, usageUnknown, model.PhaseNudge, "nudge")
 		})
 		if err == nil {
 			t.Error("BeginPhase(unknown run) = nil, want an error")
@@ -152,7 +161,7 @@ func TestTokenUsage(t *testing.T) {
 
 	t.Run("OB-6_an_unknown_run_is_an_error", func(t *testing.T) {
 		s := usageRig(t)
-		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddWorkerTokens(ctx, "nope", 1, 1) })
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddWorkerTokens(ctx, usageUnknown, 1, 1) })
 		if err == nil {
 			t.Error("AddWorkerTokens(unknown run) = nil, want an error")
 		}
