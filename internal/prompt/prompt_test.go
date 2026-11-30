@@ -140,15 +140,14 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-7_diff_review_before_first_push_no_pr_review_after", func(t *testing.T) {
-		out := mustRender(t, Worker, vars)
-		local := "/pr-review local diff, no PR yet: review git diff origin/main...HEAD"
-		i, j := strings.Index(out, local), strings.Index(out, "Then push and open the PR.")
-		if i < 0 || j < i {
-			t.Errorf("local review at %d, push at %d; want the review first", i, j)
+	t.Run("OC-15_the_worker_runs_no_review_of_its_own", func(t *testing.T) {
+		for _, n := range []Name{Worker, WorkerAnalyze, WorkerGitea, WorkerGiteaAnalyze, WorkerOC} {
+			if out := mustRender(t, n, vars); strings.Contains(out, "/pr-review") {
+				t.Errorf("%s asks for /pr-review; fanind's review is the only one per head:\n%s", n, out)
+			}
 		}
-		if got := strings.Count(out, "/pr-review"); got != 1 {
-			t.Errorf("/pr-review appears %d times, want 1 (the local diff review only)", got)
+		if out := mustRender(t, Worker, vars); !strings.Contains(out, "Run no review yourself") {
+			t.Errorf("worker prompt does not say fanind reviews the head:\n%s", out)
 		}
 	})
 

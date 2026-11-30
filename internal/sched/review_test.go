@@ -35,6 +35,7 @@ type fakeReviewer struct {
 	f     *fakeForge
 	heads []string
 	asked []string
+	since []string
 	errs  []error
 	posts []forge.PR
 	hold  chan struct{}
@@ -42,7 +43,7 @@ type fakeReviewer struct {
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
-	gated string) (string, error) {
+	gated, since string) (string, error) {
 	head, err := r.f.PR(ctx, repoAlpha, pr)
 	if err != nil {
 		return "", err
@@ -51,6 +52,7 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	i := len(r.heads)
 	r.heads = append(r.heads, head.HeadSHA)
 	r.asked = append(r.asked, gated)
+	r.since = append(r.since, since)
 	r.mu.Unlock()
 	if r.hold != nil && i == 0 {
 		r.held <- struct{}{}
@@ -73,6 +75,12 @@ func (r *fakeReviewer) askedFor() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.asked)
+}
+
+func (r *fakeReviewer) sinces() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.since)
 }
 
 func (r *fakeReviewer) reviewed() []string {
@@ -361,6 +369,55 @@ func TestFaninReviewCap(t *testing.T) {
 		want := []string{headFirst, headFirst, headPushed, headPushed, headPushed}
 		if diff := cmp.Diff(want, rv.reviewed()); diff != "" {
 			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS OC-15, OC-16
+func TestFaninReviewOncePerHead(t *testing.T) {
+	t.Run("OC-15_a_pending_head_starts_no_review_until_its_checks_are_green", func(t *testing.T) {
+		pending := noReviewPR(headFirst)
+		pending.Checks[0].State = forge.CheckPending
+		r, rv := reviewRig(t, mergeConfig(), pending, greenAt(headFirst))
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return strings.Contains(r.logs.String(), GateWaits) })
+		if got := rv.reviewed(); len(got) != 0 {
+			t.Errorf("reviewed heads = %v, want none while a check is pending", got)
+		}
+		r.f.answer(noReviewPR(headFirst))
+		r.advance(gate.WatchInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OC-15_an_unchanged_head_is_never_reviewed_twice", func(t *testing.T) {
+		// The posted status does not show yet: the head reads as unreviewed again.
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), noReviewPR(headFirst))
+		r.start()
+		run := r.startPR("a1", "")
+		if text := r.redRound(run, 1); !strings.Contains(text, "no review for head "+headFirst) {
+			t.Errorf("nudge = %q, want the missing review", text)
+		}
+		r.f.answer(greenAt(headFirst))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OC-16_the_review_of_a_new_head_names_the_head_reviewed_last", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), noReviewPR(headPushed), greenAt(headPushed))
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{"", headFirst}, rv.sinces()); diff != "" {
+			t.Errorf("reviewed since (-want +got):\n%s", diff)
 		}
 	})
 }
