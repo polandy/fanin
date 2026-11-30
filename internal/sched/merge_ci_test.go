@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,21 @@ func TestCIHoldRecheck(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-8_a_hold_lifted_by_hand_disarms_its_timer", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.baseCI = base
+		r.start()
+		h := r.queuedFixHold()
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, h.ID) })
+		r.advance(CIHoldRecheck)
+		r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return !ok })
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		if base.reads != 0 {
+			t.Errorf("base reads = %d, want none after the hold is gone", base.reads)
+		}
+	})
 	t.Run("MG-8_a_green_base_before_a_held_merge_lifts_the_hold_and_nudges_the_running_fix_task", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
@@ -132,38 +148,50 @@ func TestCIHoldRecheck(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-8_a_fix_task_cancelled_while_the_base_is_red_opens_a_question", func(t *testing.T) {
-		r := newMergeRig(t, mergeConfig())
-		svc := r.withOwner()
-		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
-		r.start()
-		r.ready("a1", prNumber)
-		r.goMerge("a1")
-		r.until(r.hasEvent("a1", model.EventMergeHeld))
-		fix := r.holds()[0].FixTask
-		r.until(r.runIn(RunID(fix, 1), model.RunWorking))
-		if err := svc.Cancel(t.Context(), fix, "not now"); err != nil {
-			t.Fatal(err)
-		}
-		var q model.OwnerQuestion
-		r.until(func() bool {
-			var err error
-			q, err = r.st.OpenTaskQuestion(t.Context(), fix)
-			return err == nil
+	for _, tc := range []struct {
+		name string
+		// unread makes the base unreadable once the hold stands.
+		unread bool
+	}{
+		{name: "MG-8_a_fix_task_cancelled_while_the_base_is_red_opens_a_question"},
+		{name: "MG-8_a_fix_task_cancelled_while_the_base_is_unreadable_opens_a_question", unread: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMergeRig(t, mergeConfig())
+			svc := r.withOwner()
+			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+			r.baseCI = base
+			r.start()
+			r.ready("a1", prNumber)
+			r.goMerge("a1")
+			r.until(r.hasEvent("a1", model.EventMergeHeld))
+			fix := r.holds()[0].FixTask
+			r.until(r.runIn(RunID(fix, 1), model.RunWorking))
+			if tc.unread {
+				base.fail(errors.New("forge down"))
+			}
+			if err := svc.Cancel(t.Context(), fix, "not now"); err != nil {
+				t.Fatal(err)
+			}
+			var q model.OwnerQuestion
+			r.until(func() bool {
+				var err error
+				q, err = r.st.OpenTaskQuestion(t.Context(), fix)
+				return err == nil
+			})
+			labels := []string{}
+			for _, o := range q.Options {
+				labels = append(labels, o.Label)
+			}
+			if diff := cmp.Diff([]string{owner.StuckKeepCIHold, owner.StuckLiftCIHold}, labels); q.Kind != model.QuestionStuck ||
+				diff != "" {
+				t.Errorf("question %+v, options (-want +got):\n%s", q, diff)
+			}
+			if hs := r.holds(); len(hs) != 1 {
+				t.Errorf("holds = %+v, want the hold kept", hs)
+			}
 		})
-		labels := []string{}
-		for _, o := range q.Options {
-			labels = append(labels, o.Label)
-		}
-		if diff := cmp.Diff([]string{owner.StuckKeepCIHold, owner.StuckLiftCIHold}, labels); q.Kind != model.QuestionStuck ||
-			diff != "" {
-			t.Errorf("question %+v, options (-want +got):\n%s", q, diff)
-		}
-		if hs := r.holds(); len(hs) != 1 {
-			t.Errorf("holds = %+v, want the hold kept", hs)
-		}
-	})
-
+	}
 	t.Run("MG-8_a_fix_task_cancelled_on_a_green_base_lifts_the_hold", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
