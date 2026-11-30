@@ -57,6 +57,7 @@ func (h *harness) reconciled(id model.TaskID, reason string) {
 func TestReconcile(t *testing.T) {
 	t.Run("WD-8_a_live_run_nobody_observes_is_observed_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.start()
 		run := h.startOwner("a1")
 		h.onLoop(func(context.Context) { h.s.unwatch(run.ID) })
@@ -179,6 +180,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("WD-8_an_unreadable_store_fails_the_step_and_repairs_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.start()
 		h.startOwner("a1")
 		h.disarmTimers("a1", func(string) bool { return true })
@@ -220,6 +222,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("WD-8_a_failed_owner_ask_is_logged_and_asked_again_by_the_next_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.withOwner()
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: "stuck"})
@@ -243,6 +246,7 @@ func TestReconcile(t *testing.T) {
 
 	t.Run("WD-8_unreadable_questions_fail_the_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.withOwner()
 		h.start()
 		h.startOwner("a1")

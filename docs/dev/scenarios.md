@@ -222,9 +222,12 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: the task ends as it would have without the restart, and no second worker, review, merge or hook starts.
   The loop's state of each task (gate state and phase, reviewed head, held merge, standing go, merge in flight)
   lives in `task_loop`; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
-  off by the stop keeps its hold (MG-5) and fails the task's hook.
+  off by the stop keeps its hold (MG-5) and fails the task's hook. A result reported while fanind was down, or
+  whose handling a stop cut off, is taken on the start; so is a first gate read cut off before its phase was
+  stored. Every scenario chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
-  `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only while idle.
+  `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
+  while idle.
 
 ## 3. Await, stall, nudge budgets
 
@@ -869,8 +872,10 @@ These scenarios cover how a hung loop is detected and killed.
   gets it armed. A gating task without a gate read gets a gate retry. A stopped task without a question gets the
   stuck question. A timer or question the task no longer needs is closed. A gating task whose ready verdict waits
   for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
-  failed step, repairs nothing, and is retried.
-- Source: —. Test: `internal/sched/progress_test.go`. Mark: NEW.
+  failed step, repairs nothing, and is retried. The scheduler test harness checks the same invariant after every
+  settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
+  run, or an open question names no open task.
+- Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
 
 ## 12. Opencode path + review
 

@@ -164,6 +164,8 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 			s.goHead[t.ID] = l.GoHead
 		}
 		switch t.State {
+		case model.TaskRunning:
+			err = s.resumeResult(ctx, p, t)
 		case model.TaskGating:
 			err = s.resumeGating(ctx, p, t, l, armed)
 		case model.TaskPostMerge:
@@ -211,6 +213,13 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 	case l.Phase != "" && !gateArmed(t.ID, armed):
 		return s.gateTurn(ctx, p, j.run, j.pr)
 	case l.Phase == "" && l.Gate == nil && !l.GoStands:
+		unread, err := s.readCutOff(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if unread && !gateArmed(t.ID, armed) {
+			return s.gateTurn(ctx, p, j.run, j.pr)
+		}
 		return s.goWhileDown(ctx, p, t)
 	}
 	return nil

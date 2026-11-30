@@ -165,6 +165,7 @@ func TestStuckQuestion(t *testing.T) {
 
 	t.Run("OA-18_on_start_an_unclosable_stale_question_is_logged_and_the_stuck_are_still_asked", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.withOwner()
 		h.addTask(model.Task{ID: "a1", Title: "done by hand"})
 		h.addTask(model.Task{ID: "a2", Title: "spawn gone"})

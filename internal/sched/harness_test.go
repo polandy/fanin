@@ -118,6 +118,9 @@ type harness struct {
 	done     chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
+	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
+	unchecked atomic.Bool
+	seen      map[string]bool
 }
 
 func newHarness(t *testing.T, cfg config.Config) *harness {
@@ -136,7 +139,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}}
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, seen: map[string]bool{}}
 	t.Cleanup(func() {
 		h.stop()
 		if err := h.st.Close(); err != nil {
@@ -164,6 +167,7 @@ func (h *harness) start() {
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Owner: h.questions, Worktrees: trees,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
+			h.checkProgress(ctx)
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
