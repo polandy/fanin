@@ -53,6 +53,26 @@ func TestRestartLoopState(t *testing.T) {
 		}
 	})
 
+	t.Run("SP-18_a_refused_loop_write_rolls_back_its_transition", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		h.addTask(ownerTask("a1"))
+		s := loopSched(t, h.st, h.clk)
+		s.reviewFails["a1"] = reviewFails{n: 1}
+		err := s.transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewFailed, Project: projAlpha, TaskID: "a1"})
+			return err
+		})
+		if !errors.Is(err, store.ErrInvalid) {
+			t.Fatalf("transition with a review count without a head = %v, want ErrInvalid", err)
+		}
+		if got := h.events("a1", model.EventReviewFailed); len(got) != 0 {
+			t.Errorf("review_failed events = %q, want none after the rollback", got)
+		}
+		if _, ok := s.saved["a1"]; ok {
+			t.Errorf("saved loop state = %+v, want none after the rollback", s.saved["a1"])
+		}
+	})
+
 	t.Run("SP-18_an_unreadable_store_fails_the_resume_the_write_and_the_merge_start", func(t *testing.T) {
 		clk := clock.NewManual(epoch)
 		st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clk)
