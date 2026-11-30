@@ -4,6 +4,7 @@ package renderfixture
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,8 +30,11 @@ var ErrFixture = errors.New("renderfixture: invalid fixture")
 // fleet answer as the API sends it.
 type Fixture struct {
 	// Now is the fixed time of the server's clock.
-	Now       time.Time             `json:"now"`
-	Projects  []string              `json:"projects"`
+	Now      time.Time `json:"now"`
+	Projects []string  `json:"projects"`
+	// Kinds maps a project to its worker kind and Runtimes a kind to its runtime.
+	Kinds     map[string]string     `json:"kinds"`
+	Runtimes  map[string]string     `json:"runtimes"`
 	Tasks     []model.Task          `json:"tasks"`
 	Done      []model.Task          `json:"done"`
 	Runs      []model.Run           `json:"runs"`
@@ -118,6 +122,12 @@ func (f *Fixture) validate() error {
 // Clock returns the fixed clock; nothing advances it.
 func (f *Fixture) Clock() clock.Clock { return f.clock }
 
+// Kind resolves the worker kind and runtime of a task of project; both are empty for an unknown project or kind.
+func (f *Fixture) Kind(project, taskKind string) (kind, runtime string) {
+	kind = cmp.Or(taskKind, f.Kinds[project])
+	return kind, f.Runtimes[kind]
+}
+
 // Source returns the read side of the fixture.
 func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan struct{})} }
 
@@ -127,7 +137,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
-		Projects: f.Projects, Fleet: fleet(f.Hosts)})
+		Projects: f.Projects, Kinds: f.Kind, Fleet: fleet(f.Hosts)})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

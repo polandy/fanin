@@ -55,6 +55,10 @@ type Fleet interface {
 	Hosts(ctx context.Context) ([]wire.Host, error)
 }
 
+// KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
+// project or the kind is unknown.
+type KindResolver func(project, taskKind string) (kind, runtime string)
+
 // Config is what New needs.
 type Config struct {
 	Source Source
@@ -65,6 +69,8 @@ type Config struct {
 	Registry   *Registry
 	// Projects are the configured project names in config order.
 	Projects []string
+	// Kinds resolves the kind and runtime of a run; without it both stay empty.
+	Kinds KindResolver
 	// Owner runs the owner commands; without it they answer 500 and change nothing.
 	Owner Owner
 	// Reports records worker reports; without it the worker routes answer 500 and record nothing.

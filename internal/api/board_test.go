@@ -235,7 +235,7 @@ func TestSnapshot(t *testing.T) {
 	})
 	t.Run("ST-3_unreachable_host_warns_and_the_other_host_lists_its_workers", func(t *testing.T) {
 		fleet := fakeFleet{hosts: []wire.Host{
-			{Name: "nuc", Warning: "herdr unreachable: ssh timed out"},
+			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out"},
 			{Name: "box", Workers: []wire.Worker{
 				{Agent: "o1", Project: projAlpha, Kind: wire.WorkerOwner, Status: "idle"},
 				{Agent: "w2", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunWorking)},
@@ -244,7 +244,7 @@ func TestSnapshot(t *testing.T) {
 		}}
 		got := snapshot(t, newFleetEnv(t, fleet)).Hosts
 		want := []wire.Host{
-			{Name: "nuc", Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}},
+			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}},
 			{Name: "box", Workers: []wire.Worker{
 				{Agent: "w1", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunStalled), WaitingOwner: true},
 				{Agent: "w2", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunWorking)},

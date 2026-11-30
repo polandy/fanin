@@ -38,7 +38,7 @@ func TestSnapshotProjects(t *testing.T) {
 		t.Errorf("empty store: projects %v, want the configured %v", got, configured)
 	}
 	fill(t, e)
-	want := []string{projGamma, projAlpha, projBeta}
+	want := []string{projGamma, projAlpha, projBeta, "gone"}
 	if got := snapshot(t, e).Projects; !cmp.Equal(got, want) {
 		t.Errorf("projects %v, want config order, then the rest sorted: %v", got, want)
 	}

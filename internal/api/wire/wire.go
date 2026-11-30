@@ -103,13 +103,21 @@ type Result struct {
 
 // Run is one worker session; its report token is never part of the API.
 type Run struct {
-	ID        string    `json:"id"`
-	TaskID    string    `json:"task_id"`
-	Number    int       `json:"number"`
-	Slot      int       `json:"slot"`
-	Branch    string    `json:"branch"`
-	State     string    `json:"state"`
-	Budget    Budget    `json:"budget"`
+	ID     string `json:"id"`
+	TaskID string `json:"task_id"`
+	Number int    `json:"number"`
+	Slot   int    `json:"slot"`
+	Branch string `json:"branch"`
+	State  string `json:"state"`
+	Budget Budget `json:"budget"`
+	// ContextPct is the share of the worker's context window in use, 0 to 100.
+	ContextPct int `json:"context_pct"`
+	// Host, Agent, Kind, Runtime and Model say where and how the run lives; each is empty when unknown.
+	Host      string    `json:"host,omitempty"`
+	Agent     string    `json:"agent,omitempty"`
+	Kind      string    `json:"kind,omitempty"`
+	Runtime   string    `json:"runtime,omitempty"`
+	Model     string    `json:"model,omitempty"`
 	Result    *Result   `json:"result,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`

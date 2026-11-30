@@ -2,7 +2,8 @@
   "projects": [
     "gamma",
     "alpha",
-    "beta"
+    "beta",
+    "gone"
   ],
   "tasks": [
     {
@@ -16,7 +17,7 @@
       "after": [
         "t0"
       ],
-      "model": "",
+      "model": "opus",
       "revision": 2,
       "created_at": "2026-03-04T05:06:07Z",
       "updated_at": "2026-03-04T05:06:07Z"
@@ -31,6 +32,21 @@
       "owner_task": false,
       "after": [],
       "model": "",
+      "revision": 1,
+      "created_at": "2026-03-04T05:06:07Z",
+      "updated_at": "2026-03-04T05:06:07Z"
+    },
+    {
+      "id": "t3",
+      "project": "gone",
+      "title": "of a deleted project",
+      "prompt": "",
+      "shape": "pr",
+      "state": "queued",
+      "owner_task": false,
+      "after": [],
+      "model": "",
+      "worker": "mystery",
       "revision": 1,
       "created_at": "2026-03-04T05:06:07Z",
       "updated_at": "2026-03-04T05:06:07Z"
@@ -52,6 +68,51 @@
         "output_tokens": 0,
         "total_tokens": 0
       },
+      "context_pct": 41,
+      "host": "nuc",
+      "agent": "t1-r1",
+      "kind": "claude",
+      "runtime": "herdr",
+      "model": "opus",
+      "started_at": "2026-03-04T05:06:07Z"
+    },
+    {
+      "id": "r2",
+      "task_id": "t2",
+      "number": 1,
+      "slot": 0,
+      "branch": "feat/y",
+      "state": "starting",
+      "budget": {
+        "fix_rounds": 0,
+        "review_nudges": 0,
+        "stalls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "context_pct": 0,
+      "kind": "opencode",
+      "runtime": "headless",
+      "started_at": "2026-03-04T05:06:07Z"
+    },
+    {
+      "id": "r3",
+      "task_id": "t3",
+      "number": 1,
+      "slot": 0,
+      "branch": "feat/z",
+      "state": "starting",
+      "budget": {
+        "fix_rounds": 0,
+        "review_nudges": 0,
+        "stalls": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      },
+      "context_pct": 0,
+      "kind": "mystery",
       "started_at": "2026-03-04T05:06:07Z"
     }
   ],
@@ -107,7 +168,7 @@
   ],
   "latest": [
     {
-      "seq": 4,
+      "seq": 5,
       "type": "run_started",
       "project": "alpha",
       "task_id": "t1",
@@ -116,7 +177,7 @@
       "detail": "run 1"
     },
     {
-      "seq": 5,
+      "seq": 8,
       "type": "question_asked",
       "project": "beta",
       "task_id": "t2",
@@ -125,13 +186,22 @@
       "detail": "beta: which?"
     },
     {
-      "seq": 6,
+      "seq": 9,
       "type": "hold_set",
       "project": "gamma",
       "task_id": "t9",
       "run_id": "",
       "at": "2026-03-04T05:06:07Z",
       "detail": "ci hold h1: main is red"
+    },
+    {
+      "seq": 7,
+      "type": "run_started",
+      "project": "gone",
+      "task_id": "t3",
+      "run_id": "r3",
+      "at": "2026-03-04T05:06:07Z",
+      "detail": "run 1"
     }
   ],
   "board": [
@@ -188,8 +258,28 @@
       "ready": [],
       "holds": [],
       "decisions": []
+    },
+    {
+      "project": "gone",
+      "done": {
+        "count": 0,
+        "newest": []
+      },
+      "next": [
+        {
+          "id": "t3",
+          "title": "of a deleted project",
+          "state": "queued",
+          "shape": "pr",
+          "updated_at": "2026-03-04T05:06:07Z"
+        }
+      ],
+      "waiting": [],
+      "ready": [],
+      "holds": [],
+      "decisions": []
     }
   ],
   "hosts": [],
-  "last_seq": 6
+  "last_seq": 9
 }
