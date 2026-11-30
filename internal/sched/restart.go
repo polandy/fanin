@@ -213,10 +213,11 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 	case l.Phase != "" && !gateArmed(t.ID, armed):
 		return s.gateTurn(ctx, p, j.run, j.pr)
 	case l.Phase == "" && l.Gate == nil && !l.GoStands:
-		if unread, err := s.readCutOff(ctx, t.ID); err != nil || unread && !gateArmed(t.ID, armed) {
-			if err != nil {
-				return err
-			}
+		unread, err := s.readCutOff(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if unread && !gateArmed(t.ID, armed) {
 			return s.gateTurn(ctx, p, j.run, j.pr)
 		}
 		return s.goWhileDown(ctx, p, t)
