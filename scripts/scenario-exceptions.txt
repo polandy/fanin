@@ -9,3 +9,4 @@ WA-6	no watcher lock and no loop fds; leases live in the store (C-LOCK)
 FP-4	remote git runs on the worker host through its result watcher and host runner, not ssh bash -s
 OA-4	loop-all.sh is retired; fanin overview and the owner channel replace its next: recipes (C-LOOP)
 OA-5	no loops started elsewhere: the daemon owns every run and the store keeps late results (C-LOOP)
+UI-2	the shooter is Node, not Go: scripts/render/selfcheck.test.js proves it in the render CI job

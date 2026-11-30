@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -58,9 +58,38 @@ After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` an
 on every event. The browser reconnects by itself and resumes with `Last-Event-ID`. The nav shows `live` or
 `reconnecting`; on a failed snapshot read the notice bar says so and the last data stays visible.
 
+## Render check
+
+CI renders every view from fixture data, so the review sees pictures of the page the PR builds
+(SCENARIOS UI-1, UI-2; the artifact contract is [review](review.md) "The render check").
+
+- **Fixture fanind.** `internal/api/renderfixture` serves the real `api.Server` and the embedded web UI on
+  `127.0.0.1` from an in-memory source seeded from `internal/api/testdata/render/fixture.json`: five projects,
+  open questions, ready PRs, holds, runs, and two hosts of which one is unreachable. Its clock is fixed, it has no
+  workers, no network and no store file. A fixture that does not parse, names an unknown field or has a task
+  without a project is an error at start. Start it with
+  `go run -tags render ./internal/api/renderfixture/serve -addr 127.0.0.1:7421`; it prints its URL and the fixture token.
+- **Shooter.** `scripts/render/shoot.js` (Playwright, version pinned in `package.json` with a lockfile) opens each
+  view with the fixture token and writes `render/<view>-<width>.png` for 1280 and 390 px: `inbox`, `board`,
+  `task` (`#task/fanin-cutover-2`) and `hosts`. A view listed in `scripts/render/compare.txt` also gets
+  `<view>-dark-<width>.png` (dark colour scheme) and `mock-<view>-<width>.png`, the approved mockup
+  ([fanin-ui-v3.html](../mockups/fanin-ui-v3.html)) at the same hash. The list holds at most three views, so the
+  artifact stays within the 20 files of the review's default.
+- **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page wider than its
+  viewport (`scrollWidth > innerWidth`) fails the run with the view, width and cause. The event stream
+  (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.
+- **Never a command.** The script presses no answer, go, cancel or hold button and uses the fixture token only.
+- **CI.** The `render` job in `.github/workflows/ci.yml` starts the fixture, runs the shooter in
+  `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
+  `fanin-render`. A project turns the check on with `review_checks: [{kind: render, artifact: fanin-render,
+  widths: [1280, 390]}]`.
+
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
 `go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
+`internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
+`scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
+request and horizontal scroll, and passes a clean page.

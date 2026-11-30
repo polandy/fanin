@@ -1,0 +1,699 @@
+{
+ "now": "2026-11-28T12:00:00Z",
+ "projects": [
+  "honeycomb",
+  "fanin",
+  "Stella",
+  "nixos-server",
+  "JIT-Pack"
+ ],
+ "tasks": [
+  {
+   "ID": "fanin-cutover-2",
+   "Project": "fanin",
+   "Title": "A run with an open dialog or owner question is not stalled",
+   "Prompt": "A run that waits on a dialog or an owner question is not stalled: the stall timer pauses while the question is open and resumes after the answer.\n\nAcceptance: SCENARIOS AW-9; a test per case; docs in the same PR.",
+   "Shape": "pr",
+   "State": "running",
+   "OwnerTask": true,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T05:40:00Z",
+   "UpdatedAt": "2026-11-28T11:58:00Z"
+  },
+  {
+   "ID": "fanin-cutover-3",
+   "Project": "fanin",
+   "Title": "post_merge_fail: hold_merges or stop_all per project",
+   "Prompt": "post_merge_fail: hold_merges or stop_all per project.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": [
+    "fanin-cutover-2"
+   ],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T05:41:00Z",
+   "UpdatedAt": "2026-11-28T05:41:00Z"
+  },
+  {
+   "ID": "fanin-cutover-4",
+   "Project": "fanin",
+   "Title": "opencode PR path end to end in fanind with a Claude review",
+   "Prompt": "opencode PR path end to end in fanind with a Claude review.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": [
+    "fanin-cutover-3"
+   ],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T05:41:00Z",
+   "UpdatedAt": "2026-11-28T05:41:00Z"
+  },
+  {
+   "ID": "fanin-relay-7",
+   "Project": "fanin",
+   "Title": "Task shape plan: read-only headless run returns approaches and a task list",
+   "Prompt": "Task shape plan: read-only headless run returns approaches and a task list.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "opus",
+   "Revision": 3,
+   "PR": 65,
+   "Branch": "feat/plan-shape",
+   "CreatedAt": "2026-11-28T04:54:00Z",
+   "UpdatedAt": "2026-11-28T10:54:00Z"
+  },
+  {
+   "ID": "stella-astro5-1",
+   "Project": "Stella",
+   "Title": "Migrate the site to Astro 5",
+   "Prompt": "Migrate the site to Astro 5.",
+   "Shape": "pr",
+   "State": "failed",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T06:50:00Z",
+   "UpdatedAt": "2026-11-28T11:08:00Z"
+  },
+  {
+   "ID": "stella-a11y-4",
+   "Project": "Stella",
+   "Title": "Focus order in the gallery lightbox",
+   "Prompt": "Focus order in the gallery lightbox.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 31,
+   "Branch": "fix/lightbox-focus",
+   "CreatedAt": "2026-11-28T09:00:00Z",
+   "UpdatedAt": "2026-11-28T11:56:00Z"
+  },
+  {
+   "ID": "stella-cdn-1",
+   "Project": "Stella",
+   "Title": "Choose the image CDN path",
+   "Prompt": "Images are 40 % of the page weight. Compare three paths and ask the owner.",
+   "Shape": "decision",
+   "State": "needs_owner",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "opus",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T08:40:00Z",
+   "UpdatedAt": "2026-11-28T09:58:00Z"
+  },
+  {
+   "ID": "stella-rss-2",
+   "Project": "Stella",
+   "Title": "RSS feed for the journal section",
+   "Prompt": "RSS feed for the journal section.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T11:00:00Z",
+   "UpdatedAt": "2026-11-28T11:00:00Z"
+  },
+  {
+   "ID": "nixos-hookfix-1",
+   "Project": "nixos-server",
+   "Title": "nixos-rebuild post-merge hook times out on sentinel",
+   "Prompt": "nixos-rebuild post-merge hook times out on sentinel.",
+   "Shape": "pr",
+   "State": "running",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T10:50:00Z",
+   "UpdatedAt": "2026-11-28T11:57:00Z"
+  },
+  {
+   "ID": "nixos-restic-6",
+   "Project": "nixos-server",
+   "Title": "Restic prune schedule and alerting",
+   "Prompt": "Restic prune schedule and alerting.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T10:00:00Z",
+   "UpdatedAt": "2026-11-28T10:00:00Z"
+  },
+  {
+   "ID": "jitpack-checksum-2",
+   "Project": "JIT-Pack",
+   "Title": "Checksum the pack index before mmap",
+   "Prompt": "Checksum the pack index before mmap.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 47,
+   "Branch": "fix/index-checksum",
+   "CreatedAt": "2026-11-28T09:20:00Z",
+   "UpdatedAt": "2026-11-28T11:33:00Z"
+  },
+  {
+   "ID": "jitpack-loader-3",
+   "Project": "JIT-Pack",
+   "Title": "Cold start on the Pi: lazy index",
+   "Prompt": "Cold start on the Pi: lazy index.",
+   "Shape": "pr",
+   "State": "needs_owner",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "opus",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T08:30:00Z",
+   "UpdatedAt": "2026-11-28T11:19:00Z"
+  },
+  {
+   "ID": "jitpack-bench-3",
+   "Project": "JIT-Pack",
+   "Title": "Benchmark suite for pack round trips",
+   "Prompt": "Benchmark suite for pack round trips.",
+   "Shape": "pr",
+   "State": "paused",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T03:40:00Z",
+   "UpdatedAt": "2026-11-28T10:32:00Z"
+  },
+  {
+   "ID": "hc-deploy-2",
+   "Project": "honeycomb",
+   "Title": "Deploy script: roll back on a failed health check",
+   "Prompt": "Deploy script: roll back on a failed health check.",
+   "Shape": "pr",
+   "State": "running",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T07:00:00Z",
+   "UpdatedAt": "2026-11-28T11:55:00Z"
+  },
+  {
+   "ID": "hc-ready-1",
+   "Project": "honeycomb",
+   "Title": "Hive status page: show queue depth",
+   "Prompt": "Hive status page: show queue depth.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 112,
+   "Branch": "feat/queue-depth",
+   "CreatedAt": "2026-11-28T07:50:00Z",
+   "UpdatedAt": "2026-11-28T11:46:00Z"
+  },
+  {
+   "ID": "hc-docs-3",
+   "Project": "honeycomb",
+   "Title": "Docs: hive status page",
+   "Prompt": "Docs: hive status page.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": [
+    "hc-ready-1"
+   ],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T07:50:00Z",
+   "UpdatedAt": "2026-11-28T07:50:00Z"
+  }
+ ],
+ "done": [
+  {
+   "ID": "fanin-relay-6",
+   "Project": "fanin",
+   "Title": "Per-task file scope: allowed_paths and the fanin/scope status",
+   "Prompt": "Per-task file scope: allowed_paths and the fanin/scope status.",
+   "Shape": "pr",
+   "State": "done",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 61,
+   "Branch": "",
+   "CreatedAt": "2026-11-27T21:00:00Z",
+   "UpdatedAt": "2026-11-28T07:50:00Z"
+  },
+  {
+   "ID": "nixos-caddy-5",
+   "Project": "nixos-server",
+   "Title": "Caddy vhost for the SilverBullet wiki",
+   "Prompt": "Caddy vhost for the SilverBullet wiki.",
+   "Shape": "pr",
+   "State": "done",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 88,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T05:20:00Z",
+   "UpdatedAt": "2026-11-28T10:45:00Z"
+  },
+  {
+   "ID": "hc-seed-1",
+   "Project": "honeycomb",
+   "Title": "Seed data for the demo hive",
+   "Prompt": "Seed data for the demo hive.",
+   "Shape": "pr",
+   "State": "done",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 108,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T02:00:00Z",
+   "UpdatedAt": "2026-11-28T08:40:00Z"
+  }
+ ],
+ "runs": [
+  {
+   "ID": "fanin-cutover-2-r1",
+   "TaskID": "fanin-cutover-2",
+   "Number": 1,
+   "Slot": 1,
+   "Branch": "fix/dialog-not-stalled",
+   "State": "working",
+   "Budget": {
+    "FixRounds": 0,
+    "Stalls": 0,
+    "ReviewNudges": 0,
+    "InputTokens": 491999,
+    "OutputTokens": 328000,
+    "TotalTokens": 820000,
+    "ContextPct": 41
+   },
+   "StartedAt": "2026-11-28T11:00:00Z",
+   "EndedAt": "0001-01-01T00:00:00Z",
+   "Worker": {
+    "Host": "nuc",
+    "Agent": "fanin-cutover-2-r1",
+    "Workspace": "w1",
+    "Tab": "t1",
+    "Pane": "p1"
+   }
+  },
+  {
+   "ID": "nixos-hookfix-1-r1",
+   "TaskID": "nixos-hookfix-1",
+   "Number": 1,
+   "Slot": 1,
+   "Branch": "fix/rebuild-timeout",
+   "State": "working",
+   "Budget": {
+    "FixRounds": 0,
+    "Stalls": 0,
+    "ReviewNudges": 0,
+    "InputTokens": 444000,
+    "OutputTokens": 296000,
+    "TotalTokens": 740000,
+    "ContextPct": 37
+   },
+   "StartedAt": "2026-11-28T10:52:00Z",
+   "EndedAt": "0001-01-01T00:00:00Z",
+   "Worker": {
+    "Host": "nuc",
+    "Agent": "nixos-hookfix-1-r1",
+    "Workspace": "w1",
+    "Tab": "t1",
+    "Pane": "p1"
+   }
+  },
+  {
+   "ID": "jitpack-loader-3-r1",
+   "TaskID": "jitpack-loader-3",
+   "Number": 1,
+   "Slot": 2,
+   "Branch": "perf/lazy-index",
+   "State": "working",
+   "Budget": {
+    "FixRounds": 0,
+    "Stalls": 0,
+    "ReviewNudges": 0,
+    "InputTokens": 840000,
+    "OutputTokens": 560000,
+    "TotalTokens": 1400000,
+    "ContextPct": 58
+   },
+   "StartedAt": "2026-11-28T10:00:00Z",
+   "EndedAt": "0001-01-01T00:00:00Z",
+   "Worker": {
+    "Host": "nuc",
+    "Agent": "jitpack-loader-3-r1",
+    "Workspace": "w1",
+    "Tab": "t1",
+    "Pane": "p2"
+   }
+  },
+  {
+   "ID": "hc-deploy-2-r1",
+   "TaskID": "hc-deploy-2",
+   "Number": 1,
+   "Slot": 1,
+   "Branch": "feat/deploy-rollback",
+   "State": "working",
+   "Budget": {
+    "FixRounds": 0,
+    "Stalls": 0,
+    "ReviewNudges": 0,
+    "InputTokens": 306000,
+    "OutputTokens": 204000,
+    "TotalTokens": 510000,
+    "ContextPct": 33
+   },
+   "StartedAt": "2026-11-28T10:30:00Z",
+   "EndedAt": "0001-01-01T00:00:00Z",
+   "Worker": {
+    "Host": "nuc",
+    "Agent": "hc-deploy-2-r1",
+    "Workspace": "w1",
+    "Tab": "t1",
+    "Pane": "p1"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "ID": "q-cdn-1",
+   "TaskID": "stella-cdn-1",
+   "RunID": "",
+   "Project": "Stella",
+   "Kind": "dialog",
+   "AllowText": false,
+   "Question": "Stella: images are 40 % of the page weight. Which path should the site take for images?",
+   "Options": [
+    {
+     "Label": "Cloudflare Images",
+     "Description": "Lowest effort; about 5 USD a month at current traffic."
+    },
+    {
+     "Label": "Self-hosted imgproxy on sentinel",
+     "Description": "No vendor, but one more service to run."
+    },
+    {
+     "Label": "Keep as is, add width hints only",
+     "Description": "Saves about 25 % with no new infrastructure."
+    }
+   ],
+   "Recommended": 1,
+   "TaskRevision": 3,
+   "AskedAt": "2026-11-28T09:58:00Z"
+  },
+  {
+   "ID": "q-loader-3",
+   "TaskID": "jitpack-loader-3",
+   "RunID": "jitpack-loader-3-r1",
+   "Project": "JIT-Pack",
+   "Kind": "transcript",
+   "AllowText": true,
+   "Question": "JIT-Pack: the loader hits a 3.2 s cold start on the Pi. Ship the lazy index now (1.1 s) and measure in the field, or block this PR on the full mmap rewrite (about 0.4 s, two more runs)?",
+   "Options": [
+    {
+     "Label": "Ship lazy index now",
+     "Description": "The PR stays small; the rewrite becomes its own task."
+    },
+    {
+     "Label": "Block on the mmap rewrite",
+     "Description": "One PR, but two more runs and a larger diff."
+    }
+   ],
+   "Recommended": 0,
+   "TaskRevision": 3,
+   "AskedAt": "2026-11-28T11:19:00Z"
+  }
+ ],
+ "holds": [
+  {
+   "ID": "h-nx",
+   "Project": "nixos-server",
+   "Kind": "ci",
+   "Reason": "post-merge nixos-rebuild timed out after #88",
+   "FixTask": "nixos-hookfix-1",
+   "CreatedAt": "2026-11-28T10:48:00Z"
+  },
+  {
+   "ID": "h-hc",
+   "Project": "honeycomb",
+   "Kind": "merge",
+   "Reason": "owner hold: freeze merges until the demo is over",
+   "FixTask": "",
+   "CreatedAt": "2026-11-28T09:00:00Z"
+  }
+ ],
+ "locks": [
+  {
+   "Project": "fanin",
+   "Holder": "fanin-cutover-2",
+   "AcquiredAt": "2026-11-28T11:00:00Z",
+   "ExpiresAt": "2026-11-28T12:30:00Z"
+  }
+ ],
+ "events": [
+  {
+   "Seq": 1,
+   "Type": "task_created",
+   "Project": "fanin",
+   "TaskID": "fanin-cutover-2",
+   "RunID": "",
+   "At": "2026-11-28T05:40:00Z",
+   "Detail": "queued from the cutover plan, step 2"
+  },
+  {
+   "Seq": 7,
+   "Type": "run_started",
+   "Project": "fanin",
+   "TaskID": "fanin-cutover-2",
+   "RunID": "fanin-cutover-2-r1",
+   "At": "2026-11-28T11:00:00Z",
+   "Detail": "run 1 started on nuc, slot 1"
+  },
+  {
+   "Seq": 12,
+   "Type": "progress",
+   "Project": "fanin",
+   "TaskID": "fanin-cutover-2",
+   "RunID": "fanin-cutover-2-r1",
+   "At": "2026-11-28T11:52:00Z",
+   "Detail": "test for the dialog case written; fix in progress"
+  },
+  {
+   "Seq": 14,
+   "Type": "token_usage",
+   "Project": "fanin",
+   "TaskID": "fanin-cutover-2",
+   "RunID": "fanin-cutover-2-r1",
+   "At": "2026-11-28T11:58:00Z",
+   "Detail": "0.82 M tokens, context 41 %"
+  },
+  {
+   "Seq": 6,
+   "Type": "gate_verdict",
+   "Project": "fanin",
+   "TaskID": "fanin-relay-7",
+   "RunID": "",
+   "At": "2026-11-28T10:54:00Z",
+   "Detail": "not ready: CI pending, review pending"
+  },
+  {
+   "Seq": 8,
+   "Type": "task_state",
+   "Project": "Stella",
+   "TaskID": "stella-astro5-1",
+   "RunID": "",
+   "At": "2026-11-28T11:08:00Z",
+   "Detail": "nudge undeliverable: pane closed (run 2 of 3)"
+  },
+  {
+   "Seq": 13,
+   "Type": "gate_verdict",
+   "Project": "Stella",
+   "TaskID": "stella-a11y-4",
+   "RunID": "",
+   "At": "2026-11-28T11:56:00Z",
+   "Detail": "not ready: CI red (lint: 3 errors)"
+  },
+  {
+   "Seq": 3,
+   "Type": "question_asked",
+   "Project": "Stella",
+   "TaskID": "stella-cdn-1",
+   "RunID": "",
+   "At": "2026-11-28T09:58:00Z",
+   "Detail": "asked: Which path should the site take for images?"
+  },
+  {
+   "Seq": 5,
+   "Type": "hold_set",
+   "Project": "nixos-server",
+   "TaskID": "nixos-hookfix-1",
+   "RunID": "",
+   "At": "2026-11-28T10:48:00Z",
+   "Detail": "hold ci: nixos-rebuild timed out after #88"
+  },
+  {
+   "Seq": 10,
+   "Type": "gate_verdict",
+   "Project": "JIT-Pack",
+   "TaskID": "jitpack-checksum-2",
+   "RunID": "",
+   "At": "2026-11-28T11:33:00Z",
+   "Detail": "ready #47: CI 9/9 green, review approve (sonnet), scope ok"
+  },
+  {
+   "Seq": 9,
+   "Type": "question_asked",
+   "Project": "JIT-Pack",
+   "TaskID": "jitpack-loader-3",
+   "RunID": "jitpack-loader-3-r1",
+   "At": "2026-11-28T11:19:00Z",
+   "Detail": "asked: ship the lazy index now or block on the mmap rewrite?"
+  },
+  {
+   "Seq": 4,
+   "Type": "task_state",
+   "Project": "JIT-Pack",
+   "TaskID": "jitpack-bench-3",
+   "RunID": "",
+   "At": "2026-11-28T10:32:00Z",
+   "Detail": "budget spent: 3 of 3 runs, 2.9 M tokens"
+  },
+  {
+   "Seq": 11,
+   "Type": "gate_verdict",
+   "Project": "honeycomb",
+   "TaskID": "hc-ready-1",
+   "RunID": "",
+   "At": "2026-11-28T11:46:00Z",
+   "Detail": "ready #112: CI 12/12 green, review approve (opus), scope ok"
+  },
+  {
+   "Seq": 2,
+   "Type": "hold_set",
+   "Project": "honeycomb",
+   "TaskID": "",
+   "RunID": "",
+   "At": "2026-11-28T09:00:00Z",
+   "Detail": "hold merge: owner hold: freeze merges until the demo is over"
+  },
+  {
+   "Seq": 15,
+   "Type": "run_state",
+   "Project": "fanin",
+   "TaskID": "fanin-cutover-2",
+   "RunID": "fanin-cutover-2-r1",
+   "At": "2026-11-28T11:59:00Z",
+   "Detail": "run 1 working"
+  }
+ ],
+ "hosts": [
+  {
+   "name": "nuc",
+   "workers": [
+    {
+     "agent": "fanin-cutover-2-r1",
+     "project": "fanin",
+     "session": "w1:t1",
+     "status": "working",
+     "kind": "managed",
+     "task_id": "fanin-cutover-2",
+     "waiting_owner": false
+    },
+    {
+     "agent": "jitpack-loader-3-r1",
+     "project": "JIT-Pack",
+     "session": "w1:t2",
+     "status": "blocked",
+     "kind": "managed",
+     "task_id": "jitpack-loader-3",
+     "waiting_owner": true
+    },
+    {
+     "agent": "nixos-hookfix-1-r1",
+     "project": "nixos-server",
+     "session": "w1:t3",
+     "status": "working",
+     "kind": "managed",
+     "task_id": "nixos-hookfix-1",
+     "waiting_owner": false
+    },
+    {
+     "agent": "hc-deploy-2-r1",
+     "project": "honeycomb",
+     "session": "w1:t4",
+     "status": "working",
+     "kind": "managed",
+     "task_id": "hc-deploy-2",
+     "waiting_owner": false
+    },
+    {
+     "agent": "andy-nuc",
+     "project": "",
+     "session": "w2:t1",
+     "status": "idle",
+     "kind": "owner",
+     "waiting_owner": false
+    }
+   ]
+  },
+  {
+   "name": "sentinel",
+   "warning": "the host did not answer within 5 s; its workers are not listed",
+   "workers": []
+  }
+ ]
+}
