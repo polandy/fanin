@@ -314,6 +314,24 @@ func TestOwnerDelivery(t *testing.T) {
 		})
 	}
 
+	t.Run("OA-21_a_typed_answer_presses_the_option_then_types_the_text", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog,
+			Options: []string{"Yes", "Type something."}})
+		if _, err := svc.AnswerText(h.t.Context(), "a1", "", "use a table", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]string{"2"}, h.rt.pressed(run.Worker.Agent)); diff != "" {
+			t.Errorf("keys (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{"use a table"}, h.rt.sent(run.Worker.Agent)); diff != "" {
+			t.Errorf("prompts (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("OA-3_a_question_without_a_run_cannot_be_delivered", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(),
