@@ -20,27 +20,28 @@ import (
 
 // The task actions.
 const (
-	taskAdd     = "add"
-	taskList    = "list"
-	taskImport  = "import"
-	taskCancel  = "cancel"
-	taskResume  = "resume"
-	taskRelease = "release"
+	taskAdd      = "add"
+	taskList     = "list"
+	taskImport   = "import"
+	taskCancel   = "cancel"
+	taskResume   = "resume"
+	taskRelease  = "release"
+	taskPriority = "priority"
 )
 
 func init() {
 	register(Command{
 		Name: "task",
-		Summary: "queue, list, cancel, resume and release tasks: task add|list|import|cancel|resume|release " +
-			"(--project, --task, --analyze or --plan, --reason)",
+		Summary: "queue, list, cancel, resume, release and prioritize tasks: " +
+			"task add|list|import|cancel|resume|release|priority (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s", taskAdd, taskList, taskImport,
-			taskCancel, taskResume, taskRelease)
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s", taskAdd, taskList, taskImport,
+			taskCancel, taskResume, taskRelease, taskPriority)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -56,9 +57,11 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 			(*client.Client).ResumeTask)
 	case taskRelease:
 		return runTaskRelease(ctx, g, out, args[1:])
+	case taskPriority:
+		return runTaskPriority(ctx, g, out, args[1:])
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s or %s", args[0], taskAdd, taskList,
-		taskImport, taskCancel, taskResume, taskRelease)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd, taskList,
+		taskImport, taskCancel, taskResume, taskRelease, taskPriority)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -122,6 +125,29 @@ func runTaskRelease(ctx context.Context, g Globals, out cli.Output, args []strin
 	return nil
 }
 
+// runTaskPriority sets the priority of a queued task (SCENARIOS OA-20).
+func runTaskPriority(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	if len(args) != 2 {
+		return cli.Usagef("task priority needs a task and a priority: fanin task priority <task> %s|%s",
+			model.PriorityHigh, model.PriorityNormal)
+	}
+	id := args[0]
+	p, err := model.ParsePriority(args[1])
+	if err != nil {
+		return cli.Usagef("task priority %s: %v; use %s or %s", id, err, model.PriorityHigh, model.PriorityNormal)
+	}
+	c, err := daemonClient(g, "task priority")
+	if err != nil {
+		return err
+	}
+	ack, err := c.SetPriority(ctx, id, string(p))
+	if err != nil {
+		return fmt.Errorf("task priority %s: %w", id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
 func taskFlags(name string) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet("task "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -154,16 +180,17 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&allow, "allow", "repo-relative path or glob the task may change (repeatable)")
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
 	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch")
+	priority := fs.String("priority", "", "high or normal (default normal); a high task starts first")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr}
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
 	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow,
-		Branch: *branch, PR: *pr}).CheckFlags(); err != nil {
+		Branch: *branch, PR: *pr, Priority: model.Priority(*priority)}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")
@@ -207,6 +234,9 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 		line := fmt.Sprintf("%s\t%s\t%s\t%s", t.ID, t.Project, t.State, t.Title)
 		if len(t.After) > 0 {
 			line += "\tafter " + strings.Join(t.After, ",")
+		}
+		if t.Priority == string(model.PriorityHigh) {
+			line += "\tpriority " + t.Priority
 		}
 		out.Println(line)
 	}

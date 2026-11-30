@@ -26,6 +26,8 @@ func overviewSnapshot() wire.Snapshot {
 	}
 	blocked := task("a7", "after the next", string(model.TaskQueued))
 	blocked.Blocked = true
+	high := task("a6", "the next one", string(model.TaskQueued))
+	high.Priority = string(model.PriorityHigh)
 	asking := task("a8", "pick a model", string(model.TaskNeedsOwner))
 	asking.QuestionID = "q1"
 	paused := task("a9", "paused for a while", string(model.TaskPaused))
@@ -43,7 +45,7 @@ func overviewSnapshot() wire.Snapshot {
 					task("a5", "fifth", string(model.TaskDone)), task("a4", "fourth", string(model.TaskDone)), task("a3", "third", string(model.TaskDone)),
 					task("a2", "second", string(model.TaskDone)),
 				}},
-				Next:    []wire.BoardTask{task("a6", "the next one", string(model.TaskQueued)), blocked},
+				Next:    []wire.BoardTask{high, blocked},
 				Waiting: []wire.BoardTask{asking, paused, failed, stranded},
 				Ready: []wire.BoardReady{{ID: "a12", Title: "ship the report", PR: 17,
 					Verdict: "GREEN ship the report; changes code", UpdatedAt: overviewT0}},

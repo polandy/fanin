@@ -62,16 +62,18 @@ type ForgeToken struct {
 
 // Task is one task of a project.
 type Task struct {
-	ID        string   `json:"id"`
-	Project   string   `json:"project"`
-	Title     string   `json:"title"`
-	Prompt    string   `json:"prompt"`
-	Shape     string   `json:"shape"`
-	State     string   `json:"state"`
-	OwnerTask bool     `json:"owner_task"`
-	After     []string `json:"after"`
-	Model     string   `json:"model"`
-	Worker    string   `json:"worker,omitempty"`
+	ID        string `json:"id"`
+	Project   string `json:"project"`
+	Title     string `json:"title"`
+	Prompt    string `json:"prompt"`
+	Shape     string `json:"shape"`
+	State     string `json:"state"`
+	OwnerTask bool   `json:"owner_task"`
+	// Priority is high or normal (SCENARIOS CH-6).
+	Priority string   `json:"priority"`
+	After    []string `json:"after"`
+	Model    string   `json:"model"`
+	Worker   string   `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
@@ -202,6 +204,8 @@ type BoardTask struct {
 	QuestionID string `json:"question_id,omitempty"`
 	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
 	Reason string `json:"reason,omitempty"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
 }
 
 // BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -303,6 +307,11 @@ type ReleaseRequest struct {
 	DropAfter string `json:"drop_after,omitempty"`
 }
 
+// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+type PriorityRequest struct {
+	Priority string `json:"priority"`
+}
+
 // Ack is the answer of an owner command; Detail says what it did.
 type Ack struct {
 	Status string `json:"status"`
@@ -324,6 +333,8 @@ type TaskRequest struct {
 	// Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
 	Branch string `json:"branch,omitempty"`
 	PR     int    `json:"pr,omitempty"`
+	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
 }
 
 // Tasks is the answer of GET /api/v1/tasks.

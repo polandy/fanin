@@ -26,6 +26,7 @@ const (
 	detailCancelled     = "cancelled"
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
+	detailPriority      = "priority "
 )
 
 // The body shapes a bodyError names.
@@ -33,6 +34,8 @@ const (
 	shapeAnswer = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
 	shapeCancel = `{"reason": "<text>"} or no body`
 	shapeReason = shapeCancel
+
+	shapePriority = `{"priority": "high|normal"}`
 )
 
 func init() { RegisterBuiltin(registerOwner) }
@@ -63,6 +66,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
 	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
+	cmd("POST /api/v1/tasks/{id}/priority", priority)
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -159,6 +163,16 @@ func release(s *Server, r *http.Request) (wire.Ack, error) {
 		model.TaskID(req.DropAfter), req.Reason)
 }
 
+// priority runs Owner.SetPriority with the wire.PriorityRequest body (SCENARIOS OA-20).
+func priority(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.PriorityRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapePriority, err: err}
+	}
+	return wire.Ack{Detail: detailPriority + req.Priority}, s.cfg.Owner.SetPriority(r.Context(),
+		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
+}
+
 // bodyError is a request body that is no JSON of the expected shape.
 type bodyError struct {
 	shape string
@@ -182,13 +196,13 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion):
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, model.ErrTransition):
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrNotQueued), errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):
 		WriteError(w, http.StatusConflict, wire.CodeStale, err.Error())

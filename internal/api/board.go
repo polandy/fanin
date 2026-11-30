@@ -47,6 +47,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		}
 		bt := wire.BoardTask{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 			QuestionID: question[t.ID]}
+		if t.Priority == string(model.PriorityHigh) {
+			bt.Priority = t.Priority
+		}
 		ready, ok, err := readyPR(ctx, src, t)
 		if err != nil {
 			return nil, err

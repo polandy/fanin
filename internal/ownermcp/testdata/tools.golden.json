@@ -47,6 +47,28 @@
     "name": "fanin_go"
   },
   {
+    "description": "Set the priority of a queued task to high or normal; a high task starts before normal ones.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "priority": {
+          "description": "high or normal",
+          "type": "string"
+        },
+        "task": {
+          "description": "task id of a queued task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "priority"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_priority"
+  },
+  {
     "description": "List the open owner questions, oldest first, with their options and the recommended one.",
     "inputSchema": {
       "additionalProperties": false,

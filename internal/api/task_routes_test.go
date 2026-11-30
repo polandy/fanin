@@ -30,7 +30,7 @@ func (f *fakeIntake) Enqueue(_ context.Context, r intake.TaskRequest) (model.Tas
 	}
 	f.got = append(f.got, r)
 	return model.Task{ID: "alpha-1", Project: r.Project, Title: r.Task, Shape: model.ShapePR, State: model.TaskQueued,
-		OwnerTask: true, After: r.After, AllowedPaths: r.AllowedPaths}, nil
+		OwnerTask: true, After: r.After, AllowedPaths: r.AllowedPaths, Priority: r.Priority}, nil
 }
 
 func startTaskAPI(t *testing.T, in Intake) (*store.Store, *client.Client) {
@@ -78,6 +78,19 @@ func TestPostTasksCarriesAllowedPathsSC1(t *testing.T) {
 	}
 	if len(in.got) != 1 || !slices.Equal(in.got[0].AllowedPaths, paths) || !slices.Equal(got.AllowedPaths, paths) {
 		t.Errorf("intake saw %+v, answer %+v; want allowed paths %q in both", in.got, got, paths)
+	}
+}
+
+func TestPostTasksCarriesThePriorityCH6(t *testing.T) {
+	in := &fakeIntake{}
+	_, c := startTaskAPI(t, in)
+	got, err := c.AddTask(context.Background(), wire.TaskRequest{Project: projAlpha, Task: "x",
+		Priority: string(model.PriorityHigh)})
+	if err != nil {
+		t.Fatalf("AddTask: %v", err)
+	}
+	if len(in.got) != 1 || in.got[0].Priority != model.PriorityHigh || got.Priority != string(model.PriorityHigh) {
+		t.Errorf("intake saw %+v, answer %+v; want priority high in both", in.got, got)
 	}
 }
 

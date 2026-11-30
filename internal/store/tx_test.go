@@ -19,6 +19,7 @@ func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	in.OwnerModel, in.ProjectModel, in.PickedModel = "o", "p", "k"
 	in.AllowedPaths = []string{"internal/scope/", "docs/**"}
 	in.Branch, in.PR = "feat/old", 41
+	in.Priority = model.PriorityHigh
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, in) })
 	clk.Advance(time.Minute)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -104,6 +105,9 @@ func TestTransitionRejectsWhatTheModelForbids(t *testing.T) {
 		}, model.ErrUnknownValue},
 		{"unknown state", func(ctx context.Context, tx *Tx) error {
 			return tx.CreateTask(ctx, model.Task{ID: "x", Project: project, Shape: model.ShapePR, State: unknownValue})
+		}, model.ErrUnknownValue},
+		{"CH-6_unknown_priority", func(ctx context.Context, tx *Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "x", Project: project, Shape: model.ShapePR, Priority: unknownValue})
 		}, model.ErrUnknownValue},
 		{"unknown event", func(ctx context.Context, tx *Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: unknownValue, Project: project})
@@ -303,6 +307,7 @@ func TestCorruptRowsAreErrors(t *testing.T) {
 		{"task state", `UPDATE tasks SET state = 'nap'`, func(s *Store) error { return second(s.OpenTasks(ctx)) }},
 		{"task shape", `UPDATE tasks SET shape = 'blob'`, func(s *Store) error { return second(s.Task(ctx, "t1")) }},
 		{"task after", `UPDATE tasks SET after_ids = '{'`, func(s *Store) error { return second(s.Task(ctx, "t1")) }},
+		{"task priority", `UPDATE tasks SET priority = 'urgent'`, func(s *Store) error { return second(s.Task(ctx, "t1")) }},
 		{"run state", `UPDATE runs SET state = 'nap'`, func(s *Store) error { return second(s.Run(ctx, "r1")) }},
 		{"run result", `UPDATE runs SET result = '{'`, func(s *Store) error { return second(s.Runs(ctx, "t1")) }},
 		{"event type", `UPDATE events SET type = 'nap'`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},

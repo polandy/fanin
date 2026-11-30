@@ -21,6 +21,9 @@ import (
 const (
 	argTask   = "task"
 	argAnswer = "answer"
+
+	argPriority  = "priority"
+	priorityHigh = "high"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -81,6 +84,7 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolStatus:    {},
 		ToolResume:    {argTask: "a1"},
 		ToolRelease:   {argTask: "a2"},
+		ToolPriority:  {argTask: "a2", argPriority: priorityHigh},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -184,6 +188,41 @@ func TestOA11OA12ResumeAndReleasePassTheReason(t *testing.T) {
 				Arguments: map[string]any{argTask: ""}})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs a task") {
 				t.Errorf("%s: %v %q; want the missing-argument error", tool, err, resultText(res))
+			}
+		}
+	})
+}
+
+func TestOA20PriorityPassesTheTaskAndPriority(t *testing.T) {
+	var (
+		got  wire.PriorityRequest
+		path string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "priority high"})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolPriority,
+		Arguments: map[string]any{argTask: "a1", argPriority: priorityHigh}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	if path != "/api/v1/tasks/a1/priority" || got.Priority != priorityHigh || resultText(res) != "a1: priority high" {
+		t.Errorf("path %q body %+v text %q", path, got, resultText(res))
+	}
+	t.Run("a_missing_argument_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		for _, args := range []map[string]any{{argTask: "", argPriority: priorityHigh}, {argTask: "a1", argPriority: ""}} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolPriority, Arguments: args})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task and priority") {
+				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
 			}
 		}
 	})

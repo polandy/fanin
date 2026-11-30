@@ -99,6 +99,7 @@ type Owner interface {
 	Cancel(ctx context.Context, task model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
+	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
 }
 
 // Server is the state the route handlers share.

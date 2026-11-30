@@ -175,7 +175,7 @@ func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan
 			after = append(after, planTaskID(task.ID, a))
 		}
 		r := intake.TaskRequest{ID: planTaskID(task.ID, t.Key), Project: p.Name, Task: t.Title + "\n\n" + t.TaskPrompt(),
-			Model: t.Model, Worker: task.WorkerKind, After: after, AllowedPaths: t.AllowedPaths}
+			Model: t.Model, Worker: task.WorkerKind, After: after, AllowedPaths: t.AllowedPaths, Priority: task.Priority}
 		if _, err := r.Validate(s.d.Config); err != nil {
 			return nil, fmt.Errorf("plan task %q: %w", t.Key, err)
 		}

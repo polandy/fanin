@@ -1,0 +1,40 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// SetTaskAfter replaces the tasks that task id waits on; the caller logs why (see SCENARIOS OA-12).
+func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.TaskID) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	enc, err := json.Marshal(nonNil(after))
+	if err != nil {
+		return fmt.Errorf("store: encode after of task %q: %w", id, err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET after_ids = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(enc), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set after of task %q: %w", id, err)
+	}
+	return nil
+}
+
+// SetTaskPriority sets the dispatch priority of task id; an unknown priority is ErrUnknownValue.
+func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Priority) error {
+	if _, err := model.ParsePriority(string(p)); err != nil {
+		return fmt.Errorf("%w: task %q: %w", ErrInvalid, id, err)
+	}
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET priority = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(p), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set priority of task %q: %w", id, err)
+	}
+	return nil
+}

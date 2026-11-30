@@ -322,6 +322,42 @@ func TestTaskReleaseCommand(t *testing.T) {
 	})
 }
 
+func TestTaskPriorityCommand(t *testing.T) {
+	t.Run("OA-20_a_queued_task_takes_the_new_priority", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskPriority, "a2", "high")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a2"); err != nil || task.Priority != model.PriorityHigh {
+			t.Errorf("a2 priority = %q %v, want high", task.Priority, err)
+		}
+	})
+	t.Run("OA-20_a_running_task_is_refused", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, _, errOut := ownerRun(t, url, argTask, taskPriority, "a1", "high"); code != cli.ExitError ||
+			!strings.Contains(errOut, "a1") {
+			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a1"); err != nil || task.Priority != model.PriorityNormal {
+			t.Errorf("a1 priority = %q %v, want normal", task.Priority, err)
+		}
+	})
+	t.Run("OA-20_usage_errors", func(t *testing.T) {
+		for _, args := range [][]string{{argTask, taskPriority}, {argTask, taskPriority, "a1"},
+			{argTask, taskPriority, "a1", "urgent"}, {argTask, taskPriority, "a1", "high", "x"}} {
+			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
+			}
+		}
+	})
+}
+
 func TestWaitCommand(t *testing.T) {
 	t.Run("WA-2_wait_owner_prints_one_event_and_ends", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)

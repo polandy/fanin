@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -84,6 +85,10 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := model.ParseTaskState(string(task.State)); err != nil {
 		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
 	}
+	task.Priority = cmp.Or(task.Priority, model.PriorityNormal)
+	if _, err := model.ParsePriority(string(task.Priority)); err != nil {
+		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
+	}
 	after, err := json.Marshal(nonNil(task.After))
 	if err != nil {
 		return fmt.Errorf("store: encode after of task %q: %w", task.ID, err)
@@ -94,10 +99,11 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
-		allowed_paths, branch, pr) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		allowed_paths, branch, pr, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
-		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR); err != nil {
+		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
+		string(task.Priority)); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -184,22 +190,6 @@ func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.Event
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
 	}
 	return ev, nil
-}
-
-// SetTaskAfter replaces the tasks that task id waits on; the caller logs why (see SCENARIOS OA-12).
-func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.TaskID) error {
-	if _, err := readTask(ctx, t.tx, id); err != nil {
-		return err
-	}
-	enc, err := json.Marshal(nonNil(after))
-	if err != nil {
-		return fmt.Errorf("store: encode after of task %q: %w", id, err)
-	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET after_ids = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ?`, string(enc), toDB(t.now), string(id)); err != nil {
-		return fmt.Errorf("store: set after of task %q: %w", id, err)
-	}
-	return nil
 }
 
 // CreateRun inserts run (state starting when empty, started now) with its worker and appends run_started.

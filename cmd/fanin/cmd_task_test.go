@@ -106,7 +106,16 @@ func TestTaskAddCommand(t *testing.T) {
 			t.Errorf("exit %d, stderr %q; want usage error 2 naming the absolute path, nothing queued", code, errOut)
 		}
 	})
+	t.Run("CH-6_priority_high_is_queued_high", func(t *testing.T) {
+		st, url := startIntakeDaemon(t)
+		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "a", "--priority", "high")
+		ts := queued(t, st)
+		if code != cli.ExitOK || len(ts) != 1 || ts[0].Priority != model.PriorityHigh {
+			t.Errorf("exit %d, stderr %q, tasks %+v", code, errOut, ts)
+		}
+	})
 	for name, args := range map[string][]string{
+		"CH-6_unknown_priority":  {flagTask, "a", "--priority", "urgent"},
 		"task_with_analyze":      {flagTask, "a", "--analyze", "b"},
 		"task_with_plan":         {flagTask, "a", "--plan", "b"},
 		"plan_with_allow":        {"--plan", "b", "--allow", "docs/**"},
@@ -151,5 +160,16 @@ func TestTaskImportAndListCommands(t *testing.T) {
 	code, out, _ = taskRun(t, url, "task", "list", "--project", projAlpha)
 	if code != cli.ExitOK || !strings.Contains(out, "alpha-batch-5") || !strings.Contains(out, "after alpha-batch-4") {
 		t.Errorf("list: exit %d, stdout %q", code, out)
+	}
+	if strings.Contains(out, "priority") {
+		t.Errorf("CH-6 list shows a priority on normal tasks: %q", out)
+	}
+	code, _, errOut = taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "hot", "--priority", "high")
+	if code != cli.ExitOK {
+		t.Fatalf("add high: exit %d, stderr %q", code, errOut)
+	}
+	_, out, _ = taskRun(t, url, "task", "list", "--project", projAlpha)
+	if !strings.Contains(out, "\thot\tpriority high\n") || strings.Count(out, "priority") != 1 {
+		t.Errorf("CH-6 list does not mark the high task: %q", out)
 	}
 }

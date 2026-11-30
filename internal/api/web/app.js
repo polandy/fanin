@@ -110,7 +110,7 @@ const EVENT_TYPES = [
   'gate_verdict', 'question_asked', 'question_answered', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'gate_retried', 'task_marked_done', 'review_posted', 'review_failed',
+  'task_resumed', 'task_released', 'task_prioritized', 'gate_retried', 'task_marked_done', 'review_posted', 'review_failed',
   'review_timed_out',
 ];
 
@@ -167,7 +167,8 @@ function renderInbox() {
 function taskList(tasks, extra) {
   if (tasks.length === 0) return el('p', { class: 'muted' }, 'none');
   return el('ul', { class: 'plain' }, tasks.map((t) => el('li', { class: 'row' },
-    taskLink(t.id, t.title || t.id), el('span', { class: 'muted' }, t.state), extra ? extra(t) : null)));
+    taskLink(t.id, t.title || t.id), el('span', { class: 'muted' }, t.state),
+    t.priority ? el('strong', {}, t.priority) : null, extra ? extra(t) : null)));
 }
 
 function readyList(ready) {

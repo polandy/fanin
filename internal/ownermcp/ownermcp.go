@@ -24,6 +24,7 @@ const (
 	ToolStatus    = "fanin_status"
 	ToolResume    = "fanin_resume"
 	ToolRelease   = "fanin_release"
+	ToolPriority  = "fanin_priority"
 )
 
 // ServerName is the implementation name the server announces.
@@ -38,6 +39,12 @@ type TaskInput struct {
 type ReasonInput struct {
 	Task   string `json:"task" jsonschema:"task id"`
 	Reason string `json:"reason,omitempty" jsonschema:"why, for the log"`
+}
+
+// PriorityInput is the input of fanin_priority.
+type PriorityInput struct {
+	Task     string `json:"task" jsonschema:"task id of a queued task"`
+	Priority string `json:"priority" jsonschema:"high or normal"`
 }
 
 // ReleaseInput is the input of fanin_release.
@@ -98,6 +105,10 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolRelease,
 		Description: "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
 	}, s.release)
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        ToolPriority,
+		Description: "Set the priority of a queued task to high or normal; a high task starts before normal ones.",
+	}, s.priority)
 	return srv
 }
 
@@ -238,4 +249,16 @@ func jsonResult(what string, v any) (*mcp.CallToolResult, any, error) {
 		return failText("%s: encode the answer: %v", what, err), nil, nil
 	}
 	return textResult(string(b)), nil, nil
+}
+
+func (s *server) priority(ctx context.Context, _ *mcp.CallToolRequest, in PriorityInput) (*mcp.CallToolResult, any,
+	error) {
+	if in.Task == "" || in.Priority == "" {
+		return failText("%s needs task and priority; pass both", ToolPriority), nil, nil
+	}
+	ack, err := s.c.SetPriority(ctx, in.Task, in.Priority)
+	if err != nil {
+		return s.fail(ToolPriority+" "+in.Task, err), nil, nil
+	}
+	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }

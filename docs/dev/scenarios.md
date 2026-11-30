@@ -757,6 +757,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   These are the reference for fanin's dependency, park and retry rules (`max_runs_per_task`), and its
   CI-hold-on-foreign-red rule.
 
+**CH-6**
+- Given: a task has a priority, `high` or `normal` (the default): `fanin task add --priority high`, the
+  `priority` field of `POST /api/v1/tasks`. The tasks a plan queues take the plan task's priority.
+- Then: the scheduler starts the ready tasks of a project high first, then owner tasks, then the oldest. A task
+  with `--after` stays queued until its waits are done, whatever its priority. An unknown priority is refused
+  and queues nothing. `task list`, the overview, the board and the snapshot show the priority.
+- Source: owner addition 2026-11-30. Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`,
+  `internal/store/priority_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES.
+
 ## 10. watch-agents, arm/park/check, Stop hook
 
 These scenarios cover how the owner session learns that a worker settled.
@@ -1212,6 +1221,15 @@ These scenarios cover how owner answers reach workers and what the owner session
   URL or a template that renders no JSON stops `fanind` at start.
 - Source: owner addition 2026-11-30. Test: `internal/notify/webhook_test.go`, `internal/config/notify_test.go`.
   Mark: CHANGES.
+
+**OA-20**
+- Given: a queued task.
+- Then: `fanin task priority <task> high|normal` (`POST /api/v1/tasks/{id}/priority`, MCP `fanin_priority`)
+  sets its priority and logs `task_prioritized` with `priority set by the owner: <old> -> <new>`. A task that
+  is not queued is refused with 409, an unknown priority with 400 and an unknown task with 404; nothing changes
+  and nothing is logged then.
+- Source: owner addition 2026-11-30. Test: `internal/owner/priority_test.go`, `internal/api/owner_routes_test.go`,
+  `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
 
 ## 17. Failure paths
 

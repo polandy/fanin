@@ -90,6 +90,9 @@ func taskLines(tasks []wire.BoardTask) []string {
 		if t.Blocked {
 			notes = append(notes, "blocked")
 		}
+		if t.Priority != "" {
+			notes = append(notes, "priority "+t.Priority)
+		}
 		if t.State != "" && t.State != string(model.TaskDone) && t.State != string(model.TaskQueued) {
 			notes = append(notes, t.State)
 		}

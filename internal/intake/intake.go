@@ -54,6 +54,8 @@ type TaskRequest struct {
 	// (SCENARIOS SP-17).
 	Branch string
 	PR     int
+	// Priority ranks the task for dispatch; empty means normal (SCENARIOS CH-6).
+	Priority model.Priority
 }
 
 // Service queues requests in the store, checked against the config.
@@ -91,6 +93,8 @@ func (r TaskRequest) CheckFlags() error {
 		return invalidf("pr %d without a branch; name the PR's head branch with branch", r.PR)
 	case r.PR < 0:
 		return invalidf("pr %d; a PR number is above 0", r.PR)
+	case r.Priority != "" && !slices.Contains(model.AllPriorities, r.Priority):
+		return invalidf("priority %q is unknown; use %s or %s", r.Priority, model.PriorityHigh, model.PriorityNormal)
 	case r.Branch != "" && strings.TrimSpace(r.Task) == "":
 		return invalidf("branch %q without a task; only an owner task continues a branch", r.Branch)
 	case r.Branch != "" && (strings.HasPrefix(r.Branch, "-") || strings.ContainsFunc(r.Branch, badBranchRune)):
@@ -199,7 +203,7 @@ func (r TaskRequest) task() model.Task {
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
-		Branch: r.Branch, PR: r.PR,
+		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, model.PriorityNormal),
 	}
 }
 
