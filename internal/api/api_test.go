@@ -132,6 +132,34 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// HL-1: health says per forge whether its token is set, never the value.
+func TestHealthForgeTokens(t *testing.T) {
+	tokens := []wire.ForgeToken{{Forge: "gitea", Env: "GITEA_TOKEN", Set: true}, {Forge: "gh", Env: "GH_TOKEN"},
+		{Forge: "empty", Env: "EMPTY_TOKEN"}}
+	clk := clock.NewManual(t0)
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: nil, OwnerToken: ownerToken, Clock: clk, Registry: reg,
+		ForgeTokens: func() []wire.ForgeToken { return tokens }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	resp, err := http.Get(srv.URL + "/api/v1/health")
+	if err != nil {
+		t.Fatalf("GET health: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var got wire.Health
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if diff := cmp.Diff(tokens, got.ForgeTokens); diff != "" {
+		t.Errorf("forge_tokens (-want +got):\n%s", diff)
+	}
+}
+
 func TestUnknownRouteIsJSONNotFound(t *testing.T) {
 	e := newEnv(t)
 	resp := e.do(t, http.MethodGet, "/api/v1/nope", "", nil)

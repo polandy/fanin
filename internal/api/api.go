@@ -77,6 +77,8 @@ type Config struct {
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
 	Metrics http.Handler
+	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
+	ForgeTokens func() []wire.ForgeToken
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).

@@ -1343,6 +1343,13 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   before any handover; the rules are inserted as they are, never expanded. Nudges carry no block.
 - Source: —. Test: `internal/prompt/prompt_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
 
+## 26. Health
+
+**HL-1**
+- `GET /api/v1/health` lists per configured forge, sorted by name, the `token_env` variable and whether it is set
+  and non-empty in fanind's environment (`forge_tokens`: `forge`, `env`, `set`); the value is never in the answer.
+- Source: —. Test: `internal/api/api_test.go`, `cmd/fanind/forgetokens_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:
