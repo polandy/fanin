@@ -421,7 +421,7 @@ func TestAnswerStuck(t *testing.T) {
 			t.Errorf("task state = %s, want %s", got, model.TaskCanceled)
 		}
 	})
-	t.Run("OA-15_a_refused_command_is_the_error_and_the_question_stays", func(t *testing.T) {
+	t.Run("OA-18_an_answer_to_a_dependent_whose_wait_is_gone_resolves_it_with_a_note", func(t *testing.T) {
 		e := newEnv(t)
 		_, q2 := e.askStuck(t)
 		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
@@ -429,11 +429,36 @@ func TestAnswerStuck(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.svc.Answer(context.Background(), nextID, "1", Ref{QuestionID: q2}); !errors.Is(err, ErrNotStranded) {
-			t.Errorf("Answer = %v, want ErrNotStranded", err)
+		d, err := e.svc.Answer(context.Background(), nextID, "1", Ref{QuestionID: q2})
+		if err != nil {
+			t.Fatalf("Answer = %v, want the question resolved", err)
 		}
-		if qs := e.openOf(t, nextID); len(qs) != 1 {
-			t.Errorf("open questions of t2 = %v, want the question kept", qs)
+		if want := StaleAnswer + "t2 is queued"; d.Note != want {
+			t.Errorf("note = %q, want %q", d.Note, want)
+		}
+		if qs := e.openOf(t, nextID); len(qs) != 0 {
+			t.Errorf("open questions of t2 = %v, want none", qs)
+		}
+	})
+	t.Run("OA-18_cancel_and_release_on_a_done_task_resolve_the_question_with_a_note", func(t *testing.T) {
+		for _, opt := range []string{"1", "2"} {
+			e := newEnv(t)
+			_, q2 := e.askStuck(t)
+			e.setState(t, nextID, model.TaskRunning)
+			e.setState(t, nextID, model.TaskDone)
+			d, err := e.svc.Answer(context.Background(), nextID, opt, Ref{QuestionID: q2})
+			if err != nil {
+				t.Fatalf("option %s: Answer = %v, want the question resolved", opt, err)
+			}
+			if want := StaleAnswer + "t2 is done"; d.Note != want {
+				t.Errorf("option %s: note = %q, want %q", opt, d.Note, want)
+			}
+			if got := e.task(t, nextID).State; got != model.TaskDone {
+				t.Errorf("option %s: t2 state = %s, want it left done", opt, got)
+			}
+			if qs := e.openOf(t, nextID); len(qs) != 0 {
+				t.Errorf("option %s: open questions of t2 = %v, want none", opt, qs)
+			}
 		}
 	})
 	t.Run("OA-15_an_option_out_of_range_is_invalid", func(t *testing.T) {
@@ -525,4 +550,14 @@ func TestStuckCIHold(t *testing.T) {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
+}
+
+// setState moves task id to state.
+func (e *env) setState(t *testing.T, id model.TaskID, state model.TaskState) {
+	t.Helper()
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskState(ctx, id, state, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

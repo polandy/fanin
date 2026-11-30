@@ -90,6 +90,8 @@ type Delivery struct {
 	Text string
 	// Typed is the text to type once a free-text dialog option is pressed.
 	Typed string
+	// Note is set when the question was stale and closed without running the answer (OA-18).
+	Note string
 }
 
 // Recorded is the answer as the question and the event log keep it.
