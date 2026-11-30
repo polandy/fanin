@@ -23,6 +23,15 @@ import (
 // WebhookTimeout bounds one send.
 const WebhookTimeout = 10 * time.Second
 
+// Request header and media type of a webhook post.
+const (
+	headerContentType = "Content-Type"
+	mediaJSON         = "application/json"
+)
+
+// maxDrain bounds how much of an answer is read before the connection is reused.
+const maxDrain = 1 << 16
+
 // DefaultWebhookBody is the body template when the config sets none.
 const DefaultWebhookBody = `{"text":"{{.Message}}"}`
 
@@ -161,7 +170,7 @@ func (w *Webhook) post(ctx context.Context, body []byte) error {
 	if err != nil {
 		return errors.New("the request could not be built")
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(headerContentType, mediaJSON)
 	if w.cfg.Header != "" {
 		req.Header.Set(w.cfg.Header, w.headerValue)
 	}
@@ -175,8 +184,14 @@ func (w *Webhook) post(ctx context.Context, body []byte) error {
 		}
 		return errors.New("the request failed before an answer")
 	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			w.log.DebugContext(ctx, "notify: webhook answer body close", "err", err)
+		}
+	}()
+	if _, err := io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrain)); err != nil {
+		w.log.DebugContext(ctx, "notify: webhook answer body read", "err", err)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("answered status %d", resp.StatusCode)
 	}
