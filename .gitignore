@@ -22,3 +22,7 @@ cover.out
 
 # Python caches from docs/brand/src
 __pycache__/
+
+# Render check output and Node deps (scripts/render)
+/render/
+/scripts/render/node_modules/

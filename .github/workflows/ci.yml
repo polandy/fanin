@@ -23,3 +23,28 @@ jobs:
         run: nix develop -c make integration
       - name: nix flake check
         run: nix flake check
+
+  # The render check (docs/dev/spec/ui.md): every view from fixture data, at both widths.
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: start the fixture fanind
+        run: |
+          go build -tags render -o "$RUNNER_TEMP/fixture" ./internal/api/renderfixture/serve
+          "$RUNNER_TEMP/fixture" -addr 127.0.0.1:7421 > "$RUNNER_TEMP/fixture.log" 2>&1 &
+          curl -fsS --retry 50 --retry-connrefused --retry-delay 1 http://127.0.0.1:7421/api/v1/health || { cat "$RUNNER_TEMP/fixture.log"; exit 1; }
+      - name: render
+        run: |
+          docker run --rm --network host -v "$PWD:/work" -w /work/scripts/render \
+            mcr.microsoft.com/playwright:v1.65.1-noble \
+            sh -c 'npm ci && npm test && node shoot.js --base=http://127.0.0.1:7421 --out=../../render'
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: fanin-render
+          path: render/*.png
+          if-no-files-found: error

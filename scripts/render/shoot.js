@@ -1,0 +1,96 @@
+'use strict';
+// Renders the web UI views against the fixture fanind (docs/dev/spec/ui.md "Render check"). It only reads pages:
+// it presses no answer, go, cancel or hold button and sends the fixture token only.
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const WIDTHS = [1280, 390];
+const HEIGHT = 900;
+const FIXTURE_TOKEN = 'render-fixture-token';
+const TOKEN_KEY = 'fanin-owner-token';
+const EVENTS_PATH = '/api/v1/events';
+const READY_TIMEOUT_MS = 15000;
+const VIEWS = [
+  { name: 'inbox', hash: '#inbox' },
+  { name: 'board', hash: '#board' },
+  { name: 'task', hash: '#task/fanin-cutover-2' },
+  { name: 'hosts', hash: '#hosts' },
+];
+
+// inspect opens url in a fresh page and returns the screenshot and every problem found: a page error, a request
+// that failed or answered 4xx or 5xx, and a page wider than its viewport.
+async function inspect(browser, { url, width, colorScheme = 'light', token = '', ready = '#main > *' }) {
+  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, colorScheme });
+  const problems = [];
+  try {
+    if (token) await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [TOKEN_KEY, token]);
+    const page = await context.newPage();
+    page.on('pageerror', (err) => problems.push(`page error: ${err.message}`));
+    page.on('response', (resp) => {
+      if (resp.status() >= 400) problems.push(`request ${resp.url()} answered ${resp.status()}`);
+    });
+    page.on('requestfailed', (req) => {
+      if (!req.url().includes(EVENTS_PATH)) problems.push(`request ${req.url()} failed: ${req.failure()?.errorText}`);
+    });
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector(ready, { timeout: READY_TIMEOUT_MS });
+    await page.evaluate(() => document.fonts.ready);
+    const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    if (scroll > inner) problems.push(`horizontal scroll: scrollWidth ${scroll} > innerWidth ${inner}`);
+    const png = await page.screenshot({ fullPage: true });
+    return { png, problems };
+  } finally {
+    await context.close();
+  }
+}
+
+function compareViews(file) {
+  const names = fs.readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  for (const n of names) {
+    if (!VIEWS.some((v) => v.name === n)) throw new Error(`${file}: unknown view "${n}"; use one of ${VIEWS.map((v) => v.name).join(', ')}`);
+  }
+  return new Set(names);
+}
+
+async function main(argv) {
+  const args = Object.fromEntries(argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
+  const base = (args.base || 'http://127.0.0.1:7421').replace(/\/$/, '');
+  const out = args.out || 'render';
+  const mock = path.resolve(args.mock || '../../docs/dev/mockups/fanin-ui-v3.html');
+  const compare = compareViews(args.compare || 'compare.txt');
+  const { chromium } = require('playwright');
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch();
+  const failures = [];
+  const shoot = async (file, opts, label) => {
+    const { png, problems } = await inspect(browser, opts);
+    fs.writeFileSync(path.join(out, file), png);
+    for (const p of problems) failures.push(`${label}: ${p}`);
+    console.log(`${file}${problems.length ? ' FAILED' : ''}`);
+  };
+  try {
+    for (const v of VIEWS) {
+      for (const width of WIDTHS) {
+        const url = `${base}/ui/${v.hash}`;
+        await shoot(`${v.name}-${width}.png`, { url, width, token: FIXTURE_TOKEN }, `${v.name} at ${width}`);
+        if (!compare.has(v.name)) continue;
+        await shoot(`${v.name}-dark-${width}.png`, { url, width, colorScheme: 'dark', token: FIXTURE_TOKEN }, `${v.name} dark at ${width}`);
+        await shoot(`mock-${v.name}-${width}.png`, { url: pathToFileURL(mock).href + v.hash, width }, `mock ${v.name} at ${width}`);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  if (failures.length) {
+    console.error(`render failed:\n  ${failures.join('\n  ')}`);
+    return 1;
+  }
+  return 0;
+}
+
+module.exports = { inspect, compareViews, VIEWS, WIDTHS };
+
+if (require.main === module) {
+  main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
+}
