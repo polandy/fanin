@@ -184,9 +184,15 @@ timeout fails the task.
 
 No task stops silently. A paused or failed task, and a queued task that waits on a failed or canceled one, frees
 its slot and gets one owner question (`fanin questions`, a push note) with the options resume, release
-dependents (or release) and cancel. Answering it with `fanin answer <task> <n>` runs that command. On start fanind
-asks for every such task that has no open question. `fanin overview` lists them under waiting for owner with the
-reason.
+dependents (or release) and cancel. A task that fanin sets needs-owner keeps its pane and gets the question in the
+same step, with the options resume, mark done and cancel; when its run had reported a PR, retry gate comes first
+and gates that PR again. Mark done ends the task done and closes the pane, and the tasks that wait on it start.
+Answering it with `fanin answer <task> <n>` runs that command. On start fanind asks for every such task that has
+no open question. A question whose task is no longer stuck (it ended done, or the task it waited on was resumed)
+closes on its own. `fanin overview` lists them under waiting for owner with the reason.
+
+A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
+second `pushed` goes to you.
 
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.

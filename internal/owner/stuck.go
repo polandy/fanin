@@ -17,6 +17,12 @@ const (
 	ResumeDetail = "resumed by the owner"
 	// ReleaseDetail starts the task_released detail; the dropped task IDs and the reason follow.
 	ReleaseDetail = "released by the owner: dropped "
+	// RetryGateDetail starts the gate_retried detail; the reason follows after ": " (OA-17).
+	RetryGateDetail = "gate retried by the owner"
+	// MarkDoneDetail starts the task_marked_done detail and ends the open run; the reason follows (OA-17).
+	MarkDoneDetail = "marked done by the owner"
+	// StaleAnswer starts the answer of a stuck question whose task is no longer stuck (OA-18).
+	StaleAnswer = "no longer stuck: "
 )
 
 // The options of a stuck question; the answer runs the command of the same name (see SCENARIOS OA-13..OA-15).
@@ -25,6 +31,8 @@ const (
 	StuckRelease           = "release"
 	StuckReleaseDependents = "release dependents"
 	StuckCancel            = "cancel"
+	StuckRetryGate         = "retry gate"
+	StuckMarkDone          = "mark done"
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -52,11 +60,23 @@ func (s *Service) ReleaseTask(ctx context.Context, id, drop model.TaskID, reason
 }
 
 // AskStuck asks the owner about a task that stopped without a result the scheduler acts on, unless it has an
-// open question; asked is false when there was nothing to ask (see SCENARIOS OA-13, OA-14).
+// open question; asked is false when there was nothing to ask (see SCENARIOS OA-13, OA-14, OA-16).
 func (s *Service) AskStuck(ctx context.Context, id model.TaskID) (asked bool, err error) {
+	return s.AskStuckWith(ctx, id, nil)
+}
+
+// AskStuckWith is AskStuck that first runs before, if set, in the same transaction (see SCENARIOS OA-16).
+func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func(context.Context, *store.Tx) error) (
+	asked bool, err error) {
 	var q model.OwnerQuestion
 	var qid, project string
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		asked = false
+		if before != nil {
+			if err := before(ctx, tx); err != nil {
+				return err
+			}
+		}
 		task, err := tx.Task(ctx, id)
 		if err != nil {
 			return err
@@ -110,6 +130,10 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			return nil
 		case StuckCancel:
 			return cancelTx(ctx, tx, q.TaskID, reason)
+		case StuckRetryGate:
+			return retryGateTx(ctx, tx, q.TaskID, reason)
+		case StuckMarkDone:
+			return markDoneTx(ctx, tx, q.TaskID, reason)
 		}
 		return fmt.Errorf("%w: %q to stuck question %q; pick one of %s", ErrInvalidAnswer, d.Text, q.ID,
 			optionList(q))
@@ -226,6 +250,16 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			return q, false, err
 		}
 		labels := []string{StuckResume}
+		if task.State == model.TaskNeedsOwner {
+			run, err := tx.LatestRun(ctx, task.ID)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return q, false, err
+			}
+			if reportedPR(run) {
+				labels = []string{StuckRetryGate, StuckResume}
+			}
+			labels = append(labels, StuckMarkDone)
+		}
 		if task.State == model.TaskFailed {
 			deps, err := dependents(ctx, tx, task)
 			if err != nil {

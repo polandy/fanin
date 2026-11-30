@@ -110,7 +110,7 @@ const EVENT_TYPES = [
   'gate_verdict', 'question_asked', 'question_answered', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released',
+  'task_resumed', 'task_released', 'gate_retried', 'task_marked_done',
 ];
 
 function route() {

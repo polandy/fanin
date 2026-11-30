@@ -27,6 +27,10 @@ type Questions interface {
 	AnsweredInPane(ctx context.Context, run model.RunID) (int, error)
 	// AskStuck asks about a task that stopped without a result, unless it has an open question (OA-13, OA-14).
 	AskStuck(ctx context.Context, task model.TaskID) (bool, error)
+	// AskStuckWith is AskStuck that first runs before in the same transaction (OA-16).
+	AskStuckWith(ctx context.Context, task model.TaskID, before func(ctx context.Context, tx *store.Tx) error) (bool, error)
+	// CloseStale closes the stuck questions of a task that is no longer stuck (OA-18).
+	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key for an option, else a prompt (OA-1 to OA-3).
