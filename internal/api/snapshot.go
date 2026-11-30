@@ -73,7 +73,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 			return wire.Snapshot{}, fmt.Errorf("read runs of task %q: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			snap.Runs = append(snap.Runs, runDTO(run))
+			snap.Runs = append(snap.Runs, runDTO(run, t, s.cfg.Kinds))
 			if !run.State.Terminal() {
 				live[string(run.ID)] = true
 			}
@@ -142,14 +142,19 @@ func taskDTO(t model.Task) wire.Task {
 	}
 }
 
-func runDTO(r model.Run) wire.Run {
+// runDTO is the wire form of run r of task t; kinds may be nil.
+func runDTO(r model.Run, t model.Task, kinds KindResolver) wire.Run {
 	out := wire.Run{
 		ID: string(r.ID), TaskID: string(r.TaskID), Number: r.Number, Slot: r.Slot, Branch: r.Branch,
-		State: string(r.State), StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+		State: string(r.State), StartedAt: r.StartedAt, EndedAt: r.EndedAt, ContextPct: r.Budget.ContextPct,
+		Host: r.Worker.Host, Agent: r.Worker.Agent, Model: t.Model(),
 		Budget: wire.Budget{
 			FixRounds: r.Budget.FixRounds, ReviewNudges: r.Budget.ReviewNudges, Stalls: r.Budget.Stalls,
 			InputTokens: r.Budget.InputTokens, OutputTokens: r.Budget.OutputTokens, TotalTokens: r.Budget.TotalTokens,
 		},
+	}
+	if kinds != nil {
+		out.Kind, out.Runtime = kinds(t.Project, t.WorkerKind)
 	}
 	if r.Result != nil {
 		out.Result = &wire.Result{Kind: string(r.Result.Kind), PR: r.Result.PR, Branch: r.Result.Branch,

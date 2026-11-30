@@ -142,3 +142,42 @@ func TestUI1_EmptyTokenIsError(t *testing.T) {
 		t.Fatal("Handler(\"\") = nil error, want one")
 	}
 }
+
+// see SCENARIOS UI-3: the fixture's runs carry host, kind, runtime and model; a run of a project outside the
+// fixture's kinds leaves kind and runtime empty.
+func TestUI3_FixtureRunsCarryWhereAndHow(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	var withKind, withHost int
+	for _, r := range snap.Runs {
+		if r.Host != "" {
+			withHost++
+		}
+		if r.Kind != "" && r.Runtime != "" {
+			withKind++
+		}
+	}
+	if withHost == 0 || withKind == 0 {
+		t.Errorf("runs with host = %d, with kind and runtime = %d, want both above 0: %+v", withHost, withKind, snap.Runs)
+	}
+}
+
+// see SCENARIOS UI-3: a kinds entry whose kind has no runtime, or a fixture without kinds, still loads.
+func TestUI3_FixtureKindsMayBeEmpty(t *testing.T) {
+	fx, err := Load(strings.NewReader(`{"now":"2026-11-28T12:00:00Z","projects":["a"]}`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if kind, rt := fx.Kind("a", ""); kind != "" || rt != "" {
+		t.Errorf("Kind = %q, %q, want both empty", kind, rt)
+	}
+}
