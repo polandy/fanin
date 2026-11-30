@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -35,7 +34,7 @@ func reply(out string) testutil.Reply {
 }
 
 func picker(r runtime.Runner, clk clock.Clock) *pick.Picker {
-	h := headless.New(r, clk, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := headless.New(runtime.Timed(r, clk, slog.New(slog.DiscardHandler)))
 	return pick.New(h, cfg)
 }
 

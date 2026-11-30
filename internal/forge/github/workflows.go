@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -87,10 +88,13 @@ func (c *Client) LatestRun(ctx context.Context, repo, workflow, sha string) (int
 	return runs[0].DatabaseID, nil
 }
 
+// WatchRunTimeout bounds one `gh run watch`, which waits for a whole workflow run.
+const WatchRunTimeout = 6 * time.Hour
+
 // WatchRun waits for the run to end; a run that did not succeed is forge.ErrRunFailed.
 func (c *Client) WatchRun(ctx context.Context, repo string, id int64) error {
 	argv := []string{Program, "run", "watch", strconv.FormatInt(id, 10), "--repo", repo, "--exit-status"}
-	_, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv})
+	_, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: WatchRunTimeout})
 	if err == nil {
 		return nil
 	}

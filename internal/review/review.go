@@ -226,7 +226,7 @@ func readHead(ctx context.Context, f prReader, repo string, number int) (forge.P
 
 func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...string) error {
 	argv := append([]string{gitProgram, "-C", dir}, args...)
-	if _, err := r.runner.Run(ctx, runtime.Cmd{Argv: argv, Env: env}); err != nil {
+	if _, err := r.runner.Run(ctx, runtime.Cmd{Argv: argv, Env: env, Timeout: runtime.GitLimit(args...)}); err != nil {
 		return fmt.Errorf("review: %s: %w", strings.Join(argv, " "), err)
 	}
 	return nil

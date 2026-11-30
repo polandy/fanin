@@ -154,11 +154,11 @@ func (o *Opencode) diff(ctx context.Context, dir string, pr forge.PR) (string, e
 	}
 	git := []string{gitProgram, "-C", dir}
 	fetch := append(append([]string{}, git...), "fetch", "-q", remote, pr.BaseBranch, pr.HeadBranch)
-	if _, err := o.runner.Run(ctx, runtime.Cmd{Argv: fetch}); err != nil {
+	if _, err := o.runner.Run(ctx, runtime.Cmd{Argv: fetch, Timeout: runtime.GitNetTimeout}); err != nil {
 		return "", fmt.Errorf("review: %s: %w", strings.Join(fetch, " "), err)
 	}
 	argv := append(append([]string{}, git...), "diff", remote+"/"+pr.BaseBranch+"..."+pr.HeadSHA)
-	out, err := o.runner.Run(ctx, runtime.Cmd{Argv: argv})
+	out, err := o.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
 	if err != nil {
 		return "", fmt.Errorf("review: %s: %w", strings.Join(argv, " "), err)
 	}
@@ -217,7 +217,7 @@ func (o *Opencode) sandbox(ctx context.Context, req OpencodeRequest, stdin []byt
 	if args[0] == "--run" {
 		argv = append([]string{"timeout", strconv.Itoa(int(o.cfg.Timeout / time.Second))}, argv...)
 	}
-	res, err := o.runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin})
+	res, err := o.runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: o.cfg.Timeout + runtime.ToolTimeout})
 	var exit *runtime.ExitError
 	if errors.As(err, &exit) && strings.Contains(exit.StderrTail, sudoMarker) {
 		return nil, fmt.Errorf("%w: sudo -u %s %s; add a NOPASSWD sudoers line for it: %w", ErrSudoPassword,

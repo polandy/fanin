@@ -66,7 +66,7 @@ func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger, opts ...Optio
 func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	argv := append([]string{Program}, args...)
 	op := opName(argv)
-	res, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin})
+	res, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: runtime.ForgeTimeout})
 	if err == nil {
 		return res.Stdout, nil
 	}

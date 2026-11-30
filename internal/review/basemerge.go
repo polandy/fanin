@@ -103,7 +103,7 @@ func (r *Reviewer) carry(ctx context.Context, req Request, pr forge.PR, reviewed
 // gitOut runs git and returns its stdout.
 func (r *Reviewer) gitOut(ctx context.Context, dir string, args ...string) (string, error) {
 	argv := append([]string{gitProgram, "-C", dir}, args...)
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: argv})
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return string(res.Stdout), fmt.Errorf("review: %s: %w", strings.Join(argv, " "), err)
 	}

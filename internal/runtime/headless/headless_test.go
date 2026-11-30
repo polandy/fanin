@@ -3,7 +3,6 @@ package headless_test
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -34,7 +33,7 @@ func spec() headless.Spec {
 }
 
 func newRuntime(r runtime.Runner, c clock.Clock) *headless.Runtime {
-	return headless.New(r, c, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return headless.New(runtime.Timed(r, c, slog.New(slog.DiscardHandler)))
 }
 
 func TestRunArgvOutputAndUsage(t *testing.T) {

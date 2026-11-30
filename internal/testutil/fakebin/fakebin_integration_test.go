@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -23,7 +24,7 @@ import (
 
 func run(t *testing.T, dir string, argv ...string) (runtime.Result, error) {
 	t.Helper()
-	return exec.Runner{}.Run(context.Background(), runtime.Cmd{Argv: argv, Dir: dir})
+	return exec.Runner{}.Run(context.Background(), runtime.Cmd{Argv: argv, Dir: dir, Timeout: time.Minute})
 }
 
 func TestPathPointsAtTheFakes(t *testing.T) {
@@ -177,7 +178,7 @@ func TestKilledCallLeavesNoPartialRecord(t *testing.T) {
 		done := make(chan struct{})
 		safego.Go(ctx, slog.New(slog.DiscardHandler), func(ctx context.Context) {
 			defer close(done)
-			_, _ = exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv}) //nolint:errcheck // the call is killed on purpose
+			_, _ = exec.Runner{}.Run(ctx, runtime.Cmd{Argv: argv, Timeout: time.Minute}) //nolint:errcheck // the call is killed on purpose
 		})
 		claim := filepath.Join(b.Dir(), "herdr.calls."+strconv.Itoa(i))
 		for _, err := os.Stat(claim); err != nil; _, err = os.Stat(claim) {

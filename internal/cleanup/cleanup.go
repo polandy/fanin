@@ -116,7 +116,7 @@ func (c *Cleaner) deleteLocal(ctx context.Context, p config.Project, branch stri
 // git runs git in p's checkout; a failure wraps ErrStepFailed and names the command.
 func (c *Cleaner) git(ctx context.Context, p config.Project, args ...string) (runtime.Result, error) {
 	argv := append([]string{gitProgram, "-C", p.Path}, args...)
-	res, err := c.r.Run(ctx, runtime.Cmd{Argv: argv})
+	res, err := c.r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return res, fmt.Errorf("%w: project %s: git %s: %w", ErrStepFailed, p.Name, strings.Join(args, " "), err)
 	}

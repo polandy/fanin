@@ -373,7 +373,7 @@ func (r *Runtime) herdr(ctx context.Context, host string, args ...string) ([]byt
 	if host != "" {
 		argv = append(argv, FlagMachine, host)
 	}
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(argv, args...)})
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(argv, args...), Timeout: r.limit(args)})
 	if err != nil {
 		return nil, fmt.Errorf("herdr %s: %w", strings.Join(args[:min(2, len(args))], " "), err)
 	}

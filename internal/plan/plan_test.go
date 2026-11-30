@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -120,7 +119,7 @@ func reply(out string) testutil.Reply {
 }
 
 func planner(r runtime.Runner) *plan.Planner {
-	return plan.New(headless.New(r, clock.NewManual(time.Unix(0, 0)), slog.New(slog.NewTextHandler(io.Discard, nil))), 0)
+	return plan.New(headless.New(runtime.Timed(r, clock.NewManual(time.Unix(0, 0)), slog.New(slog.DiscardHandler))), 0)
 }
 
 var argv = []string{"claude", "-p", "--output-format", "json", "--model", modelID, "--allowedTools", "Read,Glob,Grep"}

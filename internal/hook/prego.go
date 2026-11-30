@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
 )
@@ -25,6 +26,9 @@ const (
 	EnvBranch  = "FANIN_BRANCH"
 	EnvBaseRef = "FANIN_BASE_REF"
 )
+
+// PreGoTimeout bounds the project's pre-go check.
+const PreGoTimeout = 30 * time.Minute
 
 // PreGoOutputMax is the most runes of check output that go into the owner's question.
 const PreGoOutputMax = 600
@@ -75,7 +79,7 @@ func (g *PreGo) Run(ctx context.Context, req PreGoRequest) (string, error) {
 	}
 	res, runErr := g.r.Run(ctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: tree, Env: []string{
 		EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR), EnvBase + "=" + req.Base,
-		EnvBranch + "=" + req.Branch, EnvBaseRef + "=" + remote + "/" + req.Base}})
+		EnvBranch + "=" + req.Branch, EnvBaseRef + "=" + remote + "/" + req.Base}, Timeout: PreGoTimeout})
 	_, rmErr := g.git(context.WithoutCancel(ctx), req, "worktree", "remove", "--force", tree)
 	if rmErr != nil {
 		rmErr = fmt.Errorf("hook: pre-go check of project %q #%d: remove worktree %s: %w", req.Project, req.PR, tree,
@@ -95,7 +99,7 @@ func (g *PreGo) Run(ctx context.Context, req PreGoRequest) (string, error) {
 }
 
 func (g *PreGo) git(ctx context.Context, req PreGoRequest, args ...string) (runtime.Result, error) {
-	return g.r.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", req.Path}, args...)})
+	return g.r.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", req.Path}, args...), Timeout: runtime.GitLimit(args...)})
 }
 
 func (req PreGoRequest) validate() error {

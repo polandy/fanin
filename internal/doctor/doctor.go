@@ -297,9 +297,7 @@ func ParseRepo(remote string) (string, error) {
 }
 
 func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
-	defer cancel()
-	res, err := d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin})
+	res, err := d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: CallTimeout})
 	if err != nil {
 		return res.Stdout, fmt.Errorf("%s: %w", argv[0], err)
 	}

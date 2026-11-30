@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -28,11 +29,11 @@ func TestRecordingRunnerScriptedAnswers(t *testing.T) {
 	r.Expect([]string{git, status}, testutil.Reply{Stdout: "clean"})
 	r.Expect([]string{"gh", "pr", "list"}, testutil.Reply{Stderr: "denied", ExitCode: 4})
 
-	res, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{git, status}, Dir: "/w"})
+	res, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{git, status}, Dir: "/w", Timeout: time.Minute})
 	if err != nil || string(res.Stdout) != "clean" {
 		t.Fatalf("first call: %q %v", res.Stdout, err)
 	}
-	_, err = r.Run(context.Background(), runtime.Cmd{Argv: []string{"gh", "pr", "list"}})
+	_, err = r.Run(context.Background(), runtime.Cmd{Argv: []string{"gh", "pr", "list"}, Timeout: time.Minute})
 	var ee *runtime.ExitError
 	if !errors.As(err, &ee) || ee.Code != 4 || ee.StderrTail != "denied" {
 		t.Fatalf("second call err = %v", err)
@@ -51,7 +52,7 @@ func TestRecordingRunnerFailsOnArgvMismatch(t *testing.T) {
 	r := testutil.NewRecordingRunner(tb)
 	r.Expect([]string{git, status}, testutil.Reply{})
 
-	_, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{git, "stauts"}})
+	_, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{git, "stauts"}, Timeout: time.Minute})
 	if !errors.Is(err, testutil.ErrUnexpectedCall) {
 		t.Errorf("err = %v, want ErrUnexpectedCall", err)
 	}
@@ -63,7 +64,7 @@ func TestRecordingRunnerFailsOnArgvMismatch(t *testing.T) {
 func TestRecordingRunnerFailsOnUnscriptedAndUnconsumed(t *testing.T) {
 	tb := &fakeTB{}
 	r := testutil.NewRecordingRunner(tb)
-	if _, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{"x"}}); !errors.Is(err, testutil.ErrUnexpectedCall) {
+	if _, err := r.Run(context.Background(), runtime.Cmd{Argv: []string{"x"}, Timeout: time.Minute}); !errors.Is(err, testutil.ErrUnexpectedCall) {
 		t.Errorf("err = %v", err)
 	}
 	r.Expect([]string{"y"}, testutil.Reply{})

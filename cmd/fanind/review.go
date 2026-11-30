@@ -29,7 +29,7 @@ var _ sched.PRReviewer = (*reviews)(nil)
 
 // newReviews returns the reviewer; st records each review's token usage.
 func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store) *reviews {
-	return &reviews{forges: f, rt: headless.New(runner, clk, log), runner: runner, events: storeEvents{st}}
+	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st}}
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
