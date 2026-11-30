@@ -18,8 +18,8 @@ LN-1 to LN-6, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1
 5. runs the reconciliation pass when it is due (see [Reconciliation](#reconciliation-wd-8)).
 
 Between steps the loop blocks on the next store commit (`Store.Changed`), a runtime event, a finished picker or
-start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the scheduler's state. Pickers, starts and
-observers run in `safego.Go` and hand their result back to the loop.
+start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
+scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
 A store read or write that fails is logged as `sched: step failed, retrying` and holds the loop for `RetryAfter`
 (30 s, on the injected clock). The failed write changes nothing, so a run is never ended because the store

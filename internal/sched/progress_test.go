@@ -192,6 +192,7 @@ func TestReconcile(t *testing.T) {
 		h.advance(RetryAfter)
 		h.reconciled("a1", ReconcileNoTimers)
 	})
+
 	t.Run("WD-8_a_timer_of_an_ended_task_is_disarmed", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
