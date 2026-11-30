@@ -191,6 +191,22 @@ reason.
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
+## When fanind cannot gate its own fix
+
+`fanin/review` is a required check, and only a running fanind posts it. When a PR fixes fanind itself and the
+running daemon is down or cannot post the check, the PR can never turn green. Only then, merge that one PR by
+hand as repo admin:
+
+1. Check that every CI check except `fanin/review` is green.
+2. Read the diff yourself; no review gate stands behind this merge.
+3. Merge the PR as repo admin, bypassing the required `fanin/review` check.
+4. Build `fanind` from the merged main and deploy it.
+5. Restart fanind (see [Starting fanind](#starting-fanind)); the fixed daemon takes over and gates the next PRs.
+6. Run `fanin doctor` and fix anything it reports.
+
+This is only for a fix of fanind itself. A PR that touches anything else waits for the daemon's review, however
+long that takes.
+
 ## Logs
 
 `fanind` logs to stderr, so under systemd `journalctl -u fanind` reads them (`-f` follows, `--since "1 hour ago"`
