@@ -25,6 +25,21 @@ var AllShapes = []Shape{ShapePR, ShapeAnalysis, ShapeDecision, ShapePlan}
 // ParseShape reads a stored shape; an unknown value is ErrUnknownValue.
 func ParseShape(s string) (Shape, error) { return parse("shape", s, AllShapes) }
 
+// Priority ranks ready tasks for dispatch; a high task starts before a normal one (see SCENARIOS CH-6).
+type Priority string
+
+// Task priorities.
+const (
+	PriorityHigh   Priority = "high"
+	PriorityNormal Priority = "normal"
+)
+
+// AllPriorities lists every Priority.
+var AllPriorities = []Priority{PriorityHigh, PriorityNormal}
+
+// ParsePriority reads a stored priority; an unknown value is ErrUnknownValue.
+func ParsePriority(s string) (Priority, error) { return parse("priority", s, AllPriorities) }
+
 // TaskState is fanin's orchestration state of a task (Symphony §7.1 plus fanin's gate, merge and owner states).
 type TaskState string
 
@@ -63,6 +78,8 @@ type Task struct {
 	State   TaskState
 	// OwnerTask marks a task the owner named; its project loop ends after its first merge (see SCENARIOS PK-6).
 	OwnerTask bool
+	// Priority ranks the task among the ready ones; the store reads an unset one as normal.
+	Priority Priority
 	// After lists the tasks that must be done before this one is dispatched.
 	After []TaskID
 	// WorkerKind is the worker kind the owner asked for; empty means the project's.

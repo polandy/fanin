@@ -5,7 +5,7 @@ alpha
     a3 third
     a2 second
   next (2):
-    a6 the next one
+    a6 the next one [priority high]
     a7 after the next [blocked]
   waiting for owner (4):
     a8 pick a model [needs_owner, question q1]

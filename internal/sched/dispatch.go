@@ -56,14 +56,15 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first ready task that no picker holds and no hold blocks.
+// nextTask returns the first ready task (high, then owner, then oldest; CH-6) that no picker or hold blocks.
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
-		return boolOrder(b.OwnerTask) - boolOrder(a.OwnerTask)
+		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
+			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
 	})
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {

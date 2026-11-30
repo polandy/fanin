@@ -48,6 +48,13 @@ func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string
 	return ack, err
 }
 
+// SetPriority calls POST /api/v1/tasks/{id}/priority with high or normal (SCENARIOS OA-20).
+func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/priority", wire.PriorityRequest{Priority: priority}, &ack)
+	return ack, err
+}
+
 // LiftHold calls POST /api/v1/holds/{id}/lift.
 func (c *Client) LiftHold(ctx context.Context, id string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/holds/"+url.PathEscape(id)+"/lift")

@@ -22,7 +22,8 @@ const (
 	argTask   = "task"
 	argAnswer = "answer"
 
-	argPriority = "priority"
+	argPriority  = "priority"
+	priorityHigh = "high"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -83,7 +84,7 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolStatus:    {},
 		ToolResume:    {argTask: "a1"},
 		ToolRelease:   {argTask: "a2"},
-		ToolPriority:  {argTask: "a2", argPriority: "high"},
+		ToolPriority:  {argTask: "a2", argPriority: priorityHigh},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -209,16 +210,16 @@ func TestOA20PriorityPassesTheTaskAndPriority(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolPriority,
-		Arguments: map[string]any{argTask: "a1", argPriority: "high"}})
+		Arguments: map[string]any{argTask: "a1", argPriority: priorityHigh}})
 	if err != nil || res.IsError {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
-	if path != "/api/v1/tasks/a1/priority" || got.Priority != "high" || resultText(res) != "a1: priority high" {
+	if path != "/api/v1/tasks/a1/priority" || got.Priority != priorityHigh || resultText(res) != "a1: priority high" {
 		t.Errorf("path %q body %+v text %q", path, got, resultText(res))
 	}
 	t.Run("a_missing_argument_calls_no_daemon", func(t *testing.T) {
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
-		for _, args := range []map[string]any{{argTask: "", argPriority: "high"}, {argTask: "a1", argPriority: ""}} {
+		for _, args := range []map[string]any{{argTask: "", argPriority: priorityHigh}, {argTask: "a1", argPriority: ""}} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolPriority, Arguments: args})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task and priority") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))

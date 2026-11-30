@@ -15,6 +15,7 @@
       "shape": "pr",
       "state": "running",
       "owner_task": false,
+      "priority": "normal",
       "after": [
         "t0"
       ],
@@ -31,6 +32,7 @@
       "shape": "pr",
       "state": "queued",
       "owner_task": false,
+      "priority": "normal",
       "after": [],
       "model": "",
       "revision": 1,
@@ -45,6 +47,7 @@
       "shape": "pr",
       "state": "queued",
       "owner_task": false,
+      "priority": "normal",
       "after": [],
       "model": "",
       "worker": "mystery",

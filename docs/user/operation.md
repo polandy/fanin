@@ -75,12 +75,14 @@ fanin wait --owner             # block until something needs the owner; prints o
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
 fanin task add --project alpha --plan "split the store by table"     # plan it first, queue on your approval
+fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
+fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 ```
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
@@ -92,6 +94,10 @@ fanin task release t2 --drop-after t1                               # drop only 
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
+- A task's priority is `high` or `normal` (the default). When a slot is free, fanind starts the ready tasks of the
+  project high first, then owner tasks, then the oldest; a task with `--after` still waits until its waits are done.
+  `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
+  plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
@@ -276,6 +282,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_answer` (`task`, `answer`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`): same as `fanin go`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
+- `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
 A daemon that cannot be reached, or a refused call, is a tool error that names the cause, never a success message.

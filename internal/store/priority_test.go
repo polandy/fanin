@@ -39,7 +39,7 @@ func TestTaskPriority(t *testing.T) {
 		want     error
 	}{
 		{"OA-20_unknown_priority_is_refused", "t1", unknownValue, model.ErrUnknownValue},
-		{"OA-20_unknown_task_is_not_found", "nope", model.PriorityHigh, ErrNotFound},
+		{"OA-20_unknown_task_is_not_found", "t-unknown", model.PriorityHigh, ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := newStore(t)

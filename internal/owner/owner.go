@@ -51,6 +51,10 @@ var (
 	ErrNoDeliverer = errors.New("owner: no deliverer")
 	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
+	// ErrInvalidPriority is a priority change to a value that is not high or normal.
+	ErrInvalidPriority = errors.New("owner: invalid priority")
+	// ErrNotQueued is a priority change on a task that is not queued.
+	ErrNotQueued = errors.New("owner: task is not queued")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
 	ErrNotStranded = errors.New("owner: task is not stranded")
 	// ErrNotWaiting is a retry gate or mark done on a task that is not needs_owner, or a retry gate without a PR.

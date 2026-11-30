@@ -169,7 +169,7 @@ func TestTaskImportAndListCommands(t *testing.T) {
 		t.Fatalf("add high: exit %d, stderr %q", code, errOut)
 	}
 	_, out, _ = taskRun(t, url, "task", "list", "--project", projAlpha)
-	if lines := strings.Split(strings.TrimSpace(out), "\n"); !strings.HasSuffix(lines[len(lines)-1], "\tpriority high") {
+	if !strings.Contains(out, "\thot\tpriority high\n") || strings.Count(out, "priority") != 1 {
 		t.Errorf("CH-6 list does not mark the high task: %q", out)
 	}
 }
