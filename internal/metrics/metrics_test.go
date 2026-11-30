@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/version"
 )
 
 const (
@@ -57,6 +58,16 @@ func hasLine(body, line string) bool {
 		}
 	}
 	return false
+}
+
+// see SCENARIOS BV-1: fanin_build_info carries the build version.
+func TestMetricsBuildInfo(t *testing.T) {
+	_, _, body := scrape(t, openStore(t))
+	for _, want := range []string{"# TYPE fanin_build_info gauge", `fanin_build_info{version="` + version.Version + `"} 1`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
 }
 
 // TestMetrics covers the Prometheus endpoint (docs/dev/concept.md, Observability).
