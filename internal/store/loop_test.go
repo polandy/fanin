@@ -23,7 +23,7 @@ func loopStates(t *testing.T, s *Store) []LoopState {
 }
 
 func TestLoopState(t *testing.T) {
-	// see SCENARIOS SP-18
+	// see SCENARIOS SP-18, MG-12
 	t.Run("SP-18_set_replaces_the_row_and_survives_a_reopen", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "fanin.db")
 		clk := clock.NewManual(t0)
@@ -37,7 +37,8 @@ func TestLoopState(t *testing.T) {
 			ReviewHead: "abc", Held: "paused #42: merge held", GoStands: true, Merging: true}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, first) })
 		clk.Advance(time.Minute)
-		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true}
+		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def",
+			GoHead: "abc"}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.SetLoopState(ctx, second); err != nil {
 				return err
