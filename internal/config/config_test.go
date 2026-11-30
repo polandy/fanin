@@ -146,6 +146,25 @@ func TestLoad(t *testing.T) {
 			t.Errorf("worktree_dir = %q and %q, want /work/trees and none", got.WorktreeDir, beta.WorktreeDir)
 		}
 	})
+	t.Run("AW-17_verify_steps_and_timeout", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+			"verify:\n  - name: lint\n    run: make lint\n  - name: test\n    run: make test\n    heavy: true\n"}))
+		got, _ := cfg.Project("alpha")
+		want := []VerifyStep{{Name: "lint", Run: "make lint"}, {Name: "test", Run: "make test", Heavy: true}}
+		if diff := cmp.Diff(want, got.Verify); diff != "" {
+			t.Errorf("verify (-want +got):\n%s", diff)
+		}
+		if got.VerifyTimeout != Duration(15*time.Minute) || beta.Verify != nil {
+			t.Errorf("verify_timeout %s and beta verify %v, want 15m and none", time.Duration(got.VerifyTimeout),
+				beta.Verify)
+		}
+	})
+	t.Run("AW-17_verify_step_needs_a_command", func(t *testing.T) {
+		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "verify:\n  - name: lint\n"})))
+		if !errors.Is(err, ErrInvalid) {
+			t.Fatalf("Load = %v, want ErrInvalid for a verify step without run", err)
+		}
+	})
 	t.Run("ST-4_local_is_this_host", func(t *testing.T) {
 		if h := cfg.HostOf(alpha); !h.Local || h.Name != HostLocal {
 			t.Errorf("HostOf(alpha) = %+v, want this host", h)
