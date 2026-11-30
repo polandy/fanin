@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -242,33 +243,132 @@ func TestRestart(t *testing.T) {
 	})
 
 	t.Run("SP-18_a_post_merge_task_whose_hook_ended_finishes_without_a_second_hook", func(t *testing.T) {
+		failed := (&hook.FailedError{Project: projAlpha, PR: prNumber, HoldID: "h1", LastLine: "boom"}).Error()
+		cases := []struct {
+			name   string
+			end    model.EventType
+			detail string
+			want   string
+		}{
+			{"hook finished", model.EventHookFinished, "#42", MergedDetail + "#42"},
+			{"hook failed", model.EventHookFailed, failed, MergeErrorDetail + "#42: " + failed},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				r := newMergeRig(t, mergeConfig())
+				r.start()
+				r.ready("a1", prNumber)
+				r.stop()
+				r.mergedWhileDown(model.Event{Type: model.EventHookStarted, Detail: "#42"},
+					model.Event{Type: c.end, Detail: c.detail})
+				r.restartWith(func(*fakeRuntime) {})
+				r.until(r.taskIn("a1", model.TaskDone))
+				if got := r.lastDetail("a1"); got != c.want {
+					t.Errorf("detail = %q, want %q", got, c.want)
+				}
+				r.quiet()
+				if got := r.log.all(); len(got) != 0 {
+					t.Errorf("merges and hooks = %v, want none", got)
+				}
+			})
+		}
+	})
+
+	t.Run("SP-18_a_post_merge_task_whose_hook_never_started_runs_it_once", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.start()
 		r.ready("a1", prNumber)
 		r.stop()
-		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: "a1",
-				RunID: RunID("a1", 1), Detail: MergedDetail + "#42"}); err != nil {
-				return err
-			}
-			if err := tx.SetTaskState(ctx, "a1", model.TaskPostMerge, MergedDetail+"#42"); err != nil {
-				return err
-			}
-			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventHookStarted, Project: projAlpha,
-				TaskID: "a1", Detail: "#42"}); err != nil {
-				return err
-			}
-			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventHookFinished, Project: projAlpha,
-				TaskID: "a1", Detail: "#42"})
-			return err
-		})
+		r.mergedWhileDown()
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges and hooks (-want +got):\n%s", diff)
+		}
+		if got := r.lastDetail("a1"); got != MergedDetail+"#42" {
+			t.Errorf("detail = %q, want %q", got, MergedDetail+"#42")
+		}
+	})
+
+	t.Run("SP-18_a_cut_off_hook_whose_hold_was_lifted_while_down_ends_merged", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.blockHook()
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(r.hr.in)
+		r.stop()
+		hs := r.holds()
+		if len(hs) != 1 {
+			t.Fatalf("holds = %+v, want the running hold", hs)
+		}
+		if err := r.owner().LiftHold(t.Context(), hs[0].ID); err != nil {
+			t.Fatal(err)
+		}
 		r.restartWith(func(*fakeRuntime) {})
 		r.until(r.taskIn("a1", model.TaskDone))
 		if got := r.lastDetail("a1"); got != MergedDetail+"#42" {
 			t.Errorf("detail = %q, want %q", got, MergedDetail+"#42")
 		}
-		if got := r.log.all(); len(got) != 0 {
-			t.Errorf("merges and hooks = %v, want none", got)
+		if r.hasEvent("a1", model.EventHookFailed)() {
+			t.Error("hook_failed recorded, want none for a lifted hold")
 		}
+	})
+
+	t.Run("SP-18_a_cut_off_merge_whose_PR_is_unreadable_goes_to_the_owner", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		m := &blockingMerger{log: r.log, f: r.f, after: greenPR(), in: make(chan struct{}, 1)}
+		r.merger = m
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(m.in)
+		r.stop()
+		r.f.mu.Lock()
+		r.f.prs, r.f.errs, r.f.reads = nil, []error{errors.New("forge down")}, 0
+		r.f.mu.Unlock()
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		want := MergeErrorDetail + "#42: merge state unreadable after a restart: forge down"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
+		if diff := cmp.Diff([]string{merged42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SP-18_a_gate_read_cut_off_without_a_timer_reads_again", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.start()
+		r.ready("a1", prNumber)
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetLoopState(ctx, store.LoopState{TaskID: "a1", Phase: loopReading})
+		})
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(func() bool { return len(r.events("a1", model.EventGateVerdict)) == 2 })
+		r.until(func() bool { return r.loopOf("a1").TaskID == "" })
+	})
+}
+
+// mergedWhileDown records the merge of a1's PR and then evs, as a stop inside the hook leaves them.
+func (r *mergeRig) mergedWhileDown(evs ...model.Event) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: "a1",
+			RunID: RunID("a1", 1), Detail: MergedDetail + "#42"}); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "a1", model.TaskPostMerge, MergedDetail+"#42"); err != nil {
+			return err
+		}
+		for _, ev := range evs {
+			ev.Project, ev.TaskID = projAlpha, "a1"
+			if _, err := tx.AppendEvent(ctx, ev); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
