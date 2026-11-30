@@ -11,7 +11,6 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
@@ -92,14 +91,30 @@ type mergeJob struct {
 	shape model.Shape
 	// regate reads the gate again under the lock: another merge may have landed since the last read.
 	regate bool
+	// heldWhy is the detail of the hold that paused the merge.
+	heldWhy string
+	// resume is what a restart left of the merge (SCENARIOS SP-18).
+	resume resumeKind
 }
+
+// resumeKind is the part of a merge a restart cut off.
+type resumeKind int
+
+const (
+	resumeNone resumeKind = iota
+	// resumeMerge reads the forge first: the merge may have landed before the stop.
+	resumeMerge
+	// resumeHook runs only the hook of a recorded merge.
+	resumeHook
+)
 
 func (j mergeJob) ref() string { return "#" + strconv.Itoa(j.pr) }
 
 // mergeEnd is what a merge attempt left for the loop to do.
 type mergeEnd struct {
-	// held pauses the merge until the hold is lifted.
-	held bool
+	// held pauses the merge until the hold is lifted; heldWhy is its detail.
+	held    bool
+	heldWhy string
 	// red is a red re-gate: the worker gets a nudge.
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
@@ -144,11 +159,20 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 	if run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		return nil
 	}
+	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
+}
+
+// beginMerge marks j in flight, in the store too, and runs it off the loop.
+func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
+	id := j.run.TaskID
 	delete(s.held, id)
 	delete(s.goAgain, id)
 	s.merging[id] = true
-	j := mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate}
-	log := s.logFor(p.Name, id, run.ID)
+	if err := s.flushLoop(ctx); err != nil {
+		delete(s.merging, id)
+		return err
+	}
+	log := s.logFor(j.p.Name, id, j.run.ID)
 	safego.Go(ctx, log, func(ctx context.Context) {
 		end := s.mergeOnce(ctx, j)
 		s.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
@@ -201,12 +225,20 @@ func (s *Scheduler) mergeOnce(ctx context.Context, j mergeJob) mergeEnd {
 
 // mergeLocked is the part of a merge that runs under the lock.
 func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) mergeEnd {
+	if j.resume == resumeHook {
+		return s.runHook(ctx, j, "")
+	}
 	if end, stop := s.mergeDropped(ctx, j); stop {
 		return end
 	}
 	fixFor, err := s.ciHoldFixedBy(ctx, j)
 	if err != nil {
 		return mergeEnd{err: err}
+	}
+	if j.resume == resumeMerge {
+		if end, done := s.mergedBefore(ctx, j, fixFor); done {
+			return end
+		}
 	}
 	if fixFor == "" {
 		if end, stop := s.baseCI(ctx, j); stop {
@@ -248,47 +280,6 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (mergeEnd, bool) {
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, true
 }
 
-// afterMerge records the merge, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
-// whatever the hook does (SCENARIOS MG-4).
-func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) mergeEnd {
-	detail := MergedDetail + j.ref()
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,
-			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail}); err != nil {
-			return err
-		}
-		if fixFor != "" {
-			if err := tx.LiftHold(ctx, fixFor); err != nil {
-				return err
-			}
-		}
-		return tx.SetTaskState(ctx, j.run.TaskID, model.TaskPostMerge, detail)
-	})
-	if err != nil {
-		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err)}
-	}
-	var lift string
-	if fixFor != "" {
-		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
-			return mergeEnd{err: err}
-		}
-	}
-	kind, stopped := hookHold(j.p)
-	err = s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
-		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std()})
-	var failed *hook.FailedError
-	switch {
-	case errors.As(err, &failed):
-		detail = fmt.Sprintf("%s%s: post-merge hook failed: %s; %s held for all slots until 'fanin hold lift %s'",
-			MergeErrorDetail, j.ref(), failed.LastLine, stopped, failed.HoldID)
-		note := notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail}
-		s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
-	case err != nil:
-		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err)}
-	}
-	return mergeEnd{merged: detail + lift}
-}
-
 // renewLock keeps the lease alive at half its length until the returned stop is called.
 func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockRequest) (stop func()) {
 	done := make(chan struct{})
@@ -321,6 +312,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.err != nil:
 		err = end.err
 	case end.held:
+		j.heldWhy = end.heldWhy
 		s.held[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
 	case end.red != nil && j.shape == model.ShapePR:
@@ -358,41 +350,4 @@ func (s *Scheduler) regateRed(ctx context.Context, j mergeJob, res gate.Result) 
 	s.goAgain[j.run.TaskID] = true
 	j.run.State = model.RunWorking
 	return s.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, j.ref()+" "+res.String(), nil, nil)
-}
-
-// mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS
-// MG-7); neither step can undo the record.
-func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetRunState(ctx, j.run.ID, model.RunSucceeded, detail); err != nil {
-			return err
-		}
-		return tx.SetTaskState(ctx, j.run.TaskID, model.TaskDone, detail)
-	})
-	if err != nil {
-		return fmt.Errorf("end merged task %s: %w", j.run.TaskID, err)
-	}
-	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
-	log.InfoContext(ctx, "sched: "+detail)
-	s.unwatch(j.run.ID)
-	h := handle(j.p.Name, j.run)
-	safego.Go(ctx, log, func(ctx context.Context) {
-		err := s.d.Runtime.Stop(ctx, h)
-		var cleanErr error
-		if s.d.Cleaner != nil {
-			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.pr)
-		}
-		s.post(ctx, func(ctx context.Context) {
-			if ctx.Err() != nil {
-				return
-			}
-			if err != nil {
-				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
-			}
-			if cleanErr != nil {
-				log.WarnContext(ctx, CleanupFailed, "pr", j.ref(), "err", cleanErr)
-			}
-		})
-	})
-	return nil
 }

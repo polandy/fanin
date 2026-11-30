@@ -134,6 +134,10 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		s.unwatch(r.ID)
 	}
 	delete(s.gates, id)
+	if task.State.Terminal() {
+		delete(s.reviewed, id)
+		delete(s.reviewFails, id)
+	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {
 		return err

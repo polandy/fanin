@@ -291,5 +291,5 @@ func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob) (mergeEnd, bool) 
 		return mergeEnd{err: fmt.Errorf("record the held merge of %s: %w", j.run.TaskID, err)}, true
 	}
 	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, "sched: "+detail)
-	return mergeEnd{held: true}, true
+	return mergeEnd{held: true, heldWhy: detail}, true
 }

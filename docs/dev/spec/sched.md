@@ -484,13 +484,13 @@ the open tasks of scheduled projects and re-derives each task from the store and
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
 - `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
   review was posted is not reviewed again.
-- `post_merge`: the stale lock is released and the task's events after its last `merged` decide. A
-  `hook_finished` ends the task `merged #<n>`, a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A
-  `hook_started` without an end is a hook cut off by the stop: it is not run again. Its running hold stays (MG-5)
-  with the reason `failed: post-merge hook cut off by a fanind restart; the deploy state is unknown`, the hook
-  is recorded as failed and the task ends with the failed-hook detail and a note. A hold the owner lifted
-  meanwhile ends the task `merged #<n>`. Without `hook_started` the hook runs under the lock; an empty
-  `post_merge_hook` ends the task at once.
+- `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
+  a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end is a hook cut off
+  by the stop: it is not run again. Its running hold and the task's merge lock stay as they are (MG-5); the lock
+  frees when its lease ends. The hook is recorded as `hook_failed` and the task ends `ERROR #<n>: post-merge hook
+  cut off by a fanind restart; the deploy state is unknown; <held> held for all slots until 'fanin hold lift
+  <id>'` with a note. A hold the owner lifted meanwhile ends the task `merged #<n>`. Without `hook_started` the
+  stale lock is released and the hook runs under the lock; an empty `post_merge_hook` ends the task at once.
 - A running task keeps its run (SP-10); a standing go and the gate state come back with it.
 
 ## Limits
