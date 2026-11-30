@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// see SCENARIOS OB-7
 func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
@@ -43,11 +44,46 @@ func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	wantEvs := []model.Event{
 		{Seq: 1, Type: model.EventTaskCreated, Project: project, TaskID: "t1", At: t0, Detail: "title t1"},
 		{Seq: 2, Type: model.EventTaskState, Project: project, TaskID: "t1", At: t0.Add(time.Minute),
-			Detail: "queued -> running"},
+			Detail: "queued -> running", From: model.TaskQueued, To: model.TaskRunning},
 	}
 	if d := cmp.Diff(wantEvs, evs); d != "" {
 		t.Errorf("events (-want +got):\n%s", d)
 	}
+}
+
+// see SCENARIOS OB-7
+func TestTaskStateEventNeedsBothStates(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		from, to model.TaskState
+	}{
+		{"no from", "", model.TaskRunning},
+		{"no to", model.TaskQueued, ""},
+		{"unknown to", model.TaskQueued, "sleeping"},
+	} {
+		t.Run("OB-7_"+c.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskState, Project: project, TaskID: "t1",
+					From: c.from, To: c.to})
+				return err
+			})
+			if !errors.Is(err, ErrInvalid) {
+				t.Errorf("AppendEvent(task_state %q -> %q) = %v, want ErrInvalid", c.from, c.to, err)
+			}
+		})
+	}
+	t.Run("OB-7_another_event_carries_no_states", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: project, TaskID: "t1",
+				From: model.TaskQueued, To: model.TaskRunning})
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("AppendEvent(notified with states) = %v, want ErrInvalid", err)
+		}
+	})
 }
 
 func TestTransitionRollsBackEventAndTaskTogether(t *testing.T) {

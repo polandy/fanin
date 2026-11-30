@@ -38,7 +38,7 @@ func TestLoopState(t *testing.T) {
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, first) })
 		clk.Advance(time.Minute)
 		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def",
-			GoHead: "abc"}
+			GoHead: "abc", ReviewFailHead: "def", ReviewFails: 2}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.SetLoopState(ctx, second); err != nil {
 				return err
@@ -91,6 +91,8 @@ func TestLoopState(t *testing.T) {
 			{"no task", LoopState{GoStands: true}, ErrInvalid},
 			{caseNoTask, LoopState{TaskID: "task-x", GoStands: true}, nil},
 			{"gate state not JSON", LoopState{TaskID: holderA, Gate: json.RawMessage(`{`)}, ErrInvalid},
+			{"review fails below zero", LoopState{TaskID: holderA, ReviewFailHead: "abc", ReviewFails: -1}, ErrInvalid},
+			{"review fails without a head", LoopState{TaskID: holderA, ReviewFails: 1}, ErrInvalid},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
