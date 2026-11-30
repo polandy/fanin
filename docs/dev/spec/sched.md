@@ -254,6 +254,11 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
 | RED, closed or timed out | blocked to the owner |
 
+A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
+one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
+text when a review is among them and the failed step's log when CI is. It counts as one fix round against
+`fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
+
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
@@ -265,12 +270,20 @@ go stands, so a ready PR after the fix merges without a new go; a conflict there
 
 ## Review run (OC-3, concept D5)
 
-A GitHub head with green CI and no `fanin/review` status is RED with cause `no_review` and the head
-(`gate.Result.Head`). For a PR or an analysis task the scheduler then starts `Deps.Reviewer` (fanind:
+A GitHub head whose checks are all green and that has no `fanin/review` status is RED with cause `no_review` and
+the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then starts `Deps.Reviewer` on that head
+(fanind:
 `review.Reviewer` with the project's `review_skill`, `review_model` and `review_timeout`, see
 [`review.md`](review.md)) in the background:
 
 - One run per task at a time; a gate read while it runs starts none. The run takes no worker slot.
+- The run checks on its own read that the PR still has that head and that no check on it is pending (OC-13). If
+  not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
+  `gate.WatchInterval`; the gate reads the head again and the review starts once its checks are green.
+- Every run ends with one log line and one event, both with the PR and the head (OC-14): `review_posted`
+  (`sched: fanin review posted`), `review_timed_out` (a `headless.ErrTimeout`: `ReviewTimedOut`) or
+  `review_failed` (`ReviewFailed`, or `ReviewWaits` when not settled); the last counted attempt logs
+  `ReviewCapped`. The event detail reads `#<n> head <sha>`, with `: <error>` when the run failed.
 - Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
 - A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
 - A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and

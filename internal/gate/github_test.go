@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// see SCENARIOS GH-1, GH-2, GH-3, GH-4, FP-6
+// see SCENARIOS GH-1, GH-2, GH-3, GH-4, GH-17, FP-6
 func TestGitHubVerdicts(t *testing.T) {
 	ci := check("ci", forge.CheckSuccess, 0)
 	ready := review(forge.CheckSuccess, 5, "")
@@ -55,8 +55,20 @@ func TestGitHubVerdicts(t *testing.T) {
 			pendingFor(gate.WaitMergeable)},
 		{"GH-4_failed_check_ahead_of_running_with_review_reasons", openPR(check("lint", forge.CheckPending, 1),
 			check("ci", forge.CheckFailure, 2), check("e2e", forge.CheckCancelled, 3), review(forge.CheckFailure, 5, "no docs")),
-			redFor(gate.CauseCI, "failed: ci failure, e2e cancelled", "review: not ready: no docs")},
+			alsoFor(redFor(gate.CauseCI, "failed: ci failure, e2e cancelled", "review: not ready: no docs"),
+				gate.CauseReview)},
 		{"GH-4_failed_check_with_ready_review", openPR(check("ci", forge.CheckFailure, 2), ready),
+			redFor(gate.CauseCI, "failed: ci failure")},
+		{"GH-17_conflict_failed_checks_and_a_red_review_are_one_RED", withPR(func(pr *forge.PR) {
+			pr.Mergeable = forge.MergeableConflicted
+			pr.Checks = []forge.Check{check("ci", forge.CheckFailure, 2), review(forge.CheckFailure, 5, "no docs")}
+		}), alsoFor(redFor(gate.CauseConflict, string(forge.MergeableConflicted), "failed: ci failure",
+			"review: not ready: no docs"), gate.CauseCI, gate.CauseReview)},
+		{"GH-17_a_conflict_with_running_checks_is_red_at_once", withPR(func(pr *forge.PR) {
+			pr.Mergeable = forge.MergeableConflicted
+			pr.Checks = []forge.Check{check("ci", forge.CheckPending, 2)}
+		}), redFor(gate.CauseConflict, string(forge.MergeableConflicted))},
+		{"GH-17_failed_checks_without_a_review_name_no_review", openPR(check("ci", forge.CheckFailure, 2)),
 			redFor(gate.CauseCI, "failed: ci failure")},
 		{"GH-4_conflicting", withPR(func(pr *forge.PR) { pr.Mergeable = forge.MergeableConflicted }),
 			redFor(gate.CauseConflict, string(forge.MergeableConflicted))},

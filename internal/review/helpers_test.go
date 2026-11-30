@@ -287,7 +287,8 @@ func (s *setup) reviewer() *review.Reviewer {
 }
 
 func request() review.Request {
-	return review.Request{Project: project, TaskID: "t-1", RunID: "r-1", Repo: repo, Number: number, Dir: repoDir}
+	return review.Request{Project: project, TaskID: "t-1", RunID: "r-1", Repo: repo, Number: number, Dir: repoDir,
+		Head: headSHA}
 }
 
 // headGate is the gate verdict of the PR at its current head.

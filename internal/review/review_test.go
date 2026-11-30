@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // scriptOK queues a whole review of a head with own changes: fetch, parents, worktree, the claude replies and the removal.
@@ -171,9 +172,10 @@ func TestReviewFailures(t *testing.T) {
 		comments [][]forge.Comment
 		want     error
 	}{
-		{"OC-3_no_new_comment_is_an_error", []testutil.Reply{{Stdout: okJSON}},
+		{"OC-14_no_new_comment_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}},
 			[][]forge.Comment{{comment(1, readyBody)}}, review.ErrNoComment},
-		{"OC-3_no_comment_at_all_is_an_error", []testutil.Reply{{Stdout: okJSON}}, nil, review.ErrNoComment},
+		{"OC-14_no_comment_at_all_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}}, nil,
+			review.ErrNoComment},
 		{"OC-3_failed_run_is_an_error", []testutil.Reply{{ExitCode: 1, Stderr: "boom"}}, nil, nil},
 		{"OC-5_no_text_is_an_error", []testutil.Reply{{Stdout: `{"is_error":false,"result":""}`}}, nil,
 			runtime.ErrOddAnswer},
@@ -377,9 +379,29 @@ func TestReviewRetry(t *testing.T) {
 			t.Errorf("usage = %+v, want both tries", got.Usage)
 		}
 	})
+	t.Run("OC-14_no_comment_is_retried_once_with_a_correction_note", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
+		f := newForge([]forge.Comment{comment(1, "lgtm")}, []forge.Comment{comment(1, "lgtm")},
+			[]forge.Comment{comment(1, "lgtm"), comment(9, readyBody)})
+		s := newSetup(rr, f)
+		got, err := s.reviewer().Review(context.Background(), request())
+		if err != nil || got.Verdict != review.Ready || got.CommentURL != commentURL {
+			t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
+		}
+		rr.Done()
+		first, second := string(rr.Calls()[3].Stdin), string(rr.Calls()[4].Stdin)
+		if strings.Contains(first, review.CorrectionNote) || !strings.Contains(second, review.CorrectionNote) ||
+			!strings.Contains(second, "posted no review comment") {
+			t.Errorf("only the retry names the missing comment:\nfirst %q\nsecond %q", first, second)
+		}
+		if len(f.posted()) != 1 {
+			t.Errorf("statuses = %+v, want one from the retry", f.posted())
+		}
+	})
 	t.Run("usage_event_on_a_failed_review_has_no_review_text", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
-		scriptOK(rr, testutil.Reply{Stdout: okJSON})
+		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		s := newSetup(rr, newForge([]forge.Comment{comment(1, "secret finding")}))
 		if _, err := s.reviewer().Review(context.Background(), request()); !errors.Is(err, review.ErrNoComment) {
 			t.Fatalf("err = %v, want ErrNoComment", err)
@@ -490,6 +512,60 @@ func TestLatestText(t *testing.T) {
 	t.Run("GH-10_no_review_comment_is_unreadable", func(t *testing.T) {
 		if _, err := review.LatestText([]forge.Comment{c("thanks"), c("")}); !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want review.ErrUnreadable", err)
+		}
+	})
+}
+
+// see SCENARIOS OC-13
+func TestReviewNotSettled(t *testing.T) {
+	ci := func(state forge.CheckState) []forge.Check {
+		return []forge.Check{{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start},
+			{Name: "render", State: state, UpdatedAt: start}}
+	}
+	tests := []struct {
+		name string
+		head string
+		ci   []forge.Check
+		want string
+	}{
+		{"OC-13_a_moved_head_reviews_nothing", newSHA, nil, "head " + headSHA},
+		{"OC-13_a_pending_check_reviews_nothing", headSHA, ci(forge.CheckPending), "render is pending"},
+		{"OC-13_no_CI_check_reviews_nothing", headSHA,
+			[]forge.Check{{Name: scope.Context, State: forge.CheckSuccess, UpdatedAt: start}}, "no CI check"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+			f.ci = tc.ci
+			req := request()
+			req.Head = tc.head
+			_, err := newSetup(rr, f).reviewer().Review(context.Background(), req)
+			if !errors.Is(err, review.ErrNotSettled) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want ErrNotSettled naming %q", err, tc.want)
+			}
+			rr.Done()
+			if len(rr.Calls()) != 0 || len(f.posted()) != 0 {
+				t.Errorf("calls %v, statuses %+v; want none before the checks are green", rr.Calls(), f.posted())
+			}
+		})
+	}
+	t.Run("OC-13_a_skipped_check_counts_as_green", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON})
+		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+		f.ci = ci(forge.CheckSkipped)
+		if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		rr.Done()
+	})
+	t.Run("OC-13_a_request_without_a_head_is_invalid", func(t *testing.T) {
+		req := request()
+		req.Head = ""
+		_, err := newSetup(testutil.NewRecordingRunner(t), newForge()).reviewer().Review(context.Background(), req)
+		if !errors.Is(err, runtime.ErrInvalidSpec) {
+			t.Errorf("err = %v, want ErrInvalidSpec", err)
 		}
 	})
 }

@@ -454,6 +454,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-11-30 (a worker that forgot the PR was blocked at once). Test:
   `internal/sched/shape_pr_test.go`. Mark: CHANGES.
 
+**GH-17**
+- Given: a GitHub head that is red for more than one reason: a conflict with the base, failed checks, a review
+  that is not ready.
+- Then: the gate's RED names all of them; the worker gets one nudge with every reason, the review comment's text
+  and the failed step's log, and it counts as one fix round, never as a fix round plus a review nudge.
+- Source: the journal (a fix nudge for CI, then a separate review nudge for the same head). Test:
+  `internal/gate/github_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
@@ -912,6 +920,20 @@ These scenarios cover sandboxed opencode workers and the PR review.
   error, so the owner gets an ERROR (OC-6); nothing is posted.
 - Source: —. Test: `cmd/fanind/oc_test.go`. Mark: CHANGES (fanind left both unwired).
 
+**OC-13**
+- fanin's review of a head starts only once every check of that head is green: the run reads the PR itself and a
+  moved head or a pending check reviews nothing, counts no failed attempt, and the gate reads
+  the head again.
+- Source: the journal (reviews of a head whose checks were still running). Test: `internal/review/review_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-14**
+- A review run always ends with one log line and one event, `review_posted`, `review_failed` or
+  `review_timed_out`, each naming the PR and the head.
+- A run that posted no comment is retried once with a correction note before it counts as failed.
+- Source: the journal (review runs ending with `no review comment`). Test: `internal/review/review_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
 ## 13. deploy-release
 
 **DR-1**
@@ -1287,6 +1309,11 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 **OB-4**
 - Every task-bound log line of the scheduler carries `project`, `task_id` and `run_id`.
 - Source: —. Test: `internal/sched/logids_test.go`. Mark: CHANGES (C-LOG).
+
+**OB-5**
+- The snapshot's runs carry their nudges counted by kind (the template name), from the run's `worker_nudged`
+  events.
+- Source: —. Test: `internal/api/api_test.go`. Mark: CHANGES.
 
 ## 21. Task scope
 

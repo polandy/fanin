@@ -23,6 +23,9 @@ import (
 
 var reviewRun = model.Run{ID: "t1-1", TaskID: "t1"}
 
+// reviewHead is the head the gate read for the review.
+const reviewHead = "abc1234"
+
 // reviewSeam builds fanind's reviewer over the forges of dir on a recording runner.
 func reviewSeam(t *testing.T, dir string, env map[string]string) (*reviews, config.Config, *testutil.RecordingRunner) {
 	t.Helper()
@@ -58,7 +61,7 @@ func TestDaemonReviewer(t *testing.T) {
 		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
-		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber); err == nil {
+		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber, reviewHead); err == nil {
 			t.Error("Review = nil, want the unreadable PR")
 		}
 	})
@@ -68,7 +71,7 @@ func TestDaemonReviewer(t *testing.T) {
 		r.Expect(originArgv, origin)
 		p := betaOf(t, cfg)
 		p.ReviewModel = ""
-		if _, err := rv.Review(t.Context(), p, reviewRun, ghPRNumber); !errors.Is(err, runtime.ErrInvalidSpec) {
+		if _, err := rv.Review(t.Context(), p, reviewRun, ghPRNumber, reviewHead); !errors.Is(err, runtime.ErrInvalidSpec) {
 			t.Errorf("Review = %v, want ErrInvalidSpec", err)
 		}
 	})
@@ -76,7 +79,7 @@ func TestDaemonReviewer(t *testing.T) {
 	t.Run("OC-3_an_unreadable_origin_is_an_error", func(t *testing.T) {
 		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
 		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
-		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber); err == nil {
+		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber, reviewHead); err == nil {
 			t.Error("Review = nil, want the unreadable origin")
 		}
 	})
@@ -98,7 +101,7 @@ func TestDaemonReviewer(t *testing.T) {
 			t.Fatal(err)
 		}
 		rv, cfg, _ := reviewSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
-		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber); !errors.Is(err, forge.ErrInvalidRequest) {
+		if _, err := rv.Review(t.Context(), betaOf(t, cfg), reviewRun, ghPRNumber, reviewHead); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Review = %v, want ErrInvalidRequest", err)
 		}
 	})
@@ -125,7 +128,7 @@ func TestDaemonReviewer(t *testing.T) {
 		r.Expect(originArgv, origin)
 		beta := betaOf(t, cfg)
 		beta.ReviewChecks = []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: shots}}
-		if _, err := rv.Review(t.Context(), beta, reviewRun, ghPRNumber); !errors.Is(err, runtime.ErrInvalidSpec) {
+		if _, err := rv.Review(t.Context(), beta, reviewRun, ghPRNumber, reviewHead); !errors.Is(err, runtime.ErrInvalidSpec) {
 			t.Errorf("Review = %v, want ErrInvalidSpec", err)
 		}
 	})

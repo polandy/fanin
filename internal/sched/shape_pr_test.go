@@ -456,6 +456,51 @@ func TestPRRedFailLog(t *testing.T) {
 	})
 }
 
+// see SCENARIOS GH-17
+func TestPRRedCombined(t *testing.T) {
+	const body, failed = "## PR quality review - internal/x.go:3 lacks a test.", "--- FAIL: TestX"
+	ciAndReview := func() forge.PR {
+		pr := reviewRedPR()
+		pr.Checks[0].State = forge.CheckFailure
+		return pr
+	}
+	for _, tc := range []struct {
+		name  string
+		pr    forge.PR
+		nudge prompt.Name
+		want  []string
+	}{
+		{"GH-17_failed_checks_and_a_red_review_are_one_fix_nudge", ciAndReview(), prompt.NudgeFix,
+			[]string{"failed: ci failure", body, failed}},
+		{"GH-17_a_conflict_with_failed_checks_and_a_red_review_is_one_conflict_nudge", func() forge.PR {
+			pr := ciAndReview()
+			pr.Mergeable = forge.MergeableConflicted
+			return pr
+		}(), prompt.NudgeConflict, []string{"CONFLICTING", "failed: ci failure", body, failed, "origin/main"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := prRig(t, mergeConfig(), tc.pr)
+			r.reviewText = &fakeReviewText{text: body}
+			r.failLog = &fakeFailLog{log: failed}
+			r.start()
+			run := r.startPR("a1", "")
+			text := r.redRound(run, 1)
+			for _, want := range tc.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("nudge lacks %q:\n%s", want, text)
+				}
+			}
+			if diff := cmp.Diff([]string{string(tc.nudge)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+				t.Errorf("nudges (-want +got):\n%s", diff)
+			}
+			if b := r.run(run.ID).Budget; b.FixRounds != 1 || b.ReviewNudges != 0 {
+				t.Errorf("fix rounds %d, review nudges %d; want one fix round and no review nudge", b.FixRounds,
+					b.ReviewNudges)
+			}
+		})
+	}
+}
+
 func TestPRRed(t *testing.T) {
 	t.Run("GH-9_OC-8_red_CI_fix_nudges_then_a_fresh_run_then_paused", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())

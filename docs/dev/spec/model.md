@@ -100,7 +100,8 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   or `stuck` (a stopped task, OA-13);
   only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_resumed`, `task_released`, `gate_retried`, `task_marked_done`,
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
-  `notify_failed`, see [notify](notify.md).
+  `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
+  `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5).
 
 ## Rules
 
