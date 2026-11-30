@@ -1363,6 +1363,12 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   The script presses no answer, go, cancel or hold button.
 - Source: —. Test: `scripts/render/selfcheck.test.js` (Node, run by the `render` CI job). Mark: CHANGES (new).
 
+**UI-3**
+- `wire.Run` carries `host`, `agent`, `kind`, `runtime`, `model` and `context_pct`, read from the run's store
+  columns and the effective worker kind of its task. A run with an unknown host or kind, or of a project that left
+  the config, leaves those fields empty and the snapshot still answers.
+- Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:

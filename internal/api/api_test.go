@@ -47,6 +47,20 @@ type env struct {
 
 func newEnv(t *testing.T, extra ...func(*Registry)) *env {
 	t.Helper()
+	return newEnvKinds(t, nil, extra...)
+}
+
+// testKinds is a KindResolver over two projects; a task's own kind wins and an unknown project or kind stays empty.
+func testKinds(project, taskKind string) (kind, runtime string) {
+	kind = taskKind
+	if kind == "" {
+		kind = map[string]string{projAlpha: "claude", projBeta: "opencode"}[project]
+	}
+	return kind, map[string]string{"claude": "herdr", "opencode": "headless"}[kind]
+}
+
+func newEnvKinds(t *testing.T, kinds KindResolver, extra ...func(*Registry)) *env {
+	t.Helper()
 	clk := clock.NewManual(t0)
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
 	if err != nil {
@@ -62,7 +76,7 @@ func newEnv(t *testing.T, extra ...func(*Registry)) *env {
 	for _, f := range extra {
 		f(reg)
 	}
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured})
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Kinds: kinds})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -275,8 +289,9 @@ func fill(t *testing.T, e *env) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		for _, task := range []model.Task{
-			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, After: []model.TaskID{"t0"}},
+			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: "opus", After: []model.TaskID{"t0"}},
 			{ID: "t2", Project: projBeta, Title: "second", Shape: model.ShapePR},
+			{ID: "t3", Project: "gone", Title: "of a deleted project", Shape: model.ShapePR, WorkerKind: "mystery"},
 		} {
 			if err := tx.CreateTask(ctx, task); err != nil {
 				return err
@@ -286,8 +301,17 @@ func fill(t *testing.T, e *env) {
 			return err
 		}
 		if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/x", Token: "run-secret",
-			State: model.RunStarting}); err != nil {
+			State: model.RunStarting, Budget: model.Budget{ContextPct: 41},
+			Worker: model.Worker{Host: "nuc", Agent: "t1-r1", Workspace: "w1", Tab: "1", Pane: "p1"}}); err != nil {
 			return err
+		}
+		for _, r := range []model.Run{
+			{ID: "r2", TaskID: "t2", Number: 1, Branch: "feat/y", Token: "run-secret-2", State: model.RunStarting},
+			{ID: "r3", TaskID: "t3", Number: 1, Branch: "feat/z", Token: "run-secret-3", State: model.RunStarting},
+		} {
+			if err := tx.CreateRun(ctx, r); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t2", Project: projBeta,
 			Question: "beta: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}, Recommended: 1}); err != nil {
@@ -307,9 +331,9 @@ func fill(t *testing.T, e *env) {
 	}
 }
 
-// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1).
+// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1) and the run fields of UI-3.
 func TestSnapshotGolden(t *testing.T) {
-	e := newEnv(t)
+	e := newEnvKinds(t, testKinds)
 	fill(t, e)
 	resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
 	if resp.StatusCode != http.StatusOK {

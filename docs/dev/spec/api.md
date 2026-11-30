@@ -66,6 +66,23 @@ The owner routes answer 500 when the server has no `Config.Owner`, `POST /api/v1
 The snapshot never carries a run's report token. `last_seq` is read before the rest, so a client that opens the
 stream with `after=<last_seq>` sees every later change at least once.
 
+## Run
+
+`wire.Run` is one worker session; its report token is never part of the API. Besides the ids, number, slot, branch,
+state, budget, `context_pct` (0 to 100), result and times it names where and how the run lives (UI-3):
+
+| Field | Source | Empty when |
+|---|---|---|
+| `context_pct` | `runs.context_pct`, the share of the context window in use | never; 0 |
+| `host` | the run's stored worker handle (`runs.host`) | the run has not started |
+| `agent` | `runs.agent`, the agent name on the host | the run has not started |
+| `kind` | the task's worker kind, else the project's `worker_kind` | the project left the config and the task named no kind |
+| `runtime` | `runtime` of that kind in `worker-kinds.yaml` | the kind is unknown |
+| `model` | the task's effective model (owner, project, picked) | no model |
+
+Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
+resolves `kind` and `runtime`; without it both stay empty.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the
