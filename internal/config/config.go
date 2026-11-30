@@ -221,6 +221,8 @@ type Project struct {
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
+	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
+	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 }
 
 // Roles are the per-project model overrides by role.

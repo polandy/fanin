@@ -76,17 +76,8 @@ func (r *Reviewer) carriedReview(ctx context.Context, req Request, pr forge.PR) 
 
 // ready reports whether the newest fanin/review status on sha is a success.
 func (r *Reviewer) ready(ctx context.Context, repo, sha string) (bool, error) {
-	checks, err := r.forge.CommitChecks(ctx, repo, sha)
-	if err != nil {
-		return false, fmt.Errorf("review: checks of %s@%s: %w", repo, sha, err)
-	}
-	var newest *forge.Check
-	for i, c := range checks {
-		if c.Name == gate.ReviewContext && (newest == nil || c.UpdatedAt.After(newest.UpdatedAt)) {
-			newest = &checks[i]
-		}
-	}
-	return newest != nil && newest.State == forge.CheckSuccess, nil
+	newest, err := r.newestReview(ctx, repo, sha)
+	return newest != nil && newest.State == forge.CheckSuccess, err
 }
 
 // carry posts fanin/review ready on the PR head for the ready review of its first parent reviewed.

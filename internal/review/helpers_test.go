@@ -82,6 +82,10 @@ type fakeForge struct {
 	postErr         error
 	statuses        []forge.Status
 	commitChecksErr error
+	// prFiles answers Files; filesErr fails it.
+	prFiles   []string
+	filesErr  error
+	fileCalls int
 	// ci replaces the one green CI check on the head when set.
 	ci        []forge.Check
 	logs      []forge.RunLog
@@ -218,6 +222,13 @@ func (f *fakeForge) checksOf(sha string) []forge.Check {
 			UpdatedAt: start.Add(time.Duration(i+1) * time.Minute), Description: st.Description})
 	}
 	return checks
+}
+
+func (f *fakeForge) Files(_ context.Context, _ string, _ int) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fileCalls++
+	return f.prFiles, f.filesErr
 }
 
 // push moves the PR head, as a worker's fix commit does.
