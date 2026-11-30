@@ -125,6 +125,9 @@ func answer(s *Server, r *http.Request) (wire.Ack, error) {
 	if err != nil {
 		return wire.Ack{}, err
 	}
+	if d.Note != "" {
+		return wire.Ack{Detail: d.Note}, nil
+	}
 	if d.Option > 0 {
 		return wire.Ack{Detail: fmt.Sprintf("option %d: %s", d.Option, d.Recorded())}, nil
 	}

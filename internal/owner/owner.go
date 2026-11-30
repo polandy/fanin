@@ -255,7 +255,8 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, err
 	}
 	if q.Kind == model.QuestionStuck {
-		return d, s.answerStuck(ctx, q, d)
+		d.Note, err = s.answerStuck(ctx, q, d)
+		return d, err
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q: %w; nothing was recorded, answer again",
