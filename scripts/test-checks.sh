@@ -69,6 +69,16 @@ expect fail "docs-links rejects a link into docs/dev" scripts/check-docs-links.s
 expect error "docs-links rejects a missing directory" scripts/check-docs-links.sh scripts/testdata/nope
 expect pass "docs-links passes on the repo tree" scripts/check-docs-links.sh
 
+# check-skills
+expect pass "skills accepts files without setting data" scripts/check-skills.sh scripts/testdata/skills-good
+mkdir -p "$tmp/skills-ip" "$tmp/skills-home"
+printf 'curl http://%s/api/v1/snapshot\n' 127.0.0.1:7420 > "$tmp/skills-ip/SKILL.md"
+printf 'cd %s/someone/dev\n' /home > "$tmp/skills-home/SKILL.md"
+expect fail "skills rejects an IP address" scripts/check-skills.sh "$tmp/skills-ip"
+expect fail "skills rejects an absolute home path" scripts/check-skills.sh "$tmp/skills-home"
+expect error "skills rejects a missing directory" scripts/check-skills.sh scripts/testdata/nope
+expect pass "skills passes on the repo tree" scripts/check-skills.sh
+
 # scenario exceptions
 printf '# why\nAA-2\tretired\nBB-10\tout of repo\n' > "$tmp/exc.txt"
 expect pass "scenarios strict accepts documented exceptions" env SCENARIO_EXCEPTIONS="$tmp/exc.txt" scripts/check-scenarios.sh --strict $sc/scenarios.md $sc/tests
