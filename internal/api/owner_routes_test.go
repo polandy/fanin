@@ -649,3 +649,58 @@ func TestWaitRoute(t *testing.T) {
 		wantAPIError(t, err, http.StatusInternalServerError, wire.CodeInternal)
 	})
 }
+
+func TestSetPriorityRoute(t *testing.T) {
+	ctx := context.Background()
+	queued := func(t *testing.T, e *ownerEnv) {
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+		})
+	}
+	t.Run("OA-20_priority_high_on_a_queued_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		queued(t, e)
+		ack, err := e.c.SetPriority(ctx, "t2", string(model.PriorityHigh))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Status != wire.StatusOK || ack.Detail != detailPriority+string(model.PriorityHigh) {
+			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailPriority+string(model.PriorityHigh))
+		}
+		if task, err := e.st.Task(ctx, "t2"); err != nil || task.Priority != model.PriorityHigh {
+			t.Errorf("t2 priority = %q %v, want %q", task.Priority, err, model.PriorityHigh)
+		}
+		if evs := e.events(t, model.EventTaskPrioritized); len(evs) != 1 || evs[0].TaskID != "t2" {
+			t.Errorf("task_prioritized events %+v, want one for t2", evs)
+		}
+	})
+	t.Run("OA-20_priority_on_a_running_task_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.SetPriority(ctx, "t1", string(model.PriorityHigh))
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+	})
+	t.Run("OA-20_unknown_priority_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		queued(t, e)
+		_, err := e.c.SetPriority(ctx, "t2", "urgent")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("OA-20_priority_of_an_unknown_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.SetPriority(ctx, "nope", string(model.PriorityHigh))
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("OA-20_priority_needs_the_owner_token", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		queued(t, e)
+		_, err := client.New(e.url, "", nil).SetPriority(ctx, "t2", string(model.PriorityHigh))
+		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+	})
+	t.Run("OA-20_priority_with_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		queued(t, e)
+		if got := e.postRaw(t, "/api/v1/tasks/t2/priority", "high"); got != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)
+		}
+	})
+}

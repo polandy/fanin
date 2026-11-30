@@ -146,6 +146,19 @@ func TestPlanApproved(t *testing.T) {
 		}
 	})
 
+	t.Run("CH-6_a_high_plan_queues_high_tasks", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan(modelOpus)}}})
+		h.addTask(highTask(planTask("p1")))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskDone))
+		for _, id := range []model.TaskID{"p1-schema", "p1-sched"} {
+			if got := h.task(id).Priority; got != model.PriorityHigh {
+				t.Errorf("%s priority = %q, want the plan's %q", id, got, model.PriorityHigh)
+			}
+		}
+	})
+
 	t.Run("PL-4_approve_with_a_taken_task_id_queues_nothing_and_fails_the_plan", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
 		h.addTask(model.Task{ID: "p1-sched", Title: "taken", Prompt: "taken", OwnerTask: true, State: model.TaskDone})

@@ -306,4 +306,36 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-1_malformed_chain_line_names_the_line", testCH1MalformedChainLineNamesLine)
 	t.Run("SC-1_allowed_paths_are_stored", testSC1AllowedPathsAreStored)
 	t.Run("SC-1_bad_allowed_paths_queue_nothing", testSC1BadAllowedPathsQueueNothing)
+	t.Run("CH-6_priority_is_stored_and_defaults_to_normal", testCH6PriorityIsStored)
+	t.Run("CH-6_unknown_priority_queues_nothing", testCH6UnknownPriorityQueuesNothing)
+}
+
+func testCH6PriorityIsStored(t *testing.T) {
+	for _, tc := range []struct {
+		in, want model.Priority
+	}{
+		{"", model.PriorityNormal},
+		{model.PriorityNormal, model.PriorityNormal},
+		{model.PriorityHigh, model.PriorityHigh},
+	} {
+		svc, _ := newService(t)
+		got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Priority: tc.in})
+		if err != nil {
+			t.Fatalf("Enqueue %q: %v", tc.in, err)
+		}
+		if got.Priority != tc.want {
+			t.Errorf("priority of %q = %q; want %q", tc.in, got.Priority, tc.want)
+		}
+	}
+}
+
+func testCH6UnknownPriorityQueuesNothing(t *testing.T) {
+	svc, st := newService(t)
+	_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Priority: "urgent"})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "urgent") {
+		t.Errorf("Enqueue err = %v; want ErrInvalid naming the priority", err)
+	}
+	if n := len(openTasks(t, st)); n != 0 {
+		t.Errorf("%d tasks queued; want none", n)
+	}
 }
