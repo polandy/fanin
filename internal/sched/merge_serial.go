@@ -349,5 +349,6 @@ func (s *Scheduler) regateRed(ctx context.Context, j mergeJob, res gate.Result) 
 	}
 	s.goAgain[j.run.TaskID] = true
 	j.run.State = model.RunWorking
-	return s.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, j.ref()+" "+res.String(), nil, nil)
+	return s.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, prompt.Vars{Hint: j.ref() + " " + res.String()},
+		nil, nil)
 }

@@ -129,6 +129,12 @@ func pendingFor(w gate.Wait) gate.Result {
 	return gate.Result{Verdict: gate.Pending, Wait: w, Reasons: []string{string(w)}}
 }
 
+// alsoFor is res with the further causes also.
+func alsoFor(res gate.Result, also ...gate.Cause) gate.Result {
+	res.Also = also
+	return res
+}
+
 // redFor is the RED result with reasons.
 func redFor(cause gate.Cause, reasons ...string) gate.Result {
 	return gate.Result{Verdict: gate.Red, Cause: cause, Reasons: reasons}

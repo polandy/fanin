@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -288,7 +289,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			return s.toOwner(ctx, p, run, model.TaskPaused, fmt.Sprintf("%s; review nudges spent: %d of %d", paused,
 				cur.Budget.ReviewNudges, ReviewNudges))
 		}
-		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, s.reviewHint(ctx, p, run, pr, why), nil, func(b *model.Budget) { b.ReviewNudges++ })
+		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: s.reviewHint(ctx, p, run, pr, why)}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 	case gate.CauseConflict, gate.CauseCI:
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
@@ -317,20 +318,21 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		return s.handOver(ctx, p, cur, reason, model.TaskPaused)
 	}
 	var logTail logReader
-	if name == prompt.NudgeFix && s.d.FailLog != nil {
+	if (name == prompt.NudgeFix || slices.Contains(res.Also, gate.CauseCI)) && s.d.FailLog != nil {
 		logTail = func(ctx context.Context) string { return s.failLog(ctx, p, run, pr) }
 	}
-	return s.nudgeRed(ctx, p, cur, name, why, logTail, func(b *model.Budget) { b.FixRounds++ })
+	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
+	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ })
 }
 
-// nudgeRed sends the run back to work and nudges it with the gate's reasons.
-func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Run, name prompt.Name, why string, failLog logReader,
-	count func(*model.Budget)) error {
-	if err := s.backToWork(ctx, p, run, why); err != nil {
+// nudgeRed sends the run back to work and nudges it with the gate's reasons in v.Hint.
+func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
+	failLog logReader, count func(*model.Budget)) error {
+	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err
 	}
 	run.State = model.RunWorking
-	return s.nudgeWith(ctx, p, run, name, why, failLog, count)
+	return s.nudgeWith(ctx, p, run, name, v, failLog, count)
 }
 
 // backToWork moves the run to working and its task to running and arms the stall and timeout timers again.

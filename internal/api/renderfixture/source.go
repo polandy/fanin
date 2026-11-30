@@ -66,6 +66,19 @@ func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, er
 	return out, nil
 }
 
+func (s *source) NudgeCounts(_ context.Context, task model.TaskID) (map[model.RunID]map[string]int, error) {
+	out := map[model.RunID]map[string]int{}
+	for _, e := range s.f.Events {
+		if e.TaskID == task && e.Type == model.EventWorkerNudged {
+			if out[e.RunID] == nil {
+				out[e.RunID] = map[string]int{}
+			}
+			out[e.RunID][e.Detail]++
+		}
+	}
+	return out, nil
+}
+
 func (s *source) EventsAfter(_ context.Context, seq int64, limit int) ([]model.Event, error) {
 	var out []model.Event
 	for _, e := range s.f.Events {

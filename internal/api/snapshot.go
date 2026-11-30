@@ -74,8 +74,14 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		if err != nil {
 			return wire.Snapshot{}, fmt.Errorf("read runs of task %q: %w", t.ID, err)
 		}
+		nudges, err := src.NudgeCounts(ctx, t.ID)
+		if err != nil {
+			return wire.Snapshot{}, fmt.Errorf("count the nudges of task %q: %w", t.ID, err)
+		}
 		for _, run := range runs {
-			snap.Runs = append(snap.Runs, runDTO(run, t, s.cfg.Kinds))
+			dto := runDTO(run, t, s.cfg.Kinds)
+			dto.Nudges = nudges[run.ID]
+			snap.Runs = append(snap.Runs, dto)
 			if !run.State.Terminal() {
 				live[string(run.ID)] = true
 			}

@@ -19,7 +19,7 @@ its description carries the review's reasons. Every other check is CI. The first
 | Rule | Verdict |
 |---|---|
 | PR not open | RED `PR is MERGED, not OPEN` |
-| `CONFLICTING` | RED `CONFLICTING` |
+| `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
 | A check pending | PENDING `checks running` (review findings wait until CI settles) |
 | No CI check | PENDING `no checks` |
@@ -29,7 +29,10 @@ its description carries the review's reasons. Every other check is CI. The first
 | Review failed | RED `review: not ready: <description>` |
 | Otherwise | GREEN `<title>` |
 
-A PR that cannot be read (GH-5), including a review status without a readable time, is an error.
+Review reasons are appended only for a review on the head without a ready verdict; a head without a review adds
+none, as fanin reviews a head only once its checks are green. So one RED names everything a worker must fix on
+that head (GH-17). A PR that cannot be read (GH-5), including a review status without a readable time, is an
+error.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
 
@@ -61,6 +64,8 @@ check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one) or `timeout` (a wait or poll limit). A conflict wins over failed checks. The scheduler picks the nudge by it.
+`Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
+(GH-17); `Cause` is the first of them. A RED with one cause has none.
 
 ## Docs-only (SCENARIOS GH-12)
 

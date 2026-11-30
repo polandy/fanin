@@ -27,20 +27,22 @@ const (
 
 var errReview = errors.New("review comment unreadable")
 
-// fakeReviewer records the head of each review and answers from errs in turn; a review that succeeds makes the
+// fakeReviewer records the head of each review and the head it was asked for, and answers from errs in turn; a review that succeeds makes the
 // forge answer its entry of posts, as the posted status would. With hold set, the first review signals held and
 // waits for hold to close.
 type fakeReviewer struct {
 	mu    sync.Mutex
 	f     *fakeForge
 	heads []string
+	asked []string
 	errs  []error
 	posts []forge.PR
 	hold  chan struct{}
 	held  chan struct{}
 }
 
-func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int) (string, error) {
+func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
+	gated string) (string, error) {
 	head, err := r.f.PR(ctx, repoAlpha, pr)
 	if err != nil {
 		return "", err
@@ -48,6 +50,7 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	r.mu.Lock()
 	i := len(r.heads)
 	r.heads = append(r.heads, head.HeadSHA)
+	r.asked = append(r.asked, gated)
 	r.mu.Unlock()
 	if r.hold != nil && i == 0 {
 		r.held <- struct{}{}
@@ -64,6 +67,12 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		r.f.answer(r.posts[i])
 	}
 	return head.HeadSHA, nil
+}
+
+func (r *fakeReviewer) askedFor() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.asked)
 }
 
 func (r *fakeReviewer) reviewed() []string {
@@ -210,7 +219,77 @@ func TestFaninReview(t *testing.T) {
 
 // failures counts the failed review runs the scheduler logged.
 func (r *mergeRig) failures() func() int {
-	return func() int { return strings.Count(r.logs.String(), ReviewFailed) }
+	return func() int {
+		logs := r.logs.String()
+		return strings.Count(logs, ReviewFailed) + strings.Count(logs, ReviewTimedOut)
+	}
+}
+
+// see SCENARIOS OC-13
+func TestFaninReviewNotSettled(t *testing.T) {
+	t.Run("OC-13_a_review_on_pending_checks_counts_no_attempt_and_runs_again_after_the_watch", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, greenAt(headFirst))
+		rv.errs = []error{fmt.Errorf("check render is pending: %w", review.ErrNotSettled)}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return strings.Contains(r.logs.String(), ReviewWaits) })
+		if n := r.failures()(); n != 0 {
+			t.Errorf("failed reviews = %d, want none counted", n)
+		}
+		r.advance(gate.WatchInterval) // the gate reads again after the watch interval, before gate.RetryInterval
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst, headFirst}, rv.askedFor()); diff != "" {
+			t.Errorf("heads asked for (-want +got):\n%s", diff)
+		}
+		want := []string{"#42 head " + headFirst + ": check render is pending: " + review.ErrNotSettled.Error(),
+			"#42 head " + headFirst}
+		got := append(r.events("a1", model.EventReviewFailed), r.events("a1", model.EventReviewPosted)...)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("review events (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS OC-14
+func TestFaninReviewEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		err   error
+		event model.EventType
+		log   string
+	}{
+		{"with_a_post", nil, model.EventReviewPosted, ReviewPosted},
+		{"with_an_error", errReview, model.EventReviewFailed, ReviewFailed},
+		{"on_a_timeout", headless.ErrTimeout, model.EventReviewTimedOut, ReviewTimedOut},
+	} {
+		t.Run("OC-14_a_review_run_ending_"+tc.name+"_logs_and_records_the_pr_and_head", func(t *testing.T) {
+			r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst))
+			rv.errs = []error{tc.err}
+			r.start()
+			run := r.startPR("a1", "")
+			r.report(run, donePR)
+			r.until(func() bool { return len(r.events("a1", tc.event)) == 1 })
+			want := "#42 head " + headFirst
+			if tc.err != nil {
+				want += ": " + tc.err.Error()
+			}
+			if got := r.events("a1", tc.event)[0]; got != want {
+				t.Errorf("%s detail = %q, want %q", tc.event, got, want)
+			}
+			if logs := r.logs.String(); strings.Count(logs, tc.log) != 1 || !strings.Contains(logs, "head="+headFirst) {
+				t.Errorf("log lacks one %q with head=%s:\n%s", tc.log, headFirst, logs)
+			}
+			ends := 0
+			for _, e := range []model.EventType{model.EventReviewPosted, model.EventReviewFailed,
+				model.EventReviewTimedOut} {
+				ends += len(r.events("a1", e))
+			}
+			if ends != 1 {
+				t.Errorf("review end events = %d, want 1", ends)
+			}
+		})
+	}
 }
 
 // see SCENARIOS OC-3

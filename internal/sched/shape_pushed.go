@@ -37,5 +37,5 @@ func (s *Scheduler) pushedNudge(ctx context.Context, p config.Project, task mode
 		return false, fmt.Errorf("sched: send %s back to work after pushed: %w", run.TaskID, err)
 	}
 	run.State = model.RunWorking
-	return true, s.nudgeWith(ctx, p, run, prompt.NudgePushed, res.Branch, nil, nil)
+	return true, s.nudgeWith(ctx, p, run, prompt.NudgePushed, prompt.Vars{Hint: res.Branch}, nil, nil)
 }

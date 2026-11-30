@@ -2,29 +2,39 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
+// The log lines that end a review run (SCENARIOS OC-14) and its cap.
 const (
+	// ReviewPosted is logged when fanin's review of a PR head posted its verdict.
+	ReviewPosted = "sched: fanin review posted"
 	// ReviewFailed is logged when fanin's review of a PR head fails; the next gate tick runs it again.
 	ReviewFailed = "sched: fanin review failed, the next gate tick runs it again"
+	// ReviewTimedOut is logged when fanin's review of a PR head ran past review_timeout; it counts as failed.
+	ReviewTimedOut = "sched: fanin review timed out, the next gate tick runs it again"
+	// ReviewWaits is logged when the head moved or its checks are not all done; no attempt is counted.
+	ReviewWaits = "sched: fanin review waits for the head's checks"
 	// ReviewCapped is logged when the ReviewAttempts-th review run on one head fails; the owner gets the task.
 	ReviewCapped = "sched: fanin review failed on every attempt, the owner gets the task"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
 )
 
-// PRReviewer runs the project's review skill on the head of PR pr and posts fanin/review from its verdict; it
-// returns the head it reviewed (SCENARIOS OC-3).
+// PRReviewer runs the project's review skill on head, the head of PR pr the gate read, and posts fanin/review from
+// its verdict; it returns the head it reviewed (SCENARIOS OC-3) or review.ErrNotSettled (OC-13).
 type PRReviewer interface {
-	Review(ctx context.Context, p config.Project, run model.Run, pr int) (string, error)
+	Review(ctx context.Context, p config.Project, run model.Run, pr int, head string) (string, error)
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -54,7 +64,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr)
 	safego.Go(ctx, log, func(ctx context.Context) {
-		posted, err := s.d.Reviewer.Review(ctx, p, run, pr)
+		posted, err := s.d.Reviewer.Review(ctx, p, run, pr, head)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.reviewing, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
@@ -65,8 +75,8 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 			} else {
 				delete(s.reviewFails, run.TaskID)
 				s.reviewed[run.TaskID] = posted
-				log.InfoContext(ctx, "sched: fanin review posted", "pr", pr, "head", posted)
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
+				log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", posted)
+				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, posted, nil), s.d.Clock.Now())
 			}
 			if err != nil {
 				s.fail(ctx, err)
@@ -77,25 +87,66 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 }
 
 // reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, and the
-// ReviewAttempts-th failure on one head moves the task to the owner instead.
+// ReviewAttempts-th failure on one head moves the task to the owner instead. A head that is not settled counts
+// nothing and is read again after gate.WatchInterval.
 func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	detail := reviewDetail(pr, head, cause)
+	if errors.Is(cause, review.ErrNotSettled) {
+		log.InfoContext(ctx, ReviewWaits, "pr", pr, "head", head, "err", cause)
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval))
+	}
+	typ, msg := model.EventReviewFailed, ReviewFailed
+	if errors.Is(cause, headless.ErrTimeout) {
+		typ, msg = model.EventReviewTimedOut, ReviewTimedOut
+	}
 	f := s.reviewFails[run.TaskID]
 	if f.head != head {
 		f = reviewFails{head: head}
 	}
 	f.n++
 	if f.n < ReviewAttempts {
-		log.ErrorContext(ctx, ReviewFailed, "pr", pr, "head", head, "attempt", f.n, "err", cause)
+		log.ErrorContext(ctx, msg, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.reviewFails[run.TaskID] = f
-		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
+		return s.reviewEnd(ctx, p, run, typ, detail, s.d.Clock.Now().Add(gate.RetryInterval))
 	}
 	log.ErrorContext(ctx, ReviewCapped, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 	delete(s.reviewFails, run.TaskID)
+	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}); err != nil {
+		return err
+	}
 	return s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: fanin review of head %s failed %d of %d times; review it "+
 		"by hand or post %s on the head: %v", GateErrorDetail, pr, head, f.n, ReviewAttempts, gate.ReviewContext,
 		cause))
+}
+
+// reviewDetail is the detail of a review end event: the PR and head, then the error of a failed run.
+func reviewDetail(pr int, head string, err error) string {
+	if err == nil {
+		return fmt.Sprintf("#%d head %s", pr, head)
+	}
+	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
+}
+
+// reviewEnd records how a review run ended and, unless due is zero, arms the gate read at due in one transaction.
+func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
+	detail string, due time.Time) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
+			Detail: detail}); err != nil {
+			return err
+		}
+		if due.IsZero() {
+			return nil
+		}
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry, DueAt: due})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record the end of the review of %s: %w", run.TaskID, err)
+	}
+	return nil
 }
 
 // armRegate arms a gate retry, so the gate reads the PR again when it is due.

@@ -112,6 +112,8 @@ type Run struct {
 	Branch string `json:"branch"`
 	State  string `json:"state"`
 	Budget Budget `json:"budget"`
+	// Nudges counts the run's nudges by template name, such as nudge-fix; nil when there are none.
+	Nudges map[string]int `json:"nudges,omitempty"`
 	// ContextPct is the share of the worker's context window in use, 0 to 100.
 	ContextPct int `json:"context_pct"`
 	// Host, Agent, Kind, Runtime and Model say where and how the run lives; each is empty when unknown.

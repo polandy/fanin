@@ -66,6 +66,8 @@ type Vars struct {
 	// Worktree and Branch are the run's prepared worktree and branch (SCENARIOS SP-12).
 	Worktree string
 	Branch   string
+	// Review, when set, is appended before Log: the review comment of a RED with more causes (SCENARIOS GH-17).
+	Review string
 	// Log, when set, is appended in a code fence: the tail of a failed CI step's log.
 	Log string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
@@ -73,6 +75,9 @@ type Vars struct {
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
 	Handover string
 }
+
+// ReviewHeading leads the review comment a nudge carries besides its reasons.
+const ReviewHeading = "The review comment, to address in the same round:"
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -120,6 +125,9 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 		"{{BRANCH}}", v.Branch).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
+	}
+	if v.Review != "" {
+		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"
 	}
 	if v.Log != "" {
 		fence := "```"

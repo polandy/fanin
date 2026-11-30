@@ -3,7 +3,7 @@
 `internal/review` runs a project's review skill headless on a PR head and posts its verdict as the commit status
 `fanin/review` (`gate.ReviewContext`) on that head (concept D5). Branch protection requires the status like CI;
 the gate reads it ([`gate.md`](gate.md)). An unreadable review is an error, never a verdict. The scheduler
-starts the run once CI is green on a head without the status ([`sched.md`](sched.md), Review run).
+starts the run once every check of a head is green and the head has no status ([`sched.md`](sched.md), Review run).
 
 ## Settings
 
@@ -28,7 +28,10 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 ## The run (SCENARIOS OC-3)
 
 1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head branch a name git cannot
-   read as a flag; otherwise `review.ErrUnreadable` and git never runs.
+   read as a flag; otherwise `review.ErrUnreadable` and git never runs. The head must be the one the gate read
+   (`Request.Head`), no check on it but `fanin/review` pending, and at least one besides `fanin/scope` (OC-13);
+   otherwise `review.ErrNotSettled` (a moved head, a pending check, no CI) and git never runs. The gate starts a
+   review only on all checks green; a failed check that lands meanwhile stays evidence (OC-9).
 2. Read the PR's comments as the baseline.
 3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
    Otherwise
@@ -38,8 +41,9 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
    sections. The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
    `gh pr view/diff/checks`) plus `gh pr comment`.
-5. Read the comments again. The newest comment that is new or changed against the baseline is the review; none is
-   `review.ErrNoComment`.
+5. Read the comments again. The newest comment that is new or changed against the baseline is the review. None
+   gets one retry with the correction note `you posted no review comment` (OC-14); none again is
+   `review.ErrNoComment`. The retry shares `review.MaxTries` with the verdict retry below.
 6. Parse the verdict and post `fanin/review` on the head SHA the worktree had: `success` with `ready`, or
    `failure` with `not ready: see the review comment`. The target URL is the comment.
 7. Remove the worktree with `git worktree remove --force`, also on error and on a cancelled context.

@@ -69,6 +69,10 @@
         "output_tokens": 0,
         "total_tokens": 0
       },
+      "nudges": {
+        "nudge-fix": 2,
+        "nudge-review": 1
+      },
       "context_pct": 41,
       "host": "nuc",
       "agent": "t1-r1",
@@ -169,16 +173,16 @@
   ],
   "latest": [
     {
-      "seq": 5,
-      "type": "run_started",
+      "seq": 10,
+      "type": "worker_nudged",
       "project": "alpha",
       "task_id": "t1",
       "run_id": "r1",
       "at": "2026-03-04T05:06:07Z",
-      "detail": "run 1"
+      "detail": "nudge-fix"
     },
     {
-      "seq": 8,
+      "seq": 11,
       "type": "question_asked",
       "project": "beta",
       "task_id": "t2",
@@ -187,7 +191,7 @@
       "detail": "beta: which?"
     },
     {
-      "seq": 9,
+      "seq": 12,
       "type": "hold_set",
       "project": "gamma",
       "task_id": "t9",
@@ -282,5 +286,5 @@
     }
   ],
   "hosts": [],
-  "last_seq": 9
+  "last_seq": 12
 }

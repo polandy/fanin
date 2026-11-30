@@ -23,6 +23,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
@@ -325,6 +326,12 @@ func fill(t *testing.T, e *env) {
 				return err
 			}
 		}
+		for _, n := range []prompt.Name{prompt.NudgeFix, prompt.NudgeReview, prompt.NudgeFix} { // see SCENARIOS OB-5
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: projAlpha,
+				TaskID: "t1", RunID: "r1", Detail: string(n)}); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t2", Project: projBeta,
 			Question: "beta: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}, Recommended: 1}); err != nil {
 			return err
@@ -343,7 +350,8 @@ func fill(t *testing.T, e *env) {
 	}
 }
 
-// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1) and the run fields of UI-3.
+// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1), the run fields of UI-3 and the run
+// nudges of OB-5.
 func TestSnapshotGolden(t *testing.T) {
 	e := newEnvKinds(t, testKinds)
 	fill(t, e)
