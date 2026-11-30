@@ -26,10 +26,12 @@ import (
 )
 
 const (
-	hookCmd    = "/srv/alpha/deploy.sh"
-	stateDir   = "/var/lib/fanin"
-	hookLast   = "deploy: host unreachable"
-	lockWait   = time.Hour
+	hookCmd  = "/srv/alpha/deploy.sh"
+	stateDir = "/var/lib/fanin"
+	hookLast = "deploy: host unreachable"
+	lockWait = time.Hour
+	// hookLimit outlasts every clock advance of the lock tests, so only MG-10 times a hook out.
+	hookLimit  = 100 * time.Hour
 	lockLease  = 10 * time.Minute
 	prSecond   = 43
 	prThird    = 44
@@ -174,6 +176,7 @@ func mergeConfig() config.Config {
 	p := &cfg.Projects[0]
 	p.MaxParallel = 4
 	p.PostMergeHook = hookCmd
+	p.PostMergeHookTimeout = config.Duration(hookLimit)
 	p.Merge = config.Merge{LockWait: config.Duration(lockWait), LockLease: config.Duration(lockLease)}
 	return cfg
 }
@@ -298,7 +301,7 @@ func TestMerge(t *testing.T) {
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
 		}
-		want := []runtime.Cmd{{Argv: []string{hook.Shell, hook.ShellFlag, hookCmd}, Dir: stateDir,
+		want := []runtime.Cmd{{Argv: []string{hook.Shell, hook.ShellFlag, hookCmd}, Dir: stateDir, Timeout: hookLimit,
 			Env: []string{hook.EnvProject + "=" + projAlpha, hook.EnvPR + "=42"}}}
 		if diff := cmp.Diff(want, r.hr.calls()); diff != "" {
 			t.Errorf("hook runs (-want +got):\n%s", diff)

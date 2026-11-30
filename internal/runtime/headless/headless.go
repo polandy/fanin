@@ -6,14 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
-	"sync/atomic"
 	"time"
 
-	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 )
 
 // Command is the claude binary, resolved on PATH.
@@ -52,16 +48,14 @@ type Result struct {
 	Usage  Usage
 }
 
-// Runtime starts headless runs through a runtime.Runner and bounds them with a Clock.
+// Runtime starts headless runs through a runtime.Runner, which enforces Spec.Timeout.
 type Runtime struct {
 	runner runtime.Runner
-	clock  clock.Clock
-	logger *slog.Logger
 }
 
 // New returns a Runtime.
-func New(r runtime.Runner, c clock.Clock, logger *slog.Logger) *Runtime {
-	return &Runtime{runner: r, clock: c, logger: logger}
+func New(r runtime.Runner) *Runtime {
+	return &Runtime{runner: r}
 }
 
 // claudeAnswer is the part of `--output-format json` fanin reads.
@@ -101,20 +95,8 @@ func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err := spec.validate(); err != nil {
 		return Result{}, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var timedOut atomic.Bool
-	deadline := r.clock.After(spec.Timeout)
-	safego.Go(ctx, r.logger, func(ctx context.Context) {
-		select {
-		case <-deadline:
-			timedOut.Store(true)
-			cancel()
-		case <-ctx.Done():
-		}
-	})
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env})
-	if timedOut.Load() {
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env, Timeout: spec.Timeout})
+	if errors.Is(err, runtime.ErrTimeout) {
 		return Result{}, fmt.Errorf("%w after %s: output tail: %s", ErrTimeout, spec.Timeout, runtime.Tail(res.Stdout))
 	}
 	if err != nil {

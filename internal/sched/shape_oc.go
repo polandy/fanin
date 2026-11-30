@@ -182,7 +182,7 @@ func (o OCPush) Deliver(ctx context.Context, p config.Project, branch string) (O
 }
 
 func (o OCPush) git(ctx context.Context, p config.Project, args ...string) (string, error) {
-	res, err := o.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{"git", "-C", p.Path}, args...)})
+	res, err := o.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{"git", "-C", p.Path}, args...), Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return "", err
 	}

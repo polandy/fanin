@@ -6,21 +6,48 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	osexec "os/exec"
+	"syscall"
+	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// Runner runs commands with os/exec.
-type Runner struct{}
+// killWaitDelay is how long Wait lets pipes drain after the kill before it closes them.
+const killWaitDelay = 2 * time.Second
 
-// Run starts cmd, captures stdout and stderr and maps a non-zero exit to *runtime.ExitError.
-func (Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
-	if len(cmd.Argv) == 0 {
-		return runtime.Result{}, runtime.ErrEmptyArgv
+// Runner runs commands with os/exec under their Cmd.Timeout; the zero value uses the wall clock.
+type Runner struct {
+	// Clock times the limits; nil means the wall clock.
+	Clock clock.Clock
+	// Log receives the timer goroutine's panics; nil means slog.Default.
+	Log *slog.Logger
+}
+
+// Run starts cmd, captures stdout and stderr and maps a non-zero exit to *runtime.ExitError and a run past
+// Cmd.Timeout to *runtime.TimeoutError after killing the whole process group.
+func (r Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	var clk clock.Clock = clock.Real{}
+	if r.Clock != nil {
+		clk = r.Clock
 	}
+	log := r.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	return runtime.Timed(process{}, clk, log).Run(ctx, cmd)
+}
+
+type process struct{}
+
+func (process) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	c := osexec.CommandContext(ctx, cmd.Argv[0], cmd.Argv[1:]...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	c.WaitDelay = killWaitDelay
 	c.Dir = cmd.Dir
 	if len(cmd.Env) > 0 {
 		c.Env = append(os.Environ(), cmd.Env...)

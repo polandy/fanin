@@ -66,7 +66,7 @@ func (g GitProbe) WorkflowsAt(ctx context.Context, p config.Project, tag, patter
 // ImageDigest returns the manifest digest of the image ref ("image:tag").
 func (g GitProbe) ImageDigest(ctx context.Context, ref string) (string, error) {
 	res, err := g.Runner.Run(ctx, runtime.Cmd{Argv: []string{dockerProgram, "buildx", "imagetools", "inspect", ref,
-		"--format", "{{json .Manifest}}"}})
+		"--format", "{{json .Manifest}}"}, Timeout: runtime.ToolTimeout})
 	if err != nil {
 		return "", fmt.Errorf("intake: inspect %s: %w", ref, err)
 	}
@@ -131,7 +131,7 @@ func (g GitProbe) git(ctx context.Context, p config.Project, args ...string) (st
 		return "", releasef("project %s is on host %s; a release deploy reads clones on host %s only", p.Name,
 			p.Host, config.HostLocal)
 	}
-	res, err := g.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", p.Path}, args...)})
+	res, err := g.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", p.Path}, args...), Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return "", fmt.Errorf("intake: git %s in %s: %w", args[0], p.Name, err)
 	}

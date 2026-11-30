@@ -4,15 +4,11 @@ package pick_test
 
 import (
 	"context"
-	"io"
-	"log/slog"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -34,7 +30,7 @@ func TestPickOverExecAgainstFakeClaude(t *testing.T) {
 		bin.Fake(headless.Command).On(argv[1:], fakebin.Answer{Stdout: claudeAnswer})
 		bin.Install()
 		// The clock never advances: the 600 s timeout is armed, not waited for.
-		rt := headless.New(exec.Runner{}, clock.NewManual(time.Unix(0, 0)), slog.New(slog.NewTextHandler(io.Discard, nil)))
+		rt := headless.New(exec.Runner{})
 
 		got, err := pick.New(rt, pick.Config{Model: "haiku"}).Pick(context.Background(), pick.Request{
 			Project: "proj", Forge: pick.ForgeGitHub, Dir: repo, BaseBranch: "main",

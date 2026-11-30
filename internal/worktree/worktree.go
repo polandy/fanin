@@ -194,7 +194,7 @@ func (m *Maker) lock(path string) *sync.Mutex {
 // git runs git in p's checkout; a failure wraps ErrGit and names the command.
 func (m *Maker) git(ctx context.Context, p config.Project, args ...string) (runtime.Result, error) {
 	argv := append([]string{gitProgram, "-C", p.Path}, args...)
-	res, err := m.r.Run(ctx, runtime.Cmd{Argv: argv})
+	res, err := m.r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return res, fmt.Errorf("%w: project %s: git %s: %w", ErrGit, p.Name, strings.Join(args, " "), err)
 	}

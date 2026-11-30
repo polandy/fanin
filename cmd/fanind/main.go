@@ -252,13 +252,13 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 	rt, pk := workers(cfg, log)
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, FailLog: fg, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Worktrees: worktree.New(runner),
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
-		Planner:   plan.New(headless.New(exec.Runner{}, d.clock, log), 0),
+		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock}), 0),
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, nil
 }
 
@@ -267,7 +267,7 @@ func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.
 	oc := opencode.DefaultConfig()
 	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
 	return opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
-		pick.New(headless.New(exec.Runner{}, clk, log), pick.Config{Model: cfg.Picker.Model})
+		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
 }
 
 // startShadow imports dir once, then keeps importing it until the returned stop, which waits for the loop; the

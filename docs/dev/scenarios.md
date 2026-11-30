@@ -1296,6 +1296,17 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 - Source: `CLAUDE.md`, `overview.sh --close-done`. Test: `overview.sh#5`. Mark: PARITY (the adapter closes the run
   pane on a terminal state, ADDENDUM §2.10.1-1).
 
+**FP-8**
+- A command without a positive `Cmd.Timeout` is refused (`runtime.ErrNoTimeout`) before any process starts; every
+  forge CLI, git, pane runtime and helper call sets a limit from `runtime`.
+- Source: —. Test: —. Mark: ADDENDUM.
+
+**FP-9**
+- A call that hangs is killed with its whole process group when its limit elapses on the injected clock, and fails
+  with a `*runtime.TimeoutError` (`runtime.ErrTimeout`). The caller treats it like any failed call: a forge read is
+  an error, not a verdict; `git` is an error; a pane call fails the step. Nothing retries inside the runner.
+- Source: —. Test: —. Mark: ADDENDUM.
+
 ## 18. Shadow import
 
 `fanind --shadow DIR` mirrors the bash state into the store during migration step 3 ([spec](spec/shadow.md)).

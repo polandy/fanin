@@ -32,7 +32,7 @@ func (g GitUnpushed) Unpushed(ctx context.Context, p config.Project, branch stri
 	if branch == "" {
 		return nil, ErrNoBranch
 	}
-	res, err := g.Runner.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", p.Path, "log", "--format=%h %s",
+	res, err := g.Runner.Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout, Argv: []string{"git", "-C", p.Path, "log", "--format=%h %s",
 		"refs/heads/" + branch, "--not", "--remotes", "--"}})
 	if err != nil {
 		return nil, fmt.Errorf("sched: list the unpushed commits of %s in %s: %w", branch, p.Path, err)

@@ -283,7 +283,7 @@ func newSetup(r runtime.Runner, f *fakeForge) *setup {
 
 func (s *setup) reviewer() *review.Reviewer {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return review.New(headless.New(s.runner, s.clock, logger), s.runner, s.forge, s.events, s.cfg)
+	return review.New(headless.New(runtime.Timed(s.runner, s.clock, logger)), s.runner, s.forge, s.events, s.cfg)
 }
 
 func request() review.Request {

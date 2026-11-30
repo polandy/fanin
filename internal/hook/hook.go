@@ -2,19 +2,16 @@
 package hook
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
-	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -29,6 +26,9 @@ const (
 	EnvProject = "FANIN_PROJECT"
 	EnvPR      = "FANIN_PR"
 )
+
+// DefaultTimeout bounds a hook whose Request.Timeout is zero (SCENARIOS MG-10).
+const DefaultTimeout = 30 * time.Minute
 
 // FailedPrefix leads the reason of the hold a failed hook leaves.
 const FailedPrefix = "failed: "
@@ -60,7 +60,7 @@ type Request struct {
 	Dir string
 	// Hold is the kind of hold the hook keeps: HoldMerge (the default when empty) or HoldStop (SCENARIOS MG-9).
 	Hold model.HoldKind
-	// Timeout kills the hook after it; zero runs it without one (SCENARIOS MG-10).
+	// Timeout kills the hook after it; zero means DefaultTimeout (SCENARIOS MG-10).
 	Timeout time.Duration
 }
 
@@ -84,15 +84,13 @@ func (e *FailedError) Unwrap() []error { return []error{ErrFailed, e.Err} }
 
 // Hook runs post-merge hooks and keeps their holds in the store.
 type Hook struct {
-	st  *store.Store
-	r   runtime.Runner
-	clk clock.Clock
-	log *slog.Logger
+	st *store.Store
+	r  runtime.Runner
 }
 
-// New returns a Hook that records in st, runs through r and times the hook on clk.
-func New(st *store.Store, r runtime.Runner, clk clock.Clock, log *slog.Logger) *Hook {
-	return &Hook{st: st, r: r, clk: clk, log: log}
+// New returns a Hook that records in st and runs through r, which enforces the hook's timeout.
+func New(st *store.Store, r runtime.Runner) *Hook {
+	return &Hook{st: st, r: r}
 }
 
 // Run writes the request's hold, runs the hook and lifts the hold on success. A failed or timed-out hook leaves the
@@ -137,7 +135,7 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 	}
 	last := tail(res, runErr)
 	if timedOut {
-		last = TimeoutLine(req.Timeout)
+		last = TimeoutLine(cmp.Or(req.Timeout, DefaultTimeout))
 	}
 	failed := &FailedError{Project: req.Project, PR: req.PR, HoldID: id, LastLine: last, Err: runErr}
 	err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -155,23 +153,10 @@ func (h *Hook) Run(ctx context.Context, req Request) error {
 
 // run runs the hook command, killed after req.Timeout; timedOut says the timeout killed it.
 func (h *Hook) run(ctx context.Context, req Request) (res runtime.Result, timedOut bool, err error) {
-	rctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var fired atomic.Bool
-	if req.Timeout > 0 {
-		after := h.clk.After(req.Timeout)
-		safego.Go(rctx, h.log, func(ctx context.Context) {
-			select {
-			case <-after:
-				fired.Store(true)
-				cancel()
-			case <-ctx.Done():
-			}
-		})
-	}
-	res, err = h.r.Run(rctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: req.Dir,
-		Env: []string{EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR)}})
-	return res, fired.Load(), err
+	res, err = h.r.Run(ctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: req.Dir,
+		Timeout: cmp.Or(req.Timeout, DefaultTimeout),
+		Env:     []string{EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR)}})
+	return res, errors.Is(err, runtime.ErrTimeout), err
 }
 
 func (req Request) holdKind() model.HoldKind {

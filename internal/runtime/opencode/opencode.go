@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/runtime"
@@ -110,7 +111,7 @@ func (r *Runtime) validate(s runtime.RunSpec) error {
 
 // clean stops on any changed or untracked file: leftovers may be a worker's uncommitted work.
 func (r *Runtime) clean(ctx context.Context, clone string) error {
-	res, err := r.sudo(ctx, nil, "git", "-C", clone, "status", "--porcelain")
+	res, err := r.sudo(ctx, runtime.ToolTimeout, nil, "git", "-C", clone, "status", "--porcelain")
 	if err != nil {
 		return fmt.Errorf("opencode: read the status of %s: %w", clone, err)
 	}
@@ -127,15 +128,15 @@ func (r *Runtime) clean(ctx context.Context, clone string) error {
 // sync fetches origin/<base> here and hands it to the clone as a bundle, since the sandbox has no network.
 func (r *Runtime) sync(ctx context.Context, spec runtime.RunSpec, clone string) error {
 	git := []string{"git", "-C", spec.Worktree}
-	if _, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(git, "fetch", "-q", "origin", spec.Base)}); err != nil {
+	if _, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(git, "fetch", "-q", "origin", spec.Base), Timeout: runtime.GitNetTimeout}); err != nil {
 		return fmt.Errorf("opencode: fetch origin %s in %s: %w", spec.Base, spec.Worktree, err)
 	}
 	ref := "refs/remotes/origin/" + spec.Base
-	bundle, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(git, "bundle", "create", "-q", "-", ref)})
+	bundle, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(git, "bundle", "create", "-q", "-", ref), Timeout: runtime.GitNetTimeout})
 	if err != nil {
 		return fmt.Errorf("opencode: bundle %s in %s: %w", ref, spec.Worktree, err)
 	}
-	if _, err := r.sudo(ctx, bundle.Stdout, "sh", "-c", SyncScript, "sh", clone, spec.Base); err != nil {
+	if _, err := r.sudo(ctx, runtime.GitNetTimeout, bundle.Stdout, "sh", "-c", SyncScript, "sh", clone, spec.Base); err != nil {
 		return fmt.Errorf("opencode: sync %s to origin/%s: %w", clone, spec.Base, err)
 	}
 	return nil
@@ -153,9 +154,9 @@ func (r *Runtime) writeShim() error {
 }
 
 // sudo runs argv as the sandbox user; a password prompt names the missing sudoers line.
-func (r *Runtime) sudo(ctx context.Context, stdin []byte, argv ...string) (runtime.Result, error) {
+func (r *Runtime) sudo(ctx context.Context, limit time.Duration, stdin []byte, argv ...string) (runtime.Result, error) {
 	full := append(append(append([]string{}, sudoBase...), r.cfg.User), argv...)
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: full, Stdin: stdin})
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: full, Stdin: stdin, Timeout: limit})
 	var exit *runtime.ExitError
 	if errors.As(err, &exit) && strings.Contains(exit.StderrTail, sudoMarker) {
 		return res, fmt.Errorf("sudo -u %s asked for a password; add a NOPASSWD sudoers line for %s: %w",

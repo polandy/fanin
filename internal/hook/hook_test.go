@@ -117,7 +117,7 @@ func TestRun(t *testing.T) {
 		if err := newHook(st, r, nil).Run(context.Background(), request()); err != nil {
 			t.Fatalf("Run = %v, want nil", err)
 		}
-		want := []runtime.Cmd{{Argv: []string{Shell, ShellFlag, command}, Dir: stateDir,
+		want := []runtime.Cmd{{Argv: []string{Shell, ShellFlag, command}, Dir: stateDir, Timeout: DefaultTimeout,
 			Env: []string{EnvProject + "=" + project, EnvPR + "=42"}}}
 		if diff := cmp.Diff(want, r.cmds()); diff != "" {
 			t.Errorf("runner calls (-want +got):\n%s", diff)
@@ -279,7 +279,7 @@ func newHook(st *store.Store, r runtime.Runner, clk clock.Clock) *Hook {
 	if clk == nil {
 		clk = clock.NewManual(epoch)
 	}
-	return New(st, r, clk, slog.New(slog.DiscardHandler))
+	return New(st, runtime.Timed(r, clk, slog.New(slog.DiscardHandler)))
 }
 
 func TestRunStopAll(t *testing.T) {

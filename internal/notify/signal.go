@@ -50,7 +50,8 @@ func (s *Signal) Notify(ctx context.Context, n Note) error {
 		return fmt.Errorf("%w: signal notes go only to the configured own number; leave Note.To empty", ErrForeignRecipient)
 	}
 	msg := s.message(n)
-	_, err := s.runner.Run(ctx, runtime.Cmd{Argv: []string{s.cfg.CLI, "-a", s.cfg.Number, "send", "-m", msg, s.cfg.Number}})
+	_, err := s.runner.Run(ctx, runtime.Cmd{Argv: []string{s.cfg.CLI, "-a", s.cfg.Number, "send", "-m", msg, s.cfg.Number},
+		Timeout: runtime.ToolTimeout})
 	if err != nil {
 		return fmt.Errorf("%w: project %q task %q: %s; check signal_number and that signal-cli is registered",
 			ErrSend, n.Project, n.TaskID, s.scrub(err))

@@ -228,7 +228,8 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 
 // repo reads owner/name from the origin remote of p's checkout.
 func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", p.Path, "remote", "get-url", "origin"}})
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", p.Path, "remote", "get-url", "origin"},
+		Timeout: runtime.GitTimeout})
 	if err != nil {
 		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL of the repo", p.Name,
 			p.Path, err)
