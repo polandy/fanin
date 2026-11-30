@@ -13,7 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const movedHead = "def456"
+const (
+	movedHead = "def456"
+	docsGlob  = "docs/"
+)
 
 var errFilesDown = errors.New("files API down")
 
@@ -99,7 +102,7 @@ func TestMergePolicy(t *testing.T) {
 		r.noMerge()
 	})
 	t.Run("MG-12_auto_paths_that_match_every_file_merge_without_the_go", func(t *testing.T) {
-		r := policyRig(t, config.MergePolicyGo, []string{"docs/", "*.md"}, forge.KindGitHub, docFile, "README.md")
+		r := policyRig(t, config.MergePolicyGo, []string{docsGlob, "*.md"}, forge.KindGitHub, docFile, "README.md")
 		r.start()
 		r.readyPR()
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -112,7 +115,7 @@ func TestMergePolicy(t *testing.T) {
 		}
 	})
 	t.Run("MG-12_one_file_outside_the_auto_paths_waits_for_the_go", func(t *testing.T) {
-		r := policyRig(t, config.MergePolicyGo, []string{"docs/"}, forge.KindGitHub, docFile, codeFile)
+		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitHub, docFile, codeFile)
 		r.start()
 		r.readyPR()
 		if diff := cmp.Diff([]string{goReady}, r.verdicts(1)); diff != "" {
@@ -121,7 +124,7 @@ func TestMergePolicy(t *testing.T) {
 		r.noMerge()
 	})
 	t.Run("MG-12_FP-6_an_unreadable_file_list_asks_the_owner_and_never_merges", func(t *testing.T) {
-		r := policyRig(t, config.MergePolicyGo, []string{"docs/"}, forge.KindGitHub)
+		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitHub)
 		r.f.filesErr = errFilesDown
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
@@ -205,7 +208,7 @@ func TestMergePolicy(t *testing.T) {
 		r.noMerge()
 	})
 	t.Run("MG-12_GT-7_Gitea_auto_paths_merge_without_the_go", func(t *testing.T) {
-		r := policyRig(t, config.MergePolicyGo, []string{"docs/"}, forge.KindGitea, docFile)
+		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitea, docFile)
 		r.start()
 		r.readyPR()
 		r.until(r.taskIn("a1", model.TaskDone))
