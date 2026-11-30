@@ -22,6 +22,7 @@ const (
 	oldToken = "token-of-run-1"
 	curToken = "token-of-run-2"
 	project  = "alpha"
+	branchX  = "feat/x"
 )
 
 var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -35,6 +36,12 @@ type env struct {
 // newEnv stores task t1 with the rolled-over run r1 and the working run r2.
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvTask(t, model.Task{ID: "t1", Project: project, Title: "build", Shape: model.ShapePR})
+}
+
+// newEnvTask is newEnv with task as t1.
+func newEnvTask(t *testing.T, task model.Task) *env {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
 	if err != nil {
@@ -46,7 +53,7 @@ func newEnv(t *testing.T) *env {
 		}
 	})
 	err = st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "build", Shape: model.ShapePR}); err != nil {
+		if err := tx.CreateTask(ctx, task); err != nil {
 			return err
 		}
 		if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Token: oldToken,
@@ -202,6 +209,62 @@ func TestReportPRNumber(t *testing.T) {
 			t.Errorf("PR = %d, want 42", got.PR)
 		}
 	})
+}
+
+func TestReportPushedWithKnownPR(t *testing.T) {
+	pushed := model.Result{Kind: model.ResultPushed, Branch: branchX, Text: "review fixed"}
+	cases := []struct {
+		name  string
+		task  model.Task
+		setup func(t *testing.T, e *env)
+		want  model.Result
+	}{
+		{name: "GH-18_pushed_after_the_runs_done_pr_is_done_pr_for_that_PR",
+			setup: func(t *testing.T, e *env) {
+				if err := e.svc.Report(context.Background(), "r2", curToken,
+					model.Result{Kind: model.ResultDonePR, PR: 42, Branch: branchX}); err != nil {
+					t.Fatalf("Report done_pr: %v", err)
+				}
+			},
+			want: model.Result{Kind: model.ResultDonePR, PR: 42, Branch: branchX, Text: pushed.Text}},
+		{name: "GH-18_pushed_on_a_task_that_names_its_PR_is_done_pr_for_it",
+			task: model.Task{ID: "t1", Project: project, Title: "continue", Shape: model.ShapePR, Branch: branchX,
+				PR: 7},
+			setup: func(*testing.T, *env) {},
+			want:  model.Result{Kind: model.ResultDonePR, PR: 7, Branch: branchX, Text: pushed.Text}},
+		{name: "GH-18_pushed_without_a_known_PR_stays_pushed",
+			setup: func(*testing.T, *env) {}, want: pushed},
+		{name: "GH-18_pushed_on_an_analysis_task_that_names_a_PR_stays_pushed",
+			task:  model.Task{ID: "t1", Project: project, Title: "look", Shape: model.ShapeAnalysis, PR: 7},
+			setup: func(*testing.T, *env) {}, want: pushed},
+		{name: "GH-18_pushed_after_another_kind_stays_pushed",
+			setup: func(t *testing.T, e *env) {
+				if err := e.svc.Report(context.Background(), "r2", curToken,
+					model.Result{Kind: model.ResultBlocked, Text: "stuck"}); err != nil {
+					t.Fatalf("Report blocked: %v", err)
+				}
+			},
+			want: pushed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			if tc.task.ID != "" {
+				e = newEnvTask(t, tc.task)
+			}
+			tc.setup(t, e)
+			if err := e.svc.Report(context.Background(), "r2", curToken, pushed); err != nil {
+				t.Fatalf("Report pushed: %v", err)
+			}
+			if diff := cmp.Diff(&tc.want, e.result(t, "r2")); diff != "" {
+				t.Errorf("result (-want +got):\n%s", diff)
+			}
+			evs := e.events(t, model.EventResultReported)
+			if got := evs[len(evs)-1].Detail; got != string(tc.want.Kind) {
+				t.Errorf("result_reported = %q, want %q", got, tc.want.Kind)
+			}
+		})
+	}
 }
 
 func TestReportAnalysisKinds(t *testing.T) {
