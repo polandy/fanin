@@ -342,10 +342,11 @@ func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Ru
 	return s.nudgeWith(ctx, p, run, name, v, failLog, count)
 }
 
-// backToWork moves the run to working and its task to running and arms the stall and timeout timers again.
+// backToWork moves the run to working and its task to running with the loop state and arms the stall and timeout
+// timers again.
 func (s *Scheduler) backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error {
 	now := s.d.Clock.Now()
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
 			return err
 		}

@@ -58,7 +58,8 @@ func TestLatestEventsNewestPerProject(t *testing.T) {
 		t.Fatalf("LatestEvents: %v", err)
 	}
 	want := []model.Event{
-		{Seq: 3, Type: model.EventTaskState, Project: project, TaskID: "t1", At: t0, Detail: "picked"},
+		{Seq: 3, Type: model.EventTaskState, Project: project, TaskID: "t1", At: t0, Detail: "picked",
+			From: model.TaskQueued, To: model.TaskRunning},
 		{Seq: 2, Type: model.EventTaskCreated, Project: projectB, TaskID: "t2", At: t0, Detail: "title t2"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {

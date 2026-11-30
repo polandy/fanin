@@ -1,13 +1,18 @@
 package sched
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // chainStep is one step of a scenario chain; it returns once the loop settled in the state the step leads to.
@@ -74,6 +79,42 @@ func cancelTask(id model.TaskID) chainStep {
 	}
 }
 
+// then runs the steps one after the other as one step, so no restart falls between them.
+func then(steps ...chainStep) chainStep {
+	return func(r *mergeRig, svc *owner.Service) {
+		for _, step := range steps {
+			step(r, svc)
+		}
+	}
+}
+
+// tick advances the clock by d, so the timers due by then fire.
+func tick(d time.Duration) chainStep {
+	return func(r *mergeRig, _ *owner.Service) { r.advance(d) }
+}
+
+// untilEvents waits until task id has n events of type typ.
+func untilEvents(id model.TaskID, typ model.EventType, n int) chainStep {
+	return func(r *mergeRig, _ *owner.Service) { r.until(func() bool { return len(r.events(id, typ)) >= n }) }
+}
+
+// holdMerges sets a merge hold on the project.
+func holdMerges(r *mergeRig, _ *owner.Service) {
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "deploy"})
+		return err
+	})
+}
+
+// liftHolds lifts every hold of the project as the owner.
+func liftHolds(r *mergeRig, svc *owner.Service) {
+	for _, h := range r.holds() {
+		if err := svc.LiftHold(r.t.Context(), h.ID); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+}
+
 // resumeRun answers task id's stuck question with resume and waits until run n works.
 func resumeRun(id model.TaskID, n int) chainStep {
 	return func(r *mergeRig, svc *owner.Service) {
@@ -82,10 +123,27 @@ func resumeRun(id model.TaskID, n int) chainStep {
 	}
 }
 
-// runChain runs steps on a fresh rig, with a restart on the same store after each step if restart is set.
-func runChain(t *testing.T, prs []forge.PR, steps []chainStep, restart bool) chainEnd {
+// chain is a scenario chain: the forge's PRs, a change of the config and the rig, and its steps.
+type chain struct {
+	name  string
+	prs   []forge.PR
+	cfg   func(*config.Config)
+	rig   func(*mergeRig)
+	steps []chainStep
+}
+
+// runChain runs c on a fresh rig, with a restart on the same store after each step if restart is set.
+func runChain(t *testing.T, c chain, restart bool) chainEnd {
 	t.Helper()
-	r := prRig(t, mergeConfig(), prs...)
+	cfg := mergeConfig()
+	if c.cfg != nil {
+		c.cfg(&cfg)
+	}
+	r := prRig(t, cfg, c.prs...)
+	if c.rig != nil {
+		c.rig(r)
+	}
+	steps := c.steps
 	svc := r.withOwner()
 	r.start()
 	for _, step := range steps {
@@ -138,11 +196,7 @@ func (r *mergeRig) noSpawn() bool {
 // see SCENARIOS SP-18, WD-8
 func TestChainRestart(t *testing.T) {
 	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "the repo is not readable"}
-	chains := []struct {
-		name  string
-		prs   []forge.PR
-		steps []chainStep
-	}{
+	chains := []chain{
 		{name: "SP-18_a_green_PR_merges",
 			steps: []chainStep{addOwner("a1"), reportAs("a1", 1, donePR), untilTask("a1", model.TaskDone)}},
 		{name: "SP-18_a_red_review_is_fixed_and_merges", prs: []forge.PR{reviewRedPR()},
@@ -160,11 +214,28 @@ func TestChainRestart(t *testing.T) {
 				untilTask("a1", model.TaskGating)}},
 		{name: "SP-18_a_cancelled_task_ends_its_run",
 			steps: []chainStep{addOwner("a1"), cancelTask("a1"), untilTask("a1", model.TaskCanceled)}},
+		{name: "SP-18_a_pending_gate_waits_on_and_merges_once_green", prs: []forge.PR{pendingPR()},
+			cfg: func(cfg *config.Config) { cfg.Projects[0].Gate = gateConfig().Projects[0].Gate },
+			steps: []chainStep{addOwner("a1"), reportAs("a1", 1, donePR), tick(gate.WatchInterval),
+				tick(gate.WatchInterval), prIs(greenPR()), tick(gate.WatchInterval), untilTask("a1", model.TaskDone)}},
+		{name: "SP-18_a_held_merge_stays_held_and_merges_once_on_the_lift",
+			steps: []chainStep{holdMerges, addOwner("a1"),
+				then(reportAs("a1", 1, donePR), untilEvents("a1", model.EventMergeHeld, 1)), tick(time.Minute),
+				liftHolds, untilTask("a1", model.TaskDone)}},
+		{name: "SP-18_a_capped_review_goes_to_the_owner_on_the_third_failure", prs: []forge.PR{noReviewPR(headFirst)},
+			rig: func(r *mergeRig) {
+				r.reviewer = &fakeReviewer{f: r.f, errs: []error{errReview, errReview, errReview}}
+			},
+			steps: []chainStep{addOwner("a1"),
+				then(reportAs("a1", 1, donePR), untilEvents("a1", model.EventReviewFailed, 1)),
+				then(tick(gate.RetryInterval), untilEvents("a1", model.EventReviewFailed, 2)),
+				then(tick(gate.RetryInterval), untilEvents("a1", model.EventReviewFailed, 3)),
+				tick(gate.RetryInterval)}},
 	}
 	for _, c := range chains {
 		t.Run(c.name, func(t *testing.T) {
-			want := runChain(t, c.prs, c.steps, false)
-			got := runChain(t, c.prs, c.steps, true)
+			want := runChain(t, c, false)
+			got := runChain(t, c, true)
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("end state with a restart after each step (-uninterrupted +restarted):\n%s", diff)
 			}

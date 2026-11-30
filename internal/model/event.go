@@ -72,6 +72,8 @@ type Event struct {
 	At    time.Time
 	// Detail is a one-line summary for status and the rendered log.
 	Detail string
+	// From and To are the states a task_state event moves its task between; empty on other events.
+	From, To TaskState
 }
 
 // ReadyVerdictPrefix leads the detail of a gate_verdict that says a PR waits for the owner's go; the PR reference
