@@ -23,10 +23,12 @@ var (
 		"--subject", subject, "--body", trailerBody, "--match-head-commit", headSHA}
 )
 
+const flagTitle = "--title"
+
 func TestOpen(t *testing.T) {
 	req := forge.OpenRequest{Repo: repo, Head: headBranch, Base: baseBranch, Title: title, Body: "why"}
 	argv := []string{"gh", "pr", "create", flagRepo, repo, "--head", headBranch, "--base", baseBranch,
-		"--title", title, flagBodyFile, "-"}
+		flagTitle, title, flagBodyFile, "-"}
 	t.Run("returns_the_number_and_sends_the_body_on_stdin", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: "https://github.com/acme/widget/pull/42\n"})
@@ -321,6 +323,23 @@ func TestPostsAreScrubbed(t *testing.T) {
 		st := forge.Status{Repo: repo, SHA: headSHA, Context: "fanin/review", State: forge.StatusSuccess, Description: dirty}
 		if err := c.PostStatus(context.Background(), st); err != nil {
 			t.Fatal(err)
+		}
+	})
+}
+
+func TestSetTitle(t *testing.T) {
+	argv := []string{"gh", "pr", "edit", "42", flagRepo, repo, flagTitle, title}
+	t.Run("PH-1_edits_the_title_through_gh", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{})
+		if err := c.SetTitle(context.Background(), repo, number, title); err != nil {
+			t.Fatalf("SetTitle = %v", err)
+		}
+	})
+	t.Run("PH-1_an_empty_title_is_rejected_before_gh", func(t *testing.T) {
+		c, _ := newClient(t)
+		if err := c.SetTitle(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("err = %v, want ErrInvalidRequest", err)
 		}
 	})
 }

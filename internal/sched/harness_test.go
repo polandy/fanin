@@ -105,6 +105,7 @@ type harness struct {
 	ocReview OCReviewer
 	reviewer PRReviewer
 	scopes   ScopeChecks
+	hygiene  PRHygiene
 	// questions takes the workers' dialogs and pane answers.
 	questions Questions
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
@@ -164,7 +165,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Owner: h.questions, Worktrees: trees,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			h.checkProgress(ctx)
