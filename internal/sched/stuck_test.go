@@ -163,6 +163,37 @@ func TestStuckQuestion(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-18_on_start_an_unclosable_stale_question_is_logged_and_the_stuck_are_still_asked", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.addTask(model.Task{ID: "a1", Title: "done by hand"})
+		h.addTask(model.Task{ID: "a2", Title: "failed"})
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionTranscript,
+				Question: "what now?", Options: []model.Option{{Label: "x"}, {Label: "y"}}}); err != nil {
+				return err
+			}
+			for id, end := range map[model.TaskID]model.TaskState{"a1": model.TaskDone, "a2": model.TaskFailed} {
+				for _, s := range []model.TaskState{model.TaskRunning, end} {
+					if err := tx.SetTaskState(ctx, id, s, "by hand"); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		h.fault("owner_questions", "UPDATE")
+		h.start()
+		h.checkStuck(h.stuckQuestion("a2"), stopped, "a2 is failed")
+		h.quiet()
+		if !h.logged("sched: cannot close a stale stuck question")() {
+			t.Errorf("logs = %s, want the failed close", h.logs.String())
+		}
+		if n := h.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions of a1 = %d, want its one still open", n)
+		}
+	})
+
 	t.Run("OA-14_the_dependents_of_a_failed_task_are_asked", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
