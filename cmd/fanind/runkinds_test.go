@@ -6,16 +6,22 @@ import (
 	"github.com/polandy/fanin/internal/config"
 )
 
+const (
+	kindClaude   = "claude"
+	kindOC       = "oc"
+	runtimeNoTTY = "headless"
+)
+
 // see SCENARIOS UI-3: the run's kind is the task's, else the project's; unknown project or kind leaves it empty.
 func TestRunKinds(t *testing.T) {
 	cfg := config.Config{
-		Projects:    []config.Project{{Name: "p", WorkerKind: "claude"}},
-		WorkerKinds: map[string]config.WorkerKind{"claude": {Runtime: config.RuntimeHerdr}, "oc": {Runtime: "headless"}},
+		Projects:    []config.Project{{Name: "p", WorkerKind: kindClaude}},
+		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
 	}
 	for _, tc := range []struct{ name, project, kind, wantKind, wantRuntime string }{
-		{"project kind", "p", "", "claude", config.RuntimeHerdr},
-		{"task kind wins", "p", "oc", "oc", "headless"},
-		{"deleted project, task kind", "gone", "oc", "oc", "headless"},
+		{"project kind", "p", "", kindClaude, config.RuntimeHerdr},
+		{"task kind wins", "p", kindOC, kindOC, runtimeNoTTY},
+		{"deleted project, task kind", "gone", kindOC, kindOC, runtimeNoTTY},
 		{"deleted project, no kind", "gone", "", "", ""},
 		{"unknown kind", "p", "mystery", "mystery", ""},
 	} {

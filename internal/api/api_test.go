@@ -34,6 +34,7 @@ const (
 	projAlpha  = "alpha"
 	projBeta   = "beta"
 	projGamma  = "gamma"
+	hostNUC    = "nuc"
 )
 
 var t0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -302,7 +303,7 @@ func fill(t *testing.T, e *env) {
 		}
 		if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/x", Token: "run-secret",
 			State: model.RunStarting, Budget: model.Budget{ContextPct: 41},
-			Worker: model.Worker{Host: "nuc", Agent: "t1-r1", Workspace: "w1", Tab: "1", Pane: "p1"}}); err != nil {
+			Worker: model.Worker{Host: hostNUC, Agent: "t1-r1", Workspace: "w1", Tab: "1", Pane: "p1"}}); err != nil {
 			return err
 		}
 		for _, r := range []model.Run{
