@@ -279,6 +279,41 @@ func TestPRPushed(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-18_a_pushed_report_after_the_secure_nudge_keeps_the_PR_task_live", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.up.commits = []string{"abc123 add the parser"}
+		run := r.startPR("a1", "")
+		r.report(run, pushed)
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.send(run.Worker.Agent, idle())
+		r.nudgedWith(run, 2)
+		r.send(run.Worker.Agent, idle())
+		if got, want := r.nudgedWith(run, 3), nudgeText(t, prompt.NudgeSecurePR); got != want {
+			t.Fatalf("secure nudge = %q, want the PR wording %q", got, want)
+		}
+		r.report(run, pushed)
+		got, want := r.nudgedWith(run, 4), nudgeText(t, prompt.NudgeSecured)
+		if got != want {
+			t.Errorf("nudge after the pushed report = %q, want %q", got, want)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+		timers := r.timers("a1")
+		if _, ok := timers[TimerStall]; !ok {
+			t.Errorf("timers = %v, want the stall timer armed", timers)
+		}
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
 	t.Run("GH-16_a_second_pushed_report_asks_the_owner", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
