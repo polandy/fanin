@@ -861,6 +861,17 @@ These scenarios cover how a hung loop is detected and killed.
   owner gets the stuck question (OA-13).
 - Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES (C-BUDGET).
 
+**WD-8**
+- Given: a non-terminal task with no driver in the store: no observed run, no armed timer, no open owner question,
+  no hold and no dependency on a non-terminal task.
+- Then: a reconciliation pass at the start and every 60 s repairs it from stored state and records `reconciled`
+  with the reason. A live run nobody observes is observed again. A working run without its stall or timeout timer
+  gets it armed. A gating task without a gate read gets a gate retry. A stopped task without a question gets the
+  stuck question. A timer or question the task no longer needs is closed. A gating task whose ready verdict waits
+  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
+  failed step, repairs nothing, and is retried.
+- Source: —. Test: `internal/sched/progress_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
