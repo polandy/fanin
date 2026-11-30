@@ -91,7 +91,7 @@ func TestLoopState(t *testing.T) {
 			{"no task", LoopState{GoStands: true}, ErrInvalid},
 			{caseNoTask, LoopState{TaskID: "task-x", GoStands: true}, nil},
 			{"gate state not JSON", LoopState{TaskID: holderA, Gate: json.RawMessage(`{`)}, ErrInvalid},
-			{"review fails below zero", LoopState{TaskID: holderA, ReviewFailHead: "abc", ReviewFails: -1}, ErrInvalid},
+			{"review fails below zero", LoopState{TaskID: holderA, ReviewFailHead: "fed", ReviewFails: -1}, ErrInvalid},
 			{"review fails without a head", LoopState{TaskID: holderA, ReviewFails: 1}, ErrInvalid},
 		}
 		for _, c := range cases {

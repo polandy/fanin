@@ -31,14 +31,14 @@ tags C-STORE and C-LOCK.
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6) |
 | `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006) |
-| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events |
+| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
-| `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `updated_at` |
+| `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `updated_at` |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -51,7 +51,7 @@ nil and rolls back every row and event otherwise. Each `Tx` write appends its ev
 | `Tx` method | Event |
 |---|---|
 | `CreateTask` | `task_created` |
-| `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` |
+| `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` with `From`, `To` and the detail |
 | `CreateRun` | `run_started` |
 | `SetRunState` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
@@ -61,7 +61,7 @@ nil and rolls back every row and event otherwise. Each `Tx` write appends its ev
 | `AskQuestion` (validated) / `AnswerQuestion` | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
 | `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
-| `AppendEvent` | any other event type, such as `notified` and `notify_failed` |
+| `AppendEvent` | any other event type, such as `notified` and `notify_failed`; a `task_state` needs both known states, any other type none (`ErrInvalid`) |
 
 Every task write bumps `tasks.revision`. `Tx.SetTaskStateAt(ctx, id, rev, to, detail)` writes only when the task
 is still at `rev`; otherwise it returns `*store.StaleRevisionError` (task, expected and actual revision), matching

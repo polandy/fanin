@@ -220,8 +220,9 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: fanind stops and starts again while a task runs, gates with pending checks, gates with a review in
   flight, waits green with a held merge, merges, or runs its post-merge hook.
 - Then: the task ends as it would have without the restart, and no second worker, review, merge or hook starts.
-  The loop's state of each task (gate state and phase, reviewed head, held merge, standing go, merge in flight)
-  lives in `task_loop`; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
+  The loop's state of each task (gate state and phase, reviewed head, failed reviews on one head, held merge,
+  standing go, merge in flight) lives in `task_loop`, written in the transaction of the transition it belongs to;
+  a review capped before the restart goes to the owner on the same failure as without it; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
   off by the stop keeps its hold (MG-5) and fails the task's hook. A result reported while fanind was down, or
   whose handling a stop cut off, is taken on the start; so is a first gate read cut off before its phase was
   stored. Every scenario chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
@@ -1431,6 +1432,13 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Source: —. Test: `internal/model/tokens_test.go`, `internal/store/usage_test.go`,
   `internal/runtime/headless/headless_test.go`, `internal/sched/tokens_test.go`, `internal/api/api_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (C-BUDGET).
+
+**OB-7**
+- Given: a task changes state.
+- Then: its `task_state` event names the state the task left and the one it entered (`from`, `to`) next to the
+  free-text detail. A `task_state` without both known states, or another event type with one, is refused; rows
+  written before read with both empty.
+- Source: —. Test: `internal/store/tx_test.go`, `internal/store/status_test.go`. Mark: CHANGES (C-STORE).
 
 ## 21. Task scope
 

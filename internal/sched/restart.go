@@ -31,6 +31,58 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return nil //nolint:nilerr // a stop by ctx writes nothing: the row keeps what was in flight
 	}
+	set, drop, err := s.loopChanges()
+	if err != nil || len(set) == 0 && len(drop) == 0 {
+		return err
+	}
+	return s.commitLoop(ctx, set, drop, nil)
+}
+
+// transition commits fn together with the loop state changed since the last write, so the gate, merge and review
+// state a transition belongs to lands in its transaction (SCENARIOS SP-18). Call it on the loop only.
+func (s *Scheduler) transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error {
+	set, drop, err := s.loopChanges()
+	if err != nil {
+		return err
+	}
+	return s.commitLoop(ctx, set, drop, fn)
+}
+
+// commitLoop runs fn, when set, and writes set and drops drop in one transaction; the saved state follows the commit.
+func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop []model.TaskID,
+	fn func(ctx context.Context, tx *store.Tx) error) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if fn != nil {
+			if err := fn(ctx, tx); err != nil {
+				return err
+			}
+		}
+		for _, l := range set {
+			if err := tx.SetLoopState(ctx, l); err != nil {
+				return fmt.Errorf("sched: write the loop states: %w", err)
+			}
+		}
+		for _, id := range drop {
+			if err := tx.DropLoopState(ctx, id); err != nil {
+				return fmt.Errorf("sched: write the loop states: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, l := range set {
+		s.saved[l.TaskID] = l
+	}
+	for _, id := range drop {
+		delete(s.saved, id)
+	}
+	return nil
+}
+
+// loopChanges returns the loop states that differ from the stored ones and the tasks whose state is gone.
+func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	ids := map[model.TaskID]bool{}
 	for id := range s.gates {
 		ids[id] = true
@@ -51,6 +103,9 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 	for id := range s.held {
 		ids[id] = true
 	}
+	for id := range s.reviewFails {
+		ids[id] = true
+	}
 	for id := range s.saved {
 		ids[id] = true
 	}
@@ -59,7 +114,7 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 	for id := range ids {
 		l, err := s.loopState(id)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		old, had := s.saved[id]
 		switch {
@@ -70,38 +125,14 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 			set = append(set, l)
 		}
 	}
-	if len(set) == 0 && len(drop) == 0 {
-		return nil
-	}
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		for _, l := range set {
-			if err := tx.SetLoopState(ctx, l); err != nil {
-				return err
-			}
-		}
-		for _, id := range drop {
-			if err := tx.DropLoopState(ctx, id); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("sched: write the loop states: %w", err)
-	}
-	for _, l := range set {
-		s.saved[l.TaskID] = l
-	}
-	for _, id := range drop {
-		delete(s.saved, id)
-	}
-	return nil
+	return set, drop, nil
 }
 
 // loopState is what the loop keeps of task id now.
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
-		Merging: s.merging[id], ReadyHead: s.readyHead[id], GoHead: s.goHead[id]}
+		Merging: s.merging[id], ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n}
 	if st, ok := s.gates[id]; ok {
 		raw, err := json.Marshal(st)
 		if err != nil {
@@ -120,7 +151,8 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 
 func sameLoop(a, b store.LoopState) bool {
 	return bytes.Equal(a.Gate, b.Gate) && a.Phase == b.Phase && a.ReviewHead == b.ReviewHead && a.Held == b.Held &&
-		a.GoStands == b.GoStands && a.Merging == b.Merging && a.ReadyHead == b.ReadyHead && a.GoHead == b.GoHead
+		a.GoStands == b.GoStands && a.Merging == b.Merging && a.ReadyHead == b.ReadyHead && a.GoHead == b.GoHead &&
+		a.ReviewFailHead == b.ReviewFailHead && a.ReviewFails == b.ReviewFails
 }
 
 func emptyLoop(l store.LoopState) bool {
@@ -162,6 +194,9 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		}
 		if l.GoHead != "" {
 			s.goHead[t.ID] = l.GoHead
+		}
+		if l.ReviewFails > 0 {
+			s.reviewFails[t.ID] = reviewFails{head: l.ReviewFailHead, n: l.ReviewFails}
 		}
 		switch t.State {
 		case model.TaskRunning:

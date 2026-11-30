@@ -129,10 +129,11 @@ func reviewDetail(pr int, head string, err error) string {
 	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
 }
 
-// reviewEnd records how a review run ended and, unless due is zero, arms the gate read at due in one transaction.
+// reviewEnd records how a review run ended with the loop state and, unless due is zero, arms the gate read at due,
+// in one transaction.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
 	detail string, due time.Time) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
 			return err

@@ -365,10 +365,10 @@ func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
 
 // regateRed sends the worker back to work with the gate's reasons; its next green merges on the standing go.
 func (s *Scheduler) regateRed(ctx context.Context, j mergeJob, res gate.Result) error {
+	s.goAgain[j.run.TaskID] = true
 	if err := s.backToWork(ctx, j.p, j.run, RegateDetail+j.ref()+" "+res.String()); err != nil {
 		return err
 	}
-	s.goAgain[j.run.TaskID] = true
 	j.run.State = model.RunWorking
 	return s.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, prompt.Vars{Hint: j.ref() + " " + res.String()},
 		nil, nil)
