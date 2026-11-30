@@ -66,7 +66,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `ReleaseTask(task, drop, reason)` | drops (all, or only `drop` when set) a queued task's `after` waits on `failed` or `canceled` tasks and logs `task_released` with `released by the owner: dropped <ids>: <reason>`. A task that is not queued or has no such wait is `ErrNotStranded` (SCENARIOS OA-12) |
 | `AskStuck(task)` | stores the `stuck` question of a stuck task without changing its state and pushes a note: `resume`, `release dependents` (only when queued tasks wait on the failed task) and `cancel` for a paused or failed task, `release` and `cancel` for a queued task behind a failed or canceled one. A task with an open question, or one that is not stuck, gets none; it returns whether it asked (SCENARIOS OA-13, OA-14) |
 | `LiftHold(id)` | lifts an active hold (SCENARIOS MG-4) |
-| `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and clears it (SCENARIOS FP-2, CH-3). Returns false when already set |
+| `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and marks the flag consumed; the project stays stopped, across a restart too, until `Resume` (SCENARIOS FP-2, CH-3). Returns false when already set or stopped |
 | `Resume(project)` | clears the flag |
 
 ## Waiting

@@ -91,6 +91,40 @@ func TestPause(t *testing.T) {
 			t.Errorf("events %+v, want project_paused then project_resumed", evs)
 		}
 	})
+	t.Run("FP-2_consumed_pause_is_stopped_until_resume", func(t *testing.T) {
+		s, _ := newStore(t)
+		stopped := func() []string {
+			got, err := s.Stopped(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.RequestPause(ctx, project)
+			return err
+		})
+		if got := stopped(); len(got) != 0 {
+			t.Errorf("Stopped with a pending pause = %v, want none", got)
+		}
+		var again bool
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if _, err := tx.ConsumePause(ctx, project); err != nil {
+				return err
+			}
+			var err error
+			again, err = tx.RequestPause(ctx, project)
+			return err
+		})
+		if d := cmp.Diff([]string{project}, stopped()); d != "" || again || paused(t, s, project) {
+			t.Errorf("after consume: stopped diff %q, pause again %v, pending %v; want stopped, not asked again", d, again,
+				paused(t, s, project))
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.Resume(ctx, project) })
+		if got := stopped(); len(got) != 0 {
+			t.Errorf("Stopped after resume = %v, want none", got)
+		}
+	})
 	t.Run("no_project", func(t *testing.T) {
 		s, _ := newStore(t)
 		for name, fn := range map[string]func(ctx context.Context, tx *Tx) error{

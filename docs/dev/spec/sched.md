@@ -46,7 +46,9 @@ that a hold blocks. A ci hold lets its fix task through.
 - The model follows `config.WorkerModel`: the owner's model, then the project's, then the picked one, then the
   kind's default. A kind without models gets none (PK-5).
 - A pending pause is consumed before the picker and again in the spawn transaction. The project then starts no
-  worker until `project_resumed`.
+  worker until `project_resumed`. The stop is stored: the consumed flag keeps its `project_pauses` row with
+  `consumed_at`, and `Run` restores every such project as stopped on start, so a daemon restart spawns no worker
+  there (SCENARIOS FP-2).
 
 ## Spawn
 

@@ -69,8 +69,8 @@ fanin answer t1 ship it today  # free text, only where the question allows it
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
 fanin go t1                    # give the go for a task in its gates
 fanin hold lift h1             # lift a hold after the cause is fixed
-fanin pause alpha              # stop alpha before its next worker, once
-fanin resume alpha             # clear that pause
+fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
+fanin resume alpha             # let alpha start workers again
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
@@ -155,7 +155,8 @@ their ids, and the board of the web UI shows them with a Lift button. Fix the ca
 `fanin hold lift <id>`. A refused lift names the reason.
 
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
-`fanin resume <project>` clears it.
+`fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
+also across a `fanind` restart.
 
 ## Opencode PRs
 

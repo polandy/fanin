@@ -36,7 +36,7 @@ tags C-STORE and C-LOCK.
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
-| `project_pauses` | `project` | the one-shot pause flag and its `requested_at` (0002) |
+| `project_pauses` | `project` | the pause flag with `requested_at` (0002); `consumed_at` (0011) marks a pause a worker start consumed: the project stays stopped, also across a restart, until `Resume` deletes the row |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -76,7 +76,7 @@ check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` wr
 - `EventsAfter(ctx, seq, limit)` reads events above `seq` in append order; `LastEventSeq` is the newest `seq`
   (0 when empty); `AllHolds` lists the active holds of every project; `Locks` lists every lock row, expired leases
   included; `LatestEvents` returns the newest event of each project. `OpenTaskQuestion` is the newest open question of a
-  task; `Paused` reads a project's pause flag. The SSE stream and the snapshot build on them
+  task; `Paused` reads a project's pending pause flag and `Stopped` lists the projects whose pause was consumed. The SSE stream and the snapshot build on them
   ([api](api.md)).
 
 ## Project lock (C-LOCK)
