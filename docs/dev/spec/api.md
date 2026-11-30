@@ -41,8 +41,8 @@ none of the existing ones.
 
 | Route | Answer |
 |---|---|
-| `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)), and `last_seq` |
+| `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)), the build `version`, and `last_seq` |
 | `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |

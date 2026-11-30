@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/version"
 )
 
 func init() { RegisterBuiltin(registerSnapshot) }
@@ -58,7 +59,8 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		return wire.Snapshot{}, fmt.Errorf("read latest events: %w", err)
 	}
 	snap := wire.Snapshot{
-		Tasks: []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
+		Version: version.Version,
+		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}

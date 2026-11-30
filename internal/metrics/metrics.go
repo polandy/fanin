@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/version"
 )
 
 // ContentType is the Prometheus text exposition format.
@@ -74,6 +75,8 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source) error {
 	if err != nil {
 		return fmt.Errorf("metrics: events: %w", err)
 	}
+	fmt.Fprintf(w, "# HELP fanin_build_info Build version of the running fanind.\n# TYPE fanin_build_info gauge\n"+
+		"fanin_build_info{version=%q} 1\n", version.Version)
 	projects := projectsOf(tasks, runs, events)
 	var states []string
 	for _, s := range model.AllTaskStates {

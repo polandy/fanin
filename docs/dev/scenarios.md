@@ -1427,6 +1427,40 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   the config, leaves those fields empty and the snapshot still answers.
 - Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
 
+## 28. Upgrade and build version
+
+An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
+
+**BV-1**
+- `make build` stamps `internal/version` from `git describe`. `fanin version`, `fanind`'s start log line,
+  `GET /api/v1/health` (`version`), `GET /api/v1/snapshot` (`version`) and the metric `fanin_build_info{version}`
+  (value 1) all carry it.
+- Source: —. Test: `internal/version/version_test.go`, `internal/api/api_test.go`, `internal/metrics/metrics_test.go`,
+  `cmd/fanin/main_test.go`. Mark: CHANGES (new).
+
+**UP-1**
+- `scripts/upgrade.sh REF` with a ref that does not build installs nothing and restarts nothing.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-2**
+- A config the new `fanin config validate` rejects installs nothing and restarts nothing.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-3**
+- When the health endpoint does not report the new version within the timeout, the script puts the previous
+  binaries back, restarts the unit again and exits non-zero.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-4**
+- A good upgrade renames both binaries into place from temp files, keeps the previous ones as `NAME.prev`, restarts
+  the unit and ends when health reports the new version. It never asks the daemon to be idle.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-5**
+- Install directory, config directory, URL, unit and systemctl command come from flags or `FANIN_*` variables,
+  never from the repo; a missing one is an error that names the variable.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:

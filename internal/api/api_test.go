@@ -25,6 +25,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/version"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -144,6 +145,16 @@ func TestHealth(t *testing.T) {
 	var h wire.Health
 	if err := json.Unmarshal(resp.Body, &h); err != nil || h.Status != wire.StatusOK {
 		t.Errorf("health = %+v, %v; want status %q", h, err, wire.StatusOK)
+	}
+}
+
+// see SCENARIOS BV-1: health carries the build version.
+func TestHealthVersion(t *testing.T) {
+	e := newEnv(t)
+	resp := e.do(t, http.MethodGet, "/api/v1/health", "", nil)
+	var h wire.Health
+	if err := json.Unmarshal(resp.Body, &h); err != nil || h.Version != version.Version {
+		t.Errorf("health version = %q, %v; want %q", h.Version, err, version.Version)
 	}
 }
 
@@ -351,6 +362,9 @@ func TestSnapshotGolden(t *testing.T) {
 	got = append(got, '\n')
 	if strings.Contains(string(got), "run-secret") {
 		t.Fatal("snapshot leaks a run token")
+	}
+	if snap.Version != version.Version { // see SCENARIOS BV-1
+		t.Errorf("snapshot version = %q, want %q", snap.Version, version.Version)
 	}
 	golden := filepath.Join("testdata", "snapshot.golden.json")
 	if *update {

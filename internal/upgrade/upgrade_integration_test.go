@@ -1,0 +1,191 @@
+//go:build integration
+
+package upgrade_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	oldVersion = "v1-old"
+	newVersion = "v2-new"
+)
+
+// fakeBinary is a shell stand-in for fanin and fanind: it prints its version and validates by env switch.
+const fakeBinary = `#!/bin/sh
+case "$1" in
+version) echo "NAME VERSION" ;;
+config) [ -z "$FAKE_INVALID_CONFIG" ] || { echo "invalid config" >&2; exit 1; } ;;
+esac
+`
+
+// env is one upgrade run: a git repo, an install dir with the old binaries and fakes on PATH.
+type env struct {
+	t                         *testing.T
+	repo, bin, state, fakeBin string
+}
+
+func write(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o755); err != nil { //nolint:gosec // test fakes must be executable
+		t.Fatal(err)
+	}
+}
+
+func run(t *testing.T, dir string, environ []string, name string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), environ...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func fake(name, version string) string {
+	return strings.NewReplacer("NAME", name, "VERSION", version).Replace(fakeBinary)
+}
+
+func newEnv(t *testing.T, buildFails bool) *env {
+	t.Helper()
+	root := t.TempDir()
+	e := &env{t: t, repo: filepath.Join(root, "repo"), bin: filepath.Join(root, "bin"),
+		state: filepath.Join(root, "state"), fakeBin: filepath.Join(root, "fake")}
+	build := "\tmkdir -p bin && cp new-fanin bin/fanin && cp new-fanind bin/fanind\n"
+	if buildFails {
+		build = "\t@echo build broke; exit 1\n"
+	}
+	write(t, filepath.Join(e.repo, "Makefile"), "build:\n"+build)
+	write(t, filepath.Join(e.repo, "new-fanin"), fake("fanin", newVersion))
+	write(t, filepath.Join(e.repo, "new-fanind"), fake("fanind", newVersion))
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"}} {
+		if out, err := run(t, e.repo, nil, "git", args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	write(t, filepath.Join(e.bin, "fanin"), fake("fanin", oldVersion))
+	write(t, filepath.Join(e.bin, "fanind"), fake("fanind", oldVersion))
+	write(t, filepath.Join(e.state, "health-version"), oldVersion+"\n")
+	// restart adopts the installed fanind's version unless FAKE_STUCK; curl answers like the health endpoint.
+	write(t, filepath.Join(e.fakeBin, "systemctl"), `#!/bin/sh
+echo "systemctl $*" >> "$FAKE_STATE/calls"
+[ -n "$FAKE_STUCK" ] && [ ! -e "$FAKE_STATE/rolled" ] && { touch "$FAKE_STATE/rolled"; exit 0; }
+"$FAKE_BIN/fanind" version | cut -d' ' -f2 > "$FAKE_STATE/health-version"
+`)
+	write(t, filepath.Join(e.fakeBin, "curl"), `#!/bin/sh
+echo "{\"status\":\"ok\",\"version\":\"$(cat "$FAKE_STATE/health-version")\"}"
+`)
+	return e
+}
+
+func (e *env) upgrade(extra ...string) (string, error) {
+	e.t.Helper()
+	args := append([]string{"--repo", e.repo, "--bin-dir", e.bin, "--config", "/etc/fanin-test", "--url", "http://fanin.test",
+		"--unit", "fanind-test", "--timeout", "2", "--interval", "0"}, extra...)
+	script, err := filepath.Abs("../../scripts/upgrade.sh")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return run(e.t, e.repo, []string{"PATH=" + e.fakeBin + ":" + os.Getenv("PATH"), "FAKE_STATE=" + e.state, "FAKE_BIN=" + e.bin,
+		"FAKE_INVALID_CONFIG=" + os.Getenv("FAKE_INVALID_CONFIG"), "FAKE_STUCK=" + os.Getenv("FAKE_STUCK")},
+		"bash", append([]string{script}, append(args, "HEAD")...)...)
+}
+
+func (e *env) installed(name string) string {
+	e.t.Helper()
+	out, err := run(e.t, e.bin, nil, filepath.Join(e.bin, name), "version")
+	if err != nil {
+		e.t.Fatalf("%s version: %v", name, err)
+	}
+	return strings.TrimSpace(out)
+}
+
+func (e *env) restarts() int {
+	b, _ := os.ReadFile(filepath.Join(e.state, "calls"))
+	return strings.Count(string(b), "restart fanind-test")
+}
+
+func (e *env) wantOld(t *testing.T) {
+	t.Helper()
+	for _, n := range []string{"fanin", "fanind"} {
+		if got, want := e.installed(n), n+" "+oldVersion; got != want {
+			t.Errorf("%s = %q, want the old %q", n, got, want)
+		}
+	}
+}
+
+// see SCENARIOS UP-1: a failed build installs nothing and restarts nothing.
+func TestUpgradeFailedBuildInstallsNothing(t *testing.T) {
+	e := newEnv(t, true)
+	if out, err := e.upgrade(); err == nil {
+		t.Fatalf("upgrade succeeded on a broken build:\n%s", out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 0 {
+		t.Errorf("restarts = %d, want 0", n)
+	}
+}
+
+// see SCENARIOS UP-2: a config the new binary rejects installs nothing and restarts nothing.
+func TestUpgradeInvalidConfigInstallsNothing(t *testing.T) {
+	t.Setenv("FAKE_INVALID_CONFIG", "1")
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	if err == nil || !strings.Contains(out, "invalid") {
+		t.Fatalf("upgrade = %v, want a config failure:\n%s", err, out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 0 {
+		t.Errorf("restarts = %d, want 0", n)
+	}
+}
+
+// see SCENARIOS UP-3: a health check that never reports the new version rolls back and restarts again.
+func TestUpgradeFailedHealthRollsBack(t *testing.T) {
+	t.Setenv("FAKE_STUCK", "1")
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	if err == nil || !strings.Contains(out, "rolling back") {
+		t.Fatalf("upgrade = %v, want a rollback:\n%s", err, out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 2 {
+		t.Errorf("restarts = %d, want 2 (new, then rollback)", n)
+	}
+}
+
+// see SCENARIOS UP-4: success installs both binaries, keeps the previous ones and leaves no staging file.
+func TestUpgradeInstallsAndKeepsPrevious(t *testing.T) {
+	e := newEnv(t, false)
+	if out, err := e.upgrade(); err != nil {
+		t.Fatalf("upgrade: %v\n%s", err, out)
+	}
+	for _, n := range []string{"fanin", "fanind"} {
+		if got, want := e.installed(n), n+" "+newVersion; got != want {
+			t.Errorf("%s = %q, want %q", n, got, want)
+		}
+		if got, want := e.installed(n+".prev"), n+" "+oldVersion; got != want {
+			t.Errorf("%s.prev = %q, want %q", n, got, want)
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join(e.bin, ".*"))
+	if len(left) != 0 {
+		t.Errorf("staging files left: %v", left)
+	}
+}
+
+// see SCENARIOS UP-5: the paths, unit and URL come from the environment too, and a missing one is named.
+func TestUpgradeNeedsItsSettings(t *testing.T) {
+	e := newEnv(t, false)
+	script, _ := filepath.Abs("../../scripts/upgrade.sh")
+	out, err := run(t, e.repo, []string{"FANIN_BIN_DIR=", "FANIN_CONFIG=", "FANIN_URL="}, "bash", script, "HEAD")
+	if err == nil || !strings.Contains(out, "FANIN_BIN_DIR") {
+		t.Fatalf("upgrade = %v, want the missing setting named:\n%s", err, out)
+	}
+}
