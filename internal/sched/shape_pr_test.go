@@ -283,7 +283,7 @@ func TestPRPushed(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
-		r.up.commits = []string{"abc123 add the parser"}
+		r.up.commits = []string{"fed789 wire the nudge"}
 		run := r.startPR("a1", "")
 		r.report(run, pushed)
 		r.nudgedWith(run, 1)
