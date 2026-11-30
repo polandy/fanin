@@ -27,7 +27,7 @@ func (r *mergeRig) queuedFixHold() model.Hold {
 	var id string
 	r.tx(func(ctx context.Context, tx *store.Tx) error {
 		gone := ownerTask("a0")
-		gone.Project = projAlpha
+		gone.Project, gone.Shape = projAlpha, model.ShapePR
 		if err := tx.CreateTask(ctx, gone); err != nil {
 			return err
 		}
@@ -44,10 +44,11 @@ func (r *mergeRig) queuedFixHold() model.Hold {
 			FixTask: "f1"})
 		return err
 	})
+	r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return ok })
 	return model.Hold{ID: id, Project: projAlpha, Kind: model.HoldCI, FixTask: "f1"}
 }
 
-func (r *mergeRig) logged(line string, n int) func() bool {
+func (r *mergeRig) loggedN(line string, n int) func() bool {
 	return func() bool { return strings.Count(r.logs.String(), line) >= n }
 }
 
@@ -59,7 +60,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		w1 := r.startOwner("w1")
 		h := r.queuedFixHold()
 		r.advance(CIHoldRecheck)
-		r.until(r.logged(CIHoldStaysLog, 1))
+		r.until(r.loggedN(CIHoldStaysLog, 1))
 		if hs := r.holds(); len(hs) != 1 {
 			t.Fatalf("holds = %+v, want the hold kept on a red base", hs)
 		}
@@ -72,9 +73,13 @@ func TestCIHoldRecheck(t *testing.T) {
 		if got, want := r.lastDetail("f1"), liftedAt(h.ID, greenSHA)+FixNotNeeded; got != want {
 			t.Errorf("fix detail = %q, want %q", got, want)
 		}
-		r.until(func() bool { return len(r.events(w1.TaskID, model.EventWorkerNudged)) > 0 })
-		if diff := cmp.Diff([]string{string(prompt.NudgeCIFixed)}, r.events(w1.TaskID, model.EventWorkerNudged)); diff != "" {
-			t.Errorf("nudges of w1 (-want +got):\n%s", diff)
+		fixed := func() int {
+			return strings.Count(strings.Join(r.events(w1.TaskID, model.EventWorkerNudged), "\n"), string(prompt.NudgeCIFixed))
+		}
+		r.until(func() bool { return fixed() > 0 })
+		r.quiet()
+		if got := fixed(); got != 1 {
+			t.Errorf("ci-fixed nudges of w1 = %d, want 1", got)
 		}
 	})
 
@@ -203,9 +208,9 @@ func TestCIHoldRecheck(t *testing.T) {
 			return n
 		}
 		r.advance(CIHoldRecheck)
-		r.until(r.logged(CIUnreadLog, 1))
+		r.until(r.loggedN(CIUnreadLog, 1))
 		r.advance(CIHoldRecheck)
-		r.until(r.logged(CIUnreadLog, 2))
+		r.until(r.loggedN(CIUnreadLog, 2))
 		if n := unread(); n != 1 {
 			t.Errorf("notes on the hold = %d, want one per hold", n)
 		}

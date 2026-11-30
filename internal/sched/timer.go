@@ -62,10 +62,15 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerGo:
 		return s.startMerge(ctx, p, ev.TaskID, false)
+	case model.EventHoldSet:
+		return s.armCIHolds(ctx, ev.Project)
 	case model.EventHoldLifted:
 		return s.retryHeld(ctx, ev.Project)
 	case model.EventTaskCancelled:
-		return s.cancelled(ctx, p, ev.TaskID)
+		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
+			return err
+		}
+		return s.fixCancelled(ctx, p, ev.TaskID)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
 	case model.EventGateRetried:
@@ -147,7 +152,11 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 		if !ok || !ownTimer(t.Kind) {
 			continue
 		}
-		if err := s.fire(ctx, p, t); err != nil {
+		fire := s.fire
+		if t.Kind == TimerCIHold {
+			fire = s.fireCIHold
+		}
+		if err := fire(ctx, p, t); err != nil {
 			return fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err)
 		}
 	}
@@ -251,7 +260,7 @@ func (s *Scheduler) rearm(ctx context.Context, t store.Timer, due time.Time,
 	})
 }
 
-// taskTimers returns the armed timers of task.
+// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold.
 func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.Timer, error) {
 	all, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
@@ -259,7 +268,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task {
+		if t.TaskID == task && t.Kind != TimerCIHold {
 			out = append(out, t)
 		}
 	}

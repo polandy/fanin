@@ -26,11 +26,13 @@ const (
 	TimerTimeout = "worker_timeout"
 	// TimerAwait looks again at a worker that stopped while its background footer was live (SCENARIOS AW-11).
 	TimerAwait = "await"
+	// TimerCIHold re-reads the base branch of a ci hold; its task is the hold's fix task (SCENARIOS MG-8).
+	TimerCIHold = "ci_hold"
 )
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || gateTimer(kind)
 }
 
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
@@ -138,7 +140,10 @@ type Scheduler struct {
 	reviewing   map[model.TaskID]bool
 	reviewed    map[model.TaskID]string
 	reviewFails map[model.TaskID]reviewFails
-	done        chan func(context.Context)
+	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
+	ciReading map[string]bool
+	ciUnread  map[string]bool
+	done      chan func(context.Context)
 	// applied counts the runtime events and stream ends the loop handled.
 	applied atomic.Int64
 }
@@ -155,7 +160,7 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}}
+		reviewFails: map[model.TaskID]reviewFails{}, ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -200,6 +205,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 	if err := s.resume(ctx); err != nil {
 		return err
+	}
+	for _, p := range s.projects {
+		if err := s.armCIHolds(ctx, p.Name); err != nil {
+			return err
+		}
 	}
 	s.askAllStuck(ctx)
 	for {

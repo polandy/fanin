@@ -202,7 +202,13 @@ type Workflows interface {
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
 // MG-8).
 type BranchChecks interface {
-	BranchChecks(ctx context.Context, repo, branch string) ([]Check, error)
+	BranchChecks(ctx context.Context, repo, branch string) (BranchHead, error)
+}
+
+// BranchHead is the head commit of a branch and the checks on it.
+type BranchHead struct {
+	SHA    string
+	Checks []Check
 }
 
 // FailLogMax is the most bytes of a failed step's log a fix nudge carries.

@@ -375,8 +375,8 @@ are not completed. The base is:
 - unsettled otherwise (a pending check, a cancelled run with nothing newer, no checks).
 
 Before a merge the base is read. With no `ci` hold, a red base creates an owner task `fix red CI on <base>:
-<names>`, a `ci` hold naming it as the fix task and an armed `ci_hold` timer, in one transaction; the merge is then
-held. A `ci` hold stops every merge but its fix task's, and every fresh worker but the fix task's: `nextTask` skips
+<names>`, a `ci` hold naming it as the fix task, in one transaction; the hold's `hold_set` event arms its `ci_hold` timer,
+and the merge is then held. A `ci` hold stops every merge but its fix task's, and every fresh worker but the fix task's: `nextTask` skips
 the held tasks, and a task held while its picker ran is logged with `paused: CI held, no new worker` and stays
 queued. The fix task never waits for a slot: with every slot used it takes slot `max_parallel + 1` (see Slots).
 The fix task's own merge skips the base check and lifts the hold with the merge; the project's other live workers
@@ -395,7 +395,7 @@ hold` lifts it now, see [owner](owner.md)).
 
 An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
-Without `Deps.BaseCI` nothing is read, no timer fires and no hold is lifted but by its fix or by hand.
+Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.
 
 ## Resume and release (OA-11, OA-12)
 
