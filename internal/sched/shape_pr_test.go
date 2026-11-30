@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -240,6 +241,67 @@ func TestPRGreen(t *testing.T) {
 	}
 }
 
+func TestPRPushed(t *testing.T) {
+	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
+
+	t.Run("GH-16_a_pushed_report_is_nudged_once_and_a_following_done_pr_gates", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, pushed)
+		text := r.nudgedWith(run, 1)
+		want, err := prompt.Render(prompt.NudgePushed, prompt.Vars{Repo: pathAlpha, Base: baseMain, Hint: headBranch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text != want {
+			t.Errorf("nudge = %q, want %q", text, want)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		timers := r.timers("a1")
+		if _, ok := timers[TimerStall]; !ok {
+			t.Errorf("timers = %v, want the stall timer armed", timers)
+		}
+		if _, ok := timers[TimerTimeout]; !ok {
+			t.Errorf("timers = %v, want the timeout armed", timers)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.events("a1", model.EventWorkerNudged); !slices.Equal(got, []string{string(prompt.NudgePushed)}) {
+			t.Errorf("worker_nudged = %q, want one %s", got, prompt.NudgePushed)
+		}
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none: the owner was never asked", n)
+		}
+	})
+
+	t.Run("GH-16_a_second_pushed_report_asks_the_owner", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, pushed)
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.report(run, pushed)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail+run.Worker.Agent+": ") ||
+			!strings.Contains(got, "reported pushed without a PR") {
+			t.Errorf("task detail = %q, want blocked as pushed without a PR", got)
+		}
+		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckMarkDone, owner.StuckCancel},
+			"reported pushed without a PR")
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
+			t.Errorf("prompts = %d, want the one nudge", len(got))
+		}
+		r.noMerge()
+	})
+}
+
 func TestPRHead(t *testing.T) {
 	onBase := greenPR()
 	onBase.HeadBranch = baseMain
@@ -265,9 +327,6 @@ func TestPRHead(t *testing.T) {
 				r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/other") })
 			},
 			want: "#42 heads feat/alpha-42, not the run's branch feat/other"},
-		{name: "GH-14_a_result_without_a_PR_number_is_blocked", pr: greenPR(),
-			res:  model.Result{Kind: model.ResultPushed, Branch: headBranch},
-			want: "reported pushed without a PR"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
