@@ -9,15 +9,18 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
 	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -171,7 +174,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: cfg.ProjectNames(), Owner: svc, Intake: in, Webhooks: hooks, Reports: report.New(st, log),
-		Metrics: metrics.Handler(st, log)})
+		Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -329,4 +332,16 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logge
 		return fmt.Errorf("fanind: serve: %w", err)
 	}
 	return nil
+}
+
+// forgeTokens reports, by forge name, whether each token_env is set; the values are never read out.
+func forgeTokens(cfg config.Config, getenv func(string) string) func() []wire.ForgeToken {
+	return func() []wire.ForgeToken {
+		out := make([]wire.ForgeToken, 0, len(cfg.Forges))
+		for _, name := range slices.Sorted(maps.Keys(cfg.Forges)) {
+			env := cfg.Forges[name].TokenEnv
+			out = append(out, wire.ForgeToken{Forge: name, Env: env, Set: getenv(env) != ""})
+		}
+		return out
+	}
 }

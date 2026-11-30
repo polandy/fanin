@@ -9,9 +9,13 @@ import (
 func init() { RegisterBuiltin(registerHealth) }
 
 func registerHealth(r *Registry) {
-	r.Add(Route{Pattern: "GET /api/v1/health", Handler: func(*Server) http.Handler {
+	r.Add(Route{Pattern: "GET /api/v1/health", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			WriteJSON(w, http.StatusOK, wire.Health{Status: wire.StatusOK})
+			h := wire.Health{Status: wire.StatusOK}
+			if f := s.cfg.ForgeTokens; f != nil {
+				h.ForgeTokens = f()
+			}
+			WriteJSON(w, http.StatusOK, h)
 		})
 	}})
 }
