@@ -184,11 +184,11 @@ func TestSilentStopLadder(t *testing.T) {
 		h.nudged(agent, 2)
 		h.send(agent, runtime.RunEvent{Type: runtime.RunEventIdle, LastWords: "all set"})
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
-		want := []string{nudgeText(t, prompt.NudgeContinue), nudgeText(t, prompt.NudgeSecure)}
+		want := []string{nudgeText(t, prompt.NudgeContinue), nudgeText(t, prompt.NudgeSecurePR)}
 		if got := h.rt.sent(agent); !cmp.Equal(got, want) {
 			t.Errorf("prompts = %q, want continue then secure", got)
 		}
-		wantEv := []string{string(prompt.NudgeContinue), string(prompt.NudgeSecure)}
+		wantEv := []string{string(prompt.NudgeContinue), string(prompt.NudgeSecurePR)}
 		if got := h.events("a1", model.EventWorkerNudged); !cmp.Equal(got, wantEv) {
 			t.Errorf("worker_nudged = %q, want %q", got, wantEv)
 		}
@@ -268,7 +268,7 @@ func TestUnpushedScan(t *testing.T) {
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 1)
 		h.send(run.Worker.Agent, idle())
-		if got := h.nudged(run.Worker.Agent, 2); got[1] != nudgeText(t, prompt.NudgeSecure) {
+		if got := h.nudged(run.Worker.Agent, 2); got[1] != nudgeText(t, prompt.NudgeSecurePR) {
 			t.Errorf("second prompt = %q, want the secure nudge", got[1])
 		}
 		h.send(run.Worker.Agent, idle())

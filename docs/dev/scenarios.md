@@ -457,6 +457,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-11-30 (a worker that forgot the PR was blocked at once). Test:
   `internal/sched/shape_pr_test.go`. Mark: CHANGES.
 
+**GH-19**
+- Given: a worker of a PR task got `nudge-secure` after a stall and reports `pushed` (it only waited on a long local
+  verification).
+- Then: `nudge-secure` is worded per task kind (`nudge-secure-pr` for a PR task: push and carry on, no report). The
+  `pushed` report is an intermediate safe point: one `nudge-secured` (carry on, open the PR, report `done_pr`) sends
+  the run back to work with its timers rearmed, without using the `nudge-pushed` of GH-16; the task stays live and
+  the owner is not asked.
+- Source: a PR task blocked as pushed without a PR after it waited on its verification. Test:
+  `internal/sched/shape_pr_test.go`. Mark: CHANGES.
+
 **GH-17**
 - Given: a GitHub head that is red for more than one reason: a conflict with the base, failed checks, a review
   that is not ready.

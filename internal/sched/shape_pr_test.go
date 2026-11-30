@@ -279,7 +279,7 @@ func TestPRPushed(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-18_a_pushed_report_after_the_secure_nudge_keeps_the_PR_task_live", func(t *testing.T) {
+	t.Run("GH-19_a_pushed_report_after_the_secure_nudge_keeps_the_PR_task_live", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
