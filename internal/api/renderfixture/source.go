@@ -102,3 +102,5 @@ func (s *source) Changed() <-chan struct{} { return s.never }
 type fleet []wire.Host
 
 func (f fleet) Hosts(context.Context) ([]wire.Host, error) { return slices.Clone(f), nil }
+
+func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { return nil, nil }

@@ -122,7 +122,14 @@ func (s *Service) Usage(ctx context.Context, id model.RunID, token string, u mod
 		if !changed {
 			return nil
 		}
-		return tx.SetRunBudget(ctx, id, b)
+		if err := tx.SetRunBudget(ctx, id, b); err != nil {
+			return err
+		}
+		in, out := b.InputTokens-run.Budget.InputTokens, b.OutputTokens-run.Budget.OutputTokens
+		if in == 0 && out == 0 {
+			return nil
+		}
+		return tx.AddWorkerTokens(ctx, id, in, out)
 	})
 }
 

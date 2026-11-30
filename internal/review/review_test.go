@@ -370,10 +370,11 @@ func TestReviewRetry(t *testing.T) {
 			t.Errorf("retry prompt does not say what was wrong: %q", second)
 		}
 		ev := s.events.all()
-		want := []model.Event{{Type: model.EventTokenUsage, Project: project, TaskID: "t-1", RunID: "r-1",
-			Detail: "review of acme/widget#42: 260 tokens (input 200, output 40, cache creation 6, cache read 14)"}}
+		want := []model.TokenUsage{{Project: project, TaskID: "t-1", RunID: "r-1", Model: reviewModel,
+			Phase: model.PhaseReview, Label: "review of acme/widget#42",
+			TokenCount: model.TokenCount{Input: 200, CacheCreation: 6, CacheRead: 14, Output: 40}}}
 		if diff := cmp.Diff(want, ev); diff != "" {
-			t.Errorf("events (-want +got):\n%s", diff)
+			t.Errorf("usage (-want +got):\n%s", diff)
 		}
 		if got.Usage.Total() != 260 {
 			t.Errorf("usage = %+v, want both tries", got.Usage)
@@ -407,9 +408,9 @@ func TestReviewRetry(t *testing.T) {
 			t.Fatalf("err = %v, want ErrNoComment", err)
 		}
 		ev := s.events.all()
-		if len(ev) != 1 || ev[0].Type != model.EventTokenUsage || strings.Contains(ev[0].Detail, "secret") ||
-			strings.Contains(ev[0].Detail, "posted") {
-			t.Errorf("events = %+v, want one usage event without contents", ev)
+		if len(ev) != 1 || ev[0].Phase != model.PhaseReview || strings.Contains(ev[0].Label, "secret") ||
+			strings.Contains(ev[0].Label, "posted") {
+			t.Errorf("usage = %+v, want one review usage without contents", ev)
 		}
 	})
 	t.Run("event_append_failure_is_an_error", func(t *testing.T) {

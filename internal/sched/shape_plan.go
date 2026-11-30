@@ -108,13 +108,13 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 	log := s.logFor(p.Name, task.ID, "")
 	safego.Go(ctx, log, func(ctx context.Context) {
 		res, err := s.d.Planner.Plan(ctx, req)
-		s.post(ctx, func(ctx context.Context) { s.planned(ctx, p, task.ID, rev, feedback, res, err) })
+		s.post(ctx, func(ctx context.Context) { s.planned(ctx, p, task.ID, rev, feedback, mdl, res, err) })
 	})
 	return nil
 }
 
 // planned asks the owner to approve revision rev, or ends the task failed when the run gave no valid plan.
-func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.TaskID, rev int, feedback string,
+func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.TaskID, rev int, feedback, planModel string,
 	res plan.Result, perr error) {
 	delete(s.picking, id)
 	if ctx.Err() != nil {
@@ -129,7 +129,7 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		s.logFor(p.Name, id, "").InfoContext(ctx, "sched: "+planLeftDetail, "state", task.State)
 		return
 	}
-	if err := s.recordUsage(ctx, p, id, planUsageWhat, res.Usage); err != nil {
+	if err := s.recordUsage(ctx, p, id, model.PhasePlan, planUsageWhat, planModel, res.Usage); err != nil {
 		s.fail(ctx, err)
 		return
 	}

@@ -233,24 +233,24 @@ func (f *fakeForge) posted() []forge.Status {
 	return append([]forge.Status{}, f.statuses...)
 }
 
-// fakeEvents records the appended events.
+// fakeEvents records the booked usages.
 type fakeEvents struct {
 	mu     sync.Mutex
-	events []model.Event
+	events []model.TokenUsage
 	err    error
 }
 
-func (e *fakeEvents) Append(_ context.Context, ev model.Event) error {
+func (e *fakeEvents) RecordUsage(_ context.Context, u model.TokenUsage) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.events = append(e.events, ev)
+	e.events = append(e.events, u)
 	return e.err
 }
 
-func (e *fakeEvents) all() []model.Event {
+func (e *fakeEvents) all() []model.TokenUsage {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return append([]model.Event{}, e.events...)
+	return append([]model.TokenUsage{}, e.events...)
 }
 
 // hangingClaude blocks the claude call until its context ends, like a hung review; git calls go to the script.

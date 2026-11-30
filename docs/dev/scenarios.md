@@ -1407,6 +1407,19 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   events.
 - Source: —. Test: `internal/api/api_test.go`. Mark: CHANGES.
 
+**OB-6**
+- Given: LLM calls fanind causes: a worker run, a headless pick, plan or review.
+- Then: every call books its tokens in the store's token ledger as input, cache creation, cache read and output,
+  never merged. A worker run's usage updates are split by phase: `implementation`, each fix round (`fix-N`) and each
+  other nudge (`nudge-<template>`); a nudge opens its phase, so the reading before it closes the phase before.
+  The snapshot's `tokens` and `fanin overview` give totals per project, task shape, model and phase, with the
+  billing-weighted figure (cache creation 1.25, cache read 0.1, output 5, against uncached input 1).
+- A headless answer without a usage object, or a worker phase left without any usage update, is booked as a
+  missing reading and shown as `MISSING`; it is never counted as zero tokens. A failed call books nothing.
+- Source: —. Test: `internal/model/tokens_test.go`, `internal/store/usage_test.go`,
+  `internal/runtime/headless/headless_test.go`, `internal/sched/tokens_test.go`, `internal/api/api_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (C-BUDGET).
+
 ## 21. Task scope
 
 A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.md#task-scope-scenarios-sc-1-sc-2)).

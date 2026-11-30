@@ -302,7 +302,7 @@ func fill(t *testing.T, e *env) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		for _, task := range []model.Task{
-			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: "opus", After: []model.TaskID{"t0"}},
+			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: modelOpus, After: []model.TaskID{"t0"}},
 			{ID: "t2", Project: projBeta, Title: "second", Shape: model.ShapePR},
 			{ID: "t3", Project: "gone", Title: "of a deleted project", Shape: model.ShapePR, WorkerKind: "mystery"},
 		} {
@@ -331,6 +331,18 @@ func fill(t *testing.T, e *env) {
 				TaskID: "t1", RunID: "r1", Detail: string(n)}); err != nil {
 				return err
 			}
+		}
+		for _, u := range []model.TokenUsage{ // see SCENARIOS OB-6
+			{Project: projAlpha, TaskID: "t1", Model: "haiku", Phase: model.PhasePick, Label: "pick",
+				TokenCount: model.TokenCount{Input: 10, CacheCreation: 2, CacheRead: 100, Output: 5}},
+			{Project: projAlpha, TaskID: "t1", Model: modelOpus, Phase: model.PhaseReview, Label: "review", Missing: 1},
+		} {
+			if err := tx.AddTokenUsage(ctx, u); err != nil {
+				return err
+			}
+		}
+		if err := tx.AddWorkerTokens(ctx, "r1", 40, 4); err != nil {
+			return err
 		}
 		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t2", Project: projBeta,
 			Question: "beta: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}, Recommended: 1}); err != nil {
@@ -387,6 +399,35 @@ func TestSnapshotGolden(t *testing.T) {
 	if diff := cmp.Diff(string(want), string(got)); diff != "" {
 		t.Errorf("snapshot (-want +got):\n%s", diff)
 	}
+}
+
+// TestSnapshotTokens covers the token totals of OB-6: every value appears, a missing reading is counted apart.
+// modelOpus is the model of the token ledger fixture.
+const modelOpus = "opus"
+
+func TestSnapshotTokens(t *testing.T) {
+	t.Run("OB-6_snapshot_totals_per_project_shape_model_and_phase", func(t *testing.T) {
+		e := newEnvKinds(t, testKinds)
+		fill(t, e)
+		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
+		var snap wire.Snapshot
+		if err := json.Unmarshal(resp.Body, &snap); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		want := []wire.TokenTotal{
+			{Project: projAlpha, Shape: "pr", Model: "haiku", Phase: "pick", Calls: 1, Input: 10, CacheCreation: 2,
+				CacheRead: 100, Output: 5, Billable: 47},
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "review", Calls: 1, Missing: 1},
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "implementation", Calls: 1, Input: 40, Output: 4,
+				Billable: 60},
+		}
+		slices.SortFunc(want, func(a, b wire.TokenTotal) int { return strings.Compare(a.Phase, b.Phase) })
+		got := slices.Clone(snap.Tokens)
+		slices.SortFunc(got, func(a, b wire.TokenTotal) int { return strings.Compare(a.Phase, b.Phase) })
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("tokens (-want +got):\n%s", diff)
+		}
+	})
 }
 
 type sseEvent struct{ id, event, data string }

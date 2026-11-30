@@ -77,7 +77,7 @@ type Forge interface {
 
 // Events records what a review cost.
 type Events interface {
-	Append(ctx context.Context, ev model.Event) error
+	RecordUsage(ctx context.Context, u model.TokenUsage) error
 }
 
 // Config is the project's review settings (review_skill, review_model, review_timeout); all three are required.
@@ -310,15 +310,20 @@ func runError(req Request, err error) error {
 	return fmt.Errorf("review of %s#%d: %w", req.Repo, req.Number, err)
 }
 
-// recordUsage appends the review's tokens as an event; it carries counts only, never the review's text.
+// recordUsage books the review's tokens in the ledger; it carries counts only, never the review's text. A review
+// whose answer had no usage reading is booked as a missing reading.
 func (r *Reviewer) recordUsage(ctx context.Context, req Request, u headless.Usage) error {
-	if u.Total() == 0 {
+	if u.Total() == 0 && !u.Missing {
 		return nil
 	}
-	ev := model.Event{Type: model.EventTokenUsage, Project: req.Project, TaskID: req.TaskID, RunID: req.RunID,
-		Detail: fmt.Sprintf("review of %s#%d: %d tokens (input %d, output %d, cache creation %d, cache read %d)",
-			req.Repo, req.Number, u.Total(), u.Input, u.Output, u.CacheCreation, u.CacheRead)}
-	if err := r.events.Append(context.WithoutCancel(ctx), ev); err != nil {
+	rec := model.TokenUsage{Project: req.Project, TaskID: req.TaskID, RunID: req.RunID, Model: r.cfg.Model,
+		Phase: model.PhaseReview, Label: fmt.Sprintf("review of %s#%d", req.Repo, req.Number),
+		TokenCount: model.TokenCount{Input: int64(u.Input), CacheCreation: int64(u.CacheCreation),
+			CacheRead: int64(u.CacheRead), Output: int64(u.Output)}}
+	if u.Missing {
+		rec.Missing = 1
+	}
+	if err := r.events.RecordUsage(context.WithoutCancel(ctx), rec); err != nil {
 		return fmt.Errorf("review: record the usage of %s#%d: %w", req.Repo, req.Number, err)
 	}
 	return nil
@@ -326,7 +331,8 @@ func (r *Reviewer) recordUsage(ctx context.Context, req Request, u headless.Usag
 
 func addUsage(a, b headless.Usage) headless.Usage {
 	return headless.Usage{Input: a.Input + b.Input, Output: a.Output + b.Output,
-		CacheCreation: a.CacheCreation + b.CacheCreation, CacheRead: a.CacheRead + b.CacheRead}
+		CacheCreation: a.CacheCreation + b.CacheCreation, CacheRead: a.CacheRead + b.CacheRead,
+		Missing: a.Missing || b.Missing}
 }
 
 // Prompt is the review run's prompt: the skill with the PR number, then fanin's rules for the run.

@@ -22,10 +22,25 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 Without any task the series carry `project=""` and the value 0. `GET /metrics` needs no token, like the snapshot;
 bind `listen` to a trusted interface.
 
+## Token accounting (scenario OB-6)
+
+The `token_usage` table is the ledger; `run_phase` holds the phase each run is in. Headless calls (pick, plan,
+review) book one row each, with the model that ran them, and a `token_usage` event with counts only. A worker's
+usage updates add to the row of the run's current phase (`implementation` until the first nudge); `nudgeWith` opens
+the next phase in the same transaction that counts the nudge: `fix-N` when it counted a fix round, else
+`nudge-<template>`. A phase left with no update books one missing reading. `headless.Usage.Missing` marks an
+answer without a usage object. A worker status line carries no cache split, so its tokens are uncached input and
+output.
+
+`GET /api/v1/snapshot` lists `tokens`: totals per project, task shape, model (empty: the kind's default) and phase,
+with `calls`, `missing`, the four counts and `billable`. Billable is weighted against uncached input: cache
+creation 1.25, cache read 0.1, output 5.
+
 ## fanin overview
 
 Prints the snapshot's board per project: done this run (count and the newest four), next, waiting for owner,
-holds (with the `fanin hold lift` command) and decisions. `fanin overview [project...]`.
+holds (with the `fanin hold lift` command) and decisions, then the project's token totals, if it has any (one line
+per shape, model and phase; a missing reading is flagged). `fanin overview [project...]`.
 
 ## fanin doctor
 
