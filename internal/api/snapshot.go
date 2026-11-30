@@ -166,7 +166,8 @@ func runDTO(r model.Run, t model.Task, kinds KindResolver) wire.Run {
 	}
 	if r.Result != nil {
 		out.Result = &wire.Result{Kind: string(r.Result.Kind), PR: r.Result.PR, Branch: r.Result.Branch,
-			Issue: r.Result.Issue, IssueURL: r.Result.IssueURL, Text: r.Result.Text}
+			Issue: r.Result.Issue, IssueURL: r.Result.IssueURL, Text: r.Result.Text, Reason: string(r.Result.Reason),
+			Test: r.Result.Test}
 	}
 	return out
 }

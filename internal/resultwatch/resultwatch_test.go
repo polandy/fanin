@@ -20,7 +20,7 @@ const validFile = `{"token":"run-secret","kind":"blocked","reason":"needs_decisi
 
 var want = faninmcp.ResultFile{Token: "run-secret",
 	Report: faninmcp.Report{Kind: faninmcp.KindBlocked, Reason: faninmcp.ReasonNeedsDecision,
-	Text: "which database?"}}
+		Text: "which database?"}}
 
 // signalClock is a manual clock that signals every After call, so a test knows the watcher waits.
 type signalClock struct {

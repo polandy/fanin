@@ -50,7 +50,7 @@ func TestBlockedOwnerClasses(t *testing.T) {
 }
 
 func TestBlockedEnvBroken(t *testing.T) {
-	t.Run("BR-4_env_broken_pauses_the_task_without_a_question", func(t *testing.T) {
+	t.Run("BR-4_env_broken_pauses_the_task_with_only_the_stuck_question", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
@@ -62,10 +62,7 @@ func TestBlockedEnvBroken(t *testing.T) {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
 		r.until(r.runIn(run.ID, model.RunCanceled))
-		r.quiet()
-		if n := r.questionsOf("a1"); n != 0 {
-			t.Errorf("open questions = %d, want none: env_broken is no decision", n)
-		}
+		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, "go is missing")
 	})
 }
 
@@ -130,7 +127,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		}
 	})
 
-	t.Run("BR-5_a_second_verify_red_report_of_the_task_pauses_it_without_a_question", func(t *testing.T) {
+	t.Run("BR-5_a_second_verify_red_report_of_the_task_pauses_it_with_only_the_stuck_question", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
@@ -147,10 +144,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		if got := r.fixTasks(); len(got) != 1 {
 			t.Errorf("fix tasks = %v, want one: the task named the test twice", got)
 		}
-		r.quiet()
-		if n := r.questionsOf("a1"); n != 0 {
-			t.Errorf("open questions = %d, want none", n)
-		}
+		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, suspectPath)
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
 			t.Errorf("prompts = %d, want the one nudge", len(got))
 		}

@@ -15,5 +15,5 @@ Owner input (owner rule): whenever you would stop to wait for the owner (a BLOCK
 
 Question and project hint from the orchestrator: fix it
 
-Before you finish, call the MCP tool `fanin_report` once with your result: `done_pr` with `pr`, `pushed` or `committed` with `branch`, `issue` with `issue`, `nothing` or `blocked` with `text`. Then your final message must be exactly one line, nothing else:
+Before you finish, call the MCP tool `fanin_report` once with your result: `done_pr` with `pr`, `pushed` or `committed` with `branch`, `issue` with `issue`, `nothing` with `text`, or `blocked` with `text` and a `reason`: `needs_decision` (a question only the owner can answer), `needs_secret` (a credential or secret only the owner can give), `env_broken` (your environment cannot build or test, e.g. a missing tool) or `verify_red_outside_diff` (a check that is red for a cause outside your diff, with the test's repo path as `test`). Name the class only: fanin decides whether the task stops. Then your final message must be exactly one line, nothing else:
 `PUSHED <branch>`, or `BLOCKED: <reason>`.

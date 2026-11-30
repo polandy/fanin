@@ -202,14 +202,31 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
 - `issue`: the run ends succeeded, the task `done` with `analysis needs-owner <issue url>` (`#<n>` without a
   URL), and the pane is closed. A pane that cannot be closed is logged with `close it by hand`.
 - `nothing`: the same, with `idle: <text>`.
-- `blocked`: the task moves to `needs_owner` with `blocked <agent>: <text>` and the owner gets a note
-  (`Deps.Notify`; `notified` or `notify_failed` is recorded). The pane stays open.
+- `blocked`: the policy of its reason (see Blocked reasons below).
 - `done_pr`: the task moves to `gating` with `gating #<n>` and the PR's gate is read (`gate.Watcher`). Its
   `gate_retry`, `gate_wait`, `gate_settle` and `gate_poll` timers read it again. A green PR records a
   `gate_verdict` of `ready #<n>: GREEN <title>; <note>`, where the note says whether it changes more than docs
   (`gate.DocsOnly`, unreadable files count as code). The task stays gating for the owner's go, which merges it
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
+
+### Blocked reasons (BR-1 to BR-5)
+
+`fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:
+
+- `needs_decision`, `needs_secret` (and a stored result without a reason): the task moves to `needs_owner` with
+  `blocked <agent>: <text>` and the owner gets the stuck question, or a note without an owner channel
+  (`Deps.Notify`; `notified` or `notify_failed` is recorded). The pane stays open. These are the only classes
+  that ask the owner to decide.
+- `env_broken`: the task is paused with `paused <agent>: env_broken: <text>`, the run ends canceled and its pane
+  is closed. Like every stopped task it gets the OA-13 stuck question (resume, cancel), no decision question.
+- `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
+  `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
+  task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
+  `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks. A PR task with fewer than
+  `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
+  `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
+  an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>`.
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 

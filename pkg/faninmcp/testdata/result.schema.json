@@ -35,7 +35,21 @@
     },
     "text": {
       "type": "string",
-      "description": "reason for nothing, the question for blocked, or a note; one line, at most 400 characters are kept"
+      "description": "reason for nothing, the question or cause for blocked, or a note; one line, at most 400 characters are kept"
+    },
+    "reason": {
+      "type": "string",
+      "description": "required for blocked: verify_red_outside_diff, needs_secret, needs_decision or env_broken",
+      "enum": [
+        "verify_red_outside_diff",
+        "needs_secret",
+        "needs_decision",
+        "env_broken"
+      ]
+    },
+    "test": {
+      "type": "string",
+      "description": "repo path of the red test, with an optional :line; required for verify_red_outside_diff"
     }
   },
   "required": [

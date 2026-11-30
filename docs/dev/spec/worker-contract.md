@@ -34,6 +34,8 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 | `issue` | integer | required for `issue` |
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
+| `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
+| `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
 
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
@@ -48,7 +50,8 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 
 ```json
 {"name": "fanin_report", "arguments": {"kind": "done_pr", "pr": 42}}
-{"name": "fanin_report", "arguments": {"kind": "blocked", "text": "Which database should the cache use?"}}
+{"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "needs_decision", "text": "Which database should the cache use?"}}
+{"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "verify_red_outside_diff", "test": "tests/e2e/login.spec.ts:43", "text": "red on main too"}}
 {"name": "fanin_progress", "arguments": {"text": "tests running"}}
 ```
 
@@ -73,7 +76,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
 | a run that is not its task's current run, or has ended | 409 `conflict` |
 | an unknown run | 404 `not_found` |
-| a body that is not one report, an unknown kind, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
+| a body that is not one report, an unknown kind, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |
 | an unreadable store, or no report service configured | 500 `internal` |
 
@@ -119,12 +122,13 @@ The fallback file is `result.json` in the run directory: one JSON object with th
 
 ```json
 {"token": "<value of $FANIN_RUN_TOKEN>", "kind": "nothing", "text": "the bug is already fixed on main"}
+{"token": "<value of $FANIN_RUN_TOKEN>", "kind": "blocked", "reason": "env_broken", "text": "go is missing"}
 ```
 
 - `resultwatch.Watch(ctx, clock, dir, every)` reads the file now and then every `every` (default 5 s) on the
   injected clock, until it appears or ctx ends.
 - `fanin report <kind> --dir <run dir>` (`cmd/fanin/cmd_report.go`) writes it with `internal/atomicfile` after the
-  same per-kind check as the routes (`model.Result.Validate`); invalid is exit 2 and no file. Without `--dir` it
+  same per-kind check as the routes (`model.Result.Validate`; `--reason` and `--test` for `blocked`); invalid is exit 2 and no file. Without `--dir` it
   sends the report like `fanin_report` does. The old bash path reads it first:
   [old-path-result](../runbooks/old-path-result.md).
 - A file that exists but cannot be read or parsed (half written, not one object, an unknown field, no token, no

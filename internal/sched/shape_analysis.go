@@ -85,7 +85,7 @@ func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev mod
 	case model.ResultNothing:
 		return s.closeAnalysis(ctx, p, run, IdleDetail+res.Text)
 	case model.ResultBlocked:
-		return s.blockAnalysis(ctx, p, run, res.Text)
+		return s.blocked(ctx, p, task, run, res)
 	case model.ResultDonePR:
 		return s.startGate(ctx, p, run, res.PR, nil)
 	}

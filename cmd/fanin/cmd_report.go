@@ -10,7 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/cli"
-	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -21,7 +21,7 @@ func init() {
 	register(Command{
 		Name: "report",
 		Summary: "report a run's result without MCP: report <kind> [--pr n] [--branch b] [--issue n] " +
-			"[--issue-url u] [--text t] [--dir run-dir]",
+			"[--issue-url u] [--text t] [--reason r] [--test path] [--dir run-dir]",
 		Run: runReport,
 	})
 }
@@ -34,7 +34,9 @@ func runReport(ctx context.Context, g Globals, _ cli.Output, args []string) erro
 	fs.StringVar(&rep.Branch, "branch", "", "branch of pushed and committed")
 	fs.IntVar(&rep.Issue, "issue", 0, "issue number of issue")
 	fs.StringVar(&rep.IssueURL, "issue-url", "", "web address of the issue")
-	fs.StringVar(&rep.Text, "text", "", "reason of nothing, question of blocked, or a note")
+	fs.StringVar(&rep.Text, "text", "", "reason of nothing, question or cause of blocked, or a note")
+	fs.StringVar((*string)(&rep.Reason), "reason", "", fmt.Sprintf("class of blocked, one of %v", faninmcp.Reasons))
+	fs.StringVar(&rep.Test, "test", "", "repo path of the red test of verify_red_outside_diff")
 	dir := fs.String("dir", "", "run directory to write "+faninmcp.ResultFileName+" into instead of calling the daemon")
 	kind, err := parseKindAndFlags(fs, args)
 	if err != nil {
@@ -76,12 +78,11 @@ func parseKindAndFlags(fs *flag.FlagSet, args []string) (string, error) {
 
 // validateReport applies the daemon's own rules, so a bad report fails here and not as a silent file.
 func validateReport(rep faninmcp.Report) error {
-	kind, err := model.ParseResultKind(string(rep.Kind))
+	res, err := report.FromWire(rep)
 	if err != nil {
 		return err
 	}
-	return model.Result{Kind: kind, PR: rep.PR, Branch: rep.Branch, Issue: rep.Issue, IssueURL: rep.IssueURL,
-		Text: rep.Text}.Validate()
+	return res.Validate()
 }
 
 func writeResultFile(dir, token string, rep faninmcp.Report) error {

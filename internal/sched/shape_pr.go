@@ -72,7 +72,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultNothing:
 		return s.closeAnalysis(ctx, p, run, IdleDetail+res.Text)
 	case model.ResultBlocked:
-		return s.blockAnalysis(ctx, p, run, res.Text)
+		return s.blocked(ctx, p, task, run, res)
 	case model.ResultPushed:
 		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
 			return err
