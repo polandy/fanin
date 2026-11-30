@@ -167,7 +167,7 @@ func TestStuckQuestion(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.addTask(model.Task{ID: "a1", Title: "done by hand"})
-		h.addTask(model.Task{ID: "a2", Title: "failed"})
+		h.addTask(model.Task{ID: "a2", Title: "spawn gone"})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionTranscript,
 				Question: "what now?", Options: []model.Option{{Label: "x"}, {Label: "y"}}}); err != nil {
