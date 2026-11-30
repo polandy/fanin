@@ -14,11 +14,12 @@ LN-1 to LN-6, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1
 1. reads the store events after the cursor in batches of `EventBatch` (256);
 2. applies the runtime events the observers sent (`WorkerRuntime.Observe`);
 3. fires the due `stall`, `worker_timeout` and `await` timers, and the gate timers of a gating analysis;
-4. fills the free slots of every project.
+4. fills the free slots of every project;
+5. runs the reconciliation pass when it is due (see [Reconciliation](#reconciliation-wd-8)).
 
 Between steps the loop blocks on the next store commit (`Store.Changed`), a runtime event, a finished picker or
-start, the earliest armed timer, or ctx. Only Run's goroutine touches the scheduler's state. Pickers, starts and
-observers run in `safego.Go` and hand their result back to the loop.
+start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
+scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
 A store read or write that fails is logged as `sched: step failed, retrying` and holds the loop for `RetryAfter`
 (30 s, on the injected clock). The failed write changes nothing, so a run is never ended because the store
@@ -458,6 +459,33 @@ A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run'
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
+## Reconciliation (WD-8)
+
+The reactor is edge-triggered: a lost event or a cut-off turn can leave an open task with nothing that moves it.
+A level-triggered pass guards against that: it runs at the first step and every `ReconcileEvery` (60 s, on the
+injected clock). It is plain Go over store rows: no LLM call, no worker nudge. It reads the open tasks, their
+runs, the armed timers and the open questions. It skips the step while store events are unread, so it never acts
+on a view the reactor has not applied yet. Every repair records `reconciled` with the reason as its detail, in one
+transaction with the repair where the repair is a store write:
+
+- A latest run that is working, stalled or reported, has a stored pane, and is not observed: observed again
+  (`live run not observed: observed again`). A starting run is driven by its start.
+- A running task whose working or stalled run lacks its `stall` or `worker_timeout` timer: the missing ones are
+  armed one limit from now (`working run without its stall or timeout timer: armed again`).
+- A gating task with a gate wait in progress, no gate turn, pre-go check, merge, held merge or review in flight,
+  and no gate timer: a `gate_retry` due now is armed, which reads the gate (`gate wait without a gate read: gate
+  read again`). A ready verdict that waits for the owner's go has no gate wait and is left alone.
+- A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
+  question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
+- A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
+  gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
+  disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
+- A stuck question whose task is no longer stuck: closed (`owner question no longer needed: closed`).
+
+Any other open task is driven by its dependencies, a hold, the dispatcher, a start or picker in flight, or a
+merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
+failed owner ask or close is logged and tried again by the next pass.
+
 ## Cancel (OA-8)
 
 The owner's cancel ends the task and its open run `canceled` in one transaction and logs `task_cancelled` last
@@ -543,6 +571,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The squash body that `fanind`'s merger sends has no trailers yet.
+- The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is
+  not in flight, and a gating task with nothing in flight after a merge error; each needs the owner today.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`, the

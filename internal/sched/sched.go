@@ -125,6 +125,8 @@ type Scheduler struct {
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
 	retryAt time.Time
+	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
+	reconcileAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	busy  map[model.TaskID]turnState
@@ -261,6 +263,9 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		err = s.payOwed(ctx)
 	}
+	if err == nil {
+		err = s.reconcileAll(ctx)
+	}
 	if err != nil {
 		s.fail(ctx, err)
 	}
@@ -284,9 +289,10 @@ func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
 }
 
-// nextWake returns a channel that fires at the next armed timer or retry, or nil when nothing is due.
+// nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing
+// is due.
 func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
-	var next time.Time
+	next := s.reconcileAt
 	if !s.retryAt.IsZero() {
 		next = s.retryAt
 	} else {
