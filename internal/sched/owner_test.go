@@ -15,12 +15,14 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const optYes = "Yes"
+
 const pushDialog = "Allow git push? 1. Yes / 2. No"
 
 var errOwnerDown = errors.New("owner channel down")
 
 func pushDialogEvent() runtime.RunEvent {
-	return runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog, Options: []string{"Yes", "No"}}
+	return runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog, Options: []string{optYes, "No"}}
 }
 
 // withOwner wires the real owner channel, delivering through the scheduler's runtime and noting through h.nt.
@@ -88,7 +90,7 @@ func TestDialogToOwner(t *testing.T) {
 			t.Fatalf("open questions = %+v, want one", qs)
 		}
 		q := qs[0]
-		want := []model.Option{{Label: "Yes"}, {Label: "No"}}
+		want := []model.Option{{Label: optYes}, {Label: "No"}}
 		if q.Kind != model.QuestionDialog || q.Question != pushDialog || q.RunID != run.ID ||
 			!cmp.Equal(want, q.Options) {
 			t.Errorf("question = %+v, want the dialog of %s with options %v", q, run.ID, want)
@@ -320,7 +322,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog,
-			Options: []string{"Yes", "Type something."}})
+			Options: []string{optYes, "Type something."}})
 		if _, err := svc.AnswerText(h.t.Context(), "a1", "", "use a table", owner.Ref{}); err != nil {
 			t.Fatal(err)
 		}

@@ -126,6 +126,9 @@ func wantAPIError(t *testing.T, err error, status int, code string) {
 	}
 }
 
+// typedTable is the text the OA-21 tests type into a dialog.
+const typedTable = "a table"
+
 func TestAnswerRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-1_free_text_on_a_dialog_is_refused_with_the_options", func(t *testing.T) {
@@ -159,18 +162,18 @@ func TestAnswerRoute(t *testing.T) {
 				Options: []model.Option{{Label: "Cards"}, {Label: "Type something.", FreeText: true}}})
 			return err
 		})
-		ack, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: "a table"})
+		ack, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: typedTable})
 		if err != nil || ack.Detail != "option 2: Type something.: a table" {
 			t.Fatalf("Answer = %+v %v, want option 2 with the text", ack, err)
 		}
-		if len(e.del.got) != 1 || e.del.got[0].Typed != "a table" {
+		if len(e.del.got) != 1 || e.del.got[0].Typed != typedTable {
 			t.Errorf("deliveries %+v, want the text typed", e.del.got)
 		}
 	})
 	t.Run("OA-21_text_without_a_free_text_option_is_refused", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: "a table"})
+		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Text: typedTable})
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 		if !strings.Contains(err.Error(), "no free-text option") || len(e.del.got) != 0 {
 			t.Errorf("error %q, sent %v; want a clear refusal and nothing sent", err, e.del.got)

@@ -9,7 +9,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const typeSomething = "Type something."
+const (
+	typeSomething = "Type something."
+	optCards      = "Cards"
+)
 
 // askTextDialog opens a dialog whose last option is the free-text one.
 func (e *env) askTextDialog(t *testing.T, labels ...string) {
@@ -24,7 +27,7 @@ func TestAnswerText(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-21_text_picks_the_free_text_option_and_is_typed", func(t *testing.T) {
 		e := newEnv(t)
-		e.askTextDialog(t, "Cards", "Table", typeSomething)
+		e.askTextDialog(t, optCards, "Table", typeSomething)
 		d, err := e.svc.AnswerText(ctx, taskID, "", "a list", Ref{})
 		if err != nil {
 			t.Fatal(err)
@@ -43,7 +46,7 @@ func TestAnswerText(t *testing.T) {
 	})
 	t.Run("OA-21_text_with_the_free_text_option_number", func(t *testing.T) {
 		e := newEnv(t)
-		e.askTextDialog(t, "Cards", typeSomething, "Chat about this")
+		e.askTextDialog(t, optCards, typeSomething, "Chat about this")
 		if _, err := e.svc.AnswerText(ctx, taskID, "3", "why cards?", Ref{}); err != nil {
 			t.Fatal(err)
 		}
@@ -59,10 +62,10 @@ func TestAnswerText(t *testing.T) {
 			text    string
 			wantMsg string
 		}{
-			{"text_without_a_free_text_option", []string{"Cards", "Table"}, "", "x", "no free-text option"},
-			{"text_with_a_plain_option", []string{"Cards", typeSomething}, "1", "x", "not a free-text option"},
-			{"free_text_option_without_text", []string{"Cards", typeSomething}, "2", "", "--text"},
-			{"free_text_in_the_answer", []string{"Cards", typeSomething}, "hello", "", "takes only an option number"},
+			{"text_without_a_free_text_option", []string{optCards, "Table"}, "", "x", "no free-text option"},
+			{"text_with_a_plain_option", []string{optCards, typeSomething}, "1", "x", "not a free-text option"},
+			{"free_text_option_without_text", []string{optCards, typeSomething}, "2", "", "--text"},
+			{"free_text_in_the_answer", []string{optCards, typeSomething}, "hello", "", "takes only an option number"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				e := newEnv(t)
