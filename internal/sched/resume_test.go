@@ -97,6 +97,7 @@ func TestResume(t *testing.T) {
 
 	t.Run("SP-10_ended_run_is_not_resumed", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
 		h.start()
 		run := h.startOwner("a1")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -113,6 +114,14 @@ func TestResume(t *testing.T) {
 // restartWith reopens the store of a stopped scheduler and starts a fresh one with a runtime set prepares.
 func (h *harness) restartWith(set func(*fakeRuntime)) {
 	h.t.Helper()
+	h.reopen()
+	set(h.rt)
+	h.start()
+}
+
+// reopen closes the store of a stopped scheduler, opens it again and takes a fresh runtime.
+func (h *harness) reopen() {
+	h.t.Helper()
 	if err := h.st.Close(); err != nil {
 		h.t.Fatal(err)
 	}
@@ -121,8 +130,6 @@ func (h *harness) restartWith(set func(*fakeRuntime)) {
 		h.t.Fatal(err)
 	}
 	h.st, h.rt = st, newFakeRuntime()
-	set(h.rt)
-	h.start()
 }
 
 func TestRunFails(t *testing.T) {

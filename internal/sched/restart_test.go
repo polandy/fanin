@@ -350,6 +350,49 @@ func TestRestart(t *testing.T) {
 		r.until(func() bool { return len(r.events("a1", model.EventGateVerdict)) == 2 })
 		r.until(func() bool { return r.loopOf("a1").TaskID == "" })
 	})
+
+	t.Run("SP-18_a_result_reported_while_fanind_is_down_is_taken_on_the_start", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.stop()
+		r.report(run, donePR)
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("SP-18_a_result_whose_head_read_was_cut_off_is_taken_again_on_the_start", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, donePR); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, run.ID, model.RunReported, "")
+		})
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("SP-18_a_gating_task_whose_loop_state_was_not_written_reads_its_gate_again", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, donePR); err != nil {
+				return err
+			}
+			if err := tx.SetRunState(ctx, run.ID, model.RunReported, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, "#42")
+		})
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
 }
 
 // mergedWhileDown records the merge of a1's PR and then evs, as a stop inside the hook leaves them.
