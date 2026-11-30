@@ -121,7 +121,7 @@ func TestReconcile(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "old"})
+		h.addTask(model.Task{ID: "a1", Title: "stuck"})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {
 				return err
@@ -153,16 +153,23 @@ func TestReconcile(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-8_a_question_its_task_no_longer_needs_is_closed", func(t *testing.T) {
+	t.Run("WD-8_a_question_its_task_no_longer_needs_is_closed_once_the_store_takes_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
 		h.startOwner("a1")
+		h.fault("owner_questions", "UPDATE")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionStuck,
 				Question: "a1 is failed: what now?", Options: []model.Option{{Label: "resume"}, {Label: "cancel"}}})
 			return err
 		})
+		h.advance(ReconcileEvery)
+		h.until(h.logged(reconcileCloseFailed))
+		if n := h.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions of a1 = %d, want 1 while the store refuses the close", n)
+		}
+		h.clearFault("owner_questions", "UPDATE")
 		h.advance(ReconcileEvery)
 		h.reconciled("a1", ReconcileStaleQuestion)
 		if n := h.questionsOf("a1"); n != 0 {
@@ -184,5 +191,69 @@ func TestReconcile(t *testing.T) {
 		h.clearFault("timers", "INSERT")
 		h.advance(RetryAfter)
 		h.reconciled("a1", ReconcileNoTimers)
+	})
+	t.Run("WD-8_a_timer_of_an_ended_task_is_disarmed", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: "done by hand"})
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskDone} {
+				if err := tx.SetTaskState(ctx, "a1", st, "by hand"); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		h.quiet()
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "a1", Kind: TimerStall,
+				DueAt: h.clk.Now().Add(24 * time.Hour)})
+			return err
+		})
+		h.advance(ReconcileEvery)
+		h.reconciled("a1", ReconcileStaleTimer+TimerStall)
+		if got := h.timers("a1"); len(got) != 0 {
+			t.Errorf("timers = %v, want none on a done task", got)
+		}
+	})
+
+	t.Run("WD-8_a_failed_owner_ask_is_logged_and_asked_again_by_the_next_pass", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: "stuck"})
+		h.fault("owner_questions", "INSERT")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "spawn failed a-1: gone")
+		})
+		h.advance(ReconcileEvery)
+		h.until(h.logged(reconcileAskFailed))
+		if n := h.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions of a1 = %d, want none while the store refuses the ask", n)
+		}
+		h.clearFault("owner_questions", "INSERT")
+		h.advance(ReconcileEvery)
+		h.reconciled("a1", ReconcileNoQuestion)
+		h.stuckQuestion("a1")
+	})
+
+	t.Run("WD-8_unreadable_questions_fail_the_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		h.startOwner("a1")
+		h.disarmTimers("a1", func(string) bool { return true })
+		h.sql(`DROP TABLE owner_questions`)
+		h.clk.Advance(ReconcileEvery)
+		h.until(h.logged(stepFailed))
+		if got := h.events("a1", model.EventReconciled); len(got) != 0 {
+			t.Errorf("reconciled = %q, want none on an unreadable store", got)
+		}
+		if got := h.timers("a1"); len(got) != 0 {
+			t.Errorf("timers = %v, want none armed on an unreadable store", got)
+		}
 	})
 }

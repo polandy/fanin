@@ -41,6 +41,8 @@ const (
 	EventReviewPosted     EventType = "review_posted"
 	EventReviewFailed     EventType = "review_failed"
 	EventReviewTimedOut   EventType = "review_timed_out"
+	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
+	EventReconciled EventType = "reconciled"
 )
 
 // AllEventTypes lists every EventType.
@@ -51,7 +53,7 @@ var AllEventTypes = []EventType{
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
-	EventReviewTimedOut,
+	EventReviewTimedOut, EventReconciled,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.
