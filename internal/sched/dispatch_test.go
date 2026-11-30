@@ -297,6 +297,28 @@ func TestDispatchStops(t *testing.T) {
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	})
 
+	t.Run("LN-3_consumed_pause_holds_across_a_scheduler_restart", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.RequestPause(ctx, projAlpha)
+			return err
+		})
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(func() bool {
+			paused, err := h.st.Paused(t.Context(), projAlpha)
+			return err == nil && !paused
+		})
+		h.quiet()
+		h.restart()
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 || h.pk.calls() != 0 {
+			t.Fatalf("restarted paused project: %d runs, %d picks, want none", len(runs), h.pk.calls())
+		}
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.Resume(ctx, projAlpha) })
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	})
+
 	t.Run("ci_hold_blocks_fresh_workers_but_its_fix_task", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
