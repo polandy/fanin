@@ -70,6 +70,7 @@ type HeldError struct {
 	msg            string
 }
 
+// Error names the branch, its holder and the fix.
 func (e *HeldError) Error() string { return e.msg }
 
 // Unwrap matches ErrInUse.

@@ -212,8 +212,8 @@ func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runt
 		return false, fmt.Errorf("sched: release worktree %s of %s task %s for branch %s: %w", held.Holder,
 			holder.State, holder.ID, held.Branch, err)
 	}
-	s.logFor(p.Name, spec.TaskID, spec.RunID).InfoContext(ctx, "sched: released a finished task's worktree", "holder", holder.ID,
-		"worktree", held.Holder, "branch", held.Branch)
+	s.logFor(p.Name, spec.TaskID, spec.RunID).InfoContext(ctx, "sched: released a finished task's worktree",
+		"holder", holder.ID, "worktree", held.Holder, "branch", held.Branch)
 	return true, nil
 }
 
