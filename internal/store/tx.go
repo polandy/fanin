@@ -55,12 +55,15 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ev.Project == "" {
 		return 0, fmt.Errorf("%w: event %q has no project; set Event.Project", ErrInvalid, ev.Type)
 	}
+	if err := checkEventStates(ev); err != nil {
+		return 0, err
+	}
 	if ev.At.IsZero() {
 		ev.At = t.now
 	}
-	res, err := t.tx.ExecContext(ctx,
-		`INSERT INTO events (type, project, task_id, run_id, at, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-		string(ev.Type), ev.Project, string(ev.TaskID), string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail))
+	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
+		to_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID), string(ev.RunID),
+		toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To))
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
@@ -128,7 +131,8 @@ func (e *StaleRevisionError) Error() string {
 // Is matches ErrStaleRevision.
 func (e *StaleRevisionError) Is(target error) bool { return target == ErrStaleRevision }
 
-// SetTaskState moves a task to state to, if the model allows it, and appends task_state with detail.
+// SetTaskState moves a task to state to, if the model allows it, and appends task_state with both states and
+// detail.
 func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskState, detail string) error {
 	task, err := readTask(ctx, t.tx, id)
 	if err != nil {
@@ -162,7 +166,7 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
 	}
 	_, err := t.AppendEvent(ctx, model.Event{
-		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail,
+		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail, From: task.State, To: to,
 	})
 	return err
 }
@@ -184,7 +188,7 @@ func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, er
 
 // LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
 func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail
+	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state
 		FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))

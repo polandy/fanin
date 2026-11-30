@@ -61,7 +61,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 // mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS
 // MG-7); neither step can undo the record.
 func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, j.run.ID, model.RunSucceeded, detail); err != nil {
 			return err
 		}

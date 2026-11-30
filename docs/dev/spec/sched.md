@@ -319,8 +319,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
   arms no retry and moves the task to `needs_owner` with
   `ERROR #<n>: fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the
-  head: <error>`, sent as a note. A new head, a posted verdict, the hand-over or a cancel starts the count again;
-  the count lives in memory, so a restart starts it again too.
+  head: <error>`, sent as a note. A new head, a posted verdict, the hand-over or a cancel starts the count again.
+  The count and its head are part of the task's loop state, written with the review's end event, so a restart
+  keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
   that still reads `no_review` goes on as RED, review.
 
@@ -543,11 +544,16 @@ A stop by ctx is never a task failure:
 
 A restart at any moment changes no task: each task ends as it would have without the restart, and no second
 worker, review, merge or hook starts. The loop writes what it keeps of a task to its `task_loop` row whenever it
-changes, after each step and before a merge starts:
+changes: in the transaction of the transition it belongs to (a review's end, a run sent back to work, a merged
+task's end), after each step and before a merge starts. A green verdict keeps the read's row until the merge it
+starts is recorded, so a stop between the two reads the gate again. A held merge is recorded off the loop with
+its `merge_held` event; its row says `merging` until the loop takes the end, so a restart in between runs the merge
+again, which finds the hold again. The row holds:
 
 - the gate state (`gate.State`: waits used, read errors, polls) and the gate phase, `reading` while a gate turn is
   in flight and `checking` while the pre-go check runs;
-- the head fanin's review last posted on (`review_head`);
+- the head fanin's review last posted on (`review_head`), and the failed review runs on one head
+  (`review_fail_head`, `review_fails`);
 - a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight;
 - under `merge.policy: go`, the head of the ready verdict (`ready_head`) and the head the go was for (`go_head`).
 
@@ -565,7 +571,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
   while fanind was down (the event cursor starts at the last event), so it is applied now (MG-12).
 - `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
-  review was posted is not reviewed again.
+  review was posted is not reviewed again. The failed runs counted on the head stay counted, so the cap hands the
+  task to the owner on the same run as without the restart.
 - `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
   a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end is a hook cut off
   by the stop: it is not run again. Its running hold and the task's merge lock stay as they are (MG-5); the lock
@@ -588,9 +595,9 @@ the open tasks of scheduled projects and re-derives each task from the store and
   remote hosts are scheduled.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
-- A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run again. The review
-  fail count, the CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook
-  that failed just before the stop are not resumed.
+- A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run
+  again. The CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook that
+  failed just before the stop are not resumed.
 
 ## Open
 
