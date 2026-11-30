@@ -54,7 +54,7 @@ func matchAny(patterns []string, file string) bool {
 func validateSkip(project string, patterns []string) error {
 	for i, p := range patterns {
 		if _, err := path.Match(strings.TrimSuffix(p, treeSuffix), ""); err != nil {
-			return fmt.Errorf("%w: project %s review_skip_paths[%d] %q is no path pattern: %v; fix or drop it",
+			return fmt.Errorf("%w: project %s review_skip_paths[%d] %q is no path pattern: %w; fix or drop it",
 				runtime.ErrInvalidSpec, project, i, p, err)
 		}
 	}

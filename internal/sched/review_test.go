@@ -378,11 +378,13 @@ func TestFaninReviewOncePerHead(t *testing.T) {
 	t.Run("OC-15_a_pending_head_starts_no_review_until_its_checks_are_green", func(t *testing.T) {
 		pending := noReviewPR(headFirst)
 		pending.Checks[0].State = forge.CheckPending
-		r, rv := reviewRig(t, mergeConfig(), pending, greenAt(headFirst))
+		cfg := mergeConfig()
+		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+		r, rv := reviewRig(t, cfg, pending, greenAt(headFirst))
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(func() bool { return strings.Contains(r.logs.String(), GateWaits) })
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
 		if got := rv.reviewed(); len(got) != 0 {
 			t.Errorf("reviewed heads = %v, want none while a check is pending", got)
 		}
