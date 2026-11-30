@@ -29,7 +29,7 @@ const (
 // and drops the state of a task that has none left (SCENARIOS SP-18).
 func (s *Scheduler) flushLoop(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return nil
+		return nil //nolint:nilerr // a stop by ctx writes nothing: the row keeps what was in flight
 	}
 	ids := map[model.TaskID]bool{}
 	for id := range s.gates {

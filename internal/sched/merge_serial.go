@@ -101,7 +101,7 @@ type mergeJob struct {
 type resumeKind int
 
 const (
-	resumeNone resumeKind = iota
+	_ resumeKind = iota // no restart cut the merge off
 	// resumeMerge reads the forge first: the merge may have landed before the stop.
 	resumeMerge
 	// resumeHook runs only the hook of a recorded merge.
