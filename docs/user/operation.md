@@ -217,6 +217,25 @@ the owner token, reports the run token and webhooks their signature. To open the
 host's LAN address (workers then reach the daemon there too) or put a reverse proxy in front; serve the proxy over
 HTTPS, since the UI sends the owner token with every command.
 
+## Driving fanin from Claude Code
+
+The repository ships four skills in `.claude/skills/` for an orchestrating Claude Code session that works against a
+running `fanind`. Open Claude Code in a checkout of the repository, or copy the four directories into
+`~/.claude/skills/` to use them from any project.
+
+- `overview`: `fanin status`, `fanin overview` and the open questions, owner items first, each with its ready
+  `fanin` command.
+- `agents`: one line per live run from `/api/v1/snapshot`, runs waiting on you first.
+- `decide`: walks the open questions and ready-for-go tasks one at a time with a recommendation and runs the
+  command you pick.
+- `orchestrate`: queues work with `fanin task add` or `fanin task import`, follows it with
+  `fanin wait --owner --after <seq>` and surfaces each owner event.
+
+The skills take the daemon only from the environment: `FANIN_URL` (or `--daemon-url`) and, for commands,
+`FANIN_TOKEN` (or `--token`). Export both in the shell that starts Claude Code; a skill stops with a message when
+`FANIN_URL` is unset. No skill holds a host, address, port, user name or path, and `make ci` fails when a skill
+file contains an IP address or an absolute home path.
+
 ## Owner MCP server
 
 `fanin mcp` serves the owner tools over stdio, so an agent session answers questions without a shell. Register it
