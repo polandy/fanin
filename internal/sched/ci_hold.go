@@ -123,6 +123,9 @@ func (s *Scheduler) fixCancelled(ctx context.Context, p config.Project, id model
 	safego.Go(ctx, log, func(ctx context.Context) {
 		if s.d.BaseCI != nil {
 			head, err := s.d.BaseCI.BaseChecks(ctx, p)
+			if err != nil {
+				log.WarnContext(ctx, CIUnreadLog, "hold", h.ID, "err", err)
+			}
 			if v, _ := baseVerdict(head.Checks); err == nil && v == ciGreen {
 				if _, err := s.liftGreen(ctx, p, h, head.SHA); err != nil {
 					log.ErrorContext(ctx, "sched: cannot lift the ci hold of a cancelled fix task", "hold", h.ID,
