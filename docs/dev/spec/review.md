@@ -12,6 +12,7 @@ starts the run once every check of a head is green and the head has no status ([
 | `review_skill` | `/pr-review` | skill or command the run starts with, followed by the PR number |
 | `review_model` | `sonnet` | model of the headless run |
 | `review_timeout` | `30m` | longest run (OC-3); past it the run is killed and `headless.ErrTimeout` returned |
+| `review_skip_paths` | none | project file only: patterns of low-risk paths whose PRs get no run (OC-17) |
 
 The defaults come from the config schema; `review.Config` without a skill, a model or a positive timeout is
 `runtime.ErrInvalidSpec` before anything runs. The run is a headless `claude -p` (`internal/runtime/headless`);
@@ -32,9 +33,10 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    (`Request.Head`), no check on it but `fanin/review` pending, and at least one besides `fanin/scope` (OC-13);
    otherwise `review.ErrNotSettled` (a moved head, a pending check, no CI) and git never runs. The gate starts a
    review only on all checks green; a failed check that lands meanwhile stays evidence (OC-9).
-2. Read the PR's comments as the baseline.
+2. With `review_skip_paths` set, read the PR's files (`forge.Files`); when every file matches, post the skip
+   below and stop. Then read the PR's comments as the baseline.
 3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
-   Otherwise
+   Otherwise check for an incremental review (see below), then
    `git -C <dir> worktree add -q --detach <dir>/.claude/worktrees/fanin-review-<n> <head sha>` with
    `GIT_LFS_SKIP_SMUDGE=1`. All git goes through `runtime.Runner`.
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
@@ -52,6 +54,31 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 `Result.Text` is the canonical review on one line, cut to 1500 characters. On any error nothing is posted: the
 head keeps no review and the gate stays RED `no review for head <sha>`. A push after the review moves the head,
 and the new head has no status until it is reviewed again or carries the review of a base merge (D5).
+
+## Low-risk paths skip the run (SCENARIOS OC-17)
+
+`review_skip_paths` in a project file lists path patterns: `dir/**` is everything below `dir`, a pattern without
+a slash matches the file name in any directory (`*.md`), any other the whole path with `path.Match`
+(`config/*.yaml`). A PR whose changed files all match gets `fanin/review` `success` with the description
+`review.SkipText` and no run, no worktree and no token usage; CI still gates it. A PR with one other file, or
+without files, gets a run. Unreadable files are an error and post nothing; a pattern `path.Match` cannot read is
+`runtime.ErrInvalidSpec` before anything runs.
+
+## A fix push is reviewed on its diff (SCENARIOS OC-16)
+
+`Request.Since` is the head fanin reviewed last on the task. The new head gets an incremental review when all of
+these hold, else a review of the whole PR:
+
+1. `Since` is a hex SHA other than the head, and its newest `fanin/review` (`forge.CommitChecks`) is a failure.
+2. The newest comment of the baseline that parses as a review is `Not ready`.
+3. `git merge-base --is-ancestor <since> <head>` exits 0 (exit 1 is a full review).
+4. Every file of `git diff --name-only <since> <head>` is named in that comment as a whole path: `internal/x.go`
+   names `internal/x.go`, not `x.go`.
+
+The prompt then adds a note: review only `git diff <since>..<head>`, check that each earlier finding is fixed
+and that the fix adds none, with the earlier comment cut to `review.EarlierLimit` characters. The verdict is
+posted as for any run; `Result.Since` names the earlier head. Any other git exit or an unreadable status is an
+error and posts nothing.
 
 ## A base merge carries the review (SCENARIOS OC-3, ADR-0002)
 

@@ -123,6 +123,20 @@ review_checks:
 fanind downloads the newest unexpired artifact of that name from a run on the head, hashes each PNG and hands them
 to the review, which must name every file on an `Inspected:` line. A missing artifact, a file that is no PNG, a
 width without a file or a limit passed posts no review status; the gate keeps the PR red until the next try works.
+
+`review_skip_paths` lists low-risk paths whose PRs need no review run:
+
+```yaml
+review_skip_paths:
+  - docs/**          # everything below docs/
+  - "*.md"           # a file name in any directory
+  - config/*.yaml    # a whole path
+```
+
+A PR whose changed files all match gets `fanin/review` ready without a run; CI still gates it.
+
+fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
+only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
 
 ## worker-kinds.yaml
@@ -173,6 +187,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
+| `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 
 Settings, in a project file or under `defaults`:
 

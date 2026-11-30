@@ -73,6 +73,7 @@ type Forge interface {
 	Comments(ctx context.Context, repo string, number int) ([]forge.Comment, error)
 	PostStatus(ctx context.Context, st forge.Status) error
 	CommitChecks(ctx context.Context, repo, sha string) ([]forge.Check, error)
+	Files(ctx context.Context, repo string, number int) ([]string, error)
 }
 
 // Events records what a review cost.
@@ -87,6 +88,8 @@ type Config struct {
 	Timeout time.Duration
 	// Render lists the project's render checks (review_checks of kind render).
 	Render []RenderCheck
+	// SkipPaths are the review_skip_paths patterns; a PR whose files all match gets no run (SCENARIOS OC-17).
+	SkipPaths []string
 }
 
 // Request is the review of one PR of one project.
@@ -98,6 +101,8 @@ type Request struct {
 	Number  int
 	// Head is the head the gate read; the review runs only while it is the PR's head.
 	Head string
+	// Since is the head fanin reviewed last on this PR, "" for none; a fix on it may get an incremental review.
+	Since string
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
@@ -113,6 +118,8 @@ type Result struct {
 	// run of its own.
 	ReviewedHead string
 	CommentURL   string
+	// Since is the earlier head an incremental review reviewed the diff from; empty for a review of the whole PR.
+	Since string
 	// Text is the canonical review on one line, cut to TextLimit characters.
 	Text  string
 	Usage headless.Usage
@@ -139,8 +146,9 @@ func Worktree(dir string, number int) string {
 	return filepath.Join(dir, worktreeDir, worktreePrefix+strconv.Itoa(number))
 }
 
-// Review reviews the PR head in a detached worktree and posts the verdict on that head; a head that only merges the
-// base into a ready head carries that review without a run. An error posts nothing.
+// Review reviews the PR head in a detached worktree and posts the verdict on that head; a PR of low-risk paths only
+// is ready and a head that only merges the base into a ready head carries that review, both without a run; a fix
+// in the files of a not-ready review is reviewed on its diff since. An error posts nothing.
 func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err := r.validate(req); err != nil {
 		return Result{}, err
@@ -151,6 +159,12 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	}
 	if err := settled(pr, req.Head); err != nil {
 		return Result{}, err
+	}
+	if skip, err := r.skipped(ctx, req); err != nil || skip {
+		if err != nil {
+			return Result{}, err
+		}
+		return r.skip(ctx, req, pr)
 	}
 	before, err := r.forge.Comments(ctx, req.Repo, req.Number)
 	if err != nil {
@@ -168,6 +182,10 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 			return r.carry(ctx, req, pr, reviewed)
 		}
 	}
+	inc, err := r.incremental(ctx, req, pr, before)
+	if err != nil {
+		return Result{}, err
+	}
 	wt := Worktree(req.Dir, req.Number)
 	if err := r.addWorktree(ctx, req.Dir, wt, pr); err != nil {
 		return Result{}, err
@@ -175,7 +193,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	var res Result
 	ev, err := r.collect(ctx, req, pr, wt)
 	if err == nil {
-		res, err = r.run(ctx, req, pr, wt, before, ev)
+		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
 	if err == nil {
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
@@ -195,6 +213,9 @@ func (r *Reviewer) validate(req Request) error {
 	case r.cfg.Skill == "" || r.cfg.Model == "" || r.cfg.Timeout <= 0:
 		return fmt.Errorf("%w: review of %q has skill %q, model %q, timeout %s; set review_skill, review_model "+
 			"and a positive review_timeout", runtime.ErrInvalidSpec, req.Project, r.cfg.Skill, r.cfg.Model, r.cfg.Timeout)
+	}
+	if err := validateSkip(req.Project, r.cfg.SkipPaths); err != nil {
+		return err
 	}
 	return validateRender(req.Project, r.cfg.Render)
 }
@@ -247,9 +268,13 @@ func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
 // run runs the skill and reads its comment, once more with CorrectionNote when there is no comment or it has no
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
-	ev evidence) (Result, error) {
+	ev evidence, inc *earlier) (Result, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files}
-	prompt := Prompt(r.cfg.Skill, pr) + ev.text
+	base := Prompt(r.cfg.Skill, pr) + ev.text
+	if inc != nil {
+		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
+	}
+	prompt := base
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
 			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: lfsEnv,
@@ -268,7 +293,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 				"authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo, try)
 		}
 		if !ok {
-			prompt = Prompt(r.cfg.Skill, pr) + ev.text + noCommentCorrection()
+			prompt = base + noCommentCorrection()
 			continue
 		}
 		verdict, text, err := Parse(c.Body)
@@ -283,7 +308,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
-		prompt = Prompt(r.cfg.Skill, pr) + ev.text + correction(ue.reason)
+		prompt = base + correction(ue.reason)
 	}
 }
 

@@ -45,8 +45,7 @@ after one blank line, as it is: nothing in it is expanded.
 
 The bash status-line part becomes the `status-line` part: before finishing, call the MCP tool
 `fanin_report` (`faninmcp.ToolReport`) once, then end with the one-line format of the template. The instruction is the
-line right before the format line and appears once. The worker prompt asks for a review of the local diff
-(`/pr-review local diff, no PR yet`) before the first push and not for a PR-level `/pr-review`: fanind's
-`fanin/review` is the only gate review.
+line right before the format line and appears once. No worker prompt asks for a review of the worker's own,
+neither of the local diff nor of the PR: fanind's `fanin/review` is the one review per head (OC-15).
 
 Golden files in `internal/prompt/testdata` pin each rendered template (`go test ./internal/prompt -update`).

@@ -32,6 +32,7 @@
         }
       }
     },
+    "review_skip_paths": {"description": "a PR whose changed files all match one of these patterns is ready without a review run: dir/** is everything below dir, a pattern without a slash matches the file name, any other the whole path (SCENARIOS OC-17)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}
   }
 }

@@ -134,8 +134,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - The prompt is `worker[-oc][-gitea][-analyze].md`, with `{{INCLUDE:part}}` and `{{REPO}}/{{BASE}}/{{HINT}}`
   filled in.
 - A hint is inserted literally. A missing part fails rather than leaving the include in.
-- The status-line sentence appears once, right before the format line. The worker reviews its diff before the
-  first push and runs no PR-level `/pr-review` (fanind's `fanin/review` is the gate review).
+- The status-line sentence appears once, right before the format line. The worker runs no review of its own,
+  neither of its local diff nor of the PR: fanind's `fanin/review` is the one review per head (OC-15).
 - Source: `lib.sh render_prompt`, `prompts/`. Test: `prompts.sh#1-#4`. Mark: CHANGES (C-REPORT).
   Templates move to `internal/prompt`; the status-line part becomes "call `fanin_report`".
 
@@ -994,6 +994,31 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - A run that posted no comment is retried once with a correction note before it counts as failed.
 - Source: the journal (review runs ending with `no review comment`). Test: `internal/review/review_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-15**
+- fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
+  PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
+  reviewed is never reviewed again, even while its status does not show yet.
+- The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
+- Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
+  anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+
+**OC-16**
+- Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
+- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
+  review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier finding is fixed
+  and that the fix adds none. Any other new head gets a review of the whole PR.
+- An unreadable ancestry, diff or status answer is an error and posts nothing.
+- Source: the journal (a full review after a one-line fix). Test: `internal/review/incremental_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-17**
+- Given: a project with `review_skip_paths`.
+- Then: a PR whose changed files all match one of the patterns gets `fanin/review` success
+  `ready: only low-risk paths changed (review_skip_paths), no review run` and no run; CI still gates it. A PR with
+  one other file, or without files, is reviewed.
+- Unreadable files are an error and post nothing; a pattern Go cannot read is an invalid spec before anything runs.
+- Source: —. Test: `internal/review/incremental_test.go`. Mark: CHANGES.
 
 ## 13. deploy-release
 

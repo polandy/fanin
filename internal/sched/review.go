@@ -32,9 +32,10 @@ const (
 )
 
 // PRReviewer runs the project's review skill on head, the head of PR pr the gate read, and posts fanin/review from
-// its verdict; it returns the head it reviewed (SCENARIOS OC-3) or review.ErrNotSettled (OC-13).
+// its verdict; since is the head fanin reviewed last on the task, "" for none (OC-16). It returns the head it
+// reviewed (SCENARIOS OC-3) or review.ErrNotSettled (OC-13).
 type PRReviewer interface {
-	Review(ctx context.Context, p config.Project, run model.Run, pr int, head string) (string, error)
+	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (string, error)
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -62,9 +63,10 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	}
 	s.reviewing[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	log.InfoContext(ctx, "sched: fanin review started", "pr", pr)
+	since := s.reviewed[run.TaskID]
+	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	safego.Go(ctx, log, func(ctx context.Context) {
-		posted, err := s.d.Reviewer.Review(ctx, p, run, pr, head)
+		posted, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.reviewing, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {

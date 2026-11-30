@@ -325,7 +325,10 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   The count and its head are part of the task's loop state, written with the review's end event, so a restart
   keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
-  that still reads `no_review` goes on as RED, review.
+  that still reads `no_review` goes on as RED, review: one review per head (OC-15). A red or pending head is
+  never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
+- The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
+  fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).
 
 ## Opencode delivery (OC-1, OC-2, OC-6, CF-4)
 
