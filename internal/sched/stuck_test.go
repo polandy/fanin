@@ -132,7 +132,7 @@ func TestStuckQuestion(t *testing.T) {
 	t.Run("OA-18_on_start_a_done_task_with_an_open_question_closes_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
-		h.addTask(model.Task{ID: "a1", Title: "old"})
+		h.addTask(model.Task{ID: "a1", Title: "failed first"})
 		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
 		var qid string
 		h.tx(func(ctx context.Context, tx *store.Tx) error {

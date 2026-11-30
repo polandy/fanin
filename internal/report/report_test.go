@@ -22,6 +22,7 @@ const (
 	oldToken = "token-of-run-1"
 	curToken = "token-of-run-2"
 	project  = "alpha"
+	branchX  = "feat/x"
 )
 
 var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -211,7 +212,7 @@ func TestReportPRNumber(t *testing.T) {
 }
 
 func TestReportPushedWithKnownPR(t *testing.T) {
-	pushed := model.Result{Kind: model.ResultPushed, Branch: "feat/x", Text: "review fixed"}
+	pushed := model.Result{Kind: model.ResultPushed, Branch: branchX, Text: "review fixed"}
 	cases := []struct {
 		name  string
 		task  model.Task
@@ -221,16 +222,16 @@ func TestReportPushedWithKnownPR(t *testing.T) {
 		{name: "GH-18_pushed_after_the_runs_done_pr_is_done_pr_for_that_PR",
 			setup: func(t *testing.T, e *env) {
 				if err := e.svc.Report(context.Background(), "r2", curToken,
-					model.Result{Kind: model.ResultDonePR, PR: 42, Branch: "feat/x"}); err != nil {
+					model.Result{Kind: model.ResultDonePR, PR: 42, Branch: branchX}); err != nil {
 					t.Fatalf("Report done_pr: %v", err)
 				}
 			},
-			want: model.Result{Kind: model.ResultDonePR, PR: 42, Branch: "feat/x", Text: "review fixed"}},
+			want: model.Result{Kind: model.ResultDonePR, PR: 42, Branch: branchX, Text: pushed.Text}},
 		{name: "GH-18_pushed_on_a_task_that_names_its_PR_is_done_pr_for_it",
-			task: model.Task{ID: "t1", Project: project, Title: "continue", Shape: model.ShapePR, Branch: "feat/x",
+			task: model.Task{ID: "t1", Project: project, Title: "continue", Shape: model.ShapePR, Branch: branchX,
 				PR: 7},
 			setup: func(*testing.T, *env) {},
-			want:  model.Result{Kind: model.ResultDonePR, PR: 7, Branch: "feat/x", Text: "review fixed"}},
+			want:  model.Result{Kind: model.ResultDonePR, PR: 7, Branch: branchX, Text: pushed.Text}},
 		{name: "GH-18_pushed_without_a_known_PR_stays_pushed",
 			setup: func(*testing.T, *env) {}, want: pushed},
 		{name: "GH-18_pushed_on_an_analysis_task_that_names_a_PR_stays_pushed",
