@@ -36,7 +36,7 @@ tags C-STORE and C-LOCK.
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
-| `project_pauses` | `project` | the pause flag with `requested_at` (0002); `consumed_at` (0011) marks a pause a worker start consumed: the project stays stopped, also across a restart, until `Resume` deletes the row |
+| `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
