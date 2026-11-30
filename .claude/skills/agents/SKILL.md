@@ -9,9 +9,7 @@ One line per live run from the snapshot API. The daemon comes only from `$FANIN_
 stop. Reading needs no token.
 
 ```sh
-curl -fsS "$FANIN_URL/api/v1/snapshot" | jq -r '
-  (.questions | map(.run_id)) as $asking
-  | .runs[] | select(.ended_at == null) | [($asking | index(.id) | if . then 0 else 1 end), .] | @json'
+curl -fsS "$FANIN_URL/api/v1/snapshot" | jq '{asking: [.questions[].run_id], runs: [.runs[] | select(.ended_at == null)], tasks: [.tasks[] | {id, project, title}]}'
 ```
 
 A run is live when it has no `ended_at`. Sort and print:
