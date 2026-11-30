@@ -70,6 +70,14 @@ Then, in the background:
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
 checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
 
+When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
+that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
+worktree is the holder. Only a `done` or `canceled` holder is released: `Worktrees.Release` refuses a dirty tree
+(`ErrDirty`) or one whose `HEAD` `origin/<branch>` lacks after a fetch (`ErrUnpushed`), else removes the tree and
+deletes the local branch, and `Prepare` runs once more. A `failed` holder may be requeued and keeps its tree, as do
+a live one and a path no task has; the spawn then fails on the original `ErrInUse`. A refused release, a git failure
+or an unreadable store fails the spawn with that cause.
+
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
 the task title), cut at 40 characters. `<type>` is the hint's Conventional Commit type, else `feat`; an analysis
@@ -624,6 +632,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
-  and never changes the merge record. A dirty worktree stays, with its local branch. The fast-forward of a clean
+  and never changes the merge record. A dirty worktree stays, with its local branch; a follow-up that adopts the
+  branch then fails with `ErrDirty` (SP-19). The fast-forward of a clean
   checkout on the base is not done yet.
 - A stop between the end of an analysis and its pane close leaves the pane open.

@@ -209,7 +209,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: "fix/3-earlier-work", PR: 41}
-	for _, state := range []model.TaskState{model.TaskDone, model.TaskFailed, model.TaskCanceled} {
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
 		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -247,12 +247,28 @@ func TestSpawnHeldBranch(t *testing.T) {
 			}
 		})
 	}
-	t.Run("SP-19_a_worktree_of_a_live_task_is_never_released", func(t *testing.T) {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskFailed} {
+		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.wt.held = h.seedEarlier(state, hint)
+			h.start()
+			h.addTask(continued)
+			h.until(h.taskIn("alpha-8", model.TaskFailed))
+			if got := h.wt.releasedTrees(); len(got) != 0 {
+				t.Errorf("released = %v, want none", got)
+			}
+		})
+	}
+	t.Run("SP-19_unreadable_runs_of_the_holder_fail_the_spawn_without_a_release", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.wt.held = h.seedEarlier(model.TaskRunning, hint)
+		h.wt.held = h.seedEarlier(model.TaskDone, hint)
+		h.sql(`UPDATE runs SET result = '{' WHERE task_id = 'alpha-3'`)
 		h.start()
 		h.addTask(continued)
 		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
+			t.Errorf("task detail = %q, want it to name the unreadable task alpha-3", got[len(got)-1])
+		}
 		if got := h.wt.releasedTrees(); len(got) != 0 {
 			t.Errorf("released = %v, want none", got)
 		}

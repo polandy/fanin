@@ -64,7 +64,10 @@ func TestFor(t *testing.T) {
 	})
 }
 
-func git(args ...string) []string { return append([]string{"git", "-C", repoPath}, args...) }
+// noRemote is git's stderr for an unreachable origin.
+const noRemote = "could not read from remote"
+
+func git(args ...string) []string { return append([]string{gitProgram, "-C", repoPath}, args...) }
 
 func listing(entries ...[2]string) string {
 	out := "worktree " + repoPath + "\nHEAD aaa\nbranch refs/heads/main\n\n"
@@ -114,7 +117,7 @@ func TestPrepare(t *testing.T) {
 			wantErr: ErrGit},
 		{name: "SP-12_a_failed_fetch_adds_nothing",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, missing},
-				{fetch, testutil.Reply{ExitCode: 128, Stderr: "could not read from remote"}}},
+				{fetch, testutil.Reply{ExitCode: 128, Stderr: noRemote}}},
 			wantErr: ErrGit},
 		{name: "SP-12_an_unreadable_worktree_list_adds_nothing",
 			script:  []step{{list, testutil.Reply{ExitCode: 128, Stderr: "not a git repository"}}},
@@ -172,7 +175,7 @@ func TestPrepareAdopt(t *testing.T) {
 			wantErr: ErrBranchMissing},
 		{name: "SP-17_an_unreadable_origin_adds_nothing",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}},
-				{remote, testutil.Reply{ExitCode: 128, Stderr: "could not read from remote"}}},
+				{remote, testutil.Reply{ExitCode: 128, Stderr: noRemote}}},
 			wantErr: ErrGit},
 		{name: "SP-17_a_local_branch_without_a_worktree_is_refused",
 			script:  []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}},
@@ -215,9 +218,9 @@ func TestPrepareHeld(t *testing.T) {
 func TestRelease(t *testing.T) {
 	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	const old = "/srv/alpha-old"
-	status := []string{"git", "-C", old, "status", "--porcelain"}
+	status := []string{gitProgram, "-C", old, "status", "--porcelain"}
 	fetch := git("fetch", "--quiet", "origin", branch)
-	pushed := []string{"git", "-C", old, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + branch}
+	pushed := []string{gitProgram, "-C", old, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + branch}
 	remove := git("worktree", "remove", old)
 	del := git("branch", "-D", branch)
 	ok := testutil.Reply{}
@@ -242,7 +245,7 @@ func TestRelease(t *testing.T) {
 			script:  []step{{status, testutil.Reply{ExitCode: 128, Stderr: "fatal: not a git repository"}}},
 			wantErr: ErrGit},
 		{name: "SP-19_an_unreadable_origin_stays",
-			script:  []step{{status, ok}, {fetch, testutil.Reply{ExitCode: 128, Stderr: "could not read from remote"}}},
+			script:  []step{{status, ok}, {fetch, testutil.Reply{ExitCode: 128, Stderr: noRemote}}},
 			wantErr: ErrGit},
 		{name: "SP-19_a_failed_push_check_stays",
 			script:  []step{{status, ok}, {fetch, ok}, {pushed, testutil.Reply{ExitCode: 128, Stderr: "bad object"}}},
