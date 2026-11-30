@@ -141,8 +141,8 @@ func TestBlockedVerifyRed(t *testing.T) {
 			!strings.Contains(got, suspectPath) {
 			t.Errorf("task detail = %q, want paused on %s", got, suspectPath)
 		}
-		if got := r.fixTasks(); len(got) != 1 {
-			t.Errorf("fix tasks = %v, want one: the task named the test twice", got)
+		if got := r.fixTasks(); len(got) != 1 || strings.Count(got[0].Prompt, "a1") != 1 {
+			t.Errorf("fix tasks = %v, want one naming a1 once: the task named the test twice", got)
 		}
 		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, suspectPath)
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {

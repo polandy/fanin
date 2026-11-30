@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -99,9 +100,14 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	if len(since)+1 < SuspectRepeats {
 		return "", nil
 	}
-	tasks := []string{string(run.TaskID)}
+	var tasks []string
 	for _, r := range since {
-		tasks = append(tasks, string(r.TaskID))
+		if !slices.Contains(tasks, string(r.TaskID)) {
+			tasks = append(tasks, string(r.TaskID))
+		}
+	}
+	if !slices.Contains(tasks, string(run.TaskID)) {
+		tasks = append(tasks, string(run.TaskID))
 	}
 	id, err := tx.NextTaskID(ctx, p.Name)
 	if err != nil {
