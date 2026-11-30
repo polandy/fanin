@@ -161,6 +161,15 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-18_a_red_PR_nudge_asks_for_done_pr_with_the_PR_number", func(t *testing.T) {
+		want := "`fanin_report` once with `done_pr` and this PR's number"
+		for _, n := range []Name{NudgeFix, NudgeReview, NudgeConflict, NudgeRegate} {
+			if out := mustRender(t, n, vars); !strings.Contains(out, want) {
+				t.Errorf("%s = %q, want it to contain %q", n, out, want)
+			}
+		}
+	})
+
 	t.Run("SP-7_golden", func(t *testing.T) {
 		for _, n := range Names {
 			t.Run(string(n), func(t *testing.T) {

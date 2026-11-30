@@ -237,6 +237,25 @@ func TestCloseStale(t *testing.T) {
 			t.Errorf("CloseStale = %v %v, want not closed", closed, err)
 		}
 	})
+	t.Run("OA-18_a_done_task_closes_every_open_question", func(t *testing.T) {
+		e := newEnv(t)
+		e.ask(t, model.QuestionTranscript, true)
+		e.ask(t, model.QuestionDialog, false)
+		e.to(t, "", model.TaskDone)
+		if closed, err := e.svc.CloseStale(context.Background(), taskID); err != nil || !closed {
+			t.Fatalf("CloseStale = %v %v, want closed", closed, err)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions = %v, want none", qs)
+		}
+	})
+	t.Run("OA-18_a_done_task_without_a_question_closes_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		e.to(t, "", model.TaskDone)
+		if closed, err := e.svc.CloseStale(context.Background(), taskID); err != nil || closed {
+			t.Errorf("CloseStale = %v %v, want not closed", closed, err)
+		}
+	})
 	t.Run("OA-18_an_unknown_task", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.svc.CloseStale(context.Background(), "nope"); !errors.Is(err, store.ErrNotFound) {

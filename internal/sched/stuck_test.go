@@ -129,6 +129,40 @@ func TestStuckQuestion(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-18_on_start_a_done_task_with_an_open_question_closes_it", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.addTask(model.Task{ID: "a1", Title: "old"})
+		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
+		var qid string
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			var err error
+			qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStuck,
+				Question: "a2 waits on failed a1", Options: []model.Option{{Label: owner.StuckRelease},
+					{Label: owner.StuckCancel}}})
+			if err != nil {
+				return err
+			}
+			for _, id := range []model.TaskID{"a1", "a2"} {
+				for _, s := range []model.TaskState{model.TaskRunning, model.TaskDone} {
+					if err := tx.SetTaskState(ctx, id, s, "merged by hand"); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		h.start()
+		h.quiet()
+		if n := h.questionsOf("a2"); n != 0 {
+			t.Errorf("open questions of a2 = %d, want none", n)
+		}
+		got, err := h.st.Question(t.Context(), qid)
+		if want := owner.StaleAnswer + "a2 is done"; err != nil || got.Answer != want {
+			t.Errorf("question = %+v, %v; want it closed with %q", got, err, want)
+		}
+	})
+
 	t.Run("OA-14_the_dependents_of_a_failed_task_are_asked", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
