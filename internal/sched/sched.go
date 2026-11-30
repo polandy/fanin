@@ -140,6 +140,8 @@ type Scheduler struct {
 	reviewing   map[model.TaskID]bool
 	reviewed    map[model.TaskID]string
 	reviewFails map[model.TaskID]reviewFails
+	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
+	saved map[model.TaskID]store.LoopState
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
 	ciReading map[string]bool
 	ciUnread  map[string]bool
@@ -160,7 +162,8 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
+		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -215,6 +218,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	for {
 		changed := s.d.Store.Changed()
 		s.step(ctx)
+		if err := s.flushLoop(ctx); err != nil {
+			s.fail(ctx, err)
+		}
 		wake, err := s.nextWake(ctx)
 		if err != nil {
 			s.fail(ctx, err)

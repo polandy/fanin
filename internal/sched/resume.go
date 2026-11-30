@@ -9,7 +9,8 @@ import (
 )
 
 // resume observes every live run of a scheduled project again and arms its missing timers; a run without a
-// stored pane keeps its slot and starts nothing (SCENARIOS SP-10, SP-11).
+// stored pane keeps its slot and starts nothing (SCENARIOS SP-10, SP-11). Then each task's loop state resumes
+// (SP-18).
 func (s *Scheduler) resume(ctx context.Context) error {
 	tasks, err := s.d.Store.OpenTasks(ctx)
 	if err != nil {
@@ -45,7 +46,7 @@ func (s *Scheduler) resume(ctx context.Context) error {
 		s.watch(ctx, p.Name, run)
 		log.InfoContext(ctx, "sched: resumed run", "agent", run.Worker.Agent)
 	}
-	return nil
+	return s.resumeLoop(ctx, tasks, armed)
 }
 
 // armMissing arms the stall and timeout timers a working or stalled run lacks.

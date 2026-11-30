@@ -216,6 +216,16 @@ These scenarios cover starting a worker and handing it its prompt.
   `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
   Mark: CHANGES.
 
+**SP-18**
+- Given: fanind stops and starts again while a task runs, gates with pending checks, gates with a review in
+  flight, waits green with a held merge, merges, or runs its post-merge hook.
+- Then: the task ends as it would have without the restart, and no second worker, review, merge or hook starts.
+  The loop's state of each task (gate state and phase, reviewed head, held merge, standing go, merge in flight)
+  lives in `task_loop`; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
+  off by the stop keeps its hold (MG-5) and fails the task's hook.
+- Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
+  `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only while idle.
+
 ## 3. Await, stall, nudge budgets
 
 These scenarios cover waiting for a worker's result and nudging it when it stops.

@@ -37,6 +37,7 @@ tags C-STORE and C-LOCK.
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
+| `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `updated_at` |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -118,6 +119,9 @@ A restart opens the same file and reads:
   one run, oldest first.
 - `ProjectTasks(ctx, project)`, `ProjectQuestions(ctx, project)` and `Projects(ctx)` for the per-project Markdown render
   (`docs/dev/spec/render.md`); they return every row, whatever its age or state.
+- `LoopStates(ctx)`: the `task_loop` rows, which the scheduler writes with `Tx.SetLoopState` (an upsert) and
+  `Tx.DropLoopState` whenever its state of a task changes (SCENARIOS SP-18). A `gate_state` that is not JSON is
+  `ErrCorrupt`. Neither write appends an event: the rows are the loop's bookkeeping, not history.
 
 ## Retention
 
@@ -125,3 +129,5 @@ The store keeps everything. Tasks, runs, events, lifted holds, disarmed timers a
 deleted or rewritten: the event log is the audit trail that status, overview and the per-project Markdown log
 are rendered from. Rows are small, so one file holds years of history. Archiving or pruning, if it is ever
 needed, is a separate decision with its own ADR and runs as an explicit owner command, never automatically.
+Two tables are working state, not history: a `project_locks` row is deleted on release and a `task_loop` row is
+replaced on every change and deleted once the loop holds nothing for its task.
