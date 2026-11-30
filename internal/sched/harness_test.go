@@ -3,7 +3,9 @@ package sched
 import (
 	"context"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,6 +38,24 @@ const (
 )
 
 var epoch = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+
+// migrated is a store file with every migration applied: a copy opens far faster than a fresh migration.
+var migrated = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "fanin-sched-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir) //nolint:errcheck // a leftover temp dir fails no test
+	path := filepath.Join(dir, "fanin.db")
+	st, err := store.Open(context.Background(), path, clock.NewManual(epoch))
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
 
 // The schema's default budgets.
 var testBudgets = config.Budgets{FixRoundsPerRun: 2, RolloverPct: 75, MaxTokensPerRun: 3_000_000, MaxRunsPerTask: 3}
@@ -104,6 +124,13 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 	t.Helper()
 	clk := clock.NewManual(epoch)
 	path := filepath.Join(t.TempDir(), "fanin.db")
+	raw, err := migrated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	st, err := store.Open(t.Context(), path, clk)
 	if err != nil {
 		t.Fatal(err)
