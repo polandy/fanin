@@ -45,6 +45,7 @@ type statusJSON struct {
 }
 
 type combinedJSON struct {
+	SHA        string       `json:"sha"`
 	TotalCount int          `json:"total_count"`
 	Statuses   []statusJSON `json:"statuses"`
 }
@@ -60,7 +61,7 @@ func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, err
 	if err != nil {
 		return forge.PR{}, err
 	}
-	checks, err := c.statuses(ctx, repo, pr.HeadSHA)
+	_, checks, err := c.statuses(ctx, repo, pr.HeadSHA)
 	if err != nil {
 		return forge.PR{}, fmt.Errorf("%w: %s#%d head %s: %w", forge.ErrChecksUnreadable, repo, number, pr.HeadSHA, err)
 	}
@@ -126,30 +127,30 @@ func (c *Client) ListOpen(ctx context.Context, repo string) ([]forge.PR, error) 
 }
 
 // statuses reads the latest commit status per context of sha.
-func (c *Client) statuses(ctx context.Context, repo, sha string) ([]forge.Check, error) {
+func (c *Client) statuses(ctx context.Context, repo, sha string) (string, []forge.Check, error) {
 	base, err := repoPath(repo)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	path := base + "/commits/" + url.PathEscape(sha) + "/status"
 	checks := []forge.Check{}
 	for page := 1; page <= MaxPages; page++ {
 		var raw combinedJSON
 		if err := c.do(ctx, call{method: http.MethodGet, path: path, query: pageQuery(page, nil), out: &raw}); err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		for _, s := range raw.Statuses {
 			ch, err := toCheck(s)
 			if err != nil {
-				return nil, fmt.Errorf("%w: GET %s: %w", forge.ErrUnreadable, path, err)
+				return "", nil, fmt.Errorf("%w: GET %s: %w", forge.ErrUnreadable, path, err)
 			}
 			checks = append(checks, ch)
 		}
 		if len(raw.Statuses) < PageLimit || len(checks) >= raw.TotalCount {
-			return checks, nil
+			return raw.SHA, checks, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: GET %s: more than %d pages of %d", forge.ErrUnreadable, path, MaxPages, PageLimit)
+	return "", nil, fmt.Errorf("%w: GET %s: more than %d pages of %d", forge.ErrUnreadable, path, MaxPages, PageLimit)
 }
 
 func toCheck(s statusJSON) (forge.Check, error) {
@@ -207,11 +208,19 @@ func prPath(repo string, number int) (string, error) {
 	return base + "/pulls/" + strconv.Itoa(number), nil
 }
 
-// BranchChecks reads the latest commit status per context on the head of branch (see SCENARIOS MG-8).
-func (c *Client) BranchChecks(ctx context.Context, repo, branch string) ([]forge.Check, error) {
+// BranchChecks reads the head commit of branch and its latest commit status per context (see SCENARIOS MG-8).
+func (c *Client) BranchChecks(ctx context.Context, repo, branch string) (forge.BranchHead, error) {
 	if branch == "" {
-		return nil, fmt.Errorf("%w: checks of %s without a branch; set base in the project file", forge.ErrInvalidRequest,
-			repo)
+		return forge.BranchHead{}, fmt.Errorf("%w: checks of %s without a branch; set base in the project file",
+			forge.ErrInvalidRequest, repo)
 	}
-	return c.statuses(ctx, repo, branch)
+	sha, checks, err := c.statuses(ctx, repo, branch)
+	if err != nil {
+		return forge.BranchHead{}, err
+	}
+	if sha == "" {
+		return forge.BranchHead{}, fmt.Errorf("%w: status of %s %s names no head sha", forge.ErrUnreadable, repo,
+			branch)
+	}
+	return forge.BranchHead{SHA: sha, Checks: checks}, nil
 }

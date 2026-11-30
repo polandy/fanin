@@ -112,19 +112,19 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	return client, gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base}, nil
 }
 
-// BaseChecks reads the checks on the head of p's base branch (SCENARIOS MG-8).
-func (f *forges) BaseChecks(ctx context.Context, p config.Project) ([]forge.Check, error) {
+// BaseChecks reads the head of p's base branch and its checks (SCENARIOS MG-8).
+func (f *forges) BaseChecks(ctx context.Context, p config.Project) (forge.BranchHead, error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
-		return nil, err
+		return forge.BranchHead{}, err
 	}
 	bc, ok := client.(forge.BranchChecks)
 	if !ok {
-		return nil, fmt.Errorf("%w: forge %q of %s cannot read branch checks", forge.ErrInvalidRequest, p.Forge, p.Name)
+		return forge.BranchHead{}, fmt.Errorf("%w: forge %q of %s cannot read branch checks", forge.ErrInvalidRequest, p.Forge, p.Name)
 	}
 	repo, err := f.repo(ctx, p)
 	if err != nil {
-		return nil, err
+		return forge.BranchHead{}, err
 	}
 	return bc.BranchChecks(ctx, repo, p.Base)
 }

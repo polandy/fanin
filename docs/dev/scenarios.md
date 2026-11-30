@@ -602,8 +602,16 @@ These scenarios cover how merges are serialised and what happens after one.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A failed nudge is named in the lift line.
   - `--ci-fix` without a hold merges like any task.
-- Source: `loop.sh:298,319-329,415-418,457`. Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`,
-  `internal/sched/dispatch_test.go`.
+  - Only a failed newest completed run of a check on the base head opens a hold; a cancelled, skipped or
+    superseded run does not.
+  - Before each held merge and on a timer the hold is read again: a green base head lifts it with an event that
+    names the green SHA, cancels a fix task that never started and nudges the live workers with `NUDGE_CI_FIXED`.
+  - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
+    hold`, `lift ci hold`).
+  - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
+- Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
+  Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
+  `internal/sched/merge_ci_test.go`, `internal/owner/stuck_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.
 

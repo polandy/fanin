@@ -154,6 +154,11 @@ A hold stops a task or project until the owner lifts it; `fanin status` lists th
 their ids, and the board of the web UI shows them with a Lift button. Fix the cause the hold names, then
 `fanin hold lift <id>`. A refused lift names the reason.
 
+A `ci` hold comes from a failed check on the base branch's head and names its fix task. It needs no lift by hand
+once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
+its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
+When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.

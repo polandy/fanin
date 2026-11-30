@@ -51,6 +51,9 @@ func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
 // hookFailed is the reason a failed post-merge hook leaves.
 const hookFailed = "failed: deploy exited 1"
 
+// fixTask is the fix task of the ci holds below.
+const fixTask = "fix"
+
 func TestHolds(t *testing.T) {
 	t.Run("MG-4_merge_hold_stops_every_merge_until_lifted", func(t *testing.T) {
 		s, _ := newStore(t)
@@ -82,19 +85,19 @@ func TestHolds(t *testing.T) {
 
 	t.Run("MG-8_ci_hold_stops_workers_and_merges_but_its_fix_task", func(t *testing.T) {
 		s, _ := newStore(t)
-		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "main red", FixTask: "fix"})
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "main red", FixTask: fixTask})
 		checkHolds(t, s, "t1", holdCheck{merge: id, dispatch: id})
-		checkHolds(t, s, "fix", holdCheck{})
-		if d := cmp.Diff([]model.EventType{model.EventHoldSet}, eventTypes(t, s, "fix")); d != "" {
+		checkHolds(t, s, fixTask, holdCheck{})
+		if d := cmp.Diff([]model.EventType{model.EventHoldSet}, eventTypes(t, s, fixTask)); d != "" {
 			t.Errorf("fix task events (-want +got):\n%s", d)
 		}
 	})
 
 	t.Run("MG-4 MG-8 holds are lifted one by one", func(t *testing.T) {
 		s, _ := newStore(t)
-		ci := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: "fix"})
+		ci := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
 		merge := setHold(t, s, model.Hold{ID: "merge-1", Project: project, Kind: model.HoldMerge})
-		checkHolds(t, s, "fix", holdCheck{merge: merge})
+		checkHolds(t, s, fixTask, holdCheck{merge: merge})
 		checkHolds(t, s, "t1", holdCheck{merge: ci, dispatch: ci})
 		liftHold(t, s, ci)
 		checkHolds(t, s, "t1", holdCheck{merge: merge})
@@ -103,6 +106,40 @@ func TestHolds(t *testing.T) {
 		holds, err := s.Holds(context.Background(), project)
 		if err != nil || len(holds) != 0 {
 			t.Errorf("Holds = %v %v, want none active", holds, err)
+		}
+	})
+}
+
+func TestLiftHoldBecause(t *testing.T) {
+	t.Run("MG-8_a_green_lift_names_its_cause", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			holds, err := tx.Holds(ctx, project)
+			if err != nil || len(holds) != 1 || holds[0].ID != id {
+				t.Errorf("Tx.Holds = %+v %v, want the ci hold", holds, err)
+			}
+			return tx.LiftHoldBecause(ctx, id, "main green at bbb222")
+		})
+		evs, err := s.Events(context.Background(), fixTask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := evs[len(evs)-1]
+		if want := "ci hold " + id + " lifted: main green at bbb222"; last.Type != model.EventHoldLifted ||
+			last.Detail != want {
+			t.Errorf("last event = %s %q, want hold_lifted %q", last.Type, last.Detail, want)
+		}
+	})
+	t.Run("MG-8_a_lifted_hold_is_not_found", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		liftHold(t, s, id)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.LiftHoldBecause(ctx, id, "main green")
+		})
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("LiftHoldBecause = %v, want ErrNotFound", err)
 		}
 	})
 }

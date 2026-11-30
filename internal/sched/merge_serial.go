@@ -68,9 +68,9 @@ type PreGoCheck interface {
 	Run(ctx context.Context, req hook.PreGoRequest) (string, error)
 }
 
-// BaseCI reads the latest checks of a project's base branch.
+// BaseCI reads the head of a project's base branch and the checks on it.
 type BaseCI interface {
-	BaseChecks(ctx context.Context, p config.Project) ([]forge.Check, error)
+	BaseChecks(ctx context.Context, p config.Project) (forge.BranchHead, error)
 }
 
 // FailLogs reads the tail of the failed CI step's log of PR pr of a project.
@@ -204,17 +204,17 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if end, stop := s.mergeDropped(ctx, j); stop {
 		return end
 	}
-	if end, held := s.mergeHeld(ctx, j); held {
-		return end
-	}
 	fixFor, err := s.ciHoldFixedBy(ctx, j)
 	if err != nil {
 		return mergeEnd{err: err}
 	}
 	if fixFor == "" {
-		if end, stop := s.baseRed(ctx, j); stop {
+		if end, stop := s.baseCI(ctx, j); stop {
 			return end
 		}
+	}
+	if end, held := s.mergeHeld(ctx, j); held {
+		return end
 	}
 	if regate {
 		if end, stop := s.regate(ctx, j); stop {

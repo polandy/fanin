@@ -33,6 +33,9 @@ const (
 	StuckCancel            = "cancel"
 	StuckRetryGate         = "retry gate"
 	StuckMarkDone          = "mark done"
+	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
+	StuckKeepCIHold = "keep ci hold"
+	StuckLiftCIHold = "lift ci hold"
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -134,6 +137,14 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			return retryGateTx(ctx, tx, q.TaskID, reason)
 		case StuckMarkDone:
 			return markDoneTx(ctx, tx, q.TaskID, reason)
+		case StuckKeepCIHold:
+			return nil
+		case StuckLiftCIHold:
+			h, ok, err := ciHoldOf(ctx, tx, q.TaskID)
+			if err != nil || !ok {
+				return err
+			}
+			return tx.LiftHold(ctx, h.ID)
 		}
 		return fmt.Errorf("%w: %q to stuck question %q; pick one of %s", ErrInvalidAnswer, d.Text, q.ID,
 			optionList(q))
@@ -283,8 +294,34 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		q.Question = fmt.Sprintf("%s waits on %s", task.ID, strings.Join(waits, ", "))
 		q.Options = options(StuckRelease, StuckCancel)
 		return q, true, nil
+	case model.TaskCanceled:
+		h, ok, err := ciHoldOf(ctx, tx, task.ID)
+		if err != nil || !ok {
+			return q, false, err
+		}
+		q.Question = fmt.Sprintf("%s is %s; %s hold %s still stands: %s", task.ID, task.State, h.Kind, h.ID, h.Reason)
+		q.Options = options(StuckKeepCIHold, StuckLiftCIHold)
+		return q, true, nil
 	}
 	return q, false, nil
+}
+
+// ciHoldOf returns the active ci hold whose fix task is task; ok is false when there is none.
+func ciHoldOf(ctx context.Context, tx *store.Tx, task model.TaskID) (model.Hold, bool, error) {
+	t, err := tx.Task(ctx, task)
+	if err != nil {
+		return model.Hold{}, false, err
+	}
+	holds, err := tx.Holds(ctx, t.Project)
+	if err != nil {
+		return model.Hold{}, false, err
+	}
+	for _, h := range holds {
+		if h.Kind == model.HoldCI && h.FixTask == task {
+			return h, true, nil
+		}
+	}
+	return model.Hold{}, false, nil
 }
 
 // strandedOn returns the tasks task waits on that are failed or canceled.

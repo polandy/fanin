@@ -22,7 +22,7 @@ with `net/http` (see Gitea below).
 | `SquashMerge(req)` | view, then `gh pr merge n --repo R --squash --subject S --body B --match-head-commit SHA` |
 | `DeleteBranch(repo, b)` | `gh api --method DELETE repos/R/git/refs/heads/b` |
 | `CommitChecks(repo, sha)` | `gh api graphql` with the `statusCheckRollup` of the commit `object(oid: sha)` (at most 100 checks; an unknown commit is `ErrNotFound`). GitHub only; optional interface `forge.CommitChecks`, for the base-merge review carry (OC-3) |
-| `BranchChecks(repo, b)` | `gh api graphql` with the `statusCheckRollup` of `refs/heads/b` (at most 100 checks, more is unreadable; a missing branch is `ErrNotFound`); Gitea reads `commits/b/status`. Optional interface `forge.BranchChecks`, for the CI hold (MG-8) |
+| `BranchChecks(repo, b)` | the head SHA and checks of branch b: `gh api graphql` with the `oid` and `statusCheckRollup` of `refs/heads/b` (at most 100 checks, more is unreadable; a missing branch is `ErrNotFound`); Gitea reads `commits/b/status` and its `sha`. Optional interface `forge.BranchChecks`, for the CI hold (MG-8) |
 
 Checks are normalised to `pending`, `success`, `failure`, `cancelled` and `skipped`. A check run that is not
 `COMPLETED` is pending; `NEUTRAL` counts as success; `TIMED_OUT`, `ACTION_REQUIRED`, `STARTUP_FAILURE` and

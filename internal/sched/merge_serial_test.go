@@ -126,33 +126,47 @@ func (f *fakeHookRunner) set(err error) {
 	f.err = err
 }
 
-// fakeBaseCI answers from a queue of check sets whose last answer repeats, or fails with err.
+// fakeBaseCI answers from a queue of base heads whose last answer repeats, or fails with err.
 type fakeBaseCI struct {
 	mu      sync.Mutex
-	answers [][]forge.Check
+	answers []forge.BranchHead
 	err     error
 	reads   int
 }
 
-func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) ([]forge.Check, error) {
+func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) (forge.BranchHead, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.err != nil {
-		return nil, f.err
-	}
-	i := min(f.reads, len(f.answers)-1)
 	f.reads++
-	if i < 0 {
-		return nil, nil
+	if f.err != nil {
+		return forge.BranchHead{}, f.err
 	}
-	return f.answers[i], nil
+	if len(f.answers) == 0 {
+		return forge.BranchHead{}, nil
+	}
+	return f.answers[min(f.reads, len(f.answers))-1], nil
 }
 
-func redBase() []forge.Check {
-	return []forge.Check{{Name: "ci", State: forge.CheckSuccess}, {Name: checkBuild, State: forge.CheckFailure}}
+func (f *fakeBaseCI) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
-func greenBase() []forge.Check { return []forge.Check{{Name: checkBuild, State: forge.CheckSuccess}} }
+// The base heads of the fake forge.
+const (
+	redSHA   = "aaa111"
+	greenSHA = "bbb222"
+)
+
+func redBase() forge.BranchHead {
+	return forge.BranchHead{SHA: redSHA, Checks: []forge.Check{{Name: "ci", State: forge.CheckSuccess},
+		{Name: checkBuild, State: forge.CheckFailure}}}
+}
+
+func greenBase() forge.BranchHead {
+	return forge.BranchHead{SHA: greenSHA, Checks: []forge.Check{{Name: checkBuild, State: forge.CheckSuccess}}}
+}
 
 // mergeConfig is testConfig with alpha merging under a hook and four slots.
 func mergeConfig() config.Config {
@@ -578,7 +592,7 @@ func TestMergeCIHold(t *testing.T) {
 
 	t.Run("MG-8_a_red_base_holds_merges_and_fresh_workers_but_lets_the_fix_task_start", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
-		r.baseCI = &fakeBaseCI{answers: [][]forge.Check{redBase()}}
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.start()
 		r.ready("a1", prNumber)
 		redHold(t, r)
@@ -627,7 +641,7 @@ func TestMergeCIHold(t *testing.T) {
 
 	t.Run("MG-8_the_fix_merge_lifts_the_hold_and_nudges_the_others_naming_a_failed_nudge", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
-		r.baseCI = &fakeBaseCI{answers: [][]forge.Check{redBase(), greenBase()}}
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
 		r.start()
 		w1 := r.startOwner("w1")
 		w2 := r.startOwner("w2")
@@ -658,7 +672,7 @@ func TestMergeCIHold(t *testing.T) {
 
 	t.Run("MG-8_a_fix_task_without_a_hold_merges_normally", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
-		r.baseCI = &fakeBaseCI{answers: [][]forge.Check{redBase(), greenBase()}}
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
 		r.start()
 		r.ready("a1", prNumber)
 		h := redHold(t, r)

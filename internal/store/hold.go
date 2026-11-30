@@ -38,7 +38,10 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 }
 
 // LiftHold lifts one active hold and appends hold_lifted; other holds of the project stay.
-func (t *Tx) LiftHold(ctx context.Context, id string) error {
+func (t *Tx) LiftHold(ctx context.Context, id string) error { return t.LiftHoldBecause(ctx, id, "") }
+
+// LiftHoldBecause is LiftHold whose hold_lifted detail ends in ": " and why, when why is set (see SCENARIOS MG-8).
+func (t *Tx) LiftHoldBecause(ctx context.Context, id, why string) error {
 	hold, err := scanHold(t.tx.QueryRowContext(ctx, `SELECT `+holdColumns+` FROM holds WHERE id = ? AND lifted_at = 0`,
 		id))
 	if err != nil {
@@ -47,9 +50,12 @@ func (t *Tx) LiftHold(ctx context.Context, id string) error {
 	if _, err := t.tx.ExecContext(ctx, `UPDATE holds SET lifted_at = ? WHERE id = ?`, toDB(t.now), id); err != nil {
 		return fmt.Errorf("store: lift hold %q: %w", id, err)
 	}
+	detail := fmt.Sprintf("%s hold %s lifted", hold.Kind, id)
+	if why != "" {
+		detail += ": " + why
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
-		Type: model.EventHoldLifted, Project: hold.Project, TaskID: hold.FixTask,
-		Detail: fmt.Sprintf("%s hold %s lifted", hold.Kind, id),
+		Type: model.EventHoldLifted, Project: hold.Project, TaskID: hold.FixTask, Detail: detail,
 	})
 	return err
 }
@@ -93,6 +99,16 @@ func scanHold(sc scanner) (model.Hold, error) {
 // Holds returns the active holds of a project, oldest first.
 func (s *Store) Holds(ctx context.Context, project string) ([]model.Hold, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+holdColumns+` FROM holds WHERE project = ? AND lifted_at = 0
+		ORDER BY created_at, id`, project)
+	if err != nil {
+		return nil, fmt.Errorf("store: read holds of project %q: %w", project, err)
+	}
+	return scanAll(rows, scanHold)
+}
+
+// Holds returns the active holds of a project inside the transaction, oldest first.
+func (t *Tx) Holds(ctx context.Context, project string) ([]model.Hold, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+holdColumns+` FROM holds WHERE project = ? AND lifted_at = 0
 		ORDER BY created_at, id`, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read holds of project %q: %w", project, err)

@@ -1,0 +1,291 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// liftedAt is the hold_lifted detail of ci hold id lifted by a green base head sha.
+func liftedAt(id, sha string) string {
+	return string(model.HoldCI) + " hold " + id + " lifted: " + baseMain + CIGreenNote + sha
+}
+
+// queuedFixHold sets a ci hold whose fix task f1 never starts: it waits on a canceled task.
+func (r *mergeRig) queuedFixHold() model.Hold {
+	r.t.Helper()
+	var id string
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		gone := ownerTask("a0")
+		gone.Project, gone.Shape = projAlpha, model.ShapePR
+		if err := tx.CreateTask(ctx, gone); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "a0", model.TaskCanceled, "gone"); err != nil {
+			return err
+		}
+		fix := ownerTask("f1")
+		fix.Project, fix.Shape, fix.After = projAlpha, model.ShapePR, []model.TaskID{"a0"}
+		if err := tx.CreateTask(ctx, fix); err != nil {
+			return err
+		}
+		var err error
+		id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
+			FixTask: "f1"})
+		return err
+	})
+	r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return ok })
+	return model.Hold{ID: id, Project: projAlpha, Kind: model.HoldCI, FixTask: "f1"}
+}
+
+func (r *mergeRig) loggedN(line string, n int) func() bool {
+	return func() bool { return strings.Count(r.logs.String(), line) >= n }
+}
+
+func TestCIHoldRecheck(t *testing.T) {
+	t.Run("MG-8_red_then_green_on_the_timer_lifts_the_hold_and_cancels_the_queued_fix_task", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
+		r.start()
+		w1 := r.startOwner("w1")
+		h := r.queuedFixHold()
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIHoldStaysLog, 1))
+		if hs := r.holds(); len(hs) != 1 {
+			t.Fatalf("holds = %+v, want the hold kept on a red base", hs)
+		}
+		r.advance(CIHoldRecheck)
+		r.until(func() bool { return len(r.holds()) == 0 })
+		r.until(r.taskIn("f1", model.TaskCanceled))
+		if diff := cmp.Diff([]string{liftedAt(h.ID, greenSHA)}, r.events("f1", model.EventHoldLifted)); diff != "" {
+			t.Errorf("hold_lifted (-want +got):\n%s", diff)
+		}
+		if got, want := r.lastDetail("f1"), liftedAt(h.ID, greenSHA)+FixNotNeeded; got != want {
+			t.Errorf("fix detail = %q, want %q", got, want)
+		}
+		fixed := func() int {
+			return strings.Count(strings.Join(r.events(w1.TaskID, model.EventWorkerNudged), "\n"), string(prompt.NudgeCIFixed))
+		}
+		r.until(func() bool { return fixed() > 0 })
+		r.quiet()
+		if got := fixed(); got != 1 {
+			t.Errorf("ci-fixed nudges of w1 = %d, want 1", got)
+		}
+	})
+
+	t.Run("MG-8_a_hold_lifted_by_hand_disarms_its_timer", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.baseCI = base
+		r.start()
+		h := r.queuedFixHold()
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, h.ID) })
+		r.advance(CIHoldRecheck)
+		r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return !ok })
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		if base.reads != 0 {
+			t.Errorf("base reads = %d, want none after the hold is gone", base.reads)
+		}
+	})
+	t.Run("MG-8_a_green_base_before_a_held_merge_lifts_the_hold_and_nudges_the_running_fix_task", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
+		r.start()
+		r.ready("a1", prNumber)
+		r.ready("a2", prSecond)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		hs := r.holds()
+		if len(hs) != 1 {
+			t.Fatalf("holds = %+v, want one ci hold", hs)
+		}
+		fix := hs[0].FixTask
+		r.until(r.runIn(RunID(fix, 1), model.RunWorking))
+		r.goMerge("a2")
+		r.until(r.taskIn("a2", model.TaskDone))
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.holds(); len(got) != 0 {
+			t.Errorf("holds = %+v, want none", got)
+		}
+		if diff := cmp.Diff([]string{liftedAt(hs[0].ID, greenSHA)}, r.events(fix, model.EventHoldLifted)); diff != "" {
+			t.Errorf("hold_lifted (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{string(prompt.NudgeCIFixed)}, r.events(fix, model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges of the fix task (-want +got):\n%s", diff)
+		}
+		if got := r.task(fix).State; got != model.TaskRunning {
+			t.Errorf("fix task = %s, want the running fix task left running", got)
+		}
+	})
+
+	t.Run("MG-8_a_cancelled_skipped_or_superseded_run_opens_no_hold", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{{SHA: greenSHA, Checks: []forge.Check{
+			{Name: checkBuild, State: forge.CheckFailure, UpdatedAt: at},
+			{Name: checkBuild, State: forge.CheckSuccess, UpdatedAt: at.Add(time.Minute)},
+			{Name: "lint", State: forge.CheckCancelled, UpdatedAt: at},
+			{Name: "docs", State: forge.CheckSkipped, UpdatedAt: at},
+		}}}}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		// unread makes the base unreadable once the hold stands.
+		unread bool
+	}{
+		{name: "MG-8_a_fix_task_cancelled_while_the_base_is_red_opens_a_question"},
+		{name: "MG-8_a_fix_task_cancelled_while_the_base_is_unreadable_opens_a_question", unread: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMergeRig(t, mergeConfig())
+			svc := r.withOwner()
+			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+			r.baseCI = base
+			r.start()
+			r.ready("a1", prNumber)
+			r.goMerge("a1")
+			r.until(r.hasEvent("a1", model.EventMergeHeld))
+			fix := r.holds()[0].FixTask
+			r.until(r.runIn(RunID(fix, 1), model.RunWorking))
+			if tc.unread {
+				base.fail(errors.New("forge down"))
+			}
+			if err := svc.Cancel(t.Context(), fix, "not now"); err != nil {
+				t.Fatal(err)
+			}
+			var q model.OwnerQuestion
+			r.until(func() bool {
+				var err error
+				q, err = r.st.OpenTaskQuestion(t.Context(), fix)
+				return err == nil
+			})
+			labels := []string{}
+			for _, o := range q.Options {
+				labels = append(labels, o.Label)
+			}
+			if diff := cmp.Diff([]string{owner.StuckKeepCIHold, owner.StuckLiftCIHold}, labels); q.Kind != model.QuestionStuck ||
+				diff != "" {
+				t.Errorf("question %+v, options (-want +got):\n%s", q, diff)
+			}
+			if hs := r.holds(); len(hs) != 1 {
+				t.Errorf("holds = %+v, want the hold kept", hs)
+			}
+		})
+	}
+	t.Run("MG-8_a_fix_task_cancelled_on_a_green_base_lifts_the_hold", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		h := r.holds()[0]
+		r.until(r.runIn(RunID(h.FixTask, 1), model.RunWorking))
+		if err := r.owner().Cancel(t.Context(), h.FixTask, "main is green"); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{liftedAt(h.ID, greenSHA)}, r.events(h.FixTask, model.EventHoldLifted)); diff != "" {
+			t.Errorf("hold_lifted (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("MG-8_an_unreadable_base_CI_under_a_ci_hold_goes_to_the_owner", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		ci := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.baseCI = ci
+		r.start()
+		r.ready("a1", prNumber)
+		r.ready("a2", prSecond)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		h := r.holds()[0]
+		ci.fail(errBaseCI)
+		r.goMerge("a2")
+		r.until(r.taskIn("a2", model.TaskNeedsOwner))
+		if got := r.lastDetail("a2"); !strings.Contains(got, errBaseCI.Error()) {
+			t.Errorf("task detail = %q, want the cause", got)
+		}
+		unread := func() int {
+			n := 0
+			for _, note := range r.nt.sent() {
+				if strings.Contains(note.Text, string(model.HoldCI)+" hold "+h.ID) {
+					n++
+				}
+			}
+			return n
+		}
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIUnreadLog, 1))
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIUnreadLog, 2))
+		if n := unread(); n != 1 {
+			t.Errorf("notes on the hold = %d, want one per hold", n)
+		}
+		if hs := r.holds(); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none", got)
+		}
+	})
+}
+
+func TestBaseVerdict(t *testing.T) {
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	later := at.Add(time.Minute)
+	check := func(name string, st forge.CheckState, when time.Time) forge.Check {
+		return forge.Check{Name: name, State: st, UpdatedAt: when}
+	}
+	for _, tc := range []struct {
+		name   string
+		checks []forge.Check
+		want   ciVerdict
+		red    []string
+	}{
+		{"MG-8_a_failed_check_is_red", []forge.Check{check("a", forge.CheckFailure, at), check("b", forge.CheckSuccess, at)},
+			ciRed, []string{"a"}},
+		{"MG-8_a_newer_success_supersedes_a_failure", []forge.Check{check("a", forge.CheckFailure, at),
+			check("a", forge.CheckSuccess, later)}, ciGreen, nil},
+		{"MG-8_a_newer_failure_beats_an_older_success", []forge.Check{check("a", forge.CheckSuccess, at),
+			check("a", forge.CheckFailure, later)}, ciRed, []string{"a"}},
+		{"MG-8_a_cancelled_run_over_a_failure_is_not_red", []forge.Check{check("a", forge.CheckFailure, at),
+			check("a", forge.CheckCancelled, later)}, ciUnsettled, nil},
+		{"MG-8_a_pending_rerun_keeps_the_failure", []forge.Check{check("a", forge.CheckFailure, at),
+			check("a", forge.CheckPending, later)}, ciRed, []string{"a"}},
+		{"MG-8_a_pending_check_is_unsettled", []forge.Check{check("a", forge.CheckSuccess, at),
+			check("b", forge.CheckPending, time.Time{})}, ciUnsettled, nil},
+		{"MG-8_skipped_beside_a_success_is_green", []forge.Check{check("a", forge.CheckSuccess, at),
+			check("b", forge.CheckSkipped, at)}, ciGreen, nil},
+		{"MG-8_only_skipped_is_unsettled", []forge.Check{check("b", forge.CheckSkipped, at)}, ciUnsettled, nil},
+		{"MG-8_no_checks_is_unsettled", nil, ciUnsettled, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, red := baseVerdict(tc.checks)
+			slices.Sort(red)
+			if got != tc.want || !slices.Equal(red, tc.red) {
+				t.Errorf("baseVerdict = %v %v, want %v %v", got, red, tc.want, tc.red)
+			}
+		})
+	}
+}

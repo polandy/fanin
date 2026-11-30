@@ -30,7 +30,7 @@ var rollupFields = fmt.Sprintf(`statusCheckRollup {
 // BranchChecksQuery reads the check runs and statuses on the head of one branch, one page of BranchChecksPage.
 var BranchChecksQuery = `query($owner: String!, $name: String!, $ref: String!) {
   repository(owner: $owner, name: $name) {
-    ref(qualifiedName: $ref) { target { ... on Commit { ` + rollupFields + ` } } }
+    ref(qualifiedName: $ref) { target { ... on Commit { oid ` + rollupFields + ` } } }
   }
 }`
 
@@ -56,6 +56,7 @@ type branchJSON struct {
 		Repository *struct {
 			Ref *struct {
 				Target struct {
+					OID    string      `json:"oid"`
 					Rollup *rollupJSON `json:"statusCheckRollup"`
 				} `json:"target"`
 			} `json:"ref"`
@@ -73,30 +74,39 @@ type commitJSON struct {
 	} `json:"data"`
 }
 
-// BranchChecks reads the checks on the head of branch; a missing branch is forge.ErrNotFound (see SCENARIOS MG-8).
-func (c *Client) BranchChecks(ctx context.Context, repo, branch string) ([]forge.Check, error) {
+// BranchChecks reads the head commit of branch and its checks; a missing branch is forge.ErrNotFound (see SCENARIOS MG-8).
+func (c *Client) BranchChecks(ctx context.Context, repo, branch string) (forge.BranchHead, error) {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || owner == "" || name == "" || branch == "" {
-		return nil, fmt.Errorf("%w: checks of repo %q branch %q; pass owner/name and a branch", forge.ErrInvalidRequest,
+		return forge.BranchHead{}, fmt.Errorf("%w: checks of repo %q branch %q; pass owner/name and a branch", forge.ErrInvalidRequest,
 			repo, branch)
 	}
 	out, err := c.gh(ctx, nil, "api", "graphql", "-f", "query="+BranchChecksQuery, "-f", "owner="+owner,
 		"-f", "name="+name, "-f", "ref=refs/heads/"+branch)
 	if err != nil {
-		return nil, err
+		return forge.BranchHead{}, err
 	}
 	var raw branchJSON
 	if err := decodeStrict(out, &raw); err != nil {
-		return nil, fmt.Errorf("%w: checks of %s %s: %w", forge.ErrUnreadable, repo, branch, err)
+		return forge.BranchHead{}, fmt.Errorf("%w: checks of %s %s: %w", forge.ErrUnreadable, repo, branch, err)
 	}
 	switch repoRef := raw.Data.Repository; {
 	case repoRef == nil:
-		return nil, fmt.Errorf("%w: checks of %s %s: answer without a repository", forge.ErrUnreadable, repo, branch)
+		return forge.BranchHead{}, fmt.Errorf("%w: checks of %s %s: answer without a repository", forge.ErrUnreadable, repo, branch)
 	case repoRef.Ref == nil:
-		return nil, fmt.Errorf("%w: branch %s of %s; push it or fix base in the project file", forge.ErrNotFound,
+		return forge.BranchHead{}, fmt.Errorf("%w: branch %s of %s; push it or fix base in the project file", forge.ErrNotFound,
 			branch, repo)
 	}
-	return convertRollup(raw.Data.Repository.Ref.Target.Rollup, repo+" "+branch)
+	target := raw.Data.Repository.Ref.Target
+	if !shaPattern.MatchString(target.OID) {
+		return forge.BranchHead{}, fmt.Errorf("%w: head of %s %s has oid %q", forge.ErrUnreadable, repo, branch,
+			target.OID)
+	}
+	checks, err := convertRollup(target.Rollup, repo+" "+branch)
+	if err != nil {
+		return forge.BranchHead{}, err
+	}
+	return forge.BranchHead{SHA: target.OID, Checks: checks}, nil
 }
 
 // CommitChecks reads the checks on commit sha; an unknown commit is forge.ErrNotFound (see SCENARIOS OC-3).

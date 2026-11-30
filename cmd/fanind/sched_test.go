@@ -307,8 +307,8 @@ func TestDaemonForges(t *testing.T) {
 			t.Errorf("For = %+v, nil; want an error", target)
 		}
 		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
-		if checks, err := f.BaseChecks(t.Context(), betaOf(t, cfg)); err == nil {
-			t.Errorf("BaseChecks = %+v, nil; want an error", checks)
+		if head, err := f.BaseChecks(t.Context(), betaOf(t, cfg)); err == nil {
+			t.Errorf("BaseChecks = %+v, nil; want an error", head)
 		}
 	})
 
@@ -329,14 +329,15 @@ func TestDaemonForges(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
-		r.Expect(baseArgv, testutil.Reply{Stdout: `{"data":{"repository":{"ref":{"target":{"statusCheckRollup":` +
+		r.Expect(baseArgv, testutil.Reply{Stdout: `{"data":{"repository":{"ref":{"target":{"oid":"abc1234","statusCheckRollup":` +
 			`{"contexts":{"pageInfo":{"hasNextPage":false},"nodes":[{"__typename":"CheckRun","name":"ci",` +
 			`"status":"COMPLETED","conclusion":"FAILURE","startedAt":"` + ghDoneAt + `","completedAt":"` + ghDoneAt +
 			`"}]}}}}}}}`})
 		got, err := f.BaseChecks(t.Context(), betaOf(t, cfg))
 		at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
-		if diff := cmp.Diff([]forge.Check{{Name: "ci", State: forge.CheckFailure, UpdatedAt: at}}, got); err != nil ||
-			diff != "" {
+		want := forge.BranchHead{SHA: "abc1234", Checks: []forge.Check{{Name: "ci", State: forge.CheckFailure,
+			UpdatedAt: at}}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("BaseChecks err %v (-want +got):\n%s", err, diff)
 		}
 	})
