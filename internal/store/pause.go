@@ -40,10 +40,12 @@ func (t *Tx) Resume(ctx context.Context, project string) error {
 	return err
 }
 
-// ConsumePause is called before the next worker of project starts. When the pause flag is set it clears it,
-// appends pause_consumed and returns true: the worker does not start (see SCENARIOS FP-2, CH-3).
+// ConsumePause is called before the next worker of project starts. When the pause flag is pending it marks it
+// consumed (the project stays stopped until Resume, also across a restart), appends pause_consumed and returns
+// true: the worker does not start (see SCENARIOS FP-2, CH-3).
 func (t *Tx) ConsumePause(ctx context.Context, project string) (bool, error) {
-	res, err := t.tx.ExecContext(ctx, `DELETE FROM project_pauses WHERE project = ?`, project)
+	res, err := t.tx.ExecContext(ctx, `UPDATE project_pauses SET consumed_at = ?
+		WHERE project = ? AND consumed_at IS NULL`, toDB(t.now), project)
 	if err != nil {
 		return false, fmt.Errorf("store: consume the pause of project %q: %w", project, err)
 	}
@@ -55,10 +57,27 @@ func (t *Tx) ConsumePause(ctx context.Context, project string) (bool, error) {
 	return err == nil, err
 }
 
+// Stopped lists the projects whose pause a worker start consumed and no Resume cleared yet.
+func (s *Store) Stopped(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project FROM project_pauses WHERE consumed_at IS NOT NULL`)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the stopped projects: %w", err)
+	}
+	out, err := scanAll(rows, func(r scanner) (string, error) {
+		var p string
+		return p, r.Scan(&p)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the stopped projects: %w", err)
+	}
+	return out, nil
+}
+
 // Paused reports whether project has a pause flag that no worker start consumed yet.
 func (s *Store) Paused(ctx context.Context, project string) (bool, error) {
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_pauses WHERE project = ?`, project).
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM project_pauses
+		WHERE project = ? AND consumed_at IS NULL`, project).
 		Scan(&n); err != nil {
 		return false, fmt.Errorf("store: read the pause of project %q: %w", project, err)
 	}

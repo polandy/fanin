@@ -191,6 +191,13 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		return fmt.Errorf("sched: read the event cursor: %w", err)
 	}
 	s.cursor = seq
+	stopped, err := s.d.Store.Stopped(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: restore the paused projects: %w", err)
+	}
+	for _, p := range stopped {
+		s.stopped[p] = true
+	}
 	if err := s.resume(ctx); err != nil {
 		return err
 	}

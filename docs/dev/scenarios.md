@@ -1107,6 +1107,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 
 **FP-2**
 - The stop file ends the loop `stopped on request` before the next worker, and is consumed.
+- A consumed pause keeps the project stopped across a daemon restart until `resume`.
 - Source: `loop.sh:414`. Test: `loop.sh#14`. Mark: CHANGES (`fanin pause`).
 
 **FP-3**
