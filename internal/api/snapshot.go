@@ -65,7 +65,8 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
-		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{}, Tokens: []wire.TokenTotal{}, LastSeq: seq,
+		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
+		Tokens: []wire.TokenTotal{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.

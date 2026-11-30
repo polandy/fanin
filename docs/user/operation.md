@@ -327,7 +327,10 @@ no usage.
   500.
 - `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
-  number and gate verdict line), holds with the command that lifts them, and decisions.
+  number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
+  project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
+  with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
+  reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
 - `fanin doctor` checks config, store, herdr, the forge login and the `fanin/review` branch protection per project,
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a

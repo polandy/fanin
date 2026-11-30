@@ -109,7 +109,8 @@ func TestOverview(t *testing.T) {
 		for _, want := range []string{
 			"tokens (billable-weighted)",
 			"pr opus fix: 2 calls, input 50, cache creation 4, cache read 300, output 5, billable 110",
-			"pr (default) nudge: 1 calls, input 0, cache creation 0, cache read 0, output 0, billable 0, 1 MISSING usage reading",
+			"pr (default) nudge: 1 calls, input 0, cache creation 0, cache read 0, output 0, billable 0, " +
+				"1 MISSING usage reading",
 		} {
 			if code != 0 || !strings.Contains(out, want) {
 				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
