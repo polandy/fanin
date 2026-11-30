@@ -147,10 +147,13 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
 - `done`: finished. This is terminal.
-- `paused`: a budget (fix rounds, review nudges, a second conflict) is spent. Read the reason in `fanin status`,
-  fix the cause, then `fanin task resume <task>`.
+- `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
+  it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
+  `fanin task resume <task>`.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
-  worker reports `BLOCKED`, a PR is closed, or a gate times out. Answer it and the task goes on or ends.
+  worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
+  and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
+  recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
 - `failed`: the run ended in an error, such as a nudge that could not be delivered. The reason is on the task;
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.
@@ -294,9 +297,10 @@ A daemon that cannot be reached, or a refused call, is a tool error that names t
 `fanin worker-mcp` serves the worker tools over stdio. fanind sets `FANIN_URL`, `FANIN_RUN_ID` and `FANIN_RUN_TOKEN`
 for each run; without them the command refuses to start and names the missing variable.
 
-- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url` or `text`): the run's result. `kind` is one of
-  `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; texts are kept as one line of at most 400
-  characters.
+- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason` or `test`): the run's result.
+  `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report names
+  `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`. Texts are
+  kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.

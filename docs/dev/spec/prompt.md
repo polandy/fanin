@@ -21,8 +21,9 @@ The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progr
 (NUDGE_CONTINUE, a stop without a result), `nudge-secure` (NUDGE_SECURE, push the unpushed commits),
 `nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `Vars.Log` appends the failed step's log tail in a code fence),
 `nudge-review` (HINT, the review text), `nudge-conflict` (HINT and BASE, merge `origin/<base>` in, never
-rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16) and `nudge-ci-fixed`
-(BASE, the base branch is green again; merge it in). The red-PR nudges (`nudge-fix`, `nudge-review`,
+rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-ci-fixed`
+(BASE, the base branch is green again; merge it in) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
+and open the PR, the forge CI decides, BR-2). The red-PR nudges (`nudge-fix`, `nudge-review`,
 `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this PR's number (GH-18).
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.

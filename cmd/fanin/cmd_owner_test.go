@@ -220,7 +220,7 @@ func TestGoHoldPauseCommands(t *testing.T) {
 func TestTaskCancelCommand(t *testing.T) {
 	t.Run("OA-8_cancel_ends_the_task_with_the_reason", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
-		code, out, errOut := ownerRun(t, url, argTask, taskCancel, "a1", "--reason", "merged outside fanind")
+		code, out, errOut := ownerRun(t, url, argTask, taskCancel, "a1", flagReason, "merged outside fanind")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -237,7 +237,7 @@ func TestTaskCancelCommand(t *testing.T) {
 		}
 	})
 	t.Run("OA-8_usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{argTask, taskCancel}, {argTask, taskCancel, "--reason", "x"},
+		for _, args := range [][]string{{argTask, taskCancel}, {argTask, taskCancel, flagReason, "x"},
 			{argTask, taskCancel, "a1", "a2"}, {argTask, taskCancel, "a1", argWhy, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
@@ -249,7 +249,7 @@ func TestTaskCancelCommand(t *testing.T) {
 func TestTaskResumeCommand(t *testing.T) {
 	t.Run("OA-11_resume_queues_the_needs_owner_task_with_the_reason", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
-		code, out, errOut := ownerRun(t, url, argTask, taskResume, "a1", "--reason", "budget raised")
+		code, out, errOut := ownerRun(t, url, argTask, taskResume, "a1", flagReason, "budget raised")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -287,7 +287,7 @@ func TestTaskReleaseCommand(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		code, out, errOut := ownerRun(t, url, argTask, taskRelease, "a2", "--reason", "a1 is obsolete")
+		code, out, errOut := ownerRun(t, url, argTask, taskRelease, "a2", flagReason, "a1 is obsolete")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}

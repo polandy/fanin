@@ -46,8 +46,22 @@
           "description": "pull request number; required for done_pr",
           "type": "integer"
         },
+        "reason": {
+          "description": "required for blocked: verify_red_outside_diff, needs_secret, needs_decision or env_broken",
+          "enum": [
+            "verify_red_outside_diff",
+            "needs_secret",
+            "needs_decision",
+            "env_broken"
+          ],
+          "type": "string"
+        },
+        "test": {
+          "description": "repo path of the red test, with an optional :line; required for verify_red_outside_diff",
+          "type": "string"
+        },
         "text": {
-          "description": "reason for nothing, the question for blocked, or a note; one line, at most 400 characters are kept",
+          "description": "reason for nothing, the question or cause for blocked, or a note; one line, at most 400 characters are kept",
           "type": "string"
         }
       },

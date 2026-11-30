@@ -13,7 +13,7 @@ import (
 func TestResultNormalize(t *testing.T) {
 	t.Run("AW-2_long_blocked_question_is_one_line_cut_to_400", func(t *testing.T) {
 		long := strings.Repeat("why ü?\n\tthen ", 200)
-		r := model.Result{Kind: model.ResultBlocked, Text: long}.Normalize()
+		r := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: long}.Normalize()
 		if strings.ContainsAny(r.Text, "\n\r\t") {
 			t.Errorf("text has line breaks or tabs: %q", r.Text)
 		}
@@ -64,8 +64,21 @@ func TestResultValidate(t *testing.T) {
 			IssueURL: "https://f.example/" + strings.Repeat("a", model.FieldCap)}, false},
 		{"nothing", model.Result{Kind: model.ResultNothing, Text: "queue empty"}, true},
 		{"nothing_without_reason", model.Result{Kind: model.ResultNothing}, false},
-		{"blocked", model.Result{Kind: model.ResultBlocked, Text: "which DB?"}, true},
-		{"blocked_without_question", model.Result{Kind: model.ResultBlocked, Text: " \n "}, false},
+		{"blocked", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which DB?"}, true},
+		{"blocked_without_question", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: " \n "}, false},
+		{"BR-1_blocked_without_reason", model.Result{Kind: model.ResultBlocked, Text: "which DB?"}, false},
+		{"BR-1_blocked_unknown_reason", model.Result{Kind: model.ResultBlocked, Reason: "tired", Text: "x"}, false},
+		{"BR-1_needs_secret", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "x"}, true},
+		{"BR-1_env_broken", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "x"}, true},
+		{"BR-1_verify_red_with_test", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff,
+			Test: "internal/a/a_test.go:12", Text: "red on main too"}, true},
+		{"BR-1_verify_red_without_test", model.Result{Kind: model.ResultBlocked,
+			Reason: model.ReasonVerifyRedOutsideDiff, Text: "red on main too"}, false},
+		{"BR-1_reason_on_another_kind", model.Result{Kind: model.ResultNothing, Reason: model.ReasonEnvBroken,
+			Text: "x"}, false},
+		{"BR-1_test_on_another_reason", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Test: "a_test.go", Text: "x"}, false},
 		{"unknown_kind", model.Result{Kind: "done"}, false},
 	}
 	for _, tt := range tests {
@@ -78,6 +91,20 @@ func TestResultValidate(t *testing.T) {
 				t.Fatalf("err = %v, want ErrInvalidResult", err)
 			}
 		})
+	}
+}
+
+func TestSuspectKey(t *testing.T) {
+	tests := map[string]string{
+		"tests/e2e/a.spec.ts:43":        "tests/e2e/a.spec.ts",
+		"\ttests/e2e/a.spec.ts\n":       "tests/e2e/a.spec.ts",
+		"internal/a/a_test.go:TestFoo":  "internal/a/a_test.go:TestFoo",
+		"internal/a/a_test.go:12:TestX": "internal/a/a_test.go:12:TestX",
+	}
+	for in, want := range tests {
+		if got := model.SuspectKey(in); got != want {
+			t.Errorf("SuspectKey(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

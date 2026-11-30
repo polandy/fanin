@@ -25,6 +25,20 @@ const (
 // Kinds lists every Kind.
 var Kinds = []Kind{KindDonePR, KindPushed, KindCommitted, KindIssue, KindNothing, KindBlocked}
 
+// Reason is the class of a blocked report; fanind decides what follows from it.
+type Reason string
+
+// The blocked reasons; model.AllBlockedReasons holds the same list.
+const (
+	ReasonVerifyRedOutsideDiff Reason = "verify_red_outside_diff"
+	ReasonNeedsSecret          Reason = "needs_secret"
+	ReasonNeedsDecision        Reason = "needs_decision"
+	ReasonEnvBroken            Reason = "env_broken"
+)
+
+// Reasons lists every Reason.
+var Reasons = []Reason{ReasonVerifyRedOutsideDiff, ReasonNeedsSecret, ReasonNeedsDecision, ReasonEnvBroken}
+
 // TextCap is how many characters of Branch and Text the daemon keeps, joined into one line (see SCENARIOS AW-2).
 const TextCap = 400
 
@@ -48,7 +62,9 @@ type Report struct {
 	Branch   string `json:"branch,omitempty" jsonschema:"branch name; required for pushed and committed"`
 	Issue    int    `json:"issue,omitempty" jsonschema:"issue number; required for issue"`
 	IssueURL string `json:"issue_url,omitempty" jsonschema:"web address of the issue, absolute http(s)"`
-	Text     string `json:"text,omitempty" jsonschema:"reason for nothing, the question for blocked, or a note; one line, at most 400 characters are kept"`
+	Text     string `json:"text,omitempty" jsonschema:"reason for nothing, the question or cause for blocked, or a note; one line, at most 400 characters are kept"`
+	Reason   Reason `json:"reason,omitempty" jsonschema:"required for blocked: verify_red_outside_diff, needs_secret, needs_decision or env_broken"`
+	Test     string `json:"test,omitempty" jsonschema:"repo path of the red test, with an optional :line; required for verify_red_outside_diff"`
 }
 
 // Progress is a worker's heartbeat with an optional note.

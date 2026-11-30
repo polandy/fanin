@@ -18,7 +18,10 @@ const (
 // ServerName is the implementation name the worker server announces.
 const ServerName = "fanin-worker"
 
-const kindProperty = "kind"
+const (
+	kindProperty   = "kind"
+	reasonProperty = "reason"
+)
 
 // NewServer returns the worker MCP server whose tools forward to c; a failed call is a tool error, never a success.
 func NewServer(c *Client, version string) (*mcp.Server, error) {
@@ -70,10 +73,10 @@ func text(s string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
 }
 
-// ReportSchema returns the JSON Schema of a Report, with the kinds as an enum.
+// ReportSchema returns the JSON Schema of a Report, with the kinds and reasons as enums.
 func ReportSchema() (*jsonschema.Schema, error) { return schemaWithKinds[Report]() }
 
-// ResultFileSchema returns the JSON Schema of result.json, with the kinds as an enum.
+// ResultFileSchema returns the JSON Schema of result.json, with the kinds and reasons as enums.
 func ResultFileSchema() (*jsonschema.Schema, error) { return schemaWithKinds[ResultFile]() }
 
 func schemaWithKinds[T any]() (*jsonschema.Schema, error) {
@@ -87,6 +90,13 @@ func schemaWithKinds[T any]() (*jsonschema.Schema, error) {
 	}
 	for _, k := range Kinds {
 		kind.Enum = append(kind.Enum, string(k))
+	}
+	reason, ok := s.Properties[reasonProperty]
+	if !ok {
+		return nil, fmt.Errorf("faninmcp: schema of %T has no %q property", *new(T), reasonProperty)
+	}
+	for _, r := range Reasons {
+		reason.Enum = append(reason.Enum, string(r))
 	}
 	return s, nil
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -34,6 +35,37 @@ var AllResultKinds = []ResultKind{
 // ParseResultKind reads a reported result kind; an unknown value is ErrUnknownValue.
 func ParseResultKind(s string) (ResultKind, error) { return parse("result kind", s, AllResultKinds) }
 
+// BlockedReason is the class a blocked result names; fanind decides what follows (see SCENARIOS BR-1).
+type BlockedReason string
+
+// The blocked reasons.
+const (
+	// ReasonVerifyRedOutsideDiff is a check that is red for a cause outside the worker's diff; Test names it.
+	ReasonVerifyRedOutsideDiff BlockedReason = "verify_red_outside_diff"
+	// ReasonNeedsSecret is a credential or secret only the owner can provide.
+	ReasonNeedsSecret BlockedReason = "needs_secret"
+	// ReasonNeedsDecision is a design, product or scope question for the owner.
+	ReasonNeedsDecision BlockedReason = "needs_decision"
+	// ReasonEnvBroken is a worker environment that cannot build or test, such as a missing tool.
+	ReasonEnvBroken BlockedReason = "env_broken"
+)
+
+// AllBlockedReasons lists every BlockedReason.
+var AllBlockedReasons = []BlockedReason{
+	ReasonVerifyRedOutsideDiff, ReasonNeedsSecret, ReasonNeedsDecision, ReasonEnvBroken,
+}
+
+// ParseBlockedReason reads a reported blocked reason; an unknown value is ErrUnknownValue.
+func ParseBlockedReason(s string) (BlockedReason, error) {
+	return parse("blocked reason", s, AllBlockedReasons)
+}
+
+// lineSuffix is a trailing ":<line>" of a test path.
+var lineSuffix = regexp.MustCompile(`:[0-9]+$`)
+
+// SuspectKey is the test a suspect-test report names, without a trailing line number.
+func SuspectKey(test string) string { return lineSuffix.ReplaceAllString(strings.TrimSpace(test), "") }
+
 // Result is a worker's structured report.
 type Result struct {
 	Kind ResultKind
@@ -47,12 +79,17 @@ type Result struct {
 	IssueURL string
 	// Text is the reason of nothing, the question of blocked, or a note on any kind.
 	Text string
+	// Reason is the class of blocked.
+	Reason BlockedReason `json:",omitempty"`
+	// Test is the repo path of the red test of verify_red_outside_diff.
+	Test string `json:",omitempty"`
 }
 
 // Normalize returns r with Branch and Text cut to one line of at most FieldCap characters.
 func (r Result) Normalize() Result {
 	r.Branch = CapField(r.Branch)
 	r.Text = CapField(r.Text)
+	r.Test = CapField(r.Test)
 	r.IssueURL = strings.TrimSpace(r.IssueURL)
 	return r
 }
@@ -83,7 +120,33 @@ func (r Result) Validate() error {
 	if missing != "" {
 		return fmt.Errorf("%w: kind %q needs %s", ErrInvalidResult, r.Kind, missing)
 	}
+	if err := r.validReason(); err != nil {
+		return err
+	}
 	return validIssueURL(r.IssueURL)
+}
+
+// validReason checks that blocked names a known reason, verify_red_outside_diff its test, and no other kind either.
+func (r Result) validReason() error {
+	if r.Kind != ResultBlocked {
+		if r.Reason != "" || r.Test != "" {
+			return fmt.Errorf("%w: kind %q takes no reason or test; send them only with %s", ErrInvalidResult,
+				r.Kind, ResultBlocked)
+		}
+		return nil
+	}
+	if _, err := ParseBlockedReason(string(r.Reason)); err != nil {
+		return fmt.Errorf("%w: %s needs a reason: %w", ErrInvalidResult, ResultBlocked, err)
+	}
+	hasTest := strings.TrimSpace(r.Test) != ""
+	switch {
+	case r.Reason == ReasonVerifyRedOutsideDiff && !hasTest:
+		return fmt.Errorf("%w: reason %s needs the red test's repo path in test", ErrInvalidResult, r.Reason)
+	case r.Reason != ReasonVerifyRedOutsideDiff && hasTest:
+		return fmt.Errorf("%w: reason %s takes no test; send test only with %s", ErrInvalidResult, r.Reason,
+			ReasonVerifyRedOutsideDiff)
+	}
+	return nil
 }
 
 // validIssueURL accepts an empty URL or an absolute http(s) URL of at most FieldCap characters; a URL is never cut.

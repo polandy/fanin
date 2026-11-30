@@ -103,6 +103,8 @@ type Result struct {
 	Issue    int    `json:"issue,omitempty"`
 	IssueURL string `json:"issue_url,omitempty"`
 	Text     string `json:"text,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Test     string `json:"test,omitempty"`
 }
 
 // Run is one worker session; its report token is never part of the API.

@@ -122,6 +122,11 @@ func TestReportRoutes(t *testing.T) {
 			faninmcp.Report{Kind: faninmcp.KindDonePR}, http.StatusBadRequest, wire.CodeBadRequest},
 		{"unknown_kind_is_refused", "r2", runToken,
 			faninmcp.Report{Kind: "finished", Text: "x"}, http.StatusBadRequest, wire.CodeBadRequest},
+		{"BR-1_blocked_with_an_unknown_reason_is_refused", "r2", runToken,
+			faninmcp.Report{Kind: faninmcp.KindBlocked, Reason: "tired", Text: "x"}, http.StatusBadRequest,
+			wire.CodeBadRequest},
+		{"BR-1_blocked_without_a_reason_is_refused", "r2", runToken,
+			faninmcp.Report{Kind: faninmcp.KindBlocked, Text: "x"}, http.StatusBadRequest, wire.CodeBadRequest},
 		{"unknown_run", "r9", runToken,
 			faninmcp.Report{Kind: faninmcp.KindNothing, Text: "x"}, http.StatusNotFound, wire.CodeNotFound},
 	}

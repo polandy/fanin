@@ -44,7 +44,7 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 		return model.Result{}, fmt.Errorf("report: %w", err)
 	}
 	return model.Result{Kind: kind, PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
-		Text: r.Text}, nil
+		Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test}, nil
 }
 
 // Report stores res as the run's result and appends result_reported; pushed on a PR task whose PR is known is

@@ -81,7 +81,7 @@ func TestNeedsOwnerAsks(t *testing.T) {
 		{name: "OA-16_a_blocked_analysis_asks_the_owner",
 			run: func(r *mergeRig) model.Run {
 				run := r.startAnalysis("a1")
-				r.report(run, model.Result{Kind: model.ResultBlocked, Text: "no access to the repo"})
+				r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "no access to the repo"})
 				return run
 			},
 			want: worked, text: "a1 is needs_owner: blocked a1-1: no access to the repo"},
@@ -222,7 +222,7 @@ func TestNeedsOwnerFaults(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.fault("owner_questions", "INSERT")
-		h.report(run, model.Result{Kind: model.ResultBlocked, Text: "no access to the repo"})
+		h.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "no access to the repo"})
 		h.until(h.logged(stepFailed))
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task after the fault = %s, want it left %s", got, model.TaskRunning)

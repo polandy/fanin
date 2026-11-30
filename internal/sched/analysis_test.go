@@ -214,7 +214,7 @@ func TestAnalysisResults(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startAnalysis("a1")
-		h.report(run, model.Result{Kind: model.ResultBlocked, Text: question})
+		h.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: question})
 		h.until(h.hasEvent("a1", model.EventNotified))
 		want := BlockedDetail + run.Worker.Agent + ": " + question
 		if got := h.task("a1").State; got != model.TaskNeedsOwner {
@@ -239,7 +239,7 @@ func TestAnalysisResults(t *testing.T) {
 		h.nt.err = errNoteDown
 		h.start()
 		run := h.startAnalysis("a1")
-		h.report(run, model.Result{Kind: model.ResultBlocked, Text: question})
+		h.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: question})
 		h.until(h.hasEvent("a1", model.EventNotifyFailed))
 		if got := h.task("a1").State; got != model.TaskNeedsOwner {
 			t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
