@@ -57,7 +57,8 @@ type ReleaseInput struct {
 // AnswerInput is the input of fanin_answer.
 type AnswerInput struct {
 	Task   string `json:"task" jsonschema:"task id of the open question"`
-	Answer string `json:"answer" jsonschema:"option number 1-9, or free text when the question allows text"`
+	Answer string `json:"answer,omitempty" jsonschema:"option number 1-9, or free text when the question allows text"`
+	Text   string `json:"text,omitempty" jsonschema:"text to type into a dialog's free-text option (Type something.); answer may name that option or stay empty"`
 	// QuestionID and Revision come from fanin_questions; a question answered or replaced since is refused.
 	QuestionID string `json:"question_id,omitempty" jsonschema:"id of the question you answer, from fanin_questions"`
 	Revision   int64  `json:"revision,omitempty" jsonschema:"task_revision of that question, from fanin_questions"`
@@ -87,7 +88,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, s.questions)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        ToolAnswer,
-		Description: "Answer the open question of a task. An option number must name one of the question's options; an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
+		Description: "Answer the open question of a task. An option number must name one of the question's options; text is typed into a dialog's free-text option (Type something.); an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
 	}, s.answer)
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        ToolGo,
@@ -121,10 +122,10 @@ func (s *server) questions(ctx context.Context, _ *mcp.CallToolRequest, _ Questi
 }
 
 func (s *server) answer(ctx context.Context, _ *mcp.CallToolRequest, in AnswerInput) (*mcp.CallToolResult, any, error) {
-	if in.Task == "" || in.Answer == "" {
-		return failText("%s needs task and answer; pass both", ToolAnswer), nil, nil
+	if in.Task == "" || (in.Answer == "" && in.Text == "") {
+		return failText("%s needs task and answer or text; pass them", ToolAnswer), nil, nil
 	}
-	ack, err := s.c.Answer(ctx, in.Task, wire.AnswerRequest{Answer: in.Answer, QuestionID: in.QuestionID,
+	ack, err := s.c.Answer(ctx, in.Task, wire.AnswerRequest{Answer: in.Answer, Text: in.Text, QuestionID: in.QuestionID,
 		Revision: in.Revision})
 	if err != nil {
 		return s.fail(ToolAnswer+" "+in.Task, err), nil, nil

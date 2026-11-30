@@ -1,0 +1,87 @@
+package owner
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// Parse reads raw as an answer to q: an option number 1..MaxOptionNumber that q has, or free text when q allows
+// it. Anything else is ErrInvalidAnswer, with the options (see SCENARIOS OA-1).
+func Parse(q model.OwnerQuestion, raw string) (Delivery, error) {
+	return ParseText(q, raw, "")
+}
+
+// ParseText is Parse with text for a free-text dialog option. With text, raw is empty or names that option; without
+// text, that option is refused, as nothing would be typed.
+func ParseText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
+	raw, text = strings.TrimSpace(raw), strings.TrimSpace(text)
+	if text != "" {
+		return parseTyped(q, raw, text)
+	}
+	mode := DeliverPrompt
+	if q.Kind == model.QuestionDialog {
+		mode = DeliverKey
+	}
+	if len(raw) == 1 && raw[0] >= '1' && raw[0] <= '0'+MaxOptionNumber {
+		n := int(raw[0] - '0')
+		if n <= len(q.Options) && q.Options[n-1].FreeText {
+			return Delivery{}, fmt.Errorf("%w: option %d of question %q (%s) takes text; pass it with --text",
+				ErrInvalidAnswer, n, q.ID, q.Options[n-1].Label)
+		}
+		if n <= len(q.Options) {
+			return Delivery{Question: q, Mode: mode, Option: n, Text: q.Options[n-1].Label}, nil
+		}
+		return Delivery{}, fmt.Errorf("%w: option %d of question %q; pick one of %s", ErrInvalidAnswer, n, q.ID,
+			optionList(q))
+	}
+	if raw != "" && q.AllowText {
+		return Delivery{Question: q, Mode: DeliverPrompt, Text: raw}, nil
+	}
+	return Delivery{}, fmt.Errorf("%w: %q to question %q takes only an option number; pick one of %s",
+		ErrInvalidAnswer, raw, q.ID, optionList(q))
+}
+
+// parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
+func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
+	if q.Kind != model.QuestionDialog {
+		if raw == "" && q.AllowText {
+			return Delivery{Question: q, Mode: DeliverPrompt, Text: text}, nil
+		}
+		return Delivery{}, fmt.Errorf("%w: question %q takes text as its answer, not --text with %q; pick one of %s",
+			ErrInvalidAnswer, q.ID, raw, optionList(q))
+	}
+	n := 0
+	switch {
+	case raw == "":
+		for i, o := range q.Options {
+			if o.FreeText {
+				n = i + 1
+				break
+			}
+		}
+		if n == 0 {
+			return Delivery{}, fmt.Errorf("%w: question %q has no free-text option for the text; pick one of %s",
+				ErrInvalidAnswer, q.ID, optionList(q))
+		}
+	case len(raw) == 1 && raw[0] >= '1' && raw[0] <= '0'+MaxOptionNumber && int(raw[0]-'0') <= len(q.Options):
+		n = int(raw[0] - '0')
+		if !q.Options[n-1].FreeText {
+			return Delivery{}, fmt.Errorf("%w: option %d of question %q (%s) is not a free-text option; "+
+				"drop --text or pick one of %s", ErrInvalidAnswer, n, q.ID, q.Options[n-1].Label, optionList(q))
+		}
+	default:
+		return Delivery{}, fmt.Errorf("%w: %q to question %q is no option number; pick one of %s",
+			ErrInvalidAnswer, raw, q.ID, optionList(q))
+	}
+	return Delivery{Question: q, Mode: DeliverKey, Option: n, Text: q.Options[n-1].Label, Typed: text}, nil
+}
+
+func optionList(q model.OwnerQuestion) string {
+	parts := make([]string, 0, len(q.Options))
+	for i, o := range q.Options {
+		parts = append(parts, fmt.Sprintf("%d) %s", i+1, o.Label))
+	}
+	return strings.Join(parts, ", ")
+}

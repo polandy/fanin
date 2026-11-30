@@ -49,6 +49,11 @@ question of another task, one that is not the newest open one, or a revision oth
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded
    (SCENARIOS OA-1).
+   A dialog option the worker shows as `Type something.` or `Chat about this` is a free-text option
+   (`Option.FreeText`, `model.FreeTextLabels`). `Answer` with `--text` (`AnswerRequest.Text`, `fanin_answer` `text`)
+   picks it (the number in the answer, else the first one) and types the text: a key press, then the text as a
+   prompt; the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
+   option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21).
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
 3. Record: in one transition the question is answered (`question_answered` with `owner answer for <run>: <answer>`,

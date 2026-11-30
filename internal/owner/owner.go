@@ -88,6 +88,16 @@ type Delivery struct {
 	Option int
 	// Text is the picked option's label or the free text.
 	Text string
+	// Typed is the text to type once a free-text dialog option is pressed.
+	Typed string
+}
+
+// Recorded is the answer as the question and the event log keep it.
+func (d Delivery) Recorded() string {
+	if d.Typed == "" {
+		return d.Text
+	}
+	return d.Text + ": " + d.Typed
 }
 
 // Deliverer hands an answer to the worker of the question's run. The scheduler provides the real one.
@@ -145,7 +155,7 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 	}
 	opts := make([]model.Option, 0, len(d.Options))
 	for _, o := range d.Options {
-		opts = append(opts, model.Option{Label: o})
+		opts = append(opts, model.Option{Label: o, FreeText: slices.Contains(model.FreeTextLabels, o)})
 	}
 	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
 		Options: opts}
@@ -215,6 +225,12 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 // Answer validates raw against the task's open question and ref, delivers it and only then records it. An
 // invalid or stale answer or a failed delivery records nothing (see SCENARIOS OA-1, OA-2, OA-3, OA-9).
 func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref Ref) (Delivery, error) {
+	return s.AnswerText(ctx, task, raw, "", ref)
+}
+
+// AnswerText is Answer with text for a dialog's free-text option: raw picks the option (empty: the first free-text
+// one) and text is typed into it (see SCENARIOS OA-21).
+func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref Ref) (Delivery, error) {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 	if err := s.checkRef(ctx, task, ref); err != nil {
@@ -232,7 +248,7 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q is not its newest open one %q; answer that one",
 			ErrStaleAnswer, ref.QuestionID, task, q.ID)
 	}
-	d, err := Parse(q, raw)
+	d, err := ParseText(q, raw, text)
 	if err != nil {
 		return Delivery{}, err
 	}
@@ -244,7 +260,7 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 			ErrDelivery, q.ID, task, err)
 	}
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded()); err != nil {
 			return err
 		}
 		err := resumeTaskAt(ctx, tx, q, seen.Revision)
@@ -318,35 +334,4 @@ func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev 
 		to = model.TaskRunning
 	}
 	return tx.SetTaskStateAt(ctx, q.TaskID, rev, to, answeredDetail)
-}
-
-// Parse reads raw as an answer to q: an option number 1..MaxOptionNumber that q has, or free text when q allows
-// it. Anything else is ErrInvalidAnswer, with the options (see SCENARIOS OA-1).
-func Parse(q model.OwnerQuestion, raw string) (Delivery, error) {
-	raw = strings.TrimSpace(raw)
-	mode := DeliverPrompt
-	if q.Kind == model.QuestionDialog {
-		mode = DeliverKey
-	}
-	if len(raw) == 1 && raw[0] >= '1' && raw[0] <= '0'+MaxOptionNumber {
-		n := int(raw[0] - '0')
-		if n <= len(q.Options) {
-			return Delivery{Question: q, Mode: mode, Option: n, Text: q.Options[n-1].Label}, nil
-		}
-		return Delivery{}, fmt.Errorf("%w: option %d of question %q; pick one of %s", ErrInvalidAnswer, n, q.ID,
-			optionList(q))
-	}
-	if raw != "" && q.AllowText {
-		return Delivery{Question: q, Mode: DeliverPrompt, Text: raw}, nil
-	}
-	return Delivery{}, fmt.Errorf("%w: %q to question %q takes only an option number; pick one of %s",
-		ErrInvalidAnswer, raw, q.ID, optionList(q))
-}
-
-func optionList(q model.OwnerQuestion) string {
-	parts := make([]string, 0, len(q.Options))
-	for i, o := range q.Options {
-		parts = append(parts, fmt.Sprintf("%d) %s", i+1, o.Label))
-	}
-	return strings.Join(parts, ", ")
 }

@@ -60,7 +60,10 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	}
 	h := handle(q.Project, run)
 	if d.Mode == owner.DeliverKey {
-		return o.Runtime.Press(ctx, h, strconv.Itoa(d.Option))
+		if err := o.Runtime.Press(ctx, h, strconv.Itoa(d.Option)); err != nil || d.Typed == "" {
+			return err
+		}
+		return o.Runtime.Prompt(ctx, h, d.Typed)
 	}
 	return o.Runtime.Prompt(ctx, h, d.Text)
 }
