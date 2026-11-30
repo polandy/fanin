@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -38,7 +39,7 @@ func (t timed) Run(ctx context.Context, cmd Cmd) (Result, error) {
 		}
 	})
 	res, err := t.inner.Run(rctx, cmd)
-	if err != nil && context.Cause(rctx) == error(te) {
+	if err != nil && errors.Is(context.Cause(rctx), te) {
 		return res, fmt.Errorf("run %q: %w", cmd.Argv[0], te)
 	}
 	return res, err

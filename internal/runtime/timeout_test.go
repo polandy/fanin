@@ -17,6 +17,8 @@ import (
 	"github.com/polandy/fanin/internal/sched"
 )
 
+const git = "git"
+
 var epoch = time.Unix(1_700_000_000, 0)
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -34,13 +36,13 @@ func hangThenFire(t *testing.T, r *testutil.RecordingRunner, clk *clock.Manual, 
 func TestCmdWithoutTimeoutIsRefused(t *testing.T) {
 	t.Run("FP-8_a_command_without_a_timeout_is_refused_before_it_runs", func(t *testing.T) {
 		for _, d := range []time.Duration{0, -time.Second} {
-			err := runtime.Cmd{Argv: []string{"git", "status"}, Timeout: d}.Validate()
+			err := runtime.Cmd{Argv: []string{git, "status"}, Timeout: d}.Validate()
 			if !errors.Is(err, runtime.ErrNoTimeout) {
 				t.Errorf("Validate(timeout %s) = %v, want ErrNoTimeout", d, err)
 			}
 		}
 		r := testutil.NewRecordingRunner(t)
-		_, err := runtime.Timed(r, clock.NewManual(epoch), quiet).Run(context.Background(), runtime.Cmd{Argv: []string{"git"}})
+		_, err := runtime.Timed(r, clock.NewManual(epoch), quiet).Run(context.Background(), runtime.Cmd{Argv: []string{git}})
 		if !errors.Is(err, runtime.ErrNoTimeout) || len(r.Calls()) != 0 {
 			t.Errorf("Run = %v after %d calls, want ErrNoTimeout and no call", err, len(r.Calls()))
 		}
@@ -71,7 +73,7 @@ func TestHangingCallsTimeOut(t *testing.T) {
 					return github.New(rt, clock.NewManual(epoch), quiet).WatchRun(ctx, "o/r", 5)
 				}
 			}},
-		{"git", []string{"git", "-C", proj.Path, "log", "--format=%h %s", "refs/heads/feat/a", "--not", "--remotes", "--"}, runtime.GitTimeout,
+		{git, []string{git, "-C", proj.Path, "log", "--format=%h %s", "refs/heads/feat/a", "--not", "--remotes", "--"}, runtime.GitTimeout,
 			func(rt runtime.Runner) func(context.Context) error {
 				return func(ctx context.Context) error {
 					_, err := sched.GitUnpushed{Runner: rt}.Unpushed(ctx, proj, "feat/a")
