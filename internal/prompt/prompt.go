@@ -55,8 +55,8 @@ const (
 var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnalyze}
 
 // Nudges lists every shipped nudge.
-var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeFix, NudgeReview,
-	NudgeConflict, NudgePushed, NudgeVerifyRed}
+var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
+	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeVerifyRed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

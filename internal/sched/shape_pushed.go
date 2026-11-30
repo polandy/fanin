@@ -18,7 +18,8 @@ const PushedNudges = 1
 const SecuredNudges = 1
 
 // pushedNudge sends a worker that opens its own PR back to work with nudge-pushed while the task has had fewer
-// than PushedNudges; ok reports whether it did (SCENARIOS GH-16).
+// than PushedNudges; the first pushed report after nudge-secure gets nudge-secured instead and costs no
+// PushedNudges. ok reports whether it did (SCENARIOS GH-16, GH-19).
 func (s *Scheduler) pushedNudge(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) (ok bool, err error) {
 	if !s.endsWithPR(p, task) {
