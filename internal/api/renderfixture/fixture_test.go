@@ -1,0 +1,144 @@
+package renderfixture
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/api/wire"
+)
+
+const fixturePath = "../testdata/render/fixture.json"
+
+func loadTestFixture(t *testing.T) *Fixture {
+	t.Helper()
+	f, err := os.Open(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	fx, err := Load(f)
+	if err != nil {
+		t.Fatalf("Load(%s): %v", fixturePath, err)
+	}
+	return fx
+}
+
+func get(t *testing.T, srv *httptest.Server, path string, out any) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("GET %s: %v", path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("GET %s: decode: %v", path, err)
+		}
+	}
+	return resp.StatusCode
+}
+
+// see SCENARIOS UI-1: the fixture loads and the real server serves its snapshot and the embedded UI.
+func TestUI1_FixtureServesSnapshot(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	if got := len(snap.Projects); got != 5 {
+		t.Errorf("projects = %v, want 5", snap.Projects)
+	}
+	if len(snap.Questions) < 2 {
+		t.Errorf("questions = %d, want at least 2 open", len(snap.Questions))
+	}
+	ready := 0
+	for _, b := range snap.Board {
+		ready += len(b.Ready)
+	}
+	if ready < 2 {
+		t.Errorf("ready PRs = %d, want at least 2", ready)
+	}
+	if len(snap.Holds) < 2 {
+		t.Errorf("holds = %d, want at least 2", len(snap.Holds))
+	}
+	if len(snap.Runs) < 3 {
+		t.Errorf("runs = %d, want at least 3", len(snap.Runs))
+	}
+	warned := 0
+	for _, host := range snap.Hosts {
+		if host.Warning != "" {
+			warned++
+		}
+	}
+	if len(snap.Hosts) != 2 || warned != 1 {
+		t.Errorf("hosts = %+v, want 2 hosts, 1 unreachable", snap.Hosts)
+	}
+	if snap.LastSeq == 0 {
+		t.Error("last_seq = 0, want the fixture's events")
+	}
+	if code := get(t, srv, "/ui/", nil); code != http.StatusOK {
+		t.Errorf("GET /ui/ = %d, want 200", code)
+	}
+}
+
+// see SCENARIOS UI-1: the fixture clock is fixed, so two snapshots agree and the stream has no live changes.
+func TestUI1_FixtureClockIsFixed(t *testing.T) {
+	fx := loadTestFixture(t)
+	if a, b := fx.Clock().Now(), fx.Clock().Now(); !a.Equal(b) || !a.Equal(fx.Now) {
+		t.Errorf("clock moved: %v, %v, fixture now %v", a, b, fx.Now)
+	}
+	if _, err := fx.Source().OpenTasks(context.Background()); err != nil {
+		t.Errorf("OpenTasks: %v", err)
+	}
+}
+
+// see SCENARIOS UI-1: a malformed fixture is an error that names the problem.
+func TestUI1_MalformedFixtureIsError(t *testing.T) {
+	cases := []struct{ name, json, want string }{
+		{"not json", `{`, "fixture"},
+		{"unknown field", `{"now":"2026-11-28T12:00:00Z","projcts":[]}`, "projcts"},
+		{"no time", `{"projects":["a"]}`, "now"},
+		{"task without project", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"tasks":[{"ID":"t1","State":"queued"}]}`, "t1"},
+		{"run of an unknown task", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"runs":[{"ID":"r1","TaskID":"nope"}]}`, "nope"},
+		{"unknown state", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"tasks":[{"ID":"t1","Project":"a","State":"sleeping"}]}`, "sleeping"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Load(strings.NewReader(tc.json))
+			if err == nil {
+				t.Fatal("Load = nil error, want one")
+			}
+			if !errors.Is(err, ErrFixture) {
+				t.Errorf("error = %v, want ErrFixture", err)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q does not name %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS UI-1: an empty owner token is refused, never served open.
+func TestUI1_EmptyTokenIsError(t *testing.T) {
+	fx := loadTestFixture(t)
+	if _, err := fx.Handler(""); err == nil {
+		t.Fatal("Handler(\"\") = nil error, want one")
+	}
+}

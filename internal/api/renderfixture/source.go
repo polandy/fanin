@@ -1,0 +1,91 @@
+package renderfixture
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// source answers the API's reads from the fixture; nothing changes, so Changed never fires.
+type source struct {
+	f     *Fixture
+	never chan struct{}
+}
+
+func (s *source) OpenTasks(context.Context) ([]model.Task, error) {
+	return slices.Clone(s.f.Tasks), nil
+}
+
+func (s *source) DoneTasks(context.Context) ([]model.Task, error) { return slices.Clone(s.f.Done), nil }
+
+func (s *source) Runs(_ context.Context, task model.TaskID) ([]model.Run, error) {
+	var out []model.Run
+	for _, r := range s.f.Runs {
+		if r.TaskID == task {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.Run) int { return a.Number - b.Number })
+	return out, nil
+}
+
+func (s *source) OpenQuestions(context.Context) ([]model.OwnerQuestion, error) {
+	return slices.Clone(s.f.Questions), nil
+}
+
+func (s *source) AllHolds(context.Context) ([]model.Hold, error) { return slices.Clone(s.f.Holds), nil }
+
+func (s *source) Locks(context.Context) ([]model.Lock, error) { return slices.Clone(s.f.Locks), nil }
+
+// LatestEvents returns the newest event of each project, by project.
+func (s *source) LatestEvents(context.Context) ([]model.Event, error) {
+	newest := map[string]model.Event{}
+	for _, e := range s.f.Events {
+		if cur, ok := newest[e.Project]; !ok || e.Seq > cur.Seq {
+			newest[e.Project] = e
+		}
+	}
+	out := make([]model.Event, 0, len(newest))
+	for _, e := range newest {
+		out = append(out, e)
+	}
+	slices.SortFunc(out, func(a, b model.Event) int { return strings.Compare(a.Project, b.Project) })
+	return out, nil
+}
+
+func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, error) {
+	var out []model.Event
+	for _, e := range s.f.Events {
+		if e.TaskID == task {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (s *source) EventsAfter(_ context.Context, seq int64, limit int) ([]model.Event, error) {
+	var out []model.Event
+	for _, e := range s.f.Events {
+		if e.Seq > seq && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (s *source) LastEventSeq(context.Context) (int64, error) {
+	if len(s.f.Events) == 0 {
+		return 0, nil
+	}
+	return s.f.Events[len(s.f.Events)-1].Seq, nil
+}
+
+func (s *source) Changed() <-chan struct{} { return s.never }
+
+// fleet answers the hosts view with the fixture's hosts.
+type fleet []wire.Host
+
+func (f fleet) Hosts(context.Context) ([]wire.Host, error) { return slices.Clone(f), nil }

@@ -1350,6 +1350,19 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   and non-empty in fanind's environment (`forge_tokens`: `forge`, `env`, `set`); the value is never in the answer.
 - Source: —. Test: `internal/api/api_test.go`, `cmd/fanind/forgetokens_test.go`. Mark: CHANGES (new).
 
+## 27. Web UI render check
+
+**UI-1**
+- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280 and 390 px from fixture data served by a
+  fixture fanind (the real `api.Server` and embedded UI over an in-memory source), and uploads the pictures as the
+  artifact `fanin-render`.
+- Source: —. Test: `internal/api/renderfixture/fixture_test.go`, the `render` CI job. Mark: CHANGES (new).
+
+**UI-2**
+- The render fails on a page error, a request that answers 4xx or 5xx or fails, or a page wider than its viewport.
+  The script presses no answer, go, cancel or hold button.
+- Source: —. Test: `scripts/render/selfcheck.test.js` (Node, run by the `render` CI job). Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:
