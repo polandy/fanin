@@ -82,7 +82,9 @@ type Result struct {
 	// Wait is set for PENDING only.
 	Wait Wait
 	// Cause is set for RED only.
-	Cause   Cause
+	Cause Cause
+	// Also lists the further causes of a RED whose reasons name more than one (SCENARIOS GH-17).
+	Also    []Cause
 	Reasons []string
 	// Head is the PR head a CauseNoReview RED is for.
 	Head string

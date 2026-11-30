@@ -56,6 +56,8 @@ var (
 	ErrUnreadable = errors.New("review: unreadable review")
 	// ErrNoComment is a run that posted or edited no comment on the PR.
 	ErrNoComment = errors.New("review: no review comment")
+	// ErrNotSettled is a head that moved since the gate read it or whose checks are not all done; no review runs.
+	ErrNotSettled = errors.New("review: the head's checks are not settled")
 	// ErrSudoPassword is a run that stopped at a sudo password prompt.
 	ErrSudoPassword = errors.New("review: the run asked for a sudo password")
 )
@@ -94,6 +96,8 @@ type Request struct {
 	RunID   model.RunID
 	Repo    string
 	Number  int
+	// Head is the head the gate read; the review runs only while it is the PR's head.
+	Head string
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
@@ -145,6 +149,9 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if err := settled(pr, req.Head); err != nil {
+		return Result{}, err
+	}
 	before, err := r.forge.Comments(ctx, req.Repo, req.Number)
 	if err != nil {
 		return Result{}, fmt.Errorf("review: comments of %s#%d before the run: %w", req.Repo, req.Number, err)
@@ -182,9 +189,9 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 
 func (r *Reviewer) validate(req Request) error {
 	switch {
-	case req.Project == "" || req.Repo == "" || req.Number <= 0 || req.Dir == "":
-		return fmt.Errorf("%w: review of project %q repo %q PR %d dir %q; pass all four", runtime.ErrInvalidSpec,
-			req.Project, req.Repo, req.Number, req.Dir)
+	case req.Project == "" || req.Repo == "" || req.Number <= 0 || req.Dir == "" || req.Head == "":
+		return fmt.Errorf("%w: review of project %q repo %q PR %d head %q dir %q; pass all five",
+			runtime.ErrInvalidSpec, req.Project, req.Repo, req.Number, req.Head, req.Dir)
 	case r.cfg.Skill == "" || r.cfg.Model == "" || r.cfg.Timeout <= 0:
 		return fmt.Errorf("%w: review of %q has skill %q, model %q, timeout %s; set review_skill, review_model "+
 			"and a positive review_timeout", runtime.ErrInvalidSpec, req.Project, r.cfg.Skill, r.cfg.Model, r.cfg.Timeout)
@@ -237,7 +244,8 @@ func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
 	return r.git(context.WithoutCancel(ctx), dir, nil, "worktree", "remove", "--force", wt)
 }
 
-// run runs the skill and reads its comment, once more with CorrectionNote when the comment has no verdict.
+// run runs the skill and reads its comment, once more with CorrectionNote when there is no comment or it has no
+// verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence) (Result, error) {
 	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files}
@@ -255,9 +263,13 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)
 		}
 		c, ok := changed(before, after)
+		if !ok && try == MaxTries {
+			return res, fmt.Errorf("%w: %s %d on %s posted or edited no comment in %d tries; check that gh is "+
+				"authenticated for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo, try)
+		}
 		if !ok {
-			return res, fmt.Errorf("%w: %s %d on %s posted or edited no comment; check that gh is authenticated "+
-				"for the review run", ErrNoComment, r.cfg.Skill, req.Number, req.Repo)
+			prompt = Prompt(r.cfg.Skill, pr) + ev.text + noCommentCorrection()
+			continue
 		}
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
@@ -330,6 +342,12 @@ func Prompt(skill string, pr forge.PR) string {
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()
+}
+
+func noCommentCorrection() string {
+	return fmt.Sprintf("\n%s: you posted no review comment. Post it with gh pr comment so its first line is `## %s` "+
+		"and its last line `%s: %s` or `%s: %s`.\n", CorrectionNote, CommentMark, VerdictLabel, Ready, VerdictLabel,
+		NotReady)
 }
 
 func correction(reason string) string {

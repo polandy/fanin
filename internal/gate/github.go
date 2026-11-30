@@ -14,9 +14,6 @@ func GitHub(pr forge.PR) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
-	if pr.Mergeable == forge.MergeableConflicted {
-		return red(CauseConflict, string(forge.MergeableConflicted))
-	}
 	var ci []forge.Check
 	var review *forge.Check
 	for i, c := range pr.Checks {
@@ -30,13 +27,10 @@ func GitHub(pr forge.PR) Result {
 	}
 	verdict := reviewReason(review, pr.HeadSHA)
 	bad, running := sortChecks(ci)
+	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
+		return res
+	}
 	switch {
-	case len(bad) > 0:
-		reasons := []string{"failed: " + strings.Join(bad, ", ")}
-		if verdict != "" {
-			reasons = append(reasons, verdict)
-		}
-		return red(CauseCI, reasons...)
 	case len(running) > 0:
 		return pending(WaitChecks)
 	case !hasCI(ci):
@@ -51,6 +45,33 @@ func GitHub(pr forge.PR) Result {
 		return red(CauseReview, verdict)
 	}
 	return green(Green, pr.Title)
+}
+
+// redAll is the one RED that names a conflict, failed checks and a review on the head that is not ready, the
+// first of them as Cause; ok is false when there is neither a conflict nor a failed check.
+func redAll(conflict bool, bad []string, reviewed bool, verdict string) (Result, bool) {
+	var res Result
+	add := func(c Cause, reason string) {
+		if res.Verdict == "" {
+			res = red(c, reason)
+			return
+		}
+		res.Also = append(res.Also, c)
+		res.Reasons = append(res.Reasons, reason)
+	}
+	if conflict {
+		add(CauseConflict, string(forge.MergeableConflicted))
+	}
+	if len(bad) > 0 {
+		add(CauseCI, "failed: "+strings.Join(bad, ", "))
+	}
+	if res.Verdict == "" {
+		return res, false
+	}
+	if reviewed && verdict != "" {
+		add(CauseReview, verdict)
+	}
+	return res, true
 }
 
 // reviewReason is why the review keeps the PR red, or "" when it is ready for this head.

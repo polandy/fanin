@@ -33,7 +33,8 @@ func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Log
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
-func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int) (string, error) {
+func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int, head string) (string,
+	error) {
 	client, kind, err := r.forges.res.For(p.Name)
 	if err != nil {
 		return "", fmt.Errorf("fanind: forge of project %s for the review of PR #%d: %w", p.Name, pr, err)
@@ -52,7 +53,7 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		return "", err
 	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
-		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Dir: p.Path, Claim: run.Result})
+		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Dir: p.Path, Claim: run.Result})
 	if err != nil {
 		return "", fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}

@@ -180,13 +180,14 @@ type logReader func(ctx context.Context) string
 // cannot be delivered fails the run at once (AW-13).
 func (s *Scheduler) nudge(ctx context.Context, p config.Project, run model.Run, name prompt.Name,
 	count func(*model.Budget)) error {
-	return s.nudgeWith(ctx, p, run, name, "", nil, count)
+	return s.nudgeWith(ctx, p, run, name, prompt.Vars{}, nil, count)
 }
 
 // nudgeWith is nudge with hint filled into the template.
-func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.Run, name prompt.Name, hint string, failLog logReader,
-	count func(*model.Budget)) error {
-	text, err := prompt.Render(name, prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint})
+func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
+	failLog logReader, count func(*model.Budget)) error {
+	v.Repo, v.Base = p.Path, p.Base
+	text, err := prompt.Render(name, v)
 	if err != nil {
 		return fmt.Errorf("sched: nudge run %s: %w", run.ID, err)
 	}
@@ -214,7 +215,8 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 	safego.Go(ctx, log, func(ctx context.Context) {
 		if failLog != nil {
 			if tail := failLog(ctx); tail != "" {
-				if withLog, rerr := prompt.Render(name, prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Log: tail}); rerr == nil {
+				v.Log = tail
+				if withLog, rerr := prompt.Render(name, v); rerr == nil {
 					text = withLog
 				}
 			}

@@ -2,8 +2,10 @@ package sched
 
 import (
 	"context"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -17,6 +19,14 @@ func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run
 		return ""
 	}
 	return tail
+}
+
+// alsoReview is the review comment's text for a RED that names a review besides its cause, else "" (GH-17).
+func (s *Scheduler) alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string {
+	if !slices.Contains(res.Also, gate.CauseReview) {
+		return ""
+	}
+	return s.reviewHint(ctx, p, run, pr, "")
 }
 
 // reviewHint is the review comment's text for the review nudge; an unreadable review is warned about and the gate's
