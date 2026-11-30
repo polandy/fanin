@@ -197,6 +197,22 @@ func TestLoad(t *testing.T) {
 	})
 }
 
+// TestLoadMergePolicyMG12 covers SCENARIOS MG-12: merge.policy defaults to auto, a project sets go and auto_paths.
+func TestLoadMergePolicyMG12(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  policy: go\n" +
+		"  auto_paths: [docs/, \"**/*.md\"]\n"}))
+	alpha, _ := cfg.Project(projAlpha)
+	beta, _ := cfg.Project("beta")
+	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
+		AutoPaths: []string{"docs/", "**/*.md"}}
+	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
+		t.Errorf("alpha merge (-want +got):\n%s", diff)
+	}
+	if beta.Merge.Policy != MergePolicyAuto || len(beta.Merge.AutoPaths) != 0 {
+		t.Errorf("beta merge = %+v, want policy %s without auto_paths", beta.Merge, MergePolicyAuto)
+	}
+}
+
 func TestLoadReviewChecksOC10(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "review_checks:\n  - kind: render\n" +
 		"  - kind: render\n    artifact: shots\n    widths: [800]\n    max_files: 3\n    max_bytes: 1000\n"}))
@@ -279,6 +295,12 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
 			alpha, []string{"/post_merge_hook_timeout"}},
+		{"MG-12_unknown_merge_policy", map[string]string{alpha: alphaYAML + "merge:\n  policy: later\n"}, alpha,
+			[]string{"/merge/policy"}},
+		{"MG-12_auto_path_outside_the_repo", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [../x]\n"},
+			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
+		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
+			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		// max_parallel replaces lanes (see SCENARIOS LN-2).
 		{"LN-2_max_parallel_zero", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2",
 			"max_parallel: 0", 1)}, alpha, []string{"/max_parallel", "minimum"}},

@@ -28,9 +28,9 @@ func readGitea(ctx context.Context, r Reader, t Target) (Result, error) {
 		return pending(WaitFilesUnreadable), nil //nolint:nilerr // unreadable files are PENDING (SCENARIOS GT-6)
 	}
 	if DocsOnly(files) {
-		return green(GreenDocs, pr.Title), nil
+		return green(GreenDocs, pr.Title, pr.HeadSHA), nil
 	}
-	return green(GreenCode, pr.Title), nil
+	return green(GreenCode, pr.Title, pr.HeadSHA), nil
 }
 
 // Gitea returns the verdict of a Gitea PR aimed at base, all RED reasons together (see SCENARIOS GT-3 to GT-5).
@@ -67,5 +67,5 @@ func Gitea(pr forge.PR, base string) Result {
 	case pr.Mergeable != forge.MergeableYes:
 		return pending(WaitMergeable)
 	}
-	return green(Green, pr.Title)
+	return green(Green, pr.Title, pr.HeadSHA)
 }

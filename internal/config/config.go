@@ -67,6 +67,12 @@ const (
 	OCMergeManual = "manual"
 )
 
+// merge.policy values: auto merges a green PR, go leaves it ready for the owner's go (SCENARIOS MG-12).
+const (
+	MergePolicyAuto = "auto"
+	MergePolicyGo   = "go"
+)
+
 // review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
 const (
 	ReviewKindClaude   = "claude"
@@ -249,10 +255,14 @@ type Budgets struct {
 	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
 }
 
-// Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3).
+// Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`
 	LockLease Duration `yaml:"lock_lease"`
+	// Policy is MergePolicyAuto or MergePolicyGo.
+	Policy string `yaml:"policy"`
+	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
+	AutoPaths []string `yaml:"auto_paths,omitempty"`
 }
 
 // Gate holds the wait limits of the gate per forge kind.

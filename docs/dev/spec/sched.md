@@ -254,6 +254,12 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
 | RED, closed or timed out | blocked to the owner |
 
+Under `merge.policy: go` (MG-12) every verdict that the table merges on its own becomes `ready #<n>: <result>;
+merge.policy go, the owner's go merges` instead, with the pre-go check run first. With `merge.auto_paths` set,
+the gate also reads the PR's changed files: when all match, the PR merges with `(merge.auto_paths, auto)`; an
+unreadable list goes to the owner as `file list #<n>: <error>` and never merges. The loop keeps the head of each
+ready verdict under `go` (`gate.Result.Head`), and the owner's go is bound to it.
+
 A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
 one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
 text when a review is among them and the failed step's log when CI is. It counts as one fix round against
@@ -266,7 +272,8 @@ are used (see Budgets). A paused review or conflict reads `paused <agent>: #<n> 
 spent: 3 of 3` or `…; still conflicting after 1 nudge; merge origin/<base> by hand`.
 
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
-go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3.
+go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
+go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
 ## Review run (OC-3, concept D5)
 
@@ -341,6 +348,8 @@ runs at a time:
   held (<kind> hold <id>: <reason>) (worker <agent> still open)` and waits; a `hold_lifted` of the project starts
   every held merge again. The holds are checked only under the lock, so a merge that waits for the lock is not
   paused by the hold of the hook running before it.
+- Under `merge.policy: go` a go bound to a head always re-gates under the lock; a green head other than the go's
+  gets a new ready verdict and waits for a new go (MG-12).
 - After a wait for the lock, and on every retry of a held merge, the gate is read again (`gate.Watcher`): another
   merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
   and the `nudge-regate` nudge; the go stands, so the next green report merges without a new go. A pending
@@ -482,7 +491,8 @@ changes, after each step and before a merge starts:
 - the gate state (`gate.State`: waits used, read errors, polls) and the gate phase, `reading` while a gate turn is
   in flight and `checking` while the pre-go check runs;
 - the head fanin's review last posted on (`review_head`);
-- a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight.
+- a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight;
+- under `merge.policy: go`, the head of the ready verdict (`ready_head`) and the head the go was for (`go_head`).
 
 A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
 the open tasks of scheduled projects and re-derives each task from the store and the forge:
@@ -495,6 +505,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
   starts it again at once.
 - `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
+- `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
+  while fanind was down (the event cursor starts at the last event), so it is applied now (MG-12).
 - `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
   review was posted is not reviewed again.
 - `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,

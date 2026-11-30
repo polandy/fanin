@@ -48,6 +48,8 @@ func (s *Scheduler) resumed(ctx context.Context, p config.Project, ev model.Even
 func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID, run *model.Run) error {
 	delete(s.held, id)
 	delete(s.goAgain, id)
+	delete(s.readyHead, id)
+	delete(s.goHead, id)
 	delete(s.reviewed, id)
 	delete(s.reviewFails, id)
 	delete(s.gates, id)

@@ -44,7 +44,7 @@ func GitHub(pr forge.PR) Result {
 	case verdict != "":
 		return red(CauseReview, verdict)
 	}
-	return green(Green, pr.Title)
+	return green(Green, pr.Title, pr.HeadSHA)
 }
 
 // redAll is the one RED that names a conflict, failed checks and a review on the head that is not ready, the

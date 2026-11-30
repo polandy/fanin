@@ -28,11 +28,11 @@ func TestGiteaVerdicts(t *testing.T) {
 		want  gate.Result
 	}{
 		{"GT-3_docs_only_is_green_docs", openPR(ci), []string{"docs/user/a.md", "README.md"},
-			gate.Result{Verdict: gate.GreenDocs, Title: title}},
+			gate.Result{Verdict: gate.GreenDocs, Title: title, Head: headSHA}},
 		{"GT-3_any_code_file_is_green_code", openPR(ci), []string{docFile, "main.go"},
-			gate.Result{Verdict: gate.GreenCode, Title: title}},
+			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},
 		{"GT-3_claude_md_is_green_code", openPR(ci), []string{"CLAUDE.md"},
-			gate.Result{Verdict: gate.GreenCode, Title: title}},
+			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},
 		{"GT-4_no_status_yet", openPR([]forge.Check{}...), nil,
 			pendingFor(gate.WaitNoChecks)},
 		{"SC-2_a_scope_status_alone_is_no_status", openPR(check(scope.Context, forge.CheckSuccess, 1)), nil,

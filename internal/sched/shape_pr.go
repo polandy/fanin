@@ -180,9 +180,10 @@ func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.R
 	return "", nil
 }
 
-// gatedPR applies a final gate answer of a PR task: green merges or waits for the go, red nudges or stops.
+// gatedPR applies a final gate answer of a PR task: green merges or waits for the go, red nudges or stops. files
+// and filesErr are the PR's changed files when needsFiles asked for them.
 func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	res gate.Result) error {
+	res gate.Result, files []string, filesErr error) error {
 	ref := "#" + strconv.Itoa(pr)
 	if res.Verdict == gate.Red {
 		return s.redPR(ctx, p, run, pr, res)
@@ -190,6 +191,12 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
+	}
+	if p.Merge.Policy == config.MergePolicyGo {
+		if auto && filesErr != nil {
+			return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+filesErr.Error())
+		}
+		auto, note = s.goRule(p, run.TaskID, res, auto, note, files)
 	}
 	if auto {
 		if err := s.verdict(ctx, p, run, GreenDetail+ref+": "+res.String()+" ("+note+")"); err != nil {

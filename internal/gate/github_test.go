@@ -26,9 +26,9 @@ func TestGitHubVerdicts(t *testing.T) {
 		pr   forge.PR
 		want gate.Result
 	}{
-		{"GH-1_open_mergeable_checks_passed_review_ready", openPR(), gate.Result{Verdict: gate.Green, Title: title}},
+		{"GH-1_open_mergeable_checks_passed_review_ready", openPR(), gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
 		{"GH-1_skipped_check_is_fine", openPR(ci, check("docs", forge.CheckSkipped, 1), ready),
-			gate.Result{Verdict: gate.Green, Title: title}},
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
 		{"GH-2_no_review_for_this_head", openPR(ci), gate.Result{Verdict: gate.Red, Cause: gate.CauseNoReview,
 			Head: headSHA, Reasons: []string{"no review for head " + headSHA}}},
 		{"GH-2_verdict_not_ready", openPR(ci, review(forge.CheckFailure, 5, "tests miss GH-3")),
@@ -42,7 +42,7 @@ func TestGitHubVerdicts(t *testing.T) {
 			redFor(gate.CauseReview, "review: not ready: regressed")},
 		{"GH-2_only_the_newest_review_counts_green", openPR(ci, review(forge.CheckSuccess, 9, ""),
 			review(forge.CheckFailure, 5, "old")),
-			gate.Result{Verdict: gate.Green, Title: title}},
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
 		{"GH-3_checks_running", openPR(ci, check("lint", forge.CheckPending, 1), review(forge.CheckFailure, 5, "x")),
 			pendingFor(gate.WaitChecks)},
 		{"GH-3_no_checks_yet", openPR(ready),
@@ -137,8 +137,8 @@ func TestResultString(t *testing.T) {
 		res  gate.Result
 		want string
 	}{
-		{gate.Result{Verdict: gate.Green, Title: title}, "GREEN " + title},
-		{gate.Result{Verdict: gate.GreenDocs, Title: title}, "GREEN docs " + title},
+		{gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}, "GREEN " + title},
+		{gate.Result{Verdict: gate.GreenDocs, Title: title, Head: headSHA}, "GREEN docs " + title},
 		{gate.Result{Verdict: gate.Pending, Reasons: []string{"no checks"}}, "PENDING: no checks"},
 		{redFor(gate.CauseCI, "a", "b"), "RED: a; b"},
 		{gate.Result{Verdict: gate.Red}, "RED"},

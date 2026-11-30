@@ -657,6 +657,22 @@ These scenarios cover how merges are serialised and what happens after one.
 - A merge record that fails after a concurrent transition is a `step failed` error carrying `task_id` and `run_id`.
 - Source: —. Test: `internal/sched/merge_serial_test.go`. Mark: CHANGES (C-STORE).
 
+**MG-12**
+- Given: a project with `merge.policy` and optionally `merge.auto_paths`, on GitHub or Gitea.
+- Then: `auto` (the default) merges a green PR as before. Under `go` a verdict that would merge on its own becomes
+  `ready #<pr>: <result>; merge.policy go, the owner's go merges`, with the `pre_go_check` output after it, and
+  the task waits in `gating` for `fanin go`.
+- A PR whose changed files all match `merge.auto_paths` merges without the go (`green ... (merge.auto_paths,
+  auto)`); one file outside waits for the go. An unreadable file list moves the task to `needs_owner` with
+  `file list #<pr>: <error>` and merges nothing.
+- The go is for the head of the ready verdict: the merge re-gates under the lock, and a green head that moved
+  since gets a new ready verdict and waits for a new go. A red re-gate's fix needs a new go too.
+- The ready head and the go's head are in `task_loop`, so a go given before or during a restart merges after it;
+  a go appended while fanind was down, newer than the task's last verdict, is applied at the start.
+- An unknown policy or an `auto_paths` entry outside the repo or with a bad glob is a config error naming the key.
+- Source: —. Test: `internal/sched/merge_policy_test.go`, `internal/config/config_test.go`,
+  `internal/store/loop_test.go`. Mark: NEW.
+
 ## 8. Lanes
 
 These scenarios cover today's named lanes, which slots replace.

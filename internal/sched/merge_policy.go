@@ -1,0 +1,60 @@
+package sched
+
+import (
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
+)
+
+// The verdict notes and question of merge.policy go (SCENARIOS MG-12).
+const (
+	// GoPolicyNote ends the verdict of a green PR that merge.policy go leaves for the owner's go.
+	GoPolicyNote = "merge.policy go, the owner's go merges"
+	// AutoPathsNote ends the verdict of a green PR whose files all match merge.auto_paths.
+	AutoPathsNote = "merge.auto_paths, auto"
+	// FilesUnreadDetail leads the question of a PR whose changed files merge.auto_paths could not check.
+	FilesUnreadDetail = "file list "
+)
+
+// goRule applies merge.policy go to the merge rule auto and note of res: only a PR whose files all match
+// merge.auto_paths still merges on its own, any other waits for a go bound to res.Head.
+func (s *Scheduler) goRule(p config.Project, id model.TaskID, res gate.Result, auto bool, note string,
+	files []string) (bool, string) {
+	switch {
+	case auto && autoPaths(p, files):
+		return true, AutoPathsNote
+	case auto:
+		auto, note = false, GoPolicyNote
+	}
+	s.bindReady(id, res.Head)
+	return auto, note
+}
+
+// bindReady marks head as the one the ready verdict of task id is for; a standing go for another head is dropped.
+func (s *Scheduler) bindReady(id model.TaskID, head string) {
+	if g := s.goHead[id]; g != "" && g != head {
+		delete(s.goAgain, id)
+		delete(s.goHead, id)
+	}
+	if head == "" {
+		delete(s.readyHead, id)
+		return
+	}
+	s.readyHead[id] = head
+}
+
+// needsFiles reports whether the gate reads the PR's changed files with a final verdict v: a green analysis PR
+// tells docs from code, merge.auto_paths checks a PR that would merge without the go (SCENARIOS MG-12).
+func needsFiles(p config.Project, task model.Task, v gate.Verdict) bool {
+	if task.Shape == model.ShapeAnalysis {
+		return v == gate.Green
+	}
+	auto, _, _ := mergeRule(p, task, v)
+	return auto && p.Merge.Policy == config.MergePolicyGo && len(p.Merge.AutoPaths) > 0
+}
+
+// autoPaths reports whether every one of files, at least one, matches a glob of p's merge.auto_paths.
+func autoPaths(p config.Project, files []string) bool {
+	return len(p.Merge.AutoPaths) > 0 && len(files) > 0 && len(scope.Outside(p.Merge.AutoPaths, files)) == 0
+}
