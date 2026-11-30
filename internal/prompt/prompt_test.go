@@ -218,3 +218,16 @@ func TestInstructions(t *testing.T) {
 		}
 	})
 }
+
+func TestWorkerPromptsNameBlockedReasons(t *testing.T) {
+	for _, n := range Names {
+		t.Run("BR-1_"+string(n), func(t *testing.T) {
+			out := mustRender(t, n, vars)
+			for _, r := range faninmcp.Reasons {
+				if !strings.Contains(out, "`"+string(r)+"`") {
+					t.Errorf("%s does not name the blocked reason %s", n, r)
+				}
+			}
+		})
+	}
+}

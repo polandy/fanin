@@ -95,7 +95,7 @@ func (e *env) result(t *testing.T, id model.RunID) *model.Result {
 }
 
 func TestReportToken(t *testing.T) {
-	blocked := model.Result{Kind: model.ResultBlocked, Text: "which port?"}
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which port?"}
 	cases := []struct {
 		name  string
 		run   model.RunID
@@ -177,7 +177,7 @@ func TestReportBlockedTextIsCapped(t *testing.T) {
 		e := newEnv(t)
 		long := "which\nport\tshall " + strings.Repeat("x", 1000)
 		if err := e.svc.Report(context.Background(), "r2", curToken,
-			model.Result{Kind: model.ResultBlocked, Text: long}); err != nil {
+			model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: long}); err != nil {
 			t.Fatalf("Report: %v", err)
 		}
 		got := e.result(t, "r2").Text
@@ -240,7 +240,7 @@ func TestReportPushedWithKnownPR(t *testing.T) {
 		{name: "GH-18_pushed_after_another_kind_stays_pushed",
 			setup: func(t *testing.T, e *env) {
 				if err := e.svc.Report(context.Background(), "r2", curToken,
-					model.Result{Kind: model.ResultBlocked, Text: "stuck"}); err != nil {
+					model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "stuck"}); err != nil {
 					t.Fatalf("Report blocked: %v", err)
 				}
 			},
@@ -274,7 +274,7 @@ func TestReportAnalysisKinds(t *testing.T) {
 		reports := []model.Result{
 			{Kind: model.ResultIssue, Issue: 7, IssueURL: "https://forge.example/o/r/issues/7"},
 			{Kind: model.ResultNothing, Text: "no open task"},
-			{Kind: model.ResultBlocked, Text: "which port?"},
+			{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which port?"},
 		}
 		for _, r := range reports {
 			if err := e.svc.Report(ctx, "r2", curToken, r); err != nil {

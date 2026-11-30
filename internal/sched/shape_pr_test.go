@@ -659,7 +659,7 @@ func TestPREnds(t *testing.T) {
 			model.TaskDone, AnalysisIssueDetail + "#7"},
 		{"FP-3_a_PR_task_that_finds_nothing_ends_idle", model.Result{Kind: model.ResultNothing, Text: textNoTodo},
 			model.TaskDone, IdleDetail + textNoTodo},
-		{"FP-3_GH-14_a_blocked_PR_task_is_blocked_with_its_line", model.Result{Kind: model.ResultBlocked, Text: "dialog"},
+		{"FP-3_GH-14_a_blocked_PR_task_is_blocked_with_its_line", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "dialog"},
 			model.TaskNeedsOwner, BlockedDetail + "a1-1: dialog"},
 	}
 	for _, tc := range cases {

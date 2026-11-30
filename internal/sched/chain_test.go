@@ -137,7 +137,7 @@ func (r *mergeRig) noSpawn() bool {
 
 // see SCENARIOS SP-18, WD-8
 func TestChainRestart(t *testing.T) {
-	blocked := model.Result{Kind: model.ResultBlocked, Text: "the repo is not readable"}
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "the repo is not readable"}
 	chains := []struct {
 		name  string
 		prs   []forge.PR

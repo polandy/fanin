@@ -16,10 +16,11 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-const validFile = `{"token":"run-secret","kind":"blocked","text":"which database?"}`
+const validFile = `{"token":"run-secret","kind":"blocked","reason":"needs_decision","text":"which database?"}`
 
 var want = faninmcp.ResultFile{Token: "run-secret",
-	Report: faninmcp.Report{Kind: faninmcp.KindBlocked, Text: "which database?"}}
+	Report: faninmcp.Report{Kind: faninmcp.KindBlocked, Reason: faninmcp.ReasonNeedsDecision,
+	Text: "which database?"}}
 
 // signalClock is a manual clock that signals every After call, so a test knows the watcher waits.
 type signalClock struct {

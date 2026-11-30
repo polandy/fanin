@@ -1,0 +1,158 @@
+package sched
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/prompt"
+)
+
+const suspectPath = "internal/a/a_test.go"
+
+// verifyRed is a blocked result that names suspectPath at line.
+func verifyRed(line string) model.Result {
+	return model.Result{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff,
+		Test: suspectPath + ":" + line, Text: "red on main too"}
+}
+
+// fixTasks lists the project's suspect-test fix tasks.
+func (h *harness) fixTasks() []model.Task {
+	h.t.Helper()
+	tasks, err := h.st.ProjectTasks(h.t.Context(), projAlpha)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return slices.DeleteFunc(tasks, func(t model.Task) bool { return !strings.HasPrefix(t.Title, SuspectFixTitle) })
+}
+
+func TestBlockedOwnerClasses(t *testing.T) {
+	for _, reason := range []model.BlockedReason{model.ReasonNeedsDecision, model.ReasonNeedsSecret} {
+		t.Run("BR-3_"+string(reason)+"_asks_the_owner", func(t *testing.T) {
+			r := prRig(t, mergeConfig())
+			r.withOwner()
+			r.start()
+			run := r.startPR("a1", "")
+			r.report(run, model.Result{Kind: model.ResultBlocked, Reason: reason, Text: "which key?"})
+			r.until(r.taskIn("a1", model.TaskNeedsOwner))
+			if got, want := r.lastDetail("a1"), BlockedDetail+run.Worker.Agent+": which key?"; got != want {
+				t.Errorf("task detail = %q, want %q", got, want)
+			}
+			r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckMarkDone, owner.StuckCancel},
+				"which key?")
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+				t.Errorf("nudges = %q, want none", got)
+			}
+		})
+	}
+}
+
+func TestBlockedEnvBroken(t *testing.T) {
+	t.Run("BR-4_env_broken_pauses_the_task_without_a_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "go is missing"})
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run.Worker.Agent + ": " + string(model.ReasonEnvBroken) + ": go is missing"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+		r.until(r.runIn(run.ID, model.RunCanceled))
+		r.quiet()
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none: env_broken is no decision", n)
+		}
+	})
+}
+
+func TestBlockedVerifyRed(t *testing.T) {
+	t.Run("BR-2_a_first_naming_records_the_test_and_nudges_the_worker_to_open_the_PR", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, verifyRed("12"))
+		text := r.nudgedWith(run, 1)
+		want, err := prompt.Render(prompt.NudgeVerifyRed, prompt.Vars{Repo: pathAlpha, Base: baseMain,
+			Hint: suspectPath})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text != want {
+			t.Errorf("nudge = %q, want %q", text, want)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+		if got := r.events("a1", model.EventSuspectTest); !slices.Equal(got, []string{suspectPath}) {
+			t.Errorf("suspect_test events = %q, want one for %s", got, suspectPath)
+		}
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none after one naming", got)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none: the forge CI decides", n)
+		}
+	})
+
+	t.Run("BR-2_a_second_naming_queues_one_fix_task_and_a_third_none", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		fixes := r.fixTasks()
+		if len(fixes) != 1 {
+			t.Fatalf("fix tasks = %v, want one", fixes)
+		}
+		fix := fixes[0]
+		if fix.Priority != model.PriorityHigh || fix.Shape != model.ShapePR ||
+			!strings.Contains(fix.Title, suspectPath) || !strings.Contains(fix.Prompt, "a1") ||
+			!strings.Contains(fix.Prompt, "a2") {
+			t.Errorf("fix task = %+v, want a high PR task on %s naming a1 and a2", fix, suspectPath)
+		}
+		a3 := r.startPR("a3", "")
+		r.report(a3, verifyRed("12"))
+		r.nudgedWith(a3, 1)
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Errorf("fix tasks = %v, want still the one", got)
+		}
+	})
+
+	t.Run("BR-5_a_second_verify_red_report_of_the_task_pauses_it_without_a_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, verifyRed("12"))
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.report(run, verifyRed("12"))
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, PausedDetail+run.Worker.Agent+": ") ||
+			!strings.Contains(got, suspectPath) {
+			t.Errorf("task detail = %q, want paused on %s", got, suspectPath)
+		}
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Errorf("fix tasks = %v, want one: the task named the test twice", got)
+		}
+		r.quiet()
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
+			t.Errorf("prompts = %d, want the one nudge", len(got))
+		}
+	})
+}
