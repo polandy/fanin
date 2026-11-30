@@ -97,7 +97,7 @@ func TestResultValidate(t *testing.T) {
 func TestSuspectKey(t *testing.T) {
 	tests := map[string]string{
 		"tests/e2e/a.spec.ts:43":        "tests/e2e/a.spec.ts",
-		" tests/e2e/a.spec.ts ":         "tests/e2e/a.spec.ts",
+		"\ttests/e2e/a.spec.ts\n":       "tests/e2e/a.spec.ts",
 		"internal/a/a_test.go:TestFoo":  "internal/a/a_test.go:TestFoo",
 		"internal/a/a_test.go:12:TestX": "internal/a/a_test.go:12:TestX",
 	}

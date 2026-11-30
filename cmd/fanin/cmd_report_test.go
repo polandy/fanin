@@ -19,6 +19,7 @@ const (
 	reportToken  = "run-secret"
 	reportBranch = "feat/report"
 	flagText     = "--text"
+	flagReason   = "--reason"
 )
 
 var (
@@ -64,9 +65,9 @@ func TestCReportWritesSchemaValidFile(t *testing.T) {
 		{kindIssue, []string{kindIssue, "--issue", "7", "--issue-url", "https://example.com/i/7"},
 			faninmcp.Report{Kind: faninmcp.KindIssue, Issue: 7, IssueURL: "https://example.com/i/7"}},
 		{kindNothing, []string{kindNothing, flagText, "already fixed"}, faninmcp.Report{Kind: faninmcp.KindNothing, Text: "already fixed"}},
-		{kindBlocked, []string{kindBlocked, "--reason", "needs_decision", flagText, "which db?"},
+		{kindBlocked, []string{kindBlocked, flagReason, "needs_decision", flagText, "which db?"},
 			faninmcp.Report{Kind: faninmcp.KindBlocked, Reason: faninmcp.ReasonNeedsDecision, Text: "which db?"}},
-		{"BR-1_blocked_verify_red", []string{kindBlocked, "--reason", "verify_red_outside_diff", "--test",
+		{"BR-1_blocked_verify_red", []string{kindBlocked, flagReason, "verify_red_outside_diff", "--test",
 			"internal/a/a_test.go:3", flagText, "red on main"}, faninmcp.Report{Kind: faninmcp.KindBlocked,
 			Reason: faninmcp.ReasonVerifyRedOutsideDiff, Test: "internal/a/a_test.go:3", Text: "red on main"}},
 	}
@@ -104,10 +105,10 @@ func TestCReportInvalidWritesNothing(t *testing.T) {
 		{"unknown_kind", fileEnv(), []string{"finished"}},
 		{"no_kind", fileEnv(), nil},
 		{"done_pr_without_pr", fileEnv(), []string{"done_pr"}},
-		{"blocked_without_text", fileEnv(), []string{"blocked", "--reason", "needs_decision"}},
-		{"BR-1_blocked_without_reason", fileEnv(), []string{"blocked", flagText, "x"}},
-		{"BR-1_blocked_unknown_reason", fileEnv(), []string{"blocked", "--reason", "tired", flagText, "x"}},
-		{"BR-1_verify_red_without_test", fileEnv(), []string{"blocked", "--reason", "verify_red_outside_diff",
+		{"blocked_without_text", fileEnv(), []string{kindBlocked, flagReason, "needs_decision"}},
+		{"BR-1_blocked_without_reason", fileEnv(), []string{kindBlocked, flagText, "x"}},
+		{"BR-1_blocked_unknown_reason", fileEnv(), []string{kindBlocked, flagReason, "tired", flagText, "x"}},
+		{"BR-1_verify_red_without_test", fileEnv(), []string{kindBlocked, flagReason, "verify_red_outside_diff",
 			flagText, "x"}},
 		{"bad_issue_url", fileEnv(), []string{"issue", "--issue", "1", "--issue-url", "not a url"}},
 		{"no_token", map[string]string{}, []string{kindNothing, flagText, "x"}},
