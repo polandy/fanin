@@ -48,6 +48,13 @@ settings:
   post_merge_hook: /path/to/repo/scripts/deploy.sh # projects/alpha.yaml:10
   post_merge_fail: hold_merges # default
   post_merge_hook_timeout: 30m0s # default
+  verify: # projects/alpha.yaml:11
+    - name: lint
+      run: make lint
+    - name: test
+      run: make test
+      heavy: true
+  verify_timeout: 15m0s # default
 host:
   name: local # built-in
   local: true # built-in

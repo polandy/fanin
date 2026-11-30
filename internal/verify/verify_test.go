@@ -1,0 +1,328 @@
+package verify
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/intake"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+const (
+	stepLint    = "lint"
+	stepTest    = "test"
+	projAlpha   = "alpha"
+	testToken   = "run-secret"
+	testTree    = "/work/alpha-7-fix"
+	testTimeout = 10 * time.Minute
+	otherHost   = "host-a"
+)
+
+var (
+	lint     = config.VerifyStep{Name: stepLint, Run: "make lint"}
+	unit     = config.VerifyStep{Name: stepTest, Run: "make test", Heavy: true}
+	errStale = errors.New("not the current run")
+)
+
+// fakeRuns answers Current for the runs it holds and records every progress note.
+type fakeRuns struct {
+	mu    sync.Mutex
+	runs  map[model.RunID]model.Task
+	notes []string
+	err   error
+}
+
+func (f *fakeRuns) Current(_ context.Context, id model.RunID, token string) (model.Run, model.Task, error) {
+	if f.err != nil {
+		return model.Run{}, model.Task{}, f.err
+	}
+	task, ok := f.runs[id]
+	if !ok || token != testToken {
+		return model.Run{}, model.Task{}, errStale
+	}
+	return model.Run{ID: id, TaskID: task.ID, Hint: "fix: " + string(id)}, task, nil
+}
+
+func (f *fakeRuns) Progress(_ context.Context, id model.RunID, _, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notes = append(f.notes, string(id)+" "+text)
+	return nil
+}
+
+// signalClock is a manual clock that tells the test each time a lease wait arms a timer.
+type signalClock struct {
+	*clock.Manual
+	armed chan time.Duration
+}
+
+func (c *signalClock) After(d time.Duration) <-chan time.Time {
+	ch := c.Manual.After(d)
+	c.armed <- d
+	return ch
+}
+
+// gateRunner runs each command until the test releases it; started receives the command's step text.
+type gateRunner struct {
+	started chan string
+	release chan runtime.Result
+}
+
+func (g *gateRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	g.started <- cmd.Argv[len(cmd.Argv)-1]
+	select {
+	case res := <-g.release:
+		return res, nil
+	case <-ctx.Done():
+		return runtime.Result{}, ctx.Err()
+	}
+}
+
+func project(name, host string, steps ...config.VerifyStep) config.Project {
+	return config.Project{Name: name, Host: host, Path: "/work/" + name, Verify: steps,
+		VerifyTimeout: config.Duration(testTimeout)}
+}
+
+func newService(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
+	t.Helper()
+	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(),
+		Tree: func(p config.Project, _ model.Task, _ string) (string, bool) {
+			return testTree, p.WorkerKind != intake.KindOpencode
+		}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return s
+}
+
+func runsOf(tasks map[model.RunID]string) *fakeRuns {
+	f := &fakeRuns{runs: map[model.RunID]model.Task{}}
+	for id, p := range tasks {
+		f.runs[id] = model.Task{ID: model.TaskID(p + "-7"), Project: p}
+	}
+	return f
+}
+
+func sh(cmd string) []string { return []string{"sh", "-c", cmd} }
+
+// TestVerify covers SCENARIOS AW-17, AW-18: the steps run in order in the run's worktree and the worker gets
+// pass, or the failing or timed-out step with the end of its log.
+func TestVerify(t *testing.T) {
+	ctx := context.Background()
+	t.Run("AW-17_every_step_passes", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{Stdout: "ok\n"})
+		r.Expect(sh("make test"), testutil.Reply{Stdout: "PASS\n"})
+		runs := runsOf(map[model.RunID]string{"r1": projAlpha})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runs, project(projAlpha, config.HostLocal, lint,
+			unit)).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{stepLint, stepTest}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("result (-want +got):\n%s", diff)
+		}
+		for _, c := range r.Calls() {
+			if c.Dir != testTree || c.Timeout != testTimeout || !strings.Contains(strings.Join(c.Env, " "),
+				"FANIN_PROJECT=alpha") {
+				t.Errorf("call %v in %q with timeout %s and env %v, want the worktree, %s and the project", c.Argv,
+					c.Dir, c.Timeout, c.Env, testTimeout)
+			}
+		}
+		wantNotes := []string{"r1 verify: lint", "r1 verify: test", "r1 verify: pass"}
+		if diff := cmp.Diff(wantNotes, runs.notes); diff != "" {
+			t.Errorf("progress notes (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("AW-17_failing_step_stops_with_its_log_tail", func(t *testing.T) {
+		var out strings.Builder
+		for i := range 200 {
+			out.WriteString("line " + strings.Repeat("x", i%80) + "\n")
+		}
+		out.WriteString("FAIL internal/x TestY\n")
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{Stdout: out.String(), Stderr: "make: *** [lint] Error 2\n",
+			ExitCode: 2})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if got.Outcome != faninmcp.OutcomeFail || got.Step != stepLint || got.Detail != "exit 2" || got.Passed != nil {
+			t.Errorf("result %+v, want fail at lint with exit 2", got)
+		}
+		lines := strings.Split(got.Log, "\n")
+		if len(got.Log) > faninmcp.VerifyLogBytes || len(lines) > faninmcp.VerifyLogLines ||
+			!strings.HasSuffix(got.Log, "FAIL internal/x TestY\nmake: *** [lint] Error 2") {
+			t.Errorf("log of %d bytes and %d lines ends %q, want the capped tail with stdout then stderr",
+				len(got.Log), len(lines), got.Log[max(0, len(got.Log)-60):])
+		}
+	})
+	t.Run("AW-18_step_past_the_timeout", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{})
+		r.Expect(sh("make test"), testutil.Reply{Err: &runtime.TimeoutError{Argv: sh("make test"),
+			Timeout: testTimeout}})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Passed: []string{stepLint}, Step: stepTest,
+			Detail: "killed after 10m0s; set verify_timeout or make the step faster"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("result (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("AW-17_unrunnable_step_is_an_error_never_a_verdict", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{Err: errors.New("fork: resource unavailable")})
+		_, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint)).Run(ctx, "r1", testToken)
+		if err == nil || !strings.Contains(err.Error(), "lint") {
+			t.Errorf("Run = %v, want an error naming the step", err)
+		}
+	})
+}
+
+// TestVerifyRefusals covers SCENARIOS AW-20: no verify tier, no worktree or a stale run is refused before any
+// command runs.
+func TestVerifyRefusals(t *testing.T) {
+	oc := project("beta", config.HostLocal, lint)
+	oc.WorkerKind = intake.KindOpencode
+	cases := []struct {
+		name string
+		run  model.RunID
+		runs *fakeRuns
+		want error
+	}{
+		{"AW-20_project_without_verify", "r1", runsOf(map[model.RunID]string{"r1": projAlpha}), ErrNotConfigured},
+		{"AW-20_run_without_worktree", "r2", runsOf(map[model.RunID]string{"r2": "beta"}), ErrNoWorktree},
+		{"AW-20_unknown_project", "r3", runsOf(map[model.RunID]string{"r3": "gamma"}), ErrNotConfigured},
+		{"AW-20_stale_run", "r9", runsOf(nil), errStale},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			_, err := newService(t, r, clock.NewManual(time.Time{}), tc.runs, project(projAlpha, config.HostLocal),
+				oc).Run(context.Background(), tc.run, testToken)
+			if !errors.Is(err, tc.want) || len(r.Calls()) != 0 {
+				t.Errorf("Run = %v after %d calls, want %v and no command", err, len(r.Calls()), tc.want)
+			}
+		})
+	}
+}
+
+// TestVerifyLease covers SCENARIOS AW-19: a heavy step holds its host's lease, so a second heavy step on that
+// host waits for it, and past verify_timeout answers busy; light steps and other hosts never wait.
+func TestVerifyLease(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T, ps ...config.Project) (*Service, *gateRunner, *signalClock) {
+		t.Helper()
+		g := &gateRunner{started: make(chan string, 4), release: make(chan runtime.Result)}
+		clk := &signalClock{Manual: clock.NewManual(time.Time{}), armed: make(chan time.Duration, 4)}
+		runs := runsOf(map[model.RunID]string{"r1": projAlpha, "r2": "beta", "r3": "gamma"})
+		return newService(t, g, clk, runs, ps...), g, clk
+	}
+	type answer struct {
+		res faninmcp.VerifyResult
+		err error
+	}
+	start := func(s *Service, id model.RunID) <-chan answer {
+		done := make(chan answer, 1)
+		go func() {
+			res, err := s.Run(ctx, id, testToken)
+			done <- answer{res, err}
+		}()
+		return done
+	}
+	heavy := []config.Project{project(projAlpha, config.HostLocal, unit), project("beta", config.HostLocal, unit),
+		project("gamma", otherHost, unit)}
+	t.Run("AW-19_second_heavy_step_waits_for_the_lease", func(t *testing.T) {
+		s, g, clk := setup(t, heavy...)
+		first := start(s, "r1")
+		if got := <-g.started; got != "make test" {
+			t.Fatalf("first step %q, want make test", got)
+		}
+		second := start(s, "r2")
+		if d := <-clk.armed; d != testTimeout {
+			t.Fatalf("lease wait armed for %s, want %s", d, testTimeout)
+		}
+		select {
+		case got := <-g.started:
+			t.Fatalf("second step %q started while the lease is held", got)
+		default:
+		}
+		g.release <- runtime.Result{}
+		if a := <-first; a.err != nil || a.res.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("first = %+v, want pass", a)
+		}
+		<-g.started
+		g.release <- runtime.Result{}
+		if a := <-second; a.err != nil || a.res.Outcome != faninmcp.OutcomePass {
+			t.Errorf("second = %+v, want pass after the first released the lease", a)
+		}
+	})
+	t.Run("AW-19_lease_wait_past_the_timeout_is_busy", func(t *testing.T) {
+		s, g, clk := setup(t, heavy...)
+		first := start(s, "r1")
+		<-g.started
+		second := start(s, "r2")
+		<-clk.armed
+		clk.Advance(testTimeout)
+		a := <-second
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: stepTest,
+			Detail: "another heavy verify step held host local for 10m0s; call fanin_verify again"}
+		if diff := cmp.Diff(want, a.res); a.err != nil || diff != "" {
+			t.Errorf("second = %v, result (-want +got):\n%s", a.err, diff)
+		}
+		g.release <- runtime.Result{}
+		<-first
+	})
+	t.Run("AW-19_other_host_and_light_steps_run_at_once", func(t *testing.T) {
+		s, g, _ := setup(t, heavy[0], project("beta", config.HostLocal, lint), heavy[2])
+		first := start(s, "r1")
+		<-g.started
+		light, other := start(s, "r2"), start(s, "r3")
+		<-g.started
+		<-g.started
+		for range 3 {
+			g.release <- runtime.Result{}
+		}
+		for _, ch := range []<-chan answer{first, light, other} {
+			if a := <-ch; a.err != nil || a.res.Outcome != faninmcp.OutcomePass {
+				t.Errorf("answer %+v, want pass", a)
+			}
+		}
+	})
+	t.Run("AW-19_canceled_wait_takes_no_lease", func(t *testing.T) {
+		s, g, clk := setup(t, heavy...)
+		first := start(s, "r1")
+		<-g.started
+		cctx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Run(cctx, "r2", testToken)
+			done <- err
+		}()
+		<-clk.armed
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled wait = %v, want context.Canceled", err)
+		}
+		g.release <- runtime.Result{}
+		<-first
+	})
+}

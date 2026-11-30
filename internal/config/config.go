@@ -212,6 +212,10 @@ type Project struct {
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).
 	PostMergeHookTimeout Duration `yaml:"post_merge_hook_timeout"`
 	PreGoCheck           string   `yaml:"pre_go_check,omitempty"`
+	// Verify is the fast tier the fanin_verify tool runs in a run's worktree (SCENARIOS AW-17).
+	Verify []VerifyStep `yaml:"verify,omitempty"`
+	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).
+	VerifyTimeout Duration `yaml:"verify_timeout"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
 	// Roles names the model of the picker, worker and reviewer role; an empty one keeps today's choice (RL-1).
@@ -239,6 +243,14 @@ type Role struct {
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
 const ReviewCheckRender = "render"
+
+// VerifyStep is one step of a project's verify tier.
+type VerifyStep struct {
+	Name string `yaml:"name"`
+	Run  string `yaml:"run"`
+	// Heavy takes the host's verify lease for the step (SCENARIOS AW-19).
+	Heavy bool `yaml:"heavy,omitempty"`
+}
 
 // ReviewCheck is one review_checks entry of a project file; the schema fills its defaults.
 type ReviewCheck struct {

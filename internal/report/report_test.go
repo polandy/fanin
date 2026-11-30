@@ -424,3 +424,19 @@ func TestUsage(t *testing.T) {
 		})
 	}
 }
+
+// TestCurrent covers SCENARIOS AW-20: fanin_verify runs only for the current run with its token.
+func TestCurrent(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	run, task, err := e.svc.Current(ctx, "r2", curToken)
+	if err != nil || run.ID != "r2" || task.ID != "t1" {
+		t.Fatalf("Current(r2) = %s, %s, %v; want r2 of t1", run.ID, task.ID, err)
+	}
+	if _, _, err := e.svc.Current(ctx, "r1", oldToken); !errors.Is(err, ErrStaleRun) {
+		t.Errorf("Current(r1) = %v, want ErrStaleRun", err)
+	}
+	if _, _, err := e.svc.Current(ctx, "r2", oldToken); !errors.Is(err, ErrToken) {
+		t.Errorf("Current(r2) with r1's token = %v, want ErrToken", err)
+	}
+}

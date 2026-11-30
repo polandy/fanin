@@ -296,6 +296,12 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	return spec, nil
 }
 
+// WorktreeOf is the worktree path of a run of task with hint, false for a run without one (fanin_verify, AW-20).
+func WorktreeOf(p config.Project, task model.Task, hint string) (string, bool) {
+	tree, ok := treeOf(p, task, hint)
+	return tree.Path, ok
+}
+
 // treeOf names the worktree of a run of task, from its hint, else its title; an opencode run has none, as it works
 // in a sandbox clone (SCENARIOS SP-12).
 func treeOf(p config.Project, task model.Task, hint string) (worktree.Tree, bool) {

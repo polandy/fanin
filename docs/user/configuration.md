@@ -183,6 +183,7 @@ Project-only keys (not allowed under `defaults`):
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
+| `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
@@ -199,6 +200,7 @@ Settings, in a project file or under `defaults`:
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
+| `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step while another holds the host; keep it below `stall_after` |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: `claude` runs `review_skill` with `review_model` once CI is green (`review_model: opus` gives an Opus review), `opencode` reviews it in the sandbox right after the push |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |

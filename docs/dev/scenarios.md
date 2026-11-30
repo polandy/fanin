@@ -354,6 +354,37 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: incident 2026-11-29 (a paused task's `reported` run kept the project's only slot). Test:
   `internal/sched/budget_test.go`. Mark: CHANGES (C-SLOTS).
 
+**AW-17**
+- Given: a worker calls `fanin_verify` and its project has `verify` steps.
+- Then: fanind runs the steps in order in the run's worktree (`sh -c`, `FANIN_PROJECT`) and answers once: `pass`
+  with the steps, or `fail` at the first step that exits non-zero, with its exit code and the end of its stdout
+  then stderr (60 lines, 6000 bytes). Later steps do not run. A progress note goes out before each step. A step
+  that cannot be started is an error, never a verdict.
+- Source: workers polled a background verify shell turn by turn, each turn a full-context call and a false stall
+  signal. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
+  `pkg/faninmcp/verify_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**AW-18**
+- Given: a `verify` step runs past `verify_timeout` (default 15m).
+- Then: it is killed and the answer is `timeout` at that step, naming the limit; later steps do not run.
+- Source: as AW-17. Test: `internal/verify/verify_test.go`. Mark: CHANGES (new).
+
+**AW-19**
+- Given: a `verify` step marked `heavy` while another heavy step runs on the same host.
+- Then: it waits for that host's lease and runs once it is free; still taken after `verify_timeout`, the answer is
+  `busy` at that step and nothing ran. A canceled call stops waiting and takes no lease. Light steps and steps on
+  other hosts never wait.
+- Source: as AW-17; two full suites at once on one host slow both past their limits. Test:
+  `internal/verify/verify_test.go`. Mark: CHANGES (new).
+
+**AW-20**
+- Given: `fanin_verify` from an older run, with a wrong token, for a project without `verify` steps, or for a run
+  without a worktree (opencode).
+- Then: refused before any command runs: 401 or 409 as for reports, 409 for no steps or no worktree; the tool error
+  tells the worker to run its checks itself.
+- Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
+  `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.

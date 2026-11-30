@@ -133,6 +133,23 @@ func (s *Service) Usage(ctx context.Context, id model.RunID, token string, u mod
 	})
 }
 
+// Current returns run id and its task when token is the run's and the run is its task's current one.
+func (s *Service) Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error) {
+	var (
+		run  model.Run
+		task model.Task
+	)
+	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		if run, _, err = s.current(ctx, tx, id, token); err != nil {
+			return err
+		}
+		task, err = tx.Task(ctx, run.TaskID)
+		return err
+	})
+	return run, task, err
+}
+
 // current returns the run and its project when token is the run's and the run is its task's current one.
 func (s *Service) current(ctx context.Context, tx *store.Tx, id model.RunID, token string) (model.Run, string, error) {
 	run, err := tx.Run(ctx, id)

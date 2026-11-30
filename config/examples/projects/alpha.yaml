@@ -8,3 +8,9 @@ max_parallel: 2
 budgets:
   fix_rounds_per_run: 2
 post_merge_hook: /path/to/repo/scripts/deploy.sh
+verify:
+  - name: lint
+    run: make lint
+  - name: test
+    run: make test
+    heavy: true

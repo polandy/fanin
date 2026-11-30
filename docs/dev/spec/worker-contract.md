@@ -1,13 +1,15 @@
 # Worker contract
 
 Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd_workermcp.go` (stdio server),
-`internal/api/report_routes.go` (routes), `internal/report` (token check, store writes) and `internal/resultwatch`
-(the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
+`internal/api/report_routes.go` and `internal/api/verify_route.go` (routes), `internal/report` (token check, store
+writes), `internal/verify` (`fanin_verify`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
 
 ## Design
 
 - A worker reports its result with the MCP tool `fanin_report` and its heartbeat with `fanin_progress`. Both come
   from `fanin worker-mcp`, a stdio MCP server of the official Go SDK, which forwards each call to fanind.
+- A worker runs the project's fast checks with `fanin_verify` (see [Verify](#verify)): fanind runs them and answers
+  once, so the worker does not poll a background shell turn by turn.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -53,9 +55,10 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 {"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "needs_decision", "text": "Which database should the cache use?"}}
 {"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "verify_red_outside_diff", "test": "tests/e2e/login.spec.ts:43", "text": "red on main too"}}
 {"name": "fanin_progress", "arguments": {"text": "tests running"}}
+{"name": "fanin_verify", "arguments": {}}
 ```
 
-`pkg/faninmcp/testdata/tools.golden.json` pins both tool schemas (`go test ./pkg/faninmcp -update`). A daemon
+`pkg/faninmcp/testdata/tools.golden.json` pins the tool schemas (`go test ./pkg/faninmcp -update`). A daemon
 refusal is a tool result with `IsError` and the status, code and message; a connection failure names the daemon
 URL, `$FANIN_URL` and the `result.json` fallback.
 
@@ -66,6 +69,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/report` | a report as above | `wire.Ack` |
 | `POST /api/v1/runs/{id}/progress` | `{"text": "..."}` | `wire.Ack` |
 | `POST /api/v1/runs/{id}/usage` | `{"input_tokens": n, "output_tokens": n, "context_pct": n}` | `wire.Ack` |
+| `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route.
@@ -78,9 +82,36 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | an unknown run | 404 `not_found` |
 | a body that is not one report, an unknown kind, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |
-| an unreadable store, or no report service configured | 500 `internal` |
+| verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
+| an unreadable store, a verify step that cannot be started, or no report or verify service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
+
+## Verify
+
+`fanin_verify` takes no arguments. fanind runs the project's `verify` steps (see [config](config.md)) in order
+in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeout` as its limit, and answers once
+(SCENARIOS AW-17):
+
+| Field | Value |
+|---|---|
+| `outcome` | `pass`, `fail` (a step exited non-zero), `timeout` (a step ran past `verify_timeout` and was killed) or `busy` (the host lease stayed taken) |
+| `passed` | the steps that passed, in order |
+| `step` | the step that failed, timed out or found the lease busy |
+| `detail` | `exit <code>`, the time limit, or the lease wait |
+| `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
+
+- The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
+  (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
+- A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
+  so two workers never run a heavy step on one host at once. A second heavy step waits up to `verify_timeout` for
+  it, then answers `busy` (SCENARIOS AW-19). Light steps and other hosts never wait.
+- Before each step and with the outcome, fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
+  a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
+- Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
+  `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
+  that cannot be started at all is a 500, never a verdict.
+- The full end-to-end suite stays with the forge CI; `verify` is the fast tier only.
 
 ## Approval is the owner's
 
