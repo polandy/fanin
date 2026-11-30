@@ -462,6 +462,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: the journal (a fix nudge for CI, then a separate review nudge for the same head). Test:
   `internal/gate/github_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES.
 
+**GH-18**
+- Given: a worker of a PR task whose PR is known (the run reported `done_pr` before, or the task names `pr`)
+  reports `pushed`, e.g. after it pushed review fixes to that PR.
+- Then: the report is stored as `done_pr` for that PR and gated again; a `pushed` without a known PR keeps GH-16.
+  The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this
+  PR's number.
+- Source: the journal (a task was blocked as pushed without a PR after a review nudge). Test:
+  `internal/report/report_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
@@ -1188,8 +1197,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   asked about by another path (it ended `done`, went back to `running`), or a queued task's failed or canceled
   wait was resumed.
 - Then: the question closes with `no longer stuck: <task> is <state>` and a `question_answered` event, so the
-  owner sees no stale question.
-- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`. Mark: CHANGES.
+  owner sees no stale question. A task that ends `done` or `canceled` closes every open question, of any kind;
+  on start the loop closes the stale questions left from before (an answer to them would get 409 `task is not
+  stranded`).
+- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`, `internal/owner/owner_wait_test.go`.
+  Mark: CHANGES.
 
 **OA-19**
 - Given: `notify.kind: webhook` with a URL, a body template and optionally a header whose value comes from a

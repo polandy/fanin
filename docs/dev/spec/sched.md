@@ -449,7 +449,9 @@ Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on
 (`Tx.CloseTaskQuestions`, answer `task started`), so the owner sees no stale question (SCENARIOS OA-14).
 On each `task_state` event the loop also asks `Questions.CloseStale` for the task and for the queued tasks that
 wait on it: an open `stuck` question whose task is no longer stuck (it ended `done`, went back to `running`, or its
-failed wait was resumed) closes with `no longer stuck: <task> is <state>` (OA-18).
+failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `done` or `canceled` task closes
+every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
+(OA-18).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the

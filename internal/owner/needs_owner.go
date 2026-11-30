@@ -9,8 +9,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// CloseStale closes the open stuck questions of a task that is no longer stuck; closed reports whether it was
-// (see SCENARIOS OA-18).
+// CloseStale closes the open stuck questions of a task that is no longer stuck, and every open question of a done
+// or canceled one; closed reports whether it did (see SCENARIOS OA-18).
 func (s *Service) CloseStale(ctx context.Context, id model.TaskID) (closed bool, err error) {
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		closed = false
@@ -19,7 +19,8 @@ func (s *Service) CloseStale(ctx context.Context, id model.TaskID) (closed bool,
 			return err
 		}
 		q, err := tx.OpenTaskQuestion(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && q.Kind != model.QuestionStuck) {
+		ended := task.State.Terminal()
+		if errors.Is(err, store.ErrNotFound) || (err == nil && q.Kind != model.QuestionStuck && !ended) {
 			return nil
 		}
 		if err != nil {
@@ -29,7 +30,11 @@ func (s *Service) CloseStale(ctx context.Context, id model.TaskID) (closed bool,
 			return err
 		}
 		closed = true
-		return tx.CloseTaskQuestions(ctx, id, model.QuestionStuck, fmt.Sprintf("%s%s is %s", StaleAnswer, id, task.State))
+		answer := fmt.Sprintf("%s%s is %s", StaleAnswer, id, task.State)
+		if ended {
+			return closeQuestions(ctx, tx, id, answer)
+		}
+		return tx.CloseTaskQuestions(ctx, id, model.QuestionStuck, answer)
 	})
 	if err != nil {
 		return false, fmt.Errorf("owner: close the stale questions of task %q: %w", id, err)

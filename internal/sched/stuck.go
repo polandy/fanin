@@ -17,10 +17,29 @@ const StuckStartedAnswer = "task started"
 // stopStates are the states in which a task waits on the owner (SCENARIOS OA-13, OA-16).
 var stopStates = []model.TaskState{model.TaskPaused, model.TaskFailed, model.TaskNeedsOwner}
 
-// askAllStuck asks the owner once about every stuck task of the scheduled projects (SCENARIOS OA-13).
+// askAllStuck closes the stale questions of the scheduled projects and asks the owner once about every stuck task
+// (SCENARIOS OA-13, OA-18).
 func (s *Scheduler) askAllStuck(ctx context.Context) {
 	if s.d.Owner == nil {
 		return
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		s.d.Log.ErrorContext(ctx, stuckAskFailed, "err", err)
+		return
+	}
+	seen := map[model.TaskID]bool{}
+	for _, q := range qs {
+		if _, ok := s.project(q.Project); !ok || seen[q.TaskID] {
+			continue
+		}
+		seen[q.TaskID] = true
+		task, err := s.d.Store.Task(ctx, q.TaskID)
+		if err != nil {
+			s.d.Log.ErrorContext(ctx, stuckAskFailed, "task_id", q.TaskID, "err", err)
+			continue
+		}
+		s.closeStale(ctx, task)
 	}
 	tasks, err := s.d.Store.OpenTasks(ctx)
 	if err != nil {

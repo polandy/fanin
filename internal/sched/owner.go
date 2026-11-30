@@ -29,7 +29,7 @@ type Questions interface {
 	AskStuck(ctx context.Context, task model.TaskID) (bool, error)
 	// AskStuckWith is AskStuck that first runs before in the same transaction (OA-16).
 	AskStuckWith(ctx context.Context, task model.TaskID, before func(ctx context.Context, tx *store.Tx) error) (bool, error)
-	// CloseStale closes the stuck questions of a task that is no longer stuck (OA-18).
+	// CloseStale closes the stuck questions of a task that is no longer stuck, all of an ended one (OA-18).
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 }
 

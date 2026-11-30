@@ -47,14 +47,41 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 		Text: r.Text}, nil
 }
 
-// Report stores res as the run's result and appends result_reported.
+// Report stores res as the run's result and appends result_reported; pushed on a PR task whose PR is known is
+// stored as done_pr for that PR (SCENARIOS GH-18).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if _, _, err := s.current(ctx, tx, id, token); err != nil {
+		run, _, err := s.current(ctx, tx, id, token)
+		if err != nil {
 			return err
+		}
+		if res.Kind == model.ResultPushed {
+			if res, err = s.pushedToPR(ctx, tx, run, res); err != nil {
+				return err
+			}
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+}
+
+// pushedToPR turns pushed into done_pr for the PR the run reported before or its task continues; else res stays.
+func (s *Service) pushedToPR(ctx context.Context, tx *store.Tx, run model.Run, res model.Result) (model.Result,
+	error) {
+	task, err := tx.Task(ctx, run.TaskID)
+	if err != nil || task.Shape != model.ShapePR {
+		return res, err
+	}
+	pr := task.PR
+	if run.Result != nil && run.Result.Kind == model.ResultDonePR && run.Result.PR > 0 {
+		pr = run.Result.PR
+	}
+	if pr == 0 {
+		return res, nil
+	}
+	s.log.InfoContext(ctx, "report: pushed to a known PR, recorded as done_pr", "task_id", string(run.TaskID),
+		"run_id", string(run.ID), "project", task.Project, "pr", pr)
+	res.Kind, res.PR = model.ResultDonePR, pr
+	return res, nil
 }
 
 // Progress appends a progress event with text cut to one line of model.FieldCap characters.
