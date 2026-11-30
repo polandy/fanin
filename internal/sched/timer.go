@@ -66,8 +66,13 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		return s.retryHeld(ctx, ev.Project)
 	case model.EventTaskCancelled:
 		return s.cancelled(ctx, p, ev.TaskID)
-	case model.EventTaskResumed:
+	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
+	case model.EventGateRetried:
+		if err := s.finishAnalysis(ctx, p, ev); err != nil {
+			return err
+		}
+		return s.finishPR(ctx, p, ev)
 	}
 	return nil
 }

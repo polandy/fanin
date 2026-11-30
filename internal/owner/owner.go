@@ -53,6 +53,8 @@ var (
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
 	ErrNotStranded = errors.New("owner: task is not stranded")
+	// ErrNotWaiting is a retry gate or mark done on a task that is not needs_owner, or a retry gate without a PR.
+	ErrNotWaiting = errors.New("owner: task is not waiting for the owner")
 	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
 	ErrStaleAnswer = errors.New("owner: stale answer")
 )

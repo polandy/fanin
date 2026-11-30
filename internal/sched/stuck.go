@@ -14,8 +14,8 @@ const stuckAskFailed = "sched: cannot ask the owner about a stuck task; the next
 // is done (SCENARIOS OA-14).
 const StuckStartedAnswer = "task started"
 
-// stopStates are the states in which a task waits on the owner without a run (SCENARIOS OA-13).
-var stopStates = []model.TaskState{model.TaskPaused, model.TaskFailed}
+// stopStates are the states in which a task waits on the owner (SCENARIOS OA-13, OA-16).
+var stopStates = []model.TaskState{model.TaskPaused, model.TaskFailed, model.TaskNeedsOwner}
 
 // askAllStuck asks the owner once about every stuck task of the scheduled projects (SCENARIOS OA-13).
 func (s *Scheduler) askAllStuck(ctx context.Context) {
@@ -35,7 +35,7 @@ func (s *Scheduler) askAllStuck(ctx context.Context) {
 }
 
 // onStuck asks the owner about task id once it is stopped or stranded, and about the queued tasks that wait on it
-// once it is failed or canceled (SCENARIOS OA-13, OA-14).
+// once it is failed or canceled; else it closes their stale stuck questions (SCENARIOS OA-13, OA-14, OA-18).
 func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 	if s.d.Owner == nil {
 		return
@@ -48,18 +48,34 @@ func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 	if task.State == model.TaskQueued || slices.Contains(stopStates, task.State) {
 		s.askStuck(ctx, task)
 	}
-	if task.State != model.TaskFailed && task.State != model.TaskCanceled {
-		return
-	}
+	s.closeStale(ctx, task)
 	tasks, err := s.d.Store.ProjectTasks(ctx, task.Project)
 	if err != nil {
 		s.d.Log.ErrorContext(ctx, stuckAskFailed, "task_id", id, "err", err)
 		return
 	}
+	dead := task.State == model.TaskFailed || task.State == model.TaskCanceled
 	for _, t := range tasks {
-		if t.State == model.TaskQueued && slices.Contains(t.After, id) {
+		switch {
+		case t.State != model.TaskQueued || !slices.Contains(t.After, id):
+		case dead:
 			s.askStuck(ctx, t)
+		default:
+			s.closeStale(ctx, t)
 		}
+	}
+}
+
+// closeStale asks Owner to close the stuck questions of task once it is no longer stuck, logging a failure.
+func (s *Scheduler) closeStale(ctx context.Context, task model.Task) {
+	closed, err := s.d.Owner.CloseStale(ctx, task.ID)
+	log := s.logFor(task.Project, task.ID, "")
+	if err != nil {
+		log.ErrorContext(ctx, "sched: cannot close a stale stuck question", "err", err)
+		return
+	}
+	if closed {
+		log.InfoContext(ctx, "sched: closed a stale stuck question", "state", task.State)
 	}
 }
 

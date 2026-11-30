@@ -219,10 +219,13 @@ answered it is queued again: `approve` queues the revision's tasks and ends it d
 other text runs the planner for the next revision. A bad plan, a refused plan task, or a nil `Deps.Planner` or
 `Deps.Owner` ends it failed with `plan failed: …` and a note. Details in the [plan spec](plan.md).
 
-## PR tasks (GH-7 to GH-15, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
+## PR tasks (GH-7 to GH-16, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
 
 A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an
-analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`).
+analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`). A
+`pushed` report from a worker that opens its own PR (the `worker` template) is nudged first (GH-16): while the task
+has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
+timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.
 
 On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
 
@@ -384,16 +387,26 @@ of its runs, so the next spent budget pauses it again.
 `ReleaseTask` drops a queued task's `after` waits on `failed` or `canceled` tasks; `Store.Ready` then lets it
 through once its other waits are done.
 
-## Stuck tasks (OA-13, OA-14)
+## Stuck tasks (OA-13, OA-14, OA-16 to OA-18)
 
-No task stops silently. A task is stuck when it is `paused` or `failed`, or `queued` with an `after` wait on a
-`failed` or `canceled` task. Every path into these states ends the task's run, so the slot is free. The loop asks
+No task stops silently. A task is stuck when it is `paused`, `failed` or `needs_owner`, or `queued` with an `after`
+wait on a `failed` or `canceled` task. Every path into `paused` or `failed` ends the task's run, so the slot is
+free; a `needs_owner` task keeps its worker's pane open. Every scheduler move to `needs_owner` (`toOwner`) asks
+`Questions.AskStuckWith` with the move as its `before`, so the state and the `stuck` question land in one
+transaction (OA-16); `askOwner` then sends no note of its own, the question's note carries the detail. The loop asks
 `Questions.AskStuck` for a stuck task on each `task_state` or `task_created` event that leaves it stuck, for the queued tasks that
 wait on a task that becomes `failed` or `canceled`, and once for every stuck task at its start. `AskStuck` stores
 one `stuck` question per task (see [owner](owner.md)) and pushes a note; a task with an open question is skipped.
 Without `Deps.Owner` nothing is asked. A failed ask is logged and tried again on the next start. A queued task's
 `stuck` question does not outlive its wait: the dispatch that starts the task closes it in the same transaction
 (`Tx.CloseTaskQuestions`, answer `task started`), so the owner sees no stale question (SCENARIOS OA-14).
+On each `task_state` event the loop also asks `Questions.CloseStale` for the task and for the queued tasks that
+wait on it: an open `stuck` question whose task is no longer stuck (it ended `done`, went back to `running`, or its
+failed wait was resumed) closes with `no longer stuck: <task> is <state>` (OA-18).
+
+A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
+`result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
+pane of the run it ended, as `task_resumed` does.
 
 ## Cancel (OA-8)
 

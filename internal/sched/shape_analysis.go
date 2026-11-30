@@ -124,11 +124,14 @@ func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run mod
 	return s.askOwner(ctx, p, run, BlockedDetail+run.Worker.Agent+": "+why)
 }
 
-// askOwner moves the task to needs_owner with detail, then sends detail as a note; a failed note is recorded
-// and never undoes the move.
+// askOwner moves the task to needs_owner with detail; without an owner channel it sends detail as a note, else the
+// stuck question's note carries it (OA-16). A failed note is recorded and never undoes the move.
 func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error {
 	if err := s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail); err != nil {
 		return err
+	}
+	if s.d.Owner != nil {
+		return nil
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail}

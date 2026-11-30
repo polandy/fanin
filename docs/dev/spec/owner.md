@@ -32,9 +32,12 @@ note and logs `notified` or `notify_failed` with the project; a failed send neve
 
 An answer to a `stuck` question delivers nothing: after the parse it runs the picked option's command with the
 reason `owner answered question <id>`: `resume` is `ResumeTask`, `release` is `ReleaseTask`, `release dependents`
-releases every queued task that waits on this one, `cancel` is `Cancel`. The command closes the question; a refused
-command is the answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other
-kind.
+releases every queued task that waits on this one, `cancel` is `Cancel`. On a `needs_owner` task, `retry gate`
+moves it back to `running` and logs `gate_retried` with its latest run, which must have reported `done_pr`; `mark
+done` ends it `done` and its open run `canceled` with `marked done by the owner` and logs `task_marked_done`
+(`RunID`: the run it ended). Either is `ErrNotWaiting` on a task that is not `needs_owner`, and `retry gate` also on
+a task whose latest run reported no PR (SCENARIOS OA-17). The command closes the question; a refused command is the
+answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other kind.
 
 `Service.Answer(ctx, task, raw, ref)` takes the newest open question of the task. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
@@ -64,7 +67,9 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8) |
 | `ResumeTask(task, reason)` | queues a `paused`, `needs_owner` or `failed` task again: its open run ends `canceled` and its open questions are answered with the resume, and `task_resumed` with `resumed by the owner: <reason>` (`RunID`: the run it ended, if any) is logged last. Any other state is `ErrNotResumable` (SCENARIOS OA-11) |
 | `ReleaseTask(task, drop, reason)` | drops (all, or only `drop` when set) a queued task's `after` waits on `failed` or `canceled` tasks and logs `task_released` with `released by the owner: dropped <ids>: <reason>`. A task that is not queued or has no such wait is `ErrNotStranded` (SCENARIOS OA-12) |
-| `AskStuck(task)` | stores the `stuck` question of a stuck task without changing its state and pushes a note: `resume`, `release dependents` (only when queued tasks wait on the failed task) and `cancel` for a paused or failed task, `release` and `cancel` for a queued task behind a failed or canceled one. A task with an open question, or one that is not stuck, gets none; it returns whether it asked (SCENARIOS OA-13, OA-14) |
+| `AskStuck(task)` | stores the `stuck` question of a stuck task without changing its state and pushes a note: `resume`, `release dependents` (only when queued tasks wait on the failed task) and `cancel` for a paused or failed task; `retry gate`, `resume`, `mark done` and `cancel` for a `needs_owner` task whose latest run reported `done_pr`, else `resume`, `mark done` and `cancel`; `release` and `cancel` for a queued task behind a failed or canceled one. The first option is recommended. A task with an open question, or one that is not stuck, gets none; it returns whether it asked (SCENARIOS OA-13, OA-14, OA-16) |
+| `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
+| `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
 | `LiftHold(id)` | lifts an active hold (SCENARIOS MG-4) |
 | `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and marks the flag consumed; the project stays stopped, across a restart too, until `Resume` (SCENARIOS FP-2, CH-3). Returns false when already set or stopped |
 | `Resume(project)` | clears the flag |

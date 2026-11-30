@@ -166,8 +166,8 @@ func TestStuckQuestion(t *testing.T) {
 			t.Errorf("open questions of a2 = %d, want none once it runs", n)
 		}
 		got, err := h.st.Question(t.Context(), q.ID)
-		if err != nil || got.Answer != StuckStartedAnswer {
-			t.Errorf("question = %+v, %v; want it closed with %q", got, err, StuckStartedAnswer)
+		if want := owner.StaleAnswer + "a2 is queued"; err != nil || got.Answer != want {
+			t.Errorf("question = %+v, %v; want it closed with %q once a1 is resumed (OA-18)", got, err, want)
 		}
 	})
 

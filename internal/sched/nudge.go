@@ -266,14 +266,15 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 }
 
 // toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled and
-// closes its pane, so the slot is free (AW-16), else the worker's pane stays open.
+// closes its pane, so the slot is free (AW-16), else the worker's pane stays open. A move to needs_owner asks the
+// owner's stuck question in the same transaction (OA-16).
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	move := func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {
 			return err
@@ -290,7 +291,12 @@ func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run
 			}
 		}
 		return disarm(ctx, tx, timers)
-	})
+	}
+	if state == model.TaskNeedsOwner && s.d.Owner != nil {
+		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, move)
+	} else {
+		err = s.d.Store.Transition(ctx, move)
+	}
 	if err != nil {
 		return fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
 	}

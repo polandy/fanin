@@ -41,6 +41,8 @@ const (
 	NudgeReview Name = "nudge-review"
 	// NudgeConflict asks the worker to merge the base into a conflicting PR (SCENARIOS CF-1).
 	NudgeConflict Name = "nudge-conflict"
+	// NudgePushed asks a worker that reported pushed to open its PR and report done_pr (SCENARIOS GH-16).
+	NudgePushed Name = "nudge-pushed"
 )
 
 // Names lists every shipped worker template.
@@ -48,7 +50,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeFix, NudgeReview,
-	NudgeConflict}
+	NudgeConflict, NudgePushed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
