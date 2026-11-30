@@ -132,7 +132,7 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-// HL-1: health says per forge whether its token is set, never the value.
+// see SCENARIOS HL-1: health says per forge whether its token is set, never the value.
 func TestHealthForgeTokens(t *testing.T) {
 	tokens := []wire.ForgeToken{{Forge: "gitea", Env: "GITEA_TOKEN", Set: true}, {Forge: "gh", Env: "GH_TOKEN"},
 		{Forge: "empty", Env: "EMPTY_TOKEN"}}

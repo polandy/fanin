@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 )
 
-// HL-1: set, unset and empty token_env, reported by forge name without the value.
+// see SCENARIOS HL-1: set, unset and empty token_env, reported by forge name without the value.
 func TestForgeTokens(t *testing.T) {
 	cfg := config.Config{Forges: map[string]config.Forge{
 		"gitea": {Kind: "gitea", TokenEnv: "GITEA_TOKEN"},
