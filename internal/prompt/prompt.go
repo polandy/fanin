@@ -30,7 +30,11 @@ const (
 const (
 	NudgeContinue Name = "nudge-continue"
 	NudgeSecure   Name = "nudge-secure"
-	NudgeStall    Name = "nudge-stall"
+	// NudgeSecurePR is NudgeSecure for a PR task: push and carry on, no report (SCENARIOS GH-19).
+	NudgeSecurePR Name = "nudge-secure-pr"
+	// NudgeSecured follows a pushed report that answered the secure nudge of a PR task (SCENARIOS GH-19).
+	NudgeSecured Name = "nudge-secured"
+	NudgeStall   Name = "nudge-stall"
 	// NudgeRegate carries the reasons of a red re-gate under the merge lock (SCENARIOS MG-2).
 	NudgeRegate Name = "nudge-regate"
 	// NudgeCIFixed tells a worker that the base branch is green again (SCENARIOS MG-8).
@@ -51,8 +55,8 @@ const (
 var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnalyze}
 
 // Nudges lists every shipped nudge.
-var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeFix, NudgeReview,
-	NudgeConflict, NudgePushed, NudgeVerifyRed}
+var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
+	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeVerifyRed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

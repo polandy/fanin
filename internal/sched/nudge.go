@@ -166,7 +166,11 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		unpushed = unpushedNone
 	}
 	if run.Budget.SecureNudges < SecureNudges && unpushed != unpushedNone {
-		return s.nudge(ctx, p, run, prompt.NudgeSecure, func(b *model.Budget) { b.SecureNudges++ })
+		name, err := s.secureNudge(ctx, p, run)
+		if err != nil {
+			return err
+		}
+		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
 	detail := fmt.Sprintf("%s%s: no status; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, unpushed,
 		model.CapField(ev.LastWords))
@@ -349,4 +353,16 @@ func lastLines(text string, n int) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// secureNudge is the NUDGE_SECURE wording of the run's task: a PR task is asked to push and carry on (GH-19).
+func (s *Scheduler) secureNudge(ctx context.Context, p config.Project, run model.Run) (prompt.Name, error) {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return "", fmt.Errorf("sched: read task %s for its secure nudge: %w", run.TaskID, err)
+	}
+	if s.endsWithPR(p, task) {
+		return prompt.NudgeSecurePR, nil
+	}
+	return prompt.NudgeSecure, nil
 }

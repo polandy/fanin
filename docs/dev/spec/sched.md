@@ -162,7 +162,8 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
      wait fits into one `stall_after`. When it fires and the worker is still idle, the ladder climbs again.
   2. One `nudge-continue`.
   3. A scan of the run's unpushed commits (`Deps.Unpushed`, AW-12). Commits found, or a scan that fails or
-     lacks the branch (fail closed), get one `nudge-secure`.
+     lacks the branch (fail closed), get one `nudge-secure` (`nudge-secure-pr` on a PR task: push and carry on, GH-19). A `pushed` report
+     after it sends a PR task one `nudge-secured` and keeps it working, without using `nudge-pushed`.
   4. The task moves to `needs_owner` with `blocked <agent>: no status; unpushed: <commits|none|unknown>; tail:
      <last words>`. Its timers are disarmed, and the pane stays open.
 

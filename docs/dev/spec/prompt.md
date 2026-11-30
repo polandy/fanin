@@ -18,7 +18,7 @@ people.
 Shared text lives in `templates/parts/` (`owner-input`, `no-herdr-no-ssh`, `hard-limits-hosts`, `status-line`).
 
 The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progress), `nudge-continue`
-(NUDGE_CONTINUE, a stop without a result), `nudge-secure` (NUDGE_SECURE, push the unpushed commits),
+(NUDGE_CONTINUE, a stop without a result), `nudge-secure` (NUDGE_SECURE, push the unpushed commits; `nudge-secure-pr` for a PR task: push and carry on; `nudge-secured`, the answer to a pushed report after it),
 `nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `Vars.Log` appends the failed step's log tail in a code fence),
 `nudge-review` (HINT, the review text), `nudge-conflict` (HINT and BASE, merge `origin/<base>` in, never
 rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-ci-fixed`

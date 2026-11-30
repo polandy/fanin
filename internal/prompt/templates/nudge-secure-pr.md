@@ -1,0 +1,1 @@
+You stopped again without a result, and your branch may hold commits that are not pushed. Push them now so no work is lost, then carry on with your task: finish your checks, open the PR against `{{BASE}}` and call `fanin_report` with `done_pr`. Do not report `pushed`; call `fanin_report` with `blocked` and what stops you only if you cannot go on.
