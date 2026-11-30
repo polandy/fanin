@@ -341,7 +341,8 @@ runs at a time:
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends
   succeeded, the task `done` and the pane is closed. A failed hook leaves its hold: the PR counts as merged, the
   detail is `ERROR #<n>: post-merge hook failed: <last line>; merging held for all slots until 'fanin hold lift
-  <id>'` and the owner gets a note. A restart inside the hook keeps the running hold (MG-5).
+  <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and ends the task as
+  failed (see Restart).
 - The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT` and `FANIN_PR` and no lane
   variable; an empty `post_merge_hook` runs nothing and holds nothing.
 - `post_merge_fail` picks the hold kind (MG-9). `hold_merges` writes a `merge` hold. `stop_all` writes a `stop`
@@ -443,7 +444,7 @@ merges nothing. A gate read, review, pre-go check or merge that ends after the c
 error is still logged. A worker that starts after its run was cancelled has its pane closed and is not watched;
 one whose start fails leaves the run `canceled`.
 
-## Restart (SP-10, SP-11)
+## Restart (SP-10, SP-11, SP-18)
 
 `Run` first resumes every non-ended latest run of a scheduled project:
 
@@ -459,12 +460,48 @@ A stop by ctx is never a task failure:
 - a run whose start is still running stays starting;
 - a live run stays as it is.
 
+### Loop state (SP-18)
+
+A restart at any moment changes no task: each task ends as it would have without the restart, and no second
+worker, review, merge or hook starts. The loop writes what it keeps of a task to its `task_loop` row whenever it
+changes, after each step and before a merge starts:
+
+- the gate state (`gate.State`: waits used, read errors, polls) and the gate phase, `reading` while a gate turn is
+  in flight and `checking` while the pre-go check runs;
+- the head fanin's review last posted on (`review_head`);
+- a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight.
+
+A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
+the open tasks of scheduled projects and re-derives each task from the store and the forge:
+
+- `gating` with `merging`: the stale merge lock of the task is released and the merge runs again. It reads the
+  PR first: a `MERGED` PR is the daemon's own merge, so the merge is recorded and the hook runs, never the
+  closed-PR RED path. An open PR merges as after a wait for the lock, with a re-gate. An unreadable PR goes to the
+  owner as `ERROR #<n>: merge state unreadable after a restart: <err>`.
+- `gating` with a held merge: the merge stays held with its re-gate; a hold that was lifted while fanind was down
+  starts it again at once.
+- `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
+  was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
+- `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
+  review was posted is not reviewed again.
+- `post_merge`: the stale lock is released and the task's events after its last `merged` decide. A
+  `hook_finished` ends the task `merged #<n>`, a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A
+  `hook_started` without an end is a hook cut off by the stop: it is not run again. Its running hold stays (MG-5)
+  with the reason `failed: post-merge hook cut off by a fanind restart; the deploy state is unknown`, the hook
+  is recorded as failed and the task ends with the failed-hook detail and a note. A hold the owner lifted
+  meanwhile ends the task `merged #<n>`. Without `hook_started` the hook runs under the lock; an empty
+  `post_merge_hook` ends the task at once.
+- A running task keeps its run (SP-10); a standing go and the gate state come back with it.
+
 ## Limits
 
 - `loop: fanin` is refused on a project whose host is not local (`ErrRemoteHost`). Set `loop: bash` there until
   remote hosts are scheduled.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
+- A restart loses at most the gate turn, pre-go check or review in flight; each is read or run again. The review
+  fail count, the CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook
+  that failed just before the stop are not resumed.
 
 ## Open
 
@@ -477,10 +514,8 @@ A stop by ctx is never a task failure:
 - Wiring `resultwatch` to `report.Service`.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
-- The gate state of a gating task is held in memory; after a restart only an armed gate timer reads it again.
 - The squash body that `fanind`'s merger sends has no trailers yet.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
-- The merging, held and standing-go state is held in memory; after a restart a held merge needs a new go.
 - A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`, the
   squash title with the PR number (MG-6), remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
