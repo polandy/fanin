@@ -71,15 +71,15 @@ func newEnv(t *testing.T, buildFails bool) *env {
 	}
 	write(t, filepath.Join(e.bin, "fanin"), fake("fanin", oldVersion))
 	write(t, filepath.Join(e.bin, "fanind"), fake("fanind", oldVersion))
-	write(t, filepath.Join(e.state, "running"), oldVersion+"\n")
+	write(t, filepath.Join(e.state, "health-version"), oldVersion+"\n")
 	// restart adopts the installed fanind's version unless FAKE_STUCK; curl answers like the health endpoint.
 	write(t, filepath.Join(e.fakeBin, "systemctl"), `#!/bin/sh
 echo "systemctl $*" >> "$FAKE_STATE/calls"
 [ -n "$FAKE_STUCK" ] && [ ! -e "$FAKE_STATE/rolled" ] && { touch "$FAKE_STATE/rolled"; exit 0; }
-"$FAKE_BIN/fanind" version | cut -d' ' -f2 > "$FAKE_STATE/running"
+"$FAKE_BIN/fanind" version | cut -d' ' -f2 > "$FAKE_STATE/health-version"
 `)
 	write(t, filepath.Join(e.fakeBin, "curl"), `#!/bin/sh
-echo "{\"status\":\"ok\",\"version\":\"$(cat "$FAKE_STATE/running")\"}"
+echo "{\"status\":\"ok\",\"version\":\"$(cat "$FAKE_STATE/health-version")\"}"
 `)
 	return e
 }

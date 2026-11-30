@@ -30,6 +30,7 @@
           src = self;
           go = pkgs.go_1_26;
           vendorHash = null;
+          ldflags = [ "-X github.com/polandy/fanin/internal/version.Version=${self.shortRev or self.dirtyShortRev or "dev"}" ];
           subPackages = [ "cmd/fanind" "cmd/fanin" ];
         };
       });

@@ -11,6 +11,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
+| `fanin_build_info` | gauge | `version` | always 1; the build version of the running fanind |
 | `fanin_tasks` | gauge | `project`, `state` | tasks per state, every state listed |
 | `fanin_runs` | gauge | `project`, `state` | runs per state of their task's project |
 | `fanin_runs_started_total` | counter | `project` | `run_started` events |

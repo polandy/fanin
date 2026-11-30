@@ -23,8 +23,10 @@ lint:
 vuln:
 	govulncheck $(GO_PKGS)
 
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
 build:
-	go build -o bin/ ./cmd/...
+	go build -ldflags "-X github.com/polandy/fanin/internal/version.Version=$(VERSION)" -o bin/ ./cmd/...
 
 vet:
 	go vet $(GO_PKGS)

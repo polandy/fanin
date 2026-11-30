@@ -45,6 +45,8 @@ type WebhookResult struct {
 // Health is the answer of GET /api/v1/health.
 type Health struct {
 	Status string `json:"status"`
+	// Version is the build version of the running fanind.
+	Version string `json:"version"`
 	// ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
 	ForgeTokens []ForgeToken `json:"forge_tokens,omitempty"`
 }
@@ -169,6 +171,8 @@ type Lock struct {
 // each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
 // after=LastSeq to see only later changes.
 type Snapshot struct {
+	// Version is the build version of the running fanind.
+	Version   string     `json:"version"`
 	Projects  []string   `json:"projects"`
 	Tasks     []Task     `json:"tasks"`
 	Runs      []Run      `json:"runs"`

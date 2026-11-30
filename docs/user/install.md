@@ -110,4 +110,28 @@ fanind posts it on every PR head it gates, success for a task without a scope. A
 
 ## Upgrade
 
-Install the new binaries, then `sudo systemctl restart fanind`. A restart changes no task.
+`scripts/upgrade.sh REF` builds the git ref in a throwaway worktree, validates the installed config with the new
+`fanin`, installs `fanin` and `fanind` (each renamed into place from a temp file; the previous ones stay as
+`fanin.prev` and `fanind.prev`), restarts the unit and waits until `GET /api/v1/health` reports the new version. If
+it does not within the timeout, the script puts the previous binaries back, restarts again and exits 1. A failed
+build or an invalid config installs nothing. The daemon need not be idle: a restart changes no task.
+
+```sh
+scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:8080 \
+  --systemctl "sudo systemctl" origin/main
+```
+
+Every setting is a flag or an environment variable, never read from the repo:
+
+| Flag | Variable | Default |
+| --- | --- | --- |
+| `--bin-dir` | `FANIN_BIN_DIR` | required |
+| `--config` | `FANIN_CONFIG` | required |
+| `--url` | `FANIN_URL` | required; the base URL of `fanind` |
+| `--unit` | `FANIN_UNIT` | `fanind` |
+| `--systemctl` | `FANIN_SYSTEMCTL` | `systemctl` |
+| `--repo` | `FANIN_REPO` | the repository that holds the script |
+| `--timeout`, `--interval` | `FANIN_HEALTH_TIMEOUT`, `FANIN_HEALTH_INTERVAL` | 60 and 1 seconds |
+
+`make build` stamps the version from `git describe`. See it with `fanin version`, in the `version` field of
+`/api/v1/health` and `/api/v1/snapshot`, and as the metric `fanin_build_info{version="..."}`.
