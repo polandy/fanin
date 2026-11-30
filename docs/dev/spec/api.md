@@ -73,7 +73,7 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 
 | Field | Source | Empty when |
 |---|---|---|
-| `context_pct` | `runs.context_pct`, the share of the context window in use | never; 0 |
+| `context_pct` | `runs.context_pct`, the share of the context window in use | never empty; 0 when unknown |
 | `host` | the run's stored worker handle (`runs.host`) | the run has not started |
 | `agent` | `runs.agent`, the agent name on the host | the run has not started |
 | `kind` | the task's worker kind, else the project's `worker_kind` | the project left the config and the task named no kind |
