@@ -124,19 +124,19 @@ fanin task release t2 --drop-after t1                               # drop only 
 
 ## Task states
 
-`fanin status` and the board show one state per task. The full transition table is in
-`docs/dev/spec/model.md`; the scheduler's rules are in `docs/dev/spec/sched.md`.
+`fanin status` and the board show one state per task. The transition table and the
+scheduler's rules are in the model and sched specs of the fanin repository.
 
 - `queued`: waiting for a worker slot. The task starts when its dependencies are `done` and its project has
   room and is not paused.
 - `running`: a worker is on it. A worker that stalls or spends its budget gets nudged or handed over to a fresh
   run, and the task goes back to `queued` for that.
-- `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green
-  (e2e included), a `fanin/review` verdict on the PR head and a mergeable PR. A red verdict sends the worker a
+- `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,
+  a `fanin/review` verdict on the PR head and a mergeable PR. A red verdict sends the worker a
   fix, review or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
-  the task is `paused`; a closed PR or a timeout is `blocked` to you. A GitHub PR that is GREEN and a Gitea PR
+  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A GitHub PR that is GREEN and a Gitea PR
   that changes docs only merge automatically; a Gitea PR with code changes or without CI waits for
-  `fanin go <task>`. Details: `docs/dev/spec/gate.md`, `docs/dev/spec/sched.md`.
+  `fanin go <task>`. The gate and sched specs have the details.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
 - `done`: finished. This is terminal.
