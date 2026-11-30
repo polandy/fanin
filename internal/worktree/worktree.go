@@ -21,10 +21,13 @@ const (
 	gitProgram  = "git"
 	remote      = "origin"
 	headsRef    = "refs/heads/"
+	remoteRef   = "refs/remotes/origin/"
 	keyWorktree = "worktree "
 	keyBranch   = "branch "
 	// showRefMissing is the exit code of `git show-ref --verify --quiet` for a ref that does not exist.
 	showRefMissing = 1
+	// notAncestor is the exit code of `git merge-base --is-ancestor` when the first commit is not an ancestor.
+	notAncestor = 1
 	// lsRemoteMissing is the exit code of `git ls-remote --exit-code` for a ref that does not exist.
 	lsRemoteMissing = 2
 )
@@ -53,9 +56,24 @@ var (
 	ErrBranchExists = errors.New("worktree: branch exists")
 	// ErrBranchMissing is a branch to continue that origin does not have.
 	ErrBranchMissing = errors.New("worktree: branch missing on origin")
+	// ErrDirty is a worktree with uncommitted or untracked files.
+	ErrDirty = errors.New("worktree: dirty")
+	// ErrUnpushed is a worktree whose HEAD origin's branch does not have.
+	ErrUnpushed = errors.New("worktree: unpushed commits")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
 )
+
+// HeldError is ErrInUse for a branch checked out in the worktree Holder; Release can free it.
+type HeldError struct {
+	Branch, Holder string
+	msg            string
+}
+
+func (e *HeldError) Error() string { return e.msg }
+
+// Unwrap matches ErrInUse.
+func (e *HeldError) Unwrap() error { return ErrInUse }
 
 var (
 	typeRe    = regexp.MustCompile(`^\s*([a-z]+)(\([^)]*\))?!?:\s*`)
@@ -142,8 +160,9 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 		return fmt.Errorf("%w: project %s: %s has branch %s checked out, not %s; remove that worktree with "+
 			"`git worktree remove %s`", ErrInUse, p.Name, t.Path, at, t.Branch, t.Path)
 	case of != "":
-		return fmt.Errorf("%w: project %s: branch %s is checked out in %s, not %s; remove that worktree with "+
-			"`git worktree remove %s`", ErrInUse, p.Name, t.Branch, of, t.Path, of)
+		return &HeldError{Branch: t.Branch, Holder: of, msg: fmt.Sprintf("%v: project %s: branch %s is checked out "+
+			"in %s, not %s; remove that worktree with `git worktree remove %s`", ErrInUse, p.Name, t.Branch, of, t.Path,
+			of)}
 	}
 	_, err = m.git(ctx, p, "show-ref", "--verify", "--quiet", headsRef+t.Branch)
 	var exit *runtime.ExitError
@@ -166,6 +185,40 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 		return err
 	}
 	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
+	return err
+}
+
+// Release removes the worktree at path and its local branch so another worktree can check the branch out. A worktree
+// with uncommitted files is ErrDirty, one whose HEAD origin's branch lacks ErrUnpushed, any git failure ErrGit; each
+// leaves worktree and branch as they were (SP-19).
+func (m *Maker) Release(ctx context.Context, p config.Project, path, branch string) error {
+	lock := m.lock(p.Path)
+	lock.Lock()
+	defer lock.Unlock()
+	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(res.Stdout)) != "" {
+		return fmt.Errorf("%w: project %s: %s has uncommitted files; commit or discard them, or remove it with "+
+			"`git worktree remove --force %s`", ErrDirty, p.Name, path, path)
+	}
+	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, branch); err != nil {
+		return err
+	}
+	_, err = m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
+	var exit *runtime.ExitError
+	switch {
+	case errors.As(err, &exit) && exit.Code == notAncestor:
+		return fmt.Errorf("%w: project %s: %s has commits that %s/%s lacks; push them from there", ErrUnpushed, p.Name,
+			path, remote, branch)
+	case err != nil:
+		return err
+	}
+	if _, err := m.git(ctx, p, "worktree", "remove", path); err != nil {
+		return err
+	}
+	_, err = m.git(ctx, p, "branch", "-D", branch)
 	return err
 }
 
@@ -193,7 +246,12 @@ func (m *Maker) lock(path string) *sync.Mutex {
 
 // git runs git in p's checkout; a failure wraps ErrGit and names the command.
 func (m *Maker) git(ctx context.Context, p config.Project, args ...string) (runtime.Result, error) {
-	argv := append([]string{gitProgram, "-C", p.Path}, args...)
+	return m.gitIn(ctx, p, p.Path, args...)
+}
+
+// gitIn runs git in dir, a worktree of p.
+func (m *Maker) gitIn(ctx context.Context, p config.Project, dir string, args ...string) (runtime.Result, error) {
+	argv := append([]string{gitProgram, "-C", dir}, args...)
 	res, err := m.r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return res, fmt.Errorf("%w: project %s: git %s: %w", ErrGit, p.Name, strings.Join(args, " "), err)
