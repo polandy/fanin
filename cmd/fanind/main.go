@@ -41,6 +41,7 @@ import (
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/internal/worktree"
 )
@@ -172,9 +173,14 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
+	reports := report.New(st, log)
+	verifier, err := newVerifier(cfg, reports, log, d)
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), Owner: svc, Intake: in, Webhooks: hooks, Reports: report.New(st, log),
-		Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
+		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), Owner: svc, Intake: in, Webhooks: hooks, Reports: reports,
+		Verify: verifier, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -183,6 +189,16 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("%w: listen %q: %w; set listen in fanin.yaml of %s to a free host:port", errListen, cfg.Listen, err, *cfgPath)
 	}
 	return serve(ctx, ln, h, log, d)
+}
+
+// newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
+func newVerifier(cfg config.Config, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
+	runner := d.runner
+	if runner == nil {
+		runner = exec.Runner{}
+	}
+	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runner, Clock: d.clock,
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
 }
 
 // fanin names the projects with loop: fanin.

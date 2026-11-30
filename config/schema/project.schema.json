@@ -33,6 +33,21 @@
       }
     },
     "review_skip_paths": {"description": "a PR whose changed files all match one of these patterns is ready without a review run: dir/** is everything below dir, a pattern without a slash matches the file name, any other the whole path (SCENARIOS OC-17)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "verify": {
+      "description": "the fast verification tier fanind runs in a run's worktree for the worker's fanin_verify tool, steps in order (SCENARIOS AW-17)",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "run"],
+        "properties": {
+          "name": {"description": "step name the worker sees when the step fails", "type": "string", "pattern": "^[A-Za-z0-9._-]+$"},
+          "run": {"description": "command run with sh -c in the run's worktree", "type": "string", "minLength": 1},
+          "heavy": {"description": "true takes the host's verify lease, so one heavy step runs per host at a time (AW-19)", "type": "boolean"}
+        }
+      }
+    },
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}
   }
 }

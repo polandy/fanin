@@ -50,7 +50,8 @@ scenarios fanin must pass.
 - herdr is the first adapter. Headless runs (`claude -p`, `opencode run`) for pickers and reviews and a sandboxed
   opencode runtime are further adapters behind the same interface. Nothing outside `internal/runtime` knows
   which one runs a task.
-- Workers report their result through a small MCP tool (`fanin_report`, plus `fanin_progress` as a heartbeat);
+- Workers report their result through a small MCP tool (`fanin_report`, plus `fanin_progress` as a heartbeat, and
+  `fanin_verify`, which has fanind run the project's fast checks and answer once);
   a `result.json` in the run directory is the fallback for workers without MCP. Pane text is read only to detect
   dialogs and stalls, never to find the result.
 

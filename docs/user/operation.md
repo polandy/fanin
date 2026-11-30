@@ -302,6 +302,10 @@ for each run; without them the command refuses to start and names the missing va
   `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
+- `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
+  `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
+  host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
+  its checks itself.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file

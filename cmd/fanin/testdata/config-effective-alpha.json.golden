@@ -68,6 +68,8 @@
     "/settings/review_skill": "fanin.yaml:9",
     "/settings/review_timeout": "default",
     "/settings/stall_after": "default",
+    "/settings/verify": "projects/alpha.yaml:11",
+    "/settings/verify_timeout": "default",
     "/settings/worker_kind": "default",
     "/settings/worker_max_wall": "default",
     "/settings/worker_timeout": "default",
@@ -118,6 +120,18 @@
     "review_skill": "/pr-review",
     "review_timeout": "30m0s",
     "stall_after": "15m0s",
+    "verify": [
+      {
+        "name": "lint",
+        "run": "make lint"
+      },
+      {
+        "heavy": true,
+        "name": "test",
+        "run": "make test"
+      }
+    ],
+    "verify_timeout": "15m0s",
     "worker_kind": "claude",
     "worker_max_wall": "1h30m0s",
     "worker_timeout": "45m0s"

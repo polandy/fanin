@@ -48,9 +48,9 @@ func TestVerifyResultText(t *testing.T) {
 		in   VerifyResult
 		want string
 	}{
-		{"pass", VerifyResult{Outcome: OutcomePass, Passed: []string{"lint", "test"}}, "verify pass: lint, test"},
-		{"busy_first_step", VerifyResult{Outcome: OutcomeBusy, Step: "test", Detail: "lease held"},
-			"verify busy at step test (lease held)"},
+		{"pass", VerifyResult{Outcome: OutcomePass, Passed: []string{"lint", "unit"}}, "verify pass: lint, unit"},
+		{"busy_first_step", VerifyResult{Outcome: OutcomeBusy, Step: "e2e", Detail: "lease held"},
+			"verify busy at step e2e (lease held)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

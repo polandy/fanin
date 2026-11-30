@@ -13,6 +13,7 @@ import (
 const (
 	ToolReport   = "fanin_report"
 	ToolProgress = "fanin_progress"
+	ToolVerify   = "fanin_verify"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -52,6 +53,20 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 			return fail(ToolProgress, c.BaseURL(), err), nil, nil
 		}
 		return text("progress noted"), nil, nil
+	})
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: ToolVerify,
+		Description: "Run the project's fast verification steps (lint, unit tests) in this run's worktree through " +
+			"fanin and wait for the answer: pass, or the failing step with the end of its log. Use it instead of " +
+			"starting the checks in a background shell; it may take minutes. It checks the worktree " +
+			"as it is, committed or not. The full end-to-end suite stays with the forge CI. When it answers " +
+			"that the project has no verify steps, run the repo's local CI yourself.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ Verify) (*mcp.CallToolResult, any, error) {
+		res, err := c.Verify(ctx)
+		if err != nil {
+			return fail(ToolVerify, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
 	})
 	return srv, nil
 }

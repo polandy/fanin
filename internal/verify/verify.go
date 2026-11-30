@@ -1,0 +1,160 @@
+// Package verify runs a project's fast verify tier in a run's worktree for the worker's fanin_verify tool
+// (docs/dev/spec/worker-contract.md, SCENARIOS AW-17 to AW-20).
+package verify
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hook"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+// progressPrefix starts the progress note verify sends before each step and with the outcome.
+const progressPrefix = "verify: "
+
+// Refusals of a verify call; no command ran.
+var (
+	// ErrNotConfigured is a project without verify steps.
+	ErrNotConfigured = errors.New("verify: no verify steps")
+	// ErrNoWorktree is a run fanind made no worktree for, such as an opencode run in its sandbox.
+	ErrNoWorktree = errors.New("verify: the run has no worktree")
+	// ErrDeps is a Service built without one of its collaborators.
+	ErrDeps = errors.New("verify: incomplete deps")
+)
+
+// Runs checks a run's token and records its heartbeats (internal/report).
+type Runs interface {
+	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
+	Progress(ctx context.Context, id model.RunID, token, text string) error
+}
+
+// Deps are the Service's collaborators; all are required.
+type Deps struct {
+	Config config.Config
+	Runs   Runs
+	Runner runtime.Runner
+	Clock  clock.Clock
+	Leases *Leases
+	// Tree returns the worktree path of a run of task with hint, false when the run has none.
+	Tree func(p config.Project, task model.Task, hint string) (string, bool)
+	// Log defaults to slog.Default.
+	Log *slog.Logger
+}
+
+// Service runs verify tiers.
+type Service struct{ d Deps }
+
+// New returns the service; a missing collaborator is ErrDeps.
+func New(d Deps) (*Service, error) {
+	if d.Runs == nil || d.Runner == nil || d.Clock == nil || d.Leases == nil || d.Tree == nil {
+		return nil, fmt.Errorf("%w: set Runs, Runner, Clock, Leases and Tree on verify.Deps", ErrDeps)
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	return &Service{d: d}, nil
+}
+
+// Run runs the steps of the run's project in order in its worktree and stops at the first that fails, times out
+// or finds the host lease busy. A step that cannot be run at all is an error, never a verdict.
+func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error) {
+	run, task, err := s.d.Runs.Current(ctx, id, token)
+	if err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
+	p, ok := s.d.Config.Project(task.Project)
+	if !ok || len(p.Verify) == 0 {
+		return faninmcp.VerifyResult{}, fmt.Errorf("%w: project %q; add verify steps to projects/%s.yaml or run the "+
+			"checks in the worktree", ErrNotConfigured, task.Project, task.Project)
+	}
+	tree, ok := s.d.Tree(p, task, run.Hint)
+	if !ok {
+		return faninmcp.VerifyResult{}, fmt.Errorf("%w: run %q of project %q; run the checks in the sandbox",
+			ErrNoWorktree, id, p.Name)
+	}
+	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
+	limit := p.VerifyTimeout.Std()
+	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
+	for _, step := range p.Verify {
+		if err := s.d.Runs.Progress(ctx, id, token, progressPrefix+step.Name); err != nil {
+			return faninmcp.VerifyResult{}, err
+		}
+		out, err := s.step(ctx, p, step, tree, limit)
+		if err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
+		}
+		if out.Outcome != faninmcp.OutcomePass {
+			out.Passed = res.Passed
+			res = out
+			break
+		}
+		res.Passed = append(res.Passed, step.Name)
+	}
+	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
+	return res, s.d.Runs.Progress(ctx, id, token, progressPrefix+string(res.Outcome))
+}
+
+// step runs one step, under the host lease when it is heavy.
+func (s *Service) step(ctx context.Context, p config.Project, step config.VerifyStep, tree string,
+	limit time.Duration) (faninmcp.VerifyResult, error) {
+	if step.Heavy {
+		release, err := s.d.Leases.Take(ctx, s.d.Clock, p.Host, limit)
+		if errors.Is(err, ErrBusy) {
+			return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: step.Name, Detail: fmt.Sprintf(
+				"another heavy verify step held host %s for %s; call %s again", p.Host, limit, faninmcp.ToolVerify)}, nil
+		}
+		if err != nil {
+			return faninmcp.VerifyResult{}, err
+		}
+		defer release()
+	}
+	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: tree,
+		Env: []string{hook.EnvProject + "=" + p.Name}, Timeout: limit})
+	var exit *runtime.ExitError
+	switch {
+	case err == nil:
+		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
+	case errors.Is(err, runtime.ErrTimeout):
+		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Step: step.Name,
+			Detail: fmt.Sprintf("killed after %s; set verify_timeout or make the step faster", limit),
+			Log:    excerpt(res)}, nil
+	case errors.As(err, &exit):
+		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: step.Name,
+			Detail: "exit " + strconv.Itoa(exit.Code), Log: excerpt(res)}, nil
+	}
+	return faninmcp.VerifyResult{}, err
+}
+
+// excerpt is the end of stdout then stderr, capped by faninmcp.VerifyLogLines and faninmcp.VerifyLogBytes.
+func excerpt(res runtime.Result) string {
+	out := strings.TrimRight(string(res.Stdout), "\n")
+	if errOut := strings.TrimRight(string(res.Stderr), "\n"); errOut != "" {
+		out = strings.TrimLeft(out+"\n"+errOut, "\n")
+	}
+	lines := strings.Split(out, "\n")
+	out = strings.Join(lines[max(0, len(lines)-faninmcp.VerifyLogLines):], "\n")
+	if len(out) <= faninmcp.VerifyLogBytes {
+		return out
+	}
+	cut := len(out) - faninmcp.VerifyLogBytes
+	for cut < len(out) && !utf8Start(out[cut]) {
+		cut++
+	}
+	if nl := strings.IndexByte(out[cut:], '\n'); nl >= 0 {
+		cut += nl + 1
+	}
+	return out[cut:]
+}
+
+// utf8Start reports whether b starts a UTF-8 sequence.
+func utf8Start(b byte) bool { return b&0xC0 != 0x80 }

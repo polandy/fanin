@@ -9,11 +9,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
 // maxErrorBody caps how much of an error answer the client reads.
 const maxErrorBody = 64 << 10
+
+// ErrAnswer is a 2xx answer of the daemon the client cannot read.
+var ErrAnswer = errors.New("faninmcp: unreadable daemon answer")
 
 // ErrConfig is a client built without the daemon URL, run ID or run token.
 var ErrConfig = errors.New("faninmcp: incomplete client config")
@@ -65,20 +69,34 @@ func (c *Client) BaseURL() string { return c.base }
 
 // Report sends the run's result.
 func (c *Client) Report(ctx context.Context, r Report) error {
-	return c.post(ctx, ReportPath(c.run), r)
+	return c.post(ctx, ReportPath(c.run), r, nil)
 }
 
 // Progress sends a heartbeat.
 func (c *Client) Progress(ctx context.Context, p Progress) error {
-	return c.post(ctx, ProgressPath(c.run), p)
+	return c.post(ctx, ProgressPath(c.run), p, nil)
 }
 
 // Usage sends the worker's context usage.
 func (c *Client) Usage(ctx context.Context, u Usage) error {
-	return c.post(ctx, UsagePath(c.run), u)
+	return c.post(ctx, UsagePath(c.run), u, nil)
 }
 
-func (c *Client) post(ctx context.Context, path string, body any) error {
+// Verify asks fanind to run the project's verify tier in the run's worktree and waits for the result.
+func (c *Client) Verify(ctx context.Context) (VerifyResult, error) {
+	var res VerifyResult
+	if err := c.post(ctx, VerifyPath(c.run), Verify{}, &res); err != nil {
+		return VerifyResult{}, err
+	}
+	if !slices.Contains(Outcomes, res.Outcome) {
+		return VerifyResult{}, fmt.Errorf("%w: POST %s answered outcome %q, want one of %v; update fanin",
+			ErrAnswer, VerifyPath(c.run), res.Outcome, Outcomes)
+	}
+	return res, nil
+}
+
+// post sends body; a 2xx answer is decoded into out, or discarded when out is nil.
+func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("faninmcp: encode %s: %w", path, err)
@@ -95,6 +113,12 @@ func (c *Client) post(ctx context.Context, path string, body any) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 == 2 {
+		if out != nil {
+			if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+				return fmt.Errorf("%w: POST %s: %w", ErrAnswer, path, err)
+			}
+			return nil
+		}
 		_, err := io.Copy(io.Discard, resp.Body)
 		if err != nil {
 			return fmt.Errorf("faninmcp: read the answer of POST %s: %w", path, err)

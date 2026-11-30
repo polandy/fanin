@@ -79,6 +79,8 @@ type Config struct {
 	Owner Owner
 	// Reports records worker reports; without it the worker routes answer 500 and record nothing.
 	Reports Reports
+	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
+	Verify Verifier
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.

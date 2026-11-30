@@ -20,6 +20,9 @@ import (
 )
 
 const (
+	stepLint    = "lint"
+	stepTest    = "test"
+	projAlpha   = "alpha"
 	testToken   = "run-secret"
 	testTree    = "/work/alpha-7-fix"
 	testTimeout = 10 * time.Minute
@@ -27,8 +30,8 @@ const (
 )
 
 var (
-	lint     = config.VerifyStep{Name: "lint", Run: "make lint"}
-	unit     = config.VerifyStep{Name: "test", Run: "make test", Heavy: true}
+	lint     = config.VerifyStep{Name: stepLint, Run: "make lint"}
+	unit     = config.VerifyStep{Name: stepTest, Run: "make test", Heavy: true}
 	errStale = errors.New("not the current run")
 )
 
@@ -121,13 +124,13 @@ func TestVerify(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(sh("make lint"), testutil.Reply{Stdout: "ok\n"})
 		r.Expect(sh("make test"), testutil.Reply{Stdout: "PASS\n"})
-		runs := runsOf(map[model.RunID]string{"r1": "alpha"})
-		got, err := newService(t, r, clock.NewManual(time.Time{}), runs, project("alpha", config.HostLocal, lint,
+		runs := runsOf(map[model.RunID]string{"r1": projAlpha})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runs, project(projAlpha, config.HostLocal, lint,
 			unit)).Run(ctx, "r1", testToken)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{"lint", "test"}}
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{stepLint, stepTest}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("result (-want +got):\n%s", diff)
 		}
@@ -152,12 +155,12 @@ func TestVerify(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(sh("make lint"), testutil.Reply{Stdout: out.String(), Stderr: "make: *** [lint] Error 2\n",
 			ExitCode: 2})
-		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": "alpha"}),
-			project("alpha", config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		if got.Outcome != faninmcp.OutcomeFail || got.Step != "lint" || got.Detail != "exit 2" || got.Passed != nil {
+		if got.Outcome != faninmcp.OutcomeFail || got.Step != stepLint || got.Detail != "exit 2" || got.Passed != nil {
 			t.Errorf("result %+v, want fail at lint with exit 2", got)
 		}
 		lines := strings.Split(got.Log, "\n")
@@ -172,12 +175,12 @@ func TestVerify(t *testing.T) {
 		r.Expect(sh("make lint"), testutil.Reply{})
 		r.Expect(sh("make test"), testutil.Reply{Err: &runtime.TimeoutError{Argv: sh("make test"),
 			Timeout: testTimeout}})
-		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": "alpha"}),
-			project("alpha", config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint, unit)).Run(ctx, "r1", testToken)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
 		}
-		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Passed: []string{"lint"}, Step: "test",
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Passed: []string{stepLint}, Step: stepTest,
 			Detail: "killed after 10m0s; set verify_timeout or make the step faster"}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("result (-want +got):\n%s", diff)
@@ -186,8 +189,8 @@ func TestVerify(t *testing.T) {
 	t.Run("AW-17_unrunnable_step_is_an_error_never_a_verdict", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(sh("make lint"), testutil.Reply{Err: errors.New("fork: resource unavailable")})
-		_, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": "alpha"}),
-			project("alpha", config.HostLocal, lint)).Run(ctx, "r1", testToken)
+		_, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			project(projAlpha, config.HostLocal, lint)).Run(ctx, "r1", testToken)
 		if err == nil || !strings.Contains(err.Error(), "lint") {
 			t.Errorf("Run = %v, want an error naming the step", err)
 		}
@@ -205,7 +208,7 @@ func TestVerifyRefusals(t *testing.T) {
 		runs *fakeRuns
 		want error
 	}{
-		{"AW-20_project_without_verify", "r1", runsOf(map[model.RunID]string{"r1": "alpha"}), ErrNotConfigured},
+		{"AW-20_project_without_verify", "r1", runsOf(map[model.RunID]string{"r1": projAlpha}), ErrNotConfigured},
 		{"AW-20_run_without_worktree", "r2", runsOf(map[model.RunID]string{"r2": "beta"}), ErrNoWorktree},
 		{"AW-20_unknown_project", "r3", runsOf(map[model.RunID]string{"r3": "gamma"}), ErrNotConfigured},
 		{"AW-20_stale_run", "r9", runsOf(nil), errStale},
@@ -213,7 +216,7 @@ func TestVerifyRefusals(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
-			_, err := newService(t, r, clock.NewManual(time.Time{}), tc.runs, project("alpha", config.HostLocal),
+			_, err := newService(t, r, clock.NewManual(time.Time{}), tc.runs, project(projAlpha, config.HostLocal),
 				oc).Run(context.Background(), tc.run, testToken)
 			if !errors.Is(err, tc.want) || len(r.Calls()) != 0 {
 				t.Errorf("Run = %v after %d calls, want %v and no command", err, len(r.Calls()), tc.want)
@@ -230,7 +233,7 @@ func TestVerifyLease(t *testing.T) {
 		t.Helper()
 		g := &gateRunner{started: make(chan string, 4), release: make(chan runtime.Result)}
 		clk := &signalClock{Manual: clock.NewManual(time.Time{}), armed: make(chan time.Duration, 4)}
-		runs := runsOf(map[model.RunID]string{"r1": "alpha", "r2": "beta", "r3": "gamma"})
+		runs := runsOf(map[model.RunID]string{"r1": projAlpha, "r2": "beta", "r3": "gamma"})
 		return newService(t, g, clk, runs, ps...), g, clk
 	}
 	type answer struct {
@@ -245,7 +248,7 @@ func TestVerifyLease(t *testing.T) {
 		}()
 		return done
 	}
-	heavy := []config.Project{project("alpha", config.HostLocal, unit), project("beta", config.HostLocal, unit),
+	heavy := []config.Project{project(projAlpha, config.HostLocal, unit), project("beta", config.HostLocal, unit),
 		project("gamma", otherHost, unit)}
 	t.Run("AW-19_second_heavy_step_waits_for_the_lease", func(t *testing.T) {
 		s, g, clk := setup(t, heavy...)
@@ -280,7 +283,7 @@ func TestVerifyLease(t *testing.T) {
 		<-clk.armed
 		clk.Advance(testTimeout)
 		a := <-second
-		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: "test",
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: stepTest,
 			Detail: "another heavy verify step held host local for 10m0s; call fanin_verify again"}
 		if diff := cmp.Diff(want, a.res); a.err != nil || diff != "" {
 			t.Errorf("second = %v, result (-want +got):\n%s", a.err, diff)
