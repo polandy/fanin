@@ -1,4 +1,4 @@
-//go:build integration
+//go:build integration && linux
 
 package exec_test
 
@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	gosync "runtime"
 	"strconv"
-	"syscall"
 	"time"
 
 	"context"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
+	"golang.org/x/sys/unix"
 )
 
 func TestRunCapturesOutputStdinEnvDir(t *testing.T) {
@@ -62,14 +62,36 @@ func fileHasPID(path string) bool {
 	return err == nil && strings.HasSuffix(string(raw), "\n")
 }
 
+// openPidfd pins the child named in path while it is still alive, before the timeout fires.
+func openPidfd(t *testing.T, path string) int {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Error(err)
+		return -1
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Errorf("child pid %q: %v", raw, err)
+		return -1
+	}
+	fd, err := unix.PidfdOpen(pid, 0)
+	if err != nil {
+		t.Errorf("pidfd_open %d: %v", pid, err)
+		return -1
+	}
+	return fd
+}
+
 func TestRunKillsTheProcessGroupAtTheLimit(t *testing.T) {
 	t.Run("FP-9_a_hanging_process_and_its_child_are_killed_when_the_manual_clock_reaches_the_limit", func(t *testing.T) {
 		pidFile := filepath.Join(t.TempDir(), "child.pid")
 		clk := clock.NewManual(time.Unix(0, 0))
+		pidfds := make(chan int, 1)
 		go func() {
 			for !fileHasPID(pidFile) || clk.Pending() == 0 {
 				gosync.Gosched()
 			}
+			pidfds <- openPidfd(t, pidFile)
 			clk.Advance(time.Minute)
 		}()
 		// The child keeps stdout open, so Run returns only once it is dead.
@@ -80,15 +102,15 @@ func TestRunKillsTheProcessGroupAtTheLimit(t *testing.T) {
 		if !errors.Is(err, runtime.ErrTimeout) {
 			t.Fatalf("err = %v, want ErrTimeout", err)
 		}
-		raw, rerr := os.ReadFile(pidFile)
-		if rerr != nil {
-			t.Fatal(rerr)
+		pidfd := <-pidfds
+		defer unix.Close(pidfd)
+		// A pidfd turns readable once the process has exited; no timeout, Run already saw its pipe close.
+		fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
+		if _, perr := unix.Poll(fds, -1); perr != nil {
+			t.Fatalf("poll pidfd: %v", perr)
 		}
-		pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-		if kerr := syscall.Kill(pid, 0); kerr == nil {
-			if st, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); !strings.Contains(string(st), ") Z") {
-				t.Errorf("child %d survived the timeout", pid)
-			}
+		if fds[0].Revents&unix.POLLIN == 0 {
+			t.Errorf("child pidfd revents = %#x, want POLLIN (exited)", fds[0].Revents)
 		}
 	})
 
