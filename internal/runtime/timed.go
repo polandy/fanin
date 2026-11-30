@@ -38,7 +38,7 @@ func (t timed) Run(ctx context.Context, cmd Cmd) (Result, error) {
 		}
 	})
 	res, err := t.inner.Run(rctx, cmd)
-	if context.Cause(rctx) == error(te) {
+	if err != nil && context.Cause(rctx) == error(te) {
 		return res, fmt.Errorf("run %q: %w", cmd.Argv[0], te)
 	}
 	return res, err
