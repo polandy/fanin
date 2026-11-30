@@ -195,3 +195,76 @@ func TestPrepareAdopt(t *testing.T) {
 		})
 	}
 }
+
+func TestPrepareHeld(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	const old = "/srv/alpha-old"
+	r := testutil.NewRecordingRunner(t)
+	r.Expect(git("worktree", "list", "--porcelain"), testutil.Reply{Stdout: listing([2]string{old, branch})})
+	err := New(r).Prepare(t.Context(), p, Tree{Path: tree, Branch: branch, Adopt: true})
+	var held *HeldError
+	if !errors.As(err, &held) || !errors.Is(err, ErrInUse) {
+		t.Fatalf("Prepare = %v, want a *HeldError matching ErrInUse", err)
+	}
+	if held.Holder != old || held.Branch != branch {
+		t.Errorf("HeldError = %+v, want holder %s of branch %s", held, old, branch)
+	}
+	r.Done()
+}
+
+func TestRelease(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	const old = "/srv/alpha-old"
+	status := []string{"git", "-C", old, "status", "--porcelain"}
+	fetch := git("fetch", "--quiet", "origin", branch)
+	pushed := []string{"git", "-C", old, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + branch}
+	remove := git("worktree", "remove", old)
+	del := git("branch", "-D", branch)
+	ok := testutil.Reply{}
+	type step struct {
+		argv  []string
+		reply testutil.Reply
+	}
+	tests := []struct {
+		name    string
+		script  []step
+		wantErr error
+	}{
+		{name: "SP-19_a_clean_pushed_worktree_is_removed_with_its_local_branch",
+			script: []step{{status, ok}, {fetch, ok}, {pushed, ok}, {remove, ok}, {del, ok}}},
+		{name: "SP-19_a_dirty_worktree_stays",
+			script:  []step{{status, testutil.Reply{Stdout: " M main.go\n"}}},
+			wantErr: ErrDirty},
+		{name: "SP-19_an_unpushed_head_stays",
+			script:  []step{{status, ok}, {fetch, ok}, {pushed, testutil.Reply{ExitCode: 1}}},
+			wantErr: ErrUnpushed},
+		{name: "SP-19_an_unreadable_status_stays",
+			script:  []step{{status, testutil.Reply{ExitCode: 128, Stderr: "fatal: not a git repository"}}},
+			wantErr: ErrGit},
+		{name: "SP-19_an_unreadable_origin_stays",
+			script:  []step{{status, ok}, {fetch, testutil.Reply{ExitCode: 128, Stderr: "could not read from remote"}}},
+			wantErr: ErrGit},
+		{name: "SP-19_a_failed_push_check_stays",
+			script:  []step{{status, ok}, {fetch, ok}, {pushed, testutil.Reply{ExitCode: 128, Stderr: "bad object"}}},
+			wantErr: ErrGit},
+		{name: "SP-19_a_refused_remove_keeps_the_branch",
+			script:  []step{{status, ok}, {fetch, ok}, {pushed, ok}, {remove, testutil.Reply{ExitCode: 128}}},
+			wantErr: ErrGit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			for _, s := range tc.script {
+				r.Expect(s.argv, s.reply)
+			}
+			err := New(r).Release(t.Context(), p, old, branch)
+			if tc.wantErr == nil && err != nil {
+				t.Errorf("Release = %v, want nil", err)
+			}
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("Release = %v, want %v", err, tc.wantErr)
+			}
+			r.Done()
+		})
+	}
+}
