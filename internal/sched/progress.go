@@ -125,48 +125,74 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	return pr, nil
 }
 
-// reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
-func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	timers []store.Timer, asked bool) error {
-	var run model.Run
+// gaps is what the reconciliation pass finds wrong with one open task; the zero value means it has a driver.
+type gaps struct {
+	// run is the task's live latest run, the zero value when it has none.
+	run model.Run
+	// stale are the timers the task no longer needs, missing the stall and timeout timers its run lacks.
+	stale   []store.Timer
+	missing []string
+	// unwatched marks a live run nobody observes, noGate a gate wait nothing reads.
+	unwatched bool
+	noGate    bool
+	// unasked marks a stopped or queued task without an open question; the owner decides whether it is stuck.
+	unasked bool
+}
+
+// gapsOf derives from task t's runs, its armed timers and whether it has an open question what the pass repairs.
+func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer, asked bool) gaps {
+	var g gaps
 	live := len(runs) > 0 && !runs[len(runs)-1].State.Terminal()
 	if live {
-		run = runs[len(runs)-1]
+		g.run = runs[len(runs)-1]
 	}
-	var stale, kept []store.Timer
+	var kept []store.Timer
 	for _, tm := range timers {
 		gateKind := gateTimer(tm.Kind)
 		switch {
 		case gateKind && t.State != model.TaskGating && s.busy[t.ID] == turnIdle,
-			!gateKind && (!live || run.State == model.RunReported):
-			stale = append(stale, tm)
+			!gateKind && (!live || g.run.State == model.RunReported):
+			g.stale = append(g.stale, tm)
 		default:
 			kept = append(kept, tm)
 		}
 	}
-	if err := s.disarmStale(ctx, p, t.ID, stale); err != nil {
+	g.unwatched = live && g.run.State != model.RunStarting && g.run.Worker.Pane != "" && s.watched[g.run.ID] == nil
+	if live {
+		g.missing = missingRunTimers(t, g.run, kept)
+	}
+	g.noGate = s.gateStranded(t, kept)
+	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
+	return g
+}
+
+// reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
+func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
+	timers []store.Timer, asked bool) error {
+	g := s.gapsOf(t, runs, timers, asked)
+	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
 		return err
 	}
-	if live && run.State != model.RunStarting && run.Worker.Pane != "" && s.watched[run.ID] == nil {
-		if err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileUnwatched, nil); err != nil {
+	if g.unwatched {
+		if err := s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileUnwatched, nil); err != nil {
 			return err
 		}
-		s.watch(ctx, p.Name, run)
+		s.watch(ctx, p.Name, g.run)
 	}
-	if missing := missingRunTimers(t, run, kept); live && len(missing) > 0 {
+	if len(g.missing) > 0 {
 		now := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
-			return armTimers(ctx, tx, p, t.ID, now, missing...)
+		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
+			return armTimers(ctx, tx, p, t.ID, now, g.missing...)
 		})
 	}
-	if s.gateStranded(t, kept) {
+	if g.noGate {
 		due := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
+		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
 			return err
 		})
 	}
-	if s.d.Owner == nil || asked || (t.State != model.TaskQueued && !slices.Contains(stopStates, t.State)) {
+	if s.d.Owner == nil || !g.unasked {
 		return nil
 	}
 	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
