@@ -57,6 +57,15 @@ func goFor(id model.TaskID) chainStep {
 	return func(r *mergeRig, _ *owner.Service) { r.goMerge(id) }
 }
 
+// prIs makes pr what every later forge read returns: the PR's state, not a count of reads, which a restart changes.
+func prIs(pr forge.PR) chainStep {
+	return func(r *mergeRig, _ *owner.Service) {
+		r.f.mu.Lock()
+		defer r.f.mu.Unlock()
+		r.f.prs, r.f.reads = []forge.PR{pr}, 0
+	}
+}
+
 func cancelTask(id model.TaskID) chainStep {
 	return func(r *mergeRig, svc *owner.Service) {
 		if err := svc.Cancel(r.t.Context(), id, "not now"); err != nil {
@@ -65,9 +74,12 @@ func cancelTask(id model.TaskID) chainStep {
 	}
 }
 
-// answerStuck answers task id's stuck question with raw.
-func answerStuck(id model.TaskID, raw string) chainStep {
-	return func(r *mergeRig, svc *owner.Service) { answer(r.t, svc, id, r.stuckQuestion(id), raw) }
+// resumeRun answers task id's stuck question with resume and waits until run n works.
+func resumeRun(id model.TaskID, n int) chainStep {
+	return func(r *mergeRig, svc *owner.Service) {
+		answer(r.t, svc, id, r.stuckQuestion(id), "1")
+		r.until(r.runIn(RunID(id, n), model.RunWorking))
+	}
 }
 
 // runChain runs steps on a fresh rig, restarting the scheduler on the same store after each step when restart is
@@ -80,6 +92,7 @@ func runChain(t *testing.T, prs []forge.PR, steps []chainStep, restart bool) cha
 	for _, step := range steps {
 		step(r, svc)
 		r.quiet()
+		r.until(r.noSpawn)
 		if restart {
 			r.stop()
 			r.reopen()
@@ -106,6 +119,24 @@ func runChain(t *testing.T, prs []forge.PR, steps []chainStep, restart bool) cha
 	return end
 }
 
+// noSpawn reports whether no run of the project is starting: a stop inside a spawn keeps the slot for the owner
+// by design (SP-11), so a chain restarts only between spawns.
+func (r *mergeRig) noSpawn() bool {
+	r.t.Helper()
+	tasks, err := r.st.ProjectTasks(r.t.Context(), projAlpha)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, task := range tasks {
+		for _, run := range r.runs(task.ID) {
+			if run.State == model.RunStarting {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // see SCENARIOS SP-18, WD-8
 func TestChainRestart(t *testing.T) {
 	blocked := model.Result{Kind: model.ResultBlocked, Text: "no access to the repo"}
@@ -116,9 +147,9 @@ func TestChainRestart(t *testing.T) {
 	}{
 		{name: "SP-18_a_green_PR_merges",
 			steps: []chainStep{addOwner("a1"), reportAs("a1", 1, donePR), untilTask("a1", model.TaskDone)}},
-		{name: "SP-18_a_red_review_is_fixed_and_merges", prs: []forge.PR{reviewRedPR(), greenPR()},
+		{name: "SP-18_a_red_review_is_fixed_and_merges", prs: []forge.PR{reviewRedPR()},
 			steps: []chainStep{addOwner("a1"), reportAs("a1", 1, donePR), untilRun(RunID("a1", 1), model.RunWorking),
-				reportAs("a1", 1, donePR), untilTask("a1", model.TaskDone)}},
+				prIs(greenPR()), reportAs("a1", 1, donePR), untilTask("a1", model.TaskDone)}},
 		{name: "SP-18_a_dependent_task_starts_after_its_dependency_merged",
 			steps: []chainStep{addOwner("a1"), addOwner("a2", "a1"), reportAs("a1", 1, donePR),
 				untilRun(RunID("a2", 1), model.RunWorking), reportAs("a2", 1, donePR), untilTask("a2", model.TaskDone)}},
@@ -127,7 +158,7 @@ func TestChainRestart(t *testing.T) {
 				goFor("a1"), untilTask("a1", model.TaskDone)}},
 		{name: "SP-18_a_blocked_analysis_asks_the_owner_and_is_resumed",
 			steps: []chainStep{addAnalysis("a1"), reportAs("a1", 1, blocked), untilTask("a1", model.TaskNeedsOwner),
-				answerStuck("a1", "1"), untilRun(RunID("a1", 2), model.RunWorking), reportAs("a1", 2, donePR),
+				resumeRun("a1", 2), reportAs("a1", 2, donePR),
 				untilTask("a1", model.TaskGating)}},
 		{name: "SP-18_a_cancelled_task_ends_its_run",
 			steps: []chainStep{addOwner("a1"), cancelTask("a1"), untilTask("a1", model.TaskCanceled)}},
