@@ -34,7 +34,7 @@ func TestTokenAccounting(t *testing.T) {
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
 		h.until(h.taskIn("a1", model.TaskDone))
-		want := model.TokenTotal{Project: "p1", Shape: model.ShapePR, Model: modelHaiku, Phase: model.PhasePick, Calls: 1,
+		want := model.TokenTotal{Project: "alpha", Shape: model.ShapePR, Model: modelHaiku, Phase: model.PhasePick, Calls: 1,
 			TokenCount: model.TokenCount{Input: 10, CacheCreation: 2, CacheRead: 100, Output: 5}}
 		if diff := cmp.Diff(want, h.tokenTotals()[model.PhasePick]); diff != "" {
 			t.Errorf("pick totals (-want +got):\n%s", diff)

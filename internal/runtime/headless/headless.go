@@ -37,6 +37,8 @@ type Usage struct {
 	Output        int
 	CacheCreation int
 	CacheRead     int
+	// Missing is set when the answer carried no usage object: the cost is unknown, not zero.
+	Missing bool
 }
 
 // Total is every token of the run.
@@ -62,7 +64,7 @@ func New(r runtime.Runner) *Runtime {
 type claudeAnswer struct {
 	IsError bool   `json:"is_error"`
 	Result  string `json:"result"`
-	Usage   struct {
+	Usage   *struct {
 		Input         int `json:"input_tokens"`
 		Output        int `json:"output_tokens"`
 		CacheCreation int `json:"cache_creation_input_tokens"`
@@ -114,5 +116,8 @@ func parse(stdout []byte) (Result, error) {
 		return Result{}, fmt.Errorf("%w: claude -p reported an error or an empty result: %s", runtime.ErrOddAnswer, runtime.Tail(stdout))
 	}
 	u := a.Usage
+	if u == nil {
+		return Result{Output: a.Result, Usage: Usage{Missing: true}}, nil
+	}
 	return Result{Output: a.Result, Usage: Usage{Input: u.Input, Output: u.Output, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead}}, nil
 }

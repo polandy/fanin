@@ -74,12 +74,11 @@ func reviewConfig(p config.Project) (review.Config, error) {
 	return cfg, nil
 }
 
-// storeEvents appends each event in its own transaction.
+// storeEvents books each usage in its own transaction.
 type storeEvents struct{ st *store.Store }
 
-func (e storeEvents) Append(ctx context.Context, ev model.Event) error {
+func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error {
 	return e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, ev)
-		return err
+		return tx.AddTokenUsage(ctx, u)
 	})
 }

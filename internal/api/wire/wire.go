@@ -191,8 +191,26 @@ type Snapshot struct {
 	// Board is the owner board, one entry per project in Projects order.
 	Board []BoardProject `json:"board"`
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
-	Hosts   []Host `json:"hosts"`
-	LastSeq int64  `json:"last_seq"`
+	Hosts []Host `json:"hosts"`
+	// Tokens are the token totals per project, task shape, model and phase (SCENARIOS OB-6).
+	Tokens  []TokenTotal `json:"tokens"`
+	LastSeq int64        `json:"last_seq"`
+}
+
+// TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation 1.25, cache
+// read 0.1 and output 5 against uncached input; Missing counts usage readings that never came, not zero tokens.
+type TokenTotal struct {
+	Project       string `json:"project"`
+	Shape         string `json:"shape"`
+	Model         string `json:"model"`
+	Phase         string `json:"phase"`
+	Calls         int    `json:"calls"`
+	Missing       int    `json:"missing"`
+	Input         int64  `json:"input"`
+	CacheCreation int64  `json:"cache_creation"`
+	CacheRead     int64  `json:"cache_read"`
+	Output        int64  `json:"output"`
+	Billable      int64  `json:"billable"`
 }
 
 // BoardTask is a task as the board lists it.

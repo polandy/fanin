@@ -58,10 +58,14 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read latest events: %w", err)
 	}
+	totals, err := src.TokenTotals(ctx)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read token totals: %w", err)
+	}
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
-		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{}, LastSeq: seq,
+		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{}, Tokens: []wire.TokenTotal{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
@@ -104,6 +108,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	for _, ev := range latest {
 		snap.Latest = append(snap.Latest, eventDTO(ev))
 		projects[ev.Project] = true
+	}
+	for _, g := range totals {
+		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
 	snap.Board, err = buildBoard(ctx, src, snap, done)
@@ -190,4 +197,10 @@ func holdDTO(h model.Hold) wire.Hold {
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
 		RunID: string(ev.RunID), At: ev.At, Detail: ev.Detail}
+}
+
+func tokenDTO(g model.TokenTotal) wire.TokenTotal {
+	return wire.TokenTotal{Project: g.Project, Shape: string(g.Shape), Model: g.Model, Phase: string(g.Phase),
+		Calls: g.Calls, Missing: g.Missing, Input: g.Input, CacheCreation: g.CacheCreation, CacheRead: g.CacheRead,
+		Output: g.Output, Billable: g.Billable()}
 }

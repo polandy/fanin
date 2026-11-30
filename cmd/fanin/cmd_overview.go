@@ -16,6 +16,8 @@ import (
 const (
 	overviewIndent = "  "
 	overviewEmpty  = "-"
+	// overviewDefaultModel names a model the task never chose: the worker kind's default ran.
+	overviewDefaultModel = "(default)"
 )
 
 func init() {
@@ -43,6 +45,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 	for _, b := range snap.Board {
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))
+			out.Printf("%s", renderTokens(snap.Tokens, b.Project))
 		}
 	}
 	return nil
@@ -108,4 +111,31 @@ func taskLines(tasks []wire.BoardTask) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// renderTokens renders the project's token totals, or nothing when it has none (SCENARIOS OB-6).
+func renderTokens(totals []wire.TokenTotal, project string) string {
+	var sb strings.Builder
+	n := 0
+	for _, g := range totals {
+		if g.Project != project {
+			continue
+		}
+		if n == 0 {
+			fmt.Fprintf(&sb, "%stokens (billable-weighted):\n", overviewIndent)
+		}
+		n++
+		mdl := g.Model
+		if mdl == "" {
+			mdl = overviewDefaultModel
+		}
+		fmt.Fprintf(&sb, "%s%s%s %s %s: %d calls, input %d, cache creation %d, cache read %d, output %d, billable %d",
+			overviewIndent, overviewIndent, g.Shape, mdl, g.Phase, g.Calls, g.Input, g.CacheCreation, g.CacheRead,
+			g.Output, g.Billable)
+		if g.Missing > 0 {
+			fmt.Fprintf(&sb, ", %d MISSING usage reading", g.Missing)
+		}
+		sb.WriteString("\n")
+	}
+	return sb.String()
 }

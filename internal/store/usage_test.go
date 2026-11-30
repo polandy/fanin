@@ -129,11 +129,44 @@ func TestTokenUsage(t *testing.T) {
 		}
 	})
 
+	t.Run("OB-6_an_entry_without_project_phase_or_label_or_of_an_unknown_task_is_an_error", func(t *testing.T) {
+		s := usageRig(t)
+		for _, u := range []model.TokenUsage{
+			{Phase: model.PhasePick, Label: "pick"},
+			{Project: project, Label: "pick"},
+			{Project: project, Phase: model.PhasePick},
+			{Project: project, TaskID: "nope", Phase: model.PhasePick, Label: "pick"},
+		} {
+			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddTokenUsage(ctx, u) })
+			if err == nil {
+				t.Errorf("AddTokenUsage(%+v) = nil, want an error", u)
+			}
+		}
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			return tx.BeginPhase(ctx, "nope", model.PhaseNudge, "nudge")
+		})
+		if err == nil {
+			t.Error("BeginPhase(unknown run) = nil, want an error")
+		}
+	})
+
 	t.Run("OB-6_an_unknown_run_is_an_error", func(t *testing.T) {
 		s := usageRig(t)
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddWorkerTokens(ctx, "nope", 1, 1) })
 		if err == nil {
 			t.Error("AddWorkerTokens(unknown run) = nil, want an error")
+		}
+	})
+}
+
+func TestTokenTotalsClosedStore(t *testing.T) {
+	t.Run("OB-6_an_unreadable_ledger_is_an_error_not_an_empty_total", func(t *testing.T) {
+		s := usageRig(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.TokenTotals(context.Background()); err == nil {
+			t.Error("TokenTotals on a closed store = nil, want an error")
 		}
 	})
 }

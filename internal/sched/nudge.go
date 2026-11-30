@@ -192,17 +192,22 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		return fmt.Errorf("sched: nudge run %s: %w", run.ID, err)
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		before := cur.Budget.FixRounds
 		if count != nil {
-			cur, err := tx.Run(ctx, run.ID)
-			if err != nil {
-				return err
-			}
 			count(&cur.Budget)
 			if err := tx.SetRunCounts(ctx, run.ID, cur.Budget); err != nil {
 				return err
 			}
 		}
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
+		phase, label := nudgePhase(name, before, cur.Budget.FixRounds)
+		if err := tx.BeginPhase(ctx, run.ID, phase, label); err != nil {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: string(name)})
 		return err
 	})
@@ -229,6 +234,14 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		})
 	})
 	return nil
+}
+
+// nudgePhase names the token phase a nudge opens: a fix round when it counted one, else the nudge itself.
+func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, string) {
+	if roundsAfter > roundsBefore {
+		return model.PhaseFix, fmt.Sprintf("fix-%d", roundsAfter)
+	}
+	return model.PhaseNudge, string(name)
 }
 
 // nudgeFailed ends the run and its task failed: nothing is awaited after a lost nudge (AW-13).

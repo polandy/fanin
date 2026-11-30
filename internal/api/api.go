@@ -45,6 +45,8 @@ type Source interface {
 	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
 	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
+	// TokenTotals sums the token ledger per project, task shape, model and phase.
+	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
