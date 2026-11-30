@@ -435,6 +435,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   task's own PR and branch pass the head check.
 - Source: —. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
 
+**GH-16**
+- Given: a worker of a PR task reports `pushed` (a branch, no PR).
+- Then: the first such report of the task sends one `nudge-pushed` back to the run (open the PR, report
+  `done_pr`), the run works again and its timers rearm; a `done_pr` after it is gated as usual, without the
+  owner. A second `pushed` report of the task goes to the owner: `needs_owner` with `reported pushed without a
+  PR` and its question (OA-16).
+- Source: owner addition 2026-11-30 (a worker that forgot the PR was blocked at once). Test:
+  `internal/sched/shape_pr_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
@@ -1095,6 +1104,36 @@ These scenarios cover how owner answers reach workers and what the owner session
   `Cancel`, each with the reason `owner answered question <id>`. The commands close the question. A command that
   is refused (the task moved on) is the answer's error and the question stays open.
 - Source: owner addition 2026-11-29. Test: `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-16**
+- Given: the scheduler moves a task to `needs_owner` (a worker blocked or silent, a stall after its nudge with the
+  runs spent, an unreadable gate, forge or review, a pre-go check that failed, a head that may not be gated, a
+  second `pushed` report).
+- Then: the same transaction stores one `stuck` question: `<task> is needs_owner: <detail>`, pushed as a note. A
+  task whose latest run reported `done_pr` gets `retry gate` (recommended), `resume`, `mark done` and `cancel`;
+  any other gets `resume` (recommended), `mark done` and `cancel`. A task that already has an open question (a
+  dialog, a plan) gets none. No `needs_owner` task is left without an open question; on start the loop asks for
+  every one that has none.
+- Source: owner addition 2026-11-30 (a block left only cancel). Test: `internal/sched/stuck_test.go`,
+  `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-17**
+- Given: the owner answers a `needs_owner` task's `stuck` question with `retry gate` or `mark done`.
+- Then: `retry gate` moves the task back to `running`, logs `gate_retried` with the reported run, and the
+  scheduler gates the run's PR again from the head read. `mark done` ends the task `done` and its open run
+  `canceled` with `marked done by the owner`, logs `task_marked_done`, and the scheduler closes the worker's pane;
+  tasks that wait on it start. Either closes the question. `retry gate` without a reported `done_pr`, or either
+  option on a task that is not `needs_owner`, is refused and the question stays open.
+- Source: owner addition 2026-11-30. Test: `internal/owner/stuck_test.go`, `internal/sched/stuck_test.go`.
+  Mark: CHANGES.
+
+**OA-18**
+- Given: a task has an open `stuck` question and its condition no longer holds: the task left the state it was
+  asked about by another path (it ended `done`, went back to `running`), or a queued task's failed or canceled
+  wait was resumed.
+- Then: the question closes with `no longer stuck: <task> is <state>` and a `question_answered` event, so the
+  owner sees no stale question.
+- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`. Mark: CHANGES.
 
 ## 17. Failure paths
 
