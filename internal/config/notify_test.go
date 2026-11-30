@@ -19,14 +19,14 @@ const signalNotify = `notify:
 func TestNotify(t *testing.T) {
 	t.Run("OA-7_default_is_the_log_adapter", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
-		if want := (Notify{Kind: NotifyLog, SignalCLI: "signal-cli"}); cmp.Diff(want, cfg.Notify) != "" {
+		if want := (Notify{Kind: NotifyLog, SignalCLI: DefaultSignalCLI}); cmp.Diff(want, cfg.Notify) != "" {
 			t.Errorf("Notify = %+v, want %+v", cfg.Notify, want)
 		}
 	})
 	t.Run("OA-7_signal_keys_are_read", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + signalNotify}))
 		want := Notify{Kind: NotifySignal, SignalNumber: "+15550100", UIURL: "https://fanin.example/ui",
-			Prefix: "[nuc/fanin]", SignalCLI: "signal-cli"}
+			Prefix: "[nuc/fanin]", SignalCLI: DefaultSignalCLI}
 		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
 			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
 		}
@@ -36,7 +36,7 @@ func TestNotify(t *testing.T) {
 			"  webhook_header: X-Api-Key\n  webhook_header_env: HOOK_KEY\n  ui_url: https://fanin.example/ui\n"
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + y}))
 		want := Notify{Kind: NotifyWebhook, WebhookURL: "https://hook.example/x", WebhookBody: `{"text":"{{.Message}}"}`,
-			WebhookHeader: "X-Api-Key", WebhookHeaderEnv: "HOOK_KEY", UIURL: "https://fanin.example/ui", SignalCLI: "signal-cli"}
+			WebhookHeader: "X-Api-Key", WebhookHeaderEnv: "HOOK_KEY", UIURL: "https://fanin.example/ui", SignalCLI: DefaultSignalCLI}
 		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
 			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
 		}

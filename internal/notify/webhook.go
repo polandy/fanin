@@ -116,7 +116,7 @@ func (w *Webhook) Notify(ctx context.Context, n Note) error {
 		return err
 	}
 	if err := w.post(ctx, body); err != nil {
-		return fmt.Errorf("%w: project %q task %q: %s; check notify.webhook_url and the service behind it", ErrSend, n.Project, n.TaskID, err)
+		return fmt.Errorf("%w: project %q task %q: %w; check notify.webhook_url and the service behind it", ErrSend, n.Project, n.TaskID, err)
 	}
 	w.log.InfoContext(ctx, "notify: webhook sent", "project", n.Project, "task_id", n.TaskID,
 		"chars", utf8.RuneCountInString(compose(w.cfg.Prefix, w.cfg.UIURL, n).Message))
