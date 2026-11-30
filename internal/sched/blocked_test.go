@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const suspectPath = "internal/a/a_test.go"
@@ -147,6 +149,94 @@ func TestBlockedVerifyRed(t *testing.T) {
 		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, suspectPath)
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
 			t.Errorf("prompts = %d, want the one nudge", len(got))
+		}
+	})
+
+	t.Run("BR-2_after_a_finished_fix_task_two_new_namings_queue_the_next", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			old := model.Task{ID: "f1", Project: projAlpha, Shape: model.ShapePR, Title: SuspectFixTitle + suspectPath,
+				State: model.TaskCanceled}
+			if err := tx.CreateTask(ctx, old); err != nil {
+				return err
+			}
+			return tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: suspectPath, TaskID: "f1",
+				FixTask: "f1"})
+		})
+		a1 := r.startPR("a1", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Fatalf("fix tasks = %v, want only the finished one after one new naming", got)
+		}
+		a2 := r.startPR("a2", "")
+		r.report(a2, verifyRed("12"))
+		r.nudgedWith(a2, 1)
+		got := r.fixTasks()
+		if len(got) != 2 {
+			t.Fatalf("fix tasks = %v, want a new one", got)
+		}
+		fix := got[slices.IndexFunc(got, func(t model.Task) bool { return t.ID != "f1" })]
+		if !strings.Contains(fix.Prompt, "a1, a2") || strings.Contains(fix.Prompt, "f1") {
+			t.Errorf("fix prompt = %q, want a1 and a2 only", fix.Prompt)
+		}
+	})
+
+	t.Run("BR-5_an_analysis_task_naming_a_red_test_is_paused_without_a_nudge", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startAnalysis("a1")
+		r.report(run, verifyRed("12"))
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := r.lastDetail("a1"); !strings.Contains(got, suspectPath) {
+			t.Errorf("task detail = %q, want it to name %s", got, suspectPath)
+		}
+		if got := r.events("a1", model.EventSuspectTest); !slices.Equal(got, []string{suspectPath}) {
+			t.Errorf("suspect_test events = %q, want one", got)
+		}
+		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, suspectPath)
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("nudges = %q, want none", got)
+		}
+	})
+
+	for _, table := range []string{"suspect_tests", "timers"} {
+		t.Run("BR-2_an_unwritable_"+table+"_neither_nudges_nor_pauses", func(t *testing.T) {
+			r := prRig(t, mergeConfig())
+			r.withOwner()
+			r.start()
+			run := r.startPR("a1", "")
+			r.fault(table, "INSERT")
+			r.report(run, verifyRed("12"))
+			r.until(r.logged("record suspect test"))
+			if got := r.task("a1").State; got != model.TaskRunning {
+				t.Errorf("task = %s, want %s", got, model.TaskRunning)
+			}
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+				t.Errorf("nudges = %q, want none", got)
+			}
+		})
+	}
+
+	t.Run("BR-2_an_unwritable_fix_task_records_nothing", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		a2 := r.startPR("a2", "")
+		r.fault("tasks", "INSERT")
+		r.report(a2, verifyRed("12"))
+		r.until(r.logged("record suspect test " + suspectPath + " of a2"))
+		if got := r.events("a2", model.EventSuspectTest); len(got) != 0 {
+			t.Errorf("suspect_test events of a2 = %q, want none", got)
+		}
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none", got)
 		}
 	})
 }
