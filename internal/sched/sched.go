@@ -162,7 +162,8 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{}, ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
+		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
