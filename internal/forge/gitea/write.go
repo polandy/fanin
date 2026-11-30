@@ -27,6 +27,10 @@ type openJSON struct {
 	Body  string `json:"body"`
 }
 
+type titleJSON struct {
+	Title string `json:"title"`
+}
+
 type mergeJSON struct {
 	Do                     string `json:"do"`
 	MergeTitleField        string `json:"merge_title_field"`
@@ -71,6 +75,20 @@ func (c *Client) Open(ctx context.Context, req forge.OpenRequest) (int, error) {
 		return 0, fmt.Errorf("%w: POST %s/pulls answered PR %d", forge.ErrUnreadable, base, raw.Number)
 	}
 	return raw.Number, nil
+}
+
+// SetTitle changes the title of PR number.
+func (c *Client) SetTitle(ctx context.Context, repo string, number int, title string) error {
+	base, err := repoPath(repo)
+	if err != nil {
+		return err
+	}
+	if number <= 0 || strings.TrimSpace(title) == "" {
+		return fmt.Errorf("%w: set title of %s PR %d to %q; set a PR number and a title", forge.ErrInvalidRequest, repo,
+			number, title)
+	}
+	return c.do(ctx, call{method: http.MethodPatch, path: fmt.Sprintf("%s/pulls/%d", base, number),
+		body: titleJSON{Title: c.scrub.Scrub(title)}})
 }
 
 // OpenBranch opens the PR for a branch a worker pushed, or reuses the open one for it; reused says which. The

@@ -258,6 +258,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
+		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock}), 0),
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, nil
 }

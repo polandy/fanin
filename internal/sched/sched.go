@@ -108,6 +108,9 @@ type Deps struct {
 	Reviewer PRReviewer
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes ScopeChecks
+	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
+	// (SCENARIOS PH-1 to PH-4).
+	Hygiene PRHygiene
 	// Owner takes the workers' dialogs and pane answers; nil leaves a dialog to the timeout's spare (AW-9, WA-3).
 	Owner Questions
 	// Worktrees prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12).

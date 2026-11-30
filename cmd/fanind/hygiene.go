@@ -1,0 +1,30 @@
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hygiene"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// Tidy repairs the title and the behind-base state of head on p's forge (SCENARIOS PH-1 to PH-4).
+func (f *forges) Tidy(ctx context.Context, p config.Project, task model.Task, head forge.PR) (hygiene.Report, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return hygiene.Report{}, err
+	}
+	titles, ok := client.(hygiene.Titles)
+	if !ok {
+		return hygiene.Report{}, fmt.Errorf("%w: the forge client %T of project %s cannot set a PR title; use the "+
+			"github or gitea forge", forge.ErrInvalidRequest, client, p.Name)
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return hygiene.Report{}, err
+	}
+	return hygiene.Tidy{Titles: titles, Runner: f.runner}.Run(ctx, hygiene.Request{Project: p, Repo: repo, Head: head,
+		TaskTitle: task.Title})
+}

@@ -95,3 +95,22 @@ A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`
 within 30 s. A PENDING read after the wait has run out opens the next wait.
 
 An invalid target is final at once with `forge.ErrInvalidRequest`.
+
+## PR hygiene (SCENARIOS PH-1 to PH-4)
+
+`internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
+check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
+
+- **Title.** A title that fails `^<type>(\(scope\))?!?: \S` (types of `worktree.Types`) is set through the forge's
+  `SetTitle` (`gh pr edit`, Gitea `PATCH /pulls/{n}`) to `hygiene.Rewrite`: the task title when it already matches,
+  else `<type>: <task title>` with the head branch's type or `feat`.
+- **Behind base.** In the worktree that has the head branch, `git fetch origin <base>`; when `HEAD..origin/<base>` is
+  not empty, `git merge --no-edit origin/<base>` and `git push origin HEAD:refs/heads/<branch>`. A branch without a
+  worktree (an opencode sandbox) is skipped. A conflict is aborted and left to the gate, which reads `CONFLICTING`
+  and sends the conflict nudge (CF-1, CF-2); this is the only repair that ends in a worker nudge.
+- **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
+  any CI check PENDING `no checks`, never green.
+
+A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
+head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or `ErrPush`; the
+scheduler asks the owner once (`PR hygiene #n: …`), gates nothing and retries nothing.
