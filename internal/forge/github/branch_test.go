@@ -13,13 +13,16 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const keyRollup = "statusCheckRollup"
+const (
+	keyRollup = "statusCheckRollup"
+	headOID   = "abc1234"
+)
 
 var _ forge.BranchChecks = (*github.Client)(nil)
 
 // branchDoc is the GraphQL answer for the head of main with the given rollup nodes; nil nodes is no rollup.
 func branchDoc(more bool, nodes ...any) map[string]any {
-	target := map[string]any{keyRollup: nil}
+	target := map[string]any{"oid": headOID, keyRollup: nil}
 	if nodes != nil {
 		target[keyRollup] = map[string]any{"contexts": map[string]any{
 			"pageInfo": map[string]any{"hasNextPage": more}, "nodes": nodes}}
@@ -31,17 +34,17 @@ func branchDoc(more bool, nodes ...any) map[string]any {
 func TestBranchChecks(t *testing.T) {
 	argv := []string{"gh", api, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=widget", "-f", "ref=refs/heads/main"}
-	t.Run("MG-8_reads_check_runs_and_statuses_of_the_branch_head", func(t *testing.T) {
+	t.Run("MG-8_reads_the_head_sha_and_the_check_runs_and_statuses_of_the_branch_head", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: marshal(t, branchDoc(false,
 			checkRun("ci", completed, "FAILURE", "2026-11-25T09:00:00Z", doneAt),
 			commitStatus("deploy", success, keyCreated, doneAt)))})
 		got, err := c.BranchChecks(context.Background(), repo, baseBranch)
 		at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
-		want := []forge.Check{
+		want := forge.BranchHead{SHA: headOID, Checks: []forge.Check{
 			{Name: "ci", State: forge.CheckFailure, UpdatedAt: at},
 			{Name: "deploy", State: forge.CheckSuccess, UpdatedAt: at},
-		}
+		}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("BranchChecks err %v (-want +got):\n%s", err, diff)
 		}
@@ -49,8 +52,9 @@ func TestBranchChecks(t *testing.T) {
 	t.Run("MG-8_no_rollup_is_no_checks", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: marshal(t, branchDoc(false))})
-		if got, err := c.BranchChecks(context.Background(), repo, baseBranch); err != nil || got == nil || len(got) != 0 {
-			t.Errorf("BranchChecks = %#v, %v; want an empty list", got, err)
+		if got, err := c.BranchChecks(context.Background(), repo, baseBranch); err != nil || got.Checks == nil ||
+			len(got.Checks) != 0 || got.SHA != headOID {
+			t.Errorf("BranchChecks = %#v, %v; want the head without checks", got, err)
 		}
 	})
 	t.Run("MG-8_missing_branch_is_not_found", func(t *testing.T) {
@@ -61,10 +65,11 @@ func TestBranchChecks(t *testing.T) {
 		}
 	})
 	for name, out := range map[string]string{
-		"MG-8_broken_json_is_unreadable":      `{"data":`,
-		"MG-8_no_repository_is_unreadable":    `{"data":{}}`,
-		"MG-8_unknown_check_is_unreadable":    marshal(t, branchDoc(false, map[string]any{keyType: "Other"})),
-		"MG-8_more_than_a_page_is_unreadable": marshal(t, branchDoc(true, checkRun("ci", completed, success, doneAt, doneAt))),
+		"MG-8_broken_json_is_unreadable":           `{"data":`,
+		"MG-8_no_repository_is_unreadable":         `{"data":{}}`,
+		"MG-8_unknown_check_is_unreadable":         marshal(t, branchDoc(false, map[string]any{keyType: "Other"})),
+		"MG-8_more_than_a_page_is_unreadable":      marshal(t, branchDoc(true, checkRun("ci", completed, success, doneAt, doneAt))),
+		"MG-8_a_head_without_an_oid_is_unreadable": `{"data":{"repository":{"ref":{"target":{"statusCheckRollup":null}}}}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, r := newClient(t)

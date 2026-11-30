@@ -444,3 +444,85 @@ func TestAnswerStuck(t *testing.T) {
 		}
 	})
 }
+
+// ciHeld cancels t1 under a ci hold whose fix task it is and asks about it; it returns the hold and question IDs.
+func (e *env) ciHeld(t *testing.T) (string, string) {
+	t.Helper()
+	var hold string
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		hold, err = tx.SetHold(ctx, model.Hold{Project: proj, Kind: model.HoldCI, Reason: "fix red CI on main",
+			FixTask: taskID})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.to(t, "", model.TaskCanceled)
+	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
+	}
+	qs := e.openOf(t, taskID)
+	if len(qs) != 1 {
+		t.Fatalf("questions = %+v, want one", qs)
+	}
+	return hold, qs[0].ID
+}
+
+func (e *env) activeHolds(t *testing.T) []model.Hold {
+	t.Helper()
+	hs, err := e.st.Holds(context.Background(), proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hs
+}
+
+func TestStuckCIHold(t *testing.T) {
+	t.Run("MG-8_a_canceled_fix_task_of_an_active_ci_hold_is_asked_keep_or_lift", func(t *testing.T) {
+		e := newEnv(t)
+		hold, _ := e.ciHeld(t)
+		q := e.openOf(t, taskID)[0]
+		if want := "t1 is canceled; ci hold " + hold + " still stands: fix red CI on main"; q.Question != want {
+			t.Errorf("question = %q, want %q", q.Question, want)
+		}
+		if d := cmp.Diff([]string{StuckKeepCIHold, StuckLiftCIHold}, labelsOf(q)); d != "" {
+			t.Errorf("options (-want +got):\n%s", d)
+		}
+		if closed, err := e.svc.CloseStale(context.Background(), taskID); err != nil || closed {
+			t.Errorf("CloseStale = %v %v, want the question kept while the hold stands", closed, err)
+		}
+	})
+	t.Run("MG-8_lift_ci_hold_lifts_the_hold", func(t *testing.T) {
+		e := newEnv(t)
+		hold, q := e.ciHeld(t)
+		if _, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		if hs := e.activeHolds(t); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+		if d := cmp.Diff([]string{"ci hold " + hold + " lifted"}, e.events(t, model.EventHoldLifted)); d != "" {
+			t.Errorf("hold_lifted (-want +got):\n%s", d)
+		}
+	})
+	t.Run("MG-8_keep_ci_hold_keeps_the_hold_and_closes_the_question", func(t *testing.T) {
+		e := newEnv(t)
+		_, q := e.ciHeld(t)
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		if hs := e.activeHolds(t); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+	t.Run("MG-8_a_canceled_task_without_a_ci_hold_is_not_stuck", func(t *testing.T) {
+		e := newEnv(t)
+		e.to(t, "", model.TaskCanceled)
+		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || asked {
+			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
+		}
+	})
+}
