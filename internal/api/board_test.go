@@ -113,7 +113,8 @@ func fillBoard(t *testing.T, e *env) {
 	step(verdict("r1", "ready #17: GREEN code fix; changes code"))
 	step(create("r2", model.ShapePR))
 	step(move("r2", model.TaskRunning, model.TaskGating))
-	step(verdict("r2", "PENDING #18: checks running"))
+	step(verdict("r2", `{"gate":"github","state":"pending","ready":false,"pr":18,"summary":"PENDING: checks running",`+
+		`"at":"2026-03-04T05:06:07Z"}`))
 	step(create("dec1", model.ShapeDecision))
 	step(func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldCI, Reason: "main is red",
@@ -186,26 +187,6 @@ func TestSnapshot(t *testing.T) {
 			if b.Done.Count != 0 || len(b.Done.Newest) != 0 {
 				t.Errorf("project %s done = %+v, want empty: no open task starts a batch", b.Project, b.Done)
 			}
-		}
-	})
-	t.Run("ST-2_a_ready_verdict_without_a_PR_number_fails_the_snapshot", func(t *testing.T) {
-		e := newFleetEnv(t, nil)
-		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "x", Project: projAlpha, Shape: model.ShapePR}); err != nil {
-				return err
-			}
-			for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating} {
-				if err := tx.SetTaskState(ctx, "x", st, ""); err != nil {
-					return err
-				}
-			}
-			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "x",
-				Detail: "ready #abc: GREEN"})
-			return err
-		})
-		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
-		if resp.StatusCode != http.StatusInternalServerError {
-			t.Errorf("status = %d, want 500: an unreadable verdict is never a ready PR", resp.StatusCode)
 		}
 	})
 	t.Run("ST-2_unreadable_task_events_fail_the_snapshot", func(t *testing.T) {

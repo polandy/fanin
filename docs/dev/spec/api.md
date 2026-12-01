@@ -85,6 +85,24 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
 resolves `kind` and `runtime`; without it both stay empty.
 
+## Gate verdict and PR link
+
+`wire.Task` (snapshot `tasks`, `GET /api/v1/tasks`) and `wire.BoardReady` carry the task's latest gate verdict as
+`gate_verdict` and its PR link as `pr_url` (UI-11). Both are `omitempty` on a task without a `gate_verdict` event.
+
+- `gate_verdict` is `wire.GateVerdict`: `gate`, `state`, `ready`, `pr`, `head`, `summary`, `reviewer` and `at`, read
+  by `model.ParseGateVerdict` from the event ([gate](gate.md#verdict-record-scenarios-ui-11)), old ready lines
+  included.
+- A detail that does not parse is never an error of the answer: `state` is `unparsed`, `summary` the raw detail,
+  `at` the event's time, and the error is logged once per event (`task_id`, `project`, `seq`). Such a task is never
+  ready for go.
+- `pr_url` comes from `Config.PRLinks(project, repo, pr)`. fanind builds it from `forges.yaml` with
+  `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
+  `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without
+  a repo (old lines, no gate reader) or no `PRLinks` leaves it empty. The UI never builds forge URLs itself.
+- `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
+  before UI-11; a detail that does not parse is passed on as it is.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the

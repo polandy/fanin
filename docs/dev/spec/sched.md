@@ -231,6 +231,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 
+The verdict lines in this spec are `GateVerdict.Line()`: the event detail is the structured record of
+[gate](gate.md#verdict-record-scenarios-ui-11) (UI-11), with the gate's forge kind, repo, head and reviewer.
+
 ## Plan tasks (PL-2 to PL-4)
 
 A plan task (`fanin task add --plan`) runs no worker. `begin` runs `Deps.Planner` in the background on the task's
