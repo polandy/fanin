@@ -221,15 +221,22 @@ func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, 
 	if err != nil {
 		return fmt.Errorf("sched: PR reference %q of task %s is not #<number>: %w", ref, run.TaskID, err)
 	}
+	if s.inFlight(run.TaskID, model.LeasePreGo) {
+		return nil
+	}
 	req := hook.PreGoRequest{Project: p.Name, PR: pr, Path: p.Path, Base: p.Base, Branch: run.Branch,
 		Command: p.PreGoCheck, Dir: s.d.StateDir}
-	s.checking[run.TaskID] = true
+	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeasePreGo, ref, func(ctx context.Context) error {
+		return s.askLive(ctx, p, run, PreGoFailedDetail+ref+": "+ErrLeaseExpired.Error())
+	})
+	if err != nil {
+		return err
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		out, err := s.d.PreGo.Run(ctx, req)
 		s.post(ctx, func(ctx context.Context) {
-			delete(s.checking, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
 			}
 			switch {

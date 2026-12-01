@@ -919,6 +919,16 @@ These scenarios cover how a hung loop is detected and killed.
   run, or an open question names no open task.
 - Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
 
+**WD-9**
+- Given: a gate read, review, pre-go check, pick, plan run or merge that never returns.
+- Then: it holds a store lease that expires after its own limit plus 10 min. The reconciliation pass ends the
+  expired lease with `reconciled` (`activity lease expired: <kind>`) and cancels the activity. Then a gate read
+  reads again, a review counts as failed and runs again, a pre-go check or merge asks the owner and never merges,
+  a pick spawns without a hint, and a plan task fails. A result that returns after its lease ended is dropped. An
+  unwritable lease starts nothing and is retried. An expiry the store cannot record reports nothing until it can.
+  A restart drops the leases of the process before it. There is no LLM call.
+- Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.

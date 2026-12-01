@@ -81,6 +81,12 @@ func (h *harness) expire(kind model.LeaseKind) {
 	h.advance(leaseTerm(h.s.projects[0], kind) + ReconcileEvery)
 }
 
+// settled waits until no background work holds a lease, so a clock jump cannot expire a read that already returned.
+func (h *harness) settled() {
+	h.t.Helper()
+	h.until(func() bool { return len(h.leases()) == 0 })
+}
+
 func (h *harness) leases() []store.Lease {
 	h.t.Helper()
 	ls, err := h.st.Leases(h.t.Context())
@@ -120,6 +126,7 @@ func TestLeaseExpiry(t *testing.T) {
 		r.expire(model.LeaseReview)
 		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeaseReview))
 		r.until(r.logged(ReviewFailed))
+		r.quiet()
 		r.advance(gate.RetryInterval)
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
