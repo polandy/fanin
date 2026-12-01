@@ -1,6 +1,6 @@
 # Pipeline view: design concept
 
-Status: mockup; steps 5, 6 and 9 of the implementation list are built (pipeline, detail drawer, review mode), the rest is not. Revision 3 of `index.html` is the approved design (owner choice). Mockup: [`index.html`](index.html) (one self-contained file, no external requests).
+Status: mockup; steps 5, 6, 7 and 9 of the implementation list are built (pipeline, detail drawer, phone layout, review mode), the rest is not. Revision 3 of `index.html` is the approved design (owner choice). Mockup: [`index.html`](index.html) (one self-contained file, no external requests).
 Builds on [concept](../../concept.md), the [UI spec](../../spec/ui.md), the approved [v3 mockup](../fanin-ui-v3.html)
 and the [UI review of 2026-11-28](../../reviews/ui-review-2026-11-28.md). Data: [api](../../spec/api.md),
 `internal/api/wire`.
@@ -185,8 +185,8 @@ None of these change a command; the view stays a reader of the snapshot and the 
 5. `feat(ui)` (done, #155; no zoom, pan, filters, insight strip or legend yet): pipeline view, desktop, read-only: columns, lanes, nodes, edges, insight strip, filters, legend,
    zoom and pan. Fixture data for the render check at 1280 px, light and dark.
 6. `feat(ui)`: detail panel with the per-state "Now" box and the owner actions, reusing the inbox and board POSTs.
-7. `feat(ui)`: phone layout (chain list, bottom sheet, pinned action), render check at 390 px.
+7. `feat(ui)` (done; no insight strip or state filter on the phone yet, they follow with the desktop ones): phone layout: project cards, bottom sheet, pinned action, tab bar with Needs you, render check at 390 px.
 8. `feat(ui)`: focus mode with critical path and column stubs; keyboard shortcuts; reduced motion.
-9. `feat(ui)` (done; no phone tab bar or sidebar entry, the header button is the entry, and the failed card offers resume and cancel, no release): review mode: triage queue, one-item card reusing the "Now" box, auto-advance, later, progress,
+9. `feat(ui)` (done; no sidebar entry, the header button and the phone tab bar are the entries, and the failed card offers resume and cancel, no release): review mode: triage queue, one-item card reusing the "Now" box, auto-advance, later, progress,
    keys and swipe, exact view restore; render check walking every item at 1280 and 390 px.
 10. `docs`: user manual section for the view; `ui.md` gets the view table row and the render fixtures.

@@ -1974,6 +1974,20 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   (Enter too at the end); a horizontal swipe moves on touch. Leaving restores the view underneath unchanged.
 - Source: concept "Review mode". Test: `scripts/render/review.test.js` (a real browser against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
+**UI-16**
+- At a phone width (860 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
+  most urgent project first (needs you, then stuck, then moving), only the first card open. The card header is one
+  tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
+  stuck, moving, queued and done. An open card shows the hold, lock and pause banners with their actions, each chain
+  as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
+  "n done · show". A row carries the title, state pill and PR number; the reason, the "blocks n" count and the inline
+  action only when the task waits for the owner or is stuck. Tapping a row opens the detail as a bottom sheet over a
+  dimmed backdrop (tap closes it) whose actions are pinned full-width at the bottom. A fixed tab bar with Needs you
+  (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
+  least 44 px high. The review mode works at that width with big Previous, Later and Next buttons. Widening the
+  window switches back to the desktop graph.
+- Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

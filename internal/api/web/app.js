@@ -132,10 +132,14 @@ function when(iso) {
 function render() {
   if (!snap) return;
   const r = route();
-  for (const a of document.querySelectorAll('nav a')) a.classList.toggle('active', a.dataset.view === r.view);
-  const badge = document.getElementById('inbox-count');
-  badge.textContent = snap.questions.length;
-  badge.hidden = snap.questions.length === 0;
+  for (const a of document.querySelectorAll('nav a')) {
+    a.classList.toggle('active', a.dataset.view === r.view);
+    if (a.dataset.view === r.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  for (const badge of document.querySelectorAll('.inbox-count')) {
+    badge.textContent = snap.questions.length;
+    badge.hidden = snap.questions.length === 0;
+  }
   if (taskStream && r.view !== 'task') { taskStream.close(); taskStream = null; }
   main.classList.toggle('wide', r.view === 'pipeline');
   const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };

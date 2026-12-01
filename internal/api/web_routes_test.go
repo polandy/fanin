@@ -127,21 +127,27 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13, UI-14, UI-15: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
+// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
 		}
 	}
 	page := string(e.do(t, http.MethodGet, "/ui/", "", nil).Body)
-	logic, view, drawer, review, app := strings.Index(page, `src="pipeline.js"`), strings.Index(page, `src="pipeline-view.js"`),
-		strings.Index(page, `src="pipeline-drawer.js"`), strings.Index(page, `src="pipeline-review.js"`), strings.Index(page, `src="app.js"`)
-	if logic < 0 || view < logic || drawer < view || review < drawer || app < review {
-		t.Errorf("index.html loads pipeline.js at %d, pipeline-view.js at %d, pipeline-drawer.js at %d, pipeline-review.js at %d, app.js at %d, want that order",
-			logic, view, drawer, review, app)
+	logic, view, phone, drawer, review, app := strings.Index(page, `src="pipeline.js"`), strings.Index(page, `src="pipeline-view.js"`),
+		strings.Index(page, `src="pipeline-phone.js"`), strings.Index(page, `src="pipeline-drawer.js"`), strings.Index(page, `src="pipeline-review.js"`),
+		strings.Index(page, `src="app.js"`)
+	if logic < 0 || view < logic || phone < view || drawer < phone || review < drawer || app < review {
+		t.Errorf("index.html loads pipeline.js at %d, pipeline-view.js at %d, pipeline-phone.js at %d, pipeline-drawer.js at %d, pipeline-review.js at %d, app.js at %d, want that order",
+			logic, view, phone, drawer, review, app)
+	}
+	for _, id := range []string{"tabbar", "needs-tab", "sheet-bg"} {
+		if !strings.Contains(page, `id="`+id+`"`) {
+			t.Errorf("index.html has no #%s for the phone layout", id)
+		}
 	}
 	if !strings.Contains(page, `id="needs-btn"`) || !strings.Contains(page, `id="review"`) {
 		t.Errorf("index.html has no Needs you button or review overlay")

@@ -99,6 +99,7 @@ function pipeEdge(e, pos) {
 }
 
 function renderPipeline() {
+  if (pipePhone()) return renderPipelinePhone();
   const L = Pipeline.layout(snap, { doneOpen: pipeDoneOpen });
   pipeTasks = L.byId;
   const old = document.getElementById('pipe');

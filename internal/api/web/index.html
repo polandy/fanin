@@ -10,7 +10,7 @@
 <header>
   <h1>fanin</h1>
   <nav>
-    <a href="#inbox" data-view="inbox">Inbox <span id="inbox-count" class="badge" hidden></span></a>
+    <a href="#inbox" data-view="inbox">Inbox <span id="inbox-count" class="badge inbox-count" hidden></span></a>
     <a href="#board" data-view="board">Board</a>
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
     <a href="#hosts" data-view="hosts">Hosts</a>
@@ -20,10 +20,19 @@
 </header>
 <p id="notice" class="notice" role="alert" hidden></p>
 <main id="main"></main>
+<nav id="tabbar" class="tabbar" aria-label="Views">
+  <button id="needs-tab" class="tab needs" type="button">Needs you <span class="badge">0</span></button>
+  <a class="tab" href="#inbox" data-view="inbox">Inbox <span class="badge inbox-count" hidden></span></a>
+  <a class="tab" href="#board" data-view="board">Board</a>
+  <a class="tab" href="#pipeline" data-view="pipeline">Pipeline</a>
+  <a class="tab" href="#hosts" data-view="hosts">Hosts</a>
+</nav>
+<div id="sheet-bg" class="sheet-bg" hidden></div>
 <aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
 <section id="review" class="review" role="dialog" aria-modal="true" aria-label="Needs you" tabindex="-1" hidden></section>
 <script src="pipeline.js"></script>
 <script src="pipeline-view.js"></script>
+<script src="pipeline-phone.js"></script>
 <script src="pipeline-drawer.js"></script>
 <script src="pipeline-review.js"></script>
 <script src="app.js"></script>

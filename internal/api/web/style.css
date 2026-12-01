@@ -171,3 +171,82 @@ body.reviewing #notice { position: fixed; top: 8px; left: 8px; right: 8px; z-ind
   .review kbd { display: none; }
   header { flex-wrap: wrap; gap: .6rem 1rem; }
 }
+
+/* phone layout (860 px and below): project cards, bottom sheet, tab bar; wider windows keep the graph and the drawer */
+.tabbar, .sheet-bg, .drawer .handle { display: none; }
+@media (max-width: 860px) {
+  body > header nav, #needs-btn { display: none; }
+  main { padding-bottom: 5.5rem; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+    background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0;
+    border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; text-decoration: none; text-align: center; margin: 0; }
+  .tab.active { color: var(--accent); }
+  .tab .badge[hidden] { display: none; }
+  .tab.needs.quiet .badge { background: var(--line); color: var(--muted); }
+
+  .mlist { display: grid; gap: 12px; }
+  .mproj { padding: 0; overflow: hidden; margin: 0; }
+  .mproj-h { display: grid; gap: 6px; width: 100%; min-height: 56px; padding: 11px 12px; border: 0; border-radius: 0; background: none; text-align: left; }
+  .mproj.open .mproj-h { border-bottom: 1px solid var(--line); }
+  .mproj-h .mph { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .mproj-h h2 { margin: 0; font-size: 15px; border-left: 4px solid var(--pc); padding-left: 8px; }
+  .mproj-h .grow { flex: 1; }
+  .mproj-h .slotlbl { color: var(--muted); font-size: 12px; }
+  .mproj-h .chev { color: var(--muted); font-size: 20px; line-height: 1; transition: transform .2s; }
+  .mproj-h .chev.open { transform: rotate(90deg); }
+  .mmarks { display: inline-flex; gap: 6px; font-size: 12px; font-weight: 600; }
+  .mmarks .lockmark { color: var(--s-merging); }
+  .mmarks .pausemark { color: var(--s-paused); }
+  .msum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .mc { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mc i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .mc.you { color: var(--s-owner); font-weight: 700; } .mc.you i { background: var(--s-owner); }
+  .mc.stuck { color: var(--s-failed); font-weight: 650; } .mc.stuck i { background: var(--s-failed); }
+  .mc.moving i { background: var(--s-running); }
+  .mc.done i { background: var(--s-done); }
+  .mbanner { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 12px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .mbanner.hold, .mbanner.lock.stale { background: var(--s-failed-bg); color: var(--s-failed); }
+  .mbanner.lock { background: var(--s-merging-bg); color: var(--s-merging); }
+  .mbanner.paused { background: var(--s-paused-bg); color: var(--s-paused); }
+  .mbanner button { min-height: 44px; min-width: 5rem; text-align: center; color: inherit; background: transparent; border-color: currentColor; }
+  .mbanner button.armed { background: var(--s-failed); color: var(--bg); }
+  .chain { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .chain:last-child { border-bottom: 0; }
+  .chain-h { display: flex; gap: 8px; padding: 6px 12px 0; font-size: 11px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
+  .chain-h .prog { margin-left: auto; letter-spacing: 0; text-transform: none; }
+  .mrow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 20px; gap: 0 8px; width: 100%; min-height: 56px; padding: 0 12px 0 10px;
+    border: 0; border-radius: 0; background: none; text-align: left; position: relative; }
+  .mrow.sel { background: var(--bg); }
+  .mrow .rail { position: relative; }
+  .mrow .rail::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: var(--edge); }
+  .mrow.first .rail::before { top: 50%; }
+  .mrow.last .rail::before { bottom: 50%; }
+  .mrow.only .rail::before { display: none; }
+  .mrow .rail i { position: absolute; left: 7px; top: 50%; margin-top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--dc);
+    border: 3px solid var(--card); box-shadow: 0 0 0 1.5px var(--dc); }
+  .mrow.b-you .rail i { box-shadow: 0 0 0 2px var(--dc), 0 0 0 5px var(--s-owner-bg); }
+  .mrow.b-stuck .rail i { box-shadow: 0 0 0 2px var(--s-failed), 0 0 0 5px var(--s-failed-bg); }
+  .mrow .mb { padding: 10px 0; min-width: 0; display: grid; gap: 4px; }
+  .mrow .mt { font-weight: 560; font-size: 13.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mrow .ms { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .mrow .why { font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mrow .act { justify-self: start; min-height: 32px; padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: 12.5px; font-weight: 600; }
+  .mrow .chev { align-self: center; color: var(--muted); font-size: 18px; }
+  .mrow.b-done { min-height: 44px; }
+  .mstub { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 12px 6px 10px; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 12.5px; }
+  .mstub .rail { width: 28px; position: relative; align-self: stretch; }
+  .mstub .rail i { position: absolute; left: 10px; top: 50%; margin-top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--s-done); }
+
+  .sheet-bg:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(10, 12, 16, .4); }
+  .drawer { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: none; max-height: 86vh; z-index: 46; display: flex; flex-direction: column;
+    border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .drawer .handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 8px; }
+  .drawer .dh { flex: none; }
+  .drawer .dclose { min-width: 44px; min-height: 44px; }
+  .drawer .body { flex: 1; overflow: auto; overscroll-behavior: contain; }
+  .drawer .sheet-acts { flex: none; display: flex; gap: 8px; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); }
+  .drawer .sheet-acts button { flex: 1; min-height: 46px; text-align: center; font-size: 14px; }
+  .now button, .now form.free input { min-height: 44px; }
+  .review .rfoot button { min-height: 48px; }
+}
