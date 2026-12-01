@@ -55,7 +55,7 @@ func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.
 		return runtime.RunHandle{}, f.startErr
 	}
 	return runtime.RunHandle{TaskID: spec.TaskID, RunID: spec.RunID, Project: spec.Project, Agent: spec.Agent,
-		Workspace: "ws-" + spec.Project, Tab: "tab-" + spec.Agent, Pane: "pane-" + spec.Agent}, nil
+		Workspace: "ws-" + spec.Project, Tab: "tab-" + spec.Agent, Pane: "pane-" + spec.Agent, Runtime: spec.Runtime}, nil
 }
 
 func (f *fakeRuntime) Prompt(_ context.Context, h runtime.RunHandle, text string) error {

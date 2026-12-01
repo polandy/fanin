@@ -1,0 +1,148 @@
+package hc_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/hc"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+func TestPrompt(t *testing.T) {
+	ctx := context.Background()
+	t.Run("HC-7_sent", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":2}`})
+		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		f.runner.Done()
+	})
+	for _, c := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"HC-7_blocked_is_refused", hcErr("blocked", 9), runtime.ErrPromptRefused},
+		{"HC-7_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused},
+		{"HC-7_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused},
+		{"HC-7_status_mismatch_is_refused", hcErr("status_mismatch", 10), runtime.ErrPromptRefused},
+		{"HC-7_cancelled_is_refused", hcErr("cancelled", 1), runtime.ErrPromptRefused},
+		{"HC-8_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable},
+		{"HC-8_unreadable_answer", testutil.Reply{ExitCode: 1, Stderr: "segfault"}, runtime.ErrUnreachable},
+		{"HC-8_no_hc", testutil.Reply{Err: errors.New("exec: hc not found")}, runtime.ErrUnreachable},
+		{"HC-8_timeout", testutil.Reply{Err: &runtime.TimeoutError{Argv: sendArgv}}, runtime.ErrUnreachable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.runner.Expect(sendArgv, c.reply)
+			err := f.rt.Prompt(ctx, want, prompt)
+			if !errors.Is(err, c.want) {
+				t.Fatalf("Prompt = %v, want %v", err, c.want)
+			}
+			mustContain(t, err, agent, addr)
+			for _, call := range f.runner.Calls() {
+				if slices.Contains(call.Argv, "--force") {
+					t.Errorf("call %q carries --force", call.Argv)
+				}
+			}
+			f.runner.Done()
+		})
+	}
+	t.Run("HC-7_refusal_keeps_hc_kind_and_message", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(sendArgv, hcErr("blocked", 9))
+		err := f.rt.Prompt(ctx, want, prompt)
+		mustContain(t, err, "blocked", "blocked happened")
+		var ee *runtime.ExitError
+		if !errors.As(err, &ee) || ee.Code != 9 {
+			t.Errorf("Prompt = %v, want the wrapped exit 9", err)
+		}
+	})
+}
+
+func TestPress(t *testing.T) {
+	ctx := context.Background()
+	keyArgv := hcv("keys", "--json", addr, "2")
+	t.Run("OA-1_key_sent", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(keyArgv, testutil.Reply{Stdout: `{"status":"working","turn":3}`})
+		if err := f.rt.Press(ctx, want, "2"); err != nil {
+			t.Fatalf("Press: %v", err)
+		}
+		f.runner.Done()
+	})
+	for _, c := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"OA-3_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused},
+		{"OA-3_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused},
+		{"OA-3_invalid_key_is_invalid_spec", hcErr("invalid_params", 2), runtime.ErrInvalidSpec},
+		{"OA-3_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.runner.Expect(keyArgv, c.reply)
+			if err := f.rt.Press(ctx, want, "2"); !errors.Is(err, c.want) {
+				t.Fatalf("Press = %v, want %v", err, c.want)
+			}
+			f.runner.Done()
+		})
+	}
+}
+
+func TestStop(t *testing.T) {
+	ctx := context.Background()
+	getArgv := hcv("get", "--json", addr)
+	for _, c := range []struct {
+		name    string
+		script  func(*fixture)
+		wantErr bool
+	}{
+		{"FP-7_kill_then_rm", func(f *fixture) { f.stopScript() }, false},
+		{"FP-7_finished_is_only_removed", func(f *fixture) {
+			f.runner.Expect(getArgv, testutil.Reply{Stdout: getAnswer("finished")})
+			f.runner.Expect(rmArgv, testutil.Reply{Stdout: `{"removed":true}`})
+		}, false},
+		{"FP-7_gone_is_done", func(f *fixture) { f.runner.Expect(getArgv, hcErr("not_found", 3)) }, false},
+		{"FP-7_kill_not_found_is_done", func(f *fixture) {
+			f.runner.Expect(getArgv, testutil.Reply{Stdout: getAnswer("live")})
+			f.runner.Expect(killArgv, hcErr("not_found", 3))
+		}, false},
+		{"FP-7_rm_live_is_an_error", func(f *fixture) {
+			f.runner.Expect(getArgv, testutil.Reply{Stdout: getAnswer("live")})
+			f.runner.Expect(killArgv, testutil.Reply{Stdout: `{}`})
+			f.runner.Expect(rmArgv, hcErr("live", 1))
+		}, true},
+		{"MG-7_other_run_label_is_never_touched", func(f *fixture) {
+			f.runner.Expect(getArgv, testutil.Reply{Stdout: `{"address":"t7","state":"live","labels":{"fanin.run":"T-9-run-1"}}`})
+		}, true},
+		{"FP-7_unreachable_hc", func(f *fixture) { f.runner.Expect(getArgv, hcErr("unavailable", 1)) }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			c.script(f)
+			err := f.rt.Stop(ctx, want)
+			if (err != nil) != c.wantErr {
+				t.Fatalf("Stop = %v, want error %t", err, c.wantErr)
+			}
+			if err != nil {
+				mustContain(t, err, addr)
+			}
+			f.runner.Done()
+		})
+	}
+	t.Run("FP-7_no_address_is_invalid_spec", func(t *testing.T) {
+		f := newFixture(t)
+		if err := f.rt.Stop(ctx, runtime.RunHandle{Agent: agent, Runtime: runtime.RuntimeHC}); !errors.Is(err, runtime.ErrInvalidSpec) {
+			t.Errorf("Stop = %v, want ErrInvalidSpec", err)
+		}
+	})
+}
+
+var _ runtime.WorkerRuntime = (*hc.Runtime)(nil)
