@@ -472,7 +472,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   began, and the stall ladder climbs as usual. Once the worker works again or the footer is gone, the stall path
   runs as before.
 - Source: workers blocked as stalled while their own `--repeat-each` runs went on. Test:
-  `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`. Mark: CHANGES (new).
+  `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`,
+  `internal/runtime/screen/footer_test.go` (a monitor count in the footer is live work). Mark: CHANGES (new).
 
 **AW-30**
 - Given: a task waits on the owner (`needs_owner` or `paused`) while its run is live, e.g. after a reported
