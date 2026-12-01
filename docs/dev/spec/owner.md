@@ -62,8 +62,8 @@ question of another task, one that is not the newest open one, or a revision oth
    option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
-3. Record: in one transition the question is answered and marked as the owner's (`AnsweredBy` `owner`, `pane` or `fanin` for the
-   closes; `question_answered` with `owner answer for <run>: <answer>`, SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
+3. Record: in one transition the question is answered and marked as the owner's (`AnsweredBy` `owner`; a pane answer is `pane`,
+   fanin's own closes `fanin`; `question_answered` with `owner answer for <run>: <answer>`, SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
    The task write expects the revision read before delivery: a task another writer moved on meanwhile is left as
    that writer left it, and only the question closes (SCENARIOS OA-10).
 
