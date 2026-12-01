@@ -114,6 +114,16 @@ func checkBoardGolden(t *testing.T, snap wire.Snapshot, name string, pick func(w
 	}
 }
 
+// The board sections named after the task state they list.
+const (
+	secRunning = string(model.TaskRunning)
+	secGating  = string(model.TaskGating)
+	secFailed  = string(model.TaskFailed)
+)
+
+// secNext is the section of the queued tasks.
+const secNext = "next"
+
 // stagesOf names every stage section of b that lists task id.
 func stagesOf(b wire.BoardProject, id string) []string {
 	var out []string
@@ -124,11 +134,11 @@ func stagesOf(b wire.BoardProject, id string) []string {
 			}
 		}
 	}
-	has("next", len(b.Next), func(i int) string { return b.Next[i].ID })
+	has(secNext, len(b.Next), func(i int) string { return b.Next[i].ID })
 	has("waiting", len(b.Waiting), func(i int) string { return b.Waiting[i].ID })
 	has("decisions", len(b.Decisions), func(i int) string { return b.Decisions[i].ID })
-	has("running", len(b.Running), func(i int) string { return b.Running[i].ID })
-	has("gating", len(b.Gating), func(i int) string { return b.Gating[i].ID })
+	has(secRunning, len(b.Running), func(i int) string { return b.Running[i].ID })
+	has(secGating, len(b.Gating), func(i int) string { return b.Gating[i].ID })
 	return out
 }
 
@@ -160,14 +170,14 @@ func TestBoardStages(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		fillStages(t, e)
 		snap := snapshot(t, e)
-		checkBoardGolden(t, snap, "running", func(b wire.BoardProject) any { return b.Running })
-		checkBoardGolden(t, snap, "gating", func(b wire.BoardProject) any { return b.Gating })
+		checkBoardGolden(t, snap, secRunning, func(b wire.BoardProject) any { return b.Running })
+		checkBoardGolden(t, snap, secGating, func(b wire.BoardProject) any { return b.Gating })
 	})
 	t.Run("UI-8_failed_lists_the_newest_four_with_their_reason", func(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		fillStages(t, e)
 		snap := snapshot(t, e)
-		checkBoardGolden(t, snap, "failed", func(b wire.BoardProject) any { return b.Failed })
+		checkBoardGolden(t, snap, secFailed, func(b wire.BoardProject) any { return b.Failed })
 		b := boardOf(t, snap, projAlpha)
 		if b.Failed.Count != 5 || len(b.Failed.Newest) != 4 || b.Failed.Newest[0].ID != "f5" {
 			t.Errorf("failed = %+v, want count 5 and the newest four, f5 first", b.Failed)
@@ -195,8 +205,9 @@ func TestBoardStages(t *testing.T) {
 		}
 		b := boardOf(t, snap, projAlpha)
 		for _, r := range b.Ready {
-			if g := gateOf(t, b, r.ID); g.Stage != wire.GateStageReady || g.PR != r.PR {
-				t.Errorf("ready %s is gating as %+v, want stage %s and PR %d", r.ID, g, wire.GateStageReady, r.PR)
+			g := gateOf(t, b, r.ID)
+			if (g.Stage != wire.GateStageReady && g.Stage != wire.GateStageMerging) || g.PR != r.PR {
+				t.Errorf("ready %s is gating as %+v, want stage ready, or merging after the go, and PR %d", r.ID, g, r.PR)
 			}
 		}
 	})
@@ -204,7 +215,7 @@ func TestBoardStages(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		fillStages(t, e)
 		b := boardOf(t, snapshot(t, e), projAlpha)
-		if got := stagesOf(b, "n1"); !cmp.Equal(got, []string{"next"}) {
+		if got := stagesOf(b, "n1"); !cmp.Equal(got, []string{secNext}) {
 			t.Fatalf("blocked n1 is in %v, want [next]", got)
 		}
 		if i := slices.IndexFunc(b.Next, func(x wire.BoardTask) bool { return x.ID == "n1" }); !b.Next[i].Blocked {
@@ -260,11 +271,11 @@ func TestBoardStages(t *testing.T) {
 				Detail: "ready #5: GREEN"})
 			return err
 		}
-		at("next", "", nil)
-		at("running", "", state(model.TaskRunning))
-		at("gating", wire.GateStageChecking, state(model.TaskGating))
-		at("gating", wire.GateStageReady, verdict)
-		at("gating", wire.GateStageMerging, state(model.TaskPostMerge))
+		at(secNext, "", nil)
+		at(secRunning, "", state(model.TaskRunning))
+		at(secGating, wire.GateStageChecking, state(model.TaskGating))
+		at(secGating, wire.GateStageReady, verdict)
+		at(secGating, wire.GateStageMerging, state(model.TaskPostMerge))
 		at("", "", state(model.TaskDone))
 	})
 	t.Run("UI-7_a_green_verdict_without_a_PR_number_fails_the_snapshot", func(t *testing.T) {

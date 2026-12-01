@@ -197,17 +197,17 @@ func TestUI7_FixtureCoversEveryStage(t *testing.T) {
 	}
 	got := map[string]int{}
 	for _, b := range snap.Board {
-		got["queued"] += len(b.Next)
-		got["needs you"] += len(b.Waiting)
-		got["running"] += len(b.Running)
-		got["done"] += b.Done.Count
-		got["failed"] += b.Failed.Count
+		got["next"] += len(b.Next)
+		got["waiting"] += len(b.Waiting)
+		got["running section"] += len(b.Running)
+		got["done section"] += b.Done.Count
+		got["failed section"] += b.Failed.Count
 		for _, g := range b.Gating {
 			got[g.Stage]++
 		}
 	}
-	for _, stage := range []string{"queued", "needs you", "running", wire.GateStageChecking, wire.GateStageReady,
-		wire.GateStageMerging, "done", "failed"} {
+	for _, stage := range []string{"next", "waiting", "running section", wire.GateStageChecking, wire.GateStageReady,
+		wire.GateStageMerging, "done section", "failed section"} {
 		if got[stage] == 0 {
 			t.Errorf("stage %q is empty in the fixture board: %v", stage, got)
 		}

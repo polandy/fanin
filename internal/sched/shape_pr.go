@@ -22,7 +22,7 @@ import (
 // The verdict notes of a PR task (SCENARIOS GH-13, GT-7, GT-8, OC-7).
 const (
 	// GreenDetail leads the gate verdict of a PR that merges without the owner.
-	GreenDetail = "green "
+	GreenDetail = model.GreenVerdictPrefix
 	// AutoNote ends the verdict of a green GitHub PR.
 	AutoNote = "auto"
 	// DocsAutoNote ends the verdict of a green Gitea docs-only PR.
