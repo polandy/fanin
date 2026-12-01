@@ -573,7 +573,7 @@ driver, a running task with a slot but no run or picker, or an open question tha
 task of a live CI hold) fails the test. A stale timer is no violation: it is disarmed when it fires. A chain test
 runs each scenario chain once uninterrupted and once with the scheduler rebuilt on the same store after every
 step, and expects the same tasks, runs, open questions and merges. It restarts only when no run is starting: a
-stop inside a spawn keeps the slot for the owner by design (SP-11).
+stop inside a spawn is recovered on the next start (SP-20).
 
 ## Cancel (OA-8)
 
@@ -584,16 +584,19 @@ the task still holds, unless a merge of it is in flight. The slot is free at onc
 tasks. A merge that takes the lock after the cancel finds the task out of `gating`, logs `MergeDroppedLog` and
 merges nothing. A gate read, review, pre-go check or merge that ends after the cancel records nothing; a merge
 error is still logged. A worker that starts after its run was cancelled has its pane closed and is not watched;
-one whose start fails leaves the run `canceled`.
+one whose start fails leaves the run `canceled`. The cancel (and a resume) also cancels the context of a start still
+in flight, so a runtime that retries the spawn stops at once (SP-20).
 
-## Restart (SP-10, SP-11, SP-18)
+## Restart (SP-10, SP-11, SP-18, SP-20)
 
 `Run` first resumes every non-ended latest run of a scheduled project:
 
 - A run with a stored agent and pane is observed again with its stored handle. Its missing timers are armed again
   and no worker is started.
-- A run without a stored pane (for example, a restart between the run row and the recorded start) has unknown
-  status. It keeps its slot, nothing is started or observed for it, and it is logged as `status of <agent>
+- A run in `starting` without a stored pane never got a worker: nothing is left to finish that spawn. It ends
+  `failed` (`never started: <agent> had no terminal when fanind restarted`), its task goes back to `queued` and the
+  dispatcher spawns it again (SP-20). A failing second spawn fails the task as in SP-8.
+- Any other run without a stored pane (a corrupt row) has unknown status. It keeps its slot, nothing is started or observed for it, and it is logged as `status of <agent>
   unknown, no second worker started`.
 
 A stop by ctx is never a task failure:

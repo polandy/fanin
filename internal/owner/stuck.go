@@ -40,7 +40,7 @@ const (
 	StuckAnswerReason = "owner answered question "
 )
 
-// ResumeTask queues a paused, needs_owner or failed task for a fresh run: its open run ends canceled, its
+// ResumeTask queues a paused, needs_owner or failed task, or a running one whose run never started, for a fresh run: its open run ends canceled, its
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -168,9 +168,10 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) {
-		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task", ErrNotResumable, id, task.State,
-			model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
+	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) &&
+		!neverStarted(ctx, tx, task) {
+		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task, or a running one whose run never started",
+			ErrNotResumable, id, task.State, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
 	}
 	detail := withReason(ResumeDetail, reason)
 	var runID model.RunID
@@ -195,6 +196,15 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: task.Project, TaskID: id,
 		RunID: runID, Detail: detail})
 	return err
+}
+
+// neverStarted reports whether task is running on a run that is starting and has no pane, so no worker exists.
+func neverStarted(ctx context.Context, tx *store.Tx, task model.Task) bool {
+	if task.State != model.TaskRunning {
+		return false
+	}
+	run, err := tx.LatestRun(ctx, task.ID)
+	return err == nil && run.State == model.RunStarting && run.Worker.Pane == ""
 }
 
 // releaseTx is ReleaseTask inside tx.

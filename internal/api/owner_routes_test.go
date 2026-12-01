@@ -417,6 +417,12 @@ func TestResumeTaskRoute(t *testing.T) {
 	})
 	t.Run("OA-11_resume_of_a_running_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunWorker(ctx, "r1", model.Worker{Agent: "a-1", Pane: "p1"}); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, "r1", model.RunWorking, "")
+		})
 		_, err := e.c.ResumeTask(ctx, "t1", "")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 		if evs := e.events(t, model.EventTaskResumed); len(evs) != 0 {

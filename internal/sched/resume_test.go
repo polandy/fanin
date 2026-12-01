@@ -286,7 +286,7 @@ func (h *harness) stuckStarting(id model.TaskID) {
 }
 
 func TestNeverStartedRun(t *testing.T) {
-	t.Run("SP-19_a_run_in_starting_without_a_pane_after_a_restart_ends_and_the_task_spawns_again", func(t *testing.T) {
+	t.Run("SP-20_a_run_in_starting_without_a_pane_after_a_restart_ends_and_the_task_spawns_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.stuckStarting("a1")
 		h.start()
@@ -303,7 +303,7 @@ func TestNeverStartedRun(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-19_the_second_spawn_failing_fails_the_task_with_the_reason", func(t *testing.T) {
+	t.Run("SP-20_the_second_spawn_failing_fails_the_task_with_the_reason", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.stuckStarting("a1")
 		h.rt.startErr = errPaneGone
@@ -314,7 +314,7 @@ func TestNeverStartedRun(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-19_a_run_in_starting_with_a_stored_pane_is_observed_not_ended", func(t *testing.T) {
+	t.Run("SP-20_a_run_in_starting_with_a_stored_pane_is_observed_not_ended", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.stuckStarting("a1")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {

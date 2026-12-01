@@ -53,6 +53,11 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	delete(s.reviewed, id)
 	delete(s.reviewFails, id)
 	delete(s.gates, id)
+	if run != nil {
+		if stop := s.spawning[run.ID]; stop != nil {
+			stop()
+		}
+	}
 	if run != nil && run.Worker.Pane != "" {
 		s.closePane(ctx, p, *run)
 	}
