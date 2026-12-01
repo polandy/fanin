@@ -23,6 +23,9 @@ The nav has three views, chosen by the URL hash; the task page is the link targe
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |
 
+The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
+specified, not built: [agent-ui](agent-ui.md).
+
 ### Board sections (`snapshot.board`)
 
 One `wire.BoardProject` per project in `snapshot.projects`:

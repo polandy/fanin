@@ -51,3 +51,5 @@ A.
   tail.
 - opencode under hc is unproven; herdr stays until a spike shows it works.
 - The steps to get there are the worker runtime migration in [`concept.md`](../concept.md#worker-runtime-adr-0003).
+- What the owner sees and does with a running agent (list, screen, prompt, dialogs, stop, kill, takeover, attach,
+  TUI) is [`spec/agent-ui.md`](../spec/agent-ui.md).
