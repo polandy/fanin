@@ -12,6 +12,9 @@ tags C-STORE and C-LOCK.
   memory), and a path with `?` or `#`.
 - The store holds one connection; `fanind` is the only writer. Inside `Transition`, read and write through the
   `Tx` only: a `Store` method called there waits for the connection the transaction holds.
+- Each connection keeps one prepared statement per query text, up to `maxCachedStmts` (256), and finalizes them on
+  close (SQ-1): parsing the SQL was half the CPU of a query. A query run again while its earlier rows are open, a
+  multi-statement exec and queries past the bound are prepared for that run only.
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 

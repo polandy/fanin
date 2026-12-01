@@ -59,7 +59,10 @@ func TestStmtCache(t *testing.T) {
 			defer rows.Close() //nolint:errcheck // rows.Err below reports the read
 			outer := 0
 			for rows.Next() {
-				outer++
+				if outer++; outer > 3 {
+					t.Error("outer rows restarted: the inner run reset the open statement")
+					break
+				}
 				if inner := countRows(ctx, t, tx, three); inner != 3 {
 					t.Errorf("inner rows = %d, want 3", inner)
 				}
