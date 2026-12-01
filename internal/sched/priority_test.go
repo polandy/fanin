@@ -92,3 +92,70 @@ func TestDispatchPriority(t *testing.T) {
 		}
 	})
 }
+
+func prTask(id model.TaskID) model.Task {
+	task := ownerTask(id)
+	task.Branch, task.PR = "feat/old-"+string(id), 41
+	return task
+}
+
+func TestDispatchOpenPRFirst(t *testing.T) {
+	t.Run("CH-7_a_task_with_an_open_pr_starts_before_an_older_one_without", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.addTask(ownerTask("a1"))
+		h.clk.Advance(time.Minute)
+		h.addTask(prTask("a2"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while a2 finishes its open PR", len(runs))
+		}
+	})
+
+	t.Run("CH-7_an_open_pr_ranks_above_the_owner_task", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.pk.res = pick.Result{Task: "next todo"}
+		h.addTask(ownerTask("a1"))
+		h.clk.Advance(time.Minute)
+		task := prTask("a2")
+		task.OwnerTask = false
+		h.addTask(task)
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while a2 finishes its open PR", len(runs))
+		}
+	})
+
+	t.Run("CH-7_a_high_task_still_starts_before_an_open_pr", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.addTask(prTask("a1"))
+		h.clk.Advance(time.Minute)
+		h.addTask(highTask(ownerTask("a2")))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while the high a2 holds the slot", len(runs))
+		}
+	})
+
+	t.Run("CH-7_a_ci_hold_still_blocks_an_open_pr_but_its_fix_task", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "a2"})
+			return err
+		})
+		h.addTask(prTask("a1"))
+		h.clk.Advance(time.Minute)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while the ci hold blocks it", len(runs))
+		}
+	})
+}
