@@ -243,7 +243,7 @@ func TestStuckQuestion(t *testing.T) {
 		h.start()
 		h.startOwner("a1")
 		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
-		if err := svc.Cancel(t.Context(), "a1", "obsolete"); err != nil {
+		if err := svc.Cancel(t.Context(), "a1", "", "obsolete"); err != nil {
 			t.Fatal(err)
 		}
 		h.checkStuck(h.stuckQuestion("a2"), []string{owner.StuckRelease, owner.StuckCancel}, "a2 waits on canceled a1")
