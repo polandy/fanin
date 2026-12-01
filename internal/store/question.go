@@ -45,8 +45,7 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	return q.ID, err
 }
 
-// AnswerQuestion records the answer to an open question and who gave it, and appends question_answered, the
-// "owner answer for <run>: <answer>" line of the log (see SCENARIOS OA-2, UI-10).
+// AnswerQuestion records an answer and its answerer and logs question_answered (see SCENARIOS OA-2, UI-10).
 func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.AnsweredBy) error {
 	if strings.TrimSpace(answer) == "" {
 		return fmt.Errorf("%w: empty answer to question %q; pick an option or give a text", ErrInvalid, id)

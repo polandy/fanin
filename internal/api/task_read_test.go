@@ -73,8 +73,7 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 	})
 }
 
-// TestTaskReadAnswersTheWholeTask covers UI-10 (see SCENARIOS UI-10): one task with its runs and tail, the question history with who
-// answered, its gate verdicts and its event log; the snapshot never carries the tail.
+// TestTaskReadAnswersTheWholeTask: runs with tail, question history, verdicts, events (see SCENARIOS UI-10).
 func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "line one\nline two")
@@ -118,7 +117,7 @@ func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	}
 }
 
-// TestTaskReadCapsTheTail covers the tail cap of UI-10 (see SCENARIOS UI-10): the newest MaxTailBytes are kept, flagged as cut.
+// TestTaskReadCapsTheTail keeps the newest MaxTailBytes, flagged as cut (see SCENARIOS UI-10).
 func TestTaskReadCapsTheTail(t *testing.T) {
 	e := newEnv(t)
 	tail := strings.Repeat("old line ü\n", MaxTailBytes/5) + "newest line"
@@ -140,7 +139,7 @@ func TestTaskReadCapsTheTail(t *testing.T) {
 	}
 }
 
-// TestTaskReadAClosedTaskAfterARestart covers UI-10 (see SCENARIOS UI-10): a task closed before fanind restarted still answers.
+// TestTaskReadAClosedTaskAfterARestart reads a task closed before a restart (see SCENARIOS UI-10).
 func TestTaskReadAClosedTaskAfterARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	ctx := context.Background()
@@ -186,7 +185,7 @@ func TestTaskReadAClosedTaskAfterARestart(t *testing.T) {
 	}
 }
 
-// TestTaskReadWithoutRuns covers UI-10 (see SCENARIOS UI-10): a task without runs answers empty lists, never null.
+// TestTaskReadWithoutRuns answers empty lists, never null (see SCENARIOS UI-10).
 func TestTaskReadWithoutRuns(t *testing.T) {
 	e := newEnv(t)
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -203,7 +202,7 @@ func TestTaskReadWithoutRuns(t *testing.T) {
 	}
 }
 
-// TestTaskReadFailures covers the failure codes of UI-10 (see SCENARIOS UI-10).
+// TestTaskReadFailures checks the 400 and 404 answers (see SCENARIOS UI-10).
 func TestTaskReadFailures(t *testing.T) {
 	e := newEnv(t)
 	tests := []struct {
@@ -276,7 +275,7 @@ func (f failingReads) NudgeCounts(ctx context.Context, id model.TaskID) (map[mod
 	return f.Store.NudgeCounts(ctx, id)
 }
 
-// TestTaskReadFailsClosedOnAnUnreadableStore covers UI-10 (see SCENARIOS UI-10): any failed read is a 500 with only the error body.
+// TestTaskReadFailsClosedOnAnUnreadableStore answers 500 with only the error body (see SCENARIOS UI-10).
 func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "tail")

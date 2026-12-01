@@ -369,8 +369,7 @@ type TaskRequest struct {
 	Priority string `json:"priority,omitempty"`
 }
 
-// TaskDetail is the answer of GET /api/v1/tasks/{id}: one task, open or closed, with its runs, every question,
-// its gate verdicts and its event log, each oldest first.
+// TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).
 type TaskDetail struct {
 	Task      Task       `json:"task"`
 	Runs      []Run      `json:"runs"`

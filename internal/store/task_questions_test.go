@@ -11,8 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// TestTaskQuestionsListsTheHistory covers the question history of UI-10: every question of one task, oldest first,
-// with its answer and who answered it (see SCENARIOS UI-10).
+// TestTaskQuestionsListsTheHistory lists a task's questions with answer and answerer (see SCENARIOS UI-10).
 func TestTaskQuestionsListsTheHistory(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
