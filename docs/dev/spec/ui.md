@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -45,6 +45,10 @@ One `wire.BoardProject` per project in `snapshot.projects`:
   is never an empty list.
 - Workers are ordered waiting-on-owner first, then managed before owner sessions, then by agent name. The view
   groups them as *Managed workers* and *Owner sessions*.
+- Each card shows the load: `used` of `capacity` slots with a bar, and the projects on the host (UI-9, fields in
+  [api](api.md#host)). A host without projects shows "no slots" and an empty bar; `used` above `capacity` fills
+  the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
+  was last seen ("never" without `last_seen`).
 
 ## Commands and the token
 
@@ -87,7 +91,9 @@ CI renders every view from fixture data, so the review sees pictures of the page
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
-`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
+`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet,
+and the host load (`testdata/hosts.golden.json`: two hosts, a host without projects, an unreachable host, a moved
+project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.

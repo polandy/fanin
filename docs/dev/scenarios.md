@@ -1635,6 +1635,15 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   the config, leaves those fields empty and the snapshot still answers.
 - Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
 
+**UI-9**
+- Extends ST-3. Each `snapshot.hosts` entry carries `capacity` (the sum of `max_parallel` of the projects on the
+  host), `used` (unfinished runs whose worker lives there), `projects`, `reachable` and `last_seen`. A host
+  without projects has capacity 0 and the hosts view still renders. An unreachable host keeps its capacity, used
+  slots and projects, with `reachable` false and the time it was last read. A project moved to another host
+  counts toward the new host's capacity, while its still-running run keeps a slot on the old host.
+- Source: ui-review-2026-11-28 "Proposed API additions" #4. Test: `internal/api/board_test.go`,
+  `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/placement_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
