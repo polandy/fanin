@@ -33,6 +33,10 @@ type BoardReady struct {
 	// Verdict is the gate's verdict line, such as "GREEN fix it; changes code".
 	Verdict   string    `json:"verdict"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// GateVerdict is the structured verdict the entry is ready by (SCENARIOS UI-11).
+	GateVerdict GateVerdict `json:"gate_verdict"`
+	// PRURL links the PR on its forge; empty when the forge has no base URL.
+	PRURL string `json:"pr_url,omitempty"`
 }
 
 // BoardProject is the board of one project (SCENARIOS ST-2).
@@ -96,8 +100,12 @@ type BoardGate struct {
 	// PR is from the latest verdict, else the task, else the latest run's result; 0 when none names one.
 	PR    int    `json:"pr,omitempty"`
 	Stage string `json:"stage"`
-	// Verdict is the latest gate_verdict detail; empty before the first.
+	// Verdict is the latest gate verdict as its verdict line, or its stored detail when unparsed; empty before the first.
 	Verdict string `json:"verdict,omitempty"`
+	// GateVerdict is the latest structured verdict (SCENARIOS UI-11); nil before the first.
+	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
+	// PRURL links the PR on its forge; empty when the forge has no base URL or no verdict names the PR.
+	PRURL string `json:"pr_url,omitempty"`
 }
 
 // BoardFailed is the failed list: every failed task of the project counted, the newest few listed.

@@ -29,6 +29,9 @@ its description carries the review's reasons. Every other check is CI. The first
 | Review failed | RED `review: not ready: <description>` |
 | Otherwise | GREEN `<title>` |
 
+A GREEN GitHub verdict names the review that passed: `Result.Reviewer` is `fanin/review`. A Gitea verdict names
+none.
+
 Review reasons are appended only for a review on the head without a ready verdict; a head without a review adds
 none, as fanin reviews a head only once its checks are green. So one RED names everything a worker must fix on
 that head (GH-17). A PR that cannot be read (GH-5), including a review status without a readable time, is an
@@ -44,6 +47,32 @@ so a review still running keeps the gate PENDING. Otherwise the files decide: do
 
 An unreadable PR is an error. Unreadable statuses (`forge.ErrChecksUnreadable`) are PENDING
 `statuses unreadable`; unreadable files are PENDING `files unreadable`; neither is ever GREEN.
+
+## Verdict record (SCENARIOS UI-11)
+
+The scheduler records each verdict it acts on as a `gate_verdict` event. The detail is the JSON of
+`model.GateVerdict`, one line:
+
+| Field | Content |
+|---|---|
+| `gate` | the forge kind that read the PR (`github`, `gitea`); `none` when fanind has no gate reader |
+| `state` | `green`, `pending` (the gate was not read) or `red` |
+| `ready` | true when the PR waits for the owner's go, false when it merges without the owner |
+| `pr` | the PR number, above 0 |
+| `repo` | the forge repo the gate read; empty without a gate reader |
+| `head` | the head SHA the verdict is for |
+| `summary` | the verdict text, such as `GREEN fix it; changes more than docs, the owner's go merges` |
+| `reviewer` | the review that passed (`Result.Reviewer`); empty when none is known |
+| `at` | when the scheduler recorded it |
+
+`GateVerdict.Line()` is the one-line form that logs, the event stream and `fanin overview` show:
+`ready #<n>: <summary>` or `green #<n>: <summary>`, the text these events carried before UI-11.
+
+`model.ParseGateVerdict(detail, at)` reads both forms. A detail that starts with `{` is the JSON above. An old
+`ready #<n>: <summary>` or `green #<n>: <summary>` line still parses (the store holds such events): gate, repo,
+head and reviewer stay empty, `at` is the event's time, and the state is `green`, or `pending` for the gate-unread
+note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
+or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
 ## Task scope (SCENARIOS SC-1, SC-2)
 

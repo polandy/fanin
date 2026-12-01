@@ -43,6 +43,7 @@ const (
 	kindOC     = "opencode"
 	rtHerdr    = "herdr"
 	rtHeadless = "headless"
+	forgeGH    = "github"
 )
 
 var t0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -66,7 +67,7 @@ var errProjectConfig = errors.New("project config unreadable")
 func testProjectInfo(project string) (wire.ProjectInfo, error) {
 	switch project {
 	case projAlpha:
-		return wire.ProjectInfo{Host: hostNUC, Forge: "github", WorkerKind: kindClaude, Runtime: rtHerdr, MaxParallel: 2,
+		return wire.ProjectInfo{Host: hostNUC, Forge: forgeGH, WorkerKind: kindClaude, Runtime: rtHerdr, MaxParallel: 2,
 			Color: palette.Derived(projAlpha), ColorSource: wire.ColorDerived}, nil
 	case projBeta:
 		return wire.ProjectInfo{Host: "local", Forge: "gitea", WorkerKind: kindOC, Runtime: rtHeadless,

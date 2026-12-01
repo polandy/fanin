@@ -63,9 +63,15 @@ func registerTasks(r *Registry) {
 			project := r.URL.Query().Get("project")
 			out := wire.Tasks{Tasks: []wire.Task{}}
 			for _, t := range ts {
-				if project == "" || t.Project == project {
-					out.Tasks = append(out.Tasks, taskDTO(t))
+				if project != "" && t.Project != project {
+					continue
 				}
+				dto := taskDTO(t)
+				if _, err := s.withVerdict(r.Context(), t, &dto); err != nil {
+					writeOwnerError(s, w, r, err)
+					return
+				}
+				out.Tasks = append(out.Tasks, dto)
 			}
 			WriteJSON(w, http.StatusOK, out)
 		})

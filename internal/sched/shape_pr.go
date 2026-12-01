@@ -178,13 +178,13 @@ func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.R
 	return "", nil
 }
 
-// gatedPR applies a final gate answer of a PR task: green merges or waits for the go, red nudges or stops. files
-// and filesErr are the PR's changed files when needsFiles asked for them.
-func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	res gate.Result, files []string, filesErr error) error {
-	ref := "#" + strconv.Itoa(pr)
+// gatedPR applies a final gate answer res of a PR task: green merges or waits for the go, red nudges or stops. v is
+// the green verdict record of res; files and filesErr are the PR's changed files when needsFiles asked for them.
+func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task,
+	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
+	ref := "#" + strconv.Itoa(v.PR)
 	if res.Verdict == gate.Red {
-		return s.redPR(ctx, p, run, pr, res)
+		return s.redPR(ctx, p, run, v.PR, res)
 	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
@@ -197,12 +197,14 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		auto, note = s.goRule(p, run.TaskID, res, auto, note, files)
 	}
 	if auto {
-		if err := s.verdict(ctx, p, run, GreenDetail+ref+": "+res.String()+" ("+note+")"); err != nil {
+		v.Summary = res.String() + " (" + note + ")"
+		if err := s.verdict(ctx, p, run, v); err != nil {
 			return err
 		}
 		return s.startMerge(ctx, p, run.TaskID, false)
 	}
-	return s.ready(ctx, p, run, ref, res.String()+"; "+note)
+	v.Summary = res.String() + "; " + note
+	return s.ready(ctx, p, run, v)
 }
 
 // mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for

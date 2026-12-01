@@ -3,10 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -278,7 +278,7 @@ func TestBoardStages(t *testing.T) {
 		at(secGating, wire.GateStageMerging, state(model.TaskPostMerge))
 		at("", "", state(model.TaskDone))
 	})
-	t.Run("UI-7_a_green_verdict_without_a_PR_number_fails_the_snapshot", func(t *testing.T) {
+	t.Run("UI-11_a_green_verdict_without_a_PR_number_waits_with_its_reason", func(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: "x", Project: projAlpha, Shape: model.ShapePR}); err != nil {
@@ -293,9 +293,12 @@ func TestBoardStages(t *testing.T) {
 				Detail: "green #abc: GREEN"})
 			return err
 		})
-		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
-		if resp.StatusCode != http.StatusInternalServerError {
-			t.Errorf("status = %d, want 500: an unreadable verdict is never a PR", resp.StatusCode)
+		b := boardOf(t, snapshot(t, e), projAlpha)
+		if len(b.Waiting) != 1 || b.Waiting[0].ID != "x" || !strings.HasPrefix(b.Waiting[0].Reason, unparsedReason) {
+			t.Errorf("waiting = %+v, want x with an unparsed reason", b.Waiting)
+		}
+		if len(b.Gating) != 0 || len(b.Ready) != 0 {
+			t.Errorf("gating = %+v, ready = %+v, want none: an unreadable verdict is never a PR", b.Gating, b.Ready)
 		}
 	})
 }

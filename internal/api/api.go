@@ -114,6 +114,8 @@ type Config struct {
 	Metrics http.Handler
 	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
 	ForgeTokens func() []wire.ForgeToken
+	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
+	PRLinks PRLinker
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -133,6 +135,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	mu        sync.Mutex
+	// unparsed are the seqs of the unreadable gate verdicts already logged.
+	unparsed map[int64]bool
 	// seen is when a snapshot last read each host reachable.
 	seenMu sync.Mutex
 	seen   map[string]time.Time
@@ -162,7 +167,8 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), seen: map[string]time.Time{}}
+	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
+		seen: map[string]time.Time{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,

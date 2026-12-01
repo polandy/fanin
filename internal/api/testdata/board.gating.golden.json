@@ -8,7 +8,15 @@
       "updated_at": "2026-03-04T06:26:07Z",
       "pr": 17,
       "stage": "ready",
-      "verdict": "ready #17: GREEN code fix; changes code"
+      "verdict": "ready #17: GREEN code fix; changes code",
+      "gate_verdict": {
+        "gate": "",
+        "state": "green",
+        "ready": true,
+        "pr": 17,
+        "summary": "GREEN code fix; changes code",
+        "at": "2026-03-04T06:28:07Z"
+      }
     },
     {
       "id": "r2",
@@ -16,15 +24,45 @@
       "state": "gating",
       "shape": "pr",
       "updated_at": "2026-03-04T06:30:07Z",
+      "pr": 18,
       "stage": "checking",
-      "verdict": "PENDING #18: checks running"
+      "verdict": "green #18: PENDING: checks running",
+      "gate_verdict": {
+        "gate": "github",
+        "state": "pending",
+        "ready": false,
+        "pr": 18,
+        "summary": "PENDING: checks running",
+        "at": "2026-03-04T05:06:07Z"
+      }
+    },
+    {
+      "id": "r3",
+      "title": "title r3",
+      "state": "gating",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:38:07Z",
+      "pr": 19,
+      "stage": "ready",
+      "verdict": "ready #19: GREEN docs; changes more than docs, the owner's go merges",
+      "gate_verdict": {
+        "gate": "github",
+        "state": "green",
+        "ready": true,
+        "pr": 19,
+        "head": "abc123",
+        "summary": "GREEN docs; changes more than docs, the owner's go merges",
+        "reviewer": "fanin/review",
+        "at": "2026-03-04T06:40:07Z"
+      },
+      "pr_url": "https://forge.example/o/r/pull/19"
     },
     {
       "id": "g1",
       "title": "title g1",
       "state": "gating",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:42:07Z",
+      "updated_at": "2026-03-04T06:45:07Z",
       "pr": 21,
       "stage": "checking"
     },
@@ -33,27 +71,43 @@
       "title": "title g2",
       "state": "gating",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:44:07Z",
+      "updated_at": "2026-03-04T06:47:07Z",
       "pr": 22,
       "stage": "merging",
-      "verdict": "green #22: GREEN code fix (auto)"
+      "verdict": "green #22: GREEN code fix (auto)",
+      "gate_verdict": {
+        "gate": "",
+        "state": "green",
+        "ready": false,
+        "pr": 22,
+        "summary": "GREEN code fix (auto)",
+        "at": "2026-03-04T06:48:07Z"
+      }
     },
     {
       "id": "g3",
       "title": "title g3",
       "state": "gating",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:46:07Z",
+      "updated_at": "2026-03-04T06:49:07Z",
       "pr": 23,
       "stage": "merging",
-      "verdict": "ready #23: GREEN docs; changes docs"
+      "verdict": "ready #23: GREEN docs; changes docs",
+      "gate_verdict": {
+        "gate": "",
+        "state": "green",
+        "ready": true,
+        "pr": 23,
+        "summary": "GREEN docs; changes docs",
+        "at": "2026-03-04T06:50:07Z"
+      }
     },
     {
       "id": "g4",
       "title": "title g4",
       "state": "gating",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:49:07Z",
+      "updated_at": "2026-03-04T06:52:07Z",
       "stage": "checking"
     },
     {
@@ -61,10 +115,18 @@
       "title": "title pm1",
       "state": "post_merge",
       "shape": "pr",
-      "updated_at": "2026-03-04T06:53:07Z",
+      "updated_at": "2026-03-04T06:56:07Z",
       "pr": 24,
       "stage": "merging",
-      "verdict": "green #24: GREEN code fix (auto)"
+      "verdict": "green #24: GREEN code fix (auto)",
+      "gate_verdict": {
+        "gate": "",
+        "state": "green",
+        "ready": false,
+        "pr": 24,
+        "summary": "GREEN code fix (auto)",
+        "at": "2026-03-04T06:55:07Z"
+      }
     }
   ],
   "gamma": []

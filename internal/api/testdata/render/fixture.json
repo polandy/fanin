@@ -608,7 +608,7 @@
    "TaskID": "fanin-relay-7",
    "RunID": "",
    "At": "2026-11-28T10:54:00Z",
-   "Detail": "not ready: CI pending, review pending"
+   "Detail": "{\"gate\":\"github\",\"state\":\"pending\",\"ready\":false,\"pr\":65,\"summary\":\"CI pending, review pending\",\"at\":\"2026-11-28T10:54:00Z\"}"
   },
   {
    "Seq": 8,
@@ -626,7 +626,7 @@
    "TaskID": "stella-a11y-4",
    "RunID": "",
    "At": "2026-11-28T11:56:00Z",
-   "Detail": "not ready: CI red (lint: 3 errors)"
+   "Detail": "{\"gate\":\"github\",\"state\":\"red\",\"ready\":false,\"pr\":31,\"summary\":\"CI red (lint: 3 errors)\",\"at\":\"2026-11-28T11:56:00Z\"}"
   },
   {
    "Seq": 3,

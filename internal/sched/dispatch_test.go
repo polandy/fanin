@@ -36,9 +36,18 @@ func (h *harness) events(id model.TaskID, typ model.EventType) []string {
 	}
 	var out []string
 	for _, ev := range evs {
-		if ev.Type == typ {
-			out = append(out, ev.Detail)
+		if ev.Type != typ {
+			continue
 		}
+		if typ != model.EventGateVerdict {
+			out = append(out, ev.Detail)
+			continue
+		}
+		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		if err != nil {
+			h.t.Fatalf("gate verdict %q: %v", ev.Detail, err)
+		}
+		out = append(out, v.Line())
 	}
 	return out
 }

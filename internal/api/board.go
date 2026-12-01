@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -17,8 +16,10 @@ const boardDoneShown = 4
 // boardFailedShown is how many of the newest failed tasks the failed list shows (SCENARIOS UI-8).
 const boardFailedShown = 4
 
-// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done.
-func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task) ([]wire.BoardProject, error) {
+// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done;
+// unparsed holds the waiting reason of each task whose gate verdict could not be read.
+func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
+	unparsed map[string]string) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
@@ -60,8 +61,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			bt.Priority = t.Priority
 		}
 		gating := t.State == string(model.TaskGating) || t.State == string(model.TaskPostMerge)
+		unread := t.State == string(model.TaskGating) && unparsed[t.ID] != ""
 		var g gateRead
-		if gating {
+		if gating && !unread {
 			var err error
 			if g, err = readGate(ctx, src, t, latest[t.ID]); err != nil {
 				return nil, err
@@ -69,6 +71,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			g.gate.Priority = bt.Priority
 		}
 		switch {
+		case unread:
+			bt.Reason = unparsed[t.ID]
+			b.Waiting = append(b.Waiting, bt)
 		case g.ready:
 			b.Ready = append(b.Ready, g.readyPR)
 			b.Gating = append(b.Gating, g.gate)
@@ -192,13 +197,8 @@ type gateRead struct {
 	ready   bool
 }
 
-// verdictStages maps the verdict prefixes that name a PR to the gate stage they put the task in.
-var verdictStages = []struct{ prefix, stage string }{
-	{model.ReadyVerdictPrefix, wire.GateStageReady},
-	{model.GreenVerdictPrefix, wire.GateStageMerging},
-}
-
-// readGate reads task t's gate; a ready or green verdict without a PR number is an error, never a PR.
+// readGate reads task t's gate from its latest verdict (SCENARIOS UI-7, UI-11): ready waits on the go; a go after it,
+// a green verdict that merges on its own or post_merge is merging; any other is checking.
 func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateRead, error) {
 	g := gateRead{gate: wire.BoardGate{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 		PR: t.PR, Stage: wire.GateStageChecking}}
@@ -218,24 +218,20 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 			continue
 		}
 		g.gate.Verdict = e.Detail
-		for _, vs := range verdictStages {
-			rest, ok := strings.CutPrefix(e.Detail, vs.prefix)
-			if !ok {
-				continue
-			}
-			ref, line, _ := strings.Cut(rest, ": ")
-			pr, err := strconv.Atoi(strings.TrimPrefix(ref, "#"))
-			if err != nil {
-				return gateRead{}, fmt.Errorf("gate verdict %q of task %q has no PR number (want %q#<n>: <verdict>): %w",
-					e.Detail, t.ID, vs.prefix, err)
-			}
-			g.gate.PR, g.gate.Stage = pr, vs.stage
-			if vs.stage == wire.GateStageReady && t.State == string(model.TaskGating) {
-				g.readyPR, g.ready = wire.BoardReady{ID: t.ID, Title: t.Title, PR: pr, Verdict: line, UpdatedAt: e.At}, true
-			}
+		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		if err != nil {
+			break
 		}
-		if wentGo && g.gate.Stage == wire.GateStageReady {
+		g.gate.Verdict, g.gate.PR, g.gate.GateVerdict, g.gate.PRURL = v.Line(), v.PR, t.GateVerdict, t.PRURL
+		switch {
+		case v.Ready && !wentGo:
+			g.gate.Stage = wire.GateStageReady
+		case v.Ready || v.State == model.VerdictGreen:
 			g.gate.Stage = wire.GateStageMerging
+		}
+		if v.Ready && t.State == string(model.TaskGating) && t.GateVerdict != nil {
+			g.readyPR, g.ready = wire.BoardReady{ID: t.ID, Title: t.Title, PR: v.PR, Verdict: v.Summary,
+				UpdatedAt: v.At, GateVerdict: *t.GateVerdict, PRURL: t.PRURL}, true
 		}
 		break
 	}

@@ -1,0 +1,71 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const (
+	// unparsedReason starts the waiting reason of a gating task whose verdict could not be read (SCENARIOS UI-11).
+	unparsedReason = "gate verdict unparsed: "
+	// unparsedLog is the log message of an unreadable gate verdict, written once per event.
+	unparsedLog = "api: gate verdict unparsed"
+)
+
+// PRLinker returns the web link of PR pr in repo of project; empty when the project's forge has no base URL.
+type PRLinker func(project, repo string, pr int) string
+
+// withVerdict sets dto's gate verdict and PR link from the latest gate_verdict event of task t. An unreadable
+// verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS UI-11).
+func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) (unparsed string, err error) {
+	events, err := s.Source().Events(ctx, t.ID)
+	if err != nil {
+		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
+	}
+	for _, e := range slices.Backward(events) {
+		if e.Type != model.EventGateVerdict {
+			continue
+		}
+		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		if err != nil {
+			s.logUnparsed(ctx, e, err)
+			dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
+			return unparsedReason + err.Error(), nil
+		}
+		dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
+			Head: v.Head, Summary: v.Summary, Reviewer: v.Reviewer, At: v.At}
+		if s.cfg.PRLinks != nil {
+			dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)
+		}
+		return "", nil
+	}
+	return "", nil
+}
+
+// logUnparsed logs the unreadable verdict e unless it was logged before.
+func (s *Server) logUnparsed(ctx context.Context, e model.Event, err error) {
+	s.mu.Lock()
+	seen := s.unparsed[e.Seq]
+	s.unparsed[e.Seq] = true
+	s.mu.Unlock()
+	if !seen {
+		s.Logger().WarnContext(ctx, unparsedLog, "task_id", e.TaskID, "project", e.Project, "seq", e.Seq, "err", err)
+	}
+}
+
+// verdictLine renders a gate_verdict detail as its verdict line; any other detail, or one that cannot be read,
+// stays as stored.
+func verdictLine(e model.Event) string {
+	if e.Type != model.EventGateVerdict {
+		return e.Detail
+	}
+	v, err := model.ParseGateVerdict(e.Detail, e.At)
+	if err != nil {
+		return e.Detail
+	}
+	return v.Line()
+}
