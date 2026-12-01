@@ -192,7 +192,8 @@ The ladder counts its steps on the run (`Budget.Stalls`, `FooterWaits`, `Continu
 restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-continue`,
 `nudge-secure`). It is recorded as `worker_nudged` with the template name, then sent with
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
-`nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13).
+`nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
+`ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used

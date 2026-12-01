@@ -28,6 +28,8 @@ var (
 	ErrTrustDialog = errors.New("runtime: folder trust dialog")
 	// ErrPromptRefused is returned when the runtime does not deliver a prompt.
 	ErrPromptRefused = errors.New("runtime: prompt refused")
+	// ErrTerminalGone is returned with ErrPromptRefused when the worker's terminal no longer exists.
+	ErrTerminalGone = errors.New("runtime: terminal gone")
 	// ErrNotWorking is returned when the agent did not start working after the prompt.
 	ErrNotWorking = errors.New("runtime: agent not working")
 	// ErrStatusUnknown is returned when the runtime cannot say whether the agent lives.

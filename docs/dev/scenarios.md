@@ -2190,6 +2190,19 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: incident 2026-12 (8 tries of `exec: hc: executable file not found`). Test:
   `internal/runtime/hc/start_test.go`, `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES.
 
+**HC-20**
+- Given: hc wants a read of the screen before each send, and a send can fail without a verdict.
+- Then: `Prompt` reads the screen, then sends. A send that fails without an hc kind is retried once after a fresh read;
+  a second failure is `ErrUnreachable` naming the agent and the terminal. A refusal kind is never retried.
+- Source: incident 2026-12 (nudges to a finished worker failed the task). Test: `internal/runtime/hc/input_test.go`.
+  Mark: CHANGES (new).
+
+**HC-21**
+- Given: the worker's terminal is gone (`not_found` on the read or the send).
+- Then: the error wraps `ErrPromptRefused` and `ErrTerminalGone`; a nudge that meets it queues the task again with a
+  `task_resumed` event, so a new run continues it, instead of failing the task.
+- Source: incident 2026-12. Test: `internal/runtime/hc/input_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (new).
+
 ## 32. Store
 
 **SQ-1**

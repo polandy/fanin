@@ -161,7 +161,7 @@ func TestStallLadder(t *testing.T) {
 }
 
 func TestNudgeToGoneTerminal(t *testing.T) {
-	t.Run("HC-11_nudge_to_a_gone_terminal_continues_the_task_in_a_new_run", func(t *testing.T) {
+	t.Run("HC-21_nudge_to_a_gone_terminal_continues_the_task_in_a_new_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.rt.promptErrs = map[string]error{"a1-1": fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
 		h.start()
