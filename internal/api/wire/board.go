@@ -9,11 +9,12 @@ type BoardTask struct {
 	State     string    `json:"state"`
 	Shape     string    `json:"shape"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// Blocked is set on a queued task with a dependency that is still open.
+	// Blocked is set on a queued task with a dependency that is still open, or one behind its project's open PR.
 	Blocked bool `json:"blocked,omitempty"`
 	// QuestionID names the open owner question of a task that waits for the owner.
 	QuestionID string `json:"question_id,omitempty"`
-	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
+	// Reason says why a waiting task without a question stopped (its last state detail or its dead wait), or why a
+	// queued task waits behind its project's open PR (SCENARIOS CH-8).
 	Reason string `json:"reason,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`

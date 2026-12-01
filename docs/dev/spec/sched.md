@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-10, SP-11,
-LN-1 to LN-6, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1 to MG-5, MG-8.
+LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1 to MG-5, MG-8.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
@@ -39,8 +39,17 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 ## Choosing a task
 
 `fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
-set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
+set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks
+are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
+
+A project has at most one open fanin PR (SCENARIOS CH-8). A started task that is not done, canceled or merging
+holds the PR its newest run reported (`done_pr`), else the `pr` it continues. While one is held, `fill` starts no
+other task of the project, whatever its state: paused, `needs_owner`, failed or gating. Let through are the holder
+itself, a task that continues that PR (same `pr` or `branch`), a stack (a task with `after` waits), a plan task and
+the fix task of a ci hold. `picked` checks the cap again before the spawn. An unreadable task or run fails the step
+and spawns nothing. The board shows a capped task under `next` with `blocked` and the reason
+`waits on open PR #<n> of <task>: one open PR per project`.
 
 - An owner task spawns at once and never runs the picker (PK-6).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
