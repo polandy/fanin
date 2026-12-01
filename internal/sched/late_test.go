@@ -245,6 +245,28 @@ func TestLateResults(t *testing.T) {
 		close(g.release)
 		h.until(func() bool { return g.forge.prReads() >= 2 })
 	})
+
+	t.Run("WD-9_a_review_asked_while_one_runs_starts_none", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if _, err := h.st.TakeLease(t.Context(), store.LeaseRequest{Project: projAlpha, TaskID: "a1",
+			Kind: model.LeaseReview, Term: LeaseSlack}); err != nil {
+			t.Fatal(err)
+		}
+		before := len(h.timers("a1"))
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.review(ctx, h.alpha(), h.run(RunID("a1", 1)), prNumber, "head")
+		})
+		if err != nil {
+			t.Errorf("review = %v, want nil", err)
+		}
+		if got := len(h.timers("a1")); got != before {
+			t.Errorf("timers = %d, want %d: a held review arms no re-gate", got, before)
+		}
+	})
 }
 
 func TestUnreadableBeforeASpawn(t *testing.T) {
