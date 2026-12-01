@@ -73,7 +73,7 @@ func prIs(pr forge.PR) chainStep {
 
 func cancelTask(id model.TaskID) chainStep {
 	return func(r *mergeRig, svc *owner.Service) {
-		if err := svc.Cancel(r.t.Context(), id, "not now"); err != nil {
+		if err := svc.Cancel(r.t.Context(), id, "", "not now"); err != nil {
 			r.t.Fatal(err)
 		}
 	}

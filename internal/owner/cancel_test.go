@@ -189,8 +189,11 @@ func TestCancelDeadDependency(t *testing.T) {
 	t.Run("OA-22_a_dependent_with_an_open_question_gets_no_second_one", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		if _, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: nextID, Kind: model.QuestionPlan,
-			Question: "which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}}); err != nil {
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: nextID, Kind: model.QuestionPlan,
+				Question: "which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}})
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
 		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {

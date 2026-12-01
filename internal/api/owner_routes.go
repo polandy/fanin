@@ -32,8 +32,8 @@ const (
 // The body shapes a bodyError names.
 const (
 	shapeAnswer = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
-	shapeCancel = `{"reason": "<text>"} or no body`
-	shapeReason = shapeCancel
+	shapeCancel = `{"reason": "<text>", "replacement": "<task id>"} or no body`
+	shapeReason = `{"reason": "<text>"} or no body`
 
 	shapePriority = `{"priority": "high|normal"}`
 )
@@ -134,14 +134,14 @@ func answer(s *Server, r *http.Request) (wire.Ack, error) {
 	return wire.Ack{Detail: d.Text}, nil
 }
 
-// cancel ends a task for good; the body with its reason may be left out (SCENARIOS OA-8).
+// cancel ends a task for good; the body with its reason and replacement may be left out (SCENARIOS OA-8, OA-22).
 func cancel(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.CancelRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		return wire.Ack{}, &bodyError{shape: shapeCancel, err: err}
 	}
 	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.Cancel(r.Context(), model.TaskID(r.PathValue("id")),
-		req.Reason)
+		model.TaskID(req.Replacement), req.Reason)
 }
 
 // withReason runs a task command that takes an optional wire.ReasonRequest body (SCENARIOS OA-11, OA-12).
@@ -203,7 +203,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
-	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable),
+	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
 		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrNotQueued), errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())

@@ -318,7 +318,7 @@ func TestCancelRoute(t *testing.T) {
 	t.Run("OA-22_cancel_moves_the_waits_to_the_replacement", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "next", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
 				After: []model.TaskID{"t1"}}); err != nil {
 				return err
 			}
@@ -335,7 +335,7 @@ func TestCancelRoute(t *testing.T) {
 	t.Run("OA-22_a_replacement_that_closes_a_cycle_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "next", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
 				After: []model.TaskID{"t1"}}); err != nil {
 				return err
 			}

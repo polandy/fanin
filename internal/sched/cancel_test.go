@@ -18,7 +18,7 @@ const cancelReason = "merged outside fanind"
 func (h *harness) cancelTask(id model.TaskID) {
 	h.t.Helper()
 	svc := owner.New(h.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
-	if err := svc.Cancel(h.t.Context(), id, cancelReason); err != nil {
+	if err := svc.Cancel(h.t.Context(), id, "", cancelReason); err != nil {
 		h.t.Fatal(err)
 	}
 }

@@ -232,7 +232,7 @@ func TestTaskCancelCommand(t *testing.T) {
 	t.Run("OA-22_cancel_with_a_replacement_moves_the_waits", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "follow-up", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "waits on a1", Shape: model.ShapePR,
 				After: []model.TaskID{"a1"}}); err != nil {
 				return err
 			}

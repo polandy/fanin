@@ -1181,7 +1181,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: `signal.sh`. Test: `signal.sh`. Mark: PARITY (the push channel links to `/#/task/<id>`).
 
 **OA-8**
-- `fanin task cancel <task> [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
+- `fanin task cancel <task> [--replacement <id>] [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
   for good: a queued task leaves the queue; a running, gating or needs_owner task has its open run canceled, its
   slot and merge lock freed and its worker's pane closed, so the next queued task spawns. Nothing is merged and
   nothing is written to the forge; the PR stays as it is. Its open question closes, and one `task_cancelled`
@@ -1324,6 +1324,21 @@ These scenarios cover how owner answers reach workers and what the owner session
   400 and a message naming the fix; nothing is sent or recorded.
 - Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
+
+**OA-22**
+- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
+  queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
+  `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
+  `failed` or `canceled`, or that waits (directly or through others) on a task whose wait moves to it, so the
+  rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
+- Without a replacement the same transaction asks each queued dependent that has no open question its `stuck`
+  question at once (`<task> waits on canceled <id>`, `release` recommended, `cancel`) and pushes a note, before the
+  scheduler sees the cancel. The question closes when the owner answers it (OA-15), cancels the dependent, or the
+  wait no longer strands it (OA-18). No LLM is asked.
+- Source: owner addition 2026-12-01 (a canceled task stranded its chain until the next stuck sweep). Test:
+  `internal/owner/cancel_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
 
 ## 17. Failure paths
 

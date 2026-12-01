@@ -80,6 +80,7 @@ fanin task add --project alpha --task "fix the crash" --priority high  # starts 
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
+fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
@@ -88,6 +89,9 @@ fanin task priority t3 high                                         # let queued
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
+  `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
+  is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
+  Without a replacement each waiting task gets a question at once: `release` (recommended) or `cancel`.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
