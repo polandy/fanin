@@ -15,8 +15,8 @@ task's log. No client talks to hc or herdr; no page names them except as the run
   sessions, which are listed but never controlled (AG-3).
 - **Screen**: the last lines of the agent's terminal as text, read through `WorkerRuntime.Screen`.
 - **Hold**: the owner holds a run (takeover). fanin sends it nothing and its timers stand still until release.
-- **Terminal runtime**: a runtime that implements `Attach` (hc). herdr answers `Attach` with
-  `runtime.ErrNotSupported`; headless runs have no agent at all.
+- **Terminal runtime**: a runtime that implements `Attach` (hc). herdr answers `Attach` with a new sentinel
+  `runtime.ErrNotSupported` (step 4); headless runs have no agent at all.
 
 ## Agents list
 
@@ -78,8 +78,8 @@ header (fetch stream, not `EventSource`).
 text is typed and submitted as one prompt (`WorkerRuntime.Prompt`). Empty text or text over `api.MaxPromptBytes`
 (16 KiB) is 400. The box keeps its text until the API answers 200.
 
-**AG-11.** Each prompt logs `owner_prompted` with the run, the client (`web`, `tui`, `cli`) and the text cut to
-`model.MaxEventDetailRunes`; the full text is never posted to a forge. A prompt to a working agent is delivered like
+**AG-11.** Each prompt logs `owner_prompted` with the run, the client (`web`, `tui`, `cli`) and the text cut to a new
+limit `model.MaxPromptLogRunes` (2000); the full text is never posted to a forge. A prompt to a working agent is delivered like
 any prompt (the agent queues it); fanin adds no wording of its own.
 
 **AG-12.** A prompt to an agent that waits on a dialog is 409 `blocked` naming the open question: the owner answers
@@ -113,7 +113,7 @@ owner resumes it (new run) or cancels it. Logs `owner_killed`. The web UI and TU
 `--yes`. A run whose terminal is already gone is still ended, without an error.
 
 **AG-19. Take over.** `POST /api/v1/runs/{id}/takeover` (body `{"client": "web|tui|cli"}`) puts the run in the hold:
-`runs.held` is set and `owner_attached` is logged. While it holds:
+`runs.held_by` (a new column, store migration in step 6) is set and `owner_attached` is logged. While it holds:
 
 - fanin sends no prompt, key, nudge or resume Enter to the run (sched skips the run in every send path);
 - the `stall` and `worker_timeout` timers stand still: the remaining time is stored and the timer is disarmed;
@@ -149,7 +149,7 @@ The UI shows the API's message in the notice bar and retries nothing on its own.
 a held run and only for the client that holds it; anything else is 409 `conflict`.
 
 **AG-25.** `POST /api/v1/runs/{id}/terminal/input` `{"data": "<base64>"}` or `{"keys": ["enter", "esc", ...]}` sends
-input in control mode (`WorkerRuntime.Attach` input). Key names are the constants of `runtime.Key`; an unknown name is
+input in control mode (`WorkerRuntime.Attach` input). Key names are constants of a new type `runtime.Key`; an unknown name is
 400. Input to a run that is not held by the caller is 409. Input is not logged byte by byte; the hold logs one
 `owner_input` count per release.
 
@@ -196,7 +196,7 @@ other event. They are not forge posts.
 | `POST /api/v1/runs/{id}/prompt` | AG-10 to AG-12 | 5 |
 | `POST /api/v1/runs/{id}/keys` (named keys outside a hold, e.g. Enter after an owner's paste) | AG-25 key names | 5 |
 | `POST /api/v1/runs/{id}/interrupt` | AG-17 | 5 (on step 4's `Interrupt`); the hold it takes needs step 6 |
-| `POST /api/v1/runs/{id}/kill` | AG-18 | 5 (named `/stop` in the ADR steps) |
+| `POST /api/v1/runs/{id}/kill` | AG-18 | 5 |
 | `POST /api/v1/runs/{id}/takeover`, `/release` | AG-19 to AG-21 | 6 |
 | `GET /api/v1/runs/{id}/terminal`, `POST .../terminal/input` | AG-23 to AG-26 | 7 (on step 4's `Attach`) |
 | `snapshot.agents`, web views `#agents`, `#agent/<run>` | AG-1 to AG-16 | 8 |
