@@ -210,10 +210,13 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
 	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch, makes the task high priority by default")
 	priority := fs.String("priority", "", "high or normal (default normal); a high task starts first")
+	var labels listFlag
+	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
+	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
-	req := wire.TaskRequest{Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
+	req := wire.TaskRequest{Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
 		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
@@ -266,6 +269,9 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 		}
 		if t.Priority == string(model.PriorityHigh) {
 			line += "\tpriority " + t.Priority
+		}
+		if t.ModelRule != "" {
+			line += fmt.Sprintf("\tmodel %s (%s)", t.Model, t.ModelRule)
 		}
 		out.Println(line)
 	}

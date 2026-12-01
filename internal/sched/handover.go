@@ -66,7 +66,7 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	if tree, ok := treeOf(p, task, run.Hint); ok {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
-	spec, err := s.spec(p, task, run.Hint, "", ho.Markdown())
+	spec, _, err := s.spec(p, task, run.Hint, "", ho.Markdown())
 	if err != nil {
 		return err
 	}

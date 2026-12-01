@@ -38,3 +38,16 @@ func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Prior
 	}
 	return nil
 }
+
+// SetTaskModelChoice stores the model the model rules chose for task id and the rule that chose it (see SCENARIOS
+// MC-5).
+func (t *Tx) SetTaskModelChoice(ctx context.Context, id model.TaskID, mdl, rule string) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET chosen_model = ?, model_rule = ?, updated_at = ?,
+		revision = revision + 1 WHERE id = ?`, mdl, rule, toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set model choice of task %q: %w", id, err)
+	}
+	return nil
+}

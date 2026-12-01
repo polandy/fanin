@@ -216,6 +216,11 @@ Settings, in a project file or under `defaults`:
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
 | `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
+| `roles.planner.model` | string | the plan task's worker model | model of a plan run; one of the worker kind's `models` (MC-6) |
+| `model_rules.shapes.<shape>` | string | none | default worker model per task shape `pr`, `analysis`, `decision`, `plan` (MC-1) |
+| `model_rules.upgrade` | string | none | worker model of a task added with `--upgrade` (MC-1) |
+| `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
+| `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
 | `loop` | `bash` \| `fanin` | `bash` | `fanin` lets `fanind` start the workers, gate their PRs and nudge them; local projects only for now |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |

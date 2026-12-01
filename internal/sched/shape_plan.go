@@ -97,11 +97,12 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 	feedback string) error {
 	wp := p
 	wp.WorkerKind, wp.Model = cmp.Or(task.WorkerKind, p.WorkerKind), cmp.Or(task.ProjectModel, p.Model)
-	mdl, err := s.d.Config.WorkerModel(wp, task.OwnerModel, "")
+	choice, err := s.chooseModel(wp, task, "")
 	if err != nil {
 		s.endPlan(ctx, p, task, PlanFailedDetail+err.Error())
 		return nil //nolint:nilerr // a refused plan task is ended failed, not a failed step
 	}
+	mdl := cmp.Or(p.Roles.Planner.Model, choice.Model)
 	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePlan, "", func(ctx context.Context) error {
 		delete(s.picking, task.ID)
 		t, err := s.d.Store.Task(ctx, task.ID)

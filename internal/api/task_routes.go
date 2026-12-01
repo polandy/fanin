@@ -44,7 +44,8 @@ func registerTasks(r *Registry) {
 			t, err := s.cfg.Intake.Enqueue(r.Context(), intake.TaskRequest{
 				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
 				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
-				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority),
+				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
+				Upgrade: req.Upgrade,
 			})
 			if err != nil {
 				writeTaskError(s, w, r, err)
