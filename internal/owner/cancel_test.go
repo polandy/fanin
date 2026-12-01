@@ -60,10 +60,10 @@ func TestCancelReplacement(t *testing.T) {
 			}
 		}
 	})
-	t.Run("OA-22_a_replacement_without_dependents_only_cancels", func(t *testing.T) {
+	t.Run("OA-22_a_trimmed_replacement_without_dependents_only_cancels", func(t *testing.T) {
 		e := newEnv(t)
 		e.queue(t, map[model.TaskID][]model.TaskID{replID: nil})
-		if err := e.svc.Cancel(context.Background(), taskID, replID, ""); err != nil {
+		if err := e.svc.Cancel(context.Background(), taskID, " "+replID+" ", ""); err != nil {
 			t.Fatal(err)
 		}
 		want := []string{DefaultCancelReason + ReplacedDetail + "t5"}

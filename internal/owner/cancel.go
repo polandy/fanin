@@ -33,6 +33,7 @@ func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reas
 	if reason == "" {
 		reason = DefaultCancelReason
 	}
+	replacement = model.TaskID(strings.TrimSpace(string(replacement)))
 	var asked []askedQuestion
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
