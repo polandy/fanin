@@ -349,6 +349,29 @@ func TestDispatchStops(t *testing.T) {
 		}
 	})
 
+	// see SCENARIOS AW-30
+	t.Run("AW-30_a_run_waiting_on_the_owner_frees_its_slot", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel = 1
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "main is red"})
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		if got := h.run(run.ID).State; got != model.RunReported {
+			t.Fatalf("a1 run = %s, want %s", got, model.RunReported)
+		}
+		h.addTask(ownerTask("a2"))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		if got := h.runs("a2")[0].Slot; got != 2 {
+			t.Errorf("a2 slot = %d, want 2, past the slot a1's open pane keeps", got)
+		}
+		if h.stopped(run.Worker.Agent)() {
+			t.Errorf("a1 pane closed, want it open while it waits on the owner")
+		}
+	})
+
 	t.Run("MG-8_ci_fix_task_starts_when_every_slot_is_used", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

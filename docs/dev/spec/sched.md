@@ -28,8 +28,11 @@ refused a write. Only an unreadable event cursor, or a failure while resuming, e
 ## Slots (C-SLOTS)
 
 A project has `max_parallel` slots, numbered from 1. A slot is used by the latest run of every task that is
-neither queued nor ended while that run is live, and by every running picker. A new run gets the lowest free
-slot. Lanes are gone: neither the agent name nor any other identifier carries a lane (LN-1 to LN-4).
+neither queued nor ended while that run is live, and by every running picker. The live run of a task that waits on
+the owner (`needs_owner` or `paused`) keeps its slot number but counts against no slot, so a blocked task never
+starves the queue (AW-30); a run the owner resumes counts again, even past `max_parallel`. A new run starts once
+fewer than `max_parallel` count and gets the lowest number no live run or picker has. Lanes are gone: neither the
+agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
 the slots may be the very runs the hold blocks, and they free no slot until it is lifted (MG-8).
 

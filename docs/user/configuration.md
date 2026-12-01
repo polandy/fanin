@@ -179,7 +179,7 @@ Project-only keys (not allowed under `defaults`):
 | `path` | absolute path | required | the clone on its host |
 | `host` | name | required | `local` or a host of `hosts.yaml` |
 | `forge` | name | required | a forge of `forges.yaml` |
-| `max_parallel` | integer ≥ 1 | required | runs at once; a CI fix task may run one past it |
+| `max_parallel` | integer ≥ 1 | required | runs at once; a task waiting on the owner counts against none, and a CI fix task may run one past it |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
