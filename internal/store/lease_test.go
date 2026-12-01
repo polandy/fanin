@@ -91,7 +91,7 @@ func TestLease(t *testing.T) {
 		createTasks(t, s, holderA)
 		l := takeLease(t, s, leaseReq(holderA, model.LeasePreGo))
 		stale := l
-		stale.Token = "other"
+		stale.Token = "stale-token"
 		if ok, err := s.EndLease(context.Background(), stale); err != nil || ok {
 			t.Errorf("EndLease with another token = %v, %v; want false", ok, err)
 		}
