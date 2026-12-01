@@ -88,6 +88,19 @@ func (r *Runtime) Press(ctx context.Context, h runtime.RunHandle, key string) er
 	return nil
 }
 
+// Type writes text into the run's pane and presses Enter: `agent prompt` refuses a blocked agent (SCENARIOS OA-21).
+func (r *Runtime) Type(ctx context.Context, h runtime.RunHandle, text string) error {
+	if h.Pane == "" {
+		return fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; type the answer in its pane by hand",
+			runtime.ErrInvalidSpec, h.Agent)
+	}
+	if _, err := r.herdr(ctx, h.Host, "pane", "send-text", h.Pane, text); err != nil {
+		return fmt.Errorf("%w: text to %s (pane %s) failed: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, err)
+	}
+	r.notePrompt(h)
+	return r.enter(ctx, h)
+}
+
 // enter presses Enter in the agent's input box.
 func (r *Runtime) enter(ctx context.Context, h runtime.RunHandle) error {
 	if _, err := r.herdr(ctx, h.Host, "agent", "send-keys", h.Agent, KeyEnter); err != nil {

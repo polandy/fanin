@@ -150,6 +150,9 @@ type WorkerRuntime interface {
 	Prompt(ctx context.Context, h RunHandle, text string) error
 	// Press sends one key, such as a dialog option's number, to a started agent; a refused key is an error at once.
 	Press(ctx context.Context, h RunHandle, key string) error
+	// Type types text into the agent's open input, such as a dialog's text field, and submits it; unlike Prompt it
+	// also reaches an agent blocked in a dialog. A refused text is an error at once.
+	Type(ctx context.Context, h RunHandle, text string) error
 	// Observe streams the agent's events until ctx ends.
 	Observe(ctx context.Context, h RunHandle) (<-chan RunEvent, error)
 	// Stop closes the run's own pane and nothing beside it.

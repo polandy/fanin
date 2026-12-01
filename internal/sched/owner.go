@@ -33,7 +33,8 @@ type Questions interface {
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 }
 
-// OwnerDelivery is the owner.Deliverer into the question's run: a key for an option, else a prompt (OA-1 to OA-3).
+// OwnerDelivery is the owner.Deliverer into the question's run: a key for an option, then typed text for a free-text
+// option, else a prompt (OA-1 to OA-3, OA-21).
 type OwnerDelivery struct {
 	Store   *store.Store
 	Runtime runtime.WorkerRuntime
@@ -63,7 +64,7 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		if err := o.Runtime.Press(ctx, h, strconv.Itoa(d.Option)); err != nil || d.Typed == "" {
 			return err
 		}
-		return o.Runtime.Prompt(ctx, h, d.Typed)
+		return o.Runtime.Type(ctx, h, d.Typed)
 	}
 	return o.Runtime.Prompt(ctx, h, d.Text)
 }

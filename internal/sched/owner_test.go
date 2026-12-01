@@ -333,8 +333,8 @@ func TestOwnerDelivery(t *testing.T) {
 		if diff := cmp.Diff([]string{"use a table"}, h.rt.typedTexts(run.Worker.Agent)); diff != "" {
 			t.Errorf("typed (-want +got):\n%s", diff)
 		}
-		if got := h.rt.sent(run.Worker.Agent); len(got) != 1 {
-			t.Errorf("prompts = %q, want only the start prompt", got)
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none", got)
 		}
 		if got := h.events("a1", model.EventQuestionAnswered); len(got) != 1 ||
 			!strings.HasSuffix(got[0], "Type something.: use a table") {
