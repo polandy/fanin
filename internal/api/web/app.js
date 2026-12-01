@@ -141,6 +141,7 @@ function render() {
   const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };
   main.replaceChildren(...views[r.view](r));
   renderDrawer();
+  renderNeeds();
 }
 
 function renderInbox() {

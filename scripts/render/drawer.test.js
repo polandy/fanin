@@ -192,6 +192,21 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 
+  await t.test('cancelling a failed task needs a second click', async () => {
+    const { context, page } = await open(browser, daemon.base);
+    try {
+      daemon.posts.length = 0;
+      await pick(page, 'bad');
+      const cancel = page.locator('#drawer .now button.danger');
+      await cancel.click();
+      assert.match(await cancel.innerText(), /Confirm/);
+      assert.deepStrictEqual(daemon.posts, [], 'the first click sends nothing');
+      await cancel.click();
+      await page.waitForFunction(() => document.getElementById('notice').hidden);
+      assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/bad/cancel']);
+    } finally { await context.close(); }
+  });
+
   await t.test('Escape closes the drawer', async () => {
     const { context, page } = await open(browser, daemon.base);
     try {

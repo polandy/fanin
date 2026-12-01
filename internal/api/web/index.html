@@ -15,14 +15,17 @@
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
     <a href="#hosts" data-view="hosts">Hosts</a>
   </nav>
+  <button id="needs-btn" class="needs" type="button">Needs you <span class="badge">0</span></button>
   <span id="live" class="live" title="event stream">offline</span>
 </header>
 <p id="notice" class="notice" role="alert" hidden></p>
 <main id="main"></main>
 <aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
+<section id="review" class="review" role="dialog" aria-modal="true" aria-label="Needs you" tabindex="-1" hidden></section>
 <script src="pipeline.js"></script>
 <script src="pipeline-view.js"></script>
 <script src="pipeline-drawer.js"></script>
+<script src="pipeline-review.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1955,9 +1955,24 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   close button or Escape) restores the exact scroll from before it opened. The drawer's "Now" box explains the
   node's state and offers the owner actions through the existing owner API: an open question's options and free
   text (answer with `question_id` and `revision`), go on a ready PR, lift on the hold a task is the fix for or a
-  held merge, and resume on a failed or paused task. Go and lift send nothing on the first click; the second
-  click confirms.
+  held merge, and resume on a failed or paused task, cancel on a failed one. Go, lift and cancel send nothing on the first click; the
+  second click confirms.
 - Source: concept "Detail panel". Test: `scripts/render/drawer.test.js` (a real browser against a stub daemon, the `render` CI job). Mark: CHANGES (new).
+
+**UI-15**
+- The web UI has a "Needs you (n)" header button, on every view, whose count is the length of the triage queue and
+  which stays at zero. It opens a full-screen review that walks the queue one item at a time in a fixed order:
+  open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
+  run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
+  owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
+  item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
+  until the end; the progress bar has one clickable segment per item (done, later, current, pending); the end state
+  is "Nothing needs you", "All done · n handled" or "Done for now · n handled · m left for later" with a button that
+  reopens the later items. An item that vanishes on a refresh is shown as "Resolved elsewhere", new items append,
+  and the position never changes by itself. Keys: `j` `→` `↓` `n` next, `k` `←` `↑` `p` previous, `1`-`9` the
+  numbered option or action, `g` go (second press confirms), `l` later, `o` show in the pipeline, `Esc` leave
+  (Enter too at the end); a horizontal swipe moves on touch. Leaving restores the view underneath unchanged.
+- Source: concept "Review mode". Test: `scripts/render/review.test.js` (a real browser against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
 ## 28. Upgrade and build version
 

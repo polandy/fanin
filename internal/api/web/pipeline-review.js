@@ -1,0 +1,290 @@
+'use strict';
+// The "Needs you" review mode (docs/dev/mockups/pipeline/concept.md "Review mode"): a full-screen overlay that walks
+// every item waiting for the owner, one at a time. The view underneath keeps rendering and is never touched.
+
+const REVIEW_ADVANCE_MS = 500;
+const REVIEW_SWIPE_PX = 60;
+const REVIEW_SWIPE_RATIO = 1.5;
+const REVIEW_DEAD_STATES = ['failed', 'canceled'];
+const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
+const REVIEW_ARMED_HOLD = 'rlift:';
+
+let review = null;
+
+const reviewByTime = (a, b) => Date.parse(a) - Date.parse(b);
+
+// reviewQueue derives the triage queue from the snapshot in its fixed order: questions, go, failed, dead waits, holds, paused.
+function reviewQueue(s) {
+  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+  const tasks = [...s.tasks].sort((a, b) => reviewByTime(a.created_at, b.created_at) || (a.id < b.id ? -1 : 1));
+  const out = [];
+  for (const q of [...s.questions].sort((a, b) => reviewByTime(a.asked_at, b.asked_at))) {
+    out.push({ key: 'q:' + q.id, kind: 'question', task: byId.get(q.task_id), question: q, project: q.project });
+  }
+  for (const t of tasks) {
+    if (Pipeline.pillState(t, byId) === 'ready') out.push({ key: 'go:' + t.id, kind: 'go', task: t, project: t.project });
+  }
+  const failed = tasks.filter((t) => t.state === 'failed');
+  for (const t of failed) out.push({ key: 'failed:' + t.id, kind: 'failed', task: t, project: t.project });
+  const failedIds = new Set(failed.map((t) => t.id));
+  for (const t of tasks) {
+    if (t.state !== 'queued') continue;
+    const dead = t.after.filter((a) => byId.has(a) && REVIEW_DEAD_STATES.includes(byId.get(a).state) && !failedIds.has(a));
+    if (dead.length) out.push({ key: 'dead:' + t.id, kind: 'dead', task: t, dead, project: t.project });
+  }
+  for (const h of s.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', hold: h, task: byId.get(h.fix_task), project: h.project });
+  for (const p of s.project_info || []) {
+    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name });
+  }
+  return out;
+}
+
+// reviewSync folds a fresh queue into the walk: new items append, vanished ones become resolved, none is dropped.
+function reviewSync() {
+  const live = new Map(reviewQueue(snap).map((i) => [i.key, i]));
+  const cur = review.items[review.idx];
+  for (const it of review.items) {
+    const l = live.get(it.key);
+    if (l) {
+      Object.assign(it, l);
+      if (it.gone) { it.gone = false; it.status = 'pending'; it.label = ''; }
+      live.delete(it.key);
+    } else if (!it.gone) {
+      it.gone = true;
+      it.status = 'done';
+      it.byMe = !!pipeActing && it === cur;
+      it.label = it.byMe ? 'Resolved: ' + pipeActing : 'Resolved elsewhere';
+    }
+  }
+  for (const l of live.values()) review.items.push({ ...l, status: 'pending', gone: false, label: '' });
+}
+
+function reviewOpen() {
+  review = { items: [], idx: 0, timer: 0 };
+  reviewSync();
+  review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending'));
+  if (!review.items.length) review.idx = 0;
+  document.body.classList.add('reviewing');
+  const box = document.getElementById('review');
+  box.hidden = false;
+  renderReview();
+  box.focus();
+}
+
+function reviewClose() {
+  if (!review) return;
+  clearTimeout(review.timer);
+  review = null;
+  pipeArmed = '';
+  document.body.classList.remove('reviewing');
+  document.getElementById('review').hidden = true;
+  document.getElementById('review').replaceChildren();
+  document.getElementById('needs-btn').focus();
+}
+
+function reviewGo(idx) {
+  clearTimeout(review.timer);
+  pipeArmed = '';
+  review.idx = Math.max(0, Math.min(review.items.length, idx));
+  renderReview();
+}
+
+// reviewAdvance moves to the next pending item after from, wrapping once; none left is the end state.
+function reviewAdvance(from) {
+  const n = review.items.length;
+  for (let k = 1; k <= n; k++) {
+    const j = (from + k) % n;
+    if (review.items[j].status === 'pending') { reviewGo(j); return; }
+  }
+  reviewGo(n);
+}
+
+// reviewActed advances after an owner action resolved the current item; a refusal leaves the card as it is.
+function reviewActed() {
+  const at = review.idx;
+  const it = review.items[at];
+  if (!it || !it.byMe) return;
+  it.byMe = false;
+  if (pipeReduceMotion()) { reviewAdvance(at); return; }
+  clearTimeout(review.timer);
+  review.timer = setTimeout(() => { if (review && review.idx === at) reviewAdvance(at); }, REVIEW_ADVANCE_MS);
+}
+
+function reviewLater() {
+  const it = review.items[review.idx];
+  if (!it) return;
+  if (it.status === 'pending') it.status = 'later';
+  reviewAdvance(review.idx);
+}
+
+function reviewShow() {
+  const it = review.items[review.idx];
+  if (!it) return;
+  const id = it.task ? it.task.id : '';
+  reviewClose();
+  location.hash = '#pipeline';
+  render();
+  if (id) requestAnimationFrame(() => { if (pipeTasks.has(id)) pipeSelect(id); });
+}
+
+function reviewKbd(label, key) {
+  const b = el('kbd', {}, key);
+  b.setAttribute('aria-hidden', 'true');
+  label.append(b);
+}
+
+// reviewNow is the Now box for an item: the drawer's box for a task, one of its own for dead waits, holds and pauses.
+function reviewNow(it) {
+  const t = it.task;
+  if (it.kind === 'dead') {
+    const acts = it.dead.map((a) => el('button', { class: 'release', onclick: () => pipeDo('released', () => post(
+      '/tasks/' + encodeURIComponent(t.id) + '/release', { drop_after: a })) }, 'Drop the wait on ' + a));
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
+      el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + it.dead.map((a) => a + ' (' + snap.tasks.find((x) => x.id === a).state + ')').join(', ') + '.'),
+      el('div', { class: 'acts' }, acts));
+  }
+  if (it.kind === 'hold') {
+    const h = it.hold;
+    const key = REVIEW_ARMED_HOLD + h.id;
+    const held = snap.tasks.filter((x) => x.project === h.project && h.kind === 'merge' && x.state === 'post_merge');
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
+      el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason),
+      h.fix_task ? el('p', {}, 'Fix task: ' + h.fix_task + (t ? ' (' + t.state + ')' : '') + '.') : null,
+      held.length ? el('p', {}, 'Held: ' + held.map((x) => (x.pr ? 'PR #' + x.pr : x.id)).join(', ') + '.') : null,
+      el('div', { class: 'acts' }, el('button', { class: 'lift' + (pipeArmed === key ? ' armed' : ''),
+        onclick: pipeArm(key, () => pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift'))) },
+      pipeArmed === key ? 'Confirm lift' : 'Lift hold')));
+  }
+  if (it.kind === 'paused') {
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
+      el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it.'),
+      el('div', { class: 'acts' }, el('button', { class: 'resume',
+        onclick: () => pipeDo('project resumed', () => post('/projects/' + encodeURIComponent(it.project) + '/resume')) }, 'Resume project')));
+  }
+  if (!t) {
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...pipeQuestion(it.question));
+  }
+  return pipeNow(t, Pipeline.pillState(t, pipeTasks));
+}
+
+function reviewCard(it) {
+  const t = it.task;
+  const title = t ? (t.title || t.id) : (it.kind === 'paused' ? it.project : it.hold.reason);
+  const head = el('header', { class: 'rh' },
+    el('span', { class: 'pill', style: '--sc:var(--s-owner);--sb:var(--s-owner-bg)' }, REVIEW_KIND_LABEL[it.kind]),
+    el('span', { class: 'tid' }, t ? t.id + (t.revision ? ' · rev ' + t.revision : '') : it.project),
+    el('h2', {}, title),
+    el('div', { class: 'chips' }, [it.project, t && t.pr ? 'PR #' + t.pr : '', t && t.model].filter(Boolean).map((c) => el('span', { class: 'chip' }, c))));
+  if (it.gone) {
+    return el('article', { class: 'rcard resolved', 'data-key': it.key }, head,
+      el('section', { class: 'now' }, el('p', { class: 'ok' }, el('b', {}, it.label))));
+  }
+  const blocks = t ? Pipeline.openDownstream(t.id, pipeTasks).length : 0;
+  const now = reviewNow(it);
+  const picks = [...now.querySelectorAll('.opt, .acts button:not(.go):not(.danger)')];
+  picks.forEach((b, i) => { b.dataset.n = String(i + 1); reviewKbd(b, String(i + 1)); });
+  const go = now.querySelector('.acts .go');
+  if (go) reviewKbd(go, 'g');
+  const ctx = el('div', { class: 'ctx' }, el('span', { class: blocks ? 'warn-text' : 'muted' }, blocks ? 'Blocks ' + blocks + ' open task' + (blocks > 1 ? 's' : '') : 'Blocks nothing'),
+    t ? el('button', { class: 'show', onclick: reviewShow }, 'Show in the pipeline', el('kbd', { 'aria-hidden': 'true' }, 'o')) : null);
+  return el('article', { class: 'rcard', 'data-key': it.key }, head, now, ctx);
+}
+
+function reviewEnd() {
+  const items = review.items;
+  const handled = items.filter((i) => i.status === 'done').length;
+  const left = items.filter((i) => i.status !== 'done').length;
+  let body;
+  if (!items.length) body = [el('h2', {}, 'Nothing needs you')];
+  else if (!left) body = [el('h2', {}, 'All done · ' + handled + ' handled')];
+  else {
+    body = [el('h2', {}, 'Done for now · ' + handled + ' handled · ' + left + ' left for later'),
+      el('button', { class: 'reopen', onclick: () => {
+        items.forEach((i) => { if (i.status === 'later') i.status = 'pending'; });
+        reviewAdvance(items.length - 1);
+      } }, 'Review the ' + left + ' left for later')];
+  }
+  return el('section', { class: 'rend' }, ...body, el('button', { class: 'rleave', onclick: reviewClose }, 'Back to the pipeline'));
+}
+
+// renderReview paints the overlay from the walk; a half-typed free-text answer survives the repaint.
+function renderReview() {
+  const box = document.getElementById('review');
+  const typed = box.querySelector('input[name=text]');
+  const draft = typed ? typed.value : '';
+  const refocus = typed && typed === document.activeElement;
+  const { items, idx } = review;
+  const end = idx >= items.length;
+  const bar = el('div', { class: 'bar', role: 'group', 'aria-label': 'progress' }, items.map((it, i) => el('button', {
+    class: 'seg' + (i === idx && it.status === 'pending' ? '' : ' ' + it.status) + (i === idx ? ' cur' : ''), type: 'button', 'data-key': it.key,
+    'aria-label': 'Item ' + (i + 1) + ': ' + REVIEW_KIND_LABEL[it.kind] + (it.status === 'done' ? ', handled' : it.status === 'later' ? ', later' : ''),
+    onclick: () => reviewGo(i),
+  })));
+  const step = (cls, label, key, fn, disabled) => el('button', { class: cls, type: 'button', disabled, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
+  const foot = el('footer', { class: 'rfoot' },
+    step('rprev', 'Previous', 'k', () => reviewGo(idx - 1), idx === 0),
+    step('rlater', 'Later', 'l', reviewLater, end || items[idx].status === 'done'),
+    step('rnext', 'Next', 'j', () => reviewGo(idx + 1), end));
+  box.replaceChildren(
+    el('header', { class: 'rhead' }, el('h1', {}, 'Needs you'),
+      el('span', { class: 'pos', 'aria-live': 'polite' }, end ? 'Done' : (idx + 1) + ' of ' + items.length),
+      el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to the pipeline', onclick: reviewClose }, '×', el('kbd', { 'aria-hidden': 'true' }, 'esc'))),
+    bar, el('div', { class: 'rbody' }, end ? reviewEnd() : reviewCard(items[idx])), foot);
+  const input = box.querySelector('input[name=text]');
+  if (input && draft) { input.value = draft; if (refocus) input.focus(); }
+}
+
+// renderNeeds keeps the header count live and repaints an open review from the new snapshot.
+function renderNeeds() {
+  if (route().view !== 'pipeline') pipeTasks = new Map(snap.tasks.map((t) => [t.id, t]));
+  const n = reviewQueue(snap).length;
+  const btn = document.getElementById('needs-btn');
+  const count = btn.querySelector('.badge');
+  count.textContent = String(n);
+  btn.classList.toggle('quiet', n === 0);
+  if (!review) return;
+  reviewSync();
+  if (review.idx > review.items.length) review.idx = review.items.length;
+  renderReview();
+}
+
+document.getElementById('needs-btn').addEventListener('click', () => { if (snap) reviewOpen(); });
+
+document.addEventListener('keydown', (ev) => {
+  if (!review || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const typing = ev.target.closest && ev.target.closest('input, textarea');
+  if (ev.key === 'Escape') { ev.preventDefault(); reviewClose(); return; }
+  if (typing) return;
+  const end = review.idx >= review.items.length;
+  const act = {
+    j: 1, n: 1, ArrowRight: 1, ArrowDown: 1, k: -1, p: -1, ArrowLeft: -1, ArrowUp: -1,
+  }[ev.key];
+  if (act) { ev.preventDefault(); reviewGo(review.idx + act); return; }
+  if (ev.key === 'Enter' && end && !(ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); reviewClose(); return; }
+  if (end) return;
+  if (ev.key === 'l') reviewLater();
+  else if (ev.key === 'o') reviewShow();
+  else if (ev.key === 'g') {
+    const go = document.querySelector('#review .now .acts .go');
+    if (go) go.click();
+  } else if (/^[1-9]$/.test(ev.key)) {
+    const b = document.querySelector('#review .rcard [data-n="' + ev.key + '"]');
+    if (b && !b.disabled) b.click();
+  }
+});
+
+let reviewTouch = null;
+const reviewBox = document.getElementById('review');
+reviewBox.addEventListener('touchstart', (ev) => {
+  const t = ev.changedTouches[0];
+  reviewTouch = ev.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+reviewBox.addEventListener('touchend', (ev) => {
+  const start = reviewTouch;
+  reviewTouch = null;
+  if (!start || !review) return;
+  const t = ev.changedTouches[0];
+  const dx = t.clientX - start.x;
+  const dy = t.clientY - start.y;
+  if (Math.abs(dx) >= REVIEW_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * REVIEW_SWIPE_RATIO) reviewGo(review.idx + (dx < 0 ? 1 : -1));
+}, { passive: true });

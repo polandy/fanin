@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12, UI-13 and UI-14 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-15 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -20,7 +20,7 @@ The nav has four views, chosen by the URL hash; the task page is the link target
 |---|---|
 | `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>", "question_id": "<id>", "revision": <task_revision>}`, the same call as `fanin answer`, so the logged event is identical. A 409 `stale` refreshes the inbox (SCENARIOS OA-9). A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
 | `#board` | One card per project, in snapshot order, with the ST-2 sections below. |
-| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. Desktop only. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions the inbox and board send: answer (with `question_id` and `revision`), go and hold lift (second click confirms) and task resume. Chain, runs, task facts, phone layout, focus and review mode follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. |
+| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. Desktop only. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions the inbox and board send: answer (with `question_id` and `revision`), go, hold lift and cancel of a failed task (second click confirms) and task resume. "Needs you (n)" in the header opens the review mode (UI-15): a full-screen overlay that walks the triage queue (questions, ready for go, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, a clickable progress bar, an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch). The header is sticky and the drawer sits below it. Chain, runs, task facts, phone layout and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |
 
@@ -113,6 +113,7 @@ logs the same event as the CLI client.
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
+`scripts/render/review.test.js`: review mode in a real browser against a stub daemon: queue order and count, auto-advance after an action, later and the end state, items resolved elsewhere and appended, keys, swipe, exact view restore (UI-15).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
 request and horizontal scroll, and passes a clean page.
