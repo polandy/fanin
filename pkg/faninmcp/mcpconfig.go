@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 )
 
 // MCPServerName is the fanin server's key in a run's MCP config.
@@ -25,11 +26,13 @@ type MCPConfig struct {
 	Servers map[string]MCPServer `json:"mcpServers"`
 }
 
-// RunEnv is the daemon URL, run ID and run token a run's MCP config gives the fanin server.
+// RunEnv is the daemon URL, run ID, run token and rollover share a run's MCP config gives the fanin server.
 type RunEnv struct {
 	URL   string
 	RunID string
 	Token string
+	// RolloverPct is 0 when the config sets none.
+	RolloverPct int
 }
 
 // ReadRunEnv reads the fanin server's environment from the MCP config at path.
@@ -47,5 +50,12 @@ func ReadRunEnv(path string) (RunEnv, error) {
 		return RunEnv{}, fmt.Errorf("%w: %s has no %q server; pass the run's mcp.json that fanind wrote",
 			ErrMCPConfig, path, MCPServerName)
 	}
-	return RunEnv{URL: s.Env[EnvURL], RunID: s.Env[EnvRunID], Token: s.Env[EnvRunToken]}, nil
+	env := RunEnv{URL: s.Env[EnvURL], RunID: s.Env[EnvRunID], Token: s.Env[EnvRunToken]}
+	if v, ok := s.Env[EnvRolloverPct]; ok {
+		if env.RolloverPct, err = strconv.Atoi(v); err != nil {
+			return RunEnv{}, fmt.Errorf("%w: %s: %s %q is no number: %w; pass the run's mcp.json that fanind wrote",
+				ErrMCPConfig, path, EnvRolloverPct, v, err)
+		}
+	}
+	return env, nil
 }

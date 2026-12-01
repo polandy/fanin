@@ -53,6 +53,8 @@ type Source interface {
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
 	// TokenTotals sums the token ledger per project, task shape, model and phase.
 	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
+	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
+	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
 	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
 	PausedProjects(ctx context.Context) ([]string, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
@@ -116,6 +118,8 @@ type Config struct {
 	Metrics http.Handler
 	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
 	ForgeTokens func() []wire.ForgeToken
+	// Prices are the model list prices by model name; a model without one has no USD-eq (SCENARIOS OB-9).
+	Prices map[string]model.Price
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
 }

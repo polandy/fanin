@@ -58,6 +58,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `notify.webhook_header_env` | secret name | none | variable that holds the header value; empty at start is refused |
 | `redaction.hosts` | list of strings | none | host names replaced by `<host>` in forge posts, see [forge](forge.md#redaction-of-posted-text-scenarios-fg-1) |
 | `redaction.patterns` | list of `{match, replace}` | none | regular expressions run after the built-in filter; one that does not compile is a `regexp-compiles` error |
+| `prices` | map of model to `{input, cache_write, cache_read, output}` | none | USD per million tokens for the USD-eq of the snapshot and `fanin overview`; all four kinds required, each ≥ 0; an unpriced model shows no USD-eq, see [observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9) |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml

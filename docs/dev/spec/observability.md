@@ -29,18 +29,54 @@ review) book one row each, with the model that ran them, and a `token_usage` eve
 usage updates add to the row of the run's current phase (`implementation` until the first nudge); `nudgeWith` opens
 the next phase in the same transaction that counts the nudge: `fix-N` when it counted a fix round, else
 `nudge-<template>`. A phase left with no update books one missing reading. `headless.Usage.Missing` marks an
-answer without a usage object. A worker status line carries no cache split, so its tokens are uncached input and
-output.
+answer without a usage object. A status line without a transcript path carries no cache split; its tokens are
+then uncached input and output.
 
 `GET /api/v1/snapshot` lists `tokens`: totals per project, task shape, model (empty: the kind's default) and phase,
 with `calls`, `missing`, the four counts and `billable`. Billable is weighted against uncached input: cache
 creation 1.25, cache read 0.1, output 5.
 
+## Worker transcripts (scenario OB-8)
+
+- **OB-8.1** `fanin worker-usage` reads `transcript_path` of its status line: the main JSONL and the
+  `<session>/subagents/*.jsonl` files. An assistant line counts once per `message.id`, with its last usage; model
+  `<synthetic>` and a half-written last line are skipped. A sidechain line or a subagent file is subagent usage.
+- **OB-8.2** It sends the cumulative reading `{session, groups}` with the budget, one group per model and
+  main/subagent: calls, late calls and the four counts. A main-thread call is late when its input, cache write and
+  cache read reach `context_window_size × FANIN_ROLLOVER_PCT / 100`; fanind writes `FANIN_ROLLOVER_PCT` (the
+  project's `rollover_pct`) into the run's `mcp.json`.
+- **OB-8.3** An unreadable transcript sends `transcript_unread` instead; fanind books one missing reading into the
+  current phase. Without a transcript path the budget alone is booked as before.
+- **OB-8.4** fanind keeps the last reading per run, session, model and main/subagent in `run_transcript` and books
+  the growth since then into `token_usage` (columns `model_calls`, `late_calls`, `subagent`). A reading below the
+  last one is refused (`ErrInvalid`); no growth books nothing.
+
+## Price table and per-task tokens (scenario OB-9)
+
+- **OB-9.1** `prices` in `fanin.yaml` maps a model name, as the ledger stores it, to USD per million tokens of
+  `input`, `cache_write`, `cache_read` and `output`. There are no built-in prices.
+- **OB-9.2** USD-eq is Σ count × price / 10⁶. A model without a price has USD-eq `null`; a task with one is listed
+  in `unpriced` and has no USD-eq sum.
+- **OB-9.3** The snapshot's `task_tokens` holds the 50 tasks with the newest ledger rows: project, task, title,
+  shape, PR (from the latest run's result, else the task), the per-model totals with `usd_eq`, `unpriced` and the
+  quality record. Each `tokens` entry carries `model_calls`, `late_calls`, `subagent` and `usd_eq` too.
+- **OB-9.4** `fanin overview` prints, after the token totals, `worker tokens per task:` with one line per task:
+  `#<pr>` or `no PR`, task, title, tokens, USD-eq (`%.4f` or `unpriced (<models>)`), cache-read share of the input
+  side, late of model calls, subagent share of all tokens, first review, fix rounds and red CI.
+
+## Quality record (scenario OB-10)
+
+- **OB-10.1** `task_quality` keeps per task the first review verdict; only the first `ready` or `not_ready` is
+  stored.
+- **OB-10.2** Every gate verdict that is red for CI (cause or also) adds one red CI run.
+- **OB-10.3** Fix rounds are summed over the task's runs: fix rounds plus review nudges.
+
 ## fanin overview
 
 Prints the snapshot's board per project: done this run (count and the newest four), next, waiting for owner,
 holds (with the `fanin hold lift` command) and decisions, then the project's token totals, if it has any (one line
-per shape, model and phase; a missing reading is flagged). `fanin overview [project...]`.
+per shape, model and phase; a missing reading is flagged) and its worker tokens per task (OB-9.4).
+`fanin overview [project...]`.
 
 ## fanin doctor
 

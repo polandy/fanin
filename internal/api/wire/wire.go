@@ -226,6 +226,8 @@ type Snapshot struct {
 	Hosts []Host `json:"hosts"`
 	// Tokens are the token totals per project, task shape, model and phase (SCENARIOS OB-6).
 	Tokens []TokenTotal `json:"tokens"`
+	// TaskTokens are the newest tasks' tokens per model with their quality record (SCENARIOS OB-9, OB-10).
+	TaskTokens []TaskTokens `json:"task_tokens"`
 	// ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).
 	ProjectInfo []ProjectInfo `json:"project_info"`
 	LastSeq     int64         `json:"last_seq"`
@@ -253,22 +255,6 @@ type ProjectInfo struct {
 	ColorSource string `json:"color_source"`
 	// Error says why the project's config could not be read.
 	Error string `json:"error,omitempty"`
-}
-
-// TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation 1.25, cache
-// read 0.1 and output 5 against uncached input; Missing counts usage readings that never came, not zero tokens.
-type TokenTotal struct {
-	Project       string `json:"project"`
-	Shape         string `json:"shape"`
-	Model         string `json:"model"`
-	Phase         string `json:"phase"`
-	Calls         int    `json:"calls"`
-	Missing       int    `json:"missing"`
-	Input         int64  `json:"input"`
-	CacheCreation int64  `json:"cache_creation"`
-	CacheRead     int64  `json:"cache_read"`
-	Output        int64  `json:"output"`
-	Billable      int64  `json:"billable"`
 }
 
 // Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.

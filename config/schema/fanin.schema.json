@@ -64,6 +64,21 @@
         }
       }
     },
+    "prices": {
+      "description": "model list prices in USD per million tokens, keyed by the model name the transcript reports; a model without a price has no USD-equivalent",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input", "cache_write", "cache_read", "output"],
+        "properties": {
+          "input": {"type": "number", "minimum": 0},
+          "cache_write": {"type": "number", "minimum": 0},
+          "cache_read": {"type": "number", "minimum": 0},
+          "output": {"type": "number", "minimum": 0}
+        }
+      }
+    },
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
     "defaults": {
       "description": "project settings every project file may override",

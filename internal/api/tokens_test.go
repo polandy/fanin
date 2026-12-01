@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -68,7 +67,9 @@ func TestSnapshotTaskTokens(t *testing.T) {
 // taskTokensFailing is the store with an unreadable per-task ledger.
 type taskTokensFailing struct{ *store.Store }
 
-func (taskTokensFailing) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, errStore }
+func (taskTokensFailing) TaskTokens(context.Context, int) ([]model.TaskTokens, error) {
+	return nil, errStore
+}
 
 func TestSnapshotTaskTokensUnreadable(t *testing.T) {
 	t.Run("OB-9_an_unreadable_per_task_ledger_fails_the_snapshot", func(t *testing.T) {

@@ -127,6 +127,8 @@ func (f fleet) Hosts(context.Context) ([]wire.Host, error) { return slices.Clone
 
 func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { return nil, nil }
 
+func (s *source) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, nil }
+
 func (s *source) PausedProjects(context.Context) ([]string, error) {
 	var out []string
 	for _, p := range s.f.ProjectInfo {
