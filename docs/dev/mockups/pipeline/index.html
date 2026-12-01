@@ -1,0 +1,1643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin · pipeline mockup</title>
+<style>
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f8f9fb; --fg: #16181d; --fg-2: #3d4350; --muted: #626b7a;
+  --line: #e1e4ea; --line-2: #ced3dc; --accent: #2f5bd8; --accent-fg: #ffffff; --focus: #2f5bd8;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  --shadow-2: 0 8px 24px rgba(16,24,40,.14), 0 2px 6px rgba(16,24,40,.08);
+  --s-queued: #5b6472;  --s-queued-bg: #eceef2;
+  --s-blocked: #6b5b45; --s-blocked-bg: #f1ece4;
+  --s-running: #1d5fd1; --s-running-bg: #e3ecfd;
+  --s-gating: #6d3fd6;  --s-gating-bg: #efe8fd;
+  --s-ready: #12733f;   --s-ready-bg: #def5e6;
+  --s-owner: #9a5a00;   --s-owner-bg: #fff1d6;
+  --s-paused: #a8460c;  --s-paused-bg: #fde8dc;
+  --s-failed: #b4232a;  --s-failed-bg: #fde3e3;
+  --s-merging: #0b7285; --s-merging-bg: #dcf3f6;
+  --s-done: #4f6b5a;    --s-done-bg: #e8efe9;
+  --edge: #b8bfcb; --edge-dead: #d2474f; --edge-crit: #2f5bd8; --edge-dim: #e4e7ec;
+  --brand-ink: #12141A; --brand-amber: #E8930C;
+  /* project palette (decided 2026-11-28): colour = PALETTE[fnv1a(name) % 8], override projects/<p>.yaml: color */
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-violet: #8a46d9; --pal-teal: #0f8a7e;
+  --pal-rose: #d1365a; --pal-green: #2b8a3e; --pal-orange: #d0571b; --pal-cyan: #0b7fa6;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1c2029; --fg: #e7e9ee; --fg-2: #c3c8d2; --muted: #969eac;
+    --line: #262b35; --line-2: #343a47; --accent: #7ea2ff; --accent-fg: #0f1115; --focus: #9db8ff;
+    --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-2: 0 10px 28px rgba(0,0,0,.55);
+    --s-queued: #aab2c0;  --s-queued-bg: #252a33;
+    --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+    --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+    --s-gating: #c2a6ff;  --s-gating-bg: #2a2045;
+    --s-ready: #6fdc9b;   --s-ready-bg: #143222;
+    --s-owner: #ffc565;   --s-owner-bg: #3a2a0c;
+    --s-paused: #ffab78;  --s-paused-bg: #3b2213;
+    --s-failed: #ff8a8f;  --s-failed-bg: #3d1a1d;
+    --s-merging: #6fd6e6; --s-merging-bg: #123238;
+    --s-done: #9fc0aa;    --s-done-bg: #1d2a22;
+    --edge: #4a5262; --edge-dead: #ff8a8f; --edge-crit: #7ea2ff; --edge-dim: #262b35;
+    --brand-ink: #ECEEF2; --brand-amber: #FFB020;
+    --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+    --pal-rose: #f07592; --pal-green: #6cc97c; --pal-orange: #f28a52; --pal-cyan: #4cc3e6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1115; --panel: #171a21; --panel-2: #1c2029; --fg: #e7e9ee; --fg-2: #c3c8d2; --muted: #969eac;
+  --line: #262b35; --line-2: #343a47; --accent: #7ea2ff; --accent-fg: #0f1115; --focus: #9db8ff;
+  --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-2: 0 10px 28px rgba(0,0,0,.55);
+  --s-queued: #aab2c0;  --s-queued-bg: #252a33;
+  --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+  --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+  --s-gating: #c2a6ff;  --s-gating-bg: #2a2045;
+  --s-ready: #6fdc9b;   --s-ready-bg: #143222;
+  --s-owner: #ffc565;   --s-owner-bg: #3a2a0c;
+  --s-paused: #ffab78;  --s-paused-bg: #3b2213;
+  --s-failed: #ff8a8f;  --s-failed-bg: #3d1a1d;
+  --s-merging: #6fd6e6; --s-merging-bg: #123238;
+  --s-done: #9fc0aa;    --s-done-bg: #1d2a22;
+  --edge: #4a5262; --edge-dead: #ff8a8f; --edge-crit: #7ea2ff; --edge-dim: #262b35;
+  --brand-ink: #ECEEF2; --brand-amber: #FFB020;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+  --pal-rose: #f07592; --pal-green: #6cc97c; --pal-orange: #f28a52; --pal-cyan: #4cc3e6;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace; font-size: .92em; }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.grow { flex: 1; }
+
+/* ---------- shell (same as fanin-ui-v3) ---------- */
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 12px; display: flex; flex-direction: column; gap: 16px; }
+.brand { display: flex; align-items: center; gap: 9px; padding: 2px 6px; }
+.brand-mark { width: 26px; height: 26px; flex: none; color: var(--brand-ink); }
+.brand-mark .dot { fill: var(--brand-amber); }
+.brand b { font-size: 15px; letter-spacing: -.02em; font-weight: 650; }
+.brand small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.2; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 7px; color: var(--fg-2); font-weight: 500; }
+.nav a:hover { background: var(--panel-2); text-decoration: none; }
+.nav a[aria-current="page"] { background: var(--s-running-bg); color: var(--s-running); }
+.nav svg { width: 17px; height: 17px; flex: none; }
+.nav .count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; font-size: 11.5px; font-weight: 650; text-align: center; background: var(--s-owner-bg); color: var(--s-owner); }
+.side h4 { margin: 0 0 4px; padding: 0 9px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 650; }
+.plist button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 5px 9px; border-radius: 7px; color: var(--fg-2); background: none; border: 0; text-align: left; }
+.plist button:hover { background: var(--panel-2); }
+.plist button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line-2); }
+.plist .n { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.plist .warnmark { color: var(--s-failed); font-size: 12px; }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.live { display: inline-flex; align-items: center; gap: 6px; color: var(--s-ready); font-weight: 600; font-size: 12.5px; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px var(--s-ready-bg); }
+.theme { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.theme button { background: none; border: 0; padding: 4px 9px; font-size: 12px; color: var(--muted); }
+.theme button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); font-weight: 600; }
+.resetbtn { background: none; border: 0; padding: 0; color: var(--muted); text-align: left; text-decoration: underline; font-size: 12px; }
+.topbar { display: none; }
+.tabbar { display: none; }
+
+main { padding: 18px 28px 48px; width: 100%; min-width: 0; }
+.pagehead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.pagehead h1 { margin: 0; font-size: 21px; letter-spacing: -.01em; }
+.pagehead p { margin: 2px 0 0; color: var(--muted); }
+
+/* ---------- atoms ---------- */
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 20px; }
+.pill i { font-style: normal; font-size: 11px; width: 12px; text-align: center; }
+.st-queued { color: var(--s-queued); background: var(--s-queued-bg); }
+.st-blocked { color: var(--s-blocked); background: var(--s-blocked-bg); }
+.st-running { color: var(--s-running); background: var(--s-running-bg); }
+.st-gating { color: var(--s-gating); background: var(--s-gating-bg); }
+.st-ready { color: var(--s-ready); background: var(--s-ready-bg); }
+.st-needs_owner { color: var(--s-owner); background: var(--s-owner-bg); }
+.st-paused { color: var(--s-paused); background: var(--s-paused-bg); }
+.st-failed { color: var(--s-failed); background: var(--s-failed-bg); }
+.st-post_merge { color: var(--s-merging); background: var(--s-merging-bg); }
+.st-done { color: var(--s-done); background: var(--s-done-bg); }
+.st-fixing { color: var(--s-failed); background: var(--s-failed-bg); }
+.st-running i, .st-post_merge i, .st-fixing i { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+.proj { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--fg); white-space: nowrap; }
+.pm { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center; color: #fff; font-size: 9.5px; font-weight: 750; letter-spacing: -.02em; flex: none; background: var(--pc); }
+:root[data-theme="dark"] .pm { color: #10131a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pm { color: #10131a; } }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; height: 21px; border: 1px solid var(--line-2); border-radius: 6px; font-size: 12px; color: var(--fg-2); white-space: nowrap; background: var(--panel); }
+.chip svg { width: 12px; height: 12px; opacity: .8; }
+.chip.kind-opencode { border-style: dashed; }
+.chip.warn { border-color: var(--s-failed); color: var(--s-failed); }
+.chip.lock { color: var(--s-merging); border-color: color-mix(in srgb, var(--s-merging) 45%, transparent); }
+.chip.lock.stale { color: var(--s-failed); border-color: color-mix(in srgb, var(--s-failed) 45%, transparent); }
+.chip.hold { color: var(--s-failed); border-color: color-mix(in srgb, var(--s-failed) 45%, transparent); background: var(--s-failed-bg); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.tid { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.ago { color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--muted); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 13px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel); color: var(--fg); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.btn:hover { border-color: var(--accent); text-decoration: none; }
+.btn svg { width: 15px; height: 15px; }
+.btn.primary { background: var(--s-ready); border-color: var(--s-ready); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #08140d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #08140d; } }
+.btn.confirm { border-color: var(--s-owner); color: var(--s-owner); background: var(--s-owner-bg); }
+.btn.primary.confirm { background: var(--s-owner); border-color: var(--s-owner); color: #fff; }
+.btn.danger { color: var(--s-failed); }
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+.btn.sm { min-height: 28px; padding: 3px 10px; font-size: 12.5px; }
+.btn.icon { padding: 0; width: 34px; }
+.btn:disabled { opacity: .6; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; padding: 2px; background: var(--panel); gap: 2px; }
+.seg button { border: 0; background: none; padding: 4px 11px; border-radius: 7px; font-size: 13px; font-weight: 550; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: var(--shadow); }
+.seg .c { font-size: 11.5px; font-variant-numeric: tabular-nums; padding: 0 5px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+.seg button[aria-pressed="true"] .c { color: var(--fg); }
+.seg .hot .c { background: var(--s-owner-bg); color: var(--s-owner); border-color: transparent; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+
+/* ---------- summary strip + insights ---------- */
+.strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.stat { display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px 6px 9px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; color: var(--fg-2); box-shadow: var(--shadow); font-size: 13px; }
+.stat b { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--fg); }
+.stat .ico { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.insights { display: grid; gap: 6px; margin-bottom: 14px; }
+@media (min-width: 1100px) { .insights { grid-template-columns: 1fr 1fr; } }
+.ins { display: flex; gap: 10px; align-items: center; padding: 7px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; color: var(--fg-2); cursor: pointer; text-align: left; }
+.ins:hover { border-color: var(--line-2); }
+.ins .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--ic, var(--s-failed)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ic, var(--s-failed)) 18%, transparent); }
+.ins b { color: var(--fg); font-weight: 650; }
+.ins .act { margin-left: auto; color: var(--accent); font-weight: 600; white-space: nowrap; font-size: 12.5px; }
+
+/* ---------- toolbar ---------- */
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar .sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 2px; }
+.pfilter { display: flex; gap: 5px; flex-wrap: wrap; }
+.pfilter button { border: 1px solid var(--line-2); background: var(--panel); border-radius: 999px; padding: 2px 9px 2px 5px; font-size: 12.5px; color: var(--fg-2); display: inline-flex; align-items: center; gap: 6px; }
+.pfilter button[aria-pressed="true"] { border-color: var(--pc); box-shadow: inset 0 0 0 1px var(--pc); color: var(--fg); }
+.pfilter button .pm { width: 16px; height: 16px; font-size: 8.5px; }
+.focusbar { display: none; gap: 10px; align-items: center; padding: 7px 12px; border-radius: 9px; background: var(--s-running-bg); color: var(--s-running); font-weight: 600; font-size: 13px; margin-bottom: 12px; }
+.focusbar.on { display: flex; }
+.focusbar .btn { min-height: 26px; padding: 2px 9px; font-size: 12px; color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); background: transparent; }
+
+/* ---------- pipeline canvas ---------- */
+.pipewrap { display: block; position: relative; }
+.pipe { position: relative; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); max-height: calc(100vh - 150px); min-height: 420px; cursor: grab; scrollbar-width: thin; }
+.pipe.dragging { cursor: grabbing; user-select: none; }
+.pipe .scaler { transform-origin: 0 0; position: relative; }
+.canvas { position: relative; }
+.colhead { position: sticky; top: 0; z-index: 5; display: grid; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.colhead > div { padding: 9px 12px 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 7px; border-right: 1px dashed var(--line); }
+.colhead > div:last-child { border-right: 0; }
+.colhead > div { white-space: nowrap; overflow: hidden; min-width: 0; }
+.colhead > .colstub { font-size: 9.5px; padding-inline: 6px; opacity: .55; text-overflow: ellipsis; display: block; line-height: 19px; }
+.colhead .c { font-size: 11px; letter-spacing: 0; padding: 0 6px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.colhead .arrow { margin-left: auto; color: var(--line-2); font-weight: 400; }
+.colhead .mdot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand-amber); flex: none; }
+.lane { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
+.lane:nth-child(even of .lane) { background: color-mix(in srgb, var(--panel-2) 55%, transparent); }
+.lane .colbg { position: absolute; top: 0; bottom: 0; border-right: 1px dashed var(--line); pointer-events: none; }
+.lanehead { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+.lanehead h2 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.lanehead .meta { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+.slots { display: inline-flex; gap: 3px; align-items: center; }
+.slots span { width: 9px; height: 13px; border-radius: 3px; background: var(--line); }
+.slots span.on { background: var(--pc); }
+.slots span.over { background: var(--s-failed); }
+.slotlbl { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lanenote { font-size: 12.5px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.lanenote.warn { color: var(--s-failed); font-weight: 600; }
+.lane.paused .lanehead h2::after { content: "paused"; font-size: 11px; color: var(--s-paused); background: var(--s-paused-bg); border-radius: 999px; padding: 0 7px; font-weight: 700; }
+
+svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 1; }
+svg.edges path { fill: none; stroke: var(--edge); stroke-width: 1.6; transition: stroke .3s, opacity .3s, stroke-width .3s; }
+svg.edges path.dead { stroke: var(--edge-dead); stroke-dasharray: 4 3; }
+svg.edges path.crit { stroke: var(--edge-crit); stroke-width: 2.4; }
+svg.edges path.dim { stroke: var(--edge-dim); }
+svg.edges marker path { fill: var(--edge); stroke: none; }
+svg.edges marker.hot path { fill: var(--s-failed); }
+svg.edges marker.dead path { fill: var(--edge-dead); }
+svg.edges marker.crit path { fill: var(--edge-crit); }
+svg.edges marker.dim path { fill: var(--edge-dim); }
+svg.edges path.hot { stroke: var(--s-failed); stroke-width: 2.2; }
+svg.edges circle { fill: var(--panel); stroke: var(--edge); stroke-width: 1.6; transition: stroke .3s; }
+svg.edges circle.dead { stroke: var(--edge-dead); }
+svg.edges circle.hot { stroke: var(--s-failed); }
+svg.edges circle.crit { stroke: var(--edge-crit); }
+svg.edges circle.dim { stroke: var(--edge-dim); }
+
+.node { position: absolute; width: 212px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--pc); border-radius: 9px; padding: 6px 9px 7px; color: var(--fg); box-shadow: var(--shadow); text-align: left; z-index: 2; transition: left .55s cubic-bezier(.2,.7,.2,1), top .55s cubic-bezier(.2,.7,.2,1), opacity .3s, box-shadow .2s, transform .2s; cursor: pointer; display: block; }
+.node:hover { box-shadow: var(--shadow-2); z-index: 3; }
+.node .top { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.node .top .ago { margin-left: auto; font-size: 11.5px; }
+.node .ti { margin: 4px 0 3px; font-weight: 560; font-size: 12.8px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .sub { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.node .sub b { color: var(--fg-2); font-weight: 600; }
+.node .sub .bad { color: var(--s-failed); font-weight: 650; }
+.node .sub .ok { color: var(--s-ready); font-weight: 650; }
+.node .sub .pend { color: var(--s-gating); font-weight: 650; }
+.node .sub .own { color: var(--s-owner); font-weight: 650; }
+.node .pill { padding: 0 7px 0 5px; line-height: 18px; font-size: 11.5px; }
+.node.stuck-owner { box-shadow: 0 0 0 2px var(--s-owner), var(--shadow); }
+.node.stuck-failed { box-shadow: 0 0 0 2px var(--s-failed), var(--shadow); }
+.node.stuck-paused { box-shadow: 0 0 0 2px var(--s-paused), var(--shadow); }
+.node.sel { box-shadow: 0 0 0 2px var(--accent), var(--shadow-2); z-index: 4; }
+.node.done { opacity: .78; background: var(--panel-2); }
+.node.done .ti { font-weight: 500; color: var(--fg-2); }
+.node.dim { opacity: .22; }
+.node.downstream { box-shadow: 0 0 0 2px color-mix(in srgb, var(--s-failed) 55%, transparent), var(--shadow); }
+.node .ring { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 800; color: #fff; background: var(--rc); box-shadow: 0 0 0 2px var(--panel); }
+.node .ring.blk { background: var(--s-failed); }
+.node .ring.q { background: var(--s-owner); }
+.node .ring.n { background: var(--s-queued); font-size: 9.5px; }
+.stub { position: absolute; font-size: 12px; color: var(--muted); padding: 4px 8px; border: 1px dashed var(--line-2); border-radius: 7px; background: var(--panel-2); z-index: 2; }
+.stub:hover { color: var(--fg); border-color: var(--line-2); }
+.flash { animation: flash 1.2s ease-out 1; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent), var(--shadow); } 100% { box-shadow: 0 0 0 14px transparent, var(--shadow); } }
+
+/* zoom controls */
+.zoomctl { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 4px; z-index: 6; }
+.zoomctl .btn { width: 32px; min-height: 32px; padding: 0; font-size: 15px; }
+.zoomctl .lbl { font-size: 11px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+
+/* ---------- legend ---------- */
+.legend { position: absolute; z-index: 30; right: 0; top: 44px; width: 340px; padding: 14px 16px; }
+.legend h3 { margin: 0 0 10px; font-size: 13px; display: flex; align-items: center; }
+.legend h4 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.legend .lg { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--fg-2); }
+.legend .lg svg { width: 44px; height: 14px; }
+.legend .lg svg path { fill: none; stroke-width: 1.8; }
+.legend[hidden], svg[hidden] { display: none !important; }
+
+/* ---------- detail panel / sheet ---------- */
+.detail { overflow: auto; display: flex; flex-direction: column; }
+/* desktop: a fixed drawer over the right edge; the graph below keeps its width, zoom and scroll */
+#detailDesk { position: fixed; right: 16px; top: 16px; bottom: 16px; width: 400px; z-index: 40; box-shadow: var(--shadow-2); }
+#detailDesk:empty { display: none; }
+#detailDesk.enter { animation: drawer .22s cubic-bezier(.2,.7,.2,1) 1; }
+@keyframes drawer { from { transform: translateX(24px); opacity: 0; } }
+.detail .dh { padding: 14px 16px 12px; border-top: 4px solid var(--pc); border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+.detail .dh h2 { margin: 8px 0 6px; font-size: 16px; line-height: 1.35; letter-spacing: -.005em; }
+.detail .dh .chips { margin-top: 8px; }
+.detail .body { padding: 4px 16px 16px; display: grid; gap: 14px; }
+.detail .dclose { margin-left: auto; }
+.handle { display: none; }
+.box h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.why { padding: 10px 12px; border-radius: 9px; background: var(--wb, var(--panel-2)); color: var(--fg); border: 1px solid color-mix(in srgb, var(--wc, var(--line-2)) 45%, transparent); font-size: 13px; display: grid; gap: 6px; }
+.why b { color: var(--wc, var(--fg)); }
+.why .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.stages div { font-size: 11px; text-align: center; padding: 5px 2px 6px; border-radius: 6px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); position: relative; font-weight: 600; }
+.stages div.on { background: var(--sc-bg); color: var(--sc); border-color: transparent; }
+.stages div.past { color: var(--s-done); }
+.stages div.past::before { content: "✓ "; }
+.opts { display: grid; gap: 7px; }
+.opt { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); min-height: 44px; }
+.opt:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
+.opt .k { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: var(--panel-2); border: 1px solid var(--line); font-weight: 700; font-size: 12px; color: var(--fg-2); }
+.opt b { font-weight: 600; }
+.opt small { display: block; color: var(--muted); font-size: 12.5px; }
+.opt.rec { border-color: color-mix(in srgb, var(--s-ready) 55%, var(--line-2)); }
+.opt.rec .k { background: var(--s-ready-bg); color: var(--s-ready); border-color: transparent; }
+.rec-tag { font-size: 11px; font-weight: 700; color: var(--s-ready); text-transform: uppercase; letter-spacing: .05em; }
+.qtext { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.verdicts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.vd { padding: 8px 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); min-width: 0; }
+.vd .l { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 650; }
+.vd .v { font-weight: 650; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ok { color: var(--s-ready); } .bad { color: var(--s-failed); } .pend { color: var(--s-gating); } .own { color: var(--s-owner); }
+.tl { list-style: none; margin: 0; padding: 0; position: relative; }
+.tl > li { position: relative; padding: 0 0 12px 24px; font-size: 13px; }
+.tl > li::before { content: ""; position: absolute; left: 6px; top: 16px; bottom: 0; width: 2px; background: var(--line); }
+.tl > li:last-child::before { display: none; }
+.tl .dot { position: absolute; left: 0; top: 3px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--panel); background: var(--dc, var(--s-queued)); box-shadow: 0 0 0 1px var(--line-2); }
+.tl .rh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tl .rh b { font-size: 13.5px; }
+.tl .rd { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.meter.warn i { background: var(--s-owner); }
+.kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 10px; font-size: 13px; margin: 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.deplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.deplist li { display: flex; gap: 8px; align-items: center; min-width: 0; font-size: 13px; }
+.deplist li .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deplist li a { color: var(--fg); }
+.deplist li a:hover { color: var(--accent); }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+pre.out { margin: 0; padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; color: var(--fg-2); overflow-x: auto; }
+.empty-detail { padding: 30px 20px; color: var(--muted); text-align: center; font-size: 13px; }
+
+/* ---------- mobile chain list (hidden on desktop) ---------- */
+.mlist { display: none; }
+
+/* ---------- toast ---------- */
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 12px); background: var(--fg); color: var(--bg); padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 60; box-shadow: var(--shadow-2); max-width: calc(100vw - 32px); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.ticker { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.ticker b { color: var(--fg-2); font-weight: 600; }
+.ticker .ev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+
+/* ---------- review mode (triage: one item at a time) ---------- */
+.needsyou { gap: 8px; border-color: color-mix(in srgb, var(--s-owner) 55%, var(--line-2)); }
+.needsyou .count { min-width: 20px; line-height: 20px; padding: 0 7px; border-radius: 999px; background: var(--s-owner); color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
+.needsyou.zero { color: var(--muted); border-color: var(--line-2); }
+.needsyou.zero .count { background: var(--line); color: var(--muted); }
+.review { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: color-mix(in srgb, var(--bg) 96%, transparent); backdrop-filter: blur(6px); overscroll-behavior: contain; outline: none; }
+.review[hidden] { display: none; }
+.rv-head { display: flex; align-items: center; gap: 14px; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.rv-head h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.rv-head h2 svg { width: 18px; height: 18px; color: var(--s-owner); }
+.rv-pos { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.rv-prog { display: flex; gap: 4px; flex: 1; max-width: 460px; height: 8px; }
+.rv-prog button { flex: 1; min-width: 6px; border: 0; padding: 0; min-height: 8px; border-radius: 4px; background: var(--line-2); cursor: pointer; }
+.rv-prog button.done { background: var(--s-done); }
+.rv-prog button.later { background: repeating-linear-gradient(90deg, var(--s-owner) 0 3px, transparent 3px 6px); opacity: .7; }
+.rv-prog button.cur { background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.rv-prog button.cur.done { background: var(--s-done); }
+.rv-body { flex: 1; overflow: auto; padding: 22px 20px 28px; display: flex; justify-content: center; align-items: flex-start; overscroll-behavior: contain; touch-action: pan-y; }
+.rv-card { width: min(700px, 100%); border-top: 4px solid var(--pc); }
+.rv-card.enter { animation: rvIn .18s ease-out; }
+@keyframes rvIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rv-card .dh { padding: 14px 20px 12px; border-bottom: 1px solid var(--line); }
+.rv-card .kind { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 650; }
+.rv-card h2 { margin: 6px 0 8px; font-size: 18px; line-height: 1.3; letter-spacing: -.005em; }
+.rv-card .body { padding: 14px 20px 18px; display: grid; gap: 14px; }
+.rv-card .why { font-size: 14px; }
+.rv-card .acts .btn { min-height: 40px; }
+.rv-card .kb { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px; font: 11px ui-monospace, monospace; background: var(--panel-2); border: 1px solid var(--line-2); color: var(--muted); }
+.btn.primary .kb { background: rgba(255,255,255,.22); border-color: transparent; color: inherit; }
+.rv-card .later-tag { color: var(--s-owner); font-weight: 600; font-size: 12.5px; }
+.rv-resolved { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 10px; background: var(--s-done-bg); color: var(--s-done); font-weight: 600; }
+.rv-resolved .big { font-size: 22px; }
+.rv-end { text-align: center; padding: 36px 20px 30px; }
+.rv-end .big { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: var(--s-done-bg); color: var(--s-done); }
+.rv-end h2 { margin: 0 0 6px; font-size: 20px; }
+.rv-end p { margin: 0 0 18px; color: var(--muted); }
+.rv-end .acts { justify-content: center; }
+.rv-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); }
+.rv-foot .hint { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 12.5px; margin-left: auto; }
+.rv-foot .hint .kbd { margin-right: 2px; }
+.rv-foot .btn[aria-pressed="true"] { border-color: var(--s-owner); color: var(--s-owner); background: var(--s-owner-bg); }
+.rv-card .ctx { display: grid; gap: 6px; font-size: 13.5px; }
+.rv-card .ctx .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rv-card .ctx .row .muted { width: 54px; flex: none; font-size: 12px; }
+.toast { z-index: 70; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-running i, .st-post_merge i, .st-fixing i, .flash, #detailDesk.enter, .rv-card.enter { animation: none; }
+  .node, svg.edges path, .toast { transition: none; }
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1439px) { #detailDesk { width: 380px; } }
+@media (max-width: 860px) {
+  .shell { display: block; }
+  .side { display: none; }
+  .opt { grid-template-columns: 26px 1fr; }
+  .opt .rec-tag { grid-column: 2; justify-self: start; margin-top: 2px; }
+  .opt > span:empty { display: none; }
+  .topbar { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 20; padding: 10px 16px; background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  .topbar b { font-size: 15px; letter-spacing: -.02em; font-weight: 650; }
+  .topbar .themebtn { border: 1px solid var(--line-2); background: var(--panel); border-radius: 8px; width: 34px; height: 34px; display: grid; place-items: center; color: var(--fg-2); }
+  .topbar .themebtn svg { width: 18px; height: 18px; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 50px; color: var(--muted); font-size: 11px; font-weight: 600; position: relative; }
+  .tabbar a:hover { text-decoration: none; }
+  .tabbar a[aria-current="page"] { color: var(--accent); }
+  .tabbar svg { width: 21px; height: 21px; }
+  .tabbar .count { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--s-owner); color: #fff; font-size: 10.5px; display: grid; place-items: center; }
+  main { padding: 12px 16px 96px; }
+  .pagehead { margin-bottom: 10px; }
+  .pagehead h1 { font-size: 19px; }
+  .pagehead p { font-size: 13px; }
+  .strip { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 10px; padding: 0 16px 2px; scrollbar-width: none; }
+  .strip .stat { flex: none; }
+  .insights { margin-bottom: 10px; }
+  .ins { padding: 8px 11px; font-size: 12.5px; align-items: flex-start; }
+  .ins .dot { margin-top: 5px; }
+  .ins .act { display: none; }
+  .toolbar { gap: 6px; margin-bottom: 8px; }
+  .toolbar .seg { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .toolbar .seg button { white-space: nowrap; min-height: 36px; }
+  .toolbar .desk { display: none; }
+  .pfilter { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; scrollbar-width: none; width: calc(100% + 32px); }
+  .pfilter button { flex: none; min-height: 32px; }
+  .pipewrap { display: none !important; }
+  .pagehead .ticker, .pagehead .needsyou, .pfilter, .toolbar .sep { display: none; }
+  .rv-head { padding: 10px 14px; gap: 10px; }
+  .rv-head h2 span { display: none; }
+  .rv-body { padding: 12px 12px 16px; }
+  .rv-card .dh, .rv-card .body { padding-left: 14px; padding-right: 14px; }
+  .rv-card h2 { font-size: 17px; }
+  .rv-foot { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+  .rv-foot .hint { display: none; }
+  .rv-foot .btn { flex: 1; min-height: 48px; font-size: 14px; }
+  .rv-card .acts .btn { min-height: 44px; }
+  .review .toast, .review ~ .toast { bottom: 96px; }
+  .legend { position: static; width: auto; margin-bottom: 12px; }
+  .focusbar { font-size: 12.5px; }
+
+  /* the phone layout: one vertical pipeline per project, chains as rails */
+  .mlist { display: grid; gap: 12px; }
+  .mproj { overflow: hidden; }
+  .mproj-h { display: grid; gap: 6px; width: 100%; padding: 11px 12px; border: 0; background: none; text-align: left; color: var(--fg); min-height: 56px; }
+  .mproj.open .mproj-h { border-bottom: 1px solid var(--line); }
+  .mproj-h:active { background: var(--panel-2); }
+  .mproj-h .mph { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .mproj-h h2 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .mproj-h .chev { color: var(--line-2); font-size: 20px; line-height: 1; transition: transform .2s; }
+  .mproj-h .chev.open { transform: rotate(90deg); }
+  .mmarks { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; }
+  .mmarks svg { width: 13px; height: 13px; }
+  .msum { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .msum:empty { display: none; }
+  .mc { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mc i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .mc.you { color: var(--s-owner); font-weight: 700; } .mc.you i { background: var(--s-owner); }
+  .mc.stuck { color: var(--s-failed); font-weight: 650; } .mc.stuck i { background: var(--s-failed); }
+  .mc.mov i { background: var(--s-running); }
+  .mc.q i { background: var(--s-queued); }
+  .mc.done i { background: var(--s-done); }
+  .mbanner { display: flex; gap: 8px; align-items: center; padding: 7px 12px; font-size: 12.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+  .mbanner.hold { background: var(--s-failed-bg); color: var(--s-failed); }
+  .mbanner.lock { background: var(--s-merging-bg); color: var(--s-merging); }
+  .mbanner.lock.stale { background: var(--s-failed-bg); color: var(--s-failed); }
+  .mbanner svg { width: 14px; height: 14px; flex: none; }
+  .mbanner .btn { margin-left: auto; min-height: 28px; padding: 2px 10px; font-size: 12px; color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); background: transparent; }
+  .chain { padding: 4px 0 4px; border-bottom: 1px solid var(--line); }
+  .chain:last-child { border-bottom: 0; }
+  .chain.singles { padding-top: 2px; }
+  .chain-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px 0 12px; font-size: 11px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .06em; }
+  .chain-h .prog { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 600; }
+  .mrow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 20px; gap: 0 8px; align-items: stretch; width: 100%; background: none; border: 0; padding: 0 12px 0 10px; text-align: left; color: var(--fg); min-height: 56px; position: relative; }
+  .mrow:active { background: var(--panel-2); }
+  .mrow .rail { position: relative; }
+  .mrow .rail::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 0; width: 2px; background: var(--edge); }
+  .mrow.first .rail::before { top: 50%; }
+  .mrow.last .rail::before { bottom: 50%; }
+  .mrow.only .rail::before { display: none; }
+  .mrow.dead .rail::before { background: var(--edge-dead); background-image: repeating-linear-gradient(to bottom, var(--edge-dead) 0 4px, transparent 4px 7px); }
+  .mrow .rail i { position: absolute; left: 7px; top: 50%; margin-top: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--dc); border: 3px solid var(--panel); box-shadow: 0 0 0 1.5px var(--dc); font-style: normal; }
+  .mrow.stuck-owner .rail i { box-shadow: 0 0 0 2px var(--s-owner), 0 0 0 5px var(--s-owner-bg); }
+  .mrow.stuck-failed .rail i { box-shadow: 0 0 0 2px var(--s-failed), 0 0 0 5px var(--s-failed-bg); }
+  .mrow.stuck-paused .rail i { box-shadow: 0 0 0 2px var(--s-paused), 0 0 0 5px var(--s-paused-bg); }
+  .mrow .rail i.live::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--dc); opacity: .5; animation: ping 1.8s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .6; } 100% { transform: scale(1.3); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mrow .rail i.live::after { animation: none; } }
+  .mrow .mb { padding: 10px 0 10px; min-width: 0; display: grid; gap: 4px; }
+  .mrow .mt { font-weight: 560; font-size: 13.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mrow .ms { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); min-width: 0; flex-wrap: wrap; }
+  .mrow .ms .pill { line-height: 18px; font-size: 11.5px; padding: 0 7px 0 5px; }
+  .mrow .why { padding: 0; margin: 0; background: none; border: 0; border-radius: 0; font-size: 12px; line-height: 1.35; color: var(--fg-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .mrow .chev { align-self: center; color: var(--line-2); font-size: 18px; }
+  .mrow.done .mt { color: var(--fg-2); font-weight: 500; }
+  .mrow.done { min-height: 44px; }
+  .mrow.done .mb { padding: 6px 0; }
+  .mrow.dim { opacity: .35; }
+  .mstub { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; min-height: 40px; color: var(--muted); font-size: 12.5px; background: none; border: 0; width: 100%; text-align: left; }
+  .mstub .rail { width: 28px; position: relative; align-self: stretch; }
+  .mstub .rail::before { content: ""; position: absolute; left: 13px; top: 0; bottom: 50%; width: 2px; background: var(--edge); }
+  .mstub .rail.only::before { display: none; }
+  .mstub .rail i { position: absolute; left: 10px; top: 50%; margin-top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--s-done); border: 2px solid var(--panel); }
+  .mrow .acts-inline { display: flex; gap: 6px; margin-top: 4px; }
+  .mrow .acts-inline .btn { min-height: 32px; padding: 3px 11px; font-size: 12.5px; }
+
+  /* bottom sheet */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(10,12,16,.35); z-index: 45; opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .sheet-bg.on { opacity: 1; pointer-events: auto; }
+  .detail.sheet { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 86vh; border-radius: 16px 16px 0 0; z-index: 50; transform: translateY(102%); transition: transform .32s cubic-bezier(.2,.7,.2,1); box-shadow: var(--shadow-2); padding-bottom: env(safe-area-inset-bottom); display: flex; }
+  .detail.sheet.on { transform: translateY(0); }
+  .detail.sheet .dh { border-radius: 16px 16px 0 0; padding-top: 6px; }
+  .handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--line-2); margin: 4px auto 8px; }
+  .detail .body { padding-bottom: 86px; }
+  .sheet-acts { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); margin-top: auto; }
+  .sheet-acts .btn { flex: 1; min-height: 46px; font-size: 14px; }
+  .toast { bottom: 84px; }
+  .ticker .ev { max-width: 200px; }
+}
+@media (min-width: 861px) { .sheet-bg, .sheet-acts { display: none; } }
+@media (min-width: 861px) and (max-width: 1100px) {
+  main { padding: 16px 18px 40px; }
+}
+</style>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l2.5-7.5A1 1 0 0 1 6.4 5h11.2a1 1 0 0 1 .9.5L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="11" rx="1"/><rect x="16" y="4" width="5" height="8" rx="1"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="5" rx="1.2"/><rect x="15" y="4" width="6" height="5" rx="1.2"/><rect x="9" y="15" width="6" height="5" rx="1.2"/><path d="M6 9v3h12V9M12 12v3"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-pr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="19" r="2.2"/><path d="M6 7.2v9.6M18 16.8V10a3 3 0 0 0-3-3h-3l2.5-2.5M12 7l2.5 2.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-ci" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 12.5l2 2 4-4.5"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V4M8 4h8"/><circle cx="9" cy="13.5" r="1" fill="currentColor"/><circle cx="15" cy="13.5" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 22s7-7.5 7-12.5A7 7 0 0 0 5 9.5C5 14.5 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></symbol>
+</svg>
+
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><mask id="mw"><rect width="64" height="64" fill="#fff"/><circle cx="46" cy="32" r="11.5" fill="#000"/></mask><path d="M8 8L46 32L8 21ZM8 25.5L46 32L8 38.5ZM8 43L46 32L8 56Z" fill="currentColor" mask="url(#mw)"/><circle class="dot" cx="46" cy="32" r="7.5"/></svg>
+      <div><b>fanin</b><small>control · host-b</small></div>
+    </div>
+    <nav class="nav" aria-label="Views">
+      <a href="#review"><svg><use href="#i-inbox"/></svg>Needs you <span class="count" id="navInbox">1</span></a>
+      <a href="#board"><svg><use href="#i-board"/></svg>Board</a>
+      <a href="#pipeline" aria-current="page"><svg><use href="#i-flow"/></svg>Pipeline</a>
+      <a href="#tasks"><svg><use href="#i-list"/></svg>Tasks</a>
+      <a href="#hosts"><svg><use href="#i-server"/></svg>Hosts</a>
+    </nav>
+    <div>
+      <h4>Projects</h4>
+      <div class="plist" id="plist"></div>
+    </div>
+    <div class="side-foot">
+      <span class="live">live · seq 4812</span>
+      <div class="theme" role="group" aria-label="Theme">
+        <button data-theme="auto" aria-pressed="true">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button>
+      </div>
+      <button class="resetbtn" id="resetBtn">Reset mock data</button>
+    </div>
+  </aside>
+
+  <div style="min-width:0">
+    <header class="topbar">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" style="width:24px;height:24px"><path d="M8 8L46 32L8 21ZM8 25.5L46 32L8 38.5ZM8 43L46 32L8 56Z" fill="currentColor" mask="url(#mw)"/><circle class="dot" cx="46" cy="32" r="7.5"/></svg>
+      <b>Pipeline</b>
+      <span class="live" style="margin-left:4px">live</span>
+      <span class="grow"></span>
+      <button class="themebtn" id="themeCycle" aria-label="Theme"><svg><use href="#i-sun"/></svg></button>
+    </header>
+
+    <main id="main">
+      <div class="pagehead">
+        <div>
+          <h1>Pipeline</h1>
+          <p id="subline"></p>
+        </div>
+        <span class="grow"></span>
+        <button class="btn needsyou" id="reviewBtn" aria-haspopup="dialog" title="Go through everything that needs you, one item at a time"><svg><use href="#i-inbox"/></svg><span>Needs you</span><span class="count" id="headInbox">0</span></button>
+        <span class="ticker" id="ticker"></span>
+      </div>
+
+      <div class="insights" id="insights"></div>
+
+      <div class="toolbar">
+        <div class="seg" id="stateSeg" role="group" aria-label="State filter"></div>
+        <div class="sep desk"></div>
+        <div class="pfilter" id="pfilter" role="group" aria-label="Project filter"></div>
+        <span class="grow desk"></span>
+        <button class="btn sm desk" id="simBtn" title="Play the next scripted event to see how the view moves"><svg><use href="#i-play"/></svg><span>Next event</span></button>
+        <button class="btn sm" id="legendBtn" aria-expanded="false" aria-controls="legend"><svg><use href="#i-help"/></svg>Legend</button>
+      </div>
+
+      <div class="focusbar" id="focusbar"><svg width="16" height="16"><use href="#i-focus"/></svg><span id="focusText"></span><span class="grow"></span><button class="btn" id="focusExit">Exit focus <span class="kbd">Esc</span></button></div>
+
+      <div class="pipewrap" id="pipewrap">
+        <div class="pipe" id="pipe" tabindex="0" aria-label="Pipeline graph. Drag to pan, Ctrl+wheel to zoom.">
+          <div class="colhead" id="colhead"></div>
+          <div class="scaler" id="scaler"><div class="canvas" id="canvas"></div></div>
+          <div class="zoomctl">
+            <button class="btn" id="zin" aria-label="Zoom in">+</button>
+            <button class="btn" id="zout" aria-label="Zoom out">−</button>
+            <button class="btn" id="zfit" aria-label="Fit to width" title="Fit to width"><svg><use href="#i-zoom"/></svg></button>
+            <span class="lbl" id="zlbl">100%</span>
+          </div>
+        </div>
+        <aside class="detail card" id="detailDesk" aria-live="polite"></aside>
+      </div>
+
+      <div class="mlist" id="mlist"></div>
+    </main>
+
+    <nav class="tabbar" aria-label="Views">
+      <a href="#review"><svg><use href="#i-inbox"/></svg>Needs you<span class="count" id="tabInbox">1</span></a>
+      <a href="#board"><svg><use href="#i-board"/></svg>Board</a>
+      <a href="#pipeline" aria-current="page"><svg><use href="#i-flow"/></svg>Pipeline</a>
+      <a href="#hosts"><svg><use href="#i-server"/></svg>Hosts</a>
+      <a href="#more"><svg><use href="#i-more"/></svg>More</a>
+    </nav>
+  </div>
+</div>
+
+<section class="legend card" id="legend" hidden aria-label="Legend">
+  <h3>Legend <span class="grow"></span><button class="btn sm ghost" id="legendClose">Close</button></h3>
+  <h4>Task state (colour, pill and column)</h4>
+  <div class="lg" id="legendStates"></div>
+  <h4>Edges (after-dependencies)</h4>
+  <div class="lg">
+    <svg><path d="M2 7h34" style="stroke:var(--edge)"/><path d="M36 3l6 4-6 4z" style="fill:var(--edge);stroke:none"/></svg><span>waits for the task the arrow points at (to its right)</span>
+    <svg><path d="M2 7h40" style="stroke:var(--s-failed);stroke-width:2.2"/></svg><span>downstream of a stuck task (red CI, question, failure)</span>
+    <svg><path d="M2 7h40" style="stroke:var(--edge-dead);stroke-dasharray:4 3"/></svg><span>dead wait: the upstream failed or was canceled; release drops it</span>
+    <svg><path d="M2 7h40" style="stroke:var(--edge-crit);stroke-width:2.6"/></svg><span>critical path of the focused chain (longest open path)</span>
+  </div>
+  <h4>Badges</h4>
+  <div class="lg">
+    <span class="ring blk" style="position:static;display:inline-grid;width:18px;height:18px;border-radius:50%;place-items:center;font-size:10px;font-weight:800;color:#fff;background:var(--s-failed)">2</span><span>blocks this many open tasks downstream</span>
+    <span class="ring q" style="position:static;display:inline-grid;width:18px;height:18px;border-radius:50%;place-items:center;font-size:10px;font-weight:800;color:#fff;background:var(--s-owner)">?</span><span>has an open question for you</span>
+    <span class="ring q" style="position:static;display:inline-grid;width:18px;height:18px;border-radius:50%;place-items:center;font-size:10px;font-weight:800;color:#fff;background:var(--s-ready)">go</span><span>gate GREEN, waits for your go</span>
+  </div>
+  <h4>Lane header</h4>
+  <div class="lg">
+    <span class="slots"><span class="on" style="--pc:var(--pal-blue)"></span><span class="on" style="--pc:var(--pal-blue)"></span><span></span></span><span>worker slots used of max_parallel; a red slot is the CI fix slot (max+1)</span>
+    <span class="chip lock"><svg><use href="#i-lock"/></svg>#66</span><span>merge lock held by this PR's task</span>
+    <span class="chip hold">ci hold</span><span>CI or merge hold; merges wait, lift it from the lane</span>
+  </div>
+</section>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<aside class="detail sheet card" id="sheet" role="dialog" aria-modal="true" aria-label="Task details"></aside>
+<section class="review" id="review" hidden role="dialog" aria-modal="true" aria-label="Needs you" tabindex="-1">
+  <header class="rv-head">
+    <button class="btn sm ghost" id="rvClose" aria-label="Leave review (Esc)">✕</button>
+    <h2><svg><use href="#i-inbox"/></svg><span>Needs you</span></h2>
+    <span class="rv-pos" id="rvPos"></span>
+    <div class="rv-prog" id="rvProg" aria-label="Items"></div>
+  </header>
+  <div class="rv-body" id="rvBody"></div>
+  <footer class="rv-foot" id="rvFoot"></footer>
+</section>
+<div class="toast" id="toast" role="status"></div>
+<script>
+'use strict';
+/* ---------------- fake snapshot (shapes follow internal/api/wire; fields the API lacks are marked GAP) ---------------- */
+const NOW = Date.parse('2026-11-30T14:21:00Z');
+const T = (minAgo) => new Date(NOW - minAgo * 60000).toISOString();
+
+// GAP: snapshot.project_info (host, worker kind, max_parallel, forge, merge policy, paused, color, repo url)
+const PROJECTS = {
+  alpha:      { mono: 'al', host: 'host-a',          kind: 'claude',   max: 3, forge: 'github', policy: 'auto', repo: 'github.com/example/alpha' },
+  fanin:          { mono: 'fa', host: 'host-b', kind: 'claude',   max: 3, forge: 'github', policy: 'go',   repo: 'github.com/example/fanin' },
+  Bravo:         { mono: 'br', host: 'host-b', kind: 'opencode', max: 2, forge: 'gitea',  policy: 'go',   repo: 'git.example.com/example/bravo' },
+  'charlie': { mono: 'ch', host: 'host-c',     kind: 'claude',   max: 1, forge: 'gitea',  policy: 'go',   repo: 'git.example.com/example/charlie', paused: T(31), pausedBy: 'owner · "deploy window until 16:00"' },
+  'Delta':     { mono: 'de', host: 'host-a',          kind: 'claude',   max: 2, forge: 'github', policy: 'auto', repo: 'github.com/example/delta', color: 'orange' },
+};
+const HOSTS = { host-b: {}, host-a: {}, host-c: { warn: 'Last fleet read 3 min ago; fanind retries every 30 s' } };
+const PALETTE = ['blue', 'amber', 'violet', 'teal', 'rose', 'green', 'orange', 'cyan'];
+function fnv1a(str) { let h = 0x811c9dc5; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h; }
+function pcolor(p) { return 'var(--pal-' + (PROJECTS[p].color || PALETTE[fnv1a(p) % 8]) + ')'; }
+
+const SLOT_STATES = ['running', 'gating', 'needs_owner', 'post_merge'];
+const STATES = {
+  queued:      ['○', 'queued'],      blocked:  ['⛓', 'blocked'],   running: ['●', 'running'],
+  gating:      ['◆', 'gating'],      ready:    ['✓', 'ready for go'],
+  needs_owner: ['?', 'needs you'],   paused:   ['‖', 'paused'],    failed:  ['✕', 'failed'],
+  post_merge:  ['●', 'merging'],     done:     ['✓', 'done'],      fixing:  ['◆', 'CI red · fixing'],
+};
+// stage columns, left to right: a task enters at Queued and leaves at Done
+const COLS = [
+  { key: 'queued',  label: 'Queued',    w: 252 },
+  { key: 'owner',   label: 'Needs you', w: 214 },
+  { key: 'running', label: 'Running',   w: 214 },
+  { key: 'gating',  label: 'Gating',    w: 214 },
+  { key: 'merging', label: 'Merging',   w: 190 },
+  { key: 'done',    label: 'Done',      w: 150 },
+];
+const STAGE_ORDER = COLS.map((c) => c.key);
+const stageIdx = (t) => STAGE_ORDER.indexOf(stageOf(t));
+const NODE_W = 190, DONE_W = 124, ROW_H = 86, LANE_HEAD = 46, LANE_PAD = 16;
+
+function seed() {
+  const tasks = [
+    // alpha: one red CI that blocks two tasks
+    { id: 'al-ingest-2', project: 'alpha', title: 'Ingest: batch writer with backpressure', shape: 'pr', state: 'done', after: [], model: 'claude-opus-5-5', pr: 209, branch: 'feat/ingest-batch', created: 420, updated: 190, prompt: 'Add a batch writer in internal/ingest with bounded queue and backpressure; keep the one-writer invariant.' },
+    { id: 'al-ingest-3', project: 'alpha', title: 'Ingest: replay journal on restart', shape: 'pr', state: 'gating', after: ['al-ingest-2'], model: 'claude-opus-5-5', pr: 212, branch: 'feat/ingest-replay', created: 400, updated: 6, prompt: 'On restart, replay the write journal before accepting new batches. Journal format is in docs/dev/spec/journal.md. Add a test that kills the writer mid-batch and asserts no duplicate rows after replay.' },
+    { id: 'al-ingest-4', project: 'alpha', title: 'Ingest: compaction of the journal', shape: 'pr', state: 'queued', after: ['al-ingest-3'], model: 'claude-opus-5-5', created: 400, updated: 400, prompt: 'Compact the journal once replay is in: drop entries older than the last checkpoint.' },
+    { id: 'al-dash-2', project: 'alpha', title: 'Dashboard: ingest lag panel', shape: 'pr', state: 'queued', after: ['al-ingest-3'], model: 'claude-sonnet-5-5', created: 380, updated: 380, prompt: 'Add an ingest lag panel that reads the replay checkpoint age.' },
+    { id: 'al-auth-1', project: 'alpha', title: 'Auth: rotate API keys without downtime', shape: 'pr', state: 'running', after: [], model: 'claude-opus-5-5', created: 95, updated: 2, prompt: 'Support two active API keys per tenant so rotation needs no restart. Include the migration.' },
+    // fanin: a chain, a ready PR, a merge in flight, slot pressure
+    { id: 'fanin-cutover-1', project: 'fanin', title: 'Cutover: fanind reads the orchestrator queue', shape: 'pr', state: 'done', after: [], model: 'claude-opus-5-5', pr: 61, branch: 'feat/cutover-1', created: 1500, updated: 240, prompt: 'Step 1 of the cutover plan in docs/dev/concept.md.' },
+    { id: 'fanin-cutover-2', project: 'fanin', title: 'Cutover: result watcher replaces the bash poller', shape: 'pr', state: 'running', after: ['fanin-cutover-1'], model: 'claude-opus-5-5', created: 1500, updated: 1, prompt: 'Step 2 of the cutover plan: the result watcher on each worker host reports to fanind; the bash poller is removed from the orchestrator (frozen, bug fixes only).' },
+    { id: 'fanin-cutover-3', project: 'fanin', title: 'Cutover: gate runs in fanind', shape: 'pr', state: 'queued', after: ['fanin-cutover-2'], model: 'claude-opus-5-5', created: 1500, updated: 1500, prompt: 'Step 3: the gate loop moves into fanind.' },
+    { id: 'fanin-cutover-4', project: 'fanin', title: 'Cutover: switch off the orchestrator', shape: 'pr', state: 'queued', after: ['fanin-cutover-3'], model: 'claude-opus-5-5', created: 1500, updated: 1500, prompt: 'Step 4: disable the bash orchestrator service and document the rollback.' },
+    { id: 'fanin-relay-7', project: 'fanin', title: 'Plan shape: relay plan questions to the inbox', shape: 'pr', state: 'gating', after: [], model: 'claude-opus-5-5', pr: 65, branch: 'feat/plan-shape', created: 300, updated: 12, prompt: 'Plan-shaped tasks ask the owner before they start work; relay the question through the inbox with the plan as transcript.' },
+    { id: 'fanin-render-ci-2', project: 'fanin', title: 'CI: render check job with artifact upload', shape: 'pr', state: 'post_merge', after: [], model: 'claude-sonnet-5-5', pr: 66, branch: 'ci/render-job', created: 260, updated: 3, prompt: 'Add the render job to ci.yml, upload fanin-render as artifact, document it in docs/dev/spec/ui.md.' },
+    { id: 'fanin-docs-9', project: 'fanin', title: 'Docs: operator guide for holds and locks', shape: 'pr', state: 'queued', after: [], model: 'claude-sonnet-5-5', created: 40, updated: 40, prompt: 'Write docs/user/operation.md sections on CI holds, merge holds and stale locks.' },
+    // Bravo: an open question that blocks one task, a pending gate
+    { id: 'bravo-i18n-3', project: 'Bravo', title: 'i18n: route-based locale switch', shape: 'pr', state: 'done', after: [], model: 'claude-sonnet-5-5', pr: 84, branch: 'feat/i18n-routes', created: 900, updated: 300, prompt: 'Locale comes from the first path segment.' },
+    { id: 'bravo-lib5-1', project: 'Bravo', title: 'Lib 5: migrate config and content collections', shape: 'pr', state: 'needs_owner', after: [], model: 'claude-opus-5-5', branch: 'chore/lib5', created: 200, updated: 17, prompt: 'Upgrade to Lib 5. Keep every page URL. Ask before changing how /api/* is served.' },
+    { id: 'bravo-lib5-2', project: 'Bravo', title: 'Lib 5: drop the legacy image integration', shape: 'pr', state: 'queued', after: ['bravo-lib5-1'], model: 'claude-sonnet-5-5', created: 200, updated: 200, prompt: 'After the upgrade, remove @libjs/image and move to lib:assets.' },
+    { id: 'bravo-a11y-4', project: 'Bravo', title: 'a11y: focus order of the gallery lightbox', shape: 'pr', state: 'gating', after: [], model: 'claude-sonnet-5-5', pr: 88, branch: 'fix/lightbox-focus', created: 150, updated: 4, prompt: 'Trap focus in the lightbox and restore it on close.' },
+    // charlie: project paused by the owner
+    { id: 'ch-monitoring-1', project: 'charlie', title: 'Monitoring: alert on failed systemd units', shape: 'pr', state: 'paused', after: [], model: 'claude-opus-5-5', branch: 'feat/unit-alerts', created: 120, updated: 31, prompt: 'Add a prometheus rule for failed units and route it to ntfy.' },
+    { id: 'ch-backup-2', project: 'charlie', title: 'Backup: verify restic snapshots nightly', shape: 'pr', state: 'queued', after: ['ch-monitoring-1'], model: 'claude-opus-5-5', created: 120, updated: 120, prompt: 'A nightly timer runs restic check --read-data-subset and alerts through the unit-alert rule.' },
+    // Delta: a CI hold with a fix task, a failed task with a dead wait, a GREEN PR held by the hold
+    { id: 'de-release-2', project: 'Delta', title: 'Release: reproducible tarballs', shape: 'pr', state: 'done', after: [], model: 'claude-opus-5-5', pr: 137, branch: 'feat/repro-tar', created: 700, updated: 420, prompt: 'Strip mtimes and sort entries.' },
+    { id: 'de-release-3', project: 'Delta', title: 'Release: sign tarballs with the CI key', shape: 'pr', state: 'failed', after: ['de-release-2'], model: 'claude-opus-5-5', branch: 'feat/sign-tar', created: 700, updated: 48, prompt: 'Sign release tarballs in CI with minisign; publish the public key in README.' },
+    { id: 'de-release-4', project: 'Delta', title: 'Release: publish signed tarballs to the pages site', shape: 'pr', state: 'queued', after: ['de-release-3'], model: 'claude-sonnet-5-5', created: 700, updated: 700, prompt: 'Publish signed tarballs and the public key to the pages site.' },
+    { id: 'de-deps-2', project: 'Delta', title: 'Deps: bump the toolchain to 2.0 and fix the build', shape: 'pr', state: 'gating', after: [], model: 'claude-opus-5-5', pr: 140, branch: 'chore/lib-2.0', created: 240, updated: 9, prompt: 'Bump toolchain, fix the deprecations, keep CI green.' },
+    { id: 'de-fix-ci-1', project: 'Delta', title: 'Fix main CI: build (linux) fails on 2b1f3e', shape: 'fix', state: 'running', after: [], model: 'claude-opus-5-5', created: 19, updated: 1, prompt: 'main is red since 2b1f3e: build (linux) fails in step "make test". Fix it on a branch and open a PR.' },
+  ];
+  const runs = [
+    // GAP: Run.agent, Run.host, Run.model, Run.context_pct, Run.last_progress, Run.budget_max
+    { id: 'r-al-209-1', task_id: 'al-ingest-2', number: 1, slot: 1, branch: 'feat/ingest-batch', state: 'succeeded', agent: 'al-w1', host: 'host-a', budget: { fix_rounds: 1, review_nudges: 0, stalls: 0, total_tokens: 812000 }, result: { kind: 'done_pr', pr: 209 }, started: 410, ended: 195 },
+    { id: 'r-al-212-1', task_id: 'al-ingest-3', number: 1, slot: 1, branch: 'feat/ingest-replay', state: 'rolled_over', agent: 'al-w1', host: 'host-a', budget: { fix_rounds: 0, review_nudges: 0, stalls: 1, total_tokens: 1480000 }, result: { kind: 'pushed', branch: 'feat/ingest-replay' }, started: 190, ended: 70, context_pct: 96 },
+    { id: 'r-al-212-2', task_id: 'al-ingest-3', number: 2, slot: 1, branch: 'feat/ingest-replay', state: 'working', agent: 'al-w1', host: 'host-a', budget: { fix_rounds: 2, review_nudges: 0, stalls: 0, total_tokens: 640000 }, result: { kind: 'done_pr', pr: 212 }, started: 68, context_pct: 41, progress: 'fix round 2: journal_test.go:88 expects 0 duplicate rows after kill; investigating the checkpoint fsync order' },
+    { id: 'r-al-auth-1', task_id: 'al-auth-1', number: 1, slot: 2, branch: 'feat/key-rotation', state: 'working', agent: 'al-w2', host: 'host-a', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 210000 }, started: 94, context_pct: 23, progress: 'writing the migration for tenant_keys (two active keys)' },
+    { id: 'r-fa-61-1', task_id: 'fanin-cutover-1', number: 1, slot: 1, branch: 'feat/cutover-1', state: 'succeeded', agent: 'fanin-w1', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 1, stalls: 0, total_tokens: 1210000 }, result: { kind: 'done_pr', pr: 61 }, started: 1490, ended: 250 },
+    { id: 'r-fa-c2-1', task_id: 'fanin-cutover-2', number: 1, slot: 1, branch: 'feat/cutover-2', state: 'stalled', agent: 'fanin-w1', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 2, total_tokens: 1920000 }, started: 236, ended: 61, result: { kind: 'committed', branch: 'feat/cutover-2' }, context_pct: 91 },
+    { id: 'r-fa-c2-2', task_id: 'fanin-cutover-2', number: 2, slot: 1, branch: 'feat/cutover-2', state: 'working', agent: 'fanin-w1', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 455000 }, started: 60, context_pct: 37, progress: 'internal/watcher: result file parser done, 14 tests green; wiring the reporter' },
+    { id: 'r-fa-65-1', task_id: 'fanin-relay-7', number: 1, slot: 2, branch: 'feat/plan-shape', state: 'reported', agent: 'fanin-w2', host: 'host-b', budget: { fix_rounds: 1, review_nudges: 0, stalls: 0, total_tokens: 980000 }, result: { kind: 'done_pr', pr: 65 }, started: 290, context_pct: 58 },
+    { id: 'r-fa-66-1', task_id: 'fanin-render-ci-2', number: 1, slot: 3, branch: 'ci/render-job', state: 'reported', agent: 'fanin-w3', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 330000 }, result: { kind: 'done_pr', pr: 66 }, started: 250, context_pct: 22 },
+    { id: 'r-st-84-1', task_id: 'bravo-i18n-3', number: 1, slot: 1, branch: 'feat/i18n-routes', state: 'succeeded', agent: 'bravo-w1', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 420000 }, result: { kind: 'done_pr', pr: 84 }, started: 890, ended: 305 },
+    { id: 'r-st-a5-1', task_id: 'bravo-lib5-1', number: 1, slot: 1, branch: 'chore/lib5', state: 'working', agent: 'bravo-w1', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 710000 }, started: 196, context_pct: 52, progress: 'config and content collections migrated, 3 pages under src/pages/api need a decision' },
+    { id: 'r-st-88-1', task_id: 'bravo-a11y-4', number: 1, slot: 2, branch: 'fix/lightbox-focus', state: 'reported', agent: 'bravo-w2', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 160000 }, result: { kind: 'done_pr', pr: 88 }, started: 140, context_pct: 19 },
+    { id: 'r-ch-m1-1', task_id: 'ch-monitoring-1', number: 1, slot: 1, branch: 'feat/unit-alerts', state: 'working', agent: 'ch-w1', host: 'host-c', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 90000 }, started: 118, context_pct: 14, progress: 'paused with the project at 13:50; the session keeps its context' },
+    { id: 'r-de-137-1', task_id: 'de-release-2', number: 1, slot: 1, branch: 'feat/repro-tar', state: 'succeeded', agent: 'de-w1', host: 'host-a', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 380000 }, result: { kind: 'done_pr', pr: 137 }, started: 690, ended: 425 },
+    { id: 'r-de-r3-1', task_id: 'de-release-3', number: 1, slot: 1, branch: 'feat/sign-tar', state: 'timed_out', agent: 'de-w1', host: 'host-a', budget: { fix_rounds: 0, review_nudges: 0, stalls: 3, total_tokens: 2050000 }, result: { kind: 'blocked', text: 'minisign needs the CI secret MINISIGN_KEY; the repo has none and I must not create secrets.' }, started: 420, ended: 48, context_pct: 88 },
+    { id: 'r-de-140-1', task_id: 'de-deps-2', number: 1, slot: 1, branch: 'chore/lib-2.0', state: 'reported', agent: 'de-w1', host: 'host-a', budget: { fix_rounds: 1, review_nudges: 0, stalls: 0, total_tokens: 1340000 }, result: { kind: 'done_pr', pr: 140 }, started: 230, context_pct: 63 },
+    { id: 'r-de-fix-1', task_id: 'de-fix-ci-1', number: 1, slot: 3, branch: 'fix/main-ci-2b1f3e', state: 'working', agent: 'de-w3', host: 'host-a', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 120000 }, started: 18, context_pct: 11, progress: 'reproduced locally: make test fails on the new new stdlib API; patching build.toolchain' },
+  ];
+  const questions = [
+    { id: 'q-7f31', task_id: 'bravo-lib5-1', run_id: 'r-st-a5-1', project: 'Bravo', kind: 'dialog', allow_text: true, task_revision: 7, asked: 17,
+      question: 'Lib 5 drops output: "hybrid". Three pages under src/pages/api/* are server-rendered today (search, contact, feed). How should they be served after the upgrade?',
+      options: [
+        { label: 'output: "server" with prerender = true on every static page', description: 'Keeps all URLs and the adapter; 42 pages get an explicit prerender flag.' },
+        { label: 'Static site only; move the three API routes to edge functions', description: 'Smaller build, but the search route needs a new deploy target.' },
+        { label: 'Stop here and open an issue', description: 'Nothing changes; the branch stays pushed.' },
+      ], recommended: 1 },
+  ];
+  const holds = [
+    { id: 'h-91', project: 'Delta', kind: 'ci', reason: 'main CI red since 2b1f3e: build (linux) failed in "make test"', fix_task: 'de-fix-ci-1', created: 19 },
+  ];
+  const locks = [
+    { project: 'fanin', holder: 'fanin-render-ci-2', acquired: 3, expires: -7, stale: false },
+  ];
+  // GAP: a structured gate verdict per task (checks, review, scope, head, next poll); today only a verdict line
+  const gates = {
+    'al-ingest-3':   { verdict: 'RED', cause: 'ci', head: '9c2e1a7', at: 6, next: 54, checks: [{ name: 'test (go 1.25)', state: 'failure', detail: 'TestReplay_NoDuplicates: got 2 rows' }, { name: 'lint', state: 'success' }, { name: 'build', state: 'success' }], review: { state: 'pending' }, scope: 'success', fix_round: 2, fix_max: 3 },
+    'fanin-relay-7': { verdict: 'GREEN', ready: true, head: 'e41b09d', at: 12, checks: [{ name: 'ci', state: 'success' }, { name: 'render', state: 'success' }], review: { state: 'success', by: 'fanin/review', summary: 'fix it; changes code, keeps the plan shape in the owner spec' }, scope: 'success' },
+    'bravo-a11y-4': { verdict: 'PENDING', cause: 'ci', head: '77ad3c0', at: 4, next: 40, checks: [{ name: 'build', state: 'success' }, { name: 'e2e (playwright)', state: 'pending', detail: 'running 2 min' }], review: { state: 'pending' }, scope: 'success' },
+    'de-deps-2':     { verdict: 'GREEN', ready: true, held: true, head: '5be0c44', at: 9, checks: [{ name: 'build (linux)', state: 'success' }, { name: 'build (macos)', state: 'success' }], review: { state: 'success', by: 'fanin/review', summary: 'bump is mechanical, deprecations fixed' }, scope: 'success' },
+    'fanin-render-ci-2': { verdict: 'GREEN', head: 'b31f6e2', at: 15, checks: [{ name: 'ci', state: 'success' }, { name: 'render', state: 'success' }], review: { state: 'success', by: 'fanin/review', summary: 'adds the job and docs' }, scope: 'success', merging: true },
+  };
+  const events = [
+    { seq: 4812, at: 1, type: 'progress', project: 'fanin', task_id: 'fanin-cutover-2', detail: 'wiring the reporter' },
+    { seq: 4811, at: 3, type: 'merged', project: 'fanin', task_id: 'fanin-render-ci-2', detail: 'auto-merge armed on #66; lock fanin until 14:28' },
+    { seq: 4810, at: 4, type: 'gate_verdict', project: 'Bravo', task_id: 'bravo-a11y-4', detail: 'PENDING ci: e2e (playwright) running' },
+    { seq: 4809, at: 6, type: 'gate_verdict', project: 'alpha', task_id: 'al-ingest-3', detail: 'RED ci: test (go 1.25) failed; fix round 2 of 3' },
+    { seq: 4808, at: 12, type: 'gate_verdict', project: 'fanin', task_id: 'fanin-relay-7', detail: 'ready #65: GREEN fix it; changes code' },
+    { seq: 4807, at: 17, type: 'question_asked', project: 'Bravo', task_id: 'bravo-lib5-1', detail: 'dialog q-7f31: output mode for /api/*' },
+    { seq: 4806, at: 19, type: 'hold_set', project: 'Delta', task_id: 'de-fix-ci-1', detail: 'ci hold: main red since 2b1f3e; fix task on slot 3' },
+    { seq: 4805, at: 31, type: 'project_paused', project: 'charlie', task_id: '', detail: 'owner: deploy window until 16:00' },
+    { seq: 4804, at: 48, type: 'run_state', project: 'Delta', task_id: 'de-release-3', detail: 'timed_out after 6 h; result blocked' },
+  ];
+  for (const t of tasks) { t.created_at = T(t.created); t.updated_at = T(t.updated); }
+  for (const r of runs) { r.started_at = T(r.started); r.ended_at = r.ended != null ? T(r.ended) : null; }
+  for (const q of questions) q.asked_at = T(q.asked);
+  for (const h of holds) h.created_at = T(h.created);
+  for (const l of locks) { l.acquired_at = T(l.acquired); l.expires_at = T(l.expires); }
+  for (const g of Object.values(gates)) g.at_iso = T(g.at);
+  for (const e of events) e.at_iso = T(e.at);
+  return { tasks, runs, questions, holds, locks, gates, events, seq: 4812 };
+}
+
+/* ---------------- derived model ---------------- */
+let S = seed();
+const ui = { sel: null, focus: null, stateFilter: 'all', projects: new Set(), zoom: 1, legend: false, confirm: null, confirmTimer: null, simStep: 0, moreInsights: false, saved: null, mOpen: null, mDone: new Set(), review: null };
+
+const byId = (id) => S.tasks.find((t) => t.id === id);
+const runsOf = (t) => S.runs.filter((r) => r.task_id === t.id).sort((a, b) => a.number - b.number);
+const latestRun = (t) => runsOf(t).slice(-1)[0];
+const questionOf = (t) => S.questions.find((q) => q.task_id === t.id);
+const gateOf = (t) => S.gates[t.id];
+const holdsOf = (p) => S.holds.filter((h) => h.project === p);
+const lockOf = (p) => S.locks.find((l) => l.project === p);
+const downstreamOf = (t) => S.tasks.filter((x) => x.after.includes(t.id));
+const isOpen = (t) => t.state !== 'done' && t.state !== 'canceled';
+const isReady = (t) => t.state === 'gating' && gateOf(t) && gateOf(t).ready && PROJECTS[t.project].policy === 'go';
+const isRed = (t) => t.state === 'gating' && gateOf(t) && gateOf(t).verdict === 'RED';
+const isDeadWait = (t) => t.state === 'queued' && t.after.some((id) => { const u = byId(id); return !u || u.state === 'failed' || u.state === 'canceled'; });
+const isBlocked = (t) => t.state === 'queued' && t.after.some((id) => { const u = byId(id); return u && isOpen(u); });
+// stuck: the task does not move on its own
+const isStuck = (t) => ['needs_owner', 'paused', 'failed'].includes(t.state) || isRed(t) || isReady(t) || (t.state === 'gating' && gateOf(t) && gateOf(t).held) || isDeadWait(t);
+const needsYou = (t) => ['needs_owner', 'paused', 'failed'].includes(t.state) || isReady(t);
+const isMoving = (t) => (t.state === 'running' || t.state === 'post_merge' || (t.state === 'gating' && !isStuck(t)));
+
+function stageOf(t) {
+  if (t.state === 'done' || t.state === 'canceled') return 'done';
+  if (t.state === 'post_merge') return 'merging';
+  if (t.state === 'gating') return 'gating';
+  if (t.state === 'running') return 'running';
+  if (['needs_owner', 'paused', 'failed'].includes(t.state)) return 'owner';
+  return 'queued';
+}
+function pillState(t) {
+  if (t.state === 'queued') return isDeadWait(t) ? 'blocked' : (isBlocked(t) ? 'blocked' : 'queued');
+  if (t.state === 'gating') { if (isRed(t)) return 'fixing'; if (gateOf(t) && gateOf(t).ready) return 'ready'; }
+  return t.state;
+}
+function stateColor(t) {
+  const m = { queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', fixing: 'failed', ready: 'ready', needs_owner: 'owner', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done' };
+  return 'var(--s-' + m[pillState(t)] + ')';
+}
+// openDownstream counts the open tasks that transitively wait on t
+function openDownstream(t) {
+  const seen = new Set(); const q = [t];
+  while (q.length) { for (const d of downstreamOf(q.shift())) if (!seen.has(d.id) && isOpen(d)) { seen.add(d.id); q.push(d); } }
+  return [...seen].map(byId);
+}
+// chainOf is the connected component of t
+function chainOf(t) {
+  const seen = new Set([t.id]); const q = [t];
+  while (q.length) {
+    const x = q.shift();
+    for (const n of [...x.after.map(byId).filter(Boolean), ...downstreamOf(x)]) if (!seen.has(n.id)) { seen.add(n.id); q.push(n); }
+  }
+  return [...seen].map(byId);
+}
+// criticalPath: the longest path through open tasks of t's chain, as a set of "a>b" edge keys
+function criticalPath(t) {
+  const chain = chainOf(t); const ids = new Set(chain.map((x) => x.id)); const memo = {};
+  const best = (x) => {
+    if (memo[x.id]) return memo[x.id];
+    let res = { len: isOpen(x) ? 1 : 0, next: null };
+    for (const d of downstreamOf(x)) if (ids.has(d.id)) { const b = best(d); if (b.len + (isOpen(x) ? 1 : 0) > res.len) res = { len: b.len + (isOpen(x) ? 1 : 0), next: d }; }
+    return (memo[x.id] = res);
+  };
+  let start = null, top = -1;
+  for (const x of chain) if (x.after.every((a) => !ids.has(a))) { const b = best(x); if (b.len > top) { top = b.len; start = x; } }
+  const edges = new Set(); const nodes = [];
+  for (let x = start; x; x = best(x).next) { nodes.push(x.id); if (best(x).next) edges.add(x.id + '>' + best(x).next.id); }
+  return { edges, nodes, open: top };
+}
+function slotsUsed(p) {
+  const used = []; let over = 0;
+  for (const t of S.tasks) if (t.project === p && SLOT_STATES.includes(t.state)) { const r = latestRun(t); if (r && r.slot > PROJECTS[p].max) over++; else used.push(t.id); }
+  return { used: used.length, over };
+}
+function stuckReason(t) {
+  const g = gateOf(t), q = questionOf(t), r = latestRun(t), p = PROJECTS[t.project];
+  if (t.state === 'needs_owner' && q) return { c: 'owner', text: 'asks you: ' + q.question.split('.')[0] + '.' };
+  if (t.state === 'failed') return { c: 'failed', text: 'run ' + r.number + ' ' + r.state.replace('_', ' ') + (r.result && r.result.kind === 'blocked' ? ' · blocked: ' + r.result.text : '') };
+  if (t.state === 'paused') return { c: 'paused', text: p.paused ? 'project paused ' + ago(p.paused) + ' ago by ' + p.pausedBy : 'paused by you' };
+  if (isRed(t)) return { c: 'failed', text: 'CI red: ' + g.checks.filter((c) => c.state === 'failure').map((c) => c.name).join(', ') + ' · fix round ' + g.fix_round + ' of ' + g.fix_max };
+  if (t.state === 'gating' && g && g.held) return { c: 'failed', text: 'GREEN, but merges are held: ' + holdsOf(t.project).map((h) => h.kind + ' hold').join(', ') };
+  if (isReady(t)) return { c: 'ready', text: 'ready #' + t.pr + ': GREEN · waits for your go' };
+  if (t.state === 'gating') return { c: 'gating', text: g ? g.verdict + ' · ' + g.checks.filter((c) => c.state === 'pending').map((c) => c.name + ' running').join(', ') : 'waiting for the gate' };
+  if (t.state === 'post_merge') { const l = lockOf(t.project); return { c: 'merging', text: 'merge in flight on #' + t.pr + (l && l.holder === t.id ? ' · holds the ' + t.project + ' lock' : '') }; }
+  if (isDeadWait(t)) return { c: 'failed', text: 'dead wait: ' + t.after.filter((a) => { const u = byId(a); return !u || u.state === 'failed' || u.state === 'canceled'; }).join(', ') + ' will not finish' };
+  if (isBlocked(t)) { const u = t.after.map(byId).filter((x) => x && isOpen(x)); return { c: 'blocked', text: 'waits for ' + u.map((x) => x.id + ' (' + STATES[pillState(x)][1] + ')').join(', ') }; }
+  if (t.state === 'queued') { const s = slotsUsed(t.project); return { c: 'queued', text: s.used >= p.max ? 'ready to start · all ' + p.max + ' slots busy' : 'starts on the next tick' }; }
+  if (t.state === 'running') return { c: 'running', text: r && r.progress ? r.progress : 'run ' + r.number + ' working' };
+  if (t.state === 'done') return { c: 'done', text: 'merged #' + t.pr + ' · ' + ago(t.updated_at) + ' ago' };
+  return { c: 'queued', text: t.state };
+}
+
+/* ---------------- helpers ---------------- */
+const SVG_TAGS = new Set(['svg', 'use', 'path', 'circle', 'defs', 'marker']);
+function el(tag, attrs, ...children) {
+  const node = SVG_TAGS.has(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') node.setAttribute('class', v);
+    else if (k === 'style' && typeof v === 'object') for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) node.style.setProperty(sk, sv); else node.style[sk] = sv; }
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v === true) node.setAttribute(k, '');
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) node.append(c.nodeType ? c : String(c));
+  return node;
+}
+const icon = (name) => { const s = el('svg', { 'aria-hidden': 'true' }); s.append(el('use', { href: '#' + name })); return s; };
+function ago(iso) {
+  const m = Math.max(0, Math.round((NOW - Date.parse(iso)) / 60000));
+  if (m < 1) return 'now'; if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60); if (h < 24) return h + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '');
+  return Math.floor(h / 24) + 'd';
+}
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
+const pill = (st, cls) => el('span', { class: 'pill st-' + st + ' ' + (cls || '') }, el('i', {}, STATES[st][0]), STATES[st][1]);
+const pm = (p) => el('span', { class: 'pm', style: { '--pc': pcolor(p) } }, PROJECTS[p].mono);
+const projTag = (p) => el('span', { class: 'proj' }, pm(p), p);
+const tid = (id) => el('span', { class: 'tid' }, id);
+const fmtTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1000) + 'k';
+let toastTimer;
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2600); }
+const isMobile = () => matchMedia('(max-width: 860px)').matches;
+const visibleTasks = () => S.tasks.filter((t) => (ui.projects.size === 0 || ui.projects.has(t.project)) && (!ui.focus || ui.focus.ids.has(t.id)));
+function matchesFilter(t) {
+  switch (ui.stateFilter) {
+    case 'you': return needsYou(t) || (t.state === 'gating' && gateOf(t) && gateOf(t).held);
+    case 'moving': return isMoving(t);
+    case 'stuck': return isStuck(t) || (isBlocked(t) && t.after.map(byId).some((u) => u && isStuck(u)));
+    case 'queued': return t.state === 'queued';
+    default: return true;
+  }
+}
+function pushEvent(type, t, detail) {
+  S.seq++; S.events.unshift({ seq: S.seq, at: 0, at_iso: new Date(NOW).toISOString(), type, project: t ? t.project : '', task_id: t ? t.id : '', detail });
+  document.querySelectorAll('.live').forEach((l) => { if (l.textContent.includes('seq')) l.textContent = 'live · seq ' + S.seq; });
+}
+
+/* ---------------- owner actions (mock: they change local state and say which call they would make) ---------------- */
+function needConfirm(key, label, btn) {
+  if (ui.confirm === key) { ui.confirm = null; clearTimeout(ui.confirmTimer); return true; }
+  ui.confirm = key; btn.classList.add('confirm'); btn.querySelector('span') ? (btn.querySelector('span').textContent = label) : (btn.textContent = label);
+  clearTimeout(ui.confirmTimer); ui.confirmTimer = setTimeout(() => { ui.confirm = null; render(); }, 4000);
+  return false;
+}
+const act = {
+  answer(q, text) {
+    const t = byId(q.task_id);
+    S.questions = S.questions.filter((x) => x.id !== q.id);
+    t.state = 'running'; t.updated_at = new Date(NOW).toISOString(); t.revision = q.task_revision + 1;
+    const r = latestRun(t); if (r) r.progress = 'answer received: "' + text.slice(0, 40) + (text.length > 40 ? '…' : '') + '" · continuing the migration';
+    pushEvent('question_answered', t, q.id + ': ' + text.slice(0, 50));
+    toast('POST /tasks/' + t.id + '/answer {question_id: ' + q.id + ', revision: ' + q.task_revision + '} → 200 (mock)');
+    flashSoon(t.id); render();
+  },
+  go(t, btn) {
+    if (!needConfirm('go:' + t.id, 'Click again to merge #' + t.pr, btn)) return;
+    const l = lockOf(t.project);
+    t.state = 'post_merge'; t.updated_at = new Date(NOW).toISOString();
+    S.gates[t.id].ready = false; S.gates[t.id].merging = true; S.gates[t.id].lockWait = !!l;
+    pushEvent('owner_go', t, '#' + t.pr + (l ? ' · waits for the ' + t.project + ' lock (held by ' + l.holder + ')' : ' · lock taken'));
+    if (!l) S.locks.push({ project: t.project, holder: t.id, acquired_at: new Date(NOW).toISOString(), expires_at: new Date(NOW + 600000).toISOString(), stale: false });
+    toast('POST /tasks/' + t.id + '/go → 200 (mock)'); flashSoon(t.id); render();
+  },
+  cancel(t, btn) {
+    if (!needConfirm('cancel:' + t.id, 'Click again to cancel', btn)) return;
+    t.state = 'canceled'; t.updated_at = new Date(NOW).toISOString();
+    S.questions = S.questions.filter((q) => q.task_id !== t.id);
+    pushEvent('task_cancelled', t, 'by owner'); toast('POST /tasks/' + t.id + '/cancel → 200 (mock)'); render();
+  },
+  resume(t) {
+    t.state = 'queued'; t.updated_at = new Date(NOW).toISOString();
+    pushEvent('task_resumed', t, 'queued for a new run'); toast('POST /tasks/' + t.id + '/resume → 200 (mock)'); flashSoon(t.id); render();
+  },
+  release(t, dropAfter) {
+    t.after = t.after.filter((a) => a !== dropAfter); t.updated_at = new Date(NOW).toISOString();
+    pushEvent('task_released', t, 'dropped wait on ' + dropAfter); toast('POST /tasks/' + t.id + '/release {drop_after: ' + dropAfter + '} → 200 (mock)'); flashSoon(t.id); render();
+  },
+  lift(h, btn) {
+    if (!needConfirm('lift:' + h.id, 'Click again to lift', btn)) return;
+    S.holds = S.holds.filter((x) => x.id !== h.id);
+    for (const t of S.tasks) if (t.project === h.project && S.gates[t.id]) S.gates[t.id].held = false;
+    pushEvent('hold_lifted', { project: h.project, id: h.fix_task }, h.kind + ' hold ' + h.id); toast('POST /holds/' + h.id + '/lift → 200 (mock)'); render();
+  },
+  projectResume(p) {
+    delete PROJECTS[p].paused;
+    for (const t of S.tasks) if (t.project === p && t.state === 'paused') { t.state = 'running'; flashSoon(t.id); }
+    pushEvent('project_resumed', { project: p, id: '' }, 'by owner'); toast('POST /projects/' + p + '/resume → 200 (mock)'); render();
+  },
+};
+let flashIds = new Set();
+function flashSoon(id) { flashIds.add(id); }
+
+// scripted events: the "Next event" button plays them to show motion that explains change
+const SIM = [
+  () => { const t = byId('bravo-a11y-4'); const g = S.gates[t.id]; g.verdict = 'GREEN'; g.ready = true; g.cause = null; g.checks[1] = { name: 'e2e (playwright)', state: 'success' }; g.review = { state: 'success', by: 'fanin/review', summary: 'focus trap and restore are tested' }; t.updated_at = new Date(NOW).toISOString(); pushEvent('gate_verdict', t, 'ready #88: GREEN'); flashSoon(t.id); return 'bravo-a11y-4: gate GREEN, ready for your go'; },
+  () => { const t = byId('fanin-render-ci-2'); t.state = 'done'; t.updated_at = new Date(NOW).toISOString(); S.locks = S.locks.filter((l) => l.holder !== t.id); const w = S.tasks.find((x) => x.project === 'fanin' && x.state === 'post_merge' && S.gates[x.id] && S.gates[x.id].lockWait); if (w) { S.gates[w.id].lockWait = false; S.locks.push({ project: 'fanin', holder: w.id, acquired_at: new Date(NOW).toISOString(), expires_at: new Date(NOW + 600000).toISOString(), stale: false }); } const r = latestRun(t); r.state = 'succeeded'; r.ended_at = new Date(NOW).toISOString(); pushEvent('merged', t, '#66 merged; lock fanin released'); flashSoon(t.id); return '#66 merged: fanin-render-ci-2 is done, the fanin lock is free'; },
+  () => { const t = byId('fanin-docs-9'); t.state = 'running'; t.updated_at = new Date(NOW).toISOString(); S.runs.push({ id: 'r-fa-d9-1', task_id: t.id, number: 1, slot: 3, branch: 'docs/holds-locks', state: 'starting', agent: 'fanin-w3', host: 'host-b', budget: { fix_rounds: 0, review_nudges: 0, stalls: 0, total_tokens: 0 }, started_at: new Date(NOW).toISOString(), context_pct: 2, progress: 'starting on slot 3' }); pushEvent('run_started', t, 'run 1 on fanin-w3, slot 3'); flashSoon(t.id); return 'fanin-docs-9 took the freed slot 3'; },
+  () => { const t = byId('al-ingest-3'); const g = S.gates[t.id]; g.verdict = 'PENDING'; g.fix_round = 3; g.head = 'a0d41c9'; g.checks[0] = { name: 'test (go 1.25)', state: 'pending', detail: 'running 1 min' }; t.updated_at = new Date(NOW).toISOString(); pushEvent('gate_verdict', t, 'PENDING ci after fix round 3'); flashSoon(t.id); return 'al-ingest-3 pushed fix round 3; CI runs again'; },
+];
+
+/* ---------------- insights ---------------- */
+function insights() {
+  const out = [];
+  for (const t of S.tasks) {
+    if (!isOpen(t)) continue;
+    const ds = openDownstream(t).length, blocks = ds ? ' · blocks ' + ds + ' task' + (ds > 1 ? 's' : '') : '';
+    if (t.state === 'needs_owner') out.push({ rank: 0, c: 'var(--s-owner)', t, text: [el('b', {}, t.id), ' asks you a question' + blocks], act: 'Answer' });
+    else if (isReady(t)) out.push({ rank: 1, c: 'var(--s-ready)', t, text: [el('b', {}, t.id), ' #' + t.pr + ' is GREEN and waits for your go'], act: 'Go' });
+    else if (t.state === 'failed') out.push({ rank: 1, c: 'var(--s-failed)', t, text: [el('b', {}, t.id), ' failed: ' + stuckReason(t).text.replace(/^run \d+ /, '') + blocks], act: 'Resume or release' });
+    else if (isRed(t)) out.push({ rank: 2, c: 'var(--s-failed)', t, text: [el('b', {}, t.id), ' #' + t.pr + ' CI red, worker on fix round ' + gateOf(t).fix_round + ' of ' + gateOf(t).fix_max + blocks], act: 'Watch' });
+    else if (t.state === 'gating' && gateOf(t) && gateOf(t).held) out.push({ rank: 2, c: 'var(--s-failed)', t, text: [el('b', {}, t.id), ' #' + t.pr + ' is GREEN but held by the ' + holdsOf(t.project).map((h) => h.kind).join('/') + ' hold'], act: 'See hold' });
+  }
+  for (const h of S.holds) out.push({ rank: 3, c: 'var(--s-failed)', t: byId(h.fix_task), text: [el('b', {}, h.project), ' ' + h.kind + ' hold since ' + ago(h.created_at) + ' ago: ' + h.reason.split(':')[0] + (h.fix_task ? ' · fix task ' + h.fix_task + ' running' : '')], act: 'Lift' });
+  for (const [p, info] of Object.entries(PROJECTS)) if (info.paused) out.push({ rank: 4, c: 'var(--s-paused)', t: S.tasks.find((t) => t.project === p && isOpen(t)), text: [el('b', {}, p), ' paused ' + ago(info.paused) + ' ago · ' + info.pausedBy], act: 'Resume project' });
+  for (const [h, info] of Object.entries(HOSTS)) if (info.warn) out.push({ rank: 5, c: 'var(--s-paused)', t: null, text: [el('b', {}, h), ' ' + info.warn], act: 'Hosts' });
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
+/* ---------------- review mode: everything that needs you, one item at a time ---------------- */
+// triageItems lists what the owner must decide, in a fixed order: questions, PRs ready for go, failed runs, dead waits,
+// holds, paused projects. Red CI and host warnings are watch-only and stay in the insights strip.
+function triageItems() {
+  const out = [];
+  const open = S.tasks.filter(isOpen);
+  for (const q of S.questions) { const t = byId(q.task_id); if (t) out.push({ key: 'q:' + q.id, kind: 'question', label: 'Question', t, q }); }
+  for (const t of open) if (isReady(t)) out.push({ key: 'go:' + t.id, kind: 'go', label: 'Ready for your go', t });
+  for (const t of open) if (t.state === 'failed') out.push({ key: 'failed:' + t.id, kind: 'failed', label: 'Failed run', t });
+  for (const t of open) if (isDeadWait(t) && !t.after.some((a) => { const u = byId(a); return u && u.state === 'failed'; })) out.push({ key: 'dead:' + t.id, kind: 'dead', label: 'Dead wait', t });
+  for (const h of S.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', label: h.kind + ' hold', t: byId(h.fix_task) || null, h, project: h.project });
+  for (const [p, info] of Object.entries(PROJECTS)) if (info.paused) out.push({ key: 'paused:' + p, kind: 'paused', label: 'Paused project', t: S.tasks.find((t) => t.project === p && t.state === 'paused') || null, project: p });
+  return out;
+}
+const RV_ADVANCE_MS = 550;
+function openReview() {
+  const pipe = document.getElementById('pipe');
+  ui.review = { keys: triageItems().map((it) => it.key), i: 0, later: new Set(), acted: new Map(), timer: null, saved: { sl: pipe.scrollLeft, st: pipe.scrollTop, sy: window.scrollY, zoom: ui.zoom }, anim: true };
+  ui.confirm = null; render();
+  document.getElementById('review').focus({ preventScroll: true });
+}
+function closeReview() {
+  if (!ui.review) return;
+  clearTimeout(ui.review.timer);
+  const saved = ui.review.saved; ui.review = null; ui.confirm = null; render();
+  if (!isMobile() && saved.zoom === ui.zoom) document.getElementById('pipe').scrollTo({ left: saved.sl, top: saved.st });
+  window.scrollTo({ top: saved.sy });
+}
+// reviewStatus says what the item at a key is now: pending, later or done (resolved by an action or elsewhere).
+function reviewStatus(key, items) {
+  if (!items.some((it) => it.key === key)) return 'done';
+  return ui.review.later.has(key) ? 'later' : 'pending';
+}
+function reviewMove(delta) {
+  const rv = ui.review; if (!rv) return;
+  rv.i = Math.max(0, Math.min(rv.keys.length, rv.i + delta)); rv.anim = true; ui.confirm = null; render();
+}
+function reviewJump(i) { const rv = ui.review; if (!rv) return; rv.i = i; rv.anim = true; ui.confirm = null; render(); }
+// reviewAdvance moves to the next pending item after the current one, wraps to an earlier pending one, else shows the end.
+function reviewAdvance() {
+  const rv = ui.review; if (!rv) return;
+  const items = triageItems(); const n = rv.keys.length;
+  for (let d = 1; d <= n; d++) { const j = (rv.i + d) % n; if (reviewStatus(rv.keys[j], items) === 'pending') { rv.i = j; rv.anim = true; ui.confirm = null; render(); return; } }
+  rv.i = n; rv.anim = true; ui.confirm = null; render();
+}
+function reviewLater() {
+  const rv = ui.review; if (!rv || rv.i >= rv.keys.length) return;
+  const key = rv.keys[rv.i];
+  if (rv.later.has(key)) { rv.later.delete(key); render(); return; }
+  rv.later.add(key); reviewAdvance();
+}
+function reviewOpenGraph() {
+  const rv = ui.review; if (!rv) return;
+  const it = triageItems().find((x) => x.key === rv.keys[rv.i]);
+  const id = it && it.t ? it.t.id : null;
+  closeReview();
+  if (id) select(id, true); else toast('No task to show for this item');
+}
+// reviewAfterAct runs after any action button in the card: when the item is resolved it is marked and the mode advances.
+function reviewAfterAct(key, label) {
+  const rv = ui.review; if (!rv) return;
+  if (reviewStatus(key, triageItems()) !== 'done' || rv.acted.has(key)) return;
+  rv.acted.set(key, label); render();
+  clearTimeout(rv.timer);
+  const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : RV_ADVANCE_MS;
+  rv.timer = setTimeout(() => { if (ui.review && ui.review.keys[ui.review.i] === key) reviewAdvance(); }, delay);
+}
+function reviewKey(ev) {
+  const rv = ui.review, k = ev.key;
+  if (k === 'Escape') closeReview();
+  else if (k === 'j' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'n') reviewMove(1);
+  else if (k === 'k' || k === 'ArrowLeft' || k === 'ArrowUp' || k === 'p') reviewMove(-1);
+  else if (k === 'l' || k === 's') reviewLater();
+  else if (k === 'o') reviewOpenGraph();
+  else if (k === 'Enter' && rv.i >= rv.keys.length) closeReview();
+  else if (k === 'g' || /^[1-9]$/.test(k)) { const b = document.querySelector('#review [data-key="' + k + '"]'); if (!b) return; b.click(); }
+  else return;
+  ev.preventDefault();
+}
+function reviewCardHold(it) {
+  const h = it.h, fix = it.t, held = S.tasks.filter((t) => t.project === h.project && t.state === 'gating' && gateOf(t) && gateOf(t).held);
+  const why = el('div', { class: 'why', style: { '--wc': 'var(--s-failed)', '--wb': 'color-mix(in srgb, var(--s-failed) 10%, var(--panel))' } });
+  why.append(el('b', {}, h.kind + ' hold on ' + h.project + ' since ' + ago(h.created_at) + ' ago'), el('div', {}, h.reason),
+    fix ? el('div', {}, 'Fix task ', el('b', {}, fix.id), ' is ' + STATES[pillState(fix)][1] + (stuckReason(fix).text ? ': ' + stuckReason(fix).text : '') + '. The hold lifts itself when its PR lands.') : el('div', {}, 'No fix task: lift the hold yourself once main is green.'),
+    held.length ? el('div', {}, 'Held back: ' + held.map((t) => t.id + ' #' + t.pr + ' (GREEN)').join(', ') + '. Lifting lets ' + (held.length > 1 ? 'them' : 'it') + ' merge' + (PROJECTS[h.project].policy === 'auto' ? ' automatically (merge.policy auto)' : ' after your go') + '.') : null,
+    el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: (ev) => act.lift(h, ev.currentTarget) }, el('span', {}, ui.confirm === 'lift:' + h.id ? 'Click again to lift' : 'Lift hold')),
+      fix ? el('button', { class: 'btn', onclick: () => { closeReview(); select(fix.id, true); } }, 'Show fix task') : null));
+  return why;
+}
+function reviewCardPaused(it) {
+  const p = it.project, info = PROJECTS[p], paused = S.tasks.filter((t) => t.project === p && t.state === 'paused');
+  const why = el('div', { class: 'why', style: { '--wc': 'var(--s-paused)', '--wb': 'color-mix(in srgb, var(--s-paused) 10%, var(--panel))' } });
+  why.append(el('b', {}, p + ' paused ' + ago(info.paused) + ' ago · ' + info.pausedBy),
+    el('div', {}, paused.length ? paused.length + ' task' + (paused.length > 1 ? 's keep' : ' keeps') + ' the worker session and its context: ' + paused.map((t) => t.id).join(', ') + '. Resume continues where it stopped; nothing starts anew.' : 'No task is paused; new tasks wait until you resume.'),
+    el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => act.projectResume(p) }, 'Resume project ' + p), ...paused.map((t) => el('button', { class: 'btn', onclick: () => act.resume(t) }, 'Resume ' + t.id + ' only'))));
+  return why;
+}
+function renderReview() {
+  const root = document.getElementById('review'), rv = ui.review;
+  root.hidden = !rv; document.body.classList.toggle('reviewing', !!rv);
+  if (!rv) return;
+  const items = triageItems();
+  for (const it of items) if (!rv.keys.includes(it.key)) rv.keys.push(it.key);
+  const n = rv.keys.length, status = rv.keys.map((k) => reviewStatus(k, items));
+  const done = status.filter((s) => s === 'done').length, later = status.filter((s) => s === 'later').length, pending = n - done - later;
+  const atEnd = rv.i >= n;
+  document.getElementById('rvPos').textContent = atEnd ? (n ? n + ' of ' + n : '') : (rv.i + 1) + ' of ' + n;
+  document.getElementById('rvProg').replaceChildren(...rv.keys.map((k, i) => el('button', { class: status[i] + (i === rv.i ? ' cur' : ''), 'aria-label': 'Item ' + (i + 1) + ' · ' + status[i], title: k.split(':')[1] + ' · ' + status[i], onclick: () => reviewJump(i) })));
+  const body = document.getElementById('rvBody'), foot = document.getElementById('rvFoot');
+  body.replaceChildren(); foot.replaceChildren();
+  const navBtn = (lbl, key, fn, extra) => el('button', Object.assign({ class: 'btn rv-nav', onclick: fn }, extra || {}), ...lbl, isMobile() || !key ? null : el('span', { class: 'kbd' }, key));
+  if (atEnd) {
+    const card = el('article', { class: 'card rv-card rv-end' + (rv.anim ? ' enter' : ''), style: { '--pc': 'var(--s-done)' } });
+    card.append(el('div', { class: 'big' }, '✓'), el('h2', {}, n === 0 ? 'Nothing needs you' : later ? 'Done for now' : 'All done'),
+      el('p', {}, n === 0 ? 'No question, no PR waiting for a go, no failed run, no hold. The pipeline moves on its own.' : [done ? done + ' handled' : null, later ? later + ' left for later' : null, pending ? pending + ' still open' : null].filter(Boolean).join(' · ')),
+      el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: closeReview, autofocus: true }, 'Back to the pipeline', isMobile() ? null : el('span', { class: 'kbd' }, 'esc')),
+        later ? el('button', { class: 'btn', onclick: () => { const first = rv.keys.findIndex((k) => rv.later.has(k)); rv.later.clear(); reviewJump(first); } }, 'Review ' + later + ' later item' + (later > 1 ? 's' : '')) : null,
+        pending ? el('button', { class: 'btn', onclick: () => reviewJump(rv.keys.findIndex((k, i) => status[i] === 'pending')) }, 'Back to the ' + pending + ' open') : null));
+    body.append(card);
+    foot.append(navBtn(['‹ Previous'], 'k', () => reviewMove(-1), { disabled: n === 0 }), el('span', { class: 'grow' }));
+    if (!isMobile()) foot.append(el('span', { class: 'hint' }, el('span', {}, el('span', { class: 'kbd' }, 'esc'), ' leave')));
+    rv.anim = false; return;
+  }
+  const key = rv.keys[rv.i], it = items.find((x) => x.key === key), st = status[rv.i];
+  const t = it ? it.t : null, proj = it ? (it.project || (t && t.project)) : (key.split(':')[1].split('-')[0]);
+  const card = el('article', { class: 'card rv-card' + (rv.anim ? ' enter' : ''), style: { '--pc': st === 'done' ? 'var(--s-done)' : (proj && PROJECTS[proj] ? pcolor(proj) : 'var(--line-2)') } });
+  const head = el('div', { class: 'dh' });
+  if (st === 'done') {
+    const label = rv.acted.get(key);
+    head.append(el('div', { class: 'kind' }, 'Resolved'), el('h2', {}, t ? t.title : key.split(':')[1]));
+    card.append(head, el('div', { class: 'body' }, el('div', { class: 'rv-resolved' }, el('span', { class: 'big' }, '✓'), el('span', {}, label ? 'Done: ' + label : 'Resolved meanwhile · nothing left to do here')),
+      t ? el('div', { class: 'ctx' }, el('div', { class: 'row' }, el('span', { class: 'muted' }, 'now'), pill(pillState(t)), el('span', {}, stuckReason(t).text))) : null));
+  } else {
+    const r = t && latestRun(t), info = proj && PROJECTS[proj];
+    head.append(el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, proj && info ? projTag(proj) : null, t ? tid(t.id) : null, el('span', { class: 'grow' }), st === 'later' ? el('span', { class: 'later-tag' }, '◷ later') : null, el('span', { class: 'kind' }, it.label)),
+      el('h2', {}, t ? t.title : (it.kind === 'hold' ? it.h.kind + ' hold on ' + proj : proj + ' is paused')));
+    if (t) head.append(el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, pill(pillState(t)), el('span', { class: 'ago' }, 'updated ' + ago(t.updated_at) + ' ago' + (t.pr ? ' · #' + t.pr : '')),
+      el('div', { class: 'chips' }, el('span', { class: 'chip' }, t.shape), el('span', { class: 'chip' }, icon('i-cpu'), t.model.replace('claude-', '')), r ? el('span', { class: 'chip kind-' + info.kind }, icon('i-bot'), r.agent + ' · ' + r.host) : null)));
+    const body = el('div', { class: 'body' });
+    const why = it.kind === 'hold' ? reviewCardHold(it) : it.kind === 'paused' ? reviewCardPaused(it) : nowBox(t);
+    // key badges: options are 1..n already; other actions get 1..n, Go gets g; destructive ones stay click-only.
+    let k = 1;
+    for (const b of why.querySelectorAll('.acts button, .opt')) {
+      if (b.classList.contains('danger')) continue;
+      const isGo = /^(Go|Click again to merge|Tap again)/.test(b.textContent.trim());
+      const kk = isGo ? 'g' : b.classList.contains('opt') ? String(Array.from(b.parentNode.children).indexOf(b) + 1) : String(k++);
+      if (kk !== 'g' && kk > '9') continue;
+      b.dataset.key = kk;
+      if (!b.classList.contains('opt') && !isMobile()) b.prepend(el('kbd', { class: 'kb' }, kk));
+    }
+    body.append(el('div', { class: 'box' }, el('h3', {}, 'Now'), why));
+    if (t) {
+      const ds = openDownstream(t), ups = t.after.map(byId).filter((x) => x && isOpen(x));
+      const ctx = el('div', { class: 'ctx' });
+      if (ds.length) ctx.append(el('div', { class: 'row' }, el('span', { class: 'muted' }, 'blocks'), ...ds.map((d) => el('span', { class: 'chip' }, d.id))));
+      if (ups.length) ctx.append(el('div', { class: 'row' }, el('span', { class: 'muted' }, 'after'), ...ups.map((u) => el('span', { class: 'chip' }, u.id, ' · ', STATES[pillState(u)][1]))));
+      if (it.kind === 'go') { const l = lockOf(t.project); ctx.append(el('div', { class: 'row' }, el('span', { class: 'muted' }, 'lock'), el('span', {}, l ? t.project + ' lock held by ' + l.holder + ' until ' + clock(l.expires_at) + ' · the merge queues behind it' : t.project + ' lock is free · the merge starts at once'))); }
+      ctx.append(el('div', { class: 'row' }, el('span', { class: 'muted' }, 'where'), el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); reviewOpenGraph(); } }, 'Show in the pipeline', isMobile() ? '' : ' (o)')));
+      body.append(el('div', { class: 'box' }, el('h3', {}, 'Context'), ctx));
+    }
+    card.append(head, body);
+    // any action in the card may resolve the item: check right after the handler ran
+    const after = (ev) => { const b = ev.target.closest('button'); if (!b || b.classList.contains('rv-nav')) return; const src = b.querySelector('.opt b, span:not(.kb)') || b; const label = src.textContent.trim().replace(/^Click again to |^Tap again to /, ''); setTimeout(() => reviewAfterAct(key, label), 0); };
+    card.addEventListener('click', after, true);
+    card.addEventListener('submit', (ev) => { const v = ev.target.elements.text && ev.target.elements.text.value.trim(); setTimeout(() => reviewAfterAct(key, v ? 'answered "' + v.slice(0, 40) + '"' : 'answered'), 0); }, true);
+  }
+  body.append(card);
+  foot.append(navBtn(['‹ Previous'], 'k', () => reviewMove(-1), { disabled: rv.i === 0 }),
+    st === 'done' ? null : navBtn(['Later'], 'l', reviewLater, { 'aria-pressed': st === 'later' }),
+    navBtn(['Next ›'], 'j', () => reviewMove(1)));
+  if (!isMobile()) foot.append(el('span', { class: 'hint' }, el('span', {}, el('span', { class: 'kbd' }, 'j'), el('span', { class: 'kbd' }, 'k'), ' move'), el('span', {}, el('span', { class: 'kbd' }, '1-9'), ' choose'), el('span', {}, el('span', { class: 'kbd' }, 'g'), ' go, twice to confirm'), el('span', {}, el('span', { class: 'kbd' }, 'l'), ' later'), el('span', {}, el('span', { class: 'kbd' }, 'o'), ' show'), el('span', {}, el('span', { class: 'kbd' }, 'esc'), ' leave')));
+  rv.anim = false;
+}
+
+/* ---------------- render ---------------- */
+function render() {
+  renderSide(); renderHead(); renderInsights(); renderToolbar(); renderFocusbar();
+  if (isMobile()) renderMobile(); else renderPipe();
+  renderDetail();
+  document.getElementById('legend').hidden = !ui.legend;
+  document.getElementById('legendBtn').setAttribute('aria-expanded', ui.legend);
+  const n = triageItems().length;
+  for (const id of ['navInbox', 'tabInbox']) { const b = document.getElementById(id); b.textContent = n; b.hidden = n === 0; }
+  document.getElementById('headInbox').textContent = n; document.getElementById('reviewBtn').classList.toggle('zero', n === 0);
+  renderReview();
+  const sb = document.getElementById('simBtn'); sb.disabled = ui.simStep >= SIM.length;
+  sb.querySelector('span').textContent = ui.simStep >= SIM.length ? 'No more events' : 'Next event ' + (ui.simStep + 1) + '/' + SIM.length;
+  requestAnimationFrame(() => { for (const id of flashIds) document.querySelectorAll('[data-id="' + id + '"]').forEach((n) => { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); }); flashIds = new Set(); });
+}
+function renderSide() {
+  const list = document.getElementById('plist'); list.replaceChildren();
+  for (const p of Object.keys(PROJECTS)) {
+    const open = S.tasks.filter((t) => t.project === p && isOpen(t)).length;
+    const hot = S.tasks.some((t) => t.project === p && needsYou(t)) || holdsOf(p).length || HOSTS[PROJECTS[p].host].warn;
+    list.append(el('button', { 'aria-pressed': ui.projects.has(p), onclick: () => { toggleProject(p); } }, pm(p), p, hot ? el('span', { class: 'warnmark', title: 'needs you' }, '●') : null, el('span', { class: 'n' }, open)));
+  }
+  for (const b of document.querySelectorAll('.theme button')) b.setAttribute('aria-pressed', (document.documentElement.dataset.theme || 'auto') === b.dataset.theme);
+}
+function renderHead() {
+  const open = S.tasks.filter(isOpen), you = open.filter(needsYou).length, mov = open.filter(isMoving).length;
+  document.getElementById('subline').textContent = Object.keys(PROJECTS).length + ' projects · ' + open.length + ' open tasks · ' + mov + ' moving · ' + you + ' need you';
+  const e = S.events[0];
+  document.getElementById('ticker').replaceChildren(el('span', { class: 'live' }, 'live'), el('span', { class: 'ev' }, clock(e.at_iso) + ' ', el('b', {}, e.type), ' ' + (e.task_id || e.project) + ': ' + e.detail));
+}
+function renderInsights() {
+  const box = document.getElementById('insights'); box.replaceChildren();
+  const all = insights(); const mobile = isMobile(); const show = mobile && !ui.moreInsights ? all.slice(0, 3) : all;
+  for (const i of show) box.append(el('button', { class: 'ins', style: { '--ic': i.c }, onclick: () => { if (i.t) select(i.t.id, true); else toast('Hosts view: host-c · would open #hosts'); } }, el('span', { class: 'dot' }), el('span', {}, ...i.text), el('span', { class: 'act' }, i.act + ' →')));
+  if (mobile && all.length > 3) box.append(el('button', { class: 'ins', style: { '--ic': 'var(--line-2)', justifyContent: 'center', color: 'var(--accent)', fontWeight: 600 }, onclick: () => { ui.moreInsights = !ui.moreInsights; render(); } }, ui.moreInsights ? 'Show less' : (all.length - 3) + ' more'));
+}
+function renderToolbar() {
+  const open = S.tasks.filter((t) => isOpen(t) && (ui.projects.size === 0 || ui.projects.has(t.project)));
+  const segs = [['all', 'All', open.length], ['you', 'Needs you', open.filter((t) => needsYou(t) || (t.state === 'gating' && gateOf(t) && gateOf(t).held)).length], ['moving', 'Moving', open.filter(isMoving).length], ['stuck', 'Stuck', open.filter((t) => isStuck(t) || (isBlocked(t) && t.after.map(byId).some((u) => u && isStuck(u)))).length], ['queued', 'Queued', open.filter((t) => t.state === 'queued').length]];
+  document.getElementById('stateSeg').replaceChildren(...segs.map(([k, l, n]) => el('button', { 'aria-pressed': ui.stateFilter === k, class: k === 'you' && n ? 'hot' : '', onclick: () => { ui.stateFilter = k; render(); } }, l, el('span', { class: 'c' }, n))));
+  document.getElementById('pfilter').replaceChildren(...Object.keys(PROJECTS).map((p) => el('button', { 'aria-pressed': ui.projects.has(p), style: { '--pc': pcolor(p) }, onclick: () => toggleProject(p) }, pm(p), p)));
+}
+function toggleProject(p) { if (ui.projects.has(p)) ui.projects.delete(p); else ui.projects.add(p); render(); }
+function renderFocusbar() {
+  const fb = document.getElementById('focusbar'); fb.classList.toggle('on', !!ui.focus);
+  if (ui.focus) { const cp = ui.focus.crit; document.getElementById('focusText').textContent = 'Focus: chain of ' + ui.focus.root + ' · ' + ui.focus.ids.size + ' tasks · critical path ' + cp.open + ' open (' + cp.nodes.join(' → ') + ')'; }
+}
+
+/* ---------------- desktop graph ---------------- */
+const nodeEls = new Map();
+const COL_STUB_W = 64;
+// activeCols narrows the stage columns nobody occupies while a chain is in focus, so the chain fills the width.
+function activeCols(tasks) {
+  if (!ui.focus) return COLS;
+  return COLS.map((c) => (tasks.some((t) => stageOf(t) === c.key) ? c : { ...c, w: COL_STUB_W, stub: true }));
+}
+function layout(tasks) {
+  const cols = activeCols(tasks);
+  const colX = {}; let x = 0; for (const c of cols) { colX[c.key] = x; x += c.w; } const W = x;
+  const lanes = []; let y = 0;
+  const projects = Object.keys(PROJECTS).filter((p) => tasks.some((t) => t.project === p));
+  const pos = {};
+  for (const p of projects) {
+    const mine = tasks.filter((t) => t.project === p);
+    // topological order: upstream first, then by creation
+    const order = []; const seen = new Set();
+    const visit = (t) => { if (seen.has(t.id)) return; seen.add(t.id); for (const a of t.after) { const u = byId(a); if (u && mine.includes(u)) visit(u); } order.push(t); };
+    for (const t of [...mine].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) visit(t);
+    const occupied = {}; for (const c of COLS) occupied[c.key] = new Set();
+    let maxRow = 0;
+    for (const t of order) {
+      const col = stageOf(t);
+      const ups = t.after.map((a) => pos[a]).filter(Boolean);
+      let row = ups.length ? Math.max(...ups.map((u) => u.row)) : 0;
+      let depth = ups.length ? Math.max(...ups.map((u) => u.col === col ? u.depth + 1 : 0)) : 0;
+      while (occupied[col].has(row)) row++;
+      occupied[col].add(row); maxRow = Math.max(maxRow, row);
+      pos[t.id] = { col, row, depth, w: col === 'done' ? DONE_W : NODE_W };
+    }
+    const h = LANE_HEAD + (maxRow + 1) * ROW_H + LANE_PAD;
+    lanes.push({ p, y, h });
+    for (const t of mine) { const q = pos[t.id]; q.x = colX[q.col] + 12 + Math.min(q.depth, 1) * 18; q.y = y + LANE_HEAD + q.row * ROW_H; }
+    y += h;
+  }
+  return { W, H: y, lanes, pos, colX, cols };
+}
+function renderPipe() {
+  const pipe = document.getElementById('pipe'), canvas = document.getElementById('canvas'), colhead = document.getElementById('colhead');
+  const tasks = visibleTasks(); const L = layout(tasks);
+  if (!ui.zoomSet) { ui.zoom = Math.min(1, Math.max(.55, (pipe.clientWidth - 2) / L.W)); }
+  const s = ui.zoom;
+  document.getElementById('scaler').style.width = L.W * s + 'px'; document.getElementById('scaler').style.height = L.H * s + 'px';
+  canvas.style.width = L.W + 'px'; canvas.style.height = L.H + 'px'; canvas.style.transform = 'scale(' + s + ')'; canvas.style.transformOrigin = '0 0';
+  document.getElementById('zlbl').textContent = Math.round(s * 100) + '%';
+  colhead.style.gridTemplateColumns = L.cols.map((c) => c.w * s + 'px').join(' '); colhead.style.width = L.W * s + 'px';
+  colhead.replaceChildren(...L.cols.map((c) => { const n = tasks.filter((t) => stageOf(t) === c.key).length; if (c.stub) return el('div', { class: 'colstub', title: c.label + ': none in this chain' }, c.label); return el('div', {}, c.key === 'merging' ? el('span', { class: 'mdot', title: 'merge lock per project' }) : null, c.label, el('span', { class: 'c' }, n), c.key === 'queued' ? el('span', { class: 'arrow', title: 'tasks move right as they progress; an arrow points at the task it waits for' }, 'progress ▸') : null); }));
+  // lanes
+  const keep = new Set();
+  for (const old of canvas.querySelectorAll('.lane, .edges')) old.remove();
+  for (const ln of L.lanes) {
+    const info = PROJECTS[ln.p], su = slotsUsed(ln.p), lock = lockOf(ln.p), holds = holdsOf(ln.p), warn = HOSTS[info.host].warn;
+    const slots = el('span', { class: 'slots', style: { '--pc': pcolor(ln.p) }, title: su.used + ' of ' + info.max + ' slots used' + (su.over ? ' + CI fix slot' : '') });
+    for (let i = 0; i < info.max; i++) slots.append(el('span', { class: i < su.used ? 'on' : '' }));
+    for (let i = 0; i < su.over; i++) slots.append(el('span', { class: 'over', title: 'CI fix task on slot ' + (info.max + 1) }));
+    const meta = el('span', { class: 'meta' }, slots, el('span', { class: 'slotlbl' }, su.used + '/' + info.max), el('span', { class: 'chip' }, icon('i-server'), info.host), el('span', { class: 'chip kind-' + info.kind }, icon('i-bot'), info.kind));
+    if (lock) meta.append(el('span', { class: 'chip lock' + (lock.stale ? ' stale' : ''), title: 'merge lock held by ' + lock.holder + ' until ' + clock(lock.expires_at) }, icon('i-lock'), '#' + (byId(lock.holder) || {}).pr + ' until ' + clock(lock.expires_at)));
+    for (const h of holds) meta.append(el('button', { class: 'chip hold', title: h.reason, onclick: (ev) => act.lift(h, ev.currentTarget) }, h.kind + ' hold', ui.confirm === 'lift:' + h.id ? el('span', {}, '· click again to lift') : el('span', { class: 'muted' }, '· lift')));
+    if (info.paused) meta.append(el('button', { class: 'chip', style: { color: 'var(--s-paused)' }, onclick: () => act.projectResume(ln.p) }, '‖ paused · resume'));
+    const note = warn ? el('span', { class: 'lanenote warn' }, '⚠ ' + warn) : null;
+    const lane = el('div', { class: 'lane' + (info.paused ? ' paused' : ''), style: { top: ln.y + 'px', height: ln.h + 'px' } },
+      ...L.cols.map((c) => el('div', { class: 'colbg', style: { left: (L.colX[c.key] + c.w - 1) + 'px' } })),
+      el('div', { class: 'lanehead' }, el('h2', {}, projTag(ln.p)), meta, note));
+    canvas.append(lane);
+  }
+  // nodes (reuse elements so position changes animate)
+  for (const t of tasks) {
+    const q = L.pos[t.id]; keep.add(t.id);
+    let n = nodeEls.get(t.id);
+    if (!n) { n = el('button', { class: 'node', 'data-id': t.id, onclick: () => select(t.id) }); nodeEls.set(t.id, n); canvas.append(n); }
+    const ps = pillState(t); const r = latestRun(t); const g = gateOf(t); const ds = openDownstream(t).length; const reason = stuckReason(t);
+    n.className = 'node' + (q.col === 'done' ? ' done' : '') + (ui.sel === t.id ? ' sel' : '') + (!matchesFilter(t) ? ' dim' : '') + (t.state === 'needs_owner' ? ' stuck-owner' : '') + (t.state === 'failed' || isRed(t) ? ' stuck-failed' : '') + (t.state === 'paused' ? ' stuck-paused' : '') + (isBlocked(t) && t.after.map(byId).some((u) => u && (isStuck(u))) ? ' downstream' : '');
+    n.style.setProperty('--pc', pcolor(t.project)); n.style.left = q.x + 'px'; n.style.top = q.y + 'px'; n.style.width = q.w + 'px';
+    n.setAttribute('aria-label', t.id + ' ' + t.title + ', ' + STATES[ps][1] + (ds ? ', blocks ' + ds : ''));
+    if (q.col === 'done') {
+      n.replaceChildren(el('div', { class: 'top' }, el('span', { class: 'ok' }, '✓'), el('span', { class: 'tid' }, '#' + t.pr), el('span', { class: 'ago' }, ago(t.updated_at))), el('div', { class: 'ti' }, t.title));
+    } else {
+      const sub = el('div', { class: 'sub' });
+      if (t.state === 'running' && r) sub.append(el('b', {}, r.agent), '· run ' + r.number, r.context_pct != null ? el('span', { class: r.context_pct > 85 ? 'bad' : '' }, '· ctx ' + r.context_pct + '%') : null);
+      else if (isRed(t)) sub.append(el('span', { class: 'bad' }, 'CI ✕ ' + g.checks.filter((c) => c.state === 'failure').length), '· fix ' + g.fix_round + '/' + g.fix_max, ds ? el('span', { class: 'bad' }, '· blocks ' + ds) : null);
+      else if (t.state === 'gating' && g) sub.append(el('span', { class: g.verdict === 'GREEN' ? 'ok' : 'pend' }, g.verdict), g.held ? el('span', { class: 'bad' }, '· merge held') : (g.ready ? el('span', { class: 'own' }, '· your go') : '· ' + g.checks.filter((c) => c.state === 'pending').map((c) => c.name).join(', ')));
+      else if (t.state === 'post_merge') sub.append(el('span', { class: 'pend' }, g && g.lockWait ? 'waits for lock' : 'auto-merge armed'), '· #' + t.pr);
+      else if (t.state === 'needs_owner') sub.append(el('span', { class: 'own' }, questionOf(t) ? questionOf(t).kind + ' question' : 'needs you'), '· ' + ago(t.updated_at));
+      else if (t.state === 'failed') sub.append(el('span', { class: 'bad' }, r.state.replace('_', ' ')), r.result ? '· ' + r.result.kind : null);
+      else if (t.state === 'paused') sub.append(el('span', {}, 'project paused'), '· ' + ago(PROJECTS[t.project].paused || t.updated_at));
+      else if (isDeadWait(t)) sub.append(el('span', { class: 'bad' }, 'dead wait'), '· ' + t.after.filter((a) => { const u = byId(a); return !u || !isOpen(u) || u.state === 'failed'; }).join(', '));
+      else if (isBlocked(t)) sub.append('after ', el('b', {}, t.after.filter((a) => byId(a) && isOpen(byId(a))).join(', ')));
+      else sub.append(reason.text);
+      n.replaceChildren(el('div', { class: 'top' }, pill(ps), t.pr && !isRed(t) ? el('span', { class: 'tid' }, '#' + t.pr) : null, el('span', { class: 'ago' }, ago(t.updated_at))), el('div', { class: 'ti', title: t.title }, t.title), sub);
+      if (ds && (isStuck(t) || t.state === 'failed')) n.append(el('span', { class: 'ring blk', title: 'blocks ' + ds + ' open tasks' }, ds));
+      else if (t.state === 'needs_owner') n.append(el('span', { class: 'ring q' }, '?'));
+      else if (isReady(t)) n.append(el('span', { class: 'ring q', style: { background: 'var(--s-ready)' } }, 'go'));
+    }
+  }
+  for (const [id, n] of nodeEls) if (!keep.has(id)) { n.remove(); nodeEls.delete(id); }
+  // edges, after the nodes have their size: from the waiting task to the task it waits for, arrowhead at the dependency
+  const svg = el('svg', { class: 'edges', width: L.W, height: L.H });
+  const defs = el('defs');
+  for (const k of ['', 'hot', 'dead', 'crit', 'dim']) defs.append(el('marker', { id: 'ah' + (k ? '-' + k : ''), class: k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, el('path', { d: 'M1 1 L9 5 L1 9 z' })));
+  svg.append(defs);
+  const crit = ui.focus ? ui.focus.crit.edges : new Set();
+  for (const t of tasks) for (const a of t.after) {
+    const u = byId(a); const dep = L.pos[a], me = L.pos[t.id];
+    if (!dep || !me) continue;
+    const dh = nodeEls.get(a).offsetHeight || 70, mh = nodeEls.get(t.id).offsetHeight || 70;
+    let d;
+    if (dep.col === me.col) { const x1 = me.x + 24, y1 = me.y, x2 = dep.x + dep.w / 2, y2 = dep.y + dh; d = 'M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (y1 - 18) + ' ' + x2 + ' ' + (y2 + 18) + ' ' + x2 + ' ' + y2; }
+    else { const x1 = me.x + me.w, y1 = me.y + mh / 2, x2 = dep.x, y2 = dep.y + dh / 2; const mx = (x1 + x2) / 2; d = 'M' + x1 + ' ' + y1 + ' C' + mx + ' ' + y1 + ' ' + mx + ' ' + y2 + ' ' + x2 + ' ' + y2; }
+    let cls = '';
+    if (!u || u.state === 'failed' || u.state === 'canceled') cls = 'dead';
+    else if (isStuck(u) && isOpen(t)) cls = 'hot';
+    if (crit.has(a + '>' + t.id)) cls = 'crit';
+    if (!matchesFilter(t) && !matchesFilter(u)) cls = 'dim';
+    svg.append(el('path', { d, class: cls, 'marker-end': 'url(#ah' + (cls ? '-' + cls : '') + ')' }));
+  }
+  canvas.append(svg);
+}
+
+/* ---------------- phone layout ---------------- */
+function renderMobile() {
+  const box = document.getElementById('mlist'); box.replaceChildren();
+  const tasks = visibleTasks();
+  const filtering = ui.stateFilter !== 'all';
+  const urgency = (p) => { const mine = tasks.filter((t) => t.project === p); return mine.filter(needsYou).length * 100 + mine.filter(isStuck).length * 10 + mine.filter(isMoving).length; };
+  const projects = Object.keys(PROJECTS).filter((p) => tasks.some((t) => t.project === p)).sort((a, b) => urgency(b) - urgency(a));
+  if (!ui.mOpen) ui.mOpen = new Set(projects.slice(0, 1)); // first visit: only the most urgent project is open
+  for (const p of projects) {
+    const all = tasks.filter((t) => t.project === p);
+    const mine = filtering ? all.filter(matchesFilter) : all;
+    if (filtering && !mine.length) continue;
+    const info = PROJECTS[p], su = slotsUsed(p), lock = lockOf(p), warn = HOSTS[info.host].warn, holds = holdsOf(p);
+    const open = filtering || ui.mOpen.has(p);
+    const you = all.filter(needsYou).length, stuck = all.filter((t) => isStuck(t) && !needsYou(t)).length, mov = all.filter(isMoving).length, q = all.filter((t) => t.state === 'queued').length, done = all.filter((t) => !isOpen(t)).length;
+    const sum = el('span', { class: 'msum' });
+    const cnt = (n, cls, lbl) => n ? sum.append(el('span', { class: 'mc ' + cls }, el('i'), n + ' ' + lbl)) : null;
+    cnt(you, 'you', you === 1 ? 'needs you' : 'need you'); cnt(stuck, 'stuck', 'stuck'); cnt(mov, 'mov', 'moving'); cnt(q, 'q', 'queued'); cnt(done, 'done', 'done');
+    const marks = el('span', { class: 'mmarks' }, warn ? el('span', { class: 'bad', title: warn }, '⚠') : null, holds.length ? el('span', { class: 'bad' }, holds.length + ' hold') : null, lock ? el('span', { class: lock.stale ? 'bad' : '', style: { color: lock.stale ? '' : 'var(--s-merging)' } }, icon('i-lock')) : null, info.paused ? el('span', { style: { color: 'var(--s-paused)' } }, '‖') : null);
+    const head = el('button', { class: 'mproj-h', 'aria-expanded': open, onclick: () => { if (filtering) return; if (ui.mOpen.has(p)) ui.mOpen.delete(p); else ui.mOpen.add(p); render(); } },
+      el('span', { class: 'mph' }, el('h2', {}, projTag(p)), marks, el('span', { class: 'grow' }), el('span', { class: 'slotlbl' }, su.used + '/' + info.max), el('span', { class: 'chev' + (open ? ' open' : '') }, '›')),
+      sum);
+    const card = el('section', { class: 'card mproj' + (open ? ' open' : '') }, head);
+    if (open) {
+      if (warn) card.append(el('div', { class: 'mbanner hold' }, '⚠ ' + warn));
+      for (const h of holds) card.append(el('div', { class: 'mbanner hold' }, h.kind + ' hold · ' + h.reason.split(':')[0], el('button', { class: 'btn', onclick: (ev) => act.lift(h, ev.currentTarget) }, ui.confirm === 'lift:' + h.id ? 'Click again' : 'Lift')));
+      if (lock) card.append(el('div', { class: 'mbanner lock' + (lock.stale ? ' stale' : '') }, icon('i-lock'), 'merge lock: #' + (byId(lock.holder) || {}).pr + ' until ' + clock(lock.expires_at)));
+      if (info.paused) card.append(el('div', { class: 'mbanner', style: { background: 'var(--s-paused-bg)', color: 'var(--s-paused)' } }, '‖ paused ' + ago(info.paused) + ' ago · ' + info.pausedBy, el('button', { class: 'btn', onclick: () => act.projectResume(p) }, 'Resume')));
+      // chains: connected components, each read top-down like the graph reads left-right: earliest stage first,
+      // the task that waits above the task it waits for; finished tasks fold into one line at the bottom
+      const seen = new Set(); const chains = [];
+      for (const t of all) { if (seen.has(t.id)) continue; const ch = chainOf(t).filter((x) => all.includes(x)); ch.forEach((x) => seen.add(x.id)); chains.push(ch); }
+      const stage = (c) => { const o = c.filter(isOpen); return Math.min(...(o.length ? o : c).map(stageIdx)); };
+      const singles = chains.filter((c) => c.length === 1).flat(); const multi = chains.filter((c) => c.length > 1);
+      multi.sort((a, b) => stage(a) - stage(b));
+      const topo = (c) => { const out = [], s = new Set(); const v = (t) => { if (s.has(t.id)) return; s.add(t.id); t.after.map(byId).filter((u) => u && c.includes(u)).forEach(v); out.push(t); }; [...c].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)).forEach(v); return out.reverse(); };
+      for (const c of multi) {
+        const ord = topo(c).filter((t) => mine.includes(t)); if (!ord.length) continue;
+        const key = p + ':' + c.map((t) => t.id).sort()[0];
+        const openRows = ord.filter(isOpen), doneRows = ord.filter((t) => !isOpen(t));
+        const showDone = filtering || ui.mDone.has(key);
+        const rows = showDone ? ord : openRows;
+        const sec = el('div', { class: 'chain' }, el('div', { class: 'chain-h' }, el('span', {}, 'Chain'), el('span', { class: 'prog' }, (c.length - c.filter(isOpen).length) + ' of ' + c.length + ' done')));
+        rows.forEach((t, i) => { const first = i === 0, last = i === rows.length - 1 && (showDone || !doneRows.length); sec.append(mrow(t, first && last ? 'only' : first ? 'first' : last ? 'last' : '')); });
+        if (!showDone && doneRows.length) sec.append(el('button', { class: 'mstub', onclick: () => { ui.mDone.add(key); render(); } }, el('span', { class: 'rail' }, el('i')), doneRows.length + ' done ✓ · show'));
+        card.append(sec);
+      }
+      const sing = singles.filter((t) => mine.includes(t)).sort((a, b) => stageIdx(a) - stageIdx(b));
+      const openS = sing.filter(isOpen), doneS = sing.filter((t) => !isOpen(t));
+      if (sing.length) {
+        const key = p + ':singles'; const showDone = filtering || ui.mDone.has(key);
+        const sec = el('div', { class: 'chain singles' });
+        (showDone ? sing : openS).forEach((t) => sec.append(mrow(t, 'only')));
+        if (!showDone && doneS.length) sec.append(el('button', { class: 'mstub', onclick: () => { ui.mDone.add(key); render(); } }, el('span', { class: 'rail only' }, el('i')), doneS.length + ' done ✓ · show'));
+        card.append(sec);
+      }
+    }
+    box.append(card);
+  }
+  if (!box.childElementCount) box.append(el('p', { class: 'muted', style: { padding: '12px 4px' } }, 'Nothing matches this filter.'));
+}
+// mrow is one task on the phone: title and state, a reason line only when the task waits or is stuck.
+function mrow(t, posCls) {
+  const ps = pillState(t); const reason = stuckReason(t); const ds = openDownstream(t).length;
+  const attention = needsYou(t) || isStuck(t) || isDeadWait(t) || isRed(t);
+  const row = el('button', { class: 'mrow ' + posCls + (t.state === 'done' ? ' done' : '') + (t.state === 'needs_owner' ? ' stuck-owner' : '') + (t.state === 'failed' || isRed(t) ? ' stuck-failed' : '') + (t.state === 'paused' ? ' stuck-paused' : '') + (isDeadWait(t) ? ' dead' : ''), 'data-id': t.id, style: { '--dc': stateColor(t) }, onclick: () => select(t.id) },
+    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
+    el('span', { class: 'mb' }, el('span', { class: 'mt' }, t.title),
+      el('span', { class: 'ms' }, pill(ps), t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null, ds && attention ? el('span', { class: 'bad' }, 'blocks ' + ds) : null),
+      attention && t.state !== 'done' ? el('span', { class: 'why' }, reason.text) : null,
+      needsYou(t) ? el('span', { class: 'acts-inline' }, el('span', { class: 'btn primary', role: 'button' }, t.state === 'needs_owner' ? 'Answer' : isReady(t) ? 'Review & go' : t.state === 'failed' ? 'Resume or release' : 'Resume')) : null),
+    el('span', { class: 'chev' }, '›'));
+  return row;
+}
+
+/* ---------------- detail ---------------- */
+const REVEAL_PAD = 16;
+// select opens the drawer over the graph. The graph keeps its zoom; the view is saved once on open and the node is
+// scrolled into the uncovered part only when the drawer or the viewport edge hides it.
+function select(id, scroll) {
+  const pipe = document.getElementById('pipe');
+  const opening = !ui.sel;
+  if (opening && !isMobile()) ui.saved = { sl: pipe.scrollLeft, st: pipe.scrollTop, sy: window.scrollY, zoom: ui.zoom };
+  ui.sel = id; ui.confirm = null; render();
+  if (!isMobile()) {
+    if (opening) { const d = document.getElementById('detailDesk'); d.classList.remove('enter'); void d.offsetWidth; d.classList.add('enter'); }
+    revealNode(id, scroll);
+  }
+}
+// revealNode scrolls the graph by the smallest amount that uncovers the node; `page` also scrolls the window to the graph.
+function revealNode(id, page) {
+  const pipe = document.getElementById('pipe'), n = nodeEls.get(id), drawer = document.getElementById('detailDesk');
+  if (!n) return;
+  const pr = pipe.getBoundingClientRect(), nr = n.getBoundingClientRect();
+  const dr = drawer.childElementCount ? drawer.getBoundingClientRect() : null;
+  const right = Math.min(pr.right - 14, dr && dr.left > pr.left ? dr.left - REVEAL_PAD : pr.right - 14);
+  let dx = 0, dy = 0;
+  if (nr.right > right) dx = nr.right - right; else if (nr.left < pr.left + REVEAL_PAD) dx = nr.left - pr.left - REVEAL_PAD;
+  const head = document.getElementById('colhead').offsetHeight;
+  if (nr.bottom > pr.bottom - REVEAL_PAD) dy = nr.bottom - pr.bottom + REVEAL_PAD; else if (nr.top < pr.top + head + REVEAL_PAD) dy = nr.top - pr.top - head - REVEAL_PAD;
+  if (dx || dy) pipe.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+  if (page) pipe.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+// closeDetail restores the exact view from before the drawer opened; zoom and focus were never touched by it.
+function closeDetail() {
+  ui.sel = null; ui.confirm = null; render();
+  const saved = ui.saved; ui.saved = null;
+  if (saved && !isMobile() && saved.zoom === ui.zoom) { document.getElementById('pipe').scrollTo({ left: saved.sl, top: saved.st }); window.scrollTo({ top: saved.sy }); }
+}
+function renderDetail() {
+  const desk = document.getElementById('detailDesk'), sheet = document.getElementById('sheet'), bg = document.getElementById('sheetBg');
+  const t = ui.sel && byId(ui.sel); const mobile = isMobile();
+  desk.replaceChildren(); sheet.replaceChildren();
+  sheet.classList.toggle('on', !!t && mobile); bg.classList.toggle('on', !!t && mobile);
+  if (!t) return;
+  const host = mobile ? sheet : desk;
+  host.style.setProperty('--pc', pcolor(t.project));
+  host.append(detailContent(t, mobile));
+}
+// nowBox is the state-specific "what is going on and what can you do" box; the detail panel and the review mode share it.
+function nowBox(t) {
+  const r = latestRun(t), g = gateOf(t), q = questionOf(t), info = PROJECTS[t.project];
+  const reason = stuckReason(t);
+  const why = el('div', { class: 'why', style: { '--wc': stateColor(t), '--wb': 'color-mix(in srgb, ' + stateColor(t) + ' 10%, var(--panel))' } });
+  if (q) {
+    why.append(el('b', {}, q.kind + ' question · asked ' + ago(q.asked_at) + ' ago · task rev ' + q.task_revision), el('p', { class: 'qtext' }, q.question));
+    const opts = el('div', { class: 'opts' });
+    q.options.forEach((o, i) => opts.append(el('button', { class: 'opt' + (i + 1 === q.recommended ? ' rec' : ''), onclick: () => act.answer(q, String(i + 1)) }, el('span', { class: 'k' }, i + 1), el('span', {}, el('b', {}, o.label), el('small', {}, o.description)), i + 1 === q.recommended ? el('span', { class: 'rec-tag' }, 'recommended') : el('span'))));
+    if (q.allow_text) opts.append(el('form', { style: { display: 'flex', gap: '6px' }, onsubmit: (ev) => { ev.preventDefault(); const v = ev.target.elements.text.value.trim(); if (v) act.answer(q, v); } }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer', style: { flex: 1, minHeight: '38px', border: '1px solid var(--line-2)', borderRadius: '8px', padding: '0 10px', background: 'var(--panel)', color: 'var(--fg)', font: 'inherit' } }), el('button', { class: 'btn', type: 'submit' }, 'Send')));
+    why.append(opts, el('small', { class: 'muted' }, 'The answer carries question_id and revision; a stale one is refused (409) and the card refreshes.'));
+  } else if (t.state === 'failed') {
+    const ds = openDownstream(t);
+    why.append(el('b', {}, 'Run ' + r.number + ' ' + r.state.replace('_', ' ') + ' ' + ago(r.ended_at) + ' ago'), r.result ? el('div', {}, 'Result ', el('b', {}, r.result.kind), ': ', r.result.text) : null,
+      ds.length ? el('div', {}, ds.length + ' task' + (ds.length > 1 ? 's wait' : ' waits') + ' on it: ' + ds.map((d) => d.id).join(', ') + '. Resume starts a new run; release drops the wait so they start without it.') : null);
+    const acts = el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => act.resume(t) }, 'Resume (new run)'));
+    for (const d of ds.filter((d) => d.after.includes(t.id))) acts.append(el('button', { class: 'btn', onclick: () => act.release(d, t.id) }, 'Release ' + d.id + ' · drop this wait'));
+    acts.append(el('button', { class: 'btn danger', onclick: (ev) => act.cancel(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'cancel:' + t.id ? 'Click again to cancel' : 'Cancel')));
+    why.append(acts);
+  } else if (t.state === 'paused') {
+    why.append(el('b', {}, 'Paused with the project'), el('div', {}, reason.text + '. The worker session keeps its context; resume continues run ' + r.number + '.'), el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => act.projectResume(t.project) }, 'Resume project ' + t.project), el('button', { class: 'btn', onclick: () => act.resume(t) }, 'Resume this task only')));
+  } else if (t.state === 'gating' && g) {
+    const vd = el('div', { class: 'verdicts' });
+    for (const c of g.checks) vd.append(el('div', { class: 'vd' }, el('div', { class: 'l' }, 'CI'), el('div', { class: 'v ' + (c.state === 'success' ? 'ok' : c.state === 'failure' ? 'bad' : 'pend') }, (c.state === 'success' ? '✓ ' : c.state === 'failure' ? '✕ ' : '◌ ') + c.name), c.detail ? el('small', {}, c.detail) : null));
+    vd.append(el('div', { class: 'vd' }, el('div', { class: 'l' }, 'Review'), el('div', { class: 'v ' + (g.review.state === 'success' ? 'ok' : 'pend') }, g.review.state === 'success' ? '✓ fanin/review' : '◌ pending'), g.review.summary ? el('small', {}, g.review.summary) : null));
+    vd.append(el('div', { class: 'vd' }, el('div', { class: 'l' }, 'Scope'), el('div', { class: 'v ok' }, '✓ fanin/scope')));
+    why.append(el('b', {}, 'Gate ' + g.verdict + (g.cause ? ' · ' + g.cause : '') + ' · head ' + g.head + ' · ' + ago(g.at_iso) + ' ago' + (g.next ? ' · next poll in ' + g.next + ' s' : '')), vd);
+    if (isRed(t)) why.append(el('div', {}, 'The worker is on fix round ' + g.fix_round + ' of ' + g.fix_max + '. After the last round the task fails and you decide.' + (openDownstream(t).length ? ' ' + openDownstream(t).map((d) => d.id).join(' and ') + ' wait for this PR.' : '')));
+    if (g.held) why.append(el('div', {}, 'GREEN, but the ' + holdsOf(t.project).map((h) => h.kind).join('/') + ' hold on ' + t.project + ' stops every merge. It lifts itself when the fix task lands, or you lift it in the lane header.'));
+    const acts = el('div', { class: 'acts' });
+    if (isReady(t)) acts.append(el('button', { class: 'btn primary', onclick: (ev) => act.go(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'go:' + t.id ? 'Click again to merge #' + t.pr : 'Go · merge #' + t.pr)));
+    if (g.ready && info.policy === 'auto' && !g.held) why.append(el('small', { class: 'muted' }, 'merge.policy auto: fanind merges on its own.'));
+    acts.append(el('a', { class: 'btn', href: 'https://' + info.repo + '/pull/' + t.pr, target: '_blank', rel: 'noopener' }, icon('i-pr'), 'Open PR #' + t.pr), el('button', { class: 'btn danger', onclick: (ev) => act.cancel(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'cancel:' + t.id ? 'Click again to cancel' : 'Cancel')));
+    why.append(acts);
+  } else if (t.state === 'post_merge') {
+    const l = lockOf(t.project);
+    why.append(el('b', {}, g && g.lockWait ? 'Go given · waits for the ' + t.project + ' merge lock' : 'Merge in flight on #' + t.pr), el('div', {}, g && g.lockWait ? 'The lock is held by ' + (l ? l.holder + ' until ' + clock(l.expires_at) : 'another merge') + '. The merge starts when it frees.' : 'Auto-merge is armed on the forge; fanind holds the lock until ' + (l ? clock(l.expires_at) : 'the merge lands') + ' and runs no gate turn for this task meanwhile.'), el('div', { class: 'acts' }, el('a', { class: 'btn', href: 'https://' + info.repo + '/pull/' + t.pr, target: '_blank', rel: 'noopener' }, icon('i-pr'), 'Open PR #' + t.pr)));
+  } else if (t.state === 'running') {
+    why.append(el('b', {}, 'Run ' + r.number + ' on ' + r.agent + ' (' + r.host + ') · ' + r.state + ' since ' + ago(r.started_at) + ' ago'), r.progress ? el('div', {}, '“' + r.progress + '”') : null,
+      el('div', {}, el('small', { class: 'muted' }, 'context ' + r.context_pct + '% · ' + fmtTok(r.budget.total_tokens) + ' tokens'), el('div', { class: 'meter' + (r.context_pct > 85 ? ' warn' : '') }, el('i', { style: { width: r.context_pct + '%' } }))),
+      t.shape === 'fix' ? el('div', {}, 'CI fix task on slot ' + r.slot + ' (max_parallel + 1); the ci hold lifts when its PR lands.') : null,
+      el('div', { class: 'acts' }, el('button', { class: 'btn danger', onclick: (ev) => act.cancel(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'cancel:' + t.id ? 'Click again to cancel' : 'Cancel'))));
+  } else if (t.state === 'queued') {
+    const ups = t.after.map((a) => byId(a) || { id: a, state: 'canceled', title: '(not in snapshot)' });
+    why.append(el('b', {}, isDeadWait(t) ? 'Dead wait' : isBlocked(t) ? 'Waits for ' + ups.filter(isOpen).length + ' task' + (ups.filter(isOpen).length > 1 ? 's' : '') : 'Ready to start'), el('div', {}, reason.text));
+    if (isDeadWait(t)) why.append(el('div', { class: 'acts' }, ...t.after.filter((a) => { const u = byId(a); return !u || u.state === 'failed' || u.state === 'canceled'; }).map((a) => el('button', { class: 'btn primary', onclick: () => act.release(t, a) }, 'Release · drop wait on ' + a))));
+    why.append(el('div', { class: 'acts' }, el('button', { class: 'btn danger', onclick: (ev) => act.cancel(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'cancel:' + t.id ? 'Click again to cancel' : 'Cancel'))));
+  } else if (t.state === 'done') {
+    why.append(el('b', {}, 'Merged #' + t.pr + ' · ' + ago(t.updated_at) + ' ago'), el('div', { class: 'acts' }, el('a', { class: 'btn', href: 'https://' + info.repo + '/pull/' + t.pr, target: '_blank', rel: 'noopener' }, icon('i-pr'), 'Open PR #' + t.pr)));
+  } else { why.append(el('b', {}, t.state), el('div', {}, reason.text)); }
+  return why;
+}
+function detailContent(t, mobile) {
+  const ps = pillState(t), r = latestRun(t), g = gateOf(t), q = questionOf(t), info = PROJECTS[t.project];
+  const frag = document.createDocumentFragment();
+  const chips = el('div', { class: 'chips' }, el('span', { class: 'chip' }, t.shape), el('span', { class: 'chip' }, icon('i-cpu'), t.model.replace('claude-', '')), r ? el('span', { class: 'chip kind-' + info.kind }, icon('i-bot'), r.agent + ' · ' + r.host) : null,
+    t.pr ? el('a', { class: 'chip', href: 'https://' + info.repo + '/pull/' + t.pr, target: '_blank', rel: 'noopener' }, icon('i-pr'), '#' + t.pr) : null, (t.branch || (r && r.branch)) ? el('span', { class: 'chip mono' }, t.branch || r.branch) : null);
+  frag.append(el('div', { class: 'dh' }, mobile ? el('div', { class: 'handle' }) : null,
+    el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, projTag(t.project), tid(t.id), el('span', { class: 'grow' }), el('button', { class: 'btn sm ghost dclose', onclick: closeDetail, 'aria-label': 'Close' }, '✕')),
+    el('h2', {}, t.title), el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, pill(ps), el('span', { class: 'ago' }, 'updated ' + ago(t.updated_at) + ' ago · created ' + ago(t.created_at) + ' ago · rev ' + (t.revision || 7))), chips));
+  const body = el('div', { class: 'body' });
+  // stage strip
+  const stages = ['queued', 'running', 'gating', 'merging', 'done']; const cur = stageOf(t) === 'owner' ? (t.state === 'failed' || t.state === 'paused' || t.state === 'needs_owner' ? (r && r.result && r.result.pr ? 'gating' : 'running') : 'running') : stageOf(t);
+  const ci = stages.indexOf(cur);
+  body.append(el('div', { class: 'stages', 'aria-label': 'Stage' }, ...stages.map((s, i) => el('div', { class: i < ci ? 'past' : i === ci ? 'on' : '', style: i === ci ? { '--sc': stateColor(t), '--sc-bg': 'color-mix(in srgb, ' + stateColor(t) + ' 16%, transparent)' } : {} }, i === ci && stageOf(t) === 'owner' ? STATES[ps][1] : s))));
+  body.append(el('div', { class: 'box' }, el('h3', {}, 'Now'), nowBox(t)));
+  // focus / chain
+  const chain = chainOf(t);
+  if (chain.length > 1) {
+    const ups = t.after.map((a) => byId(a)).filter(Boolean), downs = downstreamOf(t);
+    const li = (x, lbl) => el('li', {}, el('span', { class: 'muted', style: { width: '48px', flex: 'none', fontSize: '12px' } }, lbl), el('span', { class: 'tt' }, el('a', { href: '#', onclick: (ev) => { ev.preventDefault(); select(x.id, true); } }, x.title)), pill(pillState(x)));
+    body.append(el('div', { class: 'box' }, el('h3', {}, 'Chain', el('span', { class: 'grow' }), el('button', { class: 'btn sm', onclick: () => toggleFocus(t) }, icon('i-focus'), ui.focus && ui.focus.root === t.id ? 'Exit focus' : 'Focus chain')),
+      el('ul', { class: 'deplist' }, ...ups.map((x) => li(x, 'after')), ...downs.map((x) => li(x, 'blocks')))));
+  }
+  // runs timeline
+  const runs = runsOf(t);
+  if (runs.length) body.append(el('div', { class: 'box' }, el('h3', {}, 'Runs'), el('ul', { class: 'tl' }, ...runs.map((x) => el('li', { style: { '--dc': ['working', 'starting', 'reported'].includes(x.state) ? 'var(--s-running)' : x.state === 'succeeded' ? 'var(--s-done)' : ['failed', 'timed_out'].includes(x.state) ? 'var(--s-failed)' : 'var(--s-queued)' } }, el('span', { class: 'dot' }),
+    el('div', { class: 'rh' }, el('b', {}, 'run ' + x.number), el('span', { class: 'chip' }, x.agent + ' · slot ' + x.slot), el('span', { class: 'ago' }, x.state.replace('_', ' ') + ' · ' + clock(x.started_at) + (x.ended_at ? '–' + clock(x.ended_at) : ' →'))),
+    el('div', { class: 'rd' }, [x.result ? 'result ' + x.result.kind + (x.result.pr ? ' #' + x.result.pr : '') : 'no result yet', fmtTok(x.budget.total_tokens) + ' tokens', x.budget.fix_rounds ? x.budget.fix_rounds + ' fix round' + (x.budget.fix_rounds > 1 ? 's' : '') : null, x.budget.stalls ? x.budget.stalls + ' stall' + (x.budget.stalls > 1 ? 's' : '') : null, x.context_pct != null && !x.ended_at ? 'ctx ' + x.context_pct + '%' : null].filter(Boolean).join(' · ')))))));
+  // facts
+  body.append(el('div', { class: 'box' }, el('h3', {}, 'Task'), el('dl', { class: 'kv' }, el('dt', {}, 'Project'), el('dd', {}, t.project + ' · ' + info.forge + ' · merge ' + info.policy), el('dt', {}, 'Worker'), el('dd', {}, info.kind + ' on ' + info.host + ' · ' + slotsUsed(t.project).used + '/' + info.max + ' slots'), el('dt', {}, 'After'), el('dd', {}, t.after.length ? t.after.join(', ') : '—'), el('dt', {}, 'Prompt'), el('dd', {}, el('pre', { class: 'out' }, t.prompt)))));
+  frag.append(body);
+  if (mobile) {
+    const acts = el('div', { class: 'sheet-acts' });
+    if (q) acts.append(el('button', { class: 'btn primary', onclick: () => act.answer(q, String(q.recommended)) }, 'Answer ' + q.recommended + ' (recommended)'));
+    else if (isReady(t)) acts.append(el('button', { class: 'btn primary', onclick: (ev) => act.go(t, ev.currentTarget) }, el('span', {}, ui.confirm === 'go:' + t.id ? 'Tap again to merge #' + t.pr : 'Go · merge #' + t.pr)));
+    else if (t.state === 'failed') acts.append(el('button', { class: 'btn primary', onclick: () => act.resume(t) }, 'Resume'));
+    else if (t.state === 'paused') acts.append(el('button', { class: 'btn primary', onclick: () => act.projectResume(t.project) }, 'Resume project'));
+    else if (isDeadWait(t)) acts.append(el('button', { class: 'btn primary', onclick: () => act.release(t, t.after[0]) }, 'Release'));
+    if (t.pr) acts.append(el('a', { class: 'btn', href: 'https://' + info.repo + '/pull/' + t.pr, target: '_blank', rel: 'noopener' }, 'PR #' + t.pr));
+    acts.append(el('button', { class: 'btn', onclick: closeDetail }, 'Close'));
+    frag.append(acts);
+  }
+  return frag;
+}
+function toggleFocus(t) {
+  if (ui.focus && ui.focus.root === t.id) ui.focus = null;
+  else { const ch = chainOf(t); ui.focus = { root: t.id, ids: new Set(ch.map((x) => x.id)), crit: criticalPath(t) }; }
+  ui.zoomSet = false; render();
+}
+
+/* ---------------- wiring ---------------- */
+function setTheme(v) { if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v; try { localStorage.setItem('fanin-theme', v); } catch (e) { /* storage blocked */ } render(); }
+document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+document.getElementById('themeCycle').addEventListener('click', () => { const cur = document.documentElement.dataset.theme || 'auto'; setTheme(cur === 'auto' ? 'light' : cur === 'light' ? 'dark' : 'auto'); toast('Theme: ' + (document.documentElement.dataset.theme || 'auto')); });
+try { const q = new URLSearchParams(location.search).get('theme'); const v = q || localStorage.getItem('fanin-theme'); if (v && v !== 'auto') document.documentElement.dataset.theme = v; } catch (e) { /* storage blocked */ }
+document.getElementById('legendBtn').addEventListener('click', () => { ui.legend = !ui.legend; render(); if (ui.legend && isMobile()) document.getElementById('legend').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+document.getElementById('legendClose').addEventListener('click', () => { ui.legend = false; render(); });
+document.getElementById('focusExit').addEventListener('click', () => { ui.focus = null; ui.zoomSet = false; render(); });
+document.getElementById('sheetBg').addEventListener('click', closeDetail);
+document.getElementById('resetBtn').addEventListener('click', () => { S = seed(); ui.sel = null; ui.focus = null; ui.simStep = 0; ui.stateFilter = 'all'; ui.projects.clear(); nodeEls.forEach((n) => n.remove()); nodeEls.clear(); render(); toast('Mock data reset'); });
+document.getElementById('simBtn').addEventListener('click', () => { if (ui.simStep >= SIM.length) return; const msg = SIM[ui.simStep++](); render(); toast('event: ' + msg); });
+document.getElementById('zin').addEventListener('click', () => zoomTo(ui.zoom * 1.2));
+document.getElementById('zout').addEventListener('click', () => zoomTo(ui.zoom / 1.2));
+document.getElementById('zfit').addEventListener('click', () => { ui.zoomSet = false; render(); });
+function zoomTo(z) { ui.zoom = Math.min(1.6, Math.max(.4, z)); ui.zoomSet = true; render(); }
+const pipe = document.getElementById('pipe');
+pipe.addEventListener('wheel', (ev) => { if (!ev.ctrlKey && !ev.metaKey) return; ev.preventDefault(); zoomTo(ui.zoom * (ev.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+let drag = null;
+pipe.addEventListener('pointerdown', (ev) => { if (ev.button !== 0 || ev.target.closest('.zoomctl, .chip')) return; drag = { x: ev.clientX, y: ev.clientY, sl: pipe.scrollLeft, st: pipe.scrollTop, moved: false }; });
+pipe.addEventListener('pointermove', (ev) => { if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 5) return; drag.moved = true; pipe.classList.add('dragging'); pipe.scrollLeft = drag.sl - dx; pipe.scrollTop = drag.st - dy; });
+const endDrag = () => { if (drag && drag.moved) pipe.addEventListener('click', (e) => e.stopPropagation(), { capture: true, once: true }); drag = null; pipe.classList.remove('dragging'); };
+pipe.addEventListener('pointerup', endDrag); pipe.addEventListener('pointercancel', endDrag); pipe.addEventListener('pointerleave', endDrag);
+document.addEventListener('keydown', (ev) => {
+  if (ev.target.matches('input, textarea')) { if (ev.key === 'Escape') ev.target.blur(); return; }
+  if (ui.review) { reviewKey(ev); return; }
+  if (ev.key === 'Escape') { if (ui.sel) closeDetail(); else if (ui.focus) { ui.focus = null; ui.zoomSet = false; render(); } else if (ui.legend) { ui.legend = false; render(); } }
+  if (ev.key === 'f' && ui.sel) toggleFocus(byId(ui.sel));
+  if (ev.key === 'l') { ui.legend = !ui.legend; render(); }
+});
+document.getElementById('reviewBtn').addEventListener('click', openReview);
+document.getElementById('rvClose').addEventListener('click', closeReview);
+// swipe on a touch screen: left = next, right = previous
+let swipe = null;
+document.getElementById('rvBody').addEventListener('pointerdown', (ev) => { swipe = ev.pointerType === 'touch' ? { x: ev.clientX, y: ev.clientY } : null; });
+document.getElementById('rvBody').addEventListener('pointerup', (ev) => { if (!swipe) return; const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y; swipe = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) reviewMove(dx < 0 ? 1 : -1); });
+document.querySelectorAll('.nav a, .tabbar a').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); if (a.getAttribute('href') === '#review') { openReview(); return; } if (!a.getAttribute('href').includes('pipeline')) toast('Mockup: only the Pipeline view is built here (' + a.getAttribute('href') + ')'); }));
+document.getElementById('legendStates').replaceChildren(...[['queued', 'not started, no open dependency'], ['blocked', 'queued behind an open dependency'], ['running', 'a worker run is active'], ['gating', 'PR open, CI and review running'], ['fixing', 'gate RED on CI, worker fixes (round n of m)'], ['ready', 'gate GREEN, waits for your go'], ['needs_owner', 'the worker asked a question'], ['paused', 'paused with its project'], ['failed', 'run failed or timed out; resume or cancel'], ['post_merge', 'go given or auto; merge in flight under the project lock'], ['done', 'merged']].map(([s, d]) => [pill(s), el('span', {}, d)]).flat());
+let rs; window.addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { ui.zoomSet = false; render(); }, 120); });
+render();
+</script>
+</body>
+</html>
