@@ -121,3 +121,10 @@ func TestRunKillsTheProcessGroupAtTheLimit(t *testing.T) {
 		}
 	})
 }
+
+func TestRunMissingProgramIsErrProgramMissing(t *testing.T) {
+	_, err := exec.Runner{}.Run(context.Background(), runtime.Cmd{Argv: []string{"fanin-no-such-program"}, Timeout: time.Minute})
+	if !errors.Is(err, runtime.ErrProgramMissing) {
+		t.Fatalf("err = %v, want ErrProgramMissing", err)
+	}
+}

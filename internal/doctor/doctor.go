@@ -46,6 +46,8 @@ const (
 	CheckReviewImage = "review-image"
 	// CheckHC checks hc's version and machines for a project on worker_runtime hc (HC-18).
 	CheckHC = "hc"
+	// CheckDaemonPath checks that fanind's tools resolve on the PATH of the fanind unit, not the shell's (HC-18).
+	CheckDaemonPath = "daemon-path"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -62,6 +64,8 @@ type Deps struct {
 	ConfigDir string
 	Getenv    func(string) string
 	Runner    runtime.Runner
+	// FindInPath resolves a program in the dirs of a PATH value; nil means the executables on disk.
+	FindInPath func(name, path string) (string, error)
 }
 
 // Result is one row of the table.
@@ -88,6 +92,9 @@ type doctor struct {
 	cfg     config.Config
 	secrets []string
 	res     []Result
+	// unitPath is the PATH of the fanind unit; unitPathErr says why it is unknown.
+	unitPath    string
+	unitPathErr error
 }
 
 // Run checks every component. An invalid config fails its row and every row that depends on it.
@@ -113,6 +120,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	}
 	dr.store()
 	dr.herdr(ctx)
+	dr.daemonPath(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
 		dr.protection(ctx, p)

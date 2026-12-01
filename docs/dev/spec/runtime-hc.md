@@ -69,6 +69,7 @@ status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never 
    - `name_taken`: `hc get` on the name (`<host>/<agent>` for a remote host); a live terminal labelled with this run is the run's own (started,
      go on, like SP-3); any other is `ErrAgentTaken`, no prompt.
    - `invalid_params`, `invalid_template`, `config`: `ErrInvalidSpec` at once, never retried (SP-15).
+   - A missing `hc` executable (`runtime.ErrProgramMissing`) is `ErrStartFailed` at once with the unit PATH hint (HC-19).
    - `machine_unknown`: `ErrInvalidSpec` naming the host and the fix `hc machine add`.
    - `spawn_failed`, `unavailable`, a timeout or an unreadable answer: retry after `StartInterval`, up to
      `StartTries`; the last is `ErrStartFailed` with hc's last error (SP-2).
@@ -264,7 +265,8 @@ In [`scenarios.md`](../scenarios.md), section 31, with their tests:
 | HC-15 | a silent or ended stream is re-opened; a change made meanwhile yields its event once; after the retries `unreachable` |
 | HC-16 | a `finished` or `removed` terminal is `gone` and the channel closes |
 | HC-17 | `worker_runtime` picks the runtime per project, herdr by default; a run keeps the runtime it started in |
-| HC-18 | `fanin doctor` checks hc's version and host for each project on hc |
+| HC-18 | `fanin doctor` checks hc's version and host for each project on hc, and resolves tools on the fanind unit's PATH |
+| HC-19 | a missing `hc` executable fails the start at once, never retried |
 
 ## Not yet
 

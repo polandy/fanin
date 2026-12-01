@@ -102,6 +102,10 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec) (runAnswer, err
 				return a, nil
 			}
 		}
+		if errors.Is(runErr, runtime.ErrProgramMissing) {
+			return runAnswer{}, fmt.Errorf("%w: %s is not on the PATH of the fanind service; add its directory to the unit's path: %w",
+				runtime.ErrStartFailed, Program, runErr)
+		}
 		switch k := hcKind(runErr); k {
 		case kindNameTaken:
 			return r.adopt(ctx, spec, runErr)

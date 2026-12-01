@@ -37,6 +37,10 @@ func (d *doctor) hc(ctx context.Context, p config.Project) {
 		d.add(CheckHC, p.Name, fmt.Errorf("hc %s is older than %s; run hc update", v, hcMinVersion))
 		return
 	}
+	if err := d.onUnitPath(hcProgram); err != nil {
+		d.add(CheckHC, p.Name, err)
+		return
+	}
 	if p.Host == config.HostLocal {
 		d.add(CheckHC, p.Name, nil, "hc "+v+" on host "+p.Host)
 		return
