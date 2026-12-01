@@ -50,7 +50,7 @@ func TestDerivedUI4(t *testing.T) {
 	}
 }
 
-// TestOfUI5 covers SCENARIOS UI-4 and UI-5: an override wins over the derived colour and must be a palette name.
+// TestOfUI5 (see SCENARIOS UI-4, UI-5): an override wins over the derived colour and must be a palette name.
 func TestOfUI5(t *testing.T) {
 	for _, tc := range []struct {
 		name, project, override, want string
@@ -78,7 +78,7 @@ func TestOfUI5(t *testing.T) {
 	}
 }
 
-// TestValidUI5 covers SCENARIOS UI-5: only the eight lower-case names are valid.
+// TestValidUI5 (see SCENARIOS UI-5): only the eight lower-case names are valid.
 func TestValidUI5(t *testing.T) {
 	for _, n := range Names() {
 		if !Valid(n) {

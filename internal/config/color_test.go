@@ -32,7 +32,7 @@ func TestLoadColorUI4(t *testing.T) {
 	}
 }
 
-// TestLoadRefusesABadColorUI5 covers SCENARIOS UI-5: an override that is no palette name fails with the file and
+// TestLoadRefusesABadColorUI5 (see SCENARIOS UI-5): an override that is no palette name fails with the file and
 // key named and the allowed names listed.
 func TestLoadRefusesABadColorUI5(t *testing.T) {
 	for _, tc := range []struct{ name, value string }{
@@ -59,7 +59,7 @@ func TestLoadRefusesABadColorUI5(t *testing.T) {
 	}
 }
 
-// TestColorSchemaMatchesPaletteUI5 covers SCENARIOS UI-5: the schema enum is the palette, in palette order.
+// TestColorSchemaMatchesPaletteUI5 (see SCENARIOS UI-5): the schema enum is the palette, in palette order.
 func TestColorSchemaMatchesPaletteUI5(t *testing.T) {
 	raw, err := schema.FS.ReadFile(schemaProject)
 	if err != nil {
