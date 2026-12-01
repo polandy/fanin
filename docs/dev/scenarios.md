@@ -1727,6 +1727,19 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   `internal/api/projectinfo_test.go`, `internal/api/renderfixture/fixture_test.go`, `internal/store/pause_test.go`,
   `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
+**UI-7**
+- Every open task is listed in exactly one board stage of its project: `next`, `waiting`, `decisions`, `running`
+  or `gating`. `running` gives the latest run's id, slot, host and start; `gating` gives the PR and the gate stage
+  (`checking`, `ready`, `merging`; `post_merge` is `merging`). A task that moves state moves stage in the next
+  snapshot; a blocked queued task stays in `next`; a task with a run but no PR has no `pr`. `ready` stays a subset of
+  `gating`, and the ST-2 sections keep their content.
+- Source: —. Test: `internal/api/board_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
+**UI-8**
+- The board's `failed` section counts the project's failed tasks and lists the newest four, last updated first,
+  each with its reason (the detail of its latest state change). Failed tasks stay under `waiting`.
+- Source: —. Test: `internal/api/board_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

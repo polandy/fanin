@@ -239,56 +239,6 @@ type TokenTotal struct {
 	Billable      int64  `json:"billable"`
 }
 
-// BoardTask is a task as the board lists it.
-type BoardTask struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	State     string    `json:"state"`
-	Shape     string    `json:"shape"`
-	UpdatedAt time.Time `json:"updated_at"`
-	// Blocked is set on a queued task with a dependency that is still open.
-	Blocked bool `json:"blocked,omitempty"`
-	// QuestionID names the open owner question of a task that waits for the owner.
-	QuestionID string `json:"question_id,omitempty"`
-	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
-	Reason string `json:"reason,omitempty"`
-	// Priority is set on a high task only (SCENARIOS CH-6).
-	Priority string `json:"priority,omitempty"`
-}
-
-// BoardDone is the Erledigt section: the tasks done in the project's current batch.
-type BoardDone struct {
-	Count  int         `json:"count"`
-	Newest []BoardTask `json:"newest"`
-}
-
-// BoardReady is a PR that passed the gate and waits for the owner's go.
-type BoardReady struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	PR    int    `json:"pr"`
-	// Verdict is the gate's verdict line, such as "GREEN fix it; changes code".
-	Verdict   string    `json:"verdict"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-// BoardProject is the board of one project (SCENARIOS ST-2).
-type BoardProject struct {
-	Project string `json:"project"`
-	// Done counts the tasks done since the oldest task that is still open was created, and lists the newest few.
-	Done BoardDone `json:"done"`
-	// Next are the queued tasks that have not started.
-	Next []BoardTask `json:"next"`
-	// Waiting are the tasks that wait on the owner: needs_owner or paused.
-	Waiting []BoardTask `json:"waiting"`
-	// Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
-	Ready []BoardReady `json:"ready"`
-	// Holds are the project's active CI and merge holds; each can be lifted.
-	Holds []Hold `json:"holds"`
-	// Decisions are the open decision-shaped tasks that are not already in Waiting.
-	Decisions []BoardTask `json:"decisions"`
-}
-
 // Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
 type Worker struct {
 	Agent   string `json:"agent"`

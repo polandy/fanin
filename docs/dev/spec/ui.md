@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -31,10 +31,18 @@ One `wire.BoardProject` per project in `snapshot.projects`:
 |---|---|---|
 | `done` | Done | `count` of tasks done in the project's current batch and the newest four (`newest`, newest first). The batch starts when the project's oldest open task was created: a task counts when it was last updated at or after that time. A project without an open task has an empty batch. |
 | `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open. Decision tasks are listed under `decisions`. |
-| `waiting` | Waiting on you | tasks in `needs_owner` or `paused`; `question_id` names the open question |
+| `waiting` | Waiting on you | tasks in `needs_owner`, `paused` or `failed`; `question_id` names the open question |
 | `ready` | Ready for go | gating tasks whose latest `gate_verdict` starts with `ready #<n>: `; `pr` is `<n>` and `verdict` the rest of the line. A ready verdict without a PR number fails the snapshot (500) |
 | `holds` | CI and merge holds | the project's active holds, each with a Lift button (`POST /api/v1/holds/{id}/lift`) and its fix task |
 | `decisions` | Decisions | open tasks of shape `decision` that are not already waiting |
+| `running` | Running | tasks in `running` that are not decisions, oldest first, each with its latest run: `run_id`, `slot`, `host`, `started_at`; the run fields are empty while no run exists yet, and `pr` is set only when the task continues a PR |
+| `gating` | Gating and merging | tasks in `gating` or `post_merge`, oldest first, decisions only when ready, with `pr` and the gate `stage`: `checking` (no verdict, or one that neither waits on the go nor merges), `ready` (latest verdict starts with `ready #<n>: `; also listed under `ready`), `merging` (latest verdict starts with `green #<n>: `, the owner's go came after the latest verdict, or the task is in `post_merge`). `pr` comes from the latest verdict, else the task, else its latest run's result; `verdict` is the latest `gate_verdict` detail |
+| `failed` | Failed | `count` of the project's failed tasks and the newest four (`newest`, last updated first), each with its `reason` (latest state detail). Failed tasks stay under `waiting` too |
+
+**Stages (SCENARIOS UI-7).** Every open task is in exactly one of `next`, `waiting`, `decisions`, `running` and
+`gating`; `ready` is a subset of `gating` and `failed` of `waiting`. The pipeline view maps them to its columns:
+queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `checking` or `ready`), merging
+(`stage` `merging`) and done (`done`); the failed list reads `failed`.
 
 ### Hosts (`snapshot.hosts`)
 
@@ -88,7 +96,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
-`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
+`go test ./internal/api -update`, `ready`, `running`, `gating` and `failed` included); a task that moves
+through the stages between snapshots and a running or gating task without a PR (UI-7, UI-8); the hosts view with an unreachable host and a failing fleet.
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.

@@ -138,6 +138,38 @@ func TestUI1_MalformedFixtureIsError(t *testing.T) {
 	}
 }
 
+// see SCENARIOS UI-7, UI-8: the fixture's board fills every pipeline stage and the failed list.
+func TestUI7_FixtureCoversEveryStage(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	got := map[string]int{}
+	for _, b := range snap.Board {
+		got["next"] += len(b.Next)
+		got["waiting"] += len(b.Waiting)
+		got["running section"] += len(b.Running)
+		got["done section"] += b.Done.Count
+		got["failed section"] += b.Failed.Count
+		for _, g := range b.Gating {
+			got[g.Stage]++
+		}
+	}
+	for _, stage := range []string{"next", "waiting", "running section", wire.GateStageChecking, wire.GateStageReady,
+		wire.GateStageMerging, "done section", "failed section"} {
+		if got[stage] == 0 {
+			t.Errorf("stage %q is empty in the fixture board: %v", stage, got)
+		}
+	}
+}
+
 // see SCENARIOS UI-1: an empty owner token is refused, never served open.
 func TestUI1_EmptyTokenIsError(t *testing.T) {
 	fx := loadTestFixture(t)
