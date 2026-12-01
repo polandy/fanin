@@ -562,7 +562,8 @@ fails the step; an unreadable one is an error, never a verdict. A gate read whos
 keeps the task's gate wait, so the next reconciliation pass reads the gate again and retries the step.
 
 The reconciliation pass ends each expired lease of a scheduled project with a `reconciled` event, reason
-`activity lease expired: <kind>`, in the same transaction, cancels the activity's ctx and restarts or reports it:
+`activity lease expired: <kind>`, in the same transaction, cancels the activity's ctx and restarts or reports it.
+A restart or report that fails fails the step, and the next pass retries it before it looks at the leases:
 
 - `gate_read`: the gate is read again while the task gates and its merge is not in flight.
 - `review`: the run counts as a failed review run on its head; the gate retries it after `gate.RetryInterval`, and

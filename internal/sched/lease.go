@@ -114,6 +114,12 @@ func (s *Scheduler) hasLease(ctx context.Context, id model.TaskID, kind model.Le
 // expireLeases ends every expired lease of a scheduled project, each with a reconciled event, and restarts or
 // reports the activity it covered (SCENARIOS WD-9).
 func (s *Scheduler) expireLeases(ctx context.Context, leases []store.Lease) error {
+	for token, a := range s.unreported {
+		if err := s.reportExpired(ctx, a); err != nil {
+			return err
+		}
+		delete(s.unreported, token)
+	}
 	now := s.d.Clock.Now()
 	for _, l := range leases {
 		p, ok := s.project(l.Project)
@@ -138,12 +144,21 @@ func (s *Scheduler) expireLeases(ctx context.Context, leases []store.Lease) erro
 		delete(s.inflight, l.Token)
 		s.logFor(p.Name, l.TaskID, "").WarnContext(ctx, LeaseExpiredLog, "kind", l.Kind, "subject", l.Subject,
 			"taken_at", l.TakenAt)
-		if a.expired == nil {
-			continue
+		if err := s.reportExpired(ctx, a); err != nil {
+			s.unreported[l.Token] = a
+			return err
 		}
-		if err := a.expired(ctx); err != nil {
-			return fmt.Errorf("sched: report the expired %s lease of task %s: %w", l.Kind, l.TaskID, err)
-		}
+	}
+	return nil
+}
+
+// reportExpired restarts or reports the activity a whose lease expired.
+func (s *Scheduler) reportExpired(ctx context.Context, a leased) error {
+	if a.expired == nil {
+		return nil
+	}
+	if err := a.expired(ctx); err != nil {
+		return fmt.Errorf("sched: report the expired %s lease of task %s: %w", a.lease.Kind, a.lease.TaskID, err)
 	}
 	return nil
 }

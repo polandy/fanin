@@ -142,6 +142,8 @@ type Scheduler struct {
 	goHead    map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
 	inflight map[string]leased
+	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
+	unreported map[string]leased
 	// reviewed is the head each task's last review posted on and reviewFails the failed runs on the head reviewed
 	// last.
 	reviewed    map[model.TaskID]string
@@ -168,7 +170,7 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
-		inflight: map[string]leased{}, reviewed: map[model.TaskID]string{},
+		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
 	if err := checkMergeDeps(d); err != nil {
