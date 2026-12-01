@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -180,11 +182,63 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 		return fmt.Errorf("%w: %s on %s for project %s; wire Deps.Worktrees", ErrNoWorktrees, spec.Worktree,
 			spec.Branch, p.Name)
 	}
-	if err := s.d.Worktrees.Prepare(ctx, p, worktree.Tree{Path: spec.Worktree, Branch: spec.Branch,
-		Adopt: spec.Adopt}); err != nil {
+	tree := worktree.Tree{Path: spec.Worktree, Branch: spec.Branch, Adopt: spec.Adopt}
+	err := s.d.Worktrees.Prepare(ctx, p, tree)
+	var held *worktree.HeldError
+	if errors.As(err, &held) {
+		var released bool
+		if released, err = s.releaseHeld(ctx, p, spec, held, err); released {
+			err = s.d.Worktrees.Prepare(ctx, p, tree)
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("sched: prepare worktree %s on %s: %w", spec.Worktree, spec.Branch, err)
 	}
 	return nil
+}
+
+// releaseHeld frees a branch held by the worktree of another done or canceled task of p; a holder that is live,
+// failed (it may be requeued) or no task's keeps heldErr (SCENARIOS SP-19).
+func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runtime.RunSpec,
+	held *worktree.HeldError, heldErr error) (bool, error) {
+	holder, err := s.holderOf(ctx, p, spec.TaskID, held.Holder)
+	if err != nil {
+		return false, err
+	}
+	if holder.ID == "" || (holder.State != model.TaskDone && holder.State != model.TaskCanceled) {
+		return false, heldErr
+	}
+	if err := s.d.Worktrees.Release(ctx, p, held.Holder, held.Branch); err != nil {
+		return false, fmt.Errorf("sched: release worktree %s of %s task %s for branch %s: %w", held.Holder,
+			holder.State, holder.ID, held.Branch, err)
+	}
+	s.logFor(p.Name, spec.TaskID, spec.RunID).InfoContext(ctx, "sched: released a finished task's worktree",
+		"holder", holder.ID, "worktree", held.Holder, "branch", held.Branch)
+	return true, nil
+}
+
+// holderOf is the task of p other than self with a run whose worktree is path; a zero task when none has.
+func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.TaskID, path string) (model.Task,
+	error) {
+	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+	}
+	for _, t := range tasks {
+		if t.ID == self {
+			continue
+		}
+		runs, err := s.d.Store.Runs(ctx, t.ID)
+		if err != nil {
+			return model.Task{}, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
+		}
+		for _, run := range runs {
+			if tree, ok := WorktreeOf(p, t, run.Hint); ok && filepath.Clean(tree) == filepath.Clean(path) {
+				return t, nil
+			}
+		}
+	}
+	return model.Task{}, nil
 }
 
 // handle is the runtime handle of the run's stored worker.

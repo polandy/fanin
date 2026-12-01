@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -12,23 +13,47 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
 var errWorktree = errors.New("fatal: no space left on device")
 
-// fakeWorktrees records each prepared tree; err fails every prepare.
+// fakeWorktrees records each prepared tree; err fails every prepare. A held branch fails its prepare with a
+// HeldError until Release succeeds; releaseErr fails the release.
 type fakeWorktrees struct {
-	mu    sync.Mutex
-	trees []worktree.Tree
-	err   error
+	mu         sync.Mutex
+	trees      []worktree.Tree
+	err        error
+	held       string
+	releaseErr error
+	released   []string
 }
 
 func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.Tree) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trees = append(f.trees, t)
+	if f.held != "" {
+		return &worktree.HeldError{Branch: t.Branch, Holder: f.held}
+	}
 	return f.err
+}
+
+func (f *fakeWorktrees) Release(_ context.Context, _ config.Project, path, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.released = append(f.released, path)
+	if f.releaseErr == nil {
+		f.held = ""
+	}
+	return f.releaseErr
+}
+
+func (f *fakeWorktrees) releasedTrees() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.released...)
 }
 
 func (f *fakeWorktrees) prepared() []worktree.Tree {
@@ -163,6 +188,99 @@ func TestSpawnContinuedBranch(t *testing.T) {
 		}
 		if spec := h.startSpec(AgentName("alpha-8", 1)); !strings.Contains(spec.Prompt, "feat/old-branch") {
 			t.Errorf("prompt lacks the adopted branch:\n%s", spec.Prompt)
+		}
+	})
+}
+
+// seedEarlier stores task alpha-3 in state with one run on hint, before the loop starts.
+func (h *harness) seedEarlier(state model.TaskState, hint string) string {
+	h.t.Helper()
+	h.addTask(model.Task{ID: "alpha-3", Title: "earlier", Prompt: hint, OwnerTask: true})
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateRun(ctx, model.Run{ID: RunID("alpha-3", 1), TaskID: "alpha-3", Number: 1, Hint: hint,
+			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1)}})
+	})
+	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = 'alpha-3'`, state))
+	h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'alpha-3'`)
+	return worktree.For(alphaProject(h.t, h.cfg), "alpha-3", false, hint).Path
+}
+
+func TestSpawnHeldBranch(t *testing.T) {
+	const hint = "fix: earlier work"
+	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
+		Branch: "fix/3-earlier-work", PR: 41}
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.wt.held = h.seedEarlier(state, hint)
+			h.start()
+			h.addTask(continued)
+			h.until(h.runIn(RunID("alpha-8", 1), model.RunWorking))
+			if diff := cmp.Diff([]string{worktree.For(alphaProject(t, h.cfg), "alpha-3", false,
+				hint).Path}, h.wt.releasedTrees()); diff != "" {
+				t.Errorf("released (-want +got):\n%s", diff)
+			}
+			if n := len(h.wt.prepared()); n != 2 {
+				t.Errorf("prepares = %d, want the failed one and the retry", n)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"dirty", worktree.ErrDirty},
+		{"unpushed", worktree.ErrUnpushed},
+		{"unreadable", worktree.ErrGit},
+	} {
+		t.Run("SP-19_a_"+tc.name+"_worktree_of_a_done_task_fails_the_spawn_before_any_start", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.wt.held, h.wt.releaseErr = h.seedEarlier(model.TaskDone, hint), tc.err
+			h.start()
+			h.addTask(continued)
+			h.until(h.taskIn("alpha-8", model.TaskFailed))
+			if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], tc.err.Error()) {
+				t.Errorf("task detail = %q, want %v", got[len(got)-1], tc.err)
+			}
+			if n := len(h.rt.starts()); n != 0 {
+				t.Errorf("starts = %d, want none", n)
+			}
+		})
+	}
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskFailed} {
+		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.wt.held = h.seedEarlier(state, hint)
+			h.start()
+			h.addTask(continued)
+			h.until(h.taskIn("alpha-8", model.TaskFailed))
+			if got := h.wt.releasedTrees(); len(got) != 0 {
+				t.Errorf("released = %v, want none", got)
+			}
+		})
+	}
+	t.Run("SP-19_unreadable_runs_of_the_holder_fail_the_spawn_without_a_release", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.held = h.seedEarlier(model.TaskDone, hint)
+		h.sql(`UPDATE runs SET result = '{' WHERE task_id = 'alpha-3'`)
+		h.start()
+		h.addTask(continued)
+		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
+			t.Errorf("task detail = %q, want it to name the unreadable task alpha-3", got[len(got)-1])
+		}
+		if got := h.wt.releasedTrees(); len(got) != 0 {
+			t.Errorf("released = %v, want none", got)
+		}
+	})
+	t.Run("SP-19_a_worktree_no_task_of_fanin_owns_is_never_released", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.held = "/srv/alpha-by-hand"
+		h.start()
+		h.addTask(continued)
+		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if got := h.wt.releasedTrees(); len(got) != 0 {
+			t.Errorf("released = %v, want none", got)
 		}
 	})
 }

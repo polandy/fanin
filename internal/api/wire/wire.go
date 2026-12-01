@@ -340,9 +340,11 @@ type AnswerRequest struct {
 	Revision   int64  `json:"revision,omitempty"`
 }
 
-// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one.
+// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
+// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
 type CancelRequest struct {
-	Reason string `json:"reason,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
 }
 
 // ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11, OA-12).

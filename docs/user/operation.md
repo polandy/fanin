@@ -80,6 +80,7 @@ fanin task add --project alpha --task "fix the crash" --priority high  # starts 
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
+fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
@@ -88,6 +89,9 @@ fanin task priority t3 high                                         # let queued
 
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
+  `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
+  is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
+  Without a replacement each waiting task gets a question at once: `release` (recommended) or `cancel`.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
@@ -95,8 +99,10 @@ fanin task priority t3 high                                         # let queued
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
-- A task's priority is `high` or `normal` (the default). When a slot is free, fanind starts the ready tasks of the
-  project high first, then owner tasks, then the oldest; a task with `--after` still waits until its waits are done.
+- A task's priority is `high` or `normal` (the default; `high` for a task added with `--pr`). When a slot is free,
+  fanind starts the ready tasks of the project high first, then tasks that continue an open PR (`--pr`), then owner
+  tasks, then the oldest, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
+  waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
@@ -113,7 +119,9 @@ fanin task priority t3 high                                         # let queued
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
   branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
-  `--branch` on an analysis or a plan are refused.
+  `--branch` on an analysis or a plan are refused. When the worktree of a `done` or `canceled` task still has `B`
+  checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
+  otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
@@ -205,6 +213,13 @@ and gates that PR again. Mark done ends the task done and closes the pane, and t
 Answering it with `fanin answer <task> <n>` runs that command. On start fanind asks for every such task that has
 no open question. A question whose task is no longer stuck (it ended done, or the task it waited on was resumed)
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
+
+fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
+store: its own time limit plus 10 minutes. Work that runs past it is ended by the next reconciliation pass, which
+writes a `reconciled` event `activity lease expired: <kind>`. A gate read is read again, a review counts as a
+failed review, a pick spawns without a hint, a plan run fails the task, and a stuck pre-go check or merge sets the
+task needs-owner with `ran past its lease` in the detail; nothing merges then. A restart of fanind drops the
+leases of the process before it.
 
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
@@ -326,6 +341,13 @@ tokens and the context share of every response to the daemon, which adds them up
 and checks the share against `budgets.rollover_pct`. Each response counts its whole context again, as tokens
 processed; an update Claude Code cancels is not counted, so the total runs a little low. opencode workers report
 no usage.
+
+`fanin worker-hook` is a Claude worker's hook. The same settings file runs it on every tool call, when the worker
+ends its turn and when the session ends. Each tool call is a heartbeat (at most one `progress` event `hook` per
+30 s), so a busy worker never stalls even when the model forgets `fanin_progress`, and its quiet pane no longer
+counts as a stall. A worker that tries to stop without a result is told once to report with `fanin_report`; its
+stop and session end show as `worker_stopped` events. A hook that cannot reach fanind blocks nothing: the stall
+timer and, for runs without hooks such as opencode, the pane fingerprint still catch a stuck worker.
 
 ## Metrics, overview and doctor
 
