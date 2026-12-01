@@ -261,6 +261,60 @@ type BoardProject struct {
 	Holds []Hold `json:"holds"`
 	// Decisions are the open decision-shaped tasks that are not already in Waiting.
 	Decisions []BoardTask `json:"decisions"`
+	// Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).
+	Running []BoardRun `json:"running"`
+	// Gating are the gating and post_merge tasks with their PR and gate stage; Ready is a subset (SCENARIOS UI-7).
+	Gating []BoardGate `json:"gating"`
+	// Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).
+	Failed BoardFailed `json:"failed"`
+}
+
+// BoardRun is a running task with its latest run; the run fields are empty while no run exists.
+type BoardRun struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Shape     string    `json:"shape"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+	// PR is the PR the task continues; 0 when it has none.
+	PR        int       `json:"pr,omitempty"`
+	RunID     string    `json:"run_id,omitempty"`
+	Slot      int       `json:"slot,omitempty"`
+	Host      string    `json:"host,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+}
+
+// The gate stages of a BoardGate.
+const (
+	// GateStageChecking is a gate without a verdict, or one that neither waits on the go nor merges.
+	GateStageChecking = "checking"
+	// GateStageReady is a PR whose latest verdict waits on the owner's go.
+	GateStageReady = "ready"
+	// GateStageMerging is a PR that merges: a green verdict, an owner go after the verdict, or post_merge.
+	GateStageMerging = "merging"
+)
+
+// BoardGate is a gating or post_merge task with its PR and gate stage.
+type BoardGate struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	Shape     string    `json:"shape"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+	// PR is from the latest verdict, else the task, else the latest run's result; 0 when none names one.
+	PR    int    `json:"pr,omitempty"`
+	Stage string `json:"stage"`
+	// Verdict is the latest gate_verdict detail; empty before the first.
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// BoardFailed is the failed list: every failed task of the project counted, the newest few listed.
+type BoardFailed struct {
+	Count  int         `json:"count"`
+	Newest []BoardTask `json:"newest"`
 }
 
 // Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.

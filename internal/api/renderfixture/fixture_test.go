@@ -181,3 +181,35 @@ func TestUI3_FixtureKindsMayBeEmpty(t *testing.T) {
 		t.Errorf("Kind = %q, %q, want both empty", kind, rt)
 	}
 }
+
+// see SCENARIOS UI-7, UI-8: the fixture's board fills every pipeline stage and the failed list.
+func TestUI7_FixtureCoversEveryStage(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	got := map[string]int{}
+	for _, b := range snap.Board {
+		got["queued"] += len(b.Next)
+		got["needs you"] += len(b.Waiting)
+		got["running"] += len(b.Running)
+		got["done"] += b.Done.Count
+		got["failed"] += b.Failed.Count
+		for _, g := range b.Gating {
+			got[g.Stage]++
+		}
+	}
+	for _, stage := range []string{"queued", "needs you", "running", wire.GateStageChecking, wire.GateStageReady,
+		wire.GateStageMerging, "done", "failed"} {
+		if got[stage] == 0 {
+			t.Errorf("stage %q is empty in the fixture board: %v", stage, got)
+		}
+	}
+}
