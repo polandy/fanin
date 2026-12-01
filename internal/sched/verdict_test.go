@@ -10,11 +10,11 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// cmpIgnoreAt skips GateVerdict.At; verdicts checks it against the event time.
+// cmpIgnoreAt skips GateVerdict.At; records checks it against the event time.
 var cmpIgnoreAt = cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".At" }, cmp.Ignore())
 
-// verdicts are the structured gate verdicts of task id; each is stamped with its event's time.
-func (h *harness) verdicts(id model.TaskID) []model.GateVerdict {
+// records are the structured gate verdicts of task id; each is stamped with its event's time.
+func (h *harness) records(id model.TaskID) []model.GateVerdict {
 	h.t.Helper()
 	evs, err := h.st.Events(h.t.Context(), id)
 	if err != nil {
@@ -49,9 +49,9 @@ func TestGateVerdictRecord(t *testing.T) {
 		run := h.startAnalysis("a1")
 		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})
 		h.until(h.hasEvent("a1", model.EventGateVerdict))
-		got := h.verdicts("a1")
+		got := h.records("a1")
 		want := []model.GateVerdict{{Gate: string(forge.KindGitHub), State: model.VerdictGreen, Ready: true,
-			PR: prNumber, Repo: repoAlpha, Head: "abc123", Summary: "GREEN " + prTitle + "; " + GateCodeNote,
+			PR: prNumber, Repo: repoAlpha, Head: headFirst, Summary: "GREEN " + prTitle + "; " + GateCodeNote,
 			Reviewer: gate.ReviewContext}}
 		if diff := cmp.Diff(want, got, cmpIgnoreAt); diff != "" {
 			t.Errorf("verdicts (-want +got):\n%s", diff)
@@ -65,9 +65,9 @@ func TestGateVerdictRecord(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
-		got := r.verdicts("a1")
+		got := r.records("a1")
 		want := []model.GateVerdict{{Gate: string(forge.KindGitHub), State: model.VerdictGreen, PR: prNumber,
-			Repo: repoAlpha, Head: "abc123", Summary: "GREEN " + prTitle + " (" + AutoNote + ")",
+			Repo: repoAlpha, Head: headFirst, Summary: "GREEN " + prTitle + " (" + AutoNote + ")",
 			Reviewer: gate.ReviewContext}}
 		if diff := cmp.Diff(want, got, cmpIgnoreAt); diff != "" {
 			t.Errorf("verdicts (-want +got):\n%s", diff)
@@ -83,7 +83,7 @@ func TestGateVerdictRecord(t *testing.T) {
 		h.until(h.hasEvent("a1", model.EventGateVerdict))
 		want := []model.GateVerdict{{Gate: model.GateNone, State: model.VerdictPending, Ready: true, PR: prNumber,
 			Summary: GateUnreadNote}}
-		if diff := cmp.Diff(want, h.verdicts("a1"), cmpIgnoreAt); diff != "" {
+		if diff := cmp.Diff(want, h.records("a1"), cmpIgnoreAt); diff != "" {
 			t.Errorf("verdicts (-want +got):\n%s", diff)
 		}
 	})

@@ -88,6 +88,8 @@ type Result struct {
 	Reasons []string
 	// Head is the PR head a green verdict or a CauseNoReview RED is for.
 	Head string
+	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
+	Reviewer string
 }
 
 // String renders r as the loop shows it: "GREEN <title>", "PENDING: checks running", "RED: a; b".

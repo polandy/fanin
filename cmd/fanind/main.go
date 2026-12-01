@@ -180,7 +180,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), Owner: svc, Intake: in, Webhooks: hooks, Reports: reports,
-		Verify: verifier, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
+		Verify: verifier, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv),
+		PRLinks: prLinks(cfg)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

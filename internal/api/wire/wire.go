@@ -83,6 +83,30 @@ type Task struct {
 	Revision  int64     `json:"revision"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
+	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
+	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
+	PRURL string `json:"pr_url,omitempty"`
+}
+
+// VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
+// detail.
+const VerdictUnparsed = "unparsed"
+
+// GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
+type GateVerdict struct {
+	// Gate is the forge kind that read the PR, "none" when no reader did; empty for an old verdict line.
+	Gate string `json:"gate"`
+	// State is green, pending, red or VerdictUnparsed.
+	State string `json:"state"`
+	// Ready is set when the PR waits for the owner's go.
+	Ready   bool   `json:"ready"`
+	PR      int    `json:"pr"`
+	Head    string `json:"head,omitempty"`
+	Summary string `json:"summary"`
+	// Reviewer is the review context that passed, empty when the gate names none.
+	Reviewer string    `json:"reviewer,omitempty"`
+	At       time.Time `json:"at"`
 }
 
 // Budget is the usage of one run.
@@ -244,6 +268,10 @@ type BoardReady struct {
 	// Verdict is the gate's verdict line, such as "GREEN fix it; changes code".
 	Verdict   string    `json:"verdict"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// GateVerdict is the structured verdict the entry is ready by (SCENARIOS UI-11).
+	GateVerdict GateVerdict `json:"gate_verdict"`
+	// PRURL links the PR on its forge; empty when the forge has no base URL.
+	PRURL string `json:"pr_url,omitempty"`
 }
 
 // BoardProject is the board of one project (SCENARIOS ST-2).

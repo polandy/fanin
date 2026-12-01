@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -15,8 +14,9 @@ import (
 const boardDoneShown = 4
 
 // buildBoard derives the ST-2 sections of every project in snap.Projects from the snapshot's open tasks and the
-// done tasks.
-func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task) ([]wire.BoardProject, error) {
+// done tasks; unparsed holds the waiting reason of each task whose gate verdict could not be read.
+func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
+	unparsed map[string]string) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
@@ -50,13 +50,16 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		if t.Priority == string(model.PriorityHigh) {
 			bt.Priority = t.Priority
 		}
-		ready, ok, err := readyPR(ctx, src, t)
-		if err != nil {
-			return nil, err
-		}
+		gating := t.State == string(model.TaskGating)
+		var err error
 		switch {
-		case ok:
-			b.Ready = append(b.Ready, ready)
+		case gating && unparsed[t.ID] != "":
+			bt.Reason = unparsed[t.ID]
+			b.Waiting = append(b.Waiting, bt)
+		case gating && t.GateVerdict != nil && t.GateVerdict.Ready:
+			b.Ready = append(b.Ready, wire.BoardReady{ID: t.ID, Title: t.Title, PR: t.GateVerdict.PR,
+				Verdict: t.GateVerdict.Summary, UpdatedAt: t.GateVerdict.At, GateVerdict: *t.GateVerdict,
+				PRURL: t.PRURL})
 		case t.State == string(model.TaskNeedsOwner) || t.State == string(model.TaskPaused) ||
 			t.State == string(model.TaskFailed):
 			if bt.QuestionID == "" {
@@ -128,35 +131,6 @@ func stateDetail(ctx context.Context, src Source, id string) (string, error) {
 		}
 	}
 	return "", nil
-}
-
-// readyPR reports whether task t is a gating task whose latest gate verdict is a ready verdict. A ready verdict
-// without a PR number is an error, never a ready PR.
-func readyPR(ctx context.Context, src Source, t wire.Task) (wire.BoardReady, bool, error) {
-	if t.State != string(model.TaskGating) {
-		return wire.BoardReady{}, false, nil
-	}
-	events, err := src.Events(ctx, model.TaskID(t.ID))
-	if err != nil {
-		return wire.BoardReady{}, false, fmt.Errorf("read events of task %q: %w", t.ID, err)
-	}
-	for _, e := range slices.Backward(events) {
-		if e.Type != model.EventGateVerdict {
-			continue
-		}
-		rest, ok := strings.CutPrefix(e.Detail, model.ReadyVerdictPrefix)
-		if !ok {
-			return wire.BoardReady{}, false, nil
-		}
-		ref, line, _ := strings.Cut(rest, ": ")
-		pr, err := strconv.Atoi(strings.TrimPrefix(ref, "#"))
-		if err != nil {
-			return wire.BoardReady{}, false, fmt.Errorf("gate verdict %q of task %q has no PR number (want %q#<n>: <verdict>): %w",
-				e.Detail, t.ID, model.ReadyVerdictPrefix, err)
-		}
-		return wire.BoardReady{ID: t.ID, Title: t.Title, PR: pr, Verdict: line, UpdatedAt: e.At}, true, nil
-	}
-	return wire.BoardReady{}, false, nil
 }
 
 // hostsDTO orders each host's workers: those waiting on the owner first, then managed before owner sessions,

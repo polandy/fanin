@@ -40,7 +40,8 @@ func newFleetEnv(t *testing.T, fleet Fleet) *env {
 	})
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet})
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet,
+		PRLinks: testLinks})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -124,6 +125,11 @@ func fillBoard(t *testing.T, e *env) {
 	step(create("f1", model.ShapePR))
 	step(moveWith("f1", "spawn failed: invalid_agent_name", model.TaskRunning, model.TaskFailed))
 	step(create("s1", model.ShapePR, "f1"))
+	step(create("r3", model.ShapePR))
+	step(move("r3", model.TaskRunning, model.TaskGating))
+	step(verdict("r3", `{"gate":"github","state":"green","ready":true,"pr":19,"repo":"o/r","head":"abc123",`+
+		`"summary":"GREEN docs; changes more than docs, the owner's go merges","reviewer":"fanin/review",`+
+		`"at":"2026-03-04T06:40:07Z"}`))
 }
 
 // TestSnapshot covers the board data and the hosts view (see SCENARIOS ST-2, ST-3).

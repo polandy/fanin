@@ -6,6 +6,9 @@ import (
 	"github.com/polandy/fanin/internal/config"
 )
 
+// prRepo is the forge repo of the linked PRs.
+const prRepo = "o/r"
+
 // see SCENARIOS UI-11: the PR link comes from the project's forge; no base URL or no forge leaves it empty.
 func TestPRLinks(t *testing.T) {
 	cfg := config.Config{
@@ -15,14 +18,14 @@ func TestPRLinks(t *testing.T) {
 			"bare": {Kind: config.ForgeGitea, TokenEnv: "BARE_TOKEN"},
 		},
 		Projects: []config.Project{{Name: "a", Forge: "hub"}, {Name: "b", Forge: "tea"}, {Name: "c", Forge: "bare"},
-			{Name: "d", Forge: "gone"}},
+			{Name: "d", Forge: "missing"}},
 	}
 	for _, tc := range []struct{ name, project, repo, want string }{
-		{"UI-11_GitHub_project", "a", "o/r", "https://github.com/o/r/pull/42"},
-		{"UI-11_Gitea_project", "b", "o/r", "https://git.example.com/o/r/pulls/42"},
-		{"UI-11_forge_without_a_base_URL", "c", "o/r", ""},
-		{"UI-11_unknown_forge", "d", "o/r", ""},
-		{"UI-11_unknown_project", "zz", "o/r", ""},
+		{"UI-11_GitHub_project", "a", prRepo, "https://github.com/o/r/pull/42"},
+		{"UI-11_Gitea_project", "b", prRepo, "https://git.example.com/o/r/pulls/42"},
+		{"UI-11_forge_without_a_base_URL", "c", prRepo, ""},
+		{"UI-11_unknown_forge", "d", prRepo, ""},
+		{"UI-11_unknown_project", "zz", prRepo, ""},
 		{"UI-11_no_repo", "a", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

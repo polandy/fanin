@@ -71,8 +71,18 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	projects := map[string]bool{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
 	live := map[string]bool{}
+	// unparsed are the waiting reasons of the tasks whose latest gate verdict could not be read.
+	unparsed := map[string]string{}
 	for _, t := range tasks {
-		snap.Tasks = append(snap.Tasks, taskDTO(t))
+		dto := taskDTO(t)
+		reason, err := s.withVerdict(ctx, t, &dto)
+		if err != nil {
+			return wire.Snapshot{}, err
+		}
+		if reason != "" {
+			unparsed[dto.ID] = reason
+		}
+		snap.Tasks = append(snap.Tasks, dto)
 		projects[t.Project] = true
 		live[string(t.ID)] = true
 		runs, err := src.Runs(ctx, t.ID)
@@ -84,9 +94,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 			return wire.Snapshot{}, fmt.Errorf("count the nudges of task %q: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			dto := runDTO(run, t, s.cfg.Kinds)
-			dto.Nudges = nudges[run.ID]
-			snap.Runs = append(snap.Runs, dto)
+			rd := runDTO(run, t, s.cfg.Kinds)
+			rd.Nudges = nudges[run.ID]
+			snap.Runs = append(snap.Runs, rd)
 			if !run.State.Terminal() {
 				live[string(run.ID)] = true
 			}
@@ -114,7 +124,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
-	snap.Board, err = buildBoard(ctx, src, snap, done)
+	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed)
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
@@ -195,9 +205,10 @@ func holdDTO(h model.Hold) wire.Hold {
 		CreatedAt: h.CreatedAt}
 }
 
+// eventDTO is the wire form of ev; a gate verdict's detail is its verdict line (SCENARIOS UI-11).
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
-		RunID: string(ev.RunID), At: ev.At, Detail: ev.Detail}
+		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev)}
 }
 
 func tokenDTO(g model.TokenTotal) wire.TokenTotal {
