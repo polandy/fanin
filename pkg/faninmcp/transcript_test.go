@@ -131,7 +131,7 @@ func TestReadTranscriptFailures(t *testing.T) {
 		{"OB-8_missing_file", filepath.Join(t.TempDir(), "none.jsonl")},
 		{"OB-8_broken_line", writeTranscript(t, lines("nope", tcall("m1", testModel, false, 1, 0, 0, 1)), nil)},
 		{"OB-8_call_without_usage", writeTranscript(t,
-			lines(`{"type":"assistant","message":{"id":"m1","model":testModel}}`), nil)},
+			lines(`{"type":"assistant","message":{"id":"m1","model":"`+testModel+`"}}`), nil)},
 		{"OB-8_call_without_model", writeTranscript(t, lines(tcall("m1", "", false, 1, 0, 0, 1)), nil)},
 		{"OB-8_negative_count", writeTranscript(t, lines(tcall("m1", testModel, false, -1, 0, 0, 1)), nil)},
 		{"OB-8_broken_subagent", writeTranscript(t, lines(tcall("m1", testModel, false, 1, 0, 0, 1)),
