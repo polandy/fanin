@@ -1646,6 +1646,15 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   case fails config validation with the project file and `/color` named and the allowed names listed.
 - Source: —. Test: `internal/config/config_test.go`, `internal/palette/palette_test.go`. Mark: CHANGES (new).
 
+**UI-6**
+- The snapshot's `project_info` has one entry per name in `projects`, in that order: `name`, `host`, `forge`,
+  `worker_kind`, `runtime`, `max_parallel`, `paused` (a pause flag is set, requested or in force), `color` (the
+  effective palette name) and `color_source` (`derived` or `override`). A project whose config cannot be read,
+  or that left the config, keeps its entry with `error` set, the derived colour and its pause flag; the snapshot
+  still answers. `projects` stays as it is.
+- Source: ui-review-2026-11-28 "Proposed API additions" #2. Test: `internal/api/api_test.go`,
+  `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

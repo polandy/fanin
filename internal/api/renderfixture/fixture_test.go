@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/palette"
 )
 
 const fixturePath = "../testdata/render/fixture.json"
@@ -118,6 +119,8 @@ func TestUI1_MalformedFixtureIsError(t *testing.T) {
 		{"task without project", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"tasks":[{"ID":"t1","State":"queued"}]}`, "t1"},
 		{"run of an unknown task", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"runs":[{"ID":"r1","TaskID":"nope"}]}`, "nope"},
 		{"unknown state", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"tasks":[{"ID":"t1","Project":"a","State":"sleeping"}]}`, "sleeping"},
+		{"project info of an unknown project", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"project_info":[{"name":"b"}]}`, `"b"`}, // see SCENARIOS UI-6
+		{"project info with a colour outside the palette", `{"now":"2026-11-28T12:00:00Z","projects":["a"],"project_info":[{"name":"a","color":"pink"}]}`, "pink"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -179,5 +182,39 @@ func TestUI3_FixtureKindsMayBeEmpty(t *testing.T) {
 	}
 	if kind, rt := fx.Kind("a", ""); kind != "" || rt != "" {
 		t.Errorf("Kind = %q, %q, want both empty", kind, rt)
+	}
+}
+
+// see SCENARIOS UI-6: the fixture's snapshot carries project_info for every project: JIT-Pack's override colour, a
+// paused project, and the host and slots of each.
+func TestUI6_FixtureProjectInfo(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	if len(snap.ProjectInfo) != len(snap.Projects) {
+		t.Fatalf("project_info = %+v, want one entry per project of %v", snap.ProjectInfo, snap.Projects)
+	}
+	paused := 0
+	for i, p := range snap.ProjectInfo {
+		if p.Name != snap.Projects[i] || p.Host == "" || p.MaxParallel == 0 || p.Color == "" || p.Error != "" {
+			t.Errorf("project_info[%d] = %+v, want %q with host, slots, colour and no error", i, p, snap.Projects[i])
+		}
+		if p.Paused {
+			paused++
+		}
+		if p.Name == "JIT-Pack" && (p.Color != palette.Orange || p.ColorSource != wire.ColorOverride) {
+			t.Errorf("JIT-Pack colour = %q (%q), want the override %q", p.Color, p.ColorSource, palette.Orange)
+		}
+	}
+	if paused != 1 {
+		t.Errorf("paused projects = %d, want 1", paused)
 	}
 }
