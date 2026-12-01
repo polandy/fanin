@@ -240,6 +240,82 @@ func TestStopIsNoFailure(t *testing.T) {
 	})
 }
 
+func background() runtime.RunEvent { return runtime.RunEvent{Type: runtime.RunEventBackground} }
+
+func TestStallSparesOwnBackgroundWork(t *testing.T) {
+	t.Run("AW-21_idle_on_own_background_work_past_stall_after_is_not_stalled", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, background())
+		for range 3 {
+			h.advance(stallAfter)
+		}
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Fatalf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no nudge while its own background work runs", got)
+		}
+		if due, ok := h.timers("a1")[TimerStall]; !ok || !due.After(h.clk.Now()) {
+			t.Errorf("stall timer = %v (armed %t), want one after %v", due, ok, h.clk.Now())
+		}
+		if !strings.Contains(h.logs.String(), "stall spared: own background work") {
+			t.Errorf("logs lack the spared line:\n%s", h.logs)
+		}
+	})
+
+	t.Run("AW-21_background_hold_stalls_after_180_min", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].WorkerTimeout = config.Duration(4 * BGFooterMax)
+		cfg.Projects[0].WorkerMaxWall = config.Duration(4 * BGFooterMax)
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, background())
+		for range int(BGFooterMax/stallAfter) - 1 {
+			h.advance(stallAfter)
+		}
+		if got := h.run(run.ID); got.Budget.Stalls != 0 {
+			t.Fatalf("run before %v = %s with %d stalls, want none", BGFooterMax, got.State, got.Budget.Stalls)
+		}
+		h.advance(stallAfter)
+		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {
+			t.Errorf("run after %v = %s with %d stalls, want stalled with one", BGFooterMax, got.State,
+				got.Budget.Stalls)
+		}
+		if got := h.nudged(run.Worker.Agent, 1); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeStall)}) {
+			t.Errorf("prompts = %q, want the stall nudge", got)
+		}
+	})
+
+	t.Run("AW-21_background_work_ended_stalls_after_stall_after", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, background())
+		h.advance(stallAfter)
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.advance(stallAfter)
+		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {
+			t.Errorf("run = %s with %d stalls, want stalled with one", got.State, got.Budget.Stalls)
+		}
+	})
+
+	t.Run("AW-21_timeout_spares_own_background_work", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, background())
+		h.advance(workerTimeout)
+		h.alive(run)
+		if !strings.Contains(h.logs.String(), "worker timeout spared") {
+			t.Errorf("logs lack the spared line:\n%s", h.logs)
+		}
+	})
+}
+
 func TestStallSparesTheOwnerWait(t *testing.T) {
 	t.Run("AW-10_dialog_open_past_stall_after_is_not_stalled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
