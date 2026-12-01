@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -155,6 +156,24 @@ func TestStallLadder(t *testing.T) {
 		}
 		if got := h.timers("a1"); len(got) != 0 {
 			t.Errorf("timers = %v, want nothing awaited", got)
+		}
+	})
+}
+
+func TestNudgeToGoneTerminal(t *testing.T) {
+	t.Run("HC-11_nudge_to_a_gone_terminal_continues_the_task_in_a_new_run", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.rt.promptErrs = map[string]error{"a1-1": fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, quietStall(""))
+		next := RunID("a1", 2)
+		h.until(h.runIn(next, model.RunWorking))
+		if got := h.run(run.ID).State; got != model.RunFailed {
+			t.Errorf("run 1 = %s, want failed", got)
+		}
+		if got := h.task("a1").State; got == model.TaskFailed {
+			t.Errorf("task = %s, want it continued", got)
 		}
 	})
 }
