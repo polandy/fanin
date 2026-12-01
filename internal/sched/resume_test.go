@@ -220,8 +220,15 @@ func TestFilesPrepare(t *testing.T) {
 	if diff := cmp.Diff(wantMCP, got); diff != "" {
 		t.Errorf("MCP config (-want +got):\n%s", diff)
 	}
+	hook := func(signal faninmcp.HookEvent) []hookGroup {
+		return []hookGroup{{Hooks: []hookCommand{{Type: HookType, Timeout: HookTimeoutSec,
+			Command: "'fanin' " + WorkerHookArg + " " + string(signal) + " '" + paths.MCPConfig + "'"}}}}
+	}
 	wantSettings := claudeSettings{StatusLine: statusLine{Type: StatusLineType,
-		Command: "'fanin' " + WorkerUsageArg + " '" + paths.MCPConfig + "'"}, Permissions: permissions{Deny: deniedClaude}}
+		Command: "'fanin' " + WorkerUsageArg + " '" + paths.MCPConfig + "'"},
+		Hooks: map[string][]hookGroup{"PreToolUse": hook(faninmcp.HookTool), "PostToolUse": hook(faninmcp.HookTool),
+			"Stop": hook(faninmcp.HookStop), "SessionEnd": hook(faninmcp.HookEnd)},
+		Permissions: permissions{Deny: deniedClaude}}
 	if diff := cmp.Diff(wantSettings, readSettings(t, paths.Settings)); diff != "" {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)
 	}
