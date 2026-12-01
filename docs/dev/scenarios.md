@@ -1963,6 +1963,15 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   `hc machine ls`. A missing or old hc, or an unknown host, is FAIL naming the fix.
 - Source: —. Test: `internal/doctor/hc_test.go`. Mark: CHANGES (C-CONFIG).
 
+## 32. Store
+
+**SQ-1**
+- Each store connection keeps one prepared statement per query text, so a repeated query is parsed once. A query run
+  again while its earlier rows are still open, a multi-statement exec and any query past `maxCachedStmts` kept
+  statements run unkept, and all answer as before. A statement that does not prepare is an error and is not kept.
+  `Close` finalizes the kept statements.
+- Source: —. Test: `internal/store/stmtcache_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:

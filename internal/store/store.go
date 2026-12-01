@@ -14,16 +14,13 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
+	"modernc.org/sqlite"
 )
 
 // BusyTimeout is how long a connection waits for another writer before SQLite returns SQLITE_BUSY.
 const BusyTimeout = 5 * time.Second
 
-const (
-	driverName = "sqlite"
-	walMode    = "wal"
-)
+const walMode = "wal"
 
 // The store's sentinels.
 var (
@@ -42,6 +39,7 @@ var (
 // Store is an open fanin database. It is safe for concurrent use.
 type Store struct {
 	db    *sql.DB
+	cache *cacheConnector
 	clock clock.Clock
 
 	mu       sync.Mutex
@@ -62,13 +60,15 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS) (
 	}
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"+
 		"&_txlock=immediate", path, BusyTimeout.Milliseconds())
-	db, err := sql.Open(driverName, dsn)
+	base, err := sqlite.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
+	cache := &cacheConnector{Connector: base}
+	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, clock: clk, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	s := &Store{db: db, cache: cache, clock: clk, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
 	if err := s.init(ctx, path, migrations); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
