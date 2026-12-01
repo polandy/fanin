@@ -55,6 +55,8 @@ type Cleaner interface {
 // Worktrees creates or reuses a run's worktree and branch; *worktree.Maker is the real one (SCENARIOS SP-12).
 type Worktrees interface {
 	Prepare(ctx context.Context, p config.Project, t worktree.Tree) error
+	// Release removes the clean, pushed worktree at path and its local branch (SCENARIOS SP-19).
+	Release(ctx context.Context, p config.Project, path, branch string) error
 }
 
 // PostMerge runs a project's post-merge hook under its hold; *hook.Hook is the real one.

@@ -209,8 +209,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse`, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree `ErrBranchExists`; each
-  fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
+  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
+  `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
   `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
@@ -233,6 +233,16 @@ These scenarios cover starting a worker and handing it its prompt.
 ## 3. Await, stall, nudge budgets
 
 These scenarios cover waiting for a worker's result and nudging it when it stops.
+
+**SP-19**
+- Given: a task adopts a branch (SP-17) that the worktree of another task of the project still has checked out.
+- Then: a holder task that is `done` or `canceled` has its worktree released when it is clean and origin has its
+  `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
+  commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
+  and the fix. A holder that is live or `failed` (it may be requeued), and a tree no task has, are never released;
+  the spawn fails on `ErrInUse`.
+- Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
+  Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
 
 **AW-1**
 - Given: a worker prints a status line in its reply.

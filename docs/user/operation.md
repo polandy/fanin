@@ -113,7 +113,9 @@ fanin task priority t3 high                                         # let queued
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
   branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
-  `--branch` on an analysis or a plan are refused.
+  `--branch` on an analysis or a plan are refused. When the worktree of a `done` or `canceled` task still has `B`
+  checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
+  otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
