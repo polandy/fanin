@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/atomicfile"
@@ -107,7 +108,7 @@ type opencodeConfig struct {
 
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
 // whose status line and hooks read the token from that file so that no command line carries it.
-func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunPaths, error) {
+func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunPaths, error) {
 	dir := filepath.Join(f.Dir, string(run.ID))
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return RunPaths{}, fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run.ID, err,
@@ -119,6 +120,9 @@ func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunP
 	}
 	env := map[string]string{faninmcp.EnvURL: f.DaemonURL, faninmcp.EnvRunID: string(run.ID),
 		faninmcp.EnvRunToken: string(run.Token)}
+	if p.Budgets.RolloverPct > 0 {
+		env[faninmcp.EnvRolloverPct] = strconv.Itoa(p.Budgets.RolloverPct)
+	}
 	paths := RunPaths{MCPConfig: filepath.Join(dir, MCPConfigName), Settings: filepath.Join(dir, SettingsName)}
 	mcp := faninmcp.MCPConfig{Servers: map[string]faninmcp.MCPServer{MCPServerName: {Command: cmd, Args: []string{WorkerMCPArg},
 		Env: env}}}

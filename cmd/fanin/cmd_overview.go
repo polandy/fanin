@@ -46,6 +46,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))
 			out.Printf("%s", renderTokens(snap.Tokens, b.Project))
+			out.Printf("%s", renderTaskTokens(snap.TaskTokens, b.Project))
 		}
 	}
 	return nil

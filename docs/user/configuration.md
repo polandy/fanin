@@ -34,6 +34,8 @@ redaction:                          # optional; added to the built-in filter of 
   hosts: [ci.example.com]              # host names replaced by <host>, also inside links
   patterns:                         # regular expressions, run after the built-in ones
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
+prices:                             # optional; USD per million tokens, for the USD-eq in fanin overview
+  claude-opus-4-1: {input: 15, cache_write: 18.75, cache_read: 1.5, output: 75}
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
@@ -43,6 +45,9 @@ local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (
 addresses (`<private-ip>`) are always replaced, plus the `redaction.hosts` and `redaction.patterns` you add. http(s)
 links and relative paths such as `internal/forge/x.go` stay. A pattern that does not compile stops `fanind` at
 start with the key named.
+
+`prices` keys are the model names the token ledger shows (`fanin overview`); a model without an entry shows
+`USD-eq unpriced`, never 0. Enter your own list prices; fanin ships none.
 
 With `notify.kind: signal`, `fanind` sends a Signal note to your own number whenever a task asks a question: the
 prefix, the question and the link to the task page, at most 600 characters. `signal-cli` must be registered for

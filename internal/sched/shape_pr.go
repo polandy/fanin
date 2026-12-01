@@ -184,6 +184,9 @@ func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.R
 func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task,
 	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
 	ref := "#" + strconv.Itoa(v.PR)
+	if err := s.noteQuality(ctx, run.TaskID, res); err != nil {
+		return err
+	}
 	if res.Verdict == gate.Red {
 		return s.redPR(ctx, p, run, v.PR, res)
 	}

@@ -55,9 +55,11 @@ func (t *Tx) AddTokenUsage(ctx context.Context, u model.TokenUsage) error {
 
 func (t *Tx) writeUsage(ctx context.Context, u model.TokenUsage) error {
 	query := `INSERT INTO token_usage (project, task_id, run_id, shape, model, phase, label, input_tokens,
-		cache_creation_tokens, cache_read_tokens, output_tokens, missing, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		cache_creation_tokens, cache_read_tokens, output_tokens, missing, model_calls, late_calls, subagent, at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if isWorkerPhase(u.Phase) {
-		query += ` ON CONFLICT (run_id, phase, label) WHERE phase IN ` + workerPhaseSQL + ` DO UPDATE SET
+		query += ` ON CONFLICT (run_id, phase, label, model, subagent) WHERE phase IN ` + workerPhaseSQL + ` DO UPDATE SET
+			model_calls = model_calls + excluded.model_calls, late_calls = late_calls + excluded.late_calls,
 			input_tokens = input_tokens + excluded.input_tokens,
 			cache_creation_tokens = cache_creation_tokens + excluded.cache_creation_tokens,
 			cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
@@ -65,7 +67,8 @@ func (t *Tx) writeUsage(ctx context.Context, u model.TokenUsage) error {
 			missing = missing + excluded.missing, at = excluded.at`
 	}
 	_, err := t.tx.ExecContext(ctx, query, u.Project, string(u.TaskID), string(u.RunID), string(u.Shape), u.Model,
-		string(u.Phase), u.Label, u.Input, u.CacheCreation, u.CacheRead, u.Output, u.Missing, toDB(t.now))
+		string(u.Phase), u.Label, u.Input, u.CacheCreation, u.CacheRead, u.Output, u.Missing, u.ModelCalls, u.LateCalls,
+		u.Subagent, toDB(t.now))
 	if err != nil {
 		return fmt.Errorf("store: book %s tokens of task %q: %w", u.Phase, u.TaskID, err)
 	}
@@ -147,8 +150,7 @@ func (t *Tx) AddWorkerTokens(ctx context.Context, id model.RunID, input, output 
 
 // TokenTotals sums the ledger per project, task shape, model and phase.
 func (s *Store) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project, shape, model, phase, COUNT(*), SUM(missing),
-		SUM(input_tokens), SUM(cache_creation_tokens), SUM(cache_read_tokens), SUM(output_tokens) FROM token_usage
+	rows, err := s.db.QueryContext(ctx, `SELECT project, shape, model, phase, `+totalsSQL+` FROM token_usage
 		GROUP BY project, shape, model, phase ORDER BY project, shape, model, phase`)
 	if err != nil {
 		return nil, fmt.Errorf("store: sum the token ledger: %w", err)
@@ -156,9 +158,18 @@ func (s *Store) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
 	return scanAll(rows, func(sc scanner) (model.TokenTotal, error) {
 		var g model.TokenTotal
 		var shape, phase string
-		err := sc.Scan(&g.Project, &shape, &g.Model, &phase, &g.Calls, &g.Missing, &g.Input, &g.CacheCreation,
-			&g.CacheRead, &g.Output)
+		err := sc.Scan(append([]any{&g.Project, &shape, &g.Model, &phase}, totalsDest(&g)...)...)
 		g.Shape, g.Phase = model.Shape(shape), model.Phase(phase)
 		return g, err
 	})
+}
+
+// totalsSQL sums a group of ledger rows in the order totalsDest scans them.
+const totalsSQL = `COUNT(*), SUM(missing), SUM(model_calls), SUM(late_calls),
+	SUM(CASE WHEN subagent THEN input_tokens + cache_creation_tokens + cache_read_tokens + output_tokens ELSE 0 END),
+	SUM(input_tokens), SUM(cache_creation_tokens), SUM(cache_read_tokens), SUM(output_tokens)`
+
+func totalsDest(g *model.TokenTotal) []any {
+	return []any{&g.Calls, &g.Missing, &g.ModelCalls, &g.LateCalls, &g.Subagent, &g.Input, &g.CacheCreation,
+		&g.CacheRead, &g.Output}
 }

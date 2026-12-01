@@ -13,3 +13,5 @@ redaction:
   hosts: [ci.example.com]
   patterns:
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
+prices:
+  claude-opus-4-1: {input: 15, cache_write: 18.75, cache_read: 1.5, output: 75}

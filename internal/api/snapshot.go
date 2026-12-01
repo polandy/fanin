@@ -136,7 +136,10 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		projects[ev.Project] = true
 	}
 	for _, g := range totals {
-		snap.Tokens = append(snap.Tokens, tokenDTO(g))
+		snap.Tokens = append(snap.Tokens, tokenDTO(g, s.cfg.Prices))
+	}
+	if snap.TaskTokens, err = taskTokens(ctx, src, s.cfg.Prices); err != nil {
+		return wire.Snapshot{}, err
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
 	for _, p := range snap.Projects {
@@ -275,10 +278,4 @@ func holdDTO(h model.Hold) wire.Hold {
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
 		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev)}
-}
-
-func tokenDTO(g model.TokenTotal) wire.TokenTotal {
-	return wire.TokenTotal{Project: g.Project, Shape: string(g.Shape), Model: g.Model, Phase: string(g.Phase),
-		Calls: g.Calls, Missing: g.Missing, Input: g.Input, CacheCreation: g.CacheCreation, CacheRead: g.CacheRead,
-		Output: g.Output, Billable: g.Billable()}
 }

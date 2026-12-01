@@ -1655,6 +1655,41 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   written before read with both empty.
 - Source: —. Test: `internal/store/tx_test.go`, `internal/store/status_test.go`. Mark: CHANGES (C-STORE).
 
+**OB-8**
+- Given: a worker run whose status line names its Claude Code transcript.
+- Then: each status-line update reads the transcript (the main file and every `subagents/*.jsonl` next to it) and
+  sends, with the budget, the cumulative calls and tokens per model and main/subagent: input, cache write, cache
+  read and output, one call per message id with its last usage, `<synthetic>` and a half-written last line skipped.
+  A main-thread call whose context (input, cache write, cache read) reaches `rollover_pct` of the window is late.
+  fanind books what grew since the run's last reading of that session into the run's current phase, per model and
+  main/subagent, as it books headless calls. Worker behaviour does not change.
+- An unreadable transcript still sends the budget and books one missing reading; a shrinking reading or a negative
+  count is refused. A status line without a transcript path keeps the old uncached booking.
+- Source: —. Test: `pkg/faninmcp/transcript_test.go`, `pkg/faninmcp/statusline_test.go`,
+  `pkg/faninmcp/mcpconfig_test.go`, `cmd/fanin/cmd_workerusage_test.go`, `internal/model/transcript_test.go`,
+  `internal/store/transcript_test.go`, `internal/report/transcript_test.go`, `internal/sched/resume_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**OB-9**
+- Given: a `prices` table in `fanin.yaml` (USD per million tokens of input, cache write, cache read, output per
+  model).
+- Then: the snapshot's `task_tokens` lists the newest 50 tasks with tokens: per model the totals, model calls, late
+  calls, subagent tokens and USD-eq, and per task the PR, the USD-eq sum and the unpriced models. A model without a
+  price has USD-eq `null` and is named in `unpriced`, never counted as 0. `fanin overview` prints one line per task
+  of the project: tokens, USD-eq, cache-read share, late calls, subagent share and the quality record.
+- A price table with a negative price, a missing kind or an unknown key stops fanind at start; an unreadable ledger
+  fails the snapshot.
+- Source: —. Test: `internal/config/prices_test.go`, `internal/store/transcript_test.go`,
+  `internal/api/tokens_test.go`, `cmd/fanin/cmd_overview_test.go`, `cmd/fanind/prices_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**OB-10**
+- Given: a task of shape pr.
+- Then: the store keeps its quality record: the first review verdict (`ready` or `not_ready`, later ones do not
+  change it), its fix rounds (CI, conflict and review nudges over all runs) and its red CI gate verdicts. An unknown
+  verdict or task is an error.
+- Source: —. Test: `internal/store/transcript_test.go`, `internal/sched/tokens_test.go`. Mark: CHANGES (C-BUDGET).
+
 ## 21. Task scope
 
 A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.md#task-scope-scenarios-sc-1-sc-2)).

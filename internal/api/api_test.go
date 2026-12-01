@@ -333,7 +333,7 @@ func fill(t *testing.T, e *env) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		for _, task := range []model.Task{
-			{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR, OwnerModel: modelOpus, After: []model.TaskID{"t0"}},
+			{ID: "t1", Project: projAlpha, Title: titleFirst, Shape: model.ShapePR, OwnerModel: modelOpus, After: []model.TaskID{"t0"}},
 			{ID: "t2", Project: projBeta, Title: "second", Shape: model.ShapePR},
 			{ID: "t3", Project: "gone", Title: "of a deleted project", Shape: model.ShapePR, WorkerKind: "mystery"},
 		} {
@@ -364,7 +364,7 @@ func fill(t *testing.T, e *env) {
 			}
 		}
 		for _, u := range []model.TokenUsage{ // see SCENARIOS OB-6
-			{Project: projAlpha, TaskID: "t1", Model: "haiku", Phase: model.PhasePick, Label: "pick",
+			{Project: projAlpha, TaskID: "t1", Model: modelHaiku, Phase: model.PhasePick, Label: "pick",
 				TokenCount: model.TokenCount{Input: 10, CacheCreation: 2, CacheRead: 100, Output: 5}},
 			{Project: projAlpha, TaskID: "t1", Model: modelOpus, Phase: model.PhaseReview, Label: "review", Missing: 1},
 		} {
@@ -450,7 +450,7 @@ func TestSnapshotTokens(t *testing.T) {
 			t.Fatalf("decode: %v", err)
 		}
 		want := []wire.TokenTotal{
-			{Project: projAlpha, Shape: "pr", Model: "haiku", Phase: "pick", Calls: 1, Input: 10, CacheCreation: 2,
+			{Project: projAlpha, Shape: "pr", Model: modelHaiku, Phase: "pick", Calls: 1, Input: 10, CacheCreation: 2,
 				CacheRead: 100, Output: 5, Billable: 47},
 			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "review", Calls: 1, Missing: 1},
 			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "implementation", Calls: 1, Input: 40, Output: 4,
@@ -515,7 +515,7 @@ func TestSSEDeliversAnEventAfterAStoreWrite(t *testing.T) {
 	events := openStream(t, e, "/api/v1/events")
 	// The handler has taken its change channel by the time the response headers arrive, so this write is seen.
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: titleFirst, Shape: model.ShapePR})
 	})
 	ev := <-events
 	if ev.event != string(model.EventTaskCreated) || ev.id == "" {

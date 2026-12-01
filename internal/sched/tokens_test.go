@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -76,4 +77,53 @@ func TestTokenAccounting(t *testing.T) {
 			t.Errorf("fix = %+v, want two rounds with 50 in and 5 out", fix)
 		}
 	})
+}
+
+// quality returns the task's quality record from the per-task ledger.
+func (h *harness) quality(id model.TaskID) model.TaskQuality {
+	h.t.Helper()
+	all, err := h.st.TaskTokens(h.t.Context(), taskTokensProbe)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, tt := range all {
+		if tt.TaskID == id {
+			return tt.Quality
+		}
+	}
+	h.t.Fatalf("task %s has no ledger row", id)
+	return model.TaskQuality{}
+}
+
+const taskTokensProbe = 10
+
+func TestTaskQuality(t *testing.T) {
+	cases := []struct {
+		name string
+		prs  []forge.PR
+		want model.TaskQuality
+	}{
+		{"OB-10_a_green_first_review_is_ready", []forge.PR{greenPR()},
+			model.TaskQuality{FirstReview: model.ReviewReady}},
+		{"OB-10_a_red_review_then_green_keeps_not_ready", []forge.PR{reviewRedPR(), greenPR()},
+			model.TaskQuality{FirstReview: model.ReviewNotReady, FixRounds: 1}},
+		{"OB-10_red_ci_runs_are_counted_and_leave_the_review_open", []forge.PR{redPR(), redPR(), greenPR()},
+			model.TaskQuality{FirstReview: model.ReviewReady, FixRounds: 2, RedCI: 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := prRig(t, mergeConfig(), tc.prs...)
+			r.start()
+			run := r.startPR("a1", "")
+			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.AddWorkerTokens(ctx, run.ID, 1, 1) })
+			for i := 1; i < len(tc.prs); i++ {
+				r.redRound(run, i)
+			}
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskDone))
+			if diff := cmp.Diff(tc.want, r.quality("a1")); diff != "" {
+				t.Errorf("quality (-want +got):\n%s", diff)
+			}
+		})
+	}
 }

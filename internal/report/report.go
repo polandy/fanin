@@ -173,11 +173,22 @@ func (s *Service) beatSince(id model.RunID, now time.Time) bool {
 
 // UsageFromWire turns a status line's usage into a model.Usage.
 func UsageFromWire(u faninmcp.Usage) model.Usage {
-	return model.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, ContextPct: u.ContextPct}
+	m := model.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, ContextPct: u.ContextPct,
+		TranscriptUnread: u.TranscriptUnread != ""}
+	if tr := u.Transcript; tr != nil {
+		m.Transcript = &model.Transcript{Session: tr.Session, Groups: make([]model.TranscriptGroup, 0, len(tr.Groups))}
+		for _, g := range tr.Groups {
+			m.Transcript.Groups = append(m.Transcript.Groups, model.TranscriptGroup{Model: g.Model,
+				Subagent: g.Subagent, Calls: g.Calls, LateCalls: g.LateCalls, TokenCount: model.TokenCount{
+					Input: g.Input, CacheCreation: g.CacheCreation, CacheRead: g.CacheRead, Output: g.Output}})
+		}
+	}
+	return m
 }
 
 // Usage counts u into the run's budget and appends token_usage through SetRunBudget; a repeat changes nothing
-// (SCENARIOS AW-14).
+// (SCENARIOS AW-14). The ledger books the transcript's calls when u carries them, one missing reading when the
+// worker could not read its transcript, and the status-line tokens as uncached otherwise (SCENARIOS OB-8).
 func (s *Service) Usage(ctx context.Context, id model.RunID, token string, u model.Usage) error {
 	if err := u.Validate(); err != nil {
 		return fmt.Errorf("report: usage of run %q: %w", id, err)
@@ -188,11 +199,16 @@ func (s *Service) Usage(ctx context.Context, id model.RunID, token string, u mod
 			return err
 		}
 		b, changed := run.Budget.Add(u)
-		if !changed {
-			return nil
+		if changed {
+			if err := tx.SetRunBudget(ctx, id, b); err != nil {
+				return err
+			}
 		}
-		if err := tx.SetRunBudget(ctx, id, b); err != nil {
-			return err
+		switch {
+		case u.Transcript != nil:
+			return tx.AddTranscript(ctx, id, *u.Transcript)
+		case u.TranscriptUnread:
+			return tx.AddUnreadTranscript(ctx, id)
 		}
 		in, out := b.InputTokens-run.Budget.InputTokens, b.OutputTokens-run.Budget.OutputTokens
 		if in == 0 && out == 0 {
