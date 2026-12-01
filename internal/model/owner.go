@@ -31,10 +31,12 @@ const (
 	// QuestionStuck asks the owner what becomes of a task that stopped; the answer runs an owner command (see
 	// SCENARIOS OA-13, OA-15).
 	QuestionStuck QuestionKind = "stuck"
+	// QuestionTool is asked through the worker's fanin_ask tool; the answer is its tool result (see SCENARIOS AW-21).
+	QuestionTool QuestionKind = "tool"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {
@@ -69,7 +71,9 @@ type OwnerQuestion struct {
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).
 	TaskRevision int64
 	// Answer is the picked option's label or the owner's free text; empty while open.
-	Answer     string
+	Answer string
+	// ByOwner is set when the owner gave Answer; fanin's own closes leave it unset (see SCENARIOS AW-23).
+	ByOwner    bool
 	AskedAt    time.Time
 	AnsweredAt time.Time
 }

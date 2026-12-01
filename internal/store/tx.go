@@ -251,6 +251,11 @@ func (t *Tx) SetRunState(ctx context.Context, id model.RunID, to model.RunState,
 		string(to), ended, string(id)); err != nil {
 		return fmt.Errorf("store: set state of run %q: %w", id, err)
 	}
+	if to.Terminal() {
+		if err := t.closeRunToolQuestions(ctx, id, to); err != nil {
+			return err
+		}
+	}
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", run.State, to)
 	}

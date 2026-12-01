@@ -1,0 +1,56 @@
+package faninmcp
+
+import (
+	"fmt"
+	"net/url"
+)
+
+// Caps of an Ask; fanind refuses a longer question, label or description.
+const (
+	AskQuestionCap    = 2000
+	AskLabelCap       = 120
+	AskDescriptionCap = 400
+)
+
+// askClosedHint tells the worker what to do once fanin closed its question without an owner answer.
+const askClosedHint = "decide yourself, or report blocked with reason needs_decision"
+
+// AskPath is the daemon route that asks the owner a run's question and waits for the answer.
+func AskPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/ask" }
+
+// AskOption is one answer the owner can pick.
+type AskOption struct {
+	Label       string `json:"label" jsonschema:"the short answer, distinct from the other labels"`
+	Description string `json:"description,omitempty" jsonschema:"one line on what this option means or costs"`
+}
+
+// Ask is the input of fanin_ask: one question to the owner.
+type Ask struct {
+	Question    string      `json:"question" jsonschema:"the decision the owner makes, with the context needed to make it"`
+	Options     []AskOption `json:"options" jsonschema:"2 to 4 answers the owner can pick"`
+	Recommended int         `json:"recommended" jsonschema:"the number of the recommended option, counted from 1"`
+	AllowText   bool        `json:"allow_text,omitempty" jsonschema:"true lets the owner answer in free text instead of picking an option"`
+}
+
+// AskAnswer is fanind's answer to an ask call.
+type AskAnswer struct {
+	QuestionID string `json:"question_id"`
+	// Answer is the picked label, the owner's free text, or why fanin closed the question.
+	Answer string `json:"answer"`
+	// Option is the picked option counted from 1; 0 for free text or a close by fanin.
+	Option int `json:"option,omitempty"`
+	// Owner is true when the owner answered, false when fanin closed the question.
+	Owner bool `json:"owner,omitempty"`
+}
+
+// Text renders the answer for the worker.
+func (a AskAnswer) Text() string {
+	switch {
+	case !a.Owner:
+		return fmt.Sprintf("fanin closed the question without an owner answer: %s; %s", a.Answer, askClosedHint)
+	case a.Option > 0:
+		return fmt.Sprintf("the owner picked option %d: %s", a.Option, a.Answer)
+	default:
+		return "the owner answered: " + a.Answer
+	}
+}

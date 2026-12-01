@@ -385,6 +385,50 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
   `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
 
+**AW-21**
+- Given: a worker calls `fanin_ask` with a question, 2 to 4 options and the number of its recommended option.
+- Then: fanind stores it as an owner question of kind `tool` of the run, moves the task to `needs_owner`, notifies
+  the owner and holds the call open. The owner's option answer closes the question, moves the task back to
+  `running` and is the tool result (`the owner picked option 2: wait`); nothing is typed or pressed in the pane.
+  The same question asked again while open waits on the open one; another question closes the open one
+  `superseded by a newer question`.
+- Source: workers asked in pane text that fanin read back and answered by typing digits. Test:
+  `internal/owner/tool_test.go`, `internal/ask/ask_test.go`, `internal/api/ask_route_test.go`,
+  `pkg/faninmcp/ask_test.go`, `internal/sched/owner_test.go`. Mark: CHANGES (new).
+
+**AW-22**
+- Given: a `fanin_ask` question with `allow_text`.
+- Then: the owner may answer with free text instead of an option number; the text is the tool result
+  (`the owner answered: <text>`). Without `allow_text`, free text is refused as for any question and the call
+  keeps waiting.
+- Source: as AW-21. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`, `pkg/faninmcp/ask_test.go`.
+  Mark: CHANGES (new).
+
+**AW-23**
+- Given: a `fanin_ask` question that fanin closes before the owner answers (answered in the pane, superseded, the
+  task ended).
+- Then: the call returns that close as no owner answer (`fanin closed the question without an owner answer: ...`),
+  and an owner answer to the closed question is refused as stale; nothing is recorded.
+- Source: as AW-21. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`,
+  `internal/store/question_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES (new).
+
+**AW-24**
+- Given: the run ends (fails, is canceled, succeeds) while its `fanin_ask` question is open.
+- Then: the run's open tool questions close in the same transition with `worker ended: run <id> is <state>`, so
+  the owner is never asked something no worker waits for; an owner answer to it is stale, and `fanin_ask` from the
+  ended run is refused with 409.
+- Source: as AW-21. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`,
+  `internal/store/question_test.go`, `internal/sched/owner_test.go`, `internal/api/ask_route_test.go`.
+  Mark: CHANGES (new).
+
+**AW-25**
+- Given: `fanin_ask` with a wrong token, from an unknown run, or with a question the owner could not answer by
+  picking an option (no or out-of-range recommendation, fewer than 2 or more than 4 options, an empty or repeated
+  label, an empty or over-long question or label).
+- Then: refused before anything is stored: 401, 404, or 400 naming the fix; the tool error shows it.
+- Source: as AW-21. Test: `internal/ask/ask_test.go`, `internal/api/ask_route_test.go`,
+  `pkg/faninmcp/ask_test.go`. Mark: CHANGES (new).
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.

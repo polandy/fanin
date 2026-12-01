@@ -121,7 +121,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			}
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+		if err := tx.AnswerQuestionByOwner(ctx, q.ID, d.Text); err != nil {
 			return err
 		}
 		switch d.Text {

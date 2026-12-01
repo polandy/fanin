@@ -21,6 +21,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -178,9 +179,13 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), Owner: svc, Intake: in, Webhooks: hooks, Reports: reports,
-		Verify: verifier, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
+		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
