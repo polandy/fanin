@@ -171,6 +171,9 @@ func (h *harness) start() {
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
+			if err != nil && ctx.Err() == nil {
+				h.t.Errorf("read last event seq: %v", err)
+			}
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.checkProgress(ctx)
 			select {
