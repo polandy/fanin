@@ -185,7 +185,7 @@ func TestTimerOfAnEndedTask(t *testing.T) {
 		h.addTask(task)
 		var err error
 		h.onLoop(func(ctx context.Context) {
-			err = h.s.fire(ctx, h.alpha(), store.Timer{ID: "gone", Project: projBash, TaskID: "b1", Kind: TimerStall})
+			err = h.s.fire(ctx, h.alpha(), store.Timer{ID: "ended-timer", Project: projBash, TaskID: "b1", Kind: TimerStall})
 		})
 		if err != nil {
 			t.Errorf("fire = %v, want nil", err)
