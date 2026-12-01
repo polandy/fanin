@@ -1913,6 +1913,25 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   `internal/sched/verdict_test.go`, `internal/forge/prurl_test.go`, `cmd/fanind/prlinks_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
 
+**UI-12**
+- The pipeline view's layout is a pure function of the snapshot. Columns run Queued, Needs you (`needs_owner`,
+  `paused`, `failed` and open decision tasks), Running, Gating, Merging (`post_merge`) and Done; a task is one node
+  in one column. There is one lane per project in `projects` order, none for a project with nothing open and no
+  done task. Each lane holds its chains (connected over `after`), ordered by their earliest stage, then creation,
+  then id; inside a chain a task sits on the row of its lowest upstream and drops a row when the cell is taken, so
+  the same snapshot always gives the same layout. An edge runs from the waiting task to the task it waits for; it
+  is `hot` when that task is stuck, `dead` when it failed or was canceled, and absent when it is not in the
+  snapshot. A stuck task counts the open tasks that transitively wait on it. A lane's done tasks fold into one
+  "n done" toggle (`board.done.count`) and unfold on request. A dependency cycle still lays out.
+- Source: concept "Pipeline view". Test: `scripts/render/pipeline.test.js` (Node, run by the `render` CI job). Mark: CHANGES (new).
+
+**UI-13**
+- The web UI has a `#pipeline` view, read-only, drawn from the snapshot (`tasks`, `board`, `runs`, `locks`, `holds`,
+  `project_info`): stage columns with counts, a lane per project with slot use, host, worker kind, lock, hold and
+  pause chips, a node per task linking to its task page, edges and the "n done" toggle. The render check opens it
+  at 1280 px from the fixture and fails when a column, a lane's nodes, an edge or the toggle is missing.
+- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
