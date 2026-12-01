@@ -1986,7 +1986,7 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
   least 44 px high. The review mode works at that width with big Previous, Later and Next buttons. Widening the
   window switches back to the desktop graph.
-- Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+- Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
 ## 28. Upgrade and build version
 

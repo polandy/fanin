@@ -238,17 +238,17 @@ function renderReview() {
 function renderNeeds() {
   if (route().view !== 'pipeline') pipeTasks = new Map(snap.tasks.map((t) => [t.id, t]));
   const n = reviewQueue(snap).length;
-  const btn = document.getElementById('needs-btn');
-  const count = btn.querySelector('.badge');
-  count.textContent = String(n);
-  btn.classList.toggle('quiet', n === 0);
+  for (const btn of document.querySelectorAll('#needs-btn, #needs-tab')) {
+    btn.querySelector('.badge').textContent = String(n);
+    btn.classList.toggle('quiet', n === 0);
+  }
   if (!review) return;
   reviewSync();
   if (review.idx > review.items.length) review.idx = review.items.length;
   renderReview();
 }
 
-document.getElementById('needs-btn').addEventListener('click', () => { if (snap) reviewOpen(); });
+for (const btn of document.querySelectorAll('#needs-btn, #needs-tab')) btn.addEventListener('click', () => { if (snap) reviewOpen(); });
 
 document.addEventListener('keydown', (ev) => {
   if (!review || ev.ctrlKey || ev.metaKey || ev.altKey) return;

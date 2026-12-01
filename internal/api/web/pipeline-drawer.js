@@ -178,17 +178,19 @@ function renderDrawer() {
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);
-  for (const n of document.querySelectorAll('.node.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
-  const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"]');
+  for (const n of document.querySelectorAll('.node.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
+  const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"], .mrow[data-id="' + CSS.escape(pipeSel) + '"]');
   if (node) node.classList.add('sel');
   const typed = drawer.querySelector('input[name=text]');
   const draft = typed ? typed.value : '';
   drawer.hidden = !t;
+  document.getElementById('sheet-bg').hidden = !t;
   if (!t) { drawer.replaceChildren(); return; }
   const ps = Pipeline.pillState(t, pipeTasks);
   const chips = [t.shape, t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
   drawer.replaceChildren(
     el('header', { class: 'dh' },
+      el('div', { class: 'handle' }),
       el('div', { class: 'row' },
         el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
         el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : '')),
@@ -196,8 +198,12 @@ function renderDrawer() {
       el('h2', {}, t.title || t.id),
       el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
     el('div', { class: 'body' }, pipeStages(Pipeline.stageOf(t)), pipeNow(t, ps)));
+  // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
+  const acts = pipePhone() && drawer.querySelector('.now .acts');
+  if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
   const input = drawer.querySelector('input[name=text]');
   if (input && draft) { input.value = draft; if (typed === document.activeElement) input.focus(); }
 }
 
+document.getElementById('sheet-bg').addEventListener('click', pipeClose);
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && pipeSel !== null && !review) pipeClose(); });

@@ -98,7 +98,7 @@ async function open(browser, daemon, viewport = { width: 1280, height: 700 }, ex
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(daemon.base + '/#pipeline');
-  await page.waitForSelector('#pipe[data-ready]');
+  await page.waitForSelector('#pipe[data-ready], .mproj');
   await page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '7');
   return { context, page, errors };
 }
@@ -264,7 +264,7 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('phone: swipe moves, the buttons Previous, Later and Next are there', async () => {
     const { context, page } = await open(browser, daemon, { width: 390, height: 800 }, { hasTouch: true, isMobile: true });
     try {
-      await page.locator('#needs-btn').tap();
+      await page.locator('#needs-tab').tap();
       assert.strictEqual(await pos(page), '1 of 7');
       const cdp = await context.newCDPSession(page);
       const flick = async (x0, x1) => {

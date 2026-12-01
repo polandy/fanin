@@ -117,7 +117,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.match(await page.locator('.mrow[data-id="bad"] .ms').innerText(), /blocks 1/);
       assert.strictEqual(await page.locator('.mproj[data-project="p"] .mbanner').count(), 1, 'the CI hold has a banner');
       await page.locator('.mstub').tap();
-      assert.deepStrictEqual(await page.locator('.mrow[data-id^="d"]').evaluateAll((ns) => ns.map((n) => n.dataset.id)), ['d1', 'd2']);
+      assert.deepStrictEqual(await page.locator('.mrow.b-done').evaluateAll((ns) => ns.map((n) => n.dataset.id)), ['d1', 'd2']);
     } finally { await context.close(); }
   });
 

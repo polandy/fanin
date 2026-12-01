@@ -16,8 +16,9 @@ const VIEWS = [
   { name: 'board', hash: '#board' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
   { name: 'hosts', hash: '#hosts' },
-  // Desktop only until the phone layout exists; check asserts the structure, not only that the page loads.
+  // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.
   { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', widths: [1280], check: checkPipeline },
+  { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', widths: [390], check: checkPipelinePhone },
 ];
 
 const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
@@ -48,6 +49,24 @@ async function checkPipeline(page) {
   await page.locator('.node.fold').first().click();
   await page.waitForSelector('.node.done');
   if ((await page.locator('.node.done').count()) <= before) problems.push('the "n done" toggle did not unfold the done tasks');
+  return problems;
+}
+
+// checkPipelinePhone reads the phone cards: a card per project with its summary, only the first one open, a tab bar.
+async function checkPipelinePhone(page) {
+  const problems = [];
+  const info = await page.evaluate(() => ({
+    cards: [...document.querySelectorAll('.mproj')].map((c) => ({ open: c.classList.contains('open'), summary: c.querySelector('.msum').children.length })),
+    rows: document.querySelectorAll('.mproj.open .mrow').length,
+    tabs: document.querySelectorAll('#tabbar > *').length,
+    canvas: document.querySelectorAll('.canvas').length,
+  }));
+  if (info.cards.length === 0) problems.push('pipeline has no project card');
+  if (info.cards.filter((c) => c.open).length !== 1 || (info.cards[0] && !info.cards[0].open)) problems.push('only the first project card should be open');
+  if (info.cards.some((c) => c.summary === 0)) problems.push('a project card has no summary count');
+  if (info.rows === 0) problems.push('the open project card has no task row');
+  if (info.tabs !== 5) problems.push(`the tab bar has ${info.tabs} entries, want 5`);
+  if (info.canvas !== 0) problems.push('the phone draws the graph canvas');
   return problems;
 }
 
