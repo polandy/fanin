@@ -235,3 +235,87 @@ func TestLateResults(t *testing.T) {
 		h.until(func() bool { return g.forge.prReads() >= 2 })
 	})
 }
+
+func TestUnreadableBeforeASpawn(t *testing.T) {
+	t.Run("MG-8_an_unreadable_holds_table_fails_arming_the_ci_holds", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		restore := h.renamed("holds")
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.armCIHolds(ctx, projAlpha) })
+		restore()
+		if err == nil || !strings.Contains(err.Error(), "sched: read the holds of alpha") {
+			t.Errorf("armCIHolds = %v, want a holds read error", err)
+		}
+	})
+
+	t.Run("CH-8_an_unreadable_open_PR_list_after_a_pick_spawns_nothing", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel = 1
+		h := newHarness(t, cfg)
+		h.unchecked.Store(true)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		before := len(h.rt.starts())
+		restore := h.renamed("runs")
+		h.onLoop(func(ctx context.Context) { h.s.picked(ctx, h.alpha(), "a2", 0, pick.Result{}, nil) })
+		restore()
+		if !h.logged("sched: read the open PRs of alpha before a spawn")() {
+			t.Errorf("log lacks the read failure:\n%s", h.logs.String())
+		}
+		if got := len(h.rt.starts()); got != before {
+			t.Errorf("starts = %d, want %d", got, before)
+		}
+	})
+
+	t.Run("OA-13_an_unreadable_stuck_task_is_logged_and_asks_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		h.onLoop(func(ctx context.Context) { h.s.onStuck(ctx, "nope") })
+		if !h.logged(stuckAskFailed)() {
+			t.Errorf("log lacks %q:\n%s", stuckAskFailed, h.logs.String())
+		}
+		if got := h.openQuestions(); len(got) != 0 {
+			t.Errorf("questions = %+v, want none", got)
+		}
+	})
+}
+
+func TestGateLeaseEnds(t *testing.T) {
+	t.Run("WD-9_a_gate_read_whose_lease_cannot_end_is_a_failed_step_and_records_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.unchecked.Store(true)
+		g := newHeldGates(greenPR())
+		h.gates = g
+		h.start()
+		run := h.startAnalysis("a1")
+		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		h.await(g.in)
+		h.faultLease("DELETE", model.LeaseGate)
+		close(g.release)
+		h.until(h.logged("sched: end the " + string(model.LeaseGate) + " lease of task a1"))
+		h.clearLeaseFault("DELETE", model.LeaseGate)
+		if v := h.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("verdicts = %q, want none from a read whose lease did not end", v)
+		}
+	})
+
+	t.Run("MG-11_a_gate_timer_of_a_task_that_no_longer_gates_reads_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.startOwner("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.fire(ctx, h.alpha(), store.Timer{ID: "gone", Project: projAlpha, TaskID: "a1", Kind: gate.TimerWait})
+		})
+		if err != nil {
+			t.Errorf("fire = %v, want nil", err)
+		}
+		if v := h.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("verdicts = %q, want none for a working task", v)
+		}
+	})
+}
