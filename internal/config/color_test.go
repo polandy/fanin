@@ -46,7 +46,7 @@ func TestLoadRefusesABadColorUI5(t *testing.T) {
 			if !errors.Is(err, ErrInvalid) {
 				t.Fatalf("Load: %v, want ErrInvalid", err)
 			}
-			for _, s := range []string{fileAlpha, "/color"} {
+			for _, s := range []string{fileAlpha, "/color", palette.Cyan} {
 				if !strings.Contains(err.Error(), s) {
 					t.Errorf("error %q does not name %q", err, s)
 				}
