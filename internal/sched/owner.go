@@ -33,8 +33,7 @@ type Questions interface {
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 }
 
-// OwnerDelivery is the owner.Deliverer into the question's run: a key for an option, then typed text for a free-text
-// option, else a prompt (OA-1 to OA-3, OA-21).
+// OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
 type OwnerDelivery struct {
 	Store   *store.Store
 	Runtime runtime.WorkerRuntime
