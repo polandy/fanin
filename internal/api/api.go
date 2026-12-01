@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
@@ -51,6 +53,8 @@ type Source interface {
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
 	// TokenTotals sums the token ledger per project, task shape, model and phase.
 	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
+	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
+	PausedProjects(ctx context.Context) ([]string, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
@@ -63,9 +67,20 @@ type Fleet interface {
 	Hosts(ctx context.Context) ([]wire.Host, error)
 }
 
+// ProjectPlacement is where a project runs and how many runs it may have at once.
+type ProjectPlacement struct {
+	Project     string
+	Host        string
+	MaxParallel int
+}
+
 // KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
 // project or the kind is unknown.
 type KindResolver func(project, taskKind string) (kind, runtime string)
+
+// ProjectResolver returns the config part of a project's info: host, forge, worker kind, runtime, slots and
+// colour. An error means the project's config cannot be read or the project left the config.
+type ProjectResolver func(project string) (wire.ProjectInfo, error)
 
 // Config is what New needs.
 type Config struct {
@@ -79,6 +94,8 @@ type Config struct {
 	Projects []string
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
 	Kinds KindResolver
+	// ProjectInfo resolves the snapshot's project info; without it each entry has only name, pause and colour.
+	ProjectInfo ProjectResolver
 	// Owner runs the owner commands; without it they answer 500 and change nothing.
 	Owner Owner
 	// Reports records worker reports; without it the worker routes answer 500 and record nothing.
@@ -87,6 +104,8 @@ type Config struct {
 	Verify Verifier
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
+	// Placement is every configured project's host and max_parallel, in config order; it feeds the host capacity.
+	Placement []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
@@ -104,7 +123,7 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	Pause(ctx context.Context, project string) (bool, error)
 	Resume(ctx context.Context, project string) error
-	Cancel(ctx context.Context, task model.TaskID, reason string) error
+	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
@@ -114,6 +133,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	// seen is when a snapshot last read each host reachable.
+	seenMu sync.Mutex
+	seen   map[string]time.Time
 }
 
 // Source returns the read side of the store.
@@ -140,7 +162,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken))}
+	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), seen: map[string]time.Time{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,

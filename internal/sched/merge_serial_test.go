@@ -211,15 +211,15 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 }
 
 // await lets the loop step until ch signals.
-func (r *mergeRig) await(ch <-chan struct{}) {
-	r.t.Helper()
+func (h *harness) await(ch <-chan struct{}) {
+	h.t.Helper()
 	for {
 		select {
 		case <-ch:
 			return
-		case <-r.waiting:
-		case err := <-r.done:
-			r.t.Fatalf("Run returned early: %v", err)
+		case <-h.waiting:
+		case err := <-h.done:
+			h.t.Fatalf("Run returned early: %v", err)
 		}
 	}
 }

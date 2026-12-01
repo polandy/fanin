@@ -126,3 +126,13 @@ type fleet []wire.Host
 func (f fleet) Hosts(context.Context) ([]wire.Host, error) { return slices.Clone(f), nil }
 
 func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { return nil, nil }
+
+func (s *source) PausedProjects(context.Context) ([]string, error) {
+	var out []string
+	for _, p := range s.f.ProjectInfo {
+		if p.Paused {
+			out = append(out, p.Name)
+		}
+	}
+	return out, nil
+}

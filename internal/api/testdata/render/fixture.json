@@ -18,6 +18,40 @@
   "claude": "herdr",
   "opencode": "headless"
  },
+ "project_info": [
+  {
+   "name": "honeycomb",
+   "host": "nuc",
+   "forge": "github",
+   "max_parallel": 2
+  },
+  {
+   "name": "fanin",
+   "host": "nuc",
+   "forge": "github",
+   "max_parallel": 3
+  },
+  {
+   "name": "Stella",
+   "host": "sentinel",
+   "forge": "gitea",
+   "max_parallel": 1,
+   "paused": true
+  },
+  {
+   "name": "nixos-server",
+   "host": "nuc",
+   "forge": "gitea",
+   "max_parallel": 1
+  },
+  {
+   "name": "JIT-Pack",
+   "host": "sentinel",
+   "forge": "github",
+   "max_parallel": 2,
+   "color": "orange"
+  }
+ ],
  "tasks": [
   {
    "ID": "fanin-cutover-2",
@@ -280,6 +314,22 @@
    "Branch": "",
    "CreatedAt": "2026-11-28T07:50:00Z",
    "UpdatedAt": "2026-11-28T07:50:00Z"
+  },
+  {
+   "ID": "nixos-caddy-6",
+   "Project": "nixos-server",
+   "Title": "Caddy vhost for the Grafana dashboards",
+   "Prompt": "Caddy vhost for the Grafana dashboards.",
+   "Shape": "pr",
+   "State": "post_merge",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 5,
+   "PR": 91,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T08:10:00Z",
+   "UpdatedAt": "2026-11-28T11:50:00Z"
   }
  ],
  "done": [
@@ -649,6 +699,15 @@
    "RunID": "fanin-cutover-2-r1",
    "At": "2026-11-28T11:59:00Z",
    "Detail": "run 1 working"
+  },
+  {
+   "Seq": 16,
+   "Type": "gate_verdict",
+   "Project": "nixos-server",
+   "TaskID": "nixos-caddy-6",
+   "RunID": "",
+   "At": "2026-11-28T11:40:00Z",
+   "Detail": "green #91: CI 6/6 green, review approve (sonnet), scope ok (docs only)"
   }
  ],
  "hosts": [
@@ -704,6 +763,11 @@
   {
    "name": "sentinel",
    "warning": "the host did not answer within 5 s; its workers are not listed",
+   "workers": [],
+   "last_seen": "2026-11-28T11:57:00Z"
+  },
+  {
+   "name": "spare",
    "workers": []
   }
  ]

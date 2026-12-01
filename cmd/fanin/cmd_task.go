@@ -51,7 +51,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskImport:
 		return runTaskImport(ctx, g, out, args[1:])
 	case taskCancel:
-		return runTaskReason(ctx, g, out, args[1:], taskCancel, "why the task ends", (*client.Client).Cancel)
+		return runTaskCancel(ctx, g, out, args[1:])
 	case taskResume:
 		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
 			(*client.Client).ResumeTask)
@@ -67,7 +67,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 // reasonCall is an owner command on one task that takes the owner's reason.
 type reasonCall func(c *client.Client, ctx context.Context, task, reason string) (wire.Ack, error)
 
-// runTaskReason runs the owner command action on one task with an optional --reason (SCENARIOS OA-8, OA-11, OA-12).
+// runTaskReason runs the owner command action on one task with an optional --reason (SCENARIOS OA-11).
 func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string, action, why string,
 	call reasonCall) error {
 	usage := fmt.Sprintf("task %s needs exactly one task: fanin task %s <task> [--reason TEXT]", action, action)
@@ -91,6 +91,35 @@ func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string
 	ack, err := call(c, ctx, id, *reason)
 	if err != nil {
 		return fmt.Errorf("task %s %s: %w", action, id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runTaskCancel runs fanin task cancel <task> [--replacement ID] [--reason TEXT] (SCENARIOS OA-8, OA-22).
+func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task cancel needs exactly one task: fanin task cancel <task> [--replacement ID] [--reason TEXT]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	id := args[0]
+	fs := flag.NewFlagSet("task cancel", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	repl := fs.String("replacement", "", "task that takes over the waits on the canceled one")
+	reason := fs.String("reason", "", "why the task ends")
+	if err := parseTaskFlags(fs, args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return cli.Usagef("%s", usage)
+	}
+	c, err := daemonClient(g, "task cancel")
+	if err != nil {
+		return err
+	}
+	ack, err := c.Cancel(ctx, id, *repl, *reason)
+	if err != nil {
+		return fmt.Errorf("task cancel %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
 	return nil
@@ -179,7 +208,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	var allow listFlag
 	fs.Var(&allow, "allow", "repo-relative path or glob the task may change (repeatable)")
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
-	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch")
+	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch, makes the task high priority by default")
 	priority := fs.String("priority", "", "high or normal (default normal); a high task starts first")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err

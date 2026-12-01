@@ -219,12 +219,12 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
 		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
 		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
-		seen_input, seen_output)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		seen_input, seen_output, runtime)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
-		b.ContinueNudges, b.SecureNudges, run.Hint, run.Tail, b.SeenInput, b.SeenOutput); err != nil {
+		b.ContinueNudges, b.SecureNudges, run.Hint, run.Tail, b.SeenInput, b.SeenOutput, w.Runtime); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -262,8 +262,8 @@ func (t *Tx) SetRunState(ctx context.Context, id model.RunID, to model.RunState,
 
 // SetRunWorker stores where the run's agent lives once its start succeeded; it appends no event.
 func (t *Tx) SetRunWorker(ctx context.Context, id model.RunID, w model.Worker) error {
-	res, err := t.tx.ExecContext(ctx, `UPDATE runs SET host = ?, agent = ?, workspace = ?, tab = ?, pane = ?
-		WHERE id = ?`, w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, string(id))
+	res, err := t.tx.ExecContext(ctx, `UPDATE runs SET host = ?, agent = ?, workspace = ?, tab = ?, pane = ?,
+		runtime = ? WHERE id = ?`, w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, w.Runtime, string(id))
 	if err != nil {
 		return fmt.Errorf("store: set worker of run %q: %w", id, err)
 	}

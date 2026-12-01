@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -12,12 +11,6 @@ import (
 
 // goDetail is the log line of the owner's go.
 const goDetail = "owner go: merge"
-
-// DefaultCancelReason is the reason of a cancel that gives none.
-const DefaultCancelReason = "cancelled by the owner"
-
-// cancelAnswer closes the open question of a cancelled task.
-const cancelAnswer = "task cancelled: "
 
 // Go releases a task that waits in gating for the owner's go and appends owner_go (see SCENARIOS OA-6).
 func (s *Service) Go(ctx context.Context, id model.TaskID) error {
@@ -38,46 +31,6 @@ func (s *Service) Go(ctx context.Context, id model.TaskID) error {
 		return fmt.Errorf("owner: go on task %q: %w", id, err)
 	}
 	return nil
-}
-
-// Cancel ends a task for good with reason: its open run and question close, the task becomes canceled and
-// task_cancelled is appended last. A done, merged or canceled task is ErrNotCancellable (see SCENARIOS OA-8).
-func (s *Service) Cancel(ctx context.Context, id model.TaskID, reason string) error {
-	reason = strings.TrimSpace(reason)
-	if reason == "" {
-		reason = DefaultCancelReason
-	}
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return cancelTx(ctx, tx, id, reason)
-	})
-	if err != nil {
-		return fmt.Errorf("owner: cancel task %q: %w", id, err)
-	}
-	return nil
-}
-
-// cancelTx is Cancel inside tx.
-func cancelTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
-	task, err := tx.Task(ctx, id)
-	if err != nil {
-		return err
-	}
-	if task.State.Terminal() || task.State == model.TaskPostMerge {
-		return fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
-			ErrNotCancellable, id, task.State)
-	}
-	if err := cancelRun(ctx, tx, id, reason); err != nil {
-		return err
-	}
-	if err := closeQuestions(ctx, tx, id, cancelAnswer+reason); err != nil {
-		return err
-	}
-	if err := tx.SetTaskState(ctx, id, model.TaskCanceled, reason); err != nil {
-		return err
-	}
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
-		Detail: reason})
-	return err
 }
 
 // cancelRun ends the task's latest run canceled when it is still open.

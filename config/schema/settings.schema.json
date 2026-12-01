@@ -21,6 +21,7 @@
       "properties": {
         "base": {"description": "the branch PRs aim at", "type": "string", "minLength": 1, "default": "main"},
         "worker_kind": {"description": "worker kind from worker-kinds.yaml", "$ref": "#/$defs/name", "default": "claude"},
+        "worker_runtime": {"description": "terminal runtime of the project's interactive workers; a live run keeps the runtime it started in (HC-17)", "enum": ["herdr", "hc"], "default": "herdr"},
         "model": {"description": "project model; the owner's model wins over it, it wins over the picked one", "type": "string", "minLength": 1},
         "review_skill": {"description": "skill or command the review runs", "type": "string", "minLength": 1, "default": "/pr-review"},
         "review_model": {"description": "model of the headless review run", "type": "string", "minLength": 1, "default": "sonnet"},

@@ -214,10 +214,10 @@ func TestSpawnFailed(t *testing.T) {
 func TestStopIsNoFailure(t *testing.T) {
 	t.Run("stop_during_the_pick_leaves_the_task_queued", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.block = true
+		in := blockedPick(h)
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.until(func() bool { return h.pk.calls() == 1 })
+		h.await(in)
 		h.stop()
 		if got := h.task("a1").State; got != model.TaskQueued {
 			t.Errorf("task = %s, want queued", got)

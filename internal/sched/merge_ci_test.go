@@ -170,7 +170,7 @@ func TestCIHoldRecheck(t *testing.T) {
 			if tc.unread {
 				base.fail(errors.New("forge down"))
 			}
-			if err := svc.Cancel(t.Context(), fix, "not now"); err != nil {
+			if err := svc.Cancel(t.Context(), fix, "", "not now"); err != nil {
 				t.Fatal(err)
 			}
 			var q model.OwnerQuestion
@@ -201,7 +201,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		h := r.holds()[0]
 		r.until(r.runIn(RunID(h.FixTask, 1), model.RunWorking))
-		if err := r.owner().Cancel(t.Context(), h.FixTask, "main is green"); err != nil {
+		if err := r.owner().Cancel(t.Context(), h.FixTask, "", "main is green"); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))

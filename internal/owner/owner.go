@@ -47,6 +47,8 @@ var (
 	ErrNotReady = errors.New("owner: task not ready")
 	// ErrNotCancellable is a cancel of a task that is done, merged or already canceled.
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
+	// ErrBadReplacement is a cancel whose replacement is unknown, dead, of another project or closes a wait cycle.
+	ErrBadReplacement = errors.New("owner: bad replacement")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
 	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.

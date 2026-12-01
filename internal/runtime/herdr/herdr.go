@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/screen"
 )
 
 // The start and prompt limits (see SCENARIOS SP-2, SP-6).
@@ -39,12 +40,9 @@ var AgentNamePattern = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
 // validationError is herdr's code for an argument it refuses; such a start is never retried (SCENARIOS SP-15).
 var validationError = regexp.MustCompile(`invalid_[a-z_]+`)
 
-// TrustDialog is the text of claude's folder trust dialog.
-const TrustDialog = "trust this folder"
-
 // emptyInput matches each agent kind's input box when the prompt paste got lost.
 var emptyInput = map[string]*regexp.Regexp{
-	runtime.KindClaude:   regexp.MustCompile(`(?m)^❯( *$| Try ")`),
+	runtime.KindClaude:   screen.EmptyClaudeInput,
 	runtime.KindOpencode: regexp.MustCompile(`┃ +Ask anything`),
 }
 
@@ -311,7 +309,7 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 		if err != nil {
 			return err
 		}
-		if strings.Contains(text, TrustDialog) {
+		if strings.Contains(text, screen.TrustDialog) {
 			return fmt.Errorf("%w: claude does not trust %s yet: answer the dialog in pane %s (tab %s), then close it and rerun",
 				runtime.ErrTrustDialog, spec.Worktree, h.Pane, h.Tab)
 		}

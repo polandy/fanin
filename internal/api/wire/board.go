@@ -1,0 +1,107 @@
+package wire
+
+import "time"
+
+// BoardTask is a task as the board lists it.
+type BoardTask struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	Shape     string    `json:"shape"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Blocked is set on a queued task with a dependency that is still open.
+	Blocked bool `json:"blocked,omitempty"`
+	// QuestionID names the open owner question of a task that waits for the owner.
+	QuestionID string `json:"question_id,omitempty"`
+	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
+	Reason string `json:"reason,omitempty"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+}
+
+// BoardDone is the Erledigt section: the tasks done in the project's current batch.
+type BoardDone struct {
+	Count  int         `json:"count"`
+	Newest []BoardTask `json:"newest"`
+}
+
+// BoardReady is a PR that passed the gate and waits for the owner's go.
+type BoardReady struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	PR    int    `json:"pr"`
+	// Verdict is the gate's verdict line, such as "GREEN fix it; changes code".
+	Verdict   string    `json:"verdict"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// BoardProject is the board of one project (SCENARIOS ST-2).
+type BoardProject struct {
+	Project string `json:"project"`
+	// Done counts the tasks done since the oldest task that is still open was created, and lists the newest few.
+	Done BoardDone `json:"done"`
+	// Next are the queued tasks that have not started.
+	Next []BoardTask `json:"next"`
+	// Waiting are the tasks that wait on the owner: needs_owner, paused or failed.
+	Waiting []BoardTask `json:"waiting"`
+	// Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
+	Ready []BoardReady `json:"ready"`
+	// Holds are the project's active CI and merge holds; each can be lifted.
+	Holds []Hold `json:"holds"`
+	// Decisions are the open decision-shaped tasks that are not already in Waiting.
+	Decisions []BoardTask `json:"decisions"`
+	// Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).
+	Running []BoardRun `json:"running"`
+	// Gating are the gating and post_merge tasks with their PR and gate stage; Ready is a subset (SCENARIOS UI-7).
+	Gating []BoardGate `json:"gating"`
+	// Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).
+	Failed BoardFailed `json:"failed"`
+}
+
+// BoardRun is a running task with its latest run; the run fields are empty while no run exists.
+type BoardRun struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Shape     string    `json:"shape"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+	// PR is the PR the task continues; 0 when it has none.
+	PR        int       `json:"pr,omitempty"`
+	RunID     string    `json:"run_id,omitempty"`
+	Slot      int       `json:"slot,omitempty"`
+	Host      string    `json:"host,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+}
+
+// The gate stages of a BoardGate.
+const (
+	// GateStageChecking is a gate without a verdict, or one that neither waits on the go nor merges.
+	GateStageChecking = "checking"
+	// GateStageReady is a PR whose latest verdict waits on the owner's go.
+	GateStageReady = "ready"
+	// GateStageMerging is a PR that merges: a green verdict, an owner go after the verdict, or post_merge.
+	GateStageMerging = "merging"
+)
+
+// BoardGate is a gating or post_merge task with its PR and gate stage.
+type BoardGate struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	State     string    `json:"state"`
+	Shape     string    `json:"shape"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Priority is set on a high task only (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+	// PR is from the latest verdict, else the task, else the latest run's result; 0 when none names one.
+	PR    int    `json:"pr,omitempty"`
+	Stage string `json:"stage"`
+	// Verdict is the latest gate_verdict detail; empty before the first.
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// BoardFailed is the failed list: every failed task of the project counted, the newest few listed.
+type BoardFailed struct {
+	Count  int         `json:"count"`
+	Newest []BoardTask `json:"newest"`
+}

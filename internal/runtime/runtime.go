@@ -80,6 +80,13 @@ type Runner interface {
 	Run(ctx context.Context, cmd Cmd) (Result, error)
 }
 
+// Streamer runs a long-lived process and hands its stdout over line by line.
+type Streamer interface {
+	// Stream starts cmd and returns its stdout lines; the channel closes when the process ends or ctx ends.
+	// cmd.Timeout is not used: ctx bounds the stream.
+	Stream(ctx context.Context, cmd Cmd) (<-chan string, error)
+}
+
 // ExitError reports a process that ran and exited non-zero.
 type ExitError struct {
 	Argv       []string

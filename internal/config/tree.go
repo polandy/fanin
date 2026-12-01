@@ -48,10 +48,12 @@ const (
 	ruleInstructionsBlank = "instructions-blank"
 	ruleForgeKnown        = "forge-known"
 	ruleKindKnown         = "kind-known"
-	ruleModelKnown        = "model-known"
-	ruleRetired           = "retired-key"
-	ruleRegexp            = "regexp-compiles"
-	ruleGlob              = "glob-valid"
+	// ruleRuntimeKind is an opencode worker kind or fallback of a project on hc.
+	ruleRuntimeKind = "runtime-kind"
+	ruleModelKnown  = "model-known"
+	ruleRetired     = "retired-key"
+	ruleRegexp      = "regexp-compiles"
+	ruleGlob        = "glob-valid"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
