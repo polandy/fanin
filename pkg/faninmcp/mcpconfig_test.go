@@ -28,6 +28,16 @@ func TestReadRunEnv(t *testing.T) {
 		t.Errorf("AW-14: run env (-want +got):\n%s", diff)
 	}
 
+	withPct := write("pct.json", `{"mcpServers":{"fanin":{"command":"fanin","env":{"FANIN_URL":"http://h",
+		"FANIN_RUN_ID":"r1","FANIN_RUN_TOKEN":"secret","FANIN_ROLLOVER_PCT":"60"}}}}`)
+	got, err = ReadRunEnv(withPct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RolloverPct != 60 {
+		t.Errorf("OB-8: rollover pct = %d, want 60", got.RolloverPct)
+	}
+
 	cases := []struct {
 		name string
 		path string
@@ -35,6 +45,8 @@ func TestReadRunEnv(t *testing.T) {
 		{"AW-14_missing_file", filepath.Join(dir, "none.json")},
 		{"AW-14_no_json", write("bad.json", "nope")},
 		{"AW-14_no_fanin_server", write("other.json", `{"mcpServers":{"x":{"command":"x"}}}`)},
+		{"OB-8_rollover_pct_no_number", write("badpct.json",
+			`{"mcpServers":{"fanin":{"command":"fanin","env":{"FANIN_ROLLOVER_PCT":"high"}}}}`)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

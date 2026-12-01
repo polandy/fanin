@@ -139,6 +139,36 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("OB-9_worker_tokens_per_PR_with_usd_shares_and_quality", func(t *testing.T) {
+		snap := overviewSnapshot()
+		usd := 0.0042
+		snap.TaskTokens = []wire.TaskTokens{
+			{Project: projAlpha, TaskID: "a1", Title: "build", Shape: "pr", PR: 12, USDEq: &usd,
+				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: "opus", Calls: 3, ModelCalls: 4,
+					LateCalls: 1, Input: 100, CacheRead: 900, Output: 100, Subagent: 110, USDEq: &usd}},
+				FirstReview: "not_ready", FixRounds: 2, RedCI: 1},
+			{Project: projAlpha, TaskID: "a2", Title: "probe", Shape: "pr", Unpriced: []string{"haiku"},
+				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: "haiku", Calls: 1, Input: 10}}},
+			{Project: projGamma, TaskID: "g1", Title: "other", Shape: "pr"},
+		}
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview",
+			projAlpha)
+		for _, want := range []string{
+			"worker tokens per task:",
+			"#12 a1 build: 1100 tokens, USD-eq 0.0042, cache read 90%, late 1 of 4 calls, subagent 10%, " +
+				"first review not_ready, 2 fix rounds, 1 red CI",
+			"no PR a2 probe: 10 tokens, USD-eq unpriced (haiku), cache read 0%, late 0 of 0 calls, subagent 0%, " +
+				"first review -, 0 fix rounds, 0 red CI",
+		} {
+			if code != 0 || !strings.Contains(out, want) {
+				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+			}
+		}
+		if strings.Contains(out, "g1") {
+			t.Errorf("overview alpha = %q, want no gamma task", out)
+		}
+	})
+
 	t.Run("ST-2_one_project_by_name_and_an_unknown_one_is_an_error", func(t *testing.T) {
 		url := serveSnapshot(t, overviewSnapshot())
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projGamma)

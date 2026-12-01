@@ -250,3 +250,21 @@ func TestFilesPrepare(t *testing.T) {
 		t.Error("Prepare under a file = nil, want an error")
 	}
 }
+
+func TestFilesPrepareRolloverPct(t *testing.T) {
+	t.Run("OB-8_the_run_env_carries_the_projects_rollover_pct", func(t *testing.T) {
+		var p config.Project
+		p.Budgets.RolloverPct = 60
+		paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://h"}.Prepare(t.Context(), p, model.Run{ID: "a1-run-1", Token: "tok"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, err := faninmcp.ReadRunEnv(paths.MCPConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if env.RolloverPct != 60 {
+			t.Errorf("rollover pct = %d, want 60", env.RolloverPct)
+		}
+	})
+}

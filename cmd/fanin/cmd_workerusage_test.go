@@ -55,9 +55,18 @@ func newUsageDaemon(t *testing.T, status int) *usageDaemon {
 // mcpConfig writes the run's MCP config as fanind does and returns its path.
 func (d *usageDaemon) mcpConfig(t *testing.T) string {
 	t.Helper()
+	return d.mcpConfigPct(t, "")
+}
+
+// mcpConfigPct is mcpConfig with the run's rollover share, unless pct is empty.
+func (d *usageDaemon) mcpConfigPct(t *testing.T, pct string) string {
+	t.Helper()
+	env := map[string]string{faninmcp.EnvURL: d.url, faninmcp.EnvRunID: "r1", faninmcp.EnvRunToken: reportToken}
+	if pct != "" {
+		env[faninmcp.EnvRolloverPct] = pct
+	}
 	data, err := json.Marshal(faninmcp.MCPConfig{Servers: map[string]faninmcp.MCPServer{faninmcp.MCPServerName: {
-		Command: "fanin", Env: map[string]string{faninmcp.EnvURL: d.url, faninmcp.EnvRunID: "r1",
-			faninmcp.EnvRunToken: reportToken}}}})
+		Command: "fanin", Env: env}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,5 +133,50 @@ func TestWorkerUsageFailures(t *testing.T) {
 				t.Errorf("stderr carries the token: %q", stderr)
 			}
 		})
+	}
+}
+
+// transcriptLine is one assistant call of a Claude Code transcript.
+const transcriptLine = `{"type":"assistant","message":{"id":"m1","model":"opus","usage":{"input_tokens":2,` +
+	`"cache_creation_input_tokens":300,"cache_read_input_tokens":150000,"output_tokens":40}}}` + "\n"
+
+// statusWith is a status line whose transcript is at path.
+func statusWith(path string) string {
+	data, _ := json.Marshal(map[string]any{"transcript_path": path, "context_window": map[string]any{
+		"total_input_tokens": 150302, "total_output_tokens": 40, "context_window_size": 200000, "used_percentage": 75}})
+	return string(data)
+}
+
+// OB-8: the status line sends the transcript's calls with their cache split; a call at the run's rollover share is
+// late. The budget part stays as the status line reports it.
+func TestWorkerUsageSendsTheTranscript(t *testing.T) {
+	d := newUsageDaemon(t, http.StatusOK)
+	path := filepath.Join(t.TempDir(), "sess.jsonl")
+	if err := os.WriteFile(path, []byte(transcriptLine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := runArgsIn(t, statusWith(path), "worker-usage", d.mcpConfigPct(t, "60"))
+	if code != cli.ExitOK || out != "fanin r1 · context 75%\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	want := []faninmcp.Usage{{InputTokens: 150302, OutputTokens: 40, ContextPct: 75, Transcript: &faninmcp.Transcript{
+		Session: "sess", Groups: []faninmcp.TranscriptGroup{{Model: "opus", Calls: 1, LateCalls: 1, Input: 2,
+			CacheCreation: 300, CacheRead: 150000, Output: 40}}}}}
+	if diff := cmp.Diff(want, d.bodies); diff != "" {
+		t.Errorf("bodies (-want +got):\n%s", diff)
+	}
+}
+
+// OB-8: an unreadable transcript still sends the budget, marked unread, and the status line keeps working.
+func TestWorkerUsageUnreadableTranscript(t *testing.T) {
+	d := newUsageDaemon(t, http.StatusOK)
+	code, _, stderr := runArgsIn(t, statusWith(filepath.Join(t.TempDir(), "none.jsonl")), "worker-usage",
+		d.mcpConfig(t))
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if len(d.bodies) != 1 || d.bodies[0].Transcript != nil || d.bodies[0].TranscriptUnread == "" ||
+		d.bodies[0].ContextPct != 75 {
+		t.Errorf("bodies = %+v, want one with the budget and transcript_unread set", d.bodies)
 	}
 }
