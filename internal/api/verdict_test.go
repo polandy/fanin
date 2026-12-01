@@ -128,10 +128,10 @@ func openTasks(t *testing.T, e *env) []wire.Task {
 // TestGateVerdictAPI covers the structured verdict and the PR link of the board and the task read (see SCENARIOS
 // UI-11).
 func TestGateVerdictAPI(t *testing.T) {
-	green := model.GateVerdict{Gate: "github", State: model.VerdictGreen, Ready: true, PR: 42, Repo: verdictRepo,
+	green := model.GateVerdict{Gate: forgeGH, State: model.VerdictGreen, Ready: true, PR: 42, Repo: verdictRepo,
 		Head: "abc123", Summary: "GREEN fix it; changes more than docs, the owner's go merges",
 		Reviewer: "fanin/review", At: t0}
-	wantGreen := wire.GateVerdict{Gate: "github", State: "green", Ready: true, PR: 42, Head: "abc123",
+	wantGreen := wire.GateVerdict{Gate: forgeGH, State: "green", Ready: true, PR: 42, Head: "abc123",
 		Summary: green.Summary, Reviewer: "fanin/review", At: t0}
 
 	t.Run("UI-11_a_structured_verdict_reaches_the_board_and_the_task_read_with_its_PR_link", func(t *testing.T) {
