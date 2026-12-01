@@ -94,8 +94,8 @@ resolves `kind` and `runtime`; without it both stay empty.
   by `model.ParseGateVerdict` from the event ([gate](gate.md#verdict-record-scenarios-ui-11)), old ready lines
   included.
 - A detail that does not parse is never an error of the answer: `state` is `unparsed`, `summary` the raw detail,
-  `at` the event's time, and the error is logged once per event (`task_id`, `project`, `seq`). Such a task is never
-  ready for go.
+  `at` the event's time, and the error is logged once per event (`task_id`, `project`, `seq`). The board lists
+  such a task under `waiting`, never under `ready`.
 - `pr_url` comes from `Config.PRLinks(project, repo, pr)`. fanind builds it from `forges.yaml` with
   `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
   `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without

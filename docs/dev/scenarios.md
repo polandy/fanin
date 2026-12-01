@@ -1642,8 +1642,8 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   built by fanind from the forge's base URL, the repo and the PR number; a forge without a base URL, or a verdict
   without a repo, leaves `pr_url` empty.
 - An old event with the `ready #<n>: <line>` detail still parses, and `fanin overview` prints the same text as
-  before. A detail that parses as neither is marked `unparsed`: the snapshot still answers, the task is not ready
-  for go, and the error is logged once per event, never a crash.
+  before. A detail that parses as neither is marked `unparsed`: the snapshot still answers, the board lists the
+  task under waiting, not ready, and the error is logged once per event, never a crash.
 - Source: —. Test: `internal/model/verdict_test.go`, `internal/api/verdict_test.go`, `internal/api/board_test.go`,
   `internal/sched/verdict_test.go`, `internal/forge/prurl_test.go`, `cmd/fanind/prlinks_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
