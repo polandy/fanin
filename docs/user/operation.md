@@ -325,6 +325,13 @@ and checks the share against `budgets.rollover_pct`. Each response counts its wh
 processed; an update Claude Code cancels is not counted, so the total runs a little low. opencode workers report
 no usage.
 
+`fanin worker-hook` is a Claude worker's hook. The same settings file runs it on every tool call, when the worker
+ends its turn and when the session ends. Each tool call is a heartbeat (at most one `progress` event `hook` per
+30 s), so a busy worker never stalls even when the model forgets `fanin_progress`, and its quiet pane no longer
+counts as a stall. A worker that tries to stop without a result is told once to report with `fanin_report`; its
+stop and session end show as `worker_stopped` events. A hook that cannot reach fanind blocks nothing: the stall
+timer and, for runs without hooks such as opencode, the pane fingerprint still catch a stuck worker.
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per

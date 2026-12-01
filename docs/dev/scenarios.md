@@ -271,8 +271,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a pane unchanged for 3 slices of 300 s (only timers or a spinner change).
 - Then: `NO-STATUS stalled:quiet`. Real output resets the count.
 - Source: `await.sh:95-114`. Test: `await.sh#13-#16`. Mark: CHANGES (C-REPORT).
-  A stall is a missing `fanin_progress` heartbeat for `stall_after`; the pane fingerprint stays as a fallback for
-  workers without MCP.
+  A stall is a missing heartbeat for `stall_after`: the agent hooks' (AW-21) or `fanin_progress`. The pane
+  fingerprint stays as a fallback for runs without hooks (AW-23).
 
 **AW-5**
 - Given: a background shell whose tail stays the same for one 20 min window.
@@ -394,6 +394,31 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   tells the worker to run its checks itself.
 - Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
   `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
+
+**AW-21**
+- Given: a Claude worker whose run settings install fanin's hooks, calling tools.
+- Then: every tool call runs `fanin worker-hook tool`, which posts a heartbeat with the run token and prints
+  nothing, so it costs no tokens. fanind records at most one `progress` event (`hook`) per 30 s per run; each one
+  resets the stall timer. From the first one on, the run's quiet pane is no stall; without heartbeats for
+  `stall_after` the run still stalls.
+- Source: issue #105; the heartbeat no longer depends on the model calling `fanin_progress`. Test:
+  `internal/report/hook_test.go`, `internal/api/hook_route_test.go`, `internal/sched/hook_test.go`,
+  `cmd/fanin/cmd_workerhook_test.go`. Mark: CHANGES (new).
+
+**AW-22**
+- Given: the worker ends its turn (Stop hook) or its session (SessionEnd hook).
+- Then: a stop before the run has a result is refused once: the hook prints Claude Code's `block` decision with a
+  reason that names `fanin_report`, and fanind records `progress` `hook: stop refused, no result`. The stop that
+  follows (`stop_hook_active`) is let through as `worker_stopped` `stop: no result`, so the session never loops; a
+  stop with a result is `stop: reported`. A session end is `worker_stopped` `session end: <reason>`. A hook that
+  cannot reach fanind or read its input exits 1, never 2, so it blocks nothing; a wrong token or older run records
+  nothing.
+- Source: issue #105. Test: as AW-21. Mark: CHANGES (new).
+
+**AW-23**
+- Given: a run without hooks (opencode, or a Claude worker that never sent one).
+- Then: the pane fingerprint stays the stall signal: a quiet pane stalls and nudges the run as in AW-4.
+- Source: issue #105. Test: `internal/sched/hook_test.go`. Mark: CHANGES (new).
 
 ## 4. GitHub gate
 
