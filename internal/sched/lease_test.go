@@ -88,8 +88,11 @@ func (h *harness) settled() {
 	h.until(h.calm)
 }
 
-// calm reports whether no background work holds a lease; it may run on the loop's goroutine.
+// calm reports whether the loop last waited idle and no lease is left; one step can end a lease and take the next.
 func (h *harness) calm() bool {
+	if !h.idle.Load() {
+		return false
+	}
 	ls, err := h.st.Leases(h.t.Context())
 	if err != nil {
 		h.t.Errorf("read leases: %v", err)

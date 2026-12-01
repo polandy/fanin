@@ -151,8 +151,7 @@ func runChain(t *testing.T, c chain, restart bool) chainEnd {
 	for _, step := range steps {
 		step(r, svc)
 		r.quiet()
-		r.until(r.noSpawn)
-		r.settled()
+		r.until(func() bool { return r.noSpawn() && r.calm() })
 		if restart {
 			r.stop()
 			r.reopen()
