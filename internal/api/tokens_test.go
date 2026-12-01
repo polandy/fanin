@@ -14,8 +14,14 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// modelHaiku is the model of the fixture's pick.
+const modelHaiku = "haiku"
+
+// titleFirst is the title of the fixture's task t1.
+const titleFirst = "first"
+
 // haikuPrice prices the fixture's haiku pick; opus stays unpriced.
-var haikuPrice = map[string]model.Price{"haiku": {Input: 1, CacheWrite: 1.25, CacheRead: 0.1, Output: 5}}
+var haikuPrice = map[string]model.Price{modelHaiku: {Input: 1, CacheWrite: 1.25, CacheRead: 0.1, Output: 5}}
 
 func TestSnapshotTaskTokens(t *testing.T) {
 	t.Run("OB-9_per_task_tokens_priced_by_model_and_unpriced_flagged", func(t *testing.T) {
@@ -32,7 +38,7 @@ func TestSnapshotTaskTokens(t *testing.T) {
 			t.Fatalf("task tokens = %+v, want t1 alone", snap.TaskTokens)
 		}
 		got := snap.TaskTokens[0]
-		if got.TaskID != "t1" || got.Title != "first" || got.Shape != "pr" || got.USDEq != nil {
+		if got.TaskID != "t1" || got.Title != titleFirst || got.Shape != "pr" || got.USDEq != nil {
 			t.Errorf("task = %+v, want t1 with no USD-eq while opus is unpriced", got)
 		}
 		if diff := cmp.Diff([]string{modelOpus}, got.Unpriced); diff != "" {
@@ -45,7 +51,7 @@ func TestSnapshotTaskTokens(t *testing.T) {
 		for _, m := range got.Models {
 			usd[m.Model] = m.USDEq
 		}
-		if h := usd["haiku"]; h == nil || math.Abs(*h-47.5e-6) > 1e-12 {
+		if h := usd[modelHaiku]; h == nil || math.Abs(*h-47.5e-6) > 1e-12 {
 			t.Errorf("haiku usd = %v, want 47.5e-6", h)
 		}
 		if o, ok := usd[modelOpus]; !ok || o != nil {
@@ -54,7 +60,7 @@ func TestSnapshotTaskTokens(t *testing.T) {
 	})
 
 	t.Run("OB-9_a_fully_priced_task_has_its_usd_sum", func(t *testing.T) {
-		prices := map[string]model.Price{"haiku": haikuPrice["haiku"], modelOpus: {Input: 1, Output: 1}}
+		prices := map[string]model.Price{modelHaiku: haikuPrice[modelHaiku], modelOpus: {Input: 1, Output: 1}}
 		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, prices })
 		fill(t, e)
 		got := snapshot(t, e).TaskTokens[0]

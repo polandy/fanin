@@ -117,7 +117,7 @@ func TestOverview(t *testing.T) {
 	t.Run("OB-6_token_totals_per_shape_model_and_phase_and_missing_readings", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Tokens = []wire.TokenTotal{
-			{Project: projAlpha, Shape: "pr", Model: "opus", Phase: "fix", Calls: 2, Input: 50, CacheCreation: 4,
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "fix", Calls: 2, Input: 50, CacheCreation: 4,
 				CacheRead: 300, Output: 5, Billable: 110},
 			{Project: projAlpha, Shape: "pr", Phase: "nudge", Calls: 1, Missing: 1},
 		}
@@ -144,12 +144,12 @@ func TestOverview(t *testing.T) {
 		usd := 0.0042
 		snap.TaskTokens = []wire.TaskTokens{
 			{Project: projAlpha, TaskID: "a1", Title: "build", Shape: "pr", PR: 12, USDEq: &usd,
-				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: "opus", Calls: 3, ModelCalls: 4,
+				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: modelOpus, Calls: 3, ModelCalls: 4,
 					LateCalls: 1, Input: 100, CacheRead: 900, Output: 100, Subagent: 110, USDEq: &usd}},
 				FirstReview: "not_ready", FixRounds: 2, RedCI: 1},
 			{Project: projAlpha, TaskID: "a2", Title: "probe", Shape: "pr", Unpriced: []string{"haiku"},
 				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: "haiku", Calls: 1, Input: 10}}},
-			{Project: projGamma, TaskID: "g1", Title: "other", Shape: "pr"},
+			{Project: projGamma, TaskID: "g1", Title: "gamma task", Shape: "pr"},
 		}
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview",
 			projAlpha)

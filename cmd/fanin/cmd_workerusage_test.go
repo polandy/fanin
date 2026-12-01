@@ -160,7 +160,7 @@ func TestWorkerUsageSendsTheTranscript(t *testing.T) {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
 	}
 	want := []faninmcp.Usage{{InputTokens: 150302, OutputTokens: 40, ContextPct: 75, Transcript: &faninmcp.Transcript{
-		Session: "sess", Groups: []faninmcp.TranscriptGroup{{Model: "opus", Calls: 1, LateCalls: 1, Input: 2,
+		Session: "sess", Groups: []faninmcp.TranscriptGroup{{Model: modelOpus, Calls: 1, LateCalls: 1, Input: 2,
 			CacheCreation: 300, CacheRead: 150000, Output: 40}}}}}
 	if diff := cmp.Diff(want, d.bodies); diff != "" {
 		t.Errorf("bodies (-want +got):\n%s", diff)
