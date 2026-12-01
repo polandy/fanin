@@ -120,8 +120,28 @@ func TestResumeTask(t *testing.T) {
 			t.Errorf("task_resumed events (-want +got):\n%s", d)
 		}
 	})
-	t.Run("OA-11_a_running_task_is_refused_and_nothing_is_logged", func(t *testing.T) {
+	t.Run("OA-11_a_running_task_whose_run_never_started_is_queued_and_its_run_ends", func(t *testing.T) {
 		e := newEnv(t)
+		if err := e.svc.ResumeTask(context.Background(), taskID, stuckWhy); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("task state = %s, want %s", got, model.TaskQueued)
+		}
+		if run, err := e.st.Run(context.Background(), runID); err != nil || run.State != model.RunCanceled {
+			t.Errorf("run = %v %v, want %s", run.State, err, model.RunCanceled)
+		}
+	})
+	t.Run("OA-11_a_running_task_with_a_worker_is_refused_and_nothing_is_logged", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunWorker(ctx, runID, model.Worker{Agent: "a-1", Pane: "p1"}); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, runID, model.RunWorking, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
 		if err := e.svc.ResumeTask(context.Background(), taskID, stuckWhy); !errors.Is(err, ErrNotResumable) {
 			t.Errorf("ResumeTask = %v, want ErrNotResumable", err)
 		}

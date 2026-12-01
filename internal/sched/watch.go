@@ -40,6 +40,7 @@ const SpawnFailedDetail = "spawn failed "
 // started records the live worker and arms its timers, or fails the run; the pane of a run cancelled meanwhile
 // is closed, and a stop by ctx changes nothing.
 func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run, h runtime.RunHandle, err error) {
+	delete(s.spawning, run.ID)
 	if ctx.Err() != nil {
 		return
 	}

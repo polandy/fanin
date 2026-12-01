@@ -100,7 +100,8 @@ fanin task priority t3 high                                         # let queued
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
-  budget pauses it again. Any other state is refused.
+  budget pauses it again. A running task is refused unless its run never started (no terminal was created); that
+  one is queued again too. Any other state is refused.
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
@@ -212,6 +213,10 @@ and the last words in the detail; its pane stays open. Once a task has used `bud
 spent budget pauses it and a second stall sets it needs-owner. A pause ends the run and closes its pane, so the slot
 goes to the next task; `fanin task resume` continues it. A run that has already reported its result is not
 checked against the budget: a reported PR is gated.
+
+A run whose worker was never started (every spawn try failed, or fanind stopped inside the spawn) is not left
+running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
+cancel stops a spawn that is still retrying.
 
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's

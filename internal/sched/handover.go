@@ -163,12 +163,15 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, run model.Run,
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: spawning", "agent", spec.Agent, "slot", run.Slot, "model", spec.Model,
 		"worktree", spec.Worktree)
+	sctx, cancel := context.WithCancel(ctx)
+	s.spawning[run.ID] = cancel
 	safego.Go(ctx, log, func(ctx context.Context) {
-		if err := s.prepareTree(ctx, p, spec); err != nil {
+		defer cancel()
+		if err := s.prepareTree(sctx, p, spec); err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
 			return
 		}
-		h, err := s.d.Runtime.Start(ctx, spec)
+		h, err := s.d.Runtime.Start(sctx, spec)
 		s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, h, err) })
 	})
 }

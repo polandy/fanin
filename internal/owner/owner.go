@@ -53,7 +53,7 @@ var (
 	ErrBadReplacement = errors.New("owner: bad replacement")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
-	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.
+	// ErrNotResumable is a resume of a task that is not paused, needs_owner, failed or running on a never-started run.
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
 	// ErrInvalidPriority is a priority change to a value that is not high or normal.
 	ErrInvalidPriority = errors.New("owner: invalid priority")

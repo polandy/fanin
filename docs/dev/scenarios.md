@@ -244,6 +244,18 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
   Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
 
+**SP-20**
+- Given: fanind restarts while a run is `starting` and has no stored pane (the spawn never finished: every `hc run`
+  failed, or the daemon stopped before the start was recorded).
+- Then: the run ends `failed` with `never started: <agent> had no terminal when fanind restarted`, its task goes
+  back to `queued` and gets a fresh run; if that spawn fails too, the task fails with `spawn failed` and the cause.
+  A `starting` run with a stored pane is observed as before. A cancel or resume of the task stops a spawn still
+  retrying at once (its start ctx is cancelled; the run stays `canceled`). `fanin task resume` also takes a running
+  task whose latest run is `starting` with no pane; any other running task is refused.
+- Source: a deploy where every `hc run` failed and fanind was restarted: two tasks stayed `running` for good.
+  Test: `internal/sched/resume_test.go`, `internal/sched/cancel_test.go`, `internal/owner/stuck_test.go`.
+  Mark: CHANGES. SP-11 keeps its slot for a run that did start but whose status is unknown.
+
 **AW-1**
 - Given: a worker prints a status line in its reply.
 - Then:
