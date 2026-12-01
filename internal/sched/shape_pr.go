@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -247,6 +248,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: s.reviewHint(ctx, p, run, pr, why)}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 	case gate.CauseConflict, gate.CauseCI:
+	case gate.CauseUnposted:
+		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
 	}

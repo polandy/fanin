@@ -182,6 +182,12 @@ once the base is green again: fanind reads the base head before each merge and e
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
 
+A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
+on every attempt, or a required status check nobody posts (for example a branch protection that requires a context
+no CI produces). fanind starts no new worker of that project and merges nothing there until you lift it, and asks
+you once about the task. Post the review or fix the required checks, then `fanin hold lift <id>`, and answer the
+task's question (for example `retry gate`).
+
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.

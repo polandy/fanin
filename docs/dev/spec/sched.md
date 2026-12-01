@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-10, SP-11,
-LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1 to MG-5, MG-8.
+LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
@@ -49,7 +49,8 @@ other task of the project, whatever its state: paused, `needs_owner`, failed or 
 itself, a task that continues that PR (same `pr` or `branch`), a stack (a task with `after` waits), a plan task and
 the fix task of a ci hold. `picked` checks the cap again before the spawn. An unreadable task or run fails the step
 and spawns nothing. The board shows a capped task under `next` with `blocked` and the reason
-`waits on open PR #<n> of <task>: one open PR per project`.
+`waits on open PR #<n> of <task>: one open PR per project`. A `stop` hold (MG-9, GH-20) comes first: it keeps
+even the tasks the cap lets through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
@@ -302,6 +303,7 @@ an analysis. A final answer decides:
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
 | RED, closed or timed out | blocked to the owner |
+| RED, unposted | broken gate: the project stops (see Broken gate) |
 
 Under `merge.policy: go` (MG-12) every verdict that the table merges on its own becomes `ready #<n>: <result>;
 merge.policy go, the owner's go merges` instead, with the pre-go check run first. With `merge.auto_paths` set,
@@ -346,9 +348,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
 - Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
   error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
-  arms no retry and moves the task to `needs_owner` with
-  `ERROR #<n>: fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the
-  head: <error>`, sent as a note. A new head, a posted verdict, the hand-over or a cancel starts the count again.
+  arms no retry and stops the project as a broken gate (see Broken gate) with the cause
+  `fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the head: <error>`.
+  A new head, a posted verdict, the hand-over or a cancel starts the count again.
   The count and its head are part of the task's loop state, written with the review's end event, so a restart
   keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
@@ -356,6 +358,24 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
 - The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
   fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).
+
+## Broken gate (GH-20)
+
+A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
+count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
+(RED `unposted`, see [`gate.md`](gate.md)), for a PR or an analysis task. In one transaction the scheduler:
+
+- sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
+  `stop` hold, so a second broken gate sets no second hold;
+- moves the task to `needs_owner` with `ERROR #<n>: <cause>; new workers and merges held for all slots until
+  'fanin hold lift <id>'` and asks the stuck question (OA-16), whose text carries that detail; without an owner
+  channel the detail goes out as a note.
+
+It logs `sched: the gate cannot reach a verdict, the project is held` with the PR and the hold. The task asks once:
+it stays `needs_owner`, so no later tick asks again. The hold stops every fresh worker of the project, including
+the ones the one-open-PR cap (CH-8) lets through, and its merges, like a `stop_all` hook hold (MG-9); other
+projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
+step fills the free slots; the task itself waits for the owner's answer to its question.
 
 ## Opencode delivery (OC-1, OC-2, OC-6, CF-4)
 
@@ -422,7 +442,7 @@ runs at a time:
   variable; an empty `post_merge_hook` runs nothing and holds nothing.
 - `post_merge_fail` picks the hold kind (MG-9). `hold_merges` writes a `merge` hold. `stop_all` writes a `stop`
   hold, which also stops every fresh worker of the project: `nextTask` skips the held tasks, and a task held while
-  its picker ran is logged with `paused: post-merge hook failed, no new worker`. Running workers go on. Its failed
+  its picker ran is logged with `paused: stop hold, no new worker` and the hold's id and reason. Running workers go on. Its failed
   detail reads `merging and new workers held for all slots until 'fanin hold lift <id>'`. The lift starts the held
   merges again and the next step fills the free slots.
 - `post_merge_hook_timeout` kills the hook through its ctx on `Deps.Clock` (MG-10). A killed hook fails like a

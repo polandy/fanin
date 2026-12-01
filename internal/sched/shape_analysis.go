@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -127,7 +128,13 @@ func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run mod
 // askOwner moves the task to needs_owner with detail; without an owner channel it sends detail as a note, else the
 // stuck question's note carries it (OA-16). A failed note is recorded and never undoes the move.
 func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error {
-	if err := s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail); err != nil {
+	return s.askOwnerWith(ctx, p, run, fixedDetail(detail))
+}
+
+// askOwnerWith is askOwner whose detail build writes first in the move's transaction.
+func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
+	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, build)
+	if err != nil {
 		return err
 	}
 	if s.d.Owner != nil {
@@ -281,6 +288,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
+	case step.Result.Cause == gate.CauseUnposted:
+		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}

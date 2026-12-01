@@ -29,8 +29,8 @@ const (
 	RegateDetail = "re-gate "
 	// CIHeldDetail is logged for a task a CI hold keeps from a fresh worker.
 	CIHeldDetail = "paused: CI held, no new worker"
-	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9).
-	StopHeldDetail = "paused: post-merge hook failed, no new worker"
+	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9, GH-20).
+	StopHeldDetail = "paused: stop hold, no new worker"
 	// CIFixTitle leads the title of the owner task a red base branch creates.
 	CIFixTitle = "fix red CI on "
 	// CleanupFailed is logged when the cleanup after a merge left something behind.
