@@ -1635,6 +1635,14 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   the config, leaves those fields empty and the snapshot still answers.
 - Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
 
+**UI-10**
+- `GET /api/v1/tasks/{id}` answers one task, open or closed, with all its runs (each with its pane `tail`, capped at
+  `api.MaxTailBytes`), every question with its answer and who answered it (`owner`, `pane`, `fanin`), its gate
+  verdicts and its event log. A task without runs answers `runs: []`; a task closed before a restart still answers.
+  An unknown id is a 404 `not_found`, a malformed id a 400 `bad_request`, an unreadable store a 500 `internal` with
+  no part of the task. The snapshot never carries `tail`.
+- Source: —. Test: `internal/api/task_read_test.go`, `internal/store/task_questions_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

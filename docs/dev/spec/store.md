@@ -35,7 +35,7 @@ tags C-STORE and C-LOCK.
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
-| `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
+| `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0019) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
 | `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `updated_at` |
@@ -58,7 +58,7 @@ nil and rolls back every row and event otherwise. Each `Tx` write appends its ev
 | `SetRunBudget` | `token_usage` |
 | `SetRunCounts` (only the ladder counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
-| `AskQuestion` (validated) / `AnswerQuestion` | `question_asked` / `question_answered` |
+| `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
 | `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
 | `AppendEvent` | any other event type, such as `notified` and `notify_failed`; a `task_state` needs both known states, any other type none (`ErrInvalid`) |

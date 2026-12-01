@@ -237,7 +237,7 @@ func TestAnswerRoute(t *testing.T) {
 		e.ask(t, model.QuestionDialog, false)
 		q := e.question(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.AnswerQuestion(ctx, q.ID, owner.AnsweredInPaneAnswer)
+			return tx.AnswerQuestion(ctx, q.ID, owner.AnsweredInPaneAnswer, model.AnsweredByPane)
 		})
 		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: q.ID, Revision: q.TaskRevision})
 		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
