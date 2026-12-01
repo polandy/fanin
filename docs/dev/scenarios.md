@@ -1645,6 +1645,17 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   the config, leaves those fields empty and the snapshot still answers.
 - Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
 
+**UI-4**
+- A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
+  `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
+  so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**UI-5**
+- A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
+  case fails config validation with the project file and `/color` named and the allowed names listed.
+- Source: —. Test: `internal/config/config_test.go`, `internal/palette/palette_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
