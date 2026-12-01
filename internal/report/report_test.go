@@ -23,6 +23,7 @@ const (
 	curToken = "token-of-run-2"
 	project  = "alpha"
 	branchX  = "feat/x"
+	wrongTok = "wrong run token"
 )
 
 var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -105,9 +106,9 @@ func TestReportToken(t *testing.T) {
 		want  error
 		log   string
 	}{
-		{"WD-10_handed_over_run_with_a_wrong_token_is_refused", "r1", "forged", ErrToken, "wrong run token"},
-		{"AW-1_older_run_token_on_the_current_run_is_refused", "r2", oldToken, ErrToken, "wrong run token"},
-		{"AW-1_empty_token_is_refused", "r2", "", ErrToken, "wrong run token"},
+		{"WD-10_handed_over_run_with_a_wrong_token_is_refused", "r1", "forged", ErrToken, wrongTok},
+		{"AW-1_older_run_token_on_the_current_run_is_refused", "r2", oldToken, ErrToken, wrongTok},
+		{"AW-1_empty_token_is_refused", "r2", "", ErrToken, wrongTok},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
