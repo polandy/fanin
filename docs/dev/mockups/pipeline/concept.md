@@ -1,6 +1,6 @@
 # Pipeline view: design concept
 
-Status: mockup, not implemented. Revision 3 of `index.html` is the approved design (owner choice). Mockup: [`index.html`](index.html) (one self-contained file, no external requests).
+Status: mockup; step 5 of the implementation list is built (desktop, read-only), the rest is not. Revision 3 of `index.html` is the approved design (owner choice). Mockup: [`index.html`](index.html) (one self-contained file, no external requests).
 Builds on [concept](../../concept.md), the [UI spec](../../spec/ui.md), the approved [v3 mockup](../fanin-ui-v3.html)
 and the [UI review of 2026-11-28](../../reviews/ui-review-2026-11-28.md). Data: [api](../../spec/api.md),
 `internal/api/wire`.
@@ -182,7 +182,7 @@ None of these change a command; the view stays a reader of the snapshot and the 
    latest `progress` event.
 3. `feat(api)`: structured `wire.Gate` from the stored verdict; `board.ready` keeps its line. Spec in `gate.md`.
 4. `feat(api)`: done tasks of the current batch in `snapshot.tasks`, `after_states` on tasks.
-5. `feat(ui)`: pipeline view, desktop, read-only: columns, lanes, nodes, edges, insight strip, filters, legend,
+5. `feat(ui)` (done, #155; no zoom, pan, filters, insight strip or legend yet): pipeline view, desktop, read-only: columns, lanes, nodes, edges, insight strip, filters, legend,
    zoom and pan. Fixture data for the render check at 1280 px, light and dark.
 6. `feat(ui)`: detail panel with the per-state "Now" box and the owner actions, reusing the inbox and board POSTs.
 7. `feat(ui)`: phone layout (chain list, bottom sheet, pinned action), render check at 390 px.

@@ -3,7 +3,7 @@
 const API = '/api/v1';
 const TOKEN_KEY = 'fanin-owner-token';
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['inbox', 'board', 'hosts'];
+const VIEWS = ['inbox', 'board', 'pipeline', 'hosts'];
 
 let snap = null;
 let refreshTimer = null;
@@ -136,7 +136,8 @@ function render() {
   badge.textContent = snap.questions.length;
   badge.hidden = snap.questions.length === 0;
   if (taskStream && r.view !== 'task') { taskStream.close(); taskStream = null; }
-  const views = { inbox: renderInbox, board: renderBoard, hosts: renderHosts, task: renderTask };
+  main.classList.toggle('wide', r.view === 'pipeline');
+  const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };
   main.replaceChildren(...views[r.view](r));
 }
 

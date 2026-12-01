@@ -1,0 +1,139 @@
+'use strict';
+// The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md). Read-only.
+
+const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
+const PIPE_MIN_ZOOM = 0.55;
+const PIPE_STATE_LABEL = {
+  queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
+  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red',
+};
+const PIPE_STATE_COLOR = {
+  queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
+  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed',
+};
+const pipeDoneOpen = new Set();
+
+function pipeSvg(tag, attrs) {
+  const n = document.createElementNS(PIPE_SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  return n;
+}
+
+// pipeSub is the one line under the title: why the task waits, or what it does.
+function pipeSub(t, ps, byId, blocks) {
+  const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
+  const g = t.gate_verdict;
+  if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
+  if (ps === 'fixing') return 'CI red' + (blocks ? ' · blocks ' + blocks : '');
+  if (ps === 'ready') return 'your go';
+  if (t.state === 'gating') return g ? g.state : 'waiting for the gate';
+  if (t.state === 'post_merge') return 'merge in flight';
+  if (t.state === 'needs_owner') return 'asks you';
+  if (t.state === 'failed') return 'run ' + (run ? run.state.replace('_', ' ') : 'failed') + (blocks ? ' · blocks ' + blocks : '');
+  if (t.state === 'paused') return 'paused';
+  if (ps === 'blocked') return 'after ' + t.after.filter((a) => byId.has(a)).join(', ');
+  return 'starts on the next tick';
+}
+
+function pipeNode(n, byId, doneTop) {
+  const style = 'left:' + n.x + 'px;top:' + n.y + 'px;width:' + n.w + 'px';
+  if (n.fold) {
+    return el('button', { class: 'node fold', style, 'aria-expanded': String(n.open), 'data-fold': n.project,
+      onclick: () => { if (pipeDoneOpen.has(n.project)) pipeDoneOpen.delete(n.project); else pipeDoneOpen.add(n.project); render(); } },
+    n.count + ' done', el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
+  }
+  const t = n.task;
+  const ps = Pipeline.pillState(t, byId);
+  const blocks = Pipeline.openDownstream(t.id, byId).length;
+  const cls = ['node', 'p-' + ps];
+  if (n.col === 'done') cls.push('done');
+  if (Pipeline.isStuck(t) || ps === 'fixing') cls.push('stuck');
+  const top = el('div', { class: 'top' },
+    el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
+    t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
+  const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id)];
+  if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
+  const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
+    'aria-label': t.id + ' ' + (t.title || '') + ', ' + (PIPE_STATE_LABEL[ps] || ps) + (blocks ? ', blocks ' + blocks : '') }, kids);
+  if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks' }, blocks));
+  return node;
+}
+
+function pipeLaneHead(lane) {
+  const info = snap.project_info.find((p) => p.name === lane.project) || { name: lane.project };
+  const used = snap.tasks.filter((t) => t.project === lane.project && Pipeline.SLOT_STATES.includes(t.state)).length;
+  const max = info.max_parallel || 0;
+  const slots = el('span', { class: 'slots', title: used + ' of ' + max + ' slots used' });
+  for (let i = 0; i < Math.max(max, used); i++) slots.append(el('span', { class: i < used ? 'on' : '' }));
+  const chips = [slots, el('span', { class: 'muted' }, used + '/' + max)];
+  if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
+  if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
+  for (const l of snap.locks.filter((x) => x.project === lane.project)) {
+    chips.push(el('span', { class: 'chip lock' + (l.stale ? ' stale' : ''), title: 'merge lock held by ' + l.holder }, 'lock ' + l.holder));
+  }
+  for (const h of snap.holds.filter((x) => x.project === lane.project)) {
+    chips.push(el('span', { class: 'chip hold', title: h.reason }, h.kind + ' hold'));
+  }
+  if (info.paused) chips.push(el('span', { class: 'chip hold' }, 'paused'));
+  return el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips));
+}
+
+// pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.
+function pipeEdge(e, pos) {
+  const me = pos.get(e.from);
+  const dep = pos.get(e.to);
+  const h = (n) => n.h || 70;
+  let d;
+  if (dep.x === me.x) {
+    d = 'M' + (me.x + 24) + ' ' + me.y + ' L' + (me.x + 24) + ' ' + (dep.y + h(dep));
+  } else if (dep.x > me.x) {
+    d = 'M' + (me.x + me.w) + ' ' + (me.y + h(me) / 2) + ' L' + dep.x + ' ' + (dep.y + h(dep) / 2);
+  } else {
+    const x1 = me.x;
+    const x2 = dep.x + dep.w;
+    d = 'M' + x1 + ' ' + (me.y + h(me) / 2) + ' C' + (x1 - 30) + ' ' + (me.y + h(me) / 2) + ' ' + (x2 + 30) + ' ' + (dep.y + h(dep) / 2) + ' ' + x2 + ' ' + (dep.y + h(dep) / 2);
+  }
+  return pipeSvg('path', { d, class: 'edge ' + e.cls, 'marker-end': 'url(#ah' + (e.cls ? '-' + e.cls : '') + ')', 'data-from': e.from, 'data-to': e.to });
+}
+
+function renderPipeline() {
+  const L = Pipeline.layout(snap, { doneOpen: pipeDoneOpen });
+  if (L.nodes.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
+  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px' }, c.label, el('span', { class: 'c' }, c.count))));
+  const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
+  for (const lane of L.lanes) {
+    canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
+      L.cols.map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
+  }
+  for (const n of L.nodes) canvas.append(pipeNode(n, L.byId));
+  const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
+  const defs = pipeSvg('defs');
+  for (const k of ['', 'hot', 'dead']) {
+    const m = pipeSvg('marker', { id: 'ah' + (k ? '-' + k : ''), class: k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' });
+    m.append(pipeSvg('path', { d: 'M1 1 L9 5 L1 9 z' }));
+    defs.append(m);
+  }
+  svg.append(defs);
+  canvas.append(svg);
+  const scaler = el('div', { class: 'scaler' }, head, canvas);
+  const pipe = el('div', { class: 'pipe', id: 'pipe' }, scaler);
+  pipeAfterRender(pipe, scaler, canvas, svg, L);
+  return [pipe];
+}
+
+// pipeAfterRender scales the canvas to the page width and draws the edges once the nodes have their height.
+function pipeAfterRender(pipe, scaler, canvas, svg, L) {
+  requestAnimationFrame(() => {
+    const pos = new Map();
+    for (const n of canvas.querySelectorAll('.node')) {
+      const id = n.dataset.fold ? Pipeline.FOLD_ID + n.dataset.fold : n.dataset.id;
+      pos.set(id, { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight });
+    }
+    for (const e of L.edges) if (pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
+    const zoom = Math.min(1, Math.max(PIPE_MIN_ZOOM, (pipe.clientWidth - 2) / L.W));
+    scaler.style.transform = 'scale(' + zoom + ')';
+    scaler.style.width = L.W + 'px';
+    pipe.style.height = Math.ceil((L.H + 40) * zoom) + 'px';
+    pipe.dataset.ready = 'true';
+  });
+}
