@@ -116,7 +116,7 @@ func TestObserveStatus(t *testing.T) {
 	t.Run("HC-9_working_blocked_done_and_repeats", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true}`})
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", workingRun))

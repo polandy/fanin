@@ -57,6 +57,9 @@ func hcv(args ...string) []string { return append([]string{hc.Program}, args...)
 
 func readArgv(n int) []string { return hcv("read", "--lines", fmt.Sprint(n), addr) }
 
+// idleRead is the screen read before a send; the fake screen shows an idle terminal.
+func idleRead() testutil.Reply { return testutil.Reply{Stdout: "idle"} }
+
 // hcErr is hc's error answer on stderr.
 func hcErr(kind string, code int) testutil.Reply {
 	return testutil.Reply{ExitCode: code, Stderr: fmt.Sprintf(`{"error":{"kind":%q,"message":"%s happened","hint":"fix it"}}`, kind, kind)}

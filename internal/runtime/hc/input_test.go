@@ -16,7 +16,7 @@ func TestPrompt(t *testing.T) {
 	ctx := context.Background()
 	t.Run("HC-7_sent", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":2}`})
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -41,10 +41,10 @@ func TestPrompt(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
-			f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+			f.runner.Expect(readArgv(hc.InputLines), idleRead())
 			f.runner.Expect(sendArgv, c.reply)
 			if c.retried {
-				f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+				f.runner.Expect(readArgv(hc.InputLines), idleRead())
 				f.runner.Expect(sendArgv, c.reply)
 			}
 			err := f.rt.Prompt(ctx, want, prompt)
@@ -62,9 +62,9 @@ func TestPrompt(t *testing.T) {
 	}
 	t.Run("HC-20_send_refused_after_idle_terminal_succeeds_after_the_read", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, hcErr("unreachable", 1))
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true}`})
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -82,7 +82,7 @@ func TestPrompt(t *testing.T) {
 	})
 	t.Run("HC-21_send_not_found_is_gone", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, hcErr("not_found", 3))
 		if err := f.rt.Prompt(ctx, want, prompt); !errors.Is(err, runtime.ErrTerminalGone) {
 			t.Fatalf("Prompt = %v, want ErrTerminalGone", err)
@@ -92,7 +92,7 @@ func TestPrompt(t *testing.T) {
 	t.Run("HC-20_refused_again_after_the_read_is_unreachable", func(t *testing.T) {
 		f := newFixture(t)
 		for range 2 {
-			f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+			f.runner.Expect(readArgv(hc.InputLines), idleRead())
 			f.runner.Expect(sendArgv, hcErr("unreachable", 1))
 		}
 		err := f.rt.Prompt(ctx, want, prompt)
@@ -104,7 +104,7 @@ func TestPrompt(t *testing.T) {
 	})
 	t.Run("HC-7_refusal_keeps_hc_kind_and_message", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: "idle"})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, hcErr("blocked", 9))
 		err := f.rt.Prompt(ctx, want, prompt)
 		mustContain(t, err, "blocked", "blocked happened")
