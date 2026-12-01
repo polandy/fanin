@@ -12,6 +12,9 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// expectedContext is a required status context nobody posted.
+const expectedContext = "deploy"
+
 func TestPR(t *testing.T) {
 	t.Run("GH-14_view_reads_head_branch_sha_mergeable_and_checks", func(t *testing.T) {
 		c, r := newClient(t)
@@ -62,14 +65,14 @@ func TestPR(t *testing.T) {
 
 	t.Run("GH-20_an_expected_status_nobody_posted_is_pending_and_marked_expected", func(t *testing.T) {
 		d := prDoc()
-		d["statusCheckRollup"] = []any{commitStatus("deploy", "EXPECTED", "", "")}
+		d["statusCheckRollup"] = []any{commitStatus(expectedContext, "EXPECTED", "", "")}
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
 		got, err := c.PR(context.Background(), repo, number)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []forge.Check{{Name: "deploy", State: forge.CheckPending, Expected: true}}
+		want := []forge.Check{{Name: expectedContext, State: forge.CheckPending, Expected: true}}
 		if diff := cmp.Diff(want, got.Checks); diff != "" {
 			t.Errorf("checks (-want +got):\n%s", diff)
 		}
