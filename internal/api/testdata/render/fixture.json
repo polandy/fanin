@@ -18,6 +18,40 @@
   "claude": "herdr",
   "opencode": "headless"
  },
+ "project_info": [
+  {
+   "name": "honeycomb",
+   "host": "nuc",
+   "forge": "github",
+   "max_parallel": 2
+  },
+  {
+   "name": "fanin",
+   "host": "nuc",
+   "forge": "github",
+   "max_parallel": 3
+  },
+  {
+   "name": "Stella",
+   "host": "sentinel",
+   "forge": "gitea",
+   "max_parallel": 1,
+   "paused": true
+  },
+  {
+   "name": "nixos-server",
+   "host": "nuc",
+   "forge": "gitea",
+   "max_parallel": 1
+  },
+  {
+   "name": "JIT-Pack",
+   "host": "sentinel",
+   "forge": "github",
+   "max_parallel": 2,
+   "color": "orange"
+  }
+ ],
  "tasks": [
   {
    "ID": "fanin-cutover-2",
