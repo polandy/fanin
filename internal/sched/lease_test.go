@@ -360,6 +360,25 @@ func TestLeaseFaults(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-9_an_expired_lease_this_process_never_took_is_ended_alone", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if _, err := h.st.TakeLease(t.Context(), store.LeaseRequest{Project: projAlpha, TaskID: "a1",
+			Kind: model.LeaseReview, Term: LeaseSlack}); err != nil {
+			t.Fatal(err)
+		}
+		h.advance(LeaseSlack + ReconcileEvery)
+		h.reconciled("a1", ReconcileLeaseExpired+string(model.LeaseReview))
+		if ls := h.leases(); len(ls) != 0 {
+			t.Errorf("leases after the pass = %v, want none", ls)
+		}
+		if h.logged(LeaseExpiredLog)() {
+			t.Error("a lease of no activity here was reported as restarted")
+		}
+	})
+
 	t.Run("WD-9_an_unendable_lease_drops_the_result_until_the_reconciler_ends_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.faultLease("DELETE", model.LeasePick)
