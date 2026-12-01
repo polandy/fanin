@@ -89,6 +89,7 @@ func TestCancel(t *testing.T) {
 		r.goMerge("a1")
 		r.await(r.waits)
 		r.cancelTask("a1")
+		r.quiet()
 		if err := r.st.ReleaseLock(t.Context(), projAlpha, "gone"); err != nil {
 			t.Fatal(err)
 		}

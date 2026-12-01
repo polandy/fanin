@@ -68,6 +68,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { return len(r.holds()) == 0 })
 		r.until(r.taskIn("f1", model.TaskCanceled))
+		r.onLoopUntil(func() bool { return !r.s.ciReading[h.ID] })
 		if diff := cmp.Diff([]string{liftedAt(h.ID, greenSHA)}, r.events("f1", model.EventHoldLifted)); diff != "" {
 			t.Errorf("hold_lifted (-want +got):\n%s", diff)
 		}
