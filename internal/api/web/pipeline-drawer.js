@@ -78,7 +78,11 @@ function pipeArm(key, send) {
 function pipeQuestion(q) {
   const opts = q.options.map((o, i) => el('button', {
     class: 'opt' + (i + 1 === q.recommended ? ' recommended' : ''),
-    onclick: (ev) => { ev.target.closest('.now').querySelectorAll('button').forEach((b) => { b.disabled = true; }); answer(q, String(i + 1)); },
+    onclick: async (ev) => {
+      const buttons = ev.target.closest('.now').querySelectorAll('button');
+      buttons.forEach((b) => { b.disabled = true; });
+      if (!(await answer(q, String(i + 1)))) buttons.forEach((b) => { b.disabled = false; });
+    },
   }, (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : ''), o.description ? el('small', {}, o.description) : null));
   const free = q.allow_text ? el('form', { class: 'free', onsubmit: (ev) => {
     ev.preventDefault();

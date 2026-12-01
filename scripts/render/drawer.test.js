@@ -14,7 +14,7 @@ const T0 = Date.UTC(2026, 10, 30, 12);
 
 const task = (id, state, extra = {}) => ({
   id, project: 'p', title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3,
-  created_at: new Date(T0 + Object.keys(extra).length).toISOString(), ...extra,
+  created_at: new Date(T0).toISOString(), ...extra,
 });
 
 // snapshotOf has 14 queued tasks, so the lower chains sit below the first screen.
@@ -37,6 +37,7 @@ function snapshotOf() {
 
 async function stubDaemon() {
   const posts = [];
+  const state = { status: 200 };
   const sockets = new Set();
   const server = http.createServer((req, res) => {
     if (req.url === '/api/v1/snapshot') {
@@ -50,8 +51,8 @@ async function stubDaemon() {
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
         posts.push({ url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : null });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok' }));
+        res.writeHead(state.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(state.status === 200 ? { status: 'ok' } : { error: 'stale' }));
       });
     } else {
       const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
@@ -63,7 +64,7 @@ async function stubDaemon() {
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const close = () => { for (const s of sockets) s.destroy(); server.close(); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, close };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, state, close };
 }
 
 async function open(browser, base) {
@@ -107,7 +108,7 @@ test('UI-14 the detail drawer', async (t) => {
       assert.ok(seen.top >= 0 && seen.bottom <= seen.innerHeight, `node is in the viewport: ${JSON.stringify(seen)}`);
       assert.ok(seen.right <= seen.drawerLeft, 'node is not under the drawer');
       assert.notStrictEqual(await page.evaluate(() => window.scrollY), 120, 'opening scrolled the page');
-      assert.deepStrictEqual(await graph(page), { ...before, top: before.top }, 'the graph did not move or rescale');
+      assert.deepStrictEqual(await graph(page), before, 'the graph did not move or rescale');
 
       await page.locator('#drawer .dclose').click();
       await page.waitForSelector('#drawer', { state: 'hidden' });
@@ -129,6 +130,21 @@ test('UI-14 the detail drawer', async (t) => {
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', auth: 'Bearer ' + TOKEN,
         body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
     } finally { await context.close(); }
+  });
+
+  await t.test('a refused answer leaves the options usable', async () => {
+    const { context, page } = await open(browser, daemon.base);
+    try {
+      daemon.posts.length = 0;
+      daemon.state.status = 409;
+      await pick(page, 'ask');
+      const opt = page.locator('#drawer .now button', { hasText: 'postgres' });
+      await opt.click();
+      await page.waitForFunction(() => !document.getElementById('notice').hidden);
+      await page.waitForFunction(() => !document.querySelector('#drawer .now button.opt').disabled);
+      assert.strictEqual(daemon.posts.length, 1);
+      assert.ok(await opt.isEnabled(), 'the option can be clicked again');
+    } finally { daemon.state.status = 200; await context.close(); }
   });
 
   await t.test('go needs a second click', async () => {
