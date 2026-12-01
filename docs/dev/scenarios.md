@@ -1653,7 +1653,8 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   or that left the config, keeps its entry with `error` set, the derived colour and its pause flag; the snapshot
   still answers. `projects` stays as it is.
 - Source: ui-review-2026-11-28 "Proposed API additions" #2. Test: `internal/api/api_test.go`,
-  `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+  `internal/api/projectinfo_test.go`, `internal/api/renderfixture/fixture_test.go`, `internal/store/pause_test.go`,
+  `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
 ## 28. Upgrade and build version
 
