@@ -6,8 +6,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+// heldBranch is the branch of the PR the tests hold open.
+const heldBranch = "feat/x"
+
 func TestHeldPR(t *testing.T) {
-	reported := []Run{{Branch: "feat/x", Result: &Result{Kind: ResultDonePR, PR: 7}}, {}}
+	reported := []Run{{Branch: heldBranch, Result: &Result{Kind: ResultDonePR, PR: 7}}, {}}
 	cases := []struct {
 		name string
 		task Task
@@ -16,7 +19,7 @@ func TestHeldPR(t *testing.T) {
 		ok   bool
 	}{
 		{"CH-8_a_reported_pr_is_held", Task{ID: "a1", State: TaskPaused}, reported,
-			OpenPR{Task: "a1", PR: 7, Branch: "feat/x"}, true},
+			OpenPR{Task: "a1", PR: 7, Branch: heldBranch}, true},
 		{"CH-8_a_continued_pr_is_held_once_started", Task{ID: "a1", State: TaskRunning, PR: 41, Branch: "feat/y"},
 			[]Run{{}}, OpenPR{Task: "a1", PR: 41, Branch: "feat/y"}, true},
 		{"CH-8_a_task_never_started_holds_none", Task{ID: "a1", State: TaskQueued, PR: 41}, nil, OpenPR{}, false},
@@ -36,7 +39,7 @@ func TestHeldPR(t *testing.T) {
 }
 
 func TestPileUp(t *testing.T) {
-	open := []OpenPR{{Task: "a1", PR: 7, Branch: "feat/x"}}
+	open := []OpenPR{{Task: "a1", PR: 7, Branch: heldBranch}}
 	cases := []struct {
 		name string
 		task Task
@@ -48,7 +51,7 @@ func TestPileUp(t *testing.T) {
 		{"CH-8_no_open_pr_no_wait", Task{ID: "a2", Shape: ShapePR}, nil, false},
 		{"CH-8_the_holder_itself_starts", Task{ID: "a1", Shape: ShapePR}, open, false},
 		{"CH-8_a_task_naming_the_pr_starts", Task{ID: "a2", Shape: ShapePR, PR: 7}, open, false},
-		{"CH-8_a_task_naming_the_branch_starts", Task{ID: "a2", Shape: ShapePR, Branch: "feat/x"}, open, false},
+		{"CH-8_a_task_naming_the_branch_starts", Task{ID: "a2", Shape: ShapePR, Branch: heldBranch}, open, false},
 		{"CH-8_a_task_naming_another_pr_waits", Task{ID: "a2", Shape: ShapePR, PR: 8}, open, true},
 		{"CH-8_a_stack_starts", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, open, false},
 		{"CH-8_a_plan_starts", Task{ID: "a2", Shape: ShapePlan}, open, false},
