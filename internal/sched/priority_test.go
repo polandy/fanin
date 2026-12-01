@@ -57,7 +57,7 @@ func TestDispatchPriority(t *testing.T) {
 
 	t.Run("CH-6_priority_ranks_above_the_owner_task", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
-		h.pk.res = pick.Result{Task: "next todo"}
+		h.pk.res = pick.Result{Task: pickedTodo}
 		h.addTask(ownerTask("a1"))
 		h.clk.Advance(time.Minute)
 		h.addTask(highTask(model.Task{ID: "a2", Title: titleLoop}))
@@ -115,7 +115,7 @@ func TestDispatchOpenPRFirst(t *testing.T) {
 
 	t.Run("CH-7_an_open_pr_ranks_above_the_owner_task", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
-		h.pk.res = pick.Result{Task: "next todo"}
+		h.pk.res = pick.Result{Task: pickedTodo}
 		h.addTask(ownerTask("a1"))
 		h.clk.Advance(time.Minute)
 		task := prTask("a2")
@@ -145,7 +145,7 @@ func TestDispatchOpenPRFirst(t *testing.T) {
 	t.Run("CH-7_a_ci_hold_still_blocks_an_open_pr_but_its_fix_task", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "a2"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed, FixTask: "a2"})
 			return err
 		})
 		h.addTask(prTask("a1"))

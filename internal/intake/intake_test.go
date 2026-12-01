@@ -349,9 +349,9 @@ func testCH7OpenPRDefaultsToHigh(t *testing.T) {
 		in     model.Priority
 		want   model.Priority
 	}{
-		{"pr", "feat/old", 41, "", model.PriorityHigh},
-		{"pr_named_normal", "feat/old", 41, model.PriorityNormal, model.PriorityNormal},
-		{"branch_only", "feat/old", 0, "", model.PriorityNormal},
+		{"pr", oldBranch, 41, "", model.PriorityHigh},
+		{"pr_named_normal", oldBranch, 41, model.PriorityNormal, model.PriorityNormal},
+		{"branch_only", oldBranch, 0, "", model.PriorityNormal},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _ := newService(t)

@@ -811,6 +811,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-11-30. Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`,
   `internal/store/priority_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES.
 
+**CH-7**
+- Given: a ready task that continues an open PR (`pr` set, SP-17), and older ready tasks without one.
+- Then: the scheduler starts the open-PR task first, so the PR merges before new work lands on the base branch
+  and conflicts with it. Holds still block it (a ci hold lets only its fix task through) and a `high` task still
+  starts before it. A task added with `pr` and no priority is `high`; an explicit `--priority normal` stays normal.
+- Source: owner addition 2026-12-01 (two takeover PRs waited 19 hours behind new tasks and ended in merge
+  conflicts). Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
+
 ## 10. watch-agents, arm/park/check, Stop hook
 
 These scenarios cover how the owner session learns that a worker settled.

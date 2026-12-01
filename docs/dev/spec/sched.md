@@ -35,8 +35,8 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 
 ## Choosing a task
 
-`fill` takes the project's ready tasks in order: `high` priority first, then owner tasks, then the oldest
-(SCENARIOS CH-6). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
+`fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
+set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
