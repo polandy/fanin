@@ -41,6 +41,7 @@ A run on another host prefixes every command with `herdr --machine <host>`. Ever
 | prompt | `agent prompt <agent> <text>` | exit code |
 | Enter | `agent send-keys <agent> enter` | exit code |
 | key | `agent send-keys <agent> <key>` (an owner's option number, OA-1) | exit code |
+| typed text | `pane send-text <pane> <text>`, then Enter (a free-text dialog option, OA-21; `agent prompt` refuses a blocked agent) | exit code |
 | close | `pane close <pane>` | exit code |
 
 herdr reports `working`, `blocked`, `idle` and `done`. The adapter adds `gone` for an agent that `agent get`
@@ -84,7 +85,7 @@ Every `PollInterval` one probe runs `agent get` and `pane read <pane> --lines 20
 | `idle` | herdr says `idle` or `done`, once per stop | `LastWords`, `Tail` |
 | `gone` | herdr no longer lists the agent; the channel closes, the pane is not read (AW-7) | |
 | `dialog` | herdr says `blocked`; again when the dialog text changes | `Dialog`, `Options` |
-| `background` | an idle agent's live background footer starts holding it, once per hold (AW-21) | |
+| `background` | an idle agent's live background footer starts holding it, once per hold (AW-29) | |
 | `stalled` | see Stalls | `Reason`, `LastWords`, `Tail` |
 | `answered_in_pane` | the agent leaves a dialog, or goes from idle to working, and fanin sent it no prompt, Enter or key since it began waiting (WA-3) | |
 | `unreachable` | a read stayed failed after every retry, or an Enter failed; the channel closes | `Err` |

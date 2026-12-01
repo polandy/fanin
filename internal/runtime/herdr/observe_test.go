@@ -84,7 +84,7 @@ func TestObserveBackgroundFooter(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-21_working_agent_going_idle_on_its_own_background_work_says_so_once", func(t *testing.T) {
+	t.Run("AW-29_working_agent_going_idle_on_its_own_background_work_says_so_once", func(t *testing.T) {
 		o := observe(t, herdr.StatusWorking, workingPane(1, 0))
 		o.fake.set(herdr.StatusIdle, screen("⏺ Monitor(make test --repeat-each 50)", "", bgTask))
 		o.tick(30)

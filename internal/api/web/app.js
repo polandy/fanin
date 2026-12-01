@@ -111,7 +111,7 @@ const EVENT_TYPES = [
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
   'task_resumed', 'task_released', 'task_prioritized', 'gate_retried', 'task_marked_done', 'review_posted', 'review_failed',
-  'review_timed_out', 'reconciled', 'suspect_test',
+  'review_timed_out', 'reconciled', 'suspect_test', 'worker_stopped',
 ];
 
 function route() {
@@ -199,15 +199,32 @@ function workerRow(w) {
     w.task_id ? taskLink(w.task_id) : null);
 }
 
+// hostLoad shows used of capacity slots; a host without slots never divides by zero, an overfull one is marked.
+function hostLoad(h) {
+  const cap = h.capacity || 0;
+  const used = h.used || 0;
+  const pct = cap > 0 ? Math.min(100, Math.round(used / cap * 100)) : 0;
+  const bar = el('div', { class: 'meter' + (cap > 0 && used >= cap ? ' full' : ''), role: 'meter', 'aria-valuemin': '0',
+    'aria-valuemax': String(cap), 'aria-valuenow': String(used), 'aria-label': 'slots in use' });
+  bar.append(el('span', { style: 'width:' + pct + '%' }));
+  const projects = h.projects || [];
+  return [el('div', { class: 'row' }, el('strong', {}, String(used)),
+    el('span', { class: 'muted' }, cap > 0 ? 'of ' + cap + ' slots in use' : 'no slots: no project runs here'),
+    used > cap ? el('span', { class: 'warn-text' }, 'over capacity') : null), bar,
+  el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : 'No projects')];
+}
+
 function renderHosts() {
   if (snap.hosts.length === 0) return [el('p', { class: 'muted' }, 'No host data: the daemon runs without a fleet view.')];
   return snap.hosts.map((h) => {
-    if (h.warning) {
-      return el('section', { class: 'card warn' }, el('h2', {}, h.name), el('p', { class: 'warn-text' }, 'Warning: ' + h.warning));
+    if (!h.reachable) {
+      return el('section', { class: 'card warn' }, el('div', { class: 'row' }, el('h2', {}, h.name), el('span', { class: 'warn-text' }, 'stale')),
+        el('p', { class: 'warn-text' }, 'Warning: ' + (h.warning || 'not reachable')),
+        el('p', { class: 'muted' }, 'Last seen: ' + (h.last_seen ? when(h.last_seen) : 'never')), hostLoad(h));
     }
     const group = (title, ws) => [el('h3', {}, title),
       ws.length ? el('ul', { class: 'plain' }, ws.map(workerRow)) : el('p', { class: 'muted' }, 'none')];
-    return el('section', { class: 'card' }, el('h2', {}, h.name),
+    return el('section', { class: 'card' }, el('h2', {}, h.name), hostLoad(h),
       group('Managed workers', h.workers.filter((w) => w.kind === 'managed')),
       group('Owner sessions', h.workers.filter((w) => w.kind === 'owner')));
   });

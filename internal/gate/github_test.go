@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// see SCENARIOS GH-1, GH-2, GH-3, GH-4, GH-17, FP-6
+// see SCENARIOS GH-1, GH-2, GH-3, GH-4, GH-17, FP-6, UI-11
 func TestGitHubVerdicts(t *testing.T) {
 	ci := check("ci", forge.CheckSuccess, 0)
 	ready := review(forge.CheckSuccess, 5, "")
@@ -26,9 +26,9 @@ func TestGitHubVerdicts(t *testing.T) {
 		pr   forge.PR
 		want gate.Result
 	}{
-		{"GH-1_open_mergeable_checks_passed_review_ready", openPR(), gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
+		{"GH-1_open_mergeable_checks_passed_review_ready", openPR(), gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
 		{"GH-1_skipped_check_is_fine", openPR(ci, check("docs", forge.CheckSkipped, 1), ready),
-			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
 		{"GH-2_no_review_for_this_head", openPR(ci), gate.Result{Verdict: gate.Red, Cause: gate.CauseNoReview,
 			Head: headSHA, Reasons: []string{"no review for head " + headSHA}}},
 		{"GH-2_verdict_not_ready", openPR(ci, review(forge.CheckFailure, 5, "tests miss GH-3")),
@@ -42,7 +42,7 @@ func TestGitHubVerdicts(t *testing.T) {
 			redFor(gate.CauseReview, "review: not ready: regressed")},
 		{"GH-2_only_the_newest_review_counts_green", openPR(ci, review(forge.CheckSuccess, 9, ""),
 			review(forge.CheckFailure, 5, "old")),
-			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA}},
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
 		{"GH-3_checks_running", openPR(ci, check("lint", forge.CheckPending, 1), review(forge.CheckFailure, 5, "x")),
 			pendingFor(gate.WaitChecks)},
 		{"GH-3_no_checks_yet", openPR(ready),

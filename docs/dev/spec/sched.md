@@ -35,8 +35,8 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 
 ## Choosing a task
 
-`fill` takes the project's ready tasks in order: `high` priority first, then owner tasks, then the oldest
-(SCENARIOS CH-6). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
+`fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
+set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
@@ -69,6 +69,14 @@ Then, in the background:
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
 checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
+
+When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
+that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
+worktree is the holder. Only a `done` or `canceled` holder is released: `Worktrees.Release` refuses a dirty tree
+(`ErrDirty`) or one whose `HEAD` `origin/<branch>` lacks after a fetch (`ErrUnpushed`), else removes the tree and
+deletes the local branch, and `Prepare` runs once more. A `failed` holder may be requeued and keeps its tree, as do
+a live one and a path no task has; the spawn then fails on the original `ErrInUse`. A refused release, a git failure
+or an unreadable store fails the spawn with that cause.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
@@ -103,7 +111,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
   stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
   background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
-  hold began, then the ladder climbs as usual (AW-21).
+  hold began, then the ladder climbs as usual (AW-29).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
@@ -143,9 +151,10 @@ only watched, and the timeout spares it.
 - **Retry.** A failed hand-off to the owner channel stays owed on the watch and the step fails; the next step after
   `RetryAfter` hands it over again.
 - **Delivery (OA-1 to OA-3).** `sched.OwnerDelivery` is the `owner.Deliverer`: a dialog option is pressed as its
-  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A question without a
-  run, an ended run or a run without an agent is `sched.ErrNoWorker`; a refused key or prompt is the runtime's
-  error. Either way the owner channel records nothing.
+  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A free-text dialog
+  option (OA-21) is pressed, then its text goes in with `WorkerRuntime.Type`, because the worker is still blocked
+  in the dialog and refuses a prompt. A question without a run, an ended run or a run without an agent is
+  `sched.ErrNoWorker`; a refused key, text or prompt is the runtime's error. Either way the owner channel records nothing.
 
 ## Nudge ladder (AW-10, AW-11, AW-13)
 
@@ -233,6 +242,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>`.
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
+
+The verdict lines in this spec are `GateVerdict.Line()`: the event detail is the structured record of
+[gate](gate.md#verdict-record-scenarios-ui-11) (UI-11), with the gate's forge kind, repo, head and reviewer.
 
 ## Plan tasks (PL-2 to PL-4)
 
@@ -409,8 +421,8 @@ runs at a time:
 With `pre_go_check` set, a PR that waits for the owner's go runs `Deps.PreGo` (`internal/hook`, `hook.PreGo`)
 before the `ready` verdict: fetch base and branch, a throwaway worktree under `<state dir>/prego/`, `sh -c` the
 command there with `FANIN_PROJECT`, `FANIN_PR`, `FANIN_BASE`, `FANIN_BRANCH` and `FANIN_BASE_REF`, then the worktree
-is removed. The check runs off the loop; `checking` marks the task and a go that arrives meanwhile is kept as the
-standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
+is removed. The check runs off the loop under a `pre_go` lease (see Activity leases); the lease marks the task and
+a go that arrives meanwhile is kept as the standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
 detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an empty run branch goes to the owner as
 `pre-go check #<n>: ...` and never merges (FP-6). User interface: `docs/user/pre-go-check.md`.
 
@@ -499,8 +511,8 @@ transaction with the repair where the repair is a store write:
   (`live run not observed: observed again`). A starting run is driven by its start.
 - A running task whose working or stalled run lacks its `stall` or `worker_timeout` timer: the missing ones are
   armed one limit from now (`working run without its stall or timeout timer: armed again`).
-- A gating task with a gate wait in progress, no gate turn, pre-go check, merge, held merge or review in flight,
-  and no gate timer: a `gate_retry` due now is armed, which reads the gate (`gate wait without a gate read: gate
+- A gating task with a gate wait in progress, no gate turn, held merge or live activity lease (a pre-go check,
+  merge or review), and no gate timer: a `gate_retry` due now is armed, which reads the gate (`gate wait without a gate read: gate
   read again`). A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
@@ -547,6 +559,39 @@ A stop by ctx is never a task failure:
 - a task whose picker is still running stays queued;
 - a run whose start is still running stays starting;
 - a live run stays as it is.
+
+### Activity leases (WD-9)
+
+Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
+`gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
+(a plan run) and `merge` (a merge with its hook). There is no in-memory flag for a review, pre-go check or merge in
+flight; the lease is the flag, and a second activity of the same kind waits for it to end. A lease expires after
+the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review_timeout`, default 30 min),
+`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, the merge's `merge.lock_wait` plus its
+`post_merge_hook_timeout` (default 30 min), and `LeaseSlack` alone for a gate read.
+
+The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token
+before it applies the result. A lease that ended before, by expiry or by a restart, drops the result with a
+warning (`background work returned after its lease ended, result dropped`). An unwritable lease starts nothing and
+fails the step; an unreadable one is an error, never a verdict. A gate read whose lease or follow-up step fails
+keeps the task's gate wait, so the next reconciliation pass reads the gate again and retries the step.
+
+The reconciliation pass ends each expired lease of a scheduled project with a `reconciled` event, reason
+`activity lease expired: <kind>`, in the same transaction, cancels the activity's ctx and restarts or reports it.
+A restart or report that fails fails the step, and the next pass retries it before it looks at the leases:
+
+- `gate_read`: the gate is read again while the task gates and its merge is not in flight.
+- `review`: the run counts as a failed review run on its head; the gate retries it after `gate.RetryInterval`, and
+  the `ReviewAttempts`-th failure asks the owner.
+- `pre_go`: the owner is asked with `pre-go check #<n>: sched: background work ran past its lease`; nothing merges.
+- `pick`: the task spawns without a hint, as after a failed pick (PK-4).
+- `plan`: a queued plan task ends failed with `plan failed: sched: background work ran past its lease`.
+- `merge`: the owner is asked with `ERROR #<n>: sched: background work ran past its lease`. The merge lock is not
+  released; it frees when its own lease ends, since the merge may still be running.
+
+An expiry the store cannot record fails the step and reports nothing until a later pass records it. At start,
+`Run` deletes the leases of its scheduled projects: their activities died with the process before, and the loop
+state brings each back.
 
 ### Loop state (SP-18)
 
@@ -603,6 +648,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
   remote hosts are scheduled.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
+- An activity that ignores its ctx past its lease keeps running until it returns; its result is dropped.
 - A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run
   again. The CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook that
   failed just before the stop are not resumed.
@@ -627,6 +673,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
-  and never changes the merge record. A dirty worktree stays, with its local branch. The fast-forward of a clean
+  and never changes the merge record. A dirty worktree stays, with its local branch; a follow-up that adopts the
+  branch then fails with `ErrDirty` (SP-19). The fast-forward of a clean
   checkout on the base is not done yet.
 - A stop between the end of an analysis and its pane close leaves the pane open.

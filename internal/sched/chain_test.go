@@ -73,7 +73,7 @@ func prIs(pr forge.PR) chainStep {
 
 func cancelTask(id model.TaskID) chainStep {
 	return func(r *mergeRig, svc *owner.Service) {
-		if err := svc.Cancel(r.t.Context(), id, "not now"); err != nil {
+		if err := svc.Cancel(r.t.Context(), id, "", "not now"); err != nil {
 			r.t.Fatal(err)
 		}
 	}
@@ -150,6 +150,7 @@ func runChain(t *testing.T, c chain, restart bool) chainEnd {
 		step(r, svc)
 		r.quiet()
 		r.until(r.noSpawn)
+		r.settled()
 		if restart {
 			r.stop()
 			r.reopen()

@@ -35,6 +35,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	}
 	switch ev.Type {
 	case model.EventProgress:
+		if w := s.watched[ev.RunID]; w != nil && fromHooks(ev.Detail) {
+			w.hooked = true
+		}
 		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, "progress")
 	case model.EventResultReported:
 		if err := s.reported(ctx, ev); err != nil {
@@ -319,4 +322,9 @@ func minTime(a, b time.Time) time.Time {
 		return b
 	}
 	return a
+}
+
+// fromHooks reports whether a progress detail came from the worker's agent hooks (SCENARIOS AW-21, AW-22).
+func fromHooks(detail string) bool {
+	return detail == model.ProgressHook || detail == model.ProgressStopRefused
 }

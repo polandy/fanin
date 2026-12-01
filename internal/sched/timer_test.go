@@ -214,10 +214,10 @@ func TestSpawnFailed(t *testing.T) {
 func TestStopIsNoFailure(t *testing.T) {
 	t.Run("stop_during_the_pick_leaves_the_task_queued", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.block = true
+		in := blockedPick(h)
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.until(func() bool { return h.pk.calls() == 1 })
+		h.await(in)
 		h.stop()
 		if got := h.task("a1").State; got != model.TaskQueued {
 			t.Errorf("task = %s, want queued", got)
@@ -243,7 +243,7 @@ func TestStopIsNoFailure(t *testing.T) {
 func background() runtime.RunEvent { return runtime.RunEvent{Type: runtime.RunEventBackground} }
 
 func TestStallSparesOwnBackgroundWork(t *testing.T) {
-	t.Run("AW-21_idle_on_own_background_work_past_stall_after_is_not_stalled", func(t *testing.T) {
+	t.Run("AW-29_idle_on_own_background_work_past_stall_after_is_not_stalled", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -266,7 +266,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-21_background_hold_stalls_after_180_min", func(t *testing.T) {
+	t.Run("AW-29_background_hold_stalls_after_180_min", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].WorkerTimeout = config.Duration(4 * BGFooterMax)
 		cfg.Projects[0].WorkerMaxWall = config.Duration(4 * BGFooterMax)
@@ -290,7 +290,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-21_background_work_ended_stalls_after_stall_after", func(t *testing.T) {
+	t.Run("AW-29_background_work_ended_stalls_after_stall_after", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -303,7 +303,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-21_timeout_spares_own_background_work", func(t *testing.T) {
+	t.Run("AW-29_timeout_spares_own_background_work", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")

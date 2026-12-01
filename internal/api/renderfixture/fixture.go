@@ -33,17 +33,29 @@ type Fixture struct {
 	Now      time.Time `json:"now"`
 	Projects []string  `json:"projects"`
 	// Kinds maps a project to its worker kind and Runtimes a kind to its runtime.
-	Kinds     map[string]string     `json:"kinds"`
-	Runtimes  map[string]string     `json:"runtimes"`
-	Tasks     []model.Task          `json:"tasks"`
-	Done      []model.Task          `json:"done"`
-	Runs      []model.Run           `json:"runs"`
-	Questions []model.OwnerQuestion `json:"questions"`
-	Holds     []model.Hold          `json:"holds"`
-	Locks     []model.Lock          `json:"locks"`
-	Events    []model.Event         `json:"events"`
-	Hosts     []wire.Host           `json:"hosts"`
-	clock     *clock.Manual
+	Kinds    map[string]string `json:"kinds"`
+	Runtimes map[string]string `json:"runtimes"`
+	// ProjectInfo is the config part of each project; a project without an entry gets an error entry.
+	ProjectInfo []Project             `json:"project_info"`
+	Tasks       []model.Task          `json:"tasks"`
+	Done        []model.Task          `json:"done"`
+	Runs        []model.Run           `json:"runs"`
+	Questions   []model.OwnerQuestion `json:"questions"`
+	Holds       []model.Hold          `json:"holds"`
+	Locks       []model.Lock          `json:"locks"`
+	Events      []model.Event         `json:"events"`
+	Hosts       []wire.Host           `json:"hosts"`
+	clock       *clock.Manual
+}
+
+// Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
+type Project struct {
+	Name        string `json:"name"`
+	Host        string `json:"host"`
+	Forge       string `json:"forge"`
+	MaxParallel int    `json:"max_parallel"`
+	Color       string `json:"color"`
+	Paused      bool   `json:"paused"`
 }
 
 // Load reads and checks a fixture; unknown fields are an error.
@@ -84,6 +96,14 @@ func (f *Fixture) validate() error {
 	projects := map[string]bool{}
 	for _, p := range f.Projects {
 		projects[p] = true
+	}
+	for _, p := range f.ProjectInfo {
+		if !projects[p.Name] {
+			return bad("project_info names project %q, which is not in \"projects\"; add it or drop the entry", p.Name)
+		}
+		if _, _, err := api.ProjectColor(p.Name, p.Color); err != nil {
+			return bad("project_info: %v", err)
+		}
 	}
 	known := map[model.TaskID]bool{}
 	for _, t := range slices.Concat(f.Tasks, f.Done) {
@@ -128,6 +148,34 @@ func (f *Fixture) Kind(project, taskKind string) (kind, runtime string) {
 	return kind, f.Runtimes[kind]
 }
 
+// errNoProjectInfo is a fixture project without a project_info entry.
+var errNoProjectInfo = errors.New("renderfixture: no project_info entry")
+
+// Project resolves the project info of project from the fixture (SCENARIOS UI-6).
+func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
+	i := slices.IndexFunc(f.ProjectInfo, func(p Project) bool { return p.Name == project })
+	if i < 0 {
+		return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errNoProjectInfo, project)
+	}
+	p := f.ProjectInfo[i]
+	color, source, err := api.ProjectColor(p.Name, p.Color)
+	if err != nil {
+		return wire.ProjectInfo{}, err
+	}
+	kind, runtime := f.Kind(project, "")
+	return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: kind, Runtime: runtime,
+		MaxParallel: p.MaxParallel, Color: color, ColorSource: source}, nil
+}
+
+// placement puts each project_info entry on its host for the host capacity (SCENARIOS UI-9).
+func (f *Fixture) placement() []api.ProjectPlacement {
+	out := make([]api.ProjectPlacement, 0, len(f.ProjectInfo))
+	for _, p := range f.ProjectInfo {
+		out = append(out, api.ProjectPlacement{Project: p.Name, Host: p.Host, MaxParallel: p.MaxParallel})
+	}
+	return out
+}
+
 // Source returns the read side of the fixture.
 func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan struct{})} }
 
@@ -137,7 +185,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
-		Projects: f.Projects, Kinds: f.Kind, Fleet: fleet(f.Hosts)})
+		Projects: f.Projects, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts), Placement: f.placement()})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

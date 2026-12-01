@@ -17,6 +17,7 @@ const (
 	keyMaxParallel = "max_parallel"
 	wordRetired    = "retired"
 	fileAlpha      = "projects/alpha.yaml"
+	fileBeta       = "projects/beta.yaml"
 	ptrDefaults    = "/defaults"
 )
 
@@ -80,7 +81,7 @@ model: sonnet
 func baseTree() map[string]string {
 	return map[string]string{
 		fileFanin: faninYAML, fileHosts: hostsYAML, fileForges: forgesYAML, fileWorkerKinds: kindsYAML,
-		fileTriggers: "", fileAlpha: alphaYAML, "projects/beta.yaml": betaYAML,
+		fileTriggers: "", fileAlpha: alphaYAML, fileBeta: betaYAML,
 	}
 }
 

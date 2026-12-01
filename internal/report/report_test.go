@@ -29,6 +29,7 @@ var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 
 type env struct {
 	st  *store.Store
+	clk *clock.Manual
 	svc *Service
 	log *bytes.Buffer
 }
@@ -43,7 +44,8 @@ func newEnv(t *testing.T) *env {
 func newEnvTask(t *testing.T, task model.Task) *env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+	clk := clock.NewManual(t0)
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -67,7 +69,7 @@ func newEnvTask(t *testing.T, task model.Task) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	var buf bytes.Buffer
-	return &env{st: st, svc: New(st, slog.New(slog.NewTextHandler(&buf, nil))), log: &buf}
+	return &env{st: st, clk: clk, svc: New(st, clk, slog.New(slog.NewTextHandler(&buf, nil))), log: &buf}
 }
 
 func (e *env) events(t *testing.T, typ model.EventType) []model.Event {
