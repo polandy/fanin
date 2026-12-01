@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// SetLateResult stores a result of a run that is no longer its task's current one and appends late_result; the
+// SetLateResult stores a result of a run that fanind timed out or handed over and appends late_result; the
 // scheduler does not take it as a report (SCENARIOS WD-10).
 func (t *Tx) SetLateResult(ctx context.Context, id model.RunID, res model.Result) error {
 	return t.setResult(ctx, id, res, model.EventLateResult)

@@ -11,8 +11,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// adoptLate decides on each late result of a timed-out or handed-over run of t that no pass decided on yet
-// (SCENARIOS WD-10): a newer result of the task drops it, else a PR is gated and a pushed branch offered, both
+// adoptLate decides on each late result of a timed-out or handed-over run of t whose latest late_result no pass
+// decided on yet (SCENARIOS WD-10): a newer result of the task drops it, else a PR is gated and a pushed branch offered, both
 // through the task's live current run.
 func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
 	var cands []model.Run
@@ -28,17 +28,17 @@ func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Tas
 	if err != nil {
 		return fmt.Errorf("read the events: %w", err)
 	}
-	late, decided := map[model.RunID]bool{}, map[model.RunID]bool{}
+	late, decided := map[model.RunID]int64{}, map[model.RunID]int64{}
 	for _, ev := range evs {
 		switch {
 		case ev.Type == model.EventLateResult:
-			late[ev.RunID] = true
+			late[ev.RunID] = ev.Seq
 		case ev.Type == model.EventReconciled && isLateReason(ev.Detail):
-			decided[ev.RunID] = true
+			decided[ev.RunID] = ev.Seq
 		}
 	}
 	for _, r := range cands {
-		if !late[r.ID] || decided[r.ID] {
+		if late[r.ID] == 0 || decided[r.ID] > late[r.ID] {
 			continue
 		}
 		if err := s.decideLate(ctx, p, t, runs, r); err != nil {

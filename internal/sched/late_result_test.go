@@ -70,6 +70,17 @@ func TestLateResult(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-10_a_second_late_report_of_the_same_run_is_decided_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		spent, _ := h.handedOver()
+		h.lateResult(spent, donePR)
+		h.advance(ReconcileEvery)
+		h.until(h.taskIn("a1", model.TaskGating))
+		h.lateResult(spent, model.Result{Kind: model.ResultDonePR, PR: prNumber + 1})
+		h.advance(ReconcileEvery)
+		h.until(reconciledWith(h, ReconcileLateSuperseded))
+	})
+
 	t.Run("WD-10_a_late_result_with_a_newer_result_is_dropped", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		spent, cur := h.handedOver()
