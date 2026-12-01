@@ -42,7 +42,7 @@ none of the existing ones.
 | Route | Answer |
 |---|---|
 | `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)), the build `version`, and `last_seq` |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the build `version`, and `last_seq` |
 | `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
@@ -52,7 +52,7 @@ none of the existing ones.
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
-| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
+| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
 | `POST /api/v1/tasks/{id}/release` | optional body `wire.ReleaseRequest` (`reason`, `drop_after`); `wire.Ack`; 409 `conflict` when the task is not queued, waits on no failed or canceled task, or `drop_after` is not one of them, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `POST /api/v1/holds/{id}/lift` | `wire.Ack`; 404 for no active hold |
@@ -85,6 +85,26 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
 resolves `kind` and `runtime`; without it both stay empty.
 
+## Project info
+
+`wire.Snapshot.project_info` has one `wire.ProjectInfo` per name in `projects`, in the same order, so the CLI, TUI
+and web UI read a project's facts and colour instead of each deriving them (UI-6). `projects` stays for older clients.
+
+| Field | Source | Empty when |
+|---|---|---|
+| `name` | the project name | never |
+| `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
+| `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
+| `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
+| `color` | the `color` override, else `PALETTE[fnv1a32(name) % 8]` (UI-4) | never |
+| `color_source` | `override` when the project file sets `color`, else `derived` | never |
+| `error` | why the project's config could not be read, e.g. it left the config | the config was read |
+
+A project whose config cannot be read keeps its entry with `error`, the derived colour and its pause flag; the
+snapshot still answers 200. An unreadable pause table is a store error: the snapshot answers 500, as for every other
+store read. `Config.ProjectInfo` resolves the config part; without it each entry carries only `name`, `paused` and
+the derived colour.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the
@@ -103,7 +123,7 @@ body, out)` for the typed calls other strands add. Owner calls: `Answer`, `Go`, 
 ## Tests
 
 `internal/api/api_test.go` (httptest, real SQLite): POST without a token 401 and with it 200; a webhook-shaped call
-refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`);
+refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`, with a paused project, an override colour and an unreadable project config); `projectinfo_test.go` for UI-6, including an unreadable pause table (500);
 SSE after a store write, waiting on a channel; resume by cursor; keep-alive from the manual clock. `owner_routes_test.go`: every owner route through the client with a fake
 `Deliverer`, its failure codes (cancel: done, unknown, no token, bad body), and `wait` with a cursor, a cancel and a bad parameter. `webhook_routes_test.go`:
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each

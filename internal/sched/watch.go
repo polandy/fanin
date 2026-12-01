@@ -30,6 +30,8 @@ type watch struct {
 	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
 	owed *runtime.RunEvent
+	// hooked is set by the first heartbeat of the worker's agent hooks; the pane's quiet stall is then ignored.
+	hooked bool
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
@@ -45,7 +47,8 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
-	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane}
+	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
+		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
 	live, cancelled := false, false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -136,8 +139,8 @@ func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
 }
 
 // onRunEvent applies one runtime event; working moves a stalled run back, stalled marks it and climbs the stall
-// ladder, idle climbs the silent-stop ladder, a dialog asks the owner and a pane answer closes the question (AW-4,
-// AW-5, AW-9, AW-10, AW-11, WA-3).
+// ladder unless the hooks send the heartbeat, idle climbs the silent-stop ladder, a dialog asks the owner and a pane
+// answer closes the question (AW-4, AW-5, AW-9, AW-10, AW-11, AW-23, WA-3).
 func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEvent) {
 	defer s.applied.Add(1)
 	if s.watched[w.run.ID] != w {
@@ -167,6 +170,11 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			break
 		}
 		w.bgSince = time.Time{}
+		if w.hooked && ev.Reason == runtime.StallQuiet {
+			s.logFor(w.project, w.run.TaskID, w.run.ID).InfoContext(ctx,
+				"sched: quiet pane ignored, the hooks send the heartbeat", "agent", w.run.Worker.Agent)
+			break
+		}
 		if p, ok := s.project(w.project); ok {
 			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), ev.Tail)
 		}

@@ -52,8 +52,9 @@ scenarios fanin must pass.
   which one runs a task.
 - Workers report their result through a small MCP tool (`fanin_report`, plus `fanin_progress` as a heartbeat, and
   `fanin_verify`, which has fanind run the project's fast checks and answer once);
-  a `result.json` in the run directory is the fallback for workers without MCP. Pane text is read only to detect
-  dialogs and stalls, never to find the result.
+  a `result.json` in the run directory is the fallback for workers without MCP. The worker's agent hooks send a
+  heartbeat on every tool call and refuse a stop without a result. Pane text is read only to detect dialogs and
+  stalls (the fingerprint only for runs without hooks), never to find the result.
 
 ### D3. SQLite is the single source of truth
 

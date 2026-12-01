@@ -73,7 +73,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
 
 - **Fixture fanind.** `internal/api/renderfixture` serves the real `api.Server` and the embedded web UI on
   `127.0.0.1` from an in-memory source seeded from `internal/api/testdata/render/fixture.json`: five projects,
-  open questions, ready PRs, holds, runs, and two hosts of which one is unreachable. Its clock is fixed, it has no
+  open questions, ready PRs, holds, runs, `project_info` (host, forge and slots per project, `Stella` paused,
+  `JIT-Pack` with the override colour `orange`), and two hosts of which one is unreachable. Its clock is fixed, it has no
   workers, no network and no store file. A fixture that does not parse, names an unknown field or has a task
   without a project is an error at start. Start it with
   `go run -tags render ./internal/api/renderfixture/serve -addr 127.0.0.1:7421`; it prints its URL and the fixture token.

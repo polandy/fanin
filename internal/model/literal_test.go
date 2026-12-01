@@ -17,7 +17,8 @@ import (
 
 // wireValues are literals that spell a state but are a foreign API's value, by directory below the repo root.
 var wireValues = map[string][]string{
-	filepath.Join("internal", "forge", "gitea"): {"running"}, // a Gitea commit status state
+	filepath.Join("internal", "forge", "gitea"): {"running"},         // a Gitea commit status state
+	filepath.Join("internal", "runtime", "hc"):  {"working", "done"}, // claude's root states in hc's status records
 }
 
 // TestNoStateLiteralsOutsideModel fails when a Go file outside internal/model spells a task or run state as a

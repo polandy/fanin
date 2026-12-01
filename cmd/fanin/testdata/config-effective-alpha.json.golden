@@ -72,6 +72,7 @@
     "/settings/verify_timeout": "default",
     "/settings/worker_kind": "default",
     "/settings/worker_max_wall": "default",
+    "/settings/worker_runtime": "default",
     "/settings/worker_timeout": "default",
     "/worker_kind/default_model": "worker-kinds.yaml:5",
     "/worker_kind/models": "worker-kinds.yaml:4",
@@ -134,6 +135,7 @@
     "verify_timeout": "15m0s",
     "worker_kind": "claude",
     "worker_max_wall": "1h30m0s",
+    "worker_runtime": "herdr",
     "worker_timeout": "45m0s"
   },
   "worker_kind": {

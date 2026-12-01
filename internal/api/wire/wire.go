@@ -193,8 +193,34 @@ type Snapshot struct {
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
 	Hosts []Host `json:"hosts"`
 	// Tokens are the token totals per project, task shape, model and phase (SCENARIOS OB-6).
-	Tokens  []TokenTotal `json:"tokens"`
-	LastSeq int64        `json:"last_seq"`
+	Tokens []TokenTotal `json:"tokens"`
+	// ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).
+	ProjectInfo []ProjectInfo `json:"project_info"`
+	LastSeq     int64         `json:"last_seq"`
+}
+
+// The values of ProjectInfo.ColorSource.
+const (
+	ColorDerived  = "derived"
+	ColorOverride = "override"
+)
+
+// ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
+// Error is set the config part is empty; Name, Paused and the derived colour are always there.
+type ProjectInfo struct {
+	Name        string `json:"name"`
+	Host        string `json:"host,omitempty"`
+	Forge       string `json:"forge,omitempty"`
+	WorkerKind  string `json:"worker_kind,omitempty"`
+	Runtime     string `json:"runtime,omitempty"`
+	MaxParallel int    `json:"max_parallel"`
+	// Paused is true while a pause is requested or in force, until the project is resumed.
+	Paused bool `json:"paused"`
+	// Color is the effective palette name; ColorSource says whether it is derived or an override.
+	Color       string `json:"color"`
+	ColorSource string `json:"color_source"`
+	// Error says why the project's config could not be read.
+	Error string `json:"error,omitempty"`
 }
 
 // TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation 1.25, cache
@@ -264,9 +290,11 @@ type AnswerRequest struct {
 	Revision   int64  `json:"revision,omitempty"`
 }
 
-// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one.
+// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
+// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
 type CancelRequest struct {
-	Reason string `json:"reason,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
 }
 
 // ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11, OA-12).

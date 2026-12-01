@@ -90,9 +90,9 @@ func TestRestartLoopState(t *testing.T) {
 		if err := s.flushLoop(t.Context()); err == nil {
 			t.Error("flushLoop on a closed store = nil, want an error")
 		}
-		if err := s.beginMerge(t.Context(), mergeJob{run: model.Run{TaskID: "a1"}}); err == nil || s.merging["a1"] {
+		if err := s.beginMerge(t.Context(), mergeJob{run: model.Run{TaskID: "a1"}}); err == nil || s.inFlight("a1", model.LeaseMerge) {
 			t.Errorf("beginMerge on a closed store = %v, merging %t; want an error and no merge", err,
-				s.merging["a1"])
+				s.inFlight("a1", model.LeaseMerge))
 		}
 	})
 }

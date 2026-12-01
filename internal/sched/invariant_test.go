@@ -71,7 +71,7 @@ func (h *harness) checkProgress(ctx context.Context) {
 
 // violations lists what keeps task t from progress after a step.
 func (h *harness) violations(t model.Task, runs []model.Run, pr progress, asked bool) []string {
-	g := h.s.gapsOf(t, runs, pr.timers[t.ID], asked)
+	g := h.s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID])
 	var out []string
 	if g.unwatched {
 		out = append(out, violationUnwatched)
