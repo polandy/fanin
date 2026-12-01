@@ -23,7 +23,7 @@ var errUnitNoPath = errors.New("the unit sets no PATH")
 func (d *doctor) daemonPath(ctx context.Context) {
 	d.unitPath, d.unitPathErr = d.readUnitPath(ctx)
 	for _, tool := range daemonTools {
-		if d.unitPathErr != nil {
+		if !d.unitPathKnown() {
 			d.skip(CheckDaemonPath, tool, fmt.Sprintf("PATH of unit %s not known: %v", Unit, d.unitPathErr))
 			continue
 		}
@@ -31,6 +31,9 @@ func (d *doctor) daemonPath(ctx context.Context) {
 		d.add(CheckDaemonPath, tool, err, "on the PATH of unit "+Unit)
 	}
 }
+
+// unitPathKnown reports whether the unit's PATH was read.
+func (d *doctor) unitPathKnown() bool { return d.unitPathErr == nil }
 
 // readUnitPath returns the PATH from the unit's Environment.
 func (d *doctor) readUnitPath(ctx context.Context) (string, error) {
@@ -49,7 +52,7 @@ func (d *doctor) readUnitPath(ctx context.Context) (string, error) {
 // onUnitPath is nil when tool resolves on the unit's PATH or that PATH is unknown, else an error that names
 // the directory of the shell's tool to add.
 func (d *doctor) onUnitPath(tool string) error {
-	if d.unitPathErr != nil {
+	if !d.unitPathKnown() {
 		return nil
 	}
 	find := d.FindInPath
