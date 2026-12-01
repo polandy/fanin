@@ -287,3 +287,65 @@ func TestCloseTaskQuestions(t *testing.T) {
 		})
 	})
 }
+
+// TestToolQuestionsCloseWithTheirRun covers SCENARIOS AW-24: a run that ends closes its open tool questions as
+// fanin's own answer; its other questions and other runs' tool questions stay open.
+func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1", "t2")
+	tool := question("t1")
+	tool.ID, tool.Kind = "tool", model.QuestionTool
+	dialog := question("t1")
+	dialog.ID, dialog.Kind = "dialog", model.QuestionDialog
+	other := question("t2")
+	other.ID, other.RunID, other.Kind = "other", "r2", model.QuestionTool
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, r := range []model.Run{{ID: "r1", TaskID: "t1", Number: 1}, {ID: "r2", TaskID: "t2", Number: 1}} {
+			if err := tx.CreateRun(ctx, r); err != nil {
+				return err
+			}
+		}
+		for _, q := range []model.OwnerQuestion{tool, dialog, other} {
+			if _, err := tx.AskQuestion(ctx, q); err != nil {
+				return err
+			}
+		}
+		return tx.SetRunState(ctx, "r1", model.RunFailed, "pane gone")
+	})
+	got, err := s.Question(ctx, "tool")
+	if want := RunEndedAnswer + "run r1 is failed"; err != nil || got.Answer != want || got.ByOwner {
+		t.Errorf("tool question %+v %v, want closed by fanin with %q", got, err, want)
+	}
+	for _, id := range []string{"dialog", "other"} {
+		if q, err := s.Question(ctx, id); err != nil || q.Answer != "" {
+			t.Errorf("question %s = %+v %v, want still open", id, q, err)
+		}
+	}
+}
+
+// TestOwnerAnswerIsMarked covers SCENARIOS AW-23: AnswerQuestionByOwner marks the answer as the owner's;
+// AnswerQuestion is fanin's own close.
+func TestOwnerAnswerIsMarked(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1")
+	byOwner, byFanin := question("t1"), question("t1")
+	byOwner.ID, byFanin.ID = "q1", "q2"
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, q := range []model.OwnerQuestion{byOwner, byFanin} {
+			if _, err := tx.AskQuestion(ctx, q); err != nil {
+				return err
+			}
+		}
+		if err := tx.AnswerQuestionByOwner(ctx, "q1", "now"); err != nil {
+			return err
+		}
+		return tx.AnswerQuestion(ctx, "q2", "superseded")
+	})
+	for id, want := range map[string]bool{"q1": true, "q2": false} {
+		if q, err := s.Question(ctx, id); err != nil || q.ByOwner != want {
+			t.Errorf("question %s ByOwner = %v %v, want %v", id, q.ByOwner, err, want)
+		}
+	}
+}

@@ -1,0 +1,219 @@
+package ask
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/report"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+const (
+	proj      = "alpha"
+	taskID    = model.TaskID("t1")
+	runID     = model.RunID("r1")
+	testToken = "run-secret"
+	optShip   = "ship"
+	optWait   = "wait"
+)
+
+// promptDeliverer accepts every delivery; a tool answer travels in the tool result, not the pane.
+type promptDeliverer struct{}
+
+func (promptDeliverer) Deliver(context.Context, owner.Delivery) error { return nil }
+
+type env struct {
+	st    *store.Store
+	owner *owner.Service
+	svc   *Service
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"),
+		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: runID, TaskID: taskID, Number: 1, Token: testToken})
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	o := owner.New(st, promptDeliverer{}, nil)
+	svc, err := New(Deps{Runs: report.New(st, nil), Questions: o})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{st: st, owner: o, svc: svc}
+}
+
+func question(text bool) faninmcp.Ask {
+	return faninmcp.Ask{Question: "ship the cache now?", Recommended: 1, AllowText: text,
+		Options: []faninmcp.AskOption{{Label: optShip, Description: "merge today"}, {Label: optWait}}}
+}
+
+// askAsync calls Ask in the background once the question is stored; it returns the question's ID and the answer.
+func (e *env) askAsync(t *testing.T, in faninmcp.Ask) (string, <-chan result) {
+	t.Helper()
+	asked := make(chan string, 1)
+	e.svc.asked = func(id string) { asked <- id }
+	ch := make(chan result, 1)
+	go func() {
+		a, err := e.svc.Ask(context.Background(), runID, testToken, in)
+		ch <- result{a, err}
+	}()
+	select {
+	case id := <-asked:
+		return id, ch
+	case r := <-ch:
+		t.Fatalf("Ask ended before it stored the question: %+v %v", r.a, r.err)
+		return "", nil
+	}
+}
+
+type result struct {
+	a   faninmcp.AskAnswer
+	err error
+}
+
+func TestAsk(t *testing.T) {
+	ctx := context.Background()
+	t.Run("AW-21_option_answer_is_the_tool_result", func(t *testing.T) {
+		e := newEnv(t)
+		id, ch := e.askAsync(t, question(false))
+		q, err := e.st.Question(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := model.OwnerQuestion{ID: id, TaskID: taskID, RunID: runID, Project: proj, Kind: model.QuestionTool,
+			Question: "ship the cache now?", Recommended: 0, TaskRevision: q.TaskRevision, AskedAt: q.AskedAt,
+			Options: []model.Option{{Label: optShip, Description: "merge today"}, {Label: optWait}}}
+		if diff := cmp.Diff(want, q); diff != "" {
+			t.Errorf("stored question (-want +got):\n%s", diff)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "2", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		r := <-ch
+		wantA := faninmcp.AskAnswer{QuestionID: id, Answer: optWait, Option: 2, Owner: true}
+		if r.err != nil || r.a != wantA {
+			t.Errorf("Ask = %+v %v, want %+v", r.a, r.err, wantA)
+		}
+	})
+	t.Run("AW-22_free_text_answer_is_the_tool_result", func(t *testing.T) {
+		e := newEnv(t)
+		id, ch := e.askAsync(t, question(true))
+		if _, err := e.owner.AnswerText(ctx, taskID, "", "use redis", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatalf("AnswerText: %v", err)
+		}
+		r := <-ch
+		wantA := faninmcp.AskAnswer{QuestionID: id, Answer: "use redis", Owner: true}
+		if r.err != nil || r.a != wantA {
+			t.Errorf("Ask = %+v %v, want %+v", r.a, r.err, wantA)
+		}
+	})
+	t.Run("AW-23_question_closed_by_fanin_is_no_owner_answer", func(t *testing.T) {
+		e := newEnv(t)
+		id, ch := e.askAsync(t, question(false))
+		if _, err := e.owner.AnsweredInPane(ctx, runID); err != nil {
+			t.Fatal(err)
+		}
+		r := <-ch
+		wantA := faninmcp.AskAnswer{QuestionID: id, Answer: owner.AnsweredInPaneAnswer}
+		if r.err != nil || r.a != wantA {
+			t.Errorf("Ask = %+v %v, want %+v", r.a, r.err, wantA)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); !errors.Is(err, owner.ErrStaleAnswer) {
+			t.Errorf("owner answer to the closed question = %v, want ErrStaleAnswer", err)
+		}
+	})
+	t.Run("AW-24_worker_ends_while_the_question_is_open", func(t *testing.T) {
+		e := newEnv(t)
+		_, ch := e.askAsync(t, question(false))
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, runID, model.RunCanceled, "canceled by the owner")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r := <-ch
+		if r.err != nil || r.a.Owner || !strings.HasPrefix(r.a.Answer, store.RunEndedAnswer) {
+			t.Errorf("Ask = %+v %v, want closed with %q", r.a, r.err, store.RunEndedAnswer)
+		}
+		open, err := e.st.OpenQuestions(ctx)
+		if err != nil || len(open) != 0 {
+			t.Errorf("open questions %+v %v, want none", open, err)
+		}
+	})
+	t.Run("AW-24_ended_run_cannot_ask", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, runID, model.RunCanceled, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Ask(ctx, runID, testToken, question(false)); !errors.Is(err, report.ErrStaleRun) {
+			t.Errorf("Ask from an ended run = %v, want ErrStaleRun", err)
+		}
+	})
+	t.Run("AW-25_wrong_token_asks_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.Ask(ctx, runID, "guess", question(false)); !errors.Is(err, report.ErrToken) {
+			t.Errorf("Ask with a wrong token = %v, want ErrToken", err)
+		}
+		if open, err := e.st.OpenQuestions(ctx); err != nil || len(open) != 0 {
+			t.Errorf("open questions %+v %v, want none", open, err)
+		}
+	})
+}
+
+func TestAskValidation(t *testing.T) {
+	long := strings.Repeat("x", faninmcp.AskQuestionCap+1)
+	cases := []struct {
+		name string
+		edit func(*faninmcp.Ask)
+	}{
+		{"AW-25_no_recommendation", func(a *faninmcp.Ask) { a.Recommended = 0 }},
+		{"AW-25_recommendation_past_the_options", func(a *faninmcp.Ask) { a.Recommended = 3 }},
+		{"AW-25_one_option", func(a *faninmcp.Ask) { a.Options = a.Options[:1] }},
+		{"AW-25_duplicate_labels", func(a *faninmcp.Ask) { a.Options[1].Label = optShip }},
+		{"AW-25_empty_question", func(a *faninmcp.Ask) { a.Question = " " }},
+		{"AW-25_question_too_long", func(a *faninmcp.Ask) { a.Question = long }},
+		{"AW-25_label_too_long", func(a *faninmcp.Ask) { a.Options[0].Label = long[:faninmcp.AskLabelCap+1] }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			in := question(false)
+			tc.edit(&in)
+			if _, err := e.svc.Ask(context.Background(), runID, testToken, in); !errors.Is(err, model.ErrInvalidQuestion) {
+				t.Fatalf("Ask = %v, want ErrInvalidQuestion", err)
+			}
+			if open, err := e.st.OpenQuestions(context.Background()); err != nil || len(open) != 0 {
+				t.Errorf("open questions %+v %v, want none", open, err)
+			}
+		})
+	}
+}

@@ -316,6 +316,43 @@ func TestOwnerDelivery(t *testing.T) {
 		})
 	}
 
+	t.Run("AW-21_a_tool_answer_sends_nothing_to_the_pane", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		before := len(h.rt.sent(run.Worker.Agent))
+		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
+			AllowText: true, Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Answer(h.t.Context(), "a1", "after the audit", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.rt.sent(run.Worker.Agent)[before:]; len(got) != 0 || len(h.rt.pressed(run.Worker.Agent)) != 0 {
+			t.Errorf("prompts %q, keys %q; want none, the answer is the tool result", got, h.rt.pressed(run.Worker.Agent))
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+	})
+
+	t.Run("AW-24_a_tool_answer_to_an_ended_run_records_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
+		})
+		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
+			Question: model.OwnerQuestion{ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
+			Mode:     owner.DeliverPrompt, Text: "x"})
+		if !errors.Is(err, ErrNoWorker) {
+			t.Fatalf("Deliver = %v, want ErrNoWorker", err)
+		}
+	})
+
 	t.Run("OA-21_a_typed_answer_presses_the_option_then_types_the_text", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
