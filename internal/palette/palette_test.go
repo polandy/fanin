@@ -8,13 +8,19 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+// Test inputs used more than once.
+const (
+	projFanin = "fanin"
+	notAColor = "red"
+)
+
 // TestNamesUI4 covers SCENARIOS UI-4: the palette and its order are fixed, since the index picks the colour.
 func TestNamesUI4(t *testing.T) {
 	want := []string{"blue", "amber", "violet", "teal", "rose", "green", "orange", "cyan"}
 	if diff := cmp.Diff(want, Names()); diff != "" {
 		t.Errorf("Names (-want +got):\n%s", diff)
 	}
-	Names()[0] = "red"
+	Names()[0] = notAColor
 	if Names()[0] != Blue {
 		t.Error("Names returned the palette itself; a caller changed it")
 	}
@@ -25,7 +31,7 @@ func TestNamesUI4(t *testing.T) {
 func TestDerivedUI4(t *testing.T) {
 	for _, tc := range []struct{ name, want string }{
 		{"honeycomb", Amber},
-		{"fanin", Green},
+		{projFanin, Green},
 		{"Stella", Rose},
 		{"nixos-server", Violet},
 		{"JIT-Pack", Violet},
@@ -50,12 +56,12 @@ func TestOfUI5(t *testing.T) {
 		name, project, override, want string
 		err                           error
 	}{
-		{"UI-4_no_override_is_derived", "fanin", "", Green, nil},
+		{"UI-4_no_override_is_derived", projFanin, "", Green, nil},
 		{"UI-5_override_wins", "JIT-Pack", Orange, Orange, nil},
-		{"UI-5_override_may_equal_derived", "fanin", Green, Green, nil},
-		{"UI-5_unknown_name", "fanin", "red", "", ErrUnknown},
-		{"UI-5_wrong_case", "fanin", "Blue", "", ErrUnknown},
-		{"UI-5_blank", "fanin", " ", "", ErrUnknown},
+		{"UI-5_override_may_equal_derived", projFanin, Green, Green, nil},
+		{"UI-5_unknown_name", projFanin, notAColor, "", ErrUnknown},
+		{"UI-5_wrong_case", projFanin, "Blue", "", ErrUnknown},
+		{"UI-5_blank", projFanin, " ", "", ErrUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := Of(tc.project, tc.override)
@@ -79,7 +85,7 @@ func TestValidUI5(t *testing.T) {
 			t.Errorf("Valid(%q) = false, want true", n)
 		}
 	}
-	for _, n := range []string{"", "Blue", "BLUE", "red", " blue", "blue "} {
+	for _, n := range []string{"", "Blue", "BLUE", notAColor, " blue", "blue "} {
 		if Valid(n) {
 			t.Errorf("Valid(%q) = true, want false", n)
 		}
