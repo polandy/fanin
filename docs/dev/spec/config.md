@@ -139,6 +139,7 @@ Settings, in a project file or under `defaults`:
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3) |
 | `merge.policy` | `auto` \| `go` | `auto` | `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
 | `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
+| `merge.trailers` | list of strings | none | `Key: Value` lines (schema pattern `^[A-Za-z0-9-]+: \S.*$`) that end every squash commit body (MG-6) |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |

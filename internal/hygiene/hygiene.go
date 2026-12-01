@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,10 +36,8 @@ var (
 	ErrTitle = errors.New("hygiene: set title failed")
 )
 
-var titleRe = regexp.MustCompile(`^(` + strings.Join(worktree.Types, "|") + `)(\([^)]+\))?!?: \S`)
-
 // ConventionalTitle reports whether title is "<type>[(scope)][!]: <subject>" with a Conventional Commit type.
-func ConventionalTitle(title string) bool { return titleRe.MatchString(title) }
+func ConventionalTitle(title string) bool { return forge.ConventionalTitle(title) }
 
 // Rewrite is the conventional title for a PR: the task title when it already is one, else "<type>: <task title>"
 // with the type of the head branch (<type>/<slug>) or worktree.TypeDefault. The branch is the fallback subject.

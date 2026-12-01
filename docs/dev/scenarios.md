@@ -763,6 +763,12 @@ These scenarios cover how merges are serialised and what happens after one.
 **MG-6**
 - finish.sh:
   - Squash merge with subject `<title> (#n)` and a body of trailers only.
+- fanind (beyond finish.sh):
+  - The body is a short summary of the PR description (no checklists, test plan or setup sections), then the
+    configured `merge.trailers`; an empty description gives trailers only.
+  - A title without a Conventional Commit type merges nothing.
+  - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
+    that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
   - On GitHub, network failures are retried at 10/30/60 s, and the PR is checked for MERGED before a retry merges
     again.
   - Gitea uses `delete_branch`.

@@ -88,8 +88,9 @@ func (c *Client) PostStatus(ctx context.Context, st forge.Status) error {
 	return err
 }
 
-// SquashMerge merges now. It reads the PR first and stops on a bad view; a network failure is retried after each
-// of MergeRetryDelays, and the PR is checked for MERGED before every retry (see SCENARIOS MG-6).
+// SquashMerge merges now, bound to req.HeadSHA. It reads the PR first and stops on a bad view or a moved head
+// (forge.ErrHeadMoved); a network failure is retried after each of MergeRetryDelays, and the PR is checked for
+// MERGED before every retry (see SCENARIOS MG-6).
 func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {
 		return err
@@ -115,16 +116,19 @@ func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error 
 	}
 }
 
-// merged reads the PR: true when it is merged, an error when it is closed or its view is unreadable.
+// merged reads the PR: true when it is merged, an error when it is closed, its head moved or its view is unreadable.
 func (c *Client) merged(ctx context.Context, req forge.MergeRequest) (bool, error) {
 	pr, err := c.PR(ctx, req.Repo, req.Number)
 	if err != nil {
 		return false, fmt.Errorf("forge: merge %s#%d: view before merge: %w", req.Repo, req.Number, err)
 	}
-	switch pr.State {
-	case forge.StateMerged:
+	switch {
+	case pr.State == forge.StateMerged:
 		return true, nil
-	case forge.StateOpen:
+	case pr.State == forge.StateOpen && pr.HeadSHA != req.HeadSHA:
+		return false, fmt.Errorf("%w: merge %s#%d: head is %s, the merge is for %s; gate the new head first",
+			forge.ErrHeadMoved, req.Repo, req.Number, pr.HeadSHA, req.HeadSHA)
+	case pr.State == forge.StateOpen:
 		return false, nil
 	default:
 		return false, fmt.Errorf("%w: merge %s#%d: state %s; reopen it or drop the task", forge.ErrNotOpen,

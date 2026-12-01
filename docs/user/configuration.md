@@ -97,7 +97,11 @@ forges:
 For a project with `loop: fanin`, fanind reads its PRs and the checks of its base branch through this forge. A
 GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its `token_env` set, or fanind
 refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
-On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)`. The
+On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
+a short summary of the PR description (checklists, test plan and setup sections left out) followed by
+`merge.trailers`. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
+is gated again. A PR title without a Conventional Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`,
+`test`, `ci`) is not merged and goes to the owner. The
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
 worktrees under `state/prego/`.
 
@@ -227,6 +231,7 @@ Settings, in a project file or under `defaults`:
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR on its own; `go` leaves it ready, with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
+| `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |

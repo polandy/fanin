@@ -28,7 +28,9 @@ var (
 		"error connecting to", "dial tcp", "i/o timeout", "connection reset", "connection refused",
 		"TLS handshake timeout", "no such host", "HTTP 502", "HTTP 503", "HTTP 504",
 	}
-	notFoundMarkers = []string{
+	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
+	headMovedMarkers = []string{"Head branch was modified"}
+	notFoundMarkers  = []string{
 		"HTTP 404", "Could not resolve to a", "no pull requests found", "Reference does not exist",
 	}
 )
@@ -82,6 +84,8 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 	switch {
 	case containsAny(tail, networkMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
+	case containsAny(tail, headMovedMarkers):
+		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
 	case containsAny(tail, notFoundMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
 	default:

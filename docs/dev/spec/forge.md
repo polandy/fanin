@@ -12,7 +12,7 @@ with `net/http` (see Gitea below).
 
 | Method | GitHub call |
 |---|---|
-| `PR(repo, n)` | `gh pr view n --repo R --json number,title,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup` |
+| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup` |
 | `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
@@ -59,10 +59,16 @@ that points at `gh auth status`. A request fanin must not send (a merge without 
 
 ## Squash merge (SCENARIOS MG-6)
 
-- `forge.NewSquash(pr, trailers)` builds the request: subject `<title> (#n)`, a body of `Key: Value` trailers only,
-  and the head SHA. A PR without title, head branch or head SHA is `ErrInvalidRequest`.
+- `forge.NewSquash(pr, trailers)` builds the request: subject `<title> (#n)`, a body of `forge.SquashSummary` of
+  the PR description and then the `Key: Value` trailers, and the head SHA. A PR without title, head branch or head
+  SHA, or with a title without a type of `forge.CommitTypes`, is `ErrInvalidRequest`. An empty description is not
+  an error. `forge.ParseTrailer` reads a configured `Key: Value` line.
 - `SquashMerge` reads the PR first. An unreadable view (such as one without a head branch) stops before the merge;
-  a merged PR is success; a closed one is `forge.ErrNotOpen`.
+  a merged PR is success; a closed one is `forge.ErrNotOpen`; an open PR whose head is not the request's head SHA
+  is `forge.ErrHeadMoved` and is not merged.
+- On GitHub, `gh` failing with `Head branch was modified` (the `--match-head-commit` refusal) is
+  `forge.ErrHeadMoved` and is not retried. Gitea reads the PR again after a refused merge (other than a network
+  failure); a head other than the request's is `forge.ErrHeadMoved`, else the refusal is returned.
 - A merge that fails with `ErrNetwork` is retried after 10, 30 and 60 s on the injected `Clock`. Before every
   retry the PR is read again, and a PR merged meanwhile ends the loop without a second merge. After the last retry
   the network error is returned; any other error is returned at once.
@@ -81,7 +87,7 @@ credentials, query or fragment and an empty token are refused.
 | `Open(req)` | `POST repos/R/pulls {head, base, title, body}` |
 | `EnableAutoMerge(req)` | `POST repos/R/pulls/n/merge {do: squash, …, head_commit_id, merge_when_checks_succeed: true, delete_branch_after_merge: true}` |
 | `PostStatus(st)` | `POST repos/R/statuses/SHA {state, context, description[, target_url]}` |
-| `SquashMerge(req)` | `GET repos/R/pulls/n`, then the merge call without `merge_when_checks_succeed` |
+| `SquashMerge(req)` | `GET repos/R/pulls/n`, then the merge call without `merge_when_checks_succeed`; after a refusal `GET repos/R/pulls/n` again |
 | `DeleteBranch(repo, b)` | `DELETE repos/R/branches/b` |
 
 - Every list is read in pages of 50; more than 20 pages is `ErrUnreadable`, never a truncated list.
