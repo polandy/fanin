@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/palette"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -62,11 +63,15 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read token totals: %w", err)
 	}
+	paused, err := src.PausedProjects(ctx)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read the project pause flags: %w", err)
+	}
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
-		Tokens: []wire.TokenTotal{}, LastSeq: seq,
+		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
@@ -114,6 +119,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
+	for _, p := range snap.Projects {
+		snap.ProjectInfo = append(snap.ProjectInfo, projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo))
+	}
 	snap.Board, err = buildBoard(ctx, src, snap, done)
 	if err != nil {
 		return wire.Snapshot{}, err
@@ -144,6 +152,21 @@ func projectOrder(configured []string, seen map[string]bool) []string {
 	}
 	slices.Sort(rest)
 	return append(out, rest...)
+}
+
+// projectInfo is the info entry of project; resolve may be nil. A resolve error keeps the entry with the error.
+func projectInfo(project string, paused bool, resolve ProjectResolver) wire.ProjectInfo {
+	info := wire.ProjectInfo{Color: palette.Derived(project), ColorSource: wire.ColorDerived}
+	if resolve != nil {
+		got, err := resolve(project)
+		if err != nil {
+			info.Error = err.Error()
+		} else {
+			info = got
+		}
+	}
+	info.Name, info.Paused = project, paused
+	return info
 }
 
 func taskDTO(t model.Task) wire.Task {

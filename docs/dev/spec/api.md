@@ -123,7 +123,7 @@ body, out)` for the typed calls other strands add. Owner calls: `Answer`, `Go`, 
 ## Tests
 
 `internal/api/api_test.go` (httptest, real SQLite): POST without a token 401 and with it 200; a webhook-shaped call
-refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`);
+refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`, with a paused project, an override colour and an unreadable project config); `projectinfo_test.go` for UI-6, including an unreadable pause table (500);
 SSE after a store write, waiting on a channel; resume by cursor; keep-alive from the manual clock. `owner_routes_test.go`: every owner route through the client with a fake
 `Deliverer`, its failure codes (cancel: done, unknown, no token, bad body), and `wait` with a cursor, a cancel and a bad parameter. `webhook_routes_test.go`:
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each

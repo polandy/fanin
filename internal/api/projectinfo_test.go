@@ -45,8 +45,8 @@ func TestUI6_ProjectInfo(t *testing.T) {
 	t.Run("UI-6_config_facts_and_derived_colour", func(t *testing.T) {
 		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		got := projectInfoOf(t, snapshot(t, e), projAlpha)
-		want := wire.ProjectInfo{Name: projAlpha, Host: hostNUC, Forge: "github", WorkerKind: "claude",
-			Runtime: "herdr", MaxParallel: 2, Color: palette.Derived(projAlpha), ColorSource: wire.ColorDerived}
+		want := wire.ProjectInfo{Name: projAlpha, Host: hostNUC, Forge: "github", WorkerKind: kindClaude,
+			Runtime: rtHerdr, MaxParallel: 2, Color: palette.Derived(projAlpha), ColorSource: wire.ColorDerived}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("alpha (-want +got):\n%s", diff)
 		}

@@ -39,6 +39,10 @@ const (
 	projBeta   = "beta"
 	projGamma  = "gamma"
 	hostNUC    = "nuc"
+	kindClaude = "claude"
+	kindOC     = "opencode"
+	rtHerdr    = "herdr"
+	rtHeadless = "headless"
 )
 
 var t0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -62,10 +66,10 @@ var errProjectConfig = errors.New("project config unreadable")
 func testProjectInfo(project string) (wire.ProjectInfo, error) {
 	switch project {
 	case projAlpha:
-		return wire.ProjectInfo{Host: hostNUC, Forge: "github", WorkerKind: "claude", Runtime: "herdr", MaxParallel: 2,
+		return wire.ProjectInfo{Host: hostNUC, Forge: "github", WorkerKind: kindClaude, Runtime: rtHerdr, MaxParallel: 2,
 			Color: palette.Derived(projAlpha), ColorSource: wire.ColorDerived}, nil
 	case projBeta:
-		return wire.ProjectInfo{Host: "local", Forge: "gitea", WorkerKind: "opencode", Runtime: "headless",
+		return wire.ProjectInfo{Host: "local", Forge: "gitea", WorkerKind: kindOC, Runtime: rtHeadless,
 			MaxParallel: 1, Color: palette.Orange, ColorSource: wire.ColorOverride}, nil
 	}
 	return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errProjectConfig, project)
@@ -75,9 +79,9 @@ func testProjectInfo(project string) (wire.ProjectInfo, error) {
 func testKinds(project, taskKind string) (kind, runtime string) {
 	kind = taskKind
 	if kind == "" {
-		kind = map[string]string{projAlpha: "claude", projBeta: "opencode"}[project]
+		kind = map[string]string{projAlpha: kindClaude, projBeta: kindOC}[project]
 	}
-	return kind, map[string]string{"claude": "herdr", "opencode": "headless"}[kind]
+	return kind, map[string]string{kindClaude: rtHerdr, kindOC: rtHeadless}[kind]
 }
 
 func newEnvKinds(t *testing.T, kinds KindResolver, extra ...func(*Registry)) *env {

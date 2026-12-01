@@ -27,7 +27,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude, MaxParallel: 2},
 			{Name: projOverride, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 1,
 				Color: palette.Teal},
-			{Name: projBadColor, Host: hostNUC, Forge: forgeGitHub, WorkerKind: "mystery", Color: "Teal"},
+			{Name: projBadColor, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindMystery, Color: "Teal"},
 		},
 		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
 	}
@@ -44,7 +44,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 1, Color: palette.Teal,
 			ColorSource: wire.ColorOverride}, nil},
 		{"unresolvable colour", projBadColor, wire.ProjectInfo{}, palette.ErrUnknown},
-		{"left the config", "gone", wire.ProjectInfo{}, errProjectNotConfigured},
+		{"left the config", projGone, wire.ProjectInfo{}, errProjectNotConfigured},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := resolve(tc.project)

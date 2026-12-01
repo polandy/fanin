@@ -73,6 +73,22 @@ func (s *Store) Stopped(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// PausedProjects lists the projects with a pause flag, requested or consumed, that no Resume cleared yet.
+func (s *Store) PausedProjects(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project FROM project_pauses ORDER BY project`)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the paused projects: %w", err)
+	}
+	out, err := scanAll(rows, func(r scanner) (string, error) {
+		var p string
+		return p, r.Scan(&p)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the paused projects: %w", err)
+	}
+	return out, nil
+}
+
 // Paused reports whether project has a pause flag that no worker start consumed yet.
 func (s *Store) Paused(ctx context.Context, project string) (bool, error) {
 	var n int

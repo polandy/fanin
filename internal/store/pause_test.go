@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -146,6 +147,38 @@ func TestPause(t *testing.T) {
 		}
 		if _, err := s.Paused(context.Background(), project); err == nil {
 			t.Error("Paused on a closed store = nil, want an error")
+		}
+		if _, err := s.PausedProjects(context.Background()); err == nil { // see SCENARIOS UI-6
+			t.Error("PausedProjects on a closed store = nil, want an error")
+		}
+	})
+	// see SCENARIOS UI-6
+	t.Run("UI-6_paused_projects_lists_requested_and_consumed_pauses_until_resume", func(t *testing.T) {
+		s, _ := newStore(t)
+		list := func() []string {
+			got, err := s.PausedProjects(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return got
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, p := range []string{projectB, project} {
+				if _, err := tx.RequestPause(ctx, p); err != nil {
+					return err
+				}
+			}
+			_, err := tx.ConsumePause(ctx, project)
+			return err
+		})
+		want := []string{project, projectB}
+		slices.Sort(want)
+		if d := cmp.Diff(want, list()); d != "" {
+			t.Errorf("PausedProjects (-want +got):\n%s", d)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.Resume(ctx, project) })
+		if d := cmp.Diff([]string{projectB}, list()); d != "" {
+			t.Errorf("PausedProjects after resume (-want +got):\n%s", d)
 		}
 	})
 }
