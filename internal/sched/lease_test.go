@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -94,6 +95,19 @@ func (h *harness) leases() []store.Lease {
 		h.t.Fatal(err)
 	}
 	return ls
+}
+
+// faultLease makes op (INSERT or DELETE) on a lease of kind fail until clearLeaseFault.
+func (h *harness) faultLease(op string, kind model.LeaseKind) {
+	h.t.Helper()
+	row := map[string]string{"INSERT": "NEW", "DELETE": "OLD"}[op]
+	h.sql(fmt.Sprintf(`CREATE TRIGGER fault_lease_%s_%s BEFORE %s ON leases WHEN %s.kind = '%s' `+
+		`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`, op, kind, op, row, kind))
+}
+
+func (h *harness) clearLeaseFault(op string, kind model.LeaseKind) {
+	h.t.Helper()
+	h.sql(fmt.Sprintf(`DROP TRIGGER fault_lease_%s_%s`, op, kind))
 }
 
 // see SCENARIOS WD-9
@@ -263,5 +277,62 @@ func TestLeaseFaults(t *testing.T) {
 		if ls := h.leases(); len(ls) != 0 {
 			t.Errorf("leases after the restart = %v, want none", ls)
 		}
+	})
+
+	// Each activity whose lease cannot be stored does not start, fails the step and runs once the store answers.
+	for _, tc := range []struct {
+		kind  model.LeaseKind
+		drive func(r *mergeRig)
+	}{
+		{model.LeaseGate, func(r *mergeRig) {
+			r.report(r.startAnalysis("a1"), model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		}},
+		{model.LeaseReview, func(r *mergeRig) { r.report(r.startPR("a1", ""), donePR) }},
+		{model.LeasePreGo, func(r *mergeRig) { r.report(r.startPR("a1", ""), donePR) }},
+		{model.LeaseMerge, func(r *mergeRig) {
+			r.ready("a1", prNumber)
+			r.goMerge("a1")
+		}},
+	} {
+		t.Run("WD-9_an_unwritable_"+string(tc.kind)+"_lease_starts_nothing_and_is_retried", func(t *testing.T) {
+			var r *mergeRig
+			switch tc.kind {
+			case model.LeaseReview:
+				r, _ = reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+			case model.LeasePreGo:
+				r = preGoRig(t, &preGoRunner{out: preGoOut})
+			default:
+				r = newMergeRig(t, mergeConfig())
+			}
+			r.faultLease("INSERT", tc.kind)
+			r.start()
+			tc.drive(r)
+			r.until(r.logged(stepFailed))
+			if n := len(r.log.all()); n != 0 {
+				t.Fatalf("merges = %d, want none without a lease", n)
+			}
+			r.clearLeaseFault("INSERT", tc.kind)
+			r.advance(RetryAfter + ReconcileEvery)
+			if tc.kind == model.LeaseGate || tc.kind == model.LeasePreGo {
+				r.until(r.hasEvent("a1", model.EventGateVerdict))
+				r.goMerge("a1")
+			}
+			r.until(r.taskIn("a1", model.TaskDone))
+		})
+	}
+
+	t.Run("WD-9_an_unendable_lease_drops_the_result_until_the_reconciler_ends_it", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.faultLease("DELETE", model.LeasePick)
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.logged(stepFailed))
+		if n := len(h.runs("a1")); n != 0 {
+			t.Fatalf("runs = %d, want none while the lease cannot end", n)
+		}
+		h.clearLeaseFault("DELETE", model.LeasePick)
+		h.expire(model.LeasePick)
+		h.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePick))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	})
 }
