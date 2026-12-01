@@ -1079,6 +1079,16 @@ These scenarios cover how a hung loop is detected and killed.
   A restart drops the leases of the process before it. There is no LLM call.
 - Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
+**WD-10**
+- Given: a worker whose status cannot be read: its observation cannot start, ends without the agent being gone, or
+  the runtime is unreachable.
+- Then: the scheduler observes it again with a capped backoff (10 s, doubling up to 5 min) until it reads again; the
+  run keeps its slot and is never ended on the unreadable status. Once the status has stayed unknown for
+  `unknown_status_limit` (default 30 min) the owner gets one question that names the task and its slot and its task
+  waits as `needs_owner`; it asks again only after the status was read once more and lost again. A status that
+  recovers before the limit asks nothing.
+- Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
