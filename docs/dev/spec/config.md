@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/config`, schemas in `config/schema/`, example tree in `config/examples/`.
 Direction: [concept](../concept.md) (Configuration, C-CONFIG). Scenarios: ST-4, PK-5, LN-2, GH-7, GT-4, GT-10, FG-1,
-IN-1 to IN-5, DR-1.
+IN-1 to IN-5, DR-1, UI-4, UI-5.
 
 ## The directory
 
@@ -106,6 +106,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches CI screenshots ([review spec](review.md), OC-10) |
 | `review_skip_paths` | list of patterns | none | a PR whose files all match is ready without a review run ([review spec](review.md), OC-17) |
+| `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]` (UI-4, UI-5) |
 
 Settings, in a project file or under `defaults`:
 

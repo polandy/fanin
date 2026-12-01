@@ -308,6 +308,7 @@ func TestIntake(t *testing.T) {
 	t.Run("SC-1_bad_allowed_paths_queue_nothing", testSC1BadAllowedPathsQueueNothing)
 	t.Run("CH-6_priority_is_stored_and_defaults_to_normal", testCH6PriorityIsStored)
 	t.Run("CH-6_unknown_priority_queues_nothing", testCH6UnknownPriorityQueuesNothing)
+	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
 }
 
 func testCH6PriorityIsStored(t *testing.T) {
@@ -337,5 +338,31 @@ func testCH6UnknownPriorityQueuesNothing(t *testing.T) {
 	}
 	if n := len(openTasks(t, st)); n != 0 {
 		t.Errorf("%d tasks queued; want none", n)
+	}
+}
+
+func testCH7OpenPRDefaultsToHigh(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		branch string
+		pr     int
+		in     model.Priority
+		want   model.Priority
+	}{
+		{"pr", oldBranch, 41, "", model.PriorityHigh},
+		{"pr_named_normal", oldBranch, 41, model.PriorityNormal, model.PriorityNormal},
+		{"branch_only", oldBranch, 0, "", model.PriorityNormal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := newService(t)
+			got, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "a", Branch: tc.branch,
+				PR: tc.pr, Priority: tc.in})
+			if err != nil {
+				t.Fatalf("Enqueue: %v", err)
+			}
+			if got.Priority != tc.want {
+				t.Errorf("priority = %q; want %q", got.Priority, tc.want)
+			}
+		})
 	}
 }

@@ -35,8 +35,8 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 
 ## Choosing a task
 
-`fill` takes the project's ready tasks in order: `high` priority first, then owner tasks, then the oldest
-(SCENARIOS CH-6). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
+`fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
+set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
@@ -69,6 +69,14 @@ Then, in the background:
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
 checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
+
+When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
+that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
+worktree is the holder. Only a `done` or `canceled` holder is released: `Worktrees.Release` refuses a dirty tree
+(`ErrDirty`) or one whose `HEAD` `origin/<branch>` lacks after a fetch (`ErrUnpushed`), else removes the tree and
+deletes the local branch, and `Prepare` runs once more. A `failed` holder may be requeued and keeps its tree, as do
+a live one and a path no task has; the spawn then fails on the original `ErrInUse`. A refused release, a git failure
+or an unreadable store fails the spawn with that cause.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
@@ -140,9 +148,10 @@ only watched, and the timeout spares it.
 - **Retry.** A failed hand-off to the owner channel stays owed on the watch and the step fails; the next step after
   `RetryAfter` hands it over again.
 - **Delivery (OA-1 to OA-3).** `sched.OwnerDelivery` is the `owner.Deliverer`: a dialog option is pressed as its
-  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A question without a
-  run, an ended run or a run without an agent is `sched.ErrNoWorker`; a refused key or prompt is the runtime's
-  error. Either way the owner channel records nothing.
+  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A free-text dialog
+  option (OA-21) is pressed, then its text goes in with `WorkerRuntime.Type`, because the worker is still blocked
+  in the dialog and refuses a prompt. A question without a run, an ended run or a run without an agent is
+  `sched.ErrNoWorker`; a refused key, text or prompt is the runtime's error. Either way the owner channel records nothing.
 
 ## Nudge ladder (AW-10, AW-11, AW-13)
 
@@ -658,6 +667,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
-  and never changes the merge record. A dirty worktree stays, with its local branch. The fast-forward of a clean
+  and never changes the merge record. A dirty worktree stays, with its local branch; a follow-up that adopts the
+  branch then fails with `ErrDirty` (SP-19). The fast-forward of a clean
   checkout on the base is not done yet.
 - A stop between the end of an analysis and its pane close leaves the pane open.
