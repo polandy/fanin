@@ -47,6 +47,9 @@ const (
 	EventSuspectTest EventType = "suspect_test"
 	// EventWorkerStopped records the stop signal of a worker's agent hooks; its detail is a StopDetail (AW-22).
 	EventWorkerStopped EventType = "worker_stopped"
+	// EventQuarantined records a store event the scheduler skipped after its handler failed too often; its detail
+	// names the event and the last error (SCENARIOS FP-11).
+	EventQuarantined EventType = "event_quarantined"
 )
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -73,6 +76,7 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventWorkerStopped,
+	EventQuarantined,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

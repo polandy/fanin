@@ -59,4 +59,30 @@ func TestEventCursors(t *testing.T) {
 			})
 		}
 	})
+	t.Run("FP-10_save_writes_the_cursors_without_a_change_signal", func(t *testing.T) {
+		s, _ := newStore(t)
+		changed := s.Changed()
+		if err := s.SaveEventCursors(context.Background(), map[string]int64{"alpha": 4}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-changed:
+			t.Error("SaveEventCursors signalled a change")
+		default:
+		}
+		got, err := s.EventCursors(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(map[string]int64{"alpha": 4}, got); diff != "" {
+			t.Errorf("EventCursors (-want +got):\n%s", diff)
+		}
+		err = s.SaveEventCursors(context.Background(), map[string]int64{"alpha": 9, "": 1})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SaveEventCursors with an empty project = %v, want ErrInvalid", err)
+		}
+		if got, _ := s.EventCursors(context.Background()); got["alpha"] != 4 {
+			t.Errorf("cursor of alpha after a refused save = %d, want 4: the save is one transaction", got["alpha"])
+		}
+	})
 }

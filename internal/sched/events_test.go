@@ -2,11 +2,13 @@ package sched
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -97,14 +99,12 @@ func TestPoisonEvent(t *testing.T) {
 			!strings.Contains(got[0], string(ghostRun)) {
 			t.Errorf("quarantine events = %q, want one naming the progress event and its run", got)
 		}
-		h.until(func() bool {
-			for _, n := range h.nt.sent() {
-				if n.TaskID == run.TaskID && strings.Contains(n.Text, "quarantined") {
-					return true
-				}
-			}
-			return false
-		})
+		h.until(h.hasEvent(run.TaskID, model.EventNotified))
+		if !slices.ContainsFunc(h.nt.sent(), func(n notify.Note) bool {
+			return n.TaskID == run.TaskID && strings.Contains(n.Text, "quarantined")
+		}) {
+			t.Errorf("notes = %+v, want one naming the quarantined event", h.nt.sent())
+		}
 		if n := h.failures(); n != EventAttempts-1 {
 			t.Errorf("failed steps = %d, want %d", n, EventAttempts-1)
 		}
