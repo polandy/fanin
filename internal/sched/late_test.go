@@ -77,7 +77,7 @@ func (h *harness) renamed(table string) (restore func()) {
 }
 
 func TestUnreadableStoreOnTheLoop(t *testing.T) {
-	for _, table := range []string{"runs", "timers", "leases"} {
+	for _, table := range []string{"tasks", "runs", "timers", "leases"} {
 		t.Run("WD-8_an_unreadable_"+table+"_table_fails_the_reconcile_read", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.unchecked.Store(true)
@@ -274,6 +274,27 @@ func TestUnreadableBeforeASpawn(t *testing.T) {
 		h.onLoop(func(ctx context.Context) { h.s.picked(ctx, h.alpha(), "a2", 0, pick.Result{}, nil) })
 		restore()
 		if !h.logged("sched: read the open PRs of alpha before a spawn")() {
+			t.Errorf("log lacks the read failure:\n%s", h.logs.String())
+		}
+		if got := len(h.rt.starts()); got != before {
+			t.Errorf("starts = %d, want %d", got, before)
+		}
+	})
+
+	t.Run("CH-7_an_unreadable_holds_table_after_a_pick_spawns_nothing", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel = 1
+		h := newHarness(t, cfg)
+		h.unchecked.Store(true)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		before := len(h.rt.starts())
+		restore := h.renamed("holds")
+		h.onLoop(func(ctx context.Context) { h.s.picked(ctx, h.alpha(), "a2", 0, pick.Result{}, nil) })
+		restore()
+		if !h.logged("sched: read the holds of alpha before a spawn")() {
 			t.Errorf("log lacks the read failure:\n%s", h.logs.String())
 		}
 		if got := len(h.rt.starts()); got != before {
