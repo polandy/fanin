@@ -20,6 +20,8 @@ var (
 	ErrOddAnswer = errors.New("runtime: odd answer")
 	// ErrStartFailed is returned when no agent appeared after every start try.
 	ErrStartFailed = errors.New("runtime: agent start failed")
+	// ErrProgramMissing is returned when a runtime executable is not on the PATH of the process.
+	ErrProgramMissing = errors.New("runtime: program not found")
 	// ErrAgentTaken is returned when an agent of the same name lives in another pane.
 	ErrAgentTaken = errors.New("runtime: agent name taken")
 	// ErrTrustDialog is returned when the agent waits for the owner to trust the folder.

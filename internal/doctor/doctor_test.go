@@ -55,6 +55,7 @@ func healthy() *fakeRunner {
 	return &fakeRunner{answers: map[string]string{
 		"herdr workspace list":    "[]",
 		"systemctl is-active":     "active\n",
+		"systemctl show fanind":   "Environment=PATH=/unit/bin\n",
 		"git -C /r/alpha remote":  "git@github.com:acme/alpha.git\n",
 		"git -C /r/beta remote":   "https://git.example.com/acme/beta.git\n",
 		cmdGhAuth:                 "Logged in\n",
@@ -109,7 +110,8 @@ func env(name string) string {
 
 func run(t *testing.T, dir string, r runtime.Runner, getenv func(string) string) []doctor.Result {
 	t.Helper()
-	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv})
+	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv,
+		FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
 }
 
 func find(t *testing.T, res []doctor.Result, check, subject string) doctor.Result {

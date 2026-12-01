@@ -63,6 +63,9 @@ func (process) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error)
 		if errors.As(err, &ee) && ctx.Err() == nil {
 			return res(), &runtime.ExitError{Argv: cmd.Argv, Code: ee.ExitCode(), StderrTail: runtime.Tail(stderr.Bytes())}
 		}
+		if errors.Is(err, osexec.ErrNotFound) {
+			return res(), fmt.Errorf("run %q: %w: %w", cmd.Argv[0], runtime.ErrProgramMissing, err)
+		}
 		return res(), fmt.Errorf("run %q: %w", cmd.Argv[0], err)
 	}
 	return res(), nil

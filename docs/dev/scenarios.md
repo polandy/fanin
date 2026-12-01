@@ -2091,7 +2091,17 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 **HC-18**
 - `fanin doctor` has an `hc` row per project on hc: hc 0.1.22 or newer, and a host that is local or listed by
   `hc machine ls`. A missing or old hc, or an unknown host, is FAIL naming the fix.
-- Source: —. Test: `internal/doctor/hc_test.go`. Mark: CHANGES (C-CONFIG).
+- Tools are resolved with the PATH of the fanind unit (`systemctl show fanind -p Environment`), never the shell's:
+  a `daemon-path` row per `hc`, `gh`, `git`, `claude`, and the `hc` row FAILs when hc is not on it, naming the
+  shell's directory of hc to add. A unit that cannot be read or sets no PATH is `skip`.
+- Source: incident 2026-12 (doctor said hc ok, the unit PATH lacked it). Test: `internal/doctor/hc_test.go`.
+  Mark: CHANGES (C-CONFIG).
+
+**HC-19**
+- Given: `hc run` cannot start because the `hc` executable is not on the PATH of the process.
+- Then: no retry: the start fails at once with `ErrStartFailed` wrapping `ErrProgramMissing`, naming the unit PATH fix.
+- Source: incident 2026-12 (8 tries of `exec: hc: executable file not found`). Test:
+  `internal/runtime/hc/start_test.go`, `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES.
 
 ## 32. Store
 

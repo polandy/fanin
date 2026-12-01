@@ -2,6 +2,7 @@ package hc_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -274,6 +275,16 @@ func TestStartRun(t *testing.T) {
 		if !errors.As(res.err, &ee) {
 			t.Errorf("Start = %v, want the wrapped *runtime.ExitError", res.err)
 		}
+		f.runner.Done()
+	})
+	t.Run("HC-19_missing_hc_program_fails_at_once_with_the_path_hint", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(runArgv, testutil.Reply{Err: fmt.Errorf("run %q: %w", hc.Program, runtime.ErrProgramMissing)})
+		res := <-f.startAsync(spec)
+		if !errors.Is(res.err, runtime.ErrStartFailed) || !errors.Is(res.err, runtime.ErrProgramMissing) {
+			t.Fatalf("Start = %v, want ErrStartFailed wrapping ErrProgramMissing", res.err)
+		}
+		mustContain(t, res.err, "PATH of the fanind service", "hc")
 		f.runner.Done()
 	})
 	t.Run("SP-2_spawn_failed_then_started", func(t *testing.T) {
