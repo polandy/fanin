@@ -49,6 +49,7 @@ none of the existing ones.
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
+| `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
@@ -126,6 +127,26 @@ and their workers; the daemon adds the load from the config and the store, so no
   never divides by a `capacity` of 0.
 - A host the fleet does not list is not shown, even when a project names it.
 
+## Task read
+
+`GET /api/v1/tasks/{id}` answers `wire.TaskDetail` for one task in any state, so a link to a done task keeps working
+(UI-10):
+
+| Field | Content |
+|---|---|
+| `task` | `wire.Task` |
+| `runs` | every run by number, as in the snapshot plus `tail`, the worker's pane tail at its latest stop |
+| `questions` | every question of the task, oldest first, open or answered; an answered one carries `answer`, `answered_at` and `answered_by` (`owner`, `pane` for an answer typed in the worker's pane, `fanin` for a close fanin made itself; empty for rows answered before migration 0021) |
+| `verdicts` | the task's `gate_verdict` events, oldest first |
+| `events` | the task's whole event log, oldest first |
+
+- The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
+  cut at a line start where one is in reach, and sets `tail_truncated`.
+- An id that is longer than `api.MaxTaskIDBytes` (256), is no valid UTF-8, or holds whitespace or a control
+  character is a 400 `bad_request`; an unknown id is a 404 `not_found`.
+- Any unreadable store answer is a 500 `internal` with only the error body, never part of the task.
+- Lists are `[]`, never `null`: a task without runs answers `"runs": []`.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the
@@ -138,7 +159,7 @@ and their workers; the daemon adds the load from the config and the store, so no
 ## Go client
 
 `client.New(baseURL, token, httpClient)`: `Health`, `Snapshot`, `Events(ctx, after, ready, fn)` and `Post(ctx, path,
-body, out)` for the typed calls other strands add. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
+body, out)` for the typed calls other strands add. `Task(ctx, id)` reads one task. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
 `Questions` and `Wait(ctx, owner, after)` (`client.FromNow` for only new events). A failed call is a `*client.Error` (`errors.As`).
 
 ## Tests
@@ -148,4 +169,5 @@ refused; a route registered from its own function; the snapshot golden file (`go
 SSE after a store write, waiting on a channel; resume by cursor; keep-alive from the manual clock. `owner_routes_test.go`: every owner route through the client with a fake
 `Deliverer`, its failure codes (cancel: done, unknown, no token, bad body), and `wait` with a cursor, a cancel and a bad parameter. `webhook_routes_test.go`:
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each
-outcome's and error's status.
+outcome's and error's status. `task_read_test.go` (UI-10): the whole task with runs, tail, question history and
+verdicts; the tail cap; a closed task after a restart; a task without runs; 404, 400 and a 500 for each failed read.

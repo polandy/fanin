@@ -38,8 +38,12 @@ var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitl
 // Source is what the API reads: the store, or a fake in tests.
 type Source interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
+	// Task reads one task in any state; a missing one is store.ErrNotFound.
+	Task(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
+	// TaskQuestions returns every question of a task, open or answered, oldest first.
+	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	DoneTasks(ctx context.Context) ([]model.Task, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)

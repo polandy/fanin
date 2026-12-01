@@ -55,7 +55,7 @@ func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, answer s
 		if err != nil {
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, answer); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, answer, model.AnsweredByFanin); err != nil {
 			return err
 		}
 	}

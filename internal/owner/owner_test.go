@@ -299,8 +299,9 @@ func TestAskDialog(t *testing.T) {
 			t.Fatal(err)
 		}
 		q, err := e.st.Question(context.Background(), old)
-		if err != nil || q.Answer != SupersededAnswer {
-			t.Errorf("old question answer %q %v, want %q", q.Answer, err, SupersededAnswer)
+		if err != nil || q.Answer != SupersededAnswer || q.AnsweredBy != model.AnsweredByFanin {
+			t.Errorf("old question answer %q by %q %v, want %q by %q", q.Answer, q.AnsweredBy, err, SupersededAnswer,
+				model.AnsweredByFanin)
 		}
 		if open, err := e.st.OpenTaskQuestion(context.Background(), taskID); err != nil || open.ID != cur {
 			t.Errorf("open question %q %v, want %q", open.ID, err, cur)
@@ -336,8 +337,9 @@ func TestAnsweredInPane(t *testing.T) {
 			t.Fatalf("AnsweredInPane = %d %v, want 1 question closed", n, err)
 		}
 		q, err := e.st.Question(context.Background(), id)
-		if err != nil || q.Answer != AnsweredInPaneAnswer {
-			t.Errorf("answer %q %v, want %q", q.Answer, err, AnsweredInPaneAnswer)
+		if err != nil || q.Answer != AnsweredInPaneAnswer || q.AnsweredBy != model.AnsweredByPane {
+			t.Errorf("answer %q by %q %v, want %q by %q", q.Answer, q.AnsweredBy, err, AnsweredInPaneAnswer,
+				model.AnsweredByPane)
 		}
 		if got := e.state(t); got != model.TaskRunning {
 			t.Errorf("task state %s, want %s", got, model.TaskRunning)

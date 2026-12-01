@@ -109,11 +109,11 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
 			if err == nil {
 				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
-				err = tx.AnswerQuestion(ctx, q.ID, note)
+				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
 			}
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, model.AnsweredByOwner); err != nil {
 			return err
 		}
 		switch d.Text {
