@@ -13,6 +13,9 @@ import (
 
 const projGamma = "gamma"
 
+// unpostedCheck is the required check nobody posts.
+const unpostedCheck = "deploy"
+
 // brokenGateConfig is mergeConfig with alpha's gate waiting once and a second fanin project gamma.
 func brokenGateConfig() config.Config {
 	cfg := mergeConfig()
@@ -27,7 +30,7 @@ func brokenGateConfig() config.Config {
 // unpostedPR is greenPR with a required deploy check nobody ever posts.
 func unpostedPR() forge.PR {
 	pr := greenPR()
-	pr.Checks = append(pr.Checks, forge.Check{Name: "deploy", State: forge.CheckPending, Expected: true})
+	pr.Checks = append(pr.Checks, forge.Check{Name: unpostedCheck, State: forge.CheckPending, Expected: true})
 	return pr
 }
 
@@ -71,7 +74,7 @@ func TestBrokenGate(t *testing.T) {
 				}
 				return r
 			}},
-		{"GH-20_a_required_check_nobody_posts_stops_the_project", "required check deploy never posted",
+		{"GH-20_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never posted",
 			func(t *testing.T) *mergeRig {
 				r := prRig(t, brokenGateConfig(), unpostedPR())
 				r.withOwner()
@@ -82,7 +85,7 @@ func TestBrokenGate(t *testing.T) {
 				r.advance(30 * time.Minute)
 				return r
 			}},
-		{"GH-20_an_analysis_PR_with_a_required_check_nobody_posts_stops_the_project", "required check deploy never posted",
+		{"GH-20_an_analysis_PR_with_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never posted",
 			func(t *testing.T) *mergeRig {
 				r := prRig(t, brokenGateConfig(), unpostedPR())
 				r.withOwner()
