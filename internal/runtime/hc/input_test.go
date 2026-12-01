@@ -97,6 +97,41 @@ func TestPress(t *testing.T) {
 	}
 }
 
+// TestType covers a typed, a refused and a failed free-text dialog answer (see SCENARIOS OA-21).
+func TestType(t *testing.T) {
+	ctx := context.Background()
+	typeArgv := hcv("send", "--force", "--json", addr, "use blue")
+	t.Run("OA-21_text_sent_into_the_dialog", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(typeArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":3}`})
+		if err := f.rt.Type(ctx, want, "use blue"); err != nil {
+			t.Fatalf("Type: %v", err)
+		}
+		f.runner.Done()
+	})
+	for _, c := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"OA-21_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused},
+		{"OA-21_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused},
+		{"OA-21_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable},
+		{"OA-21_unreadable_answer", testutil.Reply{ExitCode: 1, Stderr: "segfault"}, runtime.ErrUnreachable},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.runner.Expect(typeArgv, c.reply)
+			err := f.rt.Type(ctx, want, "use blue")
+			if !errors.Is(err, c.want) {
+				t.Fatalf("Type = %v, want %v", err, c.want)
+			}
+			mustContain(t, err, agent, addr)
+			f.runner.Done()
+		})
+	}
+}
+
 func TestStop(t *testing.T) {
 	ctx := context.Background()
 	getArgv := hcv("get", "--json", addr)
