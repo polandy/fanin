@@ -11,9 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// adoptLate decides on each late result of a timed-out or handed-over run of t whose latest late_result no pass
-// decided on yet (SCENARIOS WD-10): a newer result of the task drops it, else a PR is gated and a pushed branch offered, both
-// through the task's live current run.
+// adoptLate decides on each late result of t that no pass has decided on yet (SCENARIOS WD-10).
 func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
 	var cands []model.Run
 	for _, r := range runs {
@@ -80,8 +78,9 @@ func (s *Scheduler) decideLate(ctx context.Context, p config.Project, t model.Ta
 			return tx.SetRunResult(ctx, cur.ID, res)
 		})
 	}
-	if err := s.recordReconciled(ctx, p, t.ID, r.ID, ReconcileLateAdopted+what, nil); err != nil {
+	// Nudge first: a failed nudge leaves the result undecided, so the next pass offers the branch again.
+	if err := s.nudgeWith(ctx, p, cur, prompt.NudgeLate, prompt.Vars{Hint: res.Branch}, nil, nil); err != nil {
 		return err
 	}
-	return s.nudgeWith(ctx, p, cur, prompt.NudgeLate, prompt.Vars{Hint: res.Branch}, nil, nil)
+	return s.recordReconciled(ctx, p, t.ID, r.ID, ReconcileLateAdopted+what, nil)
 }

@@ -1,4 +1,4 @@
-// Package report records worker reports that carry the run's token, a late one of a handed-over run as a late result (docs/dev/spec/worker-contract.md).
+// Package report records worker reports that carry the run's token (docs/dev/spec/worker-contract.md).
 package report
 
 import (
