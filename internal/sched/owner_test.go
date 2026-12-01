@@ -323,7 +323,7 @@ func TestOwnerDelivery(t *testing.T) {
 		run := h.startOwner("a1")
 		before := len(h.rt.sent(run.Worker.Agent))
 		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
-			AllowText: true, Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
+			AllowText: true, Question: "release when?", Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := svc.Answer(h.t.Context(), "a1", "after the audit", owner.Ref{}); err != nil {

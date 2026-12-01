@@ -299,7 +299,7 @@ func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
 	dialog := question("t1")
 	dialog.ID, dialog.Kind = "dialog", model.QuestionDialog
 	other := question("t2")
-	other.ID, other.RunID, other.Kind = "other", "r2", model.QuestionTool
+	other.ID, other.RunID, other.Kind = "q-other-run", "r2", model.QuestionTool
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		for _, r := range []model.Run{{ID: "r1", TaskID: "t1", Number: 1}, {ID: "r2", TaskID: "t2", Number: 1}} {
 			if err := tx.CreateRun(ctx, r); err != nil {
@@ -317,7 +317,7 @@ func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
 	if want := RunEndedAnswer + "run r1 is failed"; err != nil || got.Answer != want || got.ByOwner {
 		t.Errorf("tool question %+v %v, want closed by fanin with %q", got, err, want)
 	}
-	for _, id := range []string{"dialog", "other"} {
+	for _, id := range []string{"dialog", "q-other-run"} {
 		if q, err := s.Question(ctx, id); err != nil || q.Answer != "" {
 			t.Errorf("question %s = %+v %v, want still open", id, q, err)
 		}

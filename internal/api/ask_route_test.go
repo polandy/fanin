@@ -58,9 +58,9 @@ func newAskServer(t *testing.T, a Asker) string {
 // token; a refusal maps to its status, a missing service to 500.
 func TestAskRoute(t *testing.T) {
 	ctx := context.Background()
-	in := faninmcp.Ask{Question: "ship?", Recommended: 1, Options: []faninmcp.AskOption{{Label: "yes"}, {Label: "no"}}}
+	in := faninmcp.Ask{Question: "ship?", Recommended: 1, Options: []faninmcp.AskOption{{Label: "merge"}, {Label: "hold"}}}
 	t.Run("AW-21_answers_the_owner_answer", func(t *testing.T) {
-		want := faninmcp.AskAnswer{QuestionID: "q1", Answer: "no", Option: 2, Owner: true}
+		want := faninmcp.AskAnswer{QuestionID: "q1", Answer: "hold", Option: 2, Owner: true}
 		a := &fakeAsker{res: want}
 		c, err := faninmcp.NewClient(newAskServer(t, a), "r2", runToken, nil)
 		if err != nil {
