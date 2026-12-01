@@ -1,0 +1,260 @@
+package sched
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/plan"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// stuckGates hands out a reader whose first PR read waits for its ctx; every later read answers from forge.
+type stuckGates struct {
+	forge *fakeForge
+	in    chan struct{}
+	mu    sync.Mutex
+	stuck bool
+}
+
+func (g *stuckGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
+	return &stuckReader{g: g}, gate.Target{Kind: forge.KindGitHub, Repo: repoAlpha, Number: pr, Base: baseMain}, nil
+}
+
+type stuckReader struct{ g *stuckGates }
+
+func (r *stuckReader) PR(ctx context.Context, repo string, number int) (forge.PR, error) {
+	r.g.mu.Lock()
+	first := !r.g.stuck
+	r.g.stuck = true
+	r.g.mu.Unlock()
+	if first {
+		r.g.in <- struct{}{}
+		<-ctx.Done()
+		return forge.PR{}, ctx.Err()
+	}
+	return r.g.forge.PR(ctx, repo, number)
+}
+
+func (r *stuckReader) Files(ctx context.Context, repo string, number int) ([]string, error) {
+	return r.g.forge.Files(ctx, repo, number)
+}
+
+// stuckReviewer never returns from its first review until release closes, whatever its ctx; later reviews go to
+// next.
+type stuckReviewer struct {
+	next    PRReviewer
+	in      chan struct{}
+	release chan struct{}
+	mu      sync.Mutex
+	n       int
+}
+
+func (r *stuckReviewer) Review(ctx context.Context, p config.Project, run model.Run, pr int, head,
+	since string) (string, error) {
+	r.mu.Lock()
+	r.n++
+	first := r.n == 1
+	r.mu.Unlock()
+	if first {
+		r.in <- struct{}{}
+		<-r.release
+		return head, nil
+	}
+	return r.next.Review(ctx, p, run, pr, head, since)
+}
+
+// released returns a channel that is closed after the harness of t stopped; register it before the harness.
+func released(t *testing.T) chan struct{} {
+	ch := make(chan struct{})
+	t.Cleanup(func() { close(ch) })
+	return ch
+}
+
+// expire moves the clock past the lease term of kind and one reconciliation interval.
+func (h *harness) expire(kind model.LeaseKind) {
+	h.t.Helper()
+	h.advance(leaseTerm(h.s.projects[0], kind) + ReconcileEvery)
+}
+
+func (h *harness) leases() []store.Lease {
+	h.t.Helper()
+	ls, err := h.st.Leases(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return ls
+}
+
+// see SCENARIOS WD-9
+func TestLeaseExpiry(t *testing.T) {
+	t.Run("WD-9_a_gate_read_that_never_returns_is_read_again", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		g := &stuckGates{forge: r.f, in: make(chan struct{}, 1)}
+		r.gates = g
+		r.start()
+		run := r.startAnalysis("a1")
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		r.await(g.in)
+		if n := len(r.leases()); n != 1 {
+			t.Fatalf("leases during the read = %d, want 1", n)
+		}
+		r.expire(model.LeaseGate)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeaseGate))
+		r.until(r.hasEvent("a1", model.EventGateVerdict))
+		r.until(func() bool { return len(r.leases()) == 0 })
+	})
+
+	t.Run("WD-9_a_review_that_never_returns_counts_as_failed_and_runs_again", func(t *testing.T) {
+		release := released(t)
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		stuck := &stuckReviewer{next: rv, in: make(chan struct{}, 1), release: release}
+		r.reviewer = stuck
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(stuck.in)
+		r.expire(model.LeaseReview)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeaseReview))
+		r.until(r.logged(ReviewFailed))
+		r.advance(gate.RetryInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("WD-9_a_pre-go_check_that_never_returns_asks_the_owner_and_never_merges", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
+		r := preGoRig(t, fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(fr.in)
+		r.goMerge("a1")
+		r.expire(model.LeasePreGo)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePreGo))
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.noMerge()
+	})
+
+	t.Run("WD-9_a_pick_that_never_returns_spawns_without_a_hint", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.block = true
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(func() bool { return h.pk.calls() == 1 })
+		h.expire(model.LeasePick)
+		h.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePick))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	})
+
+	t.Run("WD-9_a_plan_run_that_never_returns_fails_the_task", func(t *testing.T) {
+		release := released(t)
+		in := make(chan struct{}, 1)
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}, during: func() {
+			in <- struct{}{}
+			<-release
+		}}
+		h, _ := planHarness(t, pl)
+		h.addTask(planTask("p1"))
+		r := &mergeRig{harness: h}
+		r.await(in)
+		h.expire(model.LeasePlan)
+		h.reconciled("p1", ReconcileLeaseExpired+string(model.LeasePlan))
+		h.until(h.taskIn("p1", model.TaskFailed))
+	})
+
+	t.Run("WD-9_a_merge_that_never_returns_asks_the_owner", func(t *testing.T) {
+		release := released(t)
+		r := newMergeRig(t, mergeConfig())
+		in := make(chan struct{}, 1)
+		r.m.during = func() {
+			in <- struct{}{}
+			<-release
+		}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.await(in)
+		r.expire(model.LeaseMerge)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeaseMerge))
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+	})
+
+	t.Run("WD-9_a_result_after_the_lease_ended_is_dropped", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		h.onLoop(func(ctx context.Context) {
+			l, _, err := h.s.takeLease(ctx, h.s.projects[0], "a1", model.LeaseReview, "", nil)
+			if err != nil {
+				t.Errorf("takeLease: %v", err)
+				return
+			}
+			if ended, err := h.st.EndLease(ctx, l); err != nil || !ended {
+				t.Errorf("EndLease = %v, %v; want true", ended, err)
+				return
+			}
+			if h.s.endLease(ctx, l) {
+				t.Error("endLease of a lease the store no longer holds = true, want false")
+			}
+			if len(h.s.inflight) != 0 {
+				t.Errorf("in flight after the drop = %v, want none", h.s.inflight)
+			}
+		})
+		h.until(h.logged(LeaseStaleLog))
+	})
+}
+
+// see SCENARIOS WD-9
+func TestLeaseFaults(t *testing.T) {
+	t.Run("WD-9_an_unwritable_lease_starts_no_pick_and_is_retried", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.fault("leases", "INSERT")
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.logged(stepFailed))
+		if n := h.pk.calls(); n != 0 {
+			t.Fatalf("picks = %d, want none without a lease", n)
+		}
+		h.clearFault("leases", "INSERT")
+		h.advance(RetryAfter)
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	})
+
+	t.Run("WD-9_an_expiry_the_store_cannot_record_reports_nothing_until_it_can", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.block = true
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(func() bool { return h.pk.calls() == 1 })
+		h.fault("leases", "DELETE")
+		h.expire(model.LeasePick)
+		h.until(h.logged(stepFailed))
+		if n := len(h.runs("a1")); n != 0 {
+			t.Fatalf("runs = %d, want none while the expiry is unrecorded", n)
+		}
+		h.clearFault("leases", "DELETE")
+		h.advance(RetryAfter + ReconcileEvery)
+		h.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePick))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	})
+
+	t.Run("WD-9_a_restart_drops_the_leases_of_the_process_before", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.block = true
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(func() bool { return h.pk.calls() == 1 })
+		h.stop()
+		h.pk.mu.Lock()
+		h.pk.block = false
+		h.pk.mu.Unlock()
+		h.restart()
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if ls := h.leases(); len(ls) != 0 {
+			t.Errorf("leases after the restart = %v, want none", ls)
+		}
+	})
+}
