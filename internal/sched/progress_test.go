@@ -129,6 +129,7 @@ func TestReconcile(t *testing.T) {
 			}
 			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "spawn failed a-1: gone")
 		})
+		h.quiet() // the loop asks once per state event; answering before it is done gets a re-ask, not a reconcile
 		q := h.stuckQuestion("a1")
 		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.AnswerQuestion(ctx, q.ID, q.Options[0].Label) })
 		h.advance(ReconcileEvery)

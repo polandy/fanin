@@ -34,6 +34,7 @@ import (
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/opencode"
@@ -173,13 +174,14 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	reports := report.New(st, log)
+	reports := report.New(st, d.clock, log)
 	verifier, err := newVerifier(cfg, reports, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), Placement: placement(cfg), Owner: svc, Intake: in, Webhooks: hooks, Reports: reports,
+		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in,
+		Webhooks: hooks, Reports: reports,
 		Verify: verifier, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -279,11 +281,14 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, nil
 }
 
-// realWorkers is the herdr runtime behind the opencode sandbox runtime, and the headless picker.
+// realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless picker.
 func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 	oc := opencode.DefaultConfig()
 	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
-	return opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
+	return runtime.Switch{
+			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
+			runtime.RuntimeHC:    hc.New(exec.Runner{}, exec.Streamer{Log: log}, clk, log, hc.DefaultConfig()),
+		},
 		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
 }
 

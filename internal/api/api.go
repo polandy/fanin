@@ -49,6 +49,8 @@ type Source interface {
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
 	// TokenTotals sums the token ledger per project, task shape, model and phase.
 	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
+	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
+	PausedProjects(ctx context.Context) ([]string, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
@@ -72,6 +74,10 @@ type ProjectPlacement struct {
 // project or the kind is unknown.
 type KindResolver func(project, taskKind string) (kind, runtime string)
 
+// ProjectResolver returns the config part of a project's info: host, forge, worker kind, runtime, slots and
+// colour. An error means the project's config cannot be read or the project left the config.
+type ProjectResolver func(project string) (wire.ProjectInfo, error)
+
 // Config is what New needs.
 type Config struct {
 	Source Source
@@ -84,6 +90,8 @@ type Config struct {
 	Projects []string
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
 	Kinds KindResolver
+	// ProjectInfo resolves the snapshot's project info; without it each entry has only name, pause and colour.
+	ProjectInfo ProjectResolver
 	// Owner runs the owner commands; without it they answer 500 and change nothing.
 	Owner Owner
 	// Reports records worker reports; without it the worker routes answer 500 and record nothing.
@@ -111,7 +119,7 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	Pause(ctx context.Context, project string) (bool, error)
 	Resume(ctx context.Context, project string) error
-	Cancel(ctx context.Context, task model.TaskID, reason string) error
+	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error

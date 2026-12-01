@@ -1,4 +1,5 @@
-package herdr
+// Package screen reads a claude worker's screen text: dialogs, the live footer, stalls and last words.
+package screen
 
 import (
 	"regexp"
@@ -8,9 +9,9 @@ import (
 	"unicode"
 )
 
-// Pane text is read only to spot dialogs, stalls and live background work, never for a result (concept C-REPORT).
+// Screen text is read only to spot dialogs, stalls and live background work, never for a result (concept C-REPORT).
 
-// The pane regions the observer looks at.
+// The screen regions the observers look at.
 const (
 	// DialogLines is how many bottom lines are searched for a dialog.
 	DialogLines = 30
@@ -34,7 +35,12 @@ const (
 	ellipsis      = "…"
 )
 
+// TrustDialog is the text of claude's folder trust dialog.
+const TrustDialog = "trust this folder"
+
 var (
+	// EmptyClaudeInput matches claude's input box when the prompt paste got lost.
+	EmptyClaudeInput = regexp.MustCompile(`(?m)^❯( *$| Try ")`)
 	// optionLine is a numbered option; group 1 is the cursor, 2 the number, 3 the text.
 	optionLine = regexp.MustCompile(`^(❯\s*)?(\d+)\.\s+(\S.*)$`)
 	// bgFooter is claude's count of live background work below the input box.
@@ -43,13 +49,14 @@ var (
 	volatile = regexp.MustCompile(`\b\d+(?:\.\d+)?(?:[smh]|k? tokens)\b`)
 )
 
-// footerKind says what live background work the footer shows.
-type footerKind int
+// FooterKind says what live background work the footer shows.
+type FooterKind int
 
+// The footer kinds: none, a background task or agent, a background shell.
 const (
-	footerNone footerKind = iota
-	footerAgent
-	footerShell
+	FooterNone FooterKind = iota
+	FooterAgent
+	FooterShell
 )
 
 // lines splits text into lines without trailing blanks or trailing blank lines.
@@ -92,8 +99,8 @@ func inputBox(ls []string) int {
 	return -1
 }
 
-// parseDialog returns a dialog's text and option labels; a numbered list without claude's ❯ cursor is no dialog.
-func parseDialog(text string) (string, []string, bool) {
+// ParseDialog returns a dialog's text and option labels; a numbered list without claude's ❯ cursor is no dialog.
+func ParseDialog(text string) (string, []string, bool) {
 	ls := bottom(lines(text), DialogLines)
 	var opts, labels []string
 	first, cursor := -1, false
@@ -135,24 +142,24 @@ func parseDialog(text string) (string, []string, bool) {
 	return d, labels, true
 }
 
-// liveFooter reports background work named in the bottom lines only; an old footer up the scrollback does not count.
-func liveFooter(text string) footerKind {
-	kind := footerNone
+// LiveFooter reports background work named in the bottom lines only; an old footer up the scrollback does not count.
+func LiveFooter(text string) FooterKind {
+	kind := FooterNone
 	for _, l := range bottom(lines(text), FooterLines) {
 		m := bgFooter.FindString(l)
 		switch {
 		case m == "":
 		case strings.Contains(m, shellWord):
-			return footerShell
+			return FooterShell
 		default:
-			kind = footerAgent
+			kind = FooterAgent
 		}
 	}
 	return kind
 }
 
-// fingerprint is the pane without its spinner line and timers, so only real output changes it (see SCENARIOS AW-4).
-func fingerprint(text string) string {
+// Fingerprint is the pane without its spinner line and timers, so only real output changes it (see SCENARIOS AW-4).
+func Fingerprint(text string) string {
 	var keep []string
 	for _, l := range lines(text) {
 		t := strings.TrimSpace(l)
@@ -164,8 +171,8 @@ func fingerprint(text string) string {
 	return strings.Join(keep, "\n")
 }
 
-// lastWords is the last non-empty lines above the input box, so the box and the footer are dropped (see SCENARIOS AW-12).
-func lastWords(text string) string {
+// LastWords is the last non-empty lines above the input box, so the box and the footer are dropped (see SCENARIOS AW-12).
+func LastWords(text string) string {
 	ls := lines(text)
 	if i := inputBox(ls); i > 0 {
 		ls = ls[:i-1]
@@ -180,8 +187,8 @@ func lastWords(text string) string {
 	return strings.Join(words, "\n")
 }
 
-// unsentInput reports text typed into claude's input box but not sent (see SCENARIOS AW-8).
-func unsentInput(text string) bool {
+// UnsentInput reports text typed into claude's input box but not sent (see SCENARIOS AW-8).
+func UnsentInput(text string) bool {
 	ls := lines(text)
 	i := inputBox(ls)
 	if i < 0 {

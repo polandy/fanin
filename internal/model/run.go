@@ -102,4 +102,6 @@ type Worker struct {
 	Workspace string
 	Tab       string
 	Pane      string
+	// Runtime is the terminal runtime the agent lives in; empty is herdr.
+	Runtime string
 }

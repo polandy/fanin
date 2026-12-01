@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/palette"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
@@ -37,6 +39,10 @@ const (
 	projBeta   = "beta"
 	projGamma  = "gamma"
 	hostNUC    = "nuc"
+	kindClaude = "claude"
+	kindOC     = "opencode"
+	rtHerdr    = "herdr"
+	rtHeadless = "headless"
 )
 
 var t0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -53,16 +59,38 @@ func newEnv(t *testing.T, extra ...func(*Registry)) *env {
 	return newEnvKinds(t, nil, extra...)
 }
 
+// errProjectConfig is the config error testProjectInfo gives for gamma and every unknown project.
+var errProjectConfig = errors.New("project config unreadable")
+
+// testProjectInfo resolves alpha (derived colour) and beta (override colour); gamma's config fails to load.
+func testProjectInfo(project string) (wire.ProjectInfo, error) {
+	switch project {
+	case projAlpha:
+		return wire.ProjectInfo{Host: hostNUC, Forge: "github", WorkerKind: kindClaude, Runtime: rtHerdr, MaxParallel: 2,
+			Color: palette.Derived(projAlpha), ColorSource: wire.ColorDerived}, nil
+	case projBeta:
+		return wire.ProjectInfo{Host: "local", Forge: "gitea", WorkerKind: kindOC, Runtime: rtHeadless,
+			MaxParallel: 1, Color: palette.Orange, ColorSource: wire.ColorOverride}, nil
+	}
+	return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errProjectConfig, project)
+}
+
 // testKinds is a KindResolver over two projects; a task's own kind wins and an unknown project or kind stays empty.
 func testKinds(project, taskKind string) (kind, runtime string) {
 	kind = taskKind
 	if kind == "" {
-		kind = map[string]string{projAlpha: "claude", projBeta: "opencode"}[project]
+		kind = map[string]string{projAlpha: kindClaude, projBeta: kindOC}[project]
 	}
-	return kind, map[string]string{"claude": "herdr", "opencode": "headless"}[kind]
+	return kind, map[string]string{kindClaude: rtHerdr, kindOC: rtHeadless}[kind]
 }
 
 func newEnvKinds(t *testing.T, kinds KindResolver, extra ...func(*Registry)) *env {
+	t.Helper()
+	return newEnvConfig(t, func(c *Config) { c.Kinds = kinds }, extra...)
+}
+
+// newEnvConfig is newEnv with set applied to the server config before New.
+func newEnvConfig(t *testing.T, set func(*Config), extra ...func(*Registry)) *env {
 	t.Helper()
 	clk := clock.NewManual(t0)
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
@@ -79,7 +107,9 @@ func newEnvKinds(t *testing.T, kinds KindResolver, extra ...func(*Registry)) *en
 	for _, f := range extra {
 		f(reg)
 	}
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Kinds: kinds})
+	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured}
+	set(&cfg)
+	h, err := New(cfg)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -362,11 +392,15 @@ func fill(t *testing.T, e *env) {
 	}
 }
 
-// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1), the run fields of UI-3 and the run
-// nudges of OB-5.
+// TestSnapshotGolden covers the snapshot view of status (see SCENARIOS ST-1), the run fields of UI-3, the run
+// nudges of OB-5 and the project info of UI-6 (a paused project, an override colour, an unreadable config).
 func TestSnapshotGolden(t *testing.T) {
-	e := newEnvKinds(t, testKinds)
+	e := newEnvConfig(t, func(c *Config) { c.Kinds, c.ProjectInfo = testKinds, testProjectInfo })
 	fill(t, e)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.RequestPause(ctx, projBeta)
+		return err
+	})
 	resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)

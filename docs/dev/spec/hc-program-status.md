@@ -95,5 +95,6 @@ none.
 - `hc send` already refuses a blocked terminal; the adapter's `Prompt` should surface that refusal as
   `ErrPromptRefused` and never pass `--force`.
 
-Follow-ups for the adapter spec (not done here): the `hc` command table (`run`, `send`, `keys`, `read`, `events`,
-`kill`), how `RunHandle` names a terminal, and the options a permission dialog needs when Claude's wording changes.
+The adapter spec is [`runtime-hc.md`](runtime-hc.md). It covers the follow-ups: the `hc` command table (`run`,
+`send`, `keys`, `read`, `events`, `kill`), how `RunHandle` names a
+terminal, and the options a permission dialog needs when Claude's wording changes.
