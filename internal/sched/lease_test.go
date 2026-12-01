@@ -321,6 +321,38 @@ func TestLeaseFaults(t *testing.T) {
 		})
 	}
 
+	t.Run("WD-9_a_report_of_an_expired_lease_that_fails_is_retried", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
+		r := preGoRig(t, fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(fr.in)
+		r.fault("tasks", "UPDATE")
+		r.expire(model.LeasePreGo)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePreGo))
+		r.until(r.logged(stepFailed))
+		r.clearFault("tasks", "UPDATE")
+		r.advance(RetryAfter + ReconcileEvery)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.noMerge()
+	})
+
+	t.Run("WD-9_an_expired_pre-go_check_of_a_canceled_task_asks_nobody", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
+		r := preGoRig(t, fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(fr.in)
+		r.cancelTask("a1")
+		r.until(r.taskIn("a1", model.TaskCanceled))
+		r.expire(model.LeasePreGo)
+		r.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePreGo))
+		r.quiet()
+		if !r.taskIn("a1", model.TaskCanceled)() {
+			t.Error("task left canceled after its pre-go lease expired")
+		}
+	})
+
 	t.Run("WD-9_an_unendable_lease_drops_the_result_until_the_reconciler_ends_it", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.faultLease("DELETE", model.LeasePick)
