@@ -275,6 +275,7 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		err = s.fireTimers(ctx)
 	}
+	s.retryObservers(ctx)
 	if err == nil {
 		err = s.dispatch(ctx)
 	}
@@ -332,6 +333,9 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 				next = until
 			}
 		}
+	}
+	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
+		next = at
 	}
 	if next.IsZero() {
 		return nil, nil

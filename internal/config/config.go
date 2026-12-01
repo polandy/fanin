@@ -215,10 +215,12 @@ type Project struct {
 	StallAfter    Duration `yaml:"stall_after"`
 	WorkerTimeout Duration `yaml:"worker_timeout"`
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
-	Gate          Gate     `yaml:"gate"`
-	OCMerge       string   `yaml:"oc_merge"`
-	Loop          string   `yaml:"loop"`
-	PostMergeHook string   `yaml:"post_merge_hook,omitempty"`
+	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-10).
+	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
+	Gate               Gate     `yaml:"gate"`
+	OCMerge            string   `yaml:"oc_merge"`
+	Loop               string   `yaml:"loop"`
+	PostMergeHook      string   `yaml:"post_merge_hook,omitempty"`
 	// PostMergeFail is hold_merges or stop_all (SCENARIOS MG-9).
 	PostMergeFail string `yaml:"post_merge_fail"`
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).

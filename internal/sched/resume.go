@@ -44,7 +44,9 @@ func (s *Scheduler) resume(ctx context.Context) error {
 			continue
 		}
 		if run.Worker.Agent == "" || run.Worker.Pane == "" {
-			s.watched[run.ID] = &watch{project: p.Name, run: run, unknown: true}
+			w := &watch{project: p.Name, run: run}
+			s.watched[run.ID] = w
+			s.lose(w)
 			log.ErrorContext(ctx, "sched: status of "+run.Worker.Agent+" unknown, no second worker started",
 				"err", fmt.Errorf("%w: run %s in state %s has no pane stored", ErrStatusUnknown, run.ID, run.State))
 			continue

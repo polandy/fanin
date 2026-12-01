@@ -9,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -21,8 +20,15 @@ type watch struct {
 	// seen is set by the first runtime event; last is the newest one.
 	seen bool
 	last runtime.RunEvent
-	// unknown is set while the worker's status cannot be read (WD-3).
-	unknown bool
+	// unknown is set while the worker's status cannot be read (WD-3); unknownSince is when it was first lost.
+	unknown      bool
+	unknownSince time.Time
+	// streaming is set while an observation runs; retryAt is when a lost one starts again, backoff the wait after it.
+	streaming bool
+	retryAt   time.Time
+	backoff   time.Duration
+	// asked is set once the owner was asked about this unknown stretch (WD-10).
+	asked bool
 	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
 	bgSince  time.Time
@@ -118,25 +124,12 @@ func (s *Scheduler) end(ctx context.Context, task model.Task, detail string, fai
 	}
 }
 
-// watch observes the run's worker until it is unwatched; an observe that cannot start leaves the status unknown.
+// watch observes the run's worker until it is unwatched; an observation that cannot start or ends leaves the
+// status unknown and is started again with a backoff (WD-10).
 func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
-	wctx, cancel := context.WithCancel(ctx)
-	w := &watch{project: project, run: run, cancel: cancel}
+	w := &watch{project: project, run: run}
 	s.watched[run.ID] = w
-	log := s.logFor(project, run.TaskID, run.ID)
-	h := handle(project, run)
-	ch, err := s.d.Runtime.Observe(wctx, h)
-	if err != nil {
-		w.unknown = true
-		log.ErrorContext(ctx, "sched: status of "+h.Agent+" unknown, no second worker started", "err", err)
-		return
-	}
-	safego.Go(wctx, log, func(c context.Context) {
-		for ev := range ch {
-			s.post(c, func(ctx context.Context) { s.onRunEvent(ctx, w, ev) })
-		}
-		s.post(c, func(context.Context) { s.observeEnded(w) })
-	})
+	s.observe(ctx, w)
 }
 
 // onRunEvent applies one runtime event; working moves a stalled run back, stalled marks it and climbs the stall
@@ -152,22 +145,24 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	var err error
 	switch ev.Type {
 	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane:
-		w.unknown, w.activity, w.bgSince = false, now, time.Time{}
+		w.found()
+		w.activity, w.bgSince = now, time.Time{}
 		err = s.moveRun(ctx, w.run.ID, model.RunStalled, model.RunWorking, string(ev.Type))
 		if ev.Type == runtime.RunEventAnsweredInPane {
 			w.owed = &ev
 			err = errors.Join(err, s.payOwner(ctx, w))
 		}
 	case runtime.RunEventDialog:
-		w.unknown, w.bgSince, w.owed, w.dialogAt = false, time.Time{}, &ev, now
+		w.found()
+		w.bgSince, w.owed, w.dialogAt = time.Time{}, &ev, now
 		err = s.payOwner(ctx, w)
 	case runtime.RunEventBackground:
-		w.unknown = false
+		w.found()
 		if w.bgSince.IsZero() {
 			w.bgSince = now
 		}
 	case runtime.RunEventStalled:
-		w.unknown = false
+		w.found()
 		if ev.Reason == runtime.StallBGShell {
 			if w.bgSince.IsZero() {
 				w.bgSince = now
@@ -185,16 +180,18 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), ev.Tail)
 		}
 	case runtime.RunEventIdle:
-		w.unknown, w.bgSince = false, time.Time{}
+		w.found()
+		w.bgSince = time.Time{}
 		if p, ok := s.project(w.project); ok {
 			err = s.silentStop(ctx, p, w, ev)
 		}
 	case runtime.RunEventUnreachable:
-		w.unknown = true
+		s.lose(w)
 		s.logFor(w.project, w.run.TaskID, w.run.ID).ErrorContext(ctx, "sched: worker status unknown",
 			"agent", w.run.Worker.Agent, "err", ev.Err)
 	default:
-		w.unknown, w.bgSince = false, time.Time{}
+		w.found()
+		w.bgSince = time.Time{}
 	}
 	if err != nil {
 		s.fail(ctx, err)
@@ -212,8 +209,12 @@ func (w *watch) heldInBackground(now time.Time) bool {
 // observeEnded marks the status unknown when the stream closed without the agent being gone.
 func (s *Scheduler) observeEnded(w *watch) {
 	defer s.applied.Add(1)
-	if s.watched[w.run.ID] == w && w.last.Type != runtime.RunEventGone {
-		w.unknown = true
+	if s.watched[w.run.ID] != w {
+		return
+	}
+	w.streaming = false
+	if w.last.Type != runtime.RunEventGone {
+		s.lose(w)
 	}
 }
 
