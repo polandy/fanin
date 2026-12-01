@@ -93,6 +93,7 @@ func TestDoctorHC(t *testing.T) {
 const (
 	cmdUnitEnv = "systemctl show " + doctor.Unit
 	toolClaude = "claude"
+	toolGit    = "git"
 	shellBin   = "/opt/shell/bin"
 	unitBin    = "/run/current-system/sw/bin"
 )
@@ -125,12 +126,12 @@ func daemonPathRun(t *testing.T, r *fakeRunner, table map[string][]string, shell
 
 // TestDoctorDaemonPath covers SCENARIOS HC-18: tools are resolved with the PATH of the fanind unit, not the shell's.
 func TestDoctorDaemonPath(t *testing.T) {
-	all := []string{"hc", "gh", "git", toolClaude}
+	all := []string{"hc", "gh", toolGit, toolClaude}
 	shellPath := shellBin + ":" + unitBin
 	t.Run("HC-18_hc_missing_from_the_unit_path_fails_naming_the_directory", func(t *testing.T) {
 		r := hcRunner("hc 0.1.22\n")
 		r.answers[cmdUnitEnv] = "Environment=LANG=C PATH=" + unitBin + "\n"
-		res := daemonPathRun(t, r, map[string][]string{shellBin: {"hc"}, unitBin: {"gh", "git", toolClaude}}, shellPath)
+		res := daemonPathRun(t, r, map[string][]string{shellBin: {"hc"}, unitBin: {"gh", toolGit, toolClaude}}, shellPath)
 		got := find(t, res, doctor.CheckHC, projAlpha)
 		if got.Status != doctor.Fail {
 			t.Fatalf("hc = %s %q, want FAIL", got.Status, got.Detail)
@@ -148,7 +149,7 @@ func TestDoctorDaemonPath(t *testing.T) {
 		if got := find(t, res, doctor.CheckHC, projAlpha); got.Status != doctor.OK {
 			t.Errorf("hc = %s %q", got.Status, got.Detail)
 		}
-		for _, tool := range []string{"gh", "git", toolClaude} {
+		for _, tool := range []string{"gh", toolGit, toolClaude} {
 			if got := find(t, res, doctor.CheckDaemonPath, tool); got.Status != doctor.OK {
 				t.Errorf("%s = %s %q", tool, got.Status, got.Detail)
 			}
@@ -157,7 +158,7 @@ func TestDoctorDaemonPath(t *testing.T) {
 	t.Run("HC-18_other_tool_missing_from_the_unit_path_fails", func(t *testing.T) {
 		r := hcRunner("hc 0.1.22\n")
 		r.answers[cmdUnitEnv] = "Environment=PATH=" + unitBin + "\n"
-		res := daemonPathRun(t, r, map[string][]string{unitBin: {"hc", "git", toolClaude}, shellBin: {"gh"}}, shellPath)
+		res := daemonPathRun(t, r, map[string][]string{unitBin: {"hc", toolGit, toolClaude}, shellBin: {"gh"}}, shellPath)
 		got := find(t, res, doctor.CheckDaemonPath, "gh")
 		if got.Status != doctor.Fail || !strings.Contains(got.Detail, shellBin) {
 			t.Errorf("gh = %s %q, want FAIL naming %s", got.Status, got.Detail, shellBin)
