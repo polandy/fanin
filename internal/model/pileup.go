@@ -48,4 +48,3 @@ func PileUp(t Task, open []OpenPR) (OpenPR, bool) {
 	}
 	return open[0], true
 }
-
