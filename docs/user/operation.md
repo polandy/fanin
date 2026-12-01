@@ -273,6 +273,12 @@ journalctl -u fanind -o cat | jq 'select(.task_id == "t1")'
 Lines carry `task_id`, `run_id` and `project` where they apply; `log.level` sets the detail. Tokens are never
 logged.
 
+`sched: step failed, retrying` with a `project` holds that project for 30 seconds while the others keep moving; the
+step is retried on its own. A store event that fails five times in a row is skipped: fanind logs
+`sched: event quarantined`, records an `event_quarantined` event on the task (its detail names the event, the run
+and the error) and sends you the same text as a note. Look at the named run with `fanin status`; the task's later
+events are applied as usual.
+
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one

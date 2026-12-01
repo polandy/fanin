@@ -39,25 +39,46 @@ func (s *Scheduler) resumeResult(ctx context.Context, p config.Project, t model.
 	if run.Result == nil || run.State.Terminal() {
 		return nil
 	}
-	if run.State != model.RunReported {
-		evs, err := s.d.Store.Events(ctx, t.ID)
-		if err != nil {
-			return fmt.Errorf("read the events: %w", err)
+	evs, err := s.d.Store.Events(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("read the events: %w", err)
+	}
+	var result, state int64
+	for _, ev := range evs {
+		switch {
+		case ev.RunID != run.ID:
+		case ev.Type == model.EventResultReported:
+			result = ev.Seq
+		case ev.Type == model.EventRunState:
+			state = ev.Seq
 		}
-		var result, state int64
-		for _, ev := range evs {
-			switch {
-			case ev.RunID != run.ID:
-			case ev.Type == model.EventResultReported:
-				result = ev.Seq
-			case ev.Type == model.EventRunState:
-				state = ev.Seq
-			}
-		}
-		if result <= state {
-			return nil
-		}
+	}
+	// A result after the project's cursor is replayed by the first step (SCENARIOS FP-10).
+	if result > s.cursors[p.Name] || run.State != model.RunReported && result <= state {
+		return nil
 	}
 	return s.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: p.Name, TaskID: t.ID,
 		RunID: run.ID})
+}
+
+// goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it (SCENARIOS
+// SP-18, MG-12); a go after the project's cursor is replayed by the first step instead (SCENARIOS FP-10).
+func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.Task) error {
+	evs, err := s.d.Store.Events(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("read the events: %w", err)
+	}
+	var goSeq, verdictSeq int64
+	for _, ev := range evs {
+		switch ev.Type {
+		case model.EventOwnerGo:
+			goSeq = ev.Seq
+		case model.EventGateVerdict:
+			verdictSeq = ev.Seq
+		}
+	}
+	if goSeq <= verdictSeq || goSeq > s.cursors[p.Name] {
+		return nil
+	}
+	return s.ownerGo(ctx, p, t.ID)
 }

@@ -20,7 +20,7 @@ const (
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
-	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() {
+	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
 	seq, err := h.st.LastEventSeq(ctx)

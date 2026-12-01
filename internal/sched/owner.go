@@ -112,8 +112,14 @@ func (s *Scheduler) noteDialog(ctx context.Context, w *watch, dialog string) {
 // payOwed retries what a watch still owes the owner channel.
 func (s *Scheduler) payOwed(ctx context.Context) error {
 	for _, w := range s.watched {
+		if s.errHeld(w.project) {
+			continue
+		}
 		if err := s.payOwner(ctx, w); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, w.project, s.logFor(w.project, w.run.TaskID, w.run.ID), err)
 		}
 	}
 	return nil

@@ -19,11 +19,17 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
-// dispatch fills the free slots of every project.
+// dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
 func (s *Scheduler) dispatch(ctx context.Context) error {
 	for _, p := range s.projects {
+		if s.errHeld(p.Name) {
+			continue
+		}
 		if err := s.fill(ctx, p); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
 		}
 	}
 	return nil

@@ -121,8 +121,14 @@ type Deps struct {
 type Scheduler struct {
 	d        Deps
 	projects []config.Project
-	cursor   int64
-	watched  map[model.RunID]*watch
+	// cursor is the lowest of cursors: each project's last applied store event (SCENARIOS FP-10).
+	cursor       int64
+	cursors      map[string]int64
+	savedCursors map[string]int64
+	// eventFails counts each store event's failed handler runs; errHold is each project a failed step holds until.
+	eventFails map[int64]int
+	errHold    map[string]time.Time
+	watched    map[model.RunID]*watch
 	// spawning holds the cancel of each run's worker start in flight.
 	spawning map[model.RunID]context.CancelFunc
 	// picking holds the slot of each task whose picker or planner runs.
@@ -174,7 +180,9 @@ func New(d Deps) (*Scheduler, error) {
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
+		errHold: map[string]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -205,11 +213,9 @@ func (s *Scheduler) Projects() []string {
 
 // Run resumes every live run, then reacts until ctx ends; a stop by ctx is no failure of any task.
 func (s *Scheduler) Run(ctx context.Context) error {
-	seq, err := s.d.Store.LastEventSeq(ctx)
-	if err != nil {
-		return fmt.Errorf("sched: read the event cursor: %w", err)
+	if err := s.loadCursors(ctx); err != nil {
+		return err
 	}
-	s.cursor = seq
 	stopped, err := s.d.Store.Stopped(ctx)
 	if err != nil {
 		return fmt.Errorf("sched: restore the paused projects: %w", err)
@@ -256,6 +262,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 // step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
 func (s *Scheduler) step(ctx context.Context) {
+	for p, until := range s.errHold {
+		if !s.d.Clock.Now().Before(until) {
+			delete(s.errHold, p)
+		}
+	}
 	if s.d.Clock.Now().Before(s.retryAt) {
 		return
 	}
@@ -283,9 +294,9 @@ func (s *Scheduler) fail(ctx context.Context, err error) {
 	s.failWith(ctx, s.d.Log, err)
 }
 
-// failRun is fail with the task and run IDs of the step that failed.
+// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
 func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
-	s.failWith(ctx, s.logFor(project, run.TaskID, run.ID), err)
+	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
 }
 
 func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
@@ -298,7 +309,7 @@ func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 }
 
 // nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing
-// is due.
+// is due; a held project's timers wait for its hold's end.
 func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	next := s.reconcileAt
 	if !s.retryAt.IsZero() {
@@ -309,11 +320,16 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 			return nil, fmt.Errorf("sched: read the armed timers: %w", err)
 		}
 		for _, t := range timers {
-			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) {
+			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) || s.errHeld(t.Project) {
 				continue
 			}
 			if next.IsZero() || t.DueAt.Before(next) {
 				next = t.DueAt
+			}
+		}
+		for _, until := range s.errHold {
+			if next.IsZero() || until.Before(next) {
+				next = until
 			}
 		}
 	}
@@ -328,25 +344,6 @@ func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) {
 	select {
 	case s.done <- fn:
 	case <-ctx.Done():
-	}
-}
-
-// readEvents applies every store event after the cursor.
-func (s *Scheduler) readEvents(ctx context.Context) error {
-	for {
-		evs, err := s.d.Store.EventsAfter(ctx, s.cursor, EventBatch)
-		if err != nil {
-			return fmt.Errorf("sched: read the events after %d: %w", s.cursor, err)
-		}
-		for _, ev := range evs {
-			if err := s.onStoreEvent(ctx, ev); err != nil {
-				return err
-			}
-			s.cursor = ev.Seq
-		}
-		if len(evs) < EventBatch {
-			return nil
-		}
 	}
 }
 
