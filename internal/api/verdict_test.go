@@ -101,17 +101,6 @@ func structured(t *testing.T, v model.GateVerdict) string {
 	return d
 }
 
-func boardOf(t *testing.T, snap wire.Snapshot, project string) wire.BoardProject {
-	t.Helper()
-	for _, b := range snap.Board {
-		if b.Project == project {
-			return b
-		}
-	}
-	t.Fatalf("no board of %s in %v", project, snap.Projects)
-	return wire.BoardProject{}
-}
-
 func taskOf(t *testing.T, tasks []wire.Task, id string) wire.Task {
 	t.Helper()
 	for _, x := range tasks {

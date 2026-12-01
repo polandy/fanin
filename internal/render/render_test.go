@@ -73,7 +73,7 @@ func (e *env) ask(task, question string, answer string) {
 		if err != nil || answer == "" {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, id, answer)
+		return tx.AnswerQuestion(ctx, id, answer, model.AnsweredByOwner)
 	})
 }
 

@@ -153,6 +153,10 @@ type Run struct {
 	Result    *Result   `json:"result,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
+	Tail string `json:"tail,omitempty"`
+	// TailTruncated says the task read kept only the newest part of the tail.
+	TailTruncated bool `json:"tail_truncated,omitempty"`
 }
 
 // Option is one choice of an owner question.
@@ -177,6 +181,10 @@ type Question struct {
 	// TaskRevision is the task's revision when the question was asked; an answer names it.
 	TaskRevision int64     `json:"task_revision"`
 	AskedAt      time.Time `json:"asked_at"`
+	// Answer, AnsweredAt and AnsweredBy (owner, pane or fanin) are set on an answered question of a task read.
+	Answer     string    `json:"answer,omitempty"`
+	AnsweredAt time.Time `json:"answered_at,omitzero"`
+	AnsweredBy string    `json:"answered_by,omitempty"`
 }
 
 // Hold is an active project hold.
@@ -217,8 +225,34 @@ type Snapshot struct {
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
 	Hosts []Host `json:"hosts"`
 	// Tokens are the token totals per project, task shape, model and phase (SCENARIOS OB-6).
-	Tokens  []TokenTotal `json:"tokens"`
-	LastSeq int64        `json:"last_seq"`
+	Tokens []TokenTotal `json:"tokens"`
+	// ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).
+	ProjectInfo []ProjectInfo `json:"project_info"`
+	LastSeq     int64         `json:"last_seq"`
+}
+
+// The values of ProjectInfo.ColorSource.
+const (
+	ColorDerived  = "derived"
+	ColorOverride = "override"
+)
+
+// ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
+// Error is set the config part is empty; Name, Paused and the derived colour are always there.
+type ProjectInfo struct {
+	Name        string `json:"name"`
+	Host        string `json:"host,omitempty"`
+	Forge       string `json:"forge,omitempty"`
+	WorkerKind  string `json:"worker_kind,omitempty"`
+	Runtime     string `json:"runtime,omitempty"`
+	MaxParallel int    `json:"max_parallel"`
+	// Paused is true while a pause is requested or in force, until the project is resumed.
+	Paused bool `json:"paused"`
+	// Color is the effective palette name; ColorSource says whether it is derived or an override.
+	Color       string `json:"color"`
+	ColorSource string `json:"color_source"`
+	// Error says why the project's config could not be read.
+	Error string `json:"error,omitempty"`
 }
 
 // TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation 1.25, cache
@@ -235,60 +269,6 @@ type TokenTotal struct {
 	CacheRead     int64  `json:"cache_read"`
 	Output        int64  `json:"output"`
 	Billable      int64  `json:"billable"`
-}
-
-// BoardTask is a task as the board lists it.
-type BoardTask struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	State     string    `json:"state"`
-	Shape     string    `json:"shape"`
-	UpdatedAt time.Time `json:"updated_at"`
-	// Blocked is set on a queued task with a dependency that is still open.
-	Blocked bool `json:"blocked,omitempty"`
-	// QuestionID names the open owner question of a task that waits for the owner.
-	QuestionID string `json:"question_id,omitempty"`
-	// Reason says why a waiting task without a question stopped: its last state detail or its dead wait.
-	Reason string `json:"reason,omitempty"`
-	// Priority is set on a high task only (SCENARIOS CH-6).
-	Priority string `json:"priority,omitempty"`
-}
-
-// BoardDone is the Erledigt section: the tasks done in the project's current batch.
-type BoardDone struct {
-	Count  int         `json:"count"`
-	Newest []BoardTask `json:"newest"`
-}
-
-// BoardReady is a PR that passed the gate and waits for the owner's go.
-type BoardReady struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	PR    int    `json:"pr"`
-	// Verdict is the gate's verdict line, such as "GREEN fix it; changes code".
-	Verdict   string    `json:"verdict"`
-	UpdatedAt time.Time `json:"updated_at"`
-	// GateVerdict is the structured verdict the entry is ready by (SCENARIOS UI-11).
-	GateVerdict GateVerdict `json:"gate_verdict"`
-	// PRURL links the PR on its forge; empty when the forge has no base URL.
-	PRURL string `json:"pr_url,omitempty"`
-}
-
-// BoardProject is the board of one project (SCENARIOS ST-2).
-type BoardProject struct {
-	Project string `json:"project"`
-	// Done counts the tasks done since the oldest task that is still open was created, and lists the newest few.
-	Done BoardDone `json:"done"`
-	// Next are the queued tasks that have not started.
-	Next []BoardTask `json:"next"`
-	// Waiting are the tasks that wait on the owner: needs_owner or paused.
-	Waiting []BoardTask `json:"waiting"`
-	// Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
-	Ready []BoardReady `json:"ready"`
-	// Holds are the project's active CI and merge holds; each can be lifted.
-	Holds []Hold `json:"holds"`
-	// Decisions are the open decision-shaped tasks that are not already in Waiting.
-	Decisions []BoardTask `json:"decisions"`
 }
 
 // Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
@@ -309,11 +289,18 @@ const (
 	WorkerOwner   = "owner"
 )
 
-// Host is one machine and its agents. A non-empty Warning means the host could not be read; Workers is then empty.
+// Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be
+// read; Workers is then empty, the load stays and Reachable is false.
 type Host struct {
 	Name    string   `json:"name"`
 	Warning string   `json:"warning,omitempty"`
 	Workers []Worker `json:"workers"`
+	// Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
+	Capacity  int        `json:"capacity"`
+	Used      int        `json:"used"`
+	Projects  []string   `json:"projects"`
+	Reachable bool       `json:"reachable"`
+	LastSeen  *time.Time `json:"last_seen,omitempty"`
 }
 
 // Event is one entry of the event log, the data of a server-sent event.
@@ -342,9 +329,11 @@ type AnswerRequest struct {
 	Revision   int64  `json:"revision,omitempty"`
 }
 
-// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one.
+// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
+// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
 type CancelRequest struct {
-	Reason string `json:"reason,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
 }
 
 // ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11, OA-12).
@@ -387,6 +376,15 @@ type TaskRequest struct {
 	PR     int    `json:"pr,omitempty"`
 	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
+}
+
+// TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).
+type TaskDetail struct {
+	Task      Task       `json:"task"`
+	Runs      []Run      `json:"runs"`
+	Questions []Question `json:"questions"`
+	Verdicts  []Event    `json:"verdicts"`
+	Events    []Event    `json:"events"`
 }
 
 // Tasks is the answer of GET /api/v1/tasks.

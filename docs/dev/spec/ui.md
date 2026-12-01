@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -31,10 +31,18 @@ One `wire.BoardProject` per project in `snapshot.projects`:
 |---|---|---|
 | `done` | Done | `count` of tasks done in the project's current batch and the newest four (`newest`, newest first). The batch starts when the project's oldest open task was created: a task counts when it was last updated at or after that time. A project without an open task has an empty batch. |
 | `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open. Decision tasks are listed under `decisions`. |
-| `waiting` | Waiting on you | tasks in `needs_owner` or `paused`; `question_id` names the open question |
+| `waiting` | Waiting on you | tasks in `needs_owner`, `paused` or `failed`; `question_id` names the open question |
 | `ready` | Ready for go | gating tasks whose latest `gate_verdict` ([gate](gate.md#verdict-record-scenarios-ui-11)) is ready for the owner's go; `pr` and `verdict` are its PR number and summary, `gate_verdict` the structured verdict and `pr_url` the PR link (UI-11). A gating task whose latest verdict is `unparsed` is not ready: it is listed under `waiting` with the reason `gate verdict unparsed: <error>` |
 | `holds` | CI and merge holds | the project's active holds, each with a Lift button (`POST /api/v1/holds/{id}/lift`) and its fix task |
 | `decisions` | Decisions | open tasks of shape `decision` that are not already waiting |
+| `running` | Running | tasks in `running` that are not decisions, oldest first, each with its latest run: `run_id`, `slot`, `host`, `started_at`; the run fields are empty while no run exists yet, and `pr` is set only when the task continues a PR |
+| `gating` | Gating and merging | tasks in `gating` or `post_merge`, oldest first, decisions only when ready, with `pr` and the gate `stage`: `checking` (no verdict, or one that neither waits on the go nor merges), `ready` (latest verdict is `ready`; also listed under `ready`), `merging` (latest verdict is `green` and merges on its own, the owner's go came after a ready verdict, or the task is in `post_merge`). `pr` comes from the latest verdict, else the task, else its latest run's result; `verdict` is the verdict's line (`GateVerdict.Line()`, the stored detail when it does not parse), `gate_verdict` the structured verdict and `pr_url` the PR link (UI-11) |
+| `failed` | Failed | `count` of the project's failed tasks and the newest four (`newest`, last updated first), each with its `reason` (latest state detail). Failed tasks stay under `waiting` too |
+
+**Stages (SCENARIOS UI-7).** Every open task is in exactly one of `next`, `waiting`, `decisions`, `running` and
+`gating`; `ready` is a subset of `gating` and `failed` of `waiting`. The pipeline view maps them to its columns:
+queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `checking` or `ready`), merging
+(`stage` `merging`) and done (`done`); the failed list reads `failed`.
 
 ### Hosts (`snapshot.hosts`)
 
@@ -45,6 +53,10 @@ One `wire.BoardProject` per project in `snapshot.projects`:
   is never an empty list.
 - Workers are ordered waiting-on-owner first, then managed before owner sessions, then by agent name. The view
   groups them as *Managed workers* and *Owner sessions*.
+- Each card shows the load: `used` of `capacity` slots with a bar, and the projects on the host (UI-9, fields in
+  [api](api.md#host)). A host without projects shows "no slots" and an empty bar; `used` above `capacity` fills
+  the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
+  was last seen ("never" without `last_seen`).
 
 ## Commands and the token
 
@@ -65,7 +77,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
 
 - **Fixture fanind.** `internal/api/renderfixture` serves the real `api.Server` and the embedded web UI on
   `127.0.0.1` from an in-memory source seeded from `internal/api/testdata/render/fixture.json`: five projects,
-  open questions, ready PRs, holds, runs, and two hosts of which one is unreachable. Its clock is fixed, it has no
+  open questions, ready PRs, holds, runs, `project_info` (host, forge and slots per project, `Stella` paused,
+  `JIT-Pack` with the override colour `orange`), and two hosts of which one is unreachable. Its clock is fixed, it has no
   workers, no network and no store file. A fixture that does not parse, names an unknown field or has a task
   without a project is an error at start. Start it with
   `go run -tags render ./internal/api/renderfixture/serve -addr 127.0.0.1:7421`; it prints its URL and the fixture token.
@@ -87,7 +100,10 @@ CI renders every view from fixture data, so the review sees pictures of the page
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
-`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
+`go test ./internal/api -update`, `ready`, `running`, `gating` and `failed` included); a task that moves
+through the stages between snapshots and a running or gating task without a PR (UI-7, UI-8); the hosts view with an unreachable host and a failing fleet.
+`internal/api/hosts_test.go`: the host load (`testdata/hosts.golden.json` with two hosts, a host without projects,
+an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.

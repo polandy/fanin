@@ -70,6 +70,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/progress` | `{"text": "..."}` | `wire.Ack` |
 | `POST /api/v1/runs/{id}/usage` | `{"input_tokens": n, "output_tokens": n, "context_pct": n}` | `wire.Ack` |
 | `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
+| `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route.
@@ -80,7 +81,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
 | a run that is not its task's current run, or has ended | 409 `conflict` |
 | an unknown run | 404 `not_found` |
-| a body that is not one report, an unknown kind, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
+| a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
 | an unreadable store, a verify step that cannot be started, or no report or verify service configured | 500 `internal` |
@@ -145,6 +146,32 @@ status line is replaced by fanin's.
   Claude Code cancels an in-flight status-line command when the next update comes, so a skipped response is not
   counted. The total runs a little low, and the limit fires late, never early.
 - opencode workers have no status line; their budget stays at zero tokens.
+
+## Hooks
+
+The run's `settings.json` installs four Claude Code command hooks, each `fanin worker-hook <signal>
+<run directory>/mcp.json` with a 10 s timeout and no matcher (SCENARIOS AW-21 to AW-23):
+
+| Claude hook | Signal | fanind records |
+|---|---|---|
+| `PreToolUse`, `PostToolUse` | `tool` | `progress` `hook`, at most once per 30 s per run (`report.HookEvery`, in memory) |
+| `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
+| `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |
+
+- `fanin worker-hook` reads the hook JSON from stdin (at most 1 MiB) and posts it with a 5 s timeout. It prints
+  nothing except a refused stop's `{"decision":"block","reason":...}`, so a heartbeat costs no tokens.
+- Every failure (fanind unreachable, a refused token, unreadable input, wrong arguments) exits 1, never 2: Claude
+  Code treats exit 2 as a block of the tool call or the stop. A failure is no verdict; the stall timer decides.
+- A stop is refused only once: the stop after a block carries `stop_hook_active` and is let through, so a worker
+  that cannot report still ends.
+- A hook heartbeat marks the run as hooked in the scheduler: its quiet pane is no longer a stall. Idle detection,
+  the silent-stop ladder and `stalled:bg-shell` stay pane-driven, since the pane read carries the tail and the
+  background footer. After a fanind restart a run counts as hooked again with its next heartbeat. A run without
+  hooks (opencode, or a hook that cannot run) falls back to the pane fingerprint.
+- Spike (Claude Code 2.1.310, `claude -p`): every tool call fired `PreToolUse` and `PostToolUse`; a blocked `Stop`
+  made the model continue and the next `Stop` came with `stop_hook_active`; `SessionEnd` fired on a normal end,
+  on SIGINT, SIGTERM and SIGHUP, and even on an argument error. SIGKILL fires nothing; that case is the stall
+  timer's.
 
 ## result.json
 

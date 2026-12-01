@@ -47,6 +47,8 @@ var (
 	ErrNotReady = errors.New("owner: task not ready")
 	// ErrNotCancellable is a cancel of a task that is done, merged or already canceled.
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
+	// ErrBadReplacement is a cancel whose replacement is unknown, dead, of another project or closes a wait cycle.
+	ErrBadReplacement = errors.New("owner: bad replacement")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
 	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.
@@ -179,7 +181,7 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 				id = o.ID
 				return nil
 			}
-			if err := tx.AnswerQuestion(ctx, o.ID, SupersededAnswer); err != nil {
+			if err := tx.AnswerQuestion(ctx, o.ID, SupersededAnswer, model.AnsweredByFanin); err != nil {
 				return err
 			}
 		}
@@ -208,7 +210,7 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 			return err
 		}
 		for _, q := range open {
-			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer); err != nil {
+			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer, model.AnsweredByPane); err != nil {
 				return err
 			}
 		}
@@ -263,7 +265,7 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 			ErrDelivery, q.ID, task, err)
 	}
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded()); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
 		err := resumeTaskAt(ctx, tx, q, seen.Revision)

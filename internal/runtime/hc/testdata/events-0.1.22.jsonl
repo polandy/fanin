@@ -1,0 +1,12 @@
+{"channel":null,"seq":23,"terminals":[{"address":"t1","argv":["claude","--permission-mode","auto","do the task"],"cols":200,"created_ms":1796081271536,"cwd":"/path/to/proj-wt","die_with_parent":false,"exit_code":null,"finished_ms":null,"foreground":{"argv":["/path/to/claude","--permission-mode","auto","do the task"],"cwd":"/path/to/proj-wt","name":"claude","pid":4242},"identity":"ghostty","keep":false,"labels":{"fanin.project":"proj","fanin.run":"T-3-run-1","fanin.task":"T-3"},"name":"proj-3","notify":false,"parent":null,"pid":4242,"reason":null,"reported":true,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":{"app":"claude-code","state":"working"},"status_ms":1796083751190,"template":null,"title":"Claude Code","turn":1}]}
+{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":23}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{"ae0ea03c81e03ed1a":{"app":"claude-code","state":"working"}},"reported":true,"status":{"app":"claude-code","state":"working"}},"seq":24,"terminal":"t1","type":"status"}}
+{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":24}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{"ae0ea03c81e03ed1a":{"app":"claude-code","state":"working"}},"reported":true,"status":{"app":"claude-code","state":"done"}},"seq":25,"terminal":"t1","type":"status"}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"state":"done","turn":2},"seq":26,"terminal":"t1","type":"turn"}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"done"}},"seq":27,"terminal":"t1","type":"status"}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"working"}},"seq":28,"terminal":"t1","type":"status"}}
+{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":28}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"done"}},"seq":29,"terminal":"t1","type":"status"}}
+{"jsonrpc":"2.0","method":"event","params":{"data":{"state":"done","turn":3},"seq":30,"terminal":"t1","type":"turn"}}
+{"jsonrpc":"2.0","method":"heartbeat","params":{"seq":30}}

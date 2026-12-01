@@ -66,6 +66,47 @@ func TestPress(t *testing.T) {
 	})
 }
 
+func TestType(t *testing.T) {
+	const text = "use a table"
+	typeArgv := hd("pane", "send-text", pane, text)
+
+	t.Run("OA-21_types_into_the_pane_then_presses_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(typeArgv, testutil.Reply{})
+		f.runner.Expect(enterArgv, testutil.Reply{})
+		if err := f.rt.Type(context.Background(), want, text); err != nil {
+			t.Fatalf("Type: %v", err)
+		}
+		f.runner.Done()
+	})
+
+	t.Run("OA-21_refused_text_fails_at_once_without_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(typeArgv, testutil.Reply{Stderr: "pane not found", ExitCode: 1})
+		err := f.rt.Type(context.Background(), want, text)
+		if !errors.Is(err, runtime.ErrPromptRefused) {
+			t.Fatalf("err = %v, want ErrPromptRefused", err)
+		}
+		mustContain(t, err, agent, "pane not found", pane)
+		f.runner.Done()
+		if n := len(f.runner.Calls()); n != 1 {
+			t.Errorf("herdr called %d times, want 1 (no Enter, no retry)", n)
+		}
+	})
+
+	t.Run("OA-21_a_handle_without_a_pane_is_refused", func(t *testing.T) {
+		f := newFixture(t)
+		h := want
+		h.Pane = ""
+		if err := f.rt.Type(context.Background(), h, text); !errors.Is(err, runtime.ErrInvalidSpec) {
+			t.Fatalf("err = %v, want ErrInvalidSpec", err)
+		}
+		if n := len(f.runner.Calls()); n != 0 {
+			t.Errorf("herdr called %d times, want 0", n)
+		}
+	})
+}
+
 func TestStop(t *testing.T) {
 	t.Run("FP-7_MG-7_closes_only_the_run_pane", func(t *testing.T) {
 		f := newFixture(t)

@@ -56,8 +56,8 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	if run != nil && run.Worker.Pane != "" {
 		s.closePane(ctx, p, *run)
 	}
-	if s.merging[id] {
-		return nil
+	if merging, err := s.hasLease(ctx, id, model.LeaseMerge); err != nil || merging {
+		return err
 	}
 	err := s.d.Store.ReleaseLock(ctx, p.Name, string(id))
 	if err != nil && !errors.Is(err, store.ErrLockNotHeld) {
@@ -90,6 +90,18 @@ func (s *Scheduler) gone(ctx context.Context, id model.TaskID) bool {
 		return true
 	}
 	return task.State.Terminal()
+}
+
+// askLive asks the owner about run unless its task already ended; an unreadable task is an error.
+func (s *Scheduler) askLive(ctx context.Context, p config.Project, run model.Run, detail string) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State.Terminal() {
+		return nil
+	}
+	return s.askOwner(ctx, p, run, detail)
 }
 
 // mergeDropped stops a merge whose task left gating, as by a cancel, before the merge took the lock.

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -237,7 +238,7 @@ func TestAnswerRoute(t *testing.T) {
 		e.ask(t, model.QuestionDialog, false)
 		q := e.question(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.AnswerQuestion(ctx, q.ID, owner.AnsweredInPaneAnswer)
+			return tx.AnswerQuestion(ctx, q.ID, owner.AnsweredInPaneAnswer, model.AnsweredByPane)
 		})
 		_, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: q.ID, Revision: q.TaskRevision})
 		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
@@ -298,7 +299,7 @@ func TestCancelRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-8_cancel_ends_the_task_with_its_reason_and_drops_it_from_the_open_tasks", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		ack, err := e.c.Cancel(ctx, "t1", "merged outside fanind")
+		ack, err := e.c.Cancel(ctx, "t1", "", "merged outside fanind")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,6 +315,39 @@ func TestCancelRoute(t *testing.T) {
 			t.Errorf("open tasks = %+v %v, want none", ts.Tasks, err)
 		}
 	})
+	t.Run("OA-22_cancel_moves_the_waits_to_the_replacement", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+				After: []model.TaskID{"t1"}}); err != nil {
+				return err
+			}
+			return tx.CreateTask(ctx, model.Task{ID: "t3", Project: projAlpha, Title: "redo", Shape: model.ShapePR})
+		})
+		if _, err := e.c.Cancel(ctx, "t1", "t3", "superseded"); err != nil {
+			t.Fatal(err)
+		}
+		task, err := e.st.Task(ctx, "t2")
+		if err != nil || !slices.Equal(task.After, []model.TaskID{"t3"}) {
+			t.Errorf("t2 after = %v %v, want [t3]", task.After, err)
+		}
+	})
+	t.Run("OA-22_a_replacement_that_closes_a_cycle_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+				After: []model.TaskID{"t1"}}); err != nil {
+				return err
+			}
+			return tx.CreateTask(ctx, model.Task{ID: "t3", Project: projAlpha, Title: "redo", Shape: model.ShapePR,
+				After: []model.TaskID{"t2"}})
+		})
+		_, err := e.c.Cancel(ctx, "t1", "t3", "")
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+		if evs := e.events(t, model.EventTaskCancelled); len(evs) != 0 {
+			t.Errorf("task_cancelled events %+v, want none", evs)
+		}
+	})
 	t.Run("OA-8_cancel_of_a_done_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -322,17 +356,17 @@ func TestCancelRoute(t *testing.T) {
 			}
 			return tx.SetTaskState(ctx, "t1", model.TaskDone, "")
 		})
-		_, err := e.c.Cancel(ctx, "t1", "")
+		_, err := e.c.Cancel(ctx, "t1", "", "")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("OA-8_cancel_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.Cancel(ctx, "nope", "")
+		_, err := e.c.Cancel(ctx, "nope", "", "")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-8_cancel_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := client.New(e.url, "", nil).Cancel(ctx, "t1", "")
+		_, err := client.New(e.url, "", nil).Cancel(ctx, "t1", "", "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 		if evs := e.events(t, model.EventTaskCancelled); len(evs) != 0 {
 			t.Errorf("task_cancelled events %+v, want none", evs)

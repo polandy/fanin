@@ -173,9 +173,14 @@ func (s *Scheduler) gateTurn(ctx context.Context, p config.Project, run model.Ru
 	return s.gateRead(ctx, p, run, pr, nil)
 }
 
-// gateRead is gateTurn whose first PR read is head when it is set.
+// gateRead is gateTurn whose first PR read is head when it is set. A read in flight reads again once it ends; one
+// that outlives its lease is read again (SCENARIOS WD-9).
 func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
 	ref := "#" + strconv.Itoa(pr)
+	if s.inFlight(run.TaskID, model.LeaseGate) {
+		s.busy[run.TaskID] = turnAgain
+		return nil
+	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -193,9 +198,17 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	w := gate.NewWatcher(r, s.d.Clock, p.Gate, p.Name, run.TaskID, target)
 	st := s.gates[run.TaskID]
+	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseGate, ref, func(ctx context.Context) error {
+		delete(s.busy, run.TaskID)
+		return s.gateAgain(ctx, p, run, pr)
+	})
+	if err != nil {
+		s.gates[run.TaskID] = st
+		return err
+	}
 	s.busy[run.TaskID] = turnRunning
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
@@ -203,9 +216,12 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			files, filesErr = r.Files(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) {
+				return
+			}
 			again := s.busy[run.TaskID] == turnAgain
 			delete(s.busy, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+			if s.gone(ctx, run.TaskID) {
 				return
 			}
 			if err == nil {
@@ -215,11 +231,27 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				err = s.gateTurn(ctx, p, run, pr)
 			}
 			if err != nil {
+				// A failed step keeps the wait so the reconciler reads the gate again.
+				if _, waits := s.gates[run.TaskID]; !waits {
+					s.gates[run.TaskID] = st
+				}
 				s.fail(ctx, fmt.Errorf("sched: gate %s of task %s: %w", ref, run.TaskID, err))
 			}
 		})
 	})
 	return nil
+}
+
+// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
+func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
 }
 
 // gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
@@ -303,8 +335,8 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	if task.State != model.TaskGating || len(runs) == 0 {
 		return nil
 	}
-	if s.merging[task.ID] {
-		return nil
+	if merging, err := s.hasLease(ctx, task.ID, model.LeaseMerge); err != nil || merging {
+		return err
 	}
 	if s.busy[task.ID] != turnIdle {
 		s.busy[task.ID] = turnAgain
