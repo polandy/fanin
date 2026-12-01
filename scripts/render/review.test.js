@@ -165,7 +165,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.match(await end.innerText(), /6 left for later/);
       await end.locator('button', { hasText: /later/i }).click();
       assert.strictEqual(await cardKey(page), 'q:q2');
-      assert.strictEqual((await segs(page))[0], 'pending');
+      assert.strictEqual((await segs(page))[0], 'cur');
     } finally { await context.close(); }
   });
 
@@ -191,11 +191,26 @@ test('UI-15 the Needs you review mode', async (t) => {
     } finally { await context.close(); }
   });
 
+  await t.test('leaving restores the exact view: scroll, hash and drawer selection', async () => {
+    const { context, page } = await open(browser, daemon, { width: 1280, height: 300 });
+    try {
+      await page.evaluate(() => window.scrollTo(0, 40));
+      await page.evaluate(() => document.querySelector('.node[data-id="down"]').click());
+      await page.waitForSelector('#drawer:not([hidden])');
+      const before = await page.evaluate(() => ({ y: window.scrollY, left: document.getElementById('pipe').scrollLeft, hash: location.hash, sel: document.querySelector('.node.sel').dataset.id }));
+      await page.locator('#needs-btn').click();
+      await page.keyboard.press('j');
+      await page.keyboard.press('j');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#review', { state: 'hidden' });
+      assert.deepStrictEqual(await page.evaluate(() => ({ y: window.scrollY, left: document.getElementById('pipe').scrollLeft, hash: location.hash, sel: document.querySelector('.node.sel').dataset.id })), before);
+      assert.ok(before.y > 0, 'the page was scrolled');
+    } finally { await context.close(); }
+  });
+
   await t.test('keys: go needs a second press, the progress bar jumps, o shows in the pipeline, Esc restores the view', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.evaluate(() => window.scrollTo(0, 5));
-      const before = await page.evaluate(() => ({ y: window.scrollY, hash: location.hash }));
       await page.locator('#needs-btn').click();
       await page.locator('#review .bar button').nth(2).click();
       assert.strictEqual(await cardKey(page), 'go:rdy');
@@ -211,7 +226,6 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.deepStrictEqual(daemon.posts.map((p) => p.url).slice(1), ['/api/v1/tasks/bad/resume']);
       await page.keyboard.press('Escape');
       await page.waitForSelector('#review', { state: 'hidden' });
-      assert.deepStrictEqual(await page.evaluate(() => ({ y: window.scrollY, hash: location.hash })), before);
 
       await page.locator('#needs-btn').click();
       await page.keyboard.press('j');
@@ -237,13 +251,13 @@ test('UI-15 the Needs you review mode', async (t) => {
       await page.keyboard.press('1');
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '7 of 7');
       await page.keyboard.press('1');
-      await page.waitForSelector('#review .rend');
+      await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '1 of 7');
       assert.deepStrictEqual(daemon.posts, [
         { url: '/api/v1/tasks/dw/release', body: { drop_after: 'gone' } },
         { url: '/api/v1/holds/h1/lift', body: {} },
         { url: '/api/v1/projects/z/resume', body: {} },
       ]);
-      assert.match(await page.locator('#review .rend').innerText(), /3 handled/);
+      assert.deepStrictEqual((await segs(page)).slice(4), ['done', 'done', 'done']);
     } finally { await context.close(); }
   });
 

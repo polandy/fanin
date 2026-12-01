@@ -5,12 +5,14 @@
 const DRAWER_PAD = 16;
 const DRAWER_ARMED_GO = 'go:';
 const DRAWER_ARMED_LIFT = 'lift:';
+const DRAWER_ARMED_CANCEL = 'cancel:';
 const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
 const DRAWER_STAGE_OF = { owner: 'running' };
 
 let pipeSel = null;
 let pipeSaved = null;
 let pipeArmed = '';
+let pipeActing = '';
 let pipeTasks = new Map();
 
 const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,13 +53,14 @@ function pipeReveal(id) {
   const pr = pipe.getBoundingClientRect();
   const nr = node.getBoundingClientRect();
   const dr = drawer.getBoundingClientRect();
+  const top = document.querySelector('body > header').offsetHeight + DRAWER_PAD;
   const right = Math.min(pr.right, dr.left) - DRAWER_PAD;
   let dx = 0;
   if (nr.right > right) dx = nr.right - right;
   else if (nr.left < pr.left + DRAWER_PAD) dx = nr.left - pr.left - DRAWER_PAD;
   let dy = 0;
   if (nr.bottom > window.innerHeight - DRAWER_PAD) dy = nr.bottom - window.innerHeight + DRAWER_PAD;
-  else if (nr.top < DRAWER_PAD) dy = nr.top - DRAWER_PAD;
+  else if (nr.top < top) dy = nr.top - top;
   if (dx) pipe.scrollBy({ left: dx, behavior });
   if (dy) window.scrollBy({ top: dy, behavior });
 }
@@ -72,7 +75,17 @@ function pipeArm(key, send) {
     if (pipeArmed === key) { pipeArmed = ''; send(); return; }
     pipeArmed = key;
     renderDrawer();
+    if (review) renderReview();
   };
+}
+
+// pipeDo runs an owner action; review mode reads the label to say what resolved the item.
+async function pipeDo(label, fn) {
+  pipeActing = label;
+  const ok = await fn();
+  pipeActing = '';
+  if (ok && review) reviewActed();
+  return ok;
 }
 
 function pipeQuestion(q) {
@@ -81,13 +94,13 @@ function pipeQuestion(q) {
     onclick: async (ev) => {
       const buttons = ev.target.closest('.now').querySelectorAll('button');
       buttons.forEach((b) => { b.disabled = true; });
-      if (!(await answer(q, String(i + 1)))) buttons.forEach((b) => { b.disabled = false; });
+      if (!(await pipeDo('answered', () => answer(q, String(i + 1))))) buttons.forEach((b) => { b.disabled = false; });
     },
   }, (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : ''), o.description ? el('small', {}, o.description) : null));
   const free = q.allow_text ? el('form', { class: 'free', onsubmit: (ev) => {
     ev.preventDefault();
     const text = ev.target.elements.text.value.trim();
-    if (text) answer(q, text);
+    if (text) pipeDo('answered', () => answer(q, text));
   } }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit' }, 'Send')) : null;
   return [el('p', { class: 'qtext' }, q.question), el('div', { class: 'options' }, opts), free];
 }
@@ -110,7 +123,7 @@ function pipeNow(t, ps) {
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t.gate_verdict));
     acts.push(el('button', { class: 'go' + (pipeArmed === DRAWER_ARMED_GO + t.id ? ' armed' : ''),
-      onclick: pipeArm(DRAWER_ARMED_GO + t.id, () => post('/tasks/' + encodeURIComponent(t.id) + '/go')) },
+      onclick: pipeArm(DRAWER_ARMED_GO + t.id, () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go'))) },
     pipeArmed === DRAWER_ARMED_GO + t.id ? 'Confirm go' : 'Go'));
   } else if (ps === 'fixing') {
     parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t.gate_verdict));
@@ -120,7 +133,13 @@ function pipeNow(t, ps) {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
-    acts.push(el('button', { class: 'resume', onclick: () => post('/tasks/' + encodeURIComponent(t.id) + '/resume') }, 'Resume'));
+    acts.push(el('button', { class: 'resume', onclick: () => pipeDo('resumed', () => post('/tasks/' + encodeURIComponent(t.id) + '/resume')) }, 'Resume'));
+    if (t.state === 'failed') {
+      const key = DRAWER_ARMED_CANCEL + t.id;
+      acts.push(el('button', { class: 'danger' + (pipeArmed === key ? ' armed' : ''),
+        onclick: pipeArm(key, () => pipeDo('cancelled', () => post('/tasks/' + encodeURIComponent(t.id) + '/cancel'))) },
+      pipeArmed === key ? 'Confirm cancel' : 'Cancel task'));
+    }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (ps === 'blocked') {
@@ -140,7 +159,7 @@ function pipeNow(t, ps) {
     const key = DRAWER_ARMED_LIFT + h.id;
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
     acts.push(el('button', { class: 'lift' + (pipeArmed === key ? ' armed' : ''),
-      onclick: pipeArm(key, () => post('/holds/' + encodeURIComponent(h.id) + '/lift')) }, pipeArmed === key ? 'Confirm lift' : 'Lift hold'));
+      onclick: pipeArm(key, () => pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift'))) }, pipeArmed === key ? 'Confirm lift' : 'Lift hold'));
   }
   return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null);
 }
@@ -181,4 +200,4 @@ function renderDrawer() {
   if (input && draft) { input.value = draft; if (typed === document.activeElement) input.focus(); }
 }
 
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && pipeSel !== null) pipeClose(); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && pipeSel !== null && !review) pipeClose(); });
