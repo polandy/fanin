@@ -46,6 +46,7 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 | screen | `read --lines <n> <addr>` | plain text |
 | prompt | `send --json <addr> <text>` | `.started`, `.status`, `.turn` |
 | key | `keys --json <addr> <key>` (an owner's option number, OA-1, or `enter`) | `.status`, `.turn` |
+| typed text | `send --force --json <addr> <text>` (a free-text dialog answer, OA-21) | `.status`, `.turn` |
 | stop | `kill --json <addr>`, then `rm --json <addr>` | exit code |
 | version | `--version` (doctor only) | `hc <semver>` |
 | machines | `machine ls --json` (doctor only) | machine names |
@@ -56,7 +57,7 @@ first argument, so no send can be dropped while claude boots. With a PATH direct
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
 status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
 
-Never used: `send --force` (it would answer a dialog), `wait --children` (see Observe), `interrupt`,
+`send --force` answers a dialog, so only Type uses it. Never used: `wait --children` (see Observe), `interrupt`,
 `server stop` or `server restart`, `keep`.
 
 ## Start (HC-1 to HC-6)
@@ -85,7 +86,7 @@ Never used: `send --force` (it would answer a dialog), `wait --children` (see Ob
 
 A failed screen read, resend or key during Start is an error, not a skipped step.
 
-## Prompt and Press
+## Prompt, Press and Type
 
 - **Prompt** is `hc send <addr> <text>`, never with `--force` and never with `--if`. Error kinds:
   `blocked` (exit 9: the worker waits on a dialog), `finished` (exit 11), `not_found`, `cancelled` and
@@ -95,6 +96,9 @@ A failed screen read, resend or key during Start is an error, not a skipped step
 - **Press** is `hc keys <addr> <key>`. hc lets keys through to a blocked terminal, which is the point: an owner's
   option number answers the dialog (OA-1). `finished` and `not_found` are `ErrPromptRefused`; `invalid_params` is
   `ErrInvalidSpec`; `unavailable` is `ErrUnreachable`.
+- **Type** is `hc send --force <addr> <text>`, after Press opened a dialog's free-text field (OA-21): plain `send`
+  is refused while the terminal is blocked. `finished` and `not_found` are `ErrPromptRefused`; anything else is
+  `ErrUnreachable` and is never resent on its own.
 
 ## Observe (HC-9 to HC-16)
 

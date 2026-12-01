@@ -43,6 +43,19 @@ func (r *Runtime) Press(ctx context.Context, h runtime.RunHandle, key string) er
 	return nil
 }
 
+// Type submits text into the run's open dialog text field with `send --force`, the one forced send (OA-21).
+func (r *Runtime) Type(ctx context.Context, h runtime.RunHandle, text string) error {
+	if _, err := r.hc(ctx, "send", "--force", "--json", h.Pane, text); err != nil {
+		if k := hcKind(err); slices.Contains(refusedKey, k) {
+			return fmt.Errorf("%w: hc refused the text to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, k, err)
+		}
+		return fmt.Errorf("%w: text to %s (terminal %s) failed; read the screen before typing again: %w",
+			runtime.ErrUnreachable, h.Agent, h.Pane, err)
+	}
+	r.notePrompt(h)
+	return nil
+}
+
 // terminal is what `hc get` says about one terminal.
 type terminal struct {
 	Address string            `json:"address"`

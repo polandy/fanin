@@ -54,6 +54,15 @@ func (s Switch) Press(ctx context.Context, h RunHandle, key string) error {
 	return rt.Press(ctx, h, key)
 }
 
+// Type types text through the handle's runtime.
+func (s Switch) Type(ctx context.Context, h RunHandle, text string) error {
+	rt, _, err := s.pick(h.Runtime)
+	if err != nil {
+		return err
+	}
+	return rt.Type(ctx, h, text)
+}
+
 // Observe watches the run through the handle's runtime.
 func (s Switch) Observe(ctx context.Context, h RunHandle) (<-chan RunEvent, error) {
 	rt, _, err := s.pick(h.Runtime)
