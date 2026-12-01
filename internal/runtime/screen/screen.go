@@ -44,7 +44,7 @@ var (
 	// optionLine is a numbered option; group 1 is the cursor, 2 the number, 3 the text.
 	optionLine = regexp.MustCompile(`^(❯\s*)?(\d+)\.\s+(\S.*)$`)
 	// bgFooter is claude's count of live background work below the input box.
-	bgFooter = regexp.MustCompile(`\b\d+ (?:background (?:tasks?|agents?|subagents?|shells?)|shells?)\b`)
+	bgFooter = regexp.MustCompile(`\b\d+ (?:background (?:tasks?|agents?|subagents?|shells?|monitors?)|shells?|monitors?)\b`)
 	// volatile is the timers and token counts that change while nothing else does.
 	volatile = regexp.MustCompile(`\b\d+(?:\.\d+)?(?:[smh]|k? tokens)\b`)
 )
