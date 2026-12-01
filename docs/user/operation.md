@@ -87,6 +87,11 @@ fanin task release t2 --drop-after t1                               # drop only 
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 ```
 
+- A project has at most one open fanin PR. While a task holds one (queued, running, gating, paused, blocked or
+  failed), fanind starts no other task there; the overview and the board list the others under Next with
+  `waits on open PR #<n> of <task>`. That task itself, a task that continues its PR (`--branch`, `--pr`), a
+  stack added with `--after`, a plan and the fix task of a ci hold still start. Merge or cancel the task to free
+  the project.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that

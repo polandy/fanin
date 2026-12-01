@@ -55,11 +55,20 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7).
+// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7). A task
+// that would pile a second PR onto the project's open one waits (CH-8).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	open, err := s.openPRs(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	fixes, err := s.ciFixes(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
@@ -69,41 +78,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		if _, ok := s.picking[t.ID]; ok {
 			continue
 		}
-		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		}
-		if !held {
-			return t, true, nil
-		}
-	}
-	return model.Task{}, false, nil
-}
-
-// ciFixSlots is how many slots past max_parallel a ci hold's fix task may take (see SCENARIOS MG-8).
-const ciFixSlots = 1
-
-// ciFixTask returns the ready fix task of the project's ci hold that no picker holds and no other hold blocks.
-func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	holds, err := s.d.Store.Holds(ctx, p.Name)
-	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-	}
-	fixes := map[model.TaskID]bool{}
-	for _, h := range holds {
-		if h.Kind == model.HoldCI {
-			fixes[h.FixTask] = true
-		}
-	}
-	if len(fixes) == 0 {
-		return model.Task{}, false, nil
-	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
-	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
+		if _, capped := model.PileUp(t, open); capped && !fixes[t.ID] {
 			continue
 		}
 		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
@@ -189,6 +164,13 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		return
 	} else if held {
 		log.InfoContext(ctx, "sched: "+heldDetail(h))
+		return
+	}
+	if o, capped, err := s.pileUp(ctx, p, task); err != nil {
+		s.fail(ctx, fmt.Errorf("sched: read the open PRs of %s before a spawn: %w", p.Name, err))
+		return
+	} else if capped {
+		log.InfoContext(ctx, "sched: "+o.Reason())
 		return
 	}
 	if err := s.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {

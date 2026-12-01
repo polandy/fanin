@@ -185,7 +185,7 @@ function renderBoard() {
         el('button', { onclick: () => post('/holds/' + encodeURIComponent(h.id) + '/lift') }, 'Lift'))));
     return el('section', { class: 'card' }, el('h2', {}, b.project),
       el('h3', {}, 'Done (' + b.done.count + ')'), taskList(b.done.newest),
-      el('h3', {}, 'Next'), taskList(b.next, (t) => (t.blocked ? el('span', { class: 'muted' }, 'blocked') : null)),
+      el('h3', {}, 'Next'), taskList(b.next, (t) => (t.blocked ? el('span', { class: 'muted' }, t.reason || 'blocked') : null)),
       el('h3', {}, 'Waiting on you'), taskList(b.waiting),
       el('h3', {}, 'Ready for go (' + b.ready.length + ')'), readyList(b.ready),
       el('h3', {}, 'CI and merge holds'), holds,

@@ -196,11 +196,17 @@ func TestFaninReview(t *testing.T) {
 		cfg.Projects[0].MaxParallel = 2
 		r, rv := reviewRig(t, cfg, noReviewPR(headFirst), greenAt(headFirst))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		r.addTask(ownerTask("a0"))
+		r.sql(`UPDATE tasks SET state = 'done' WHERE id = 'a0'`)
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.await(rv.held)
-		second := r.startPR("a2", "")
+		stacked := ownerTask("a2")
+		stacked.After = []model.TaskID{"a0"}
+		r.addTask(stacked)
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		second := r.run(RunID("a2", 1))
 		if second.Slot != 2 {
 			t.Errorf("slot of a2 = %d, want 2 while a1 is reviewed", second.Slot)
 		}

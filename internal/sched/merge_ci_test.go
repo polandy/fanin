@@ -103,8 +103,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		hs := r.holds()
@@ -215,8 +214,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		ci := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.baseCI = ci
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		h := r.holds()[0]

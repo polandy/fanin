@@ -17,9 +17,10 @@ const boardDoneShown = 4
 const boardFailedShown = 4
 
 // buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done;
-// unparsed holds the waiting reason of each task whose gate verdict could not be read.
+// unparsed holds the waiting reason of each task whose gate verdict could not be read, capped that of each queued
+// task behind its project's open PR (SCENARIOS CH-8).
 func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
-	unparsed map[string]string) ([]wire.BoardProject, error) {
+	unparsed, capped map[string]string) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
@@ -100,6 +101,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 				bt.Reason = waitsOnPrefix + strings.Join(dead, ", ")
 				b.Waiting = append(b.Waiting, bt)
 				continue
+			}
+			if reason, ok := capped[t.ID]; ok {
+				bt.Blocked, bt.Reason = true, reason
 			}
 			b.Next = append(b.Next, bt)
 		case t.State == string(model.TaskRunning):

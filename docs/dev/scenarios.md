@@ -917,6 +917,18 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-12-01 (two takeover PRs waited 19 hours behind new tasks and ended in merge
   conflicts). Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
+**CH-8**
+- Given: a project has a task with an open fanin PR that is not merged: the task is queued, running, gating,
+  paused, `needs_owner` or failed.
+- Then: the scheduler starts no other task of that project, so new work never piles a second PR onto the base.
+  Let through are the task itself (its resume, a fix nudge, a conflict run), a task that continues that PR (same
+  `pr` or `branch`), a stack queued with `--after`, a plan task and the fix task of a ci hold. A done or canceled
+  task frees the cap. The board, the snapshot and the overview list a capped task under Next with the reason
+  `waits on open PR #<n> of <task>: one open PR per project`. An unreadable task or run spawns nothing.
+- Source: owner decision 2026-12-01 (after three failed review runs a task went to the owner, its slot freed and
+  the next task started from the base). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
+  `internal/api/board_pileup_test.go`. Mark: CHANGES.
+
 ## 10. watch-agents, arm/park/check, Stop hook
 
 These scenarios cover how the owner session learns that a worker settled.

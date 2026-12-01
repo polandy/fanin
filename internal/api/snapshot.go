@@ -80,6 +80,8 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	live := map[string]bool{}
 	// unparsed are the waiting reasons of the tasks whose latest gate verdict could not be read.
 	unparsed := map[string]string{}
+	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
+	open := map[string][]model.OpenPR{}
 	for _, t := range tasks {
 		dto := taskDTO(t)
 		reason, err := s.withVerdict(ctx, t, &dto)
@@ -95,6 +97,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		runs, err := src.Runs(ctx, t.ID)
 		if err != nil {
 			return wire.Snapshot{}, fmt.Errorf("read runs of task %q: %w", t.ID, err)
+		}
+		if o, ok := model.HeldPR(t, runs); ok {
+			open[t.Project] = append(open[t.Project], o)
 		}
 		nudges, err := src.NudgeCounts(ctx, t.ID)
 		if err != nil {
@@ -137,7 +142,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	for _, p := range snap.Projects {
 		snap.ProjectInfo = append(snap.ProjectInfo, projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo))
 	}
-	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed)
+	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open))
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
@@ -149,6 +154,26 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
 	}
 	return snap, nil
+}
+
+// pileUps returns why each queued task waits behind its project's open PR; a ci hold's fix task never does.
+func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string]string {
+	fixes := map[model.TaskID]bool{}
+	for _, h := range holds {
+		if h.Kind == model.HoldCI {
+			fixes[h.FixTask] = true
+		}
+	}
+	out := map[string]string{}
+	for _, t := range tasks {
+		if t.State != model.TaskQueued || fixes[t.ID] {
+			continue
+		}
+		if o, capped := model.PileUp(t, open[t.Project]); capped {
+			out[string(t.ID)] = o.Reason()
+		}
+	}
+	return out
 }
 
 // projectOrder lists the configured projects in order, then every other project in seen, sorted.
