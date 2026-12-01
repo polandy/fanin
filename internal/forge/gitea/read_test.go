@@ -24,7 +24,7 @@ func TestPR(t *testing.T) {
 		}
 		at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
 		want := forge.PR{
-			Repo: repo, Number: number, Title: title, URL: "https://git.example.com/acme/widget/pulls/42",
+			Repo: repo, Number: number, Title: title, Body: prBody, URL: "https://git.example.com/acme/widget/pulls/42",
 			State: forge.StateOpen, Mergeable: forge.MergeableYes, HeadBranch: headBranch, HeadSHA: headSHA,
 			BaseBranch: baseBranch,
 			Checks: []forge.Check{

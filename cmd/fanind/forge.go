@@ -171,9 +171,8 @@ func (f *forges) ReviewText(ctx context.Context, p config.Project, pr int) (stri
 	return review.LatestText(comments)
 }
 
-// Merge squash-merges PR pr of p with the subject "<title> (#n)"; a PR already merged is success, and the forge
-// retries a network failure only after checking for MERGED (SCENARIOS MG-6).
-func (f *forges) Merge(ctx context.Context, p config.Project, pr int) error {
+// Merge squash-merges PR pr of p bound to head ("" is its current head) with p's merge trailers (SCENARIOS MG-6).
+func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head string) error {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
 		return err
@@ -189,7 +188,19 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int) error {
 	if view.State == forge.StateMerged {
 		return nil
 	}
-	req, err := forge.NewSquash(view, nil)
+	if head != "" && view.HeadSHA != head {
+		return fmt.Errorf("%w: %s#%d: head is %s, the gate passed %s; gate the new head first", forge.ErrHeadMoved,
+			repo, pr, view.HeadSHA, head)
+	}
+	trailers := make([]forge.Trailer, 0, len(p.Merge.Trailers))
+	for i, line := range p.Merge.Trailers {
+		t, err := forge.ParseTrailer(line)
+		if err != nil {
+			return fmt.Errorf("merge.trailers[%d] of %s: %w", i, p.Name, err)
+		}
+		trailers = append(trailers, t)
+	}
+	req, err := forge.NewSquash(view, trailers)
 	if err != nil {
 		return err
 	}

@@ -407,7 +407,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
    `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
    model, or opencode in the sandbox).
 
-## Merge (MG-1 to MG-5, MG-8, MG-11, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, LN-6)
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -431,8 +431,18 @@ runs at a time:
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
   that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
-- `Deps.Merger.Merge` merges the PR; `merged` is logged and the task moves to `post_merge` with `merged #<n>`.
-  A failed merge goes to the owner.
+- `Deps.Merger.Merge` squash-merges the PR bound to a head (MG-6): the head of a green re-gate, else the go's head,
+  else the PR's head when fanind reads it before the merge. `merged` is logged and the task moves to `post_merge`
+  with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
+  merge goes to the owner.
+- The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
+  ` (#<n>)`, the body is a summary of the PR description followed by the `merge.trailers` lines. The summary
+  (`forge.SquashSummary`) drops HTML comments, fenced blocks, headings, checklist items, attribution lines and the
+  sections `Test plan`, `Testing`, `Tests`, `How to test`, `Setup`, `Checklist`, `Verification` and `Screenshots`,
+  and keeps at most 12 lines. An empty description gives a body of trailers only. A title without a Conventional
+  Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`) or a malformed trailer merges nothing
+  and goes to the owner as a failed merge.
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends
   succeeded, the task `done` and the pane is closed. A failed hook leaves its hold: the PR counts as merged, the
   detail is `ERROR #<n>: post-merge hook failed: <last line>; merging held for all slots until 'fanin hold lift
@@ -695,13 +705,14 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - Wiring `resultwatch` to `report.Service`.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
-- The squash body that `fanind`'s merger sends has no trailers yet.
+- A merge without a go head and without a re-gate binds to the head fanind reads just before the merge, not to
+  the head the gate passed.
 - The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is
   not in flight, and a gating task with nothing in flight after a merge error; each needs the owner today.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
-- AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`, the
-  squash title with the PR number (MG-6), remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
+- AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
+  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`

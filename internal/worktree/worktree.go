@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -41,7 +42,7 @@ const (
 )
 
 // Types are the Conventional Commit types a branch may take from its hint.
-var Types = []string{"feat", "fix", "docs", "chore", "refactor", "test", "ci"}
+var Types = forge.CommitTypes
 
 // How much of the hint goes into a slug.
 const (

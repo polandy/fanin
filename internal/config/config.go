@@ -291,6 +291,8 @@ type Merge struct {
 	Policy string `yaml:"policy"`
 	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
+	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
+	Trailers []string `yaml:"trailers,omitempty"`
 }
 
 // Gate holds the wait limits of the gate per forge kind.

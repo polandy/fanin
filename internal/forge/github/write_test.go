@@ -165,6 +165,27 @@ func TestSquashMerge(t *testing.T) {
 			t.Errorf("err = %v, want ErrNotOpen", err)
 		}
 	})
+	t.Run("MG-6_a_head_that_moved_before_the_merge_is_not_merged", func(t *testing.T) {
+		c, r := newClient(t)
+		d := prDoc()
+		d["headRefOid"] = "fff999"
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
+			t.Errorf("err = %v, want ErrHeadMoved", err)
+		}
+		if n := len(r.Calls()); n != 1 {
+			t.Errorf("%d gh calls, want only the view", n)
+		}
+	})
+	t.Run("MG-6_a_head_the_forge_says_moved_is_not_retried", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1,
+			Stderr: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"})
+		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
+			t.Errorf("err = %v, want ErrHeadMoved", err)
+		}
+	})
 	t.Run("MG-6_non_network_failure_is_not_retried", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})

@@ -17,7 +17,7 @@ import (
 const ListLimit = 1000
 
 const (
-	viewFields = "number,title,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	viewFields = "number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
 	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
 
 	typeCheckRun      = "CheckRun"
@@ -45,6 +45,7 @@ var (
 type prJSON struct {
 	Number      int         `json:"number"`
 	Title       string      `json:"title"`
+	Body        string      `json:"body"`
 	URL         string      `json:"url"`
 	State       string      `json:"state"`
 	Mergeable   string      `json:"mergeable"`
@@ -186,7 +187,7 @@ func decodeStrict(out []byte, v any) error {
 func convertPR(repo string, raw prJSON) (forge.PR, error) {
 	state, okState := oneOf(raw.State, prStates)
 	pr := forge.PR{
-		Repo: repo, Number: raw.Number, Title: raw.Title, URL: raw.URL, State: state,
+		Repo: repo, Number: raw.Number, Title: raw.Title, Body: raw.Body, URL: raw.URL, State: state,
 		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName,
 	}
 	if raw.Mergeable != "" {

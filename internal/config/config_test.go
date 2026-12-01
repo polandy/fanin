@@ -233,6 +233,15 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	}
 }
 
+// TestLoadMergeTrailersMG6 covers SCENARIOS MG-6: merge.trailers end every squash body of the project.
+func TestLoadMergeTrailersMG6(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  trailers: [\"Merged-By: fanind\"]\n"}))
+	alpha, _ := cfg.Project(projAlpha)
+	if diff := cmp.Diff([]string{"Merged-By: fanind"}, alpha.Merge.Trailers); diff != "" {
+		t.Errorf("alpha trailers (-want +got):\n%s", diff)
+	}
+}
+
 func TestLoadReviewChecksOC10(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "review_checks:\n  - kind: render\n" +
 		"  - kind: render\n    artifact: shots\n    widths: [800]\n    max_files: 3\n    max_bytes: 1000\n"}))
@@ -321,6 +330,10 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
+		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},
+			alpha, []string{"/merge/trailers/0"}},
+		{"MG-6_merge_trailer_key_with_a_space", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"A B: x\"]\n"},
+			alpha, []string{"/merge/trailers/0"}},
 		// max_parallel replaces lanes (see SCENARIOS LN-2).
 		{"LN-2_max_parallel_zero", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2",
 			"max_parallel: 0", 1)}, alpha, []string{"/max_parallel", "minimum"}},

@@ -30,7 +30,7 @@ type blockingMerger struct {
 	calls int
 }
 
-func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int) error {
+func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, _ string) error {
 	m.mu.Lock()
 	m.calls++
 	first := m.calls == 1
