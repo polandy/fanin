@@ -6,6 +6,8 @@ Status: spec of record. Its scenarios are HC-1 to HC-18 in [`scenarios.md`](../s
 [`runtime-herdr.md`](runtime-herdr.md). It drives `hc` (herdr-core, 0.1.22 or newer) instead of `herdr`. The spike
 in [`hc-program-status.md`](hc-program-status.md) is the evidence for every status rule below. The interface, the
 `RunEvent` types and the sentinels stay as they are; callers never know which adapter runs a task.
+[ADR-0003](../adr/0003-worker-runtime-hc.md) makes hc the target runtime for interactive workers, with `fanind` as
+its only client; this spec covers the adapter as it is today.
 
 Every `hc` call goes through `runtime.Runner`, every wait through the injected `Clock`. The adapter supports
 `Kind` claude only; an opencode spec is `ErrInvalidSpec` before any `hc` call (see Config).

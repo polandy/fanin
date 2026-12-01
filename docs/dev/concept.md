@@ -56,6 +56,9 @@ scenarios fanin must pass.
   a `result.json` in the run directory is the fallback for workers without MCP. The worker's agent hooks send a
   heartbeat on every tool call and refuse a stop without a result. Pane text is read only to detect dialogs and
   stalls (the fingerprint only for runs without hooks), never to find the result.
+- Interactive workers move to terminals hosted by hc, behind fanin's own terminal interface; `fanind` is hc's
+  only client and herdr stays the default until every worker kind runs under hc
+  ([ADR-0003](adr/0003-worker-runtime-hc.md), steps in [Worker runtime](#worker-runtime-adr-0003)).
 
 ### D3. SQLite is the single source of truth
 
@@ -164,3 +167,29 @@ Each step keeps the bash orchestrator running and can be rolled back on its own:
 6. Structured worker result in the old path too, pane text only as the fallback.
 7. The PR path moves to fanin project by project, low-risk projects first.
 8. The bash loops are retired.
+
+### Worker runtime (ADR-0003)
+
+One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.md) is the decision.
+
+1. The hc adapter (`worker_runtime: hc`, [`spec/runtime-hc.md`](spec/runtime-hc.md)). Done. Next: one low-risk
+   Claude project switches to hc and runs real tasks.
+2. `docs`: ADR-0003. Done.
+3. `feat(runtime)`: hc JSON-RPC client over one `hc connect` per core; it replaces the per-call CLI and the
+   `hc events` process. Contract test on recorded fixtures; `fanin doctor` checks version and protocol generation.
+4. `feat(runtime)`: `Screen`, `Interrupt` and `Attach` (stream plus input) on `WorkerRuntime`; herdr answers
+   `Attach` with a "not supported" sentinel.
+5. `feat(api)`: `POST /runs/{id}/prompt`, `/keys`, `/interrupt`, `/stop` and their CLI commands, for both runtimes.
+6. `feat(sched)`: takeover as a run state with `owner_attached` and `owner_released` events; nudges and stall
+   timers pause while it holds.
+7. `feat(api)`: terminal stream route (SSE out, POST in), observe and control modes, owner token.
+8. `feat(ui)`: run panel on the task page: state, prompt box, dialog buttons, live terminal, Take over, Stop.
+9. `feat(cli)`: `fanin attach <task|run>`.
+10. Spike, then `feat(runtime)`: opencode under hc; the sandbox wrapper wraps any terminal runtime.
+11. `feat(sched)`: workers on remote hosts, with its own spec for worktree preparation there.
+12. Fewer screen reads, one PR each: no trust dialog before start; permission prompts through a hook as a
+    structured question; the background footer.
+13. `chore(runtime)`: hc becomes the default; after a set number of clean tasks per project, `internal/runtime/herdr`
+    and the `worker_runtime` key go.
+
+Steps 5 and 6 hold even if the hc decision were reversed.
