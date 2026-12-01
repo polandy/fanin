@@ -18,6 +18,33 @@
   "claude": "herdr",
   "opencode": "headless"
  },
+ "placement": [
+  {
+   "project": "honeycomb",
+   "host": "nuc",
+   "max_parallel": 3
+  },
+  {
+   "project": "fanin",
+   "host": "nuc",
+   "max_parallel": 3
+  },
+  {
+   "project": "Stella",
+   "host": "sentinel",
+   "max_parallel": 2
+  },
+  {
+   "project": "nixos-server",
+   "host": "sentinel",
+   "max_parallel": 1
+  },
+  {
+   "project": "JIT-Pack",
+   "host": "nuc",
+   "max_parallel": 2
+  }
+ ],
  "tasks": [
   {
    "ID": "fanin-cutover-2",
@@ -704,6 +731,11 @@
   {
    "name": "sentinel",
    "warning": "the host did not answer within 5 s; its workers are not listed",
+   "workers": [],
+   "last_seen": "2026-11-28T11:57:00Z"
+  },
+  {
+   "name": "spare",
    "workers": []
   }
  ]

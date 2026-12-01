@@ -244,8 +244,8 @@ func TestSnapshot(t *testing.T) {
 		}}
 		got := snapshot(t, newFleetEnv(t, fleet)).Hosts
 		want := []wire.Host{
-			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}},
-			{Name: "box", Workers: []wire.Worker{
+			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}, Projects: []string{}},
+			{Name: "box", Projects: []string{}, Reachable: true, LastSeen: &t0, Workers: []wire.Worker{
 				{Agent: "w1", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunStalled), WaitingOwner: true},
 				{Agent: "w2", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunWorking)},
 				{Agent: "o1", Project: projAlpha, Kind: wire.WorkerOwner, Status: "idle"},

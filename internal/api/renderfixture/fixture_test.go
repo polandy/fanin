@@ -87,8 +87,8 @@ func TestUI1_FixtureServesSnapshot(t *testing.T) {
 			warned++
 		}
 	}
-	if len(snap.Hosts) != 2 || warned != 1 {
-		t.Errorf("hosts = %+v, want 2 hosts, 1 unreachable", snap.Hosts)
+	if len(snap.Hosts) != 3 || warned != 1 {
+		t.Errorf("hosts = %+v, want 3 hosts, 1 unreachable", snap.Hosts)
 	}
 	if snap.LastSeq == 0 {
 		t.Error("last_seq = 0, want the fixture's events")
@@ -179,5 +179,44 @@ func TestUI3_FixtureKindsMayBeEmpty(t *testing.T) {
 	}
 	if kind, rt := fx.Kind("a", ""); kind != "" || rt != "" {
 		t.Errorf("Kind = %q, %q, want both empty", kind, rt)
+	}
+}
+
+// see SCENARIOS UI-9: the fixture's hosts carry their load: a busy host, a host without projects and an unreachable
+// host that keeps its load and the time it was last read.
+func TestUI9_FixtureHostsCarryTheirLoad(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	var busy, empty, stale int
+	for _, host := range snap.Hosts {
+		switch {
+		case !host.Reachable && host.LastSeen != nil && host.Capacity > 0 && len(host.Projects) > 0:
+			stale++
+		case host.Reachable && host.Capacity == 0 && len(host.Projects) == 0:
+			empty++
+		case host.Reachable && host.Used > 0 && host.Capacity > 0:
+			busy++
+		}
+	}
+	if busy != 1 || empty != 1 || stale != 1 {
+		t.Errorf("hosts = %+v, want one busy, one without projects and one unreachable with its load", snap.Hosts)
+	}
+}
+
+// see SCENARIOS UI-9: a placement that names a project outside "projects" is an error at load.
+func TestUI9_FixturePlacementNamesKnownProjects(t *testing.T) {
+	_, err := Load(strings.NewReader(`{"now":"2026-11-28T12:00:00Z","projects":["a"],
+		"placement":[{"project":"b","host":"h","max_parallel":1}]}`))
+	if !errors.Is(err, ErrFixture) {
+		t.Errorf("Load = %v, want ErrFixture", err)
 	}
 }
