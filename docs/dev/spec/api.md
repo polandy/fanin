@@ -128,4 +128,5 @@ refused; a route registered from its own function; the snapshot golden file (`go
 SSE after a store write, waiting on a channel; resume by cursor; keep-alive from the manual clock. `owner_routes_test.go`: every owner route through the client with a fake
 `Deliverer`, its failure codes (cancel: done, unknown, no token, bad body), and `wait` with a cursor, a cancel and a bad parameter. `webhook_routes_test.go`:
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each
-outcome's and error's status.
+outcome's and error's status. `task_read_test.go` (UI-10): the whole task with runs, tail, question history and
+verdicts; the tail cap; a closed task after a restart; a task without runs; 404, 400 and a 500 for each failed read.

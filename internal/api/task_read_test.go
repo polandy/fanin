@@ -39,15 +39,15 @@ func serveSource(t *testing.T, src Source) *client.Client {
 func fillTaskRead(t *testing.T, e *env, tail string) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "first", Shape: model.ShapePR}); err != nil {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "read me", Shape: model.ShapePR}); err != nil {
 			return err
 		}
 		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, "dispatched"); err != nil {
 			return err
 		}
 		for _, r := range []model.Run{
-			{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/x", Token: "run-secret", State: model.RunStarting},
-			{ID: "r2", TaskID: "t1", Number: 2, Branch: "feat/x", Token: "run-secret-2", State: model.RunStarting},
+			{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/read", Token: "run-secret", State: model.RunStarting},
+			{ID: "r2", TaskID: "t1", Number: 2, Branch: "feat/read", Token: "run-secret-2", State: model.RunStarting},
 		} {
 			if err := tx.CreateRun(ctx, r); err != nil {
 				return err
@@ -64,7 +64,7 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 			return err
 		}
 		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r2",
-			Question: "alpha: again?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}}); err != nil {
+			Question: "alpha: again?", Options: []model.Option{{Label: "again"}, {Label: "stop"}}}); err != nil {
 			return err
 		}
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "t1",
@@ -73,7 +73,7 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 	})
 }
 
-// TestTaskReadAnswersTheWholeTask covers UI-10: one task with its runs and tail, the question history with who
+// TestTaskReadAnswersTheWholeTask covers UI-10 (see SCENARIOS UI-10): one task with its runs and tail, the question history with who
 // answered, its gate verdicts and its event log; the snapshot never carries the tail.
 func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	e := newEnv(t)
@@ -118,7 +118,7 @@ func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	}
 }
 
-// TestTaskReadCapsTheTail covers the tail cap of UI-10: the newest MaxTailBytes are kept, flagged as cut.
+// TestTaskReadCapsTheTail covers the tail cap of UI-10 (see SCENARIOS UI-10): the newest MaxTailBytes are kept, flagged as cut.
 func TestTaskReadCapsTheTail(t *testing.T) {
 	e := newEnv(t)
 	tail := strings.Repeat("old line ü\n", MaxTailBytes/5) + "newest line"
@@ -140,7 +140,7 @@ func TestTaskReadCapsTheTail(t *testing.T) {
 	}
 }
 
-// TestTaskReadAClosedTaskAfterARestart covers UI-10: a task closed before fanind restarted still answers.
+// TestTaskReadAClosedTaskAfterARestart covers UI-10 (see SCENARIOS UI-10): a task closed before fanind restarted still answers.
 func TestTaskReadAClosedTaskAfterARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	ctx := context.Background()
@@ -186,7 +186,7 @@ func TestTaskReadAClosedTaskAfterARestart(t *testing.T) {
 	}
 }
 
-// TestTaskReadWithoutRuns covers UI-10: a task without runs answers empty lists, never null.
+// TestTaskReadWithoutRuns covers UI-10 (see SCENARIOS UI-10): a task without runs answers empty lists, never null.
 func TestTaskReadWithoutRuns(t *testing.T) {
 	e := newEnv(t)
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -196,18 +196,14 @@ func TestTaskReadWithoutRuns(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", resp.StatusCode, resp.Body)
 	}
-	var body map[string]json.RawMessage
-	if err := json.Unmarshal(resp.Body, &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	for _, k := range []string{"runs", "questions", "verdicts"} {
-		if string(body[k]) != "[]" {
-			t.Errorf("%s = %s, want []", k, body[k])
+	for _, want := range []string{`"runs":[]`, `"questions":[]`, `"verdicts":[]`} {
+		if !strings.Contains(string(resp.Body), want) {
+			t.Errorf("body = %s, want %s", resp.Body, want)
 		}
 	}
 }
 
-// TestTaskReadFailures covers the failure codes of UI-10.
+// TestTaskReadFailures covers the failure codes of UI-10 (see SCENARIOS UI-10).
 func TestTaskReadFailures(t *testing.T) {
 	e := newEnv(t)
 	tests := []struct {
@@ -280,7 +276,7 @@ func (f failingReads) NudgeCounts(ctx context.Context, id model.TaskID) (map[mod
 	return f.Store.NudgeCounts(ctx, id)
 }
 
-// TestTaskReadFailsClosedOnAnUnreadableStore covers UI-10: any failed read is a 500 with only the error body.
+// TestTaskReadFailsClosedOnAnUnreadableStore covers UI-10 (see SCENARIOS UI-10): any failed read is a 500 with only the error body.
 func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "tail")

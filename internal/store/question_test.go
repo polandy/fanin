@@ -41,7 +41,9 @@ func TestOwnerQuestions(t *testing.T) {
 	}
 
 	clk.Advance(time.Minute)
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, id, "now", model.AnsweredByOwner) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, id, "now", model.AnsweredByOwner)
+	})
 	got, err := s.Question(ctx, id)
 	if err != nil {
 		t.Fatal(err)
@@ -83,9 +85,13 @@ func TestOwnerQuestionFailures(t *testing.T) {
 			return second(tx.AskQuestion(ctx, question("nope")))
 		}, ErrNotFound},
 		{caseDup, func(ctx context.Context, tx *Tx) error { return second(tx.AskQuestion(ctx, answered)) }, nil},
-		{"empty answer", func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, "q1", " ", model.AnsweredByOwner) },
+		{"empty answer", func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", " ", model.AnsweredByOwner)
+		},
 			ErrInvalid},
-		{"answered twice", func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, "q1", "now", model.AnsweredByOwner) },
+		{"answered twice", func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", "now", model.AnsweredByOwner)
+		},
 			ErrNotFound},
 	}
 	for _, tt := range tests {
@@ -140,7 +146,9 @@ func TestOpenTaskQuestion(t *testing.T) {
 		t.Errorf("OpenTaskQuestion = %q %s text=%v, want the newest %q dialog without text", got.ID, got.Kind,
 			got.AllowText, second)
 	}
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, second, "now", model.AnsweredByOwner) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, second, "now", model.AnsweredByOwner)
+	})
 	if got, err := s.OpenTaskQuestion(ctx, "t1"); err != nil || got.ID != first {
 		t.Errorf("OpenTaskQuestion after the answer = %q %v, want %q", got.ID, err, first)
 	}
@@ -229,7 +237,9 @@ func TestOpenRunQuestions(t *testing.T) {
 		})
 		clk.Advance(time.Second)
 	}
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, ids["answered"], "now", model.AnsweredByOwner) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, ids["answered"], "now", model.AnsweredByOwner)
+	})
 	var got []string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		qs, err := tx.OpenRunQuestions(ctx, "r1")

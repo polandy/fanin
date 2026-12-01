@@ -76,6 +76,13 @@ func (c *Client) command(ctx context.Context, path string) (wire.Ack, error) {
 	return ack, err
 }
 
+// Task calls GET /api/v1/tasks/{id}: one task, open or closed, with its runs, questions, verdicts and events.
+func (c *Client) Task(ctx context.Context, task string) (wire.TaskDetail, error) {
+	var d wire.TaskDetail
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task), nil, &d)
+	return d, err
+}
+
 // Questions calls GET /api/v1/questions.
 func (c *Client) Questions(ctx context.Context) (wire.Questions, error) {
 	var qs wire.Questions

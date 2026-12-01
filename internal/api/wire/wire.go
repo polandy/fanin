@@ -129,6 +129,10 @@ type Run struct {
 	Result    *Result   `json:"result,omitempty"`
 	StartedAt time.Time `json:"started_at"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
+	// Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
+	Tail string `json:"tail,omitempty"`
+	// TailTruncated says the task read kept only the newest part of the tail.
+	TailTruncated bool `json:"tail_truncated,omitempty"`
 }
 
 // Option is one choice of an owner question.
@@ -153,6 +157,10 @@ type Question struct {
 	// TaskRevision is the task's revision when the question was asked; an answer names it.
 	TaskRevision int64     `json:"task_revision"`
 	AskedAt      time.Time `json:"asked_at"`
+	// Answer, AnsweredAt and AnsweredBy (owner, pane or fanin) are set on an answered question of a task read.
+	Answer     string    `json:"answer,omitempty"`
+	AnsweredAt time.Time `json:"answered_at,omitzero"`
+	AnsweredBy string    `json:"answered_by,omitempty"`
 }
 
 // Hold is an active project hold.
@@ -359,6 +367,16 @@ type TaskRequest struct {
 	PR     int    `json:"pr,omitempty"`
 	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
+}
+
+// TaskDetail is the answer of GET /api/v1/tasks/{id}: one task, open or closed, with its runs, every question,
+// its gate verdicts and its event log, each oldest first.
+type TaskDetail struct {
+	Task      Task       `json:"task"`
+	Runs      []Run      `json:"runs"`
+	Questions []Question `json:"questions"`
+	Verdicts  []Event    `json:"verdicts"`
+	Events    []Event    `json:"events"`
 }
 
 // Tasks is the answer of GET /api/v1/tasks.

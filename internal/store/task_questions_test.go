@@ -12,7 +12,7 @@ import (
 )
 
 // TestTaskQuestionsListsTheHistory covers the question history of UI-10: every question of one task, oldest first,
-// with its answer and who answered it.
+// with its answer and who answered it (see SCENARIOS UI-10).
 func TestTaskQuestionsListsTheHistory(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
@@ -30,10 +30,10 @@ func TestTaskQuestionsListsTheHistory(t *testing.T) {
 		if _, err := tx.AskQuestion(ctx, question("t2")); err != nil {
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, ids["owner"], "now", model.AnsweredByOwner); err != nil {
+		if err := tx.AnswerQuestion(ctx, ids["owner"], "ship it", model.AnsweredByOwner); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, ids["pane"], "later", model.AnsweredByPane)
+		return tx.AnswerQuestion(ctx, ids["pane"], "after the audit", model.AnsweredByPane)
 	})
 	got, err := s.TaskQuestions(ctx, "t1")
 	if err != nil {
@@ -47,7 +47,7 @@ func TestTaskQuestionsListsTheHistory(t *testing.T) {
 	for _, q := range got {
 		rows = append(rows, row{q.ID, q.Answer, q.AnsweredBy})
 	}
-	want := []row{{ids["owner"], "now", model.AnsweredByOwner}, {ids["pane"], "later", model.AnsweredByPane},
+	want := []row{{ids["owner"], "ship it", model.AnsweredByOwner}, {ids["pane"], "after the audit", model.AnsweredByPane},
 		{ids["open"], "", ""}}
 	if d := cmp.Diff(want, rows); d != "" {
 		t.Errorf("UI-10 questions of t1, oldest first (-want +got):\n%s", d)
@@ -65,7 +65,7 @@ func TestAnswerQuestionNeedsAKnownAnswerer(t *testing.T) {
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return second(tx.AskQuestion(ctx, q)) })
 	for _, by := range []model.AnsweredBy{"", "someone"} {
 		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
-			return tx.AnswerQuestion(ctx, "q1", "now", by)
+			return tx.AnswerQuestion(ctx, "q1", "ship it", by)
 		})
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("AnswerQuestion by %q: %v, want ErrInvalid", by, err)
