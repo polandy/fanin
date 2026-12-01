@@ -109,7 +109,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   `working` event moves it back. A `bg-shell` stall only marks the run. A run that waits on the owner is spared
   (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
-  stall clock (AW-10).
+  stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
+  background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
+  hold began, then the ladder climbs as usual (AW-29).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
@@ -121,13 +123,14 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - the worker is working;
   - the worker is blocked on a dialog;
   - the run or its task holds the project lock;
-  - the worker's own background-shell footer has been there for less than `BGFooterMax` (180 min);
+  - the worker has waited on its own background work (a `background` event or a `bg-shell` stall) for less than
+    `BGFooterMax` (180 min);
   - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
     agent being gone. An unknown state never ends a run.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
-  paused once it has used `max_runs_per_task` runs. A dialog, a held lock, an own background shell or an unknown
+  paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.

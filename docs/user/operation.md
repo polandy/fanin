@@ -192,7 +192,8 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 ## Stuck and spent workers
 
-A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. The fresh
+A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle
+while its own background shell, task or monitor runs is not stalled, for up to 180 min. The fresh
 run's prompt carries a handover: state, open items, branch, last errors and the pane tail. A spent budget
 (`budgets` in the config) does the same, and so does a run still working `worker_max_wall` after its start. A worker that stops without a result is waited for while a background
 shell runs, then nudged to continue, then to push. After that its task is needs-owner, with the unpushed commits
