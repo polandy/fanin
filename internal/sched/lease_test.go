@@ -82,10 +82,23 @@ func (h *harness) expire(kind model.LeaseKind) {
 	h.advance(leaseTerm(h.s.projects[0], kind) + ReconcileEvery)
 }
 
-// settled waits until no background work holds a lease, so a clock jump cannot expire a read that already returned.
+// settled waits for an idle loop with no lease held, so a clock jump cannot expire a read that already returned.
 func (h *harness) settled() {
 	h.t.Helper()
-	h.until(func() bool { return len(h.leases()) == 0 })
+	h.until(h.calm)
+}
+
+// calm reports whether the loop last waited idle and no lease is left; one step can end a lease and take the next.
+func (h *harness) calm() bool {
+	if !h.idle.Load() {
+		return false
+	}
+	ls, err := h.st.Leases(h.t.Context())
+	if err != nil {
+		h.t.Errorf("read leases: %v", err)
+		return false
+	}
+	return len(ls) == 0
 }
 
 func (h *harness) leases() []store.Lease {
