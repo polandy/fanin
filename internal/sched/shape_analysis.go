@@ -202,6 +202,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		return s.gateAgain(ctx, p, run, pr)
 	})
 	if err != nil {
+		s.gates[run.TaskID] = st
 		return err
 	}
 	s.busy[run.TaskID] = turnRunning
@@ -229,6 +230,10 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				err = s.gateTurn(ctx, p, run, pr)
 			}
 			if err != nil {
+				// A failed step keeps the wait so the reconciler reads the gate again.
+				if _, waits := s.gates[run.TaskID]; !waits {
+					s.gates[run.TaskID] = st
+				}
 				s.fail(ctx, fmt.Errorf("sched: gate %s of task %s: %w", ref, run.TaskID, err))
 			}
 		})

@@ -558,7 +558,8 @@ the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review
 The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token
 before it applies the result. A lease that ended before, by expiry or by a restart, drops the result with a
 warning (`background work returned after its lease ended, result dropped`). An unwritable lease starts nothing and
-fails the step; an unreadable one is an error, never a verdict.
+fails the step; an unreadable one is an error, never a verdict. A gate read whose lease or follow-up step fails
+keeps the task's gate wait, so the next reconciliation pass reads the gate again and retries the step.
 
 The reconciliation pass ends each expired lease of a scheduled project with a `reconciled` event, reason
 `activity lease expired: <kind>`, in the same transaction, cancels the activity's ctx and restarts or reports it:
