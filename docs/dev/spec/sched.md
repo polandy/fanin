@@ -574,6 +574,13 @@ transaction with the repair where the repair is a store write:
   read again`). A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
+- A late result (`late_result`, WD-10) of a `timed_out` or `rolled_over` run that no pass decided on:
+  a run of the task with a higher number that has a result drops it (`late result superseded by a newer result,
+  dropped: <run> (<kind>)`). Else, once the PR task is running with a live working or stalled current run, a late
+  `done_pr` is copied to that run as its result, so the usual `result_reported` handling gates the PR, and a late
+  `pushed` branch is sent to it as `nudge-late` (`late result adopted: <run> (<kind>)`). Any other kind, or a task
+  of another shape, is kept as it is (`late result kept, not adopted: ...`). Each late result is decided once, by
+  its `reconciled` event; until a live current run exists the pass looks again. No LLM call.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.

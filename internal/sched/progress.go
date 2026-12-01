@@ -22,6 +22,10 @@ const (
 	ReconcileNoGate        = "gate wait without a gate read: gate read again"
 	ReconcileNoQuestion    = "stopped task without an owner question: owner asked"
 	ReconcileStaleQuestion = "owner question no longer needed: closed"
+	// The late results of a handed-over run (SCENARIOS WD-10); the run id and result kind follow.
+	ReconcileLateAdopted    = "late result adopted: "
+	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
+	ReconcileLateKept       = "late result kept, not adopted: "
 	// ReconcileStaleTimer leads the reason of a disarmed timer; the timer's kind follows.
 	ReconcileStaleTimer = "timer no longer needed: disarmed "
 )
@@ -186,6 +190,9 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 // reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
 func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
+	if err := s.adoptLate(ctx, p, t, runs); err != nil {
+		return err
+	}
 	g := s.gapsOf(t, runs, timers, asked, leased)
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
 		return err

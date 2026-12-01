@@ -1,4 +1,4 @@
-// Package report records worker reports that carry the current run's token (docs/dev/spec/worker-contract.md).
+// Package report records worker reports that carry the run's token, a late one of a handed-over run as a late result (docs/dev/spec/worker-contract.md).
 package report
 
 import (
@@ -58,11 +58,20 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 		Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test}, nil
 }
 
-// Report stores res as the run's result and appends result_reported; pushed on a PR task whose PR is known is
+// Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
+// late result (late_result, SCENARIOS WD-10); pushed on a PR task whose PR is known is
 // stored as done_pr for that PR (SCENARIOS GH-18).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
+		if errors.Is(err, ErrStaleRun) {
+			if late, lerr := s.late(ctx, tx, id); lerr != nil || late {
+				if lerr != nil {
+					return lerr
+				}
+				return tx.SetLateResult(ctx, id, res)
+			}
+		}
 		if err != nil {
 			return err
 		}
@@ -73,6 +82,15 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+}
+
+// late reports whether run id ended by a timeout or a handover; its worker may still report (SCENARIOS WD-10).
+func (s *Service) late(ctx context.Context, tx *store.Tx, id model.RunID) (bool, error) {
+	run, err := tx.Run(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return run.State == model.RunTimedOut || run.State == model.RunRolledOver, nil
 }
 
 // pushedToPR turns pushed into done_pr for the PR the run reported before or its task continues; else res stays.

@@ -1079,6 +1079,15 @@ These scenarios cover how a hung loop is detected and killed.
   A restart drops the leases of the process before it. There is no LLM call.
 - Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
+**WD-10**
+- Given: a worker whose run fanind timed out or handed over reports a result with its own run token.
+- Then: the report is kept as a late result of that run (`late_result`), not refused and not taken as a current
+  report. The reconciliation pass adopts it when the task has no newer result: a late `done_pr` becomes the live
+  current run's result and the PR is gated, a late `pushed` branch is offered to the current run (`nudge-late`);
+  a late result with a newer result on the task is dropped. A wrong token is still refused (401), and so is a
+  report of a run that failed, was canceled or succeeded (409). The decision is plain Go: no LLM call.
+- Source: —. Test: `internal/report/report_test.go`, `internal/sched/late_result_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
