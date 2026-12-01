@@ -420,6 +420,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the pane fingerprint stays the stall signal: a quiet pane stalls and nudges the run as in AW-4.
 - Source: issue #105. Test: `internal/sched/hook_test.go`. Mark: CHANGES (new).
 
+**AW-24**
 - Given: a worker calls `fanin_ask` with a question, 2 to 4 options and the number of its recommended option.
 - Then: fanind stores it as an owner question of kind `tool` of the run, moves the task to `needs_owner`, notifies
   the owner and holds the call open. The owner's option answer closes the question, moves the task back to
