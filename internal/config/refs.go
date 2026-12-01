@@ -75,6 +75,9 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/fallback", p.Fallback, ruleKindKnown, "not a kind of "+fileWorkerKinds,
 			"add it to "+fileWorkerKinds)
 	}
+	if err := checkRuntimeKind(path, p); err != nil {
+		return err
+	}
 	for i, g := range p.Merge.AutoPaths {
 		if err := scope.Validate([]string{g}); err != nil {
 			return refErr(path, pointer("/merge/auto_paths", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
@@ -87,6 +90,20 @@ func (c Config) checkProject(path string, p Project) error {
 	if p.Model != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
+	}
+	return nil
+}
+
+// checkRuntimeKind refuses an opencode worker kind or fallback on a project whose workers run on hc.
+func checkRuntimeKind(path string, p Project) error {
+	if p.WorkerRuntime != WorkerRuntimeHC {
+		return nil
+	}
+	for _, k := range []struct{ ptr, kind string }{{"/worker_kind", p.WorkerKind}, {"/fallback", p.Fallback}} {
+		if k.kind == WorkerKindOpencode {
+			return refErr(path, k.ptr, k.kind, ruleRuntimeKind, "not run by worker_runtime "+WorkerRuntimeHC,
+				"use a Claude kind or worker_runtime "+WorkerRuntimeHerdr)
+		}
 	}
 	return nil
 }

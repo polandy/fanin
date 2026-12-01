@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/palette"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -62,17 +63,33 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read token totals: %w", err)
 	}
+	paused, err := src.PausedProjects(ctx)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read the project pause flags: %w", err)
+	}
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
-		Tokens: []wire.TokenTotal{}, LastSeq: seq,
+		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}
+	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
+	used := map[string]int{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
 	live := map[string]bool{}
+	// unparsed are the waiting reasons of the tasks whose latest gate verdict could not be read.
+	unparsed := map[string]string{}
 	for _, t := range tasks {
-		snap.Tasks = append(snap.Tasks, taskDTO(t))
+		dto := taskDTO(t)
+		reason, err := s.withVerdict(ctx, t, &dto)
+		if err != nil {
+			return wire.Snapshot{}, err
+		}
+		if reason != "" {
+			unparsed[dto.ID] = reason
+		}
+		snap.Tasks = append(snap.Tasks, dto)
 		projects[t.Project] = true
 		live[string(t.ID)] = true
 		runs, err := src.Runs(ctx, t.ID)
@@ -84,11 +101,14 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 			return wire.Snapshot{}, fmt.Errorf("count the nudges of task %q: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			dto := runDTO(run, t, s.cfg.Kinds)
-			dto.Nudges = nudges[run.ID]
-			snap.Runs = append(snap.Runs, dto)
+			rd := runDTO(run, t, s.cfg.Kinds)
+			rd.Nudges = nudges[run.ID]
+			snap.Runs = append(snap.Runs, rd)
 			if !run.State.Terminal() {
 				live[string(run.ID)] = true
+				if run.Worker.Host != "" {
+					used[run.Worker.Host]++
+				}
 			}
 		}
 	}
@@ -114,7 +134,10 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
-	snap.Board, err = buildBoard(ctx, src, snap, done)
+	for _, p := range snap.Projects {
+		snap.ProjectInfo = append(snap.ProjectInfo, projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo))
+	}
+	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed)
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
@@ -123,7 +146,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		if err != nil {
 			return wire.Snapshot{}, fmt.Errorf("read hosts: %w", err)
 		}
-		snap.Hosts = hostsDTO(hosts)
+		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
 	}
 	return snap, nil
 }
@@ -144,6 +167,34 @@ func projectOrder(configured []string, seen map[string]bool) []string {
 	}
 	slices.Sort(rest)
 	return append(out, rest...)
+}
+
+// ProjectColor is the colour of project and where it comes from: override when set, else the derived one. An
+// override outside the palette is palette.ErrUnknown (SCENARIOS UI-5, UI-6).
+func ProjectColor(project, override string) (color, source string, err error) {
+	color, err = palette.Of(project, override)
+	if err != nil {
+		return "", "", err
+	}
+	if override != "" {
+		return color, wire.ColorOverride, nil
+	}
+	return color, wire.ColorDerived, nil
+}
+
+// projectInfo is the info entry of project; resolve may be nil. A resolve error keeps the entry with the error.
+func projectInfo(project string, paused bool, resolve ProjectResolver) wire.ProjectInfo {
+	info := wire.ProjectInfo{Color: palette.Derived(project), ColorSource: wire.ColorDerived}
+	if resolve != nil {
+		got, err := resolve(project)
+		if err != nil {
+			info.Error = err.Error()
+		} else {
+			info = got
+		}
+	}
+	info.Name, info.Paused = project, paused
+	return info
 }
 
 func taskDTO(t model.Task) wire.Task {
@@ -195,9 +246,10 @@ func holdDTO(h model.Hold) wire.Hold {
 		CreatedAt: h.CreatedAt}
 }
 
+// eventDTO is the wire form of ev; a gate verdict's detail is its verdict line (SCENARIOS UI-11).
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
-		RunID: string(ev.RunID), At: ev.At, Detail: ev.Detail}
+		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev)}
 }
 
 func tokenDTO(g model.TokenTotal) wire.TokenTotal {

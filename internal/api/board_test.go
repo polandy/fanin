@@ -40,7 +40,8 @@ func newFleetEnv(t *testing.T, fleet Fleet) *env {
 	})
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet})
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet,
+		PRLinks: testLinks})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -113,7 +114,8 @@ func fillBoard(t *testing.T, e *env) {
 	step(verdict("r1", "ready #17: GREEN code fix; changes code"))
 	step(create("r2", model.ShapePR))
 	step(move("r2", model.TaskRunning, model.TaskGating))
-	step(verdict("r2", "PENDING #18: checks running"))
+	step(verdict("r2", `{"gate":"github","state":"pending","ready":false,"pr":18,"summary":"PENDING: checks running",`+
+		`"at":"2026-03-04T05:06:07Z"}`))
 	step(create("dec1", model.ShapeDecision))
 	step(func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldCI, Reason: "main is red",
@@ -123,6 +125,11 @@ func fillBoard(t *testing.T, e *env) {
 	step(create("f1", model.ShapePR))
 	step(moveWith("f1", "spawn failed: invalid_agent_name", model.TaskRunning, model.TaskFailed))
 	step(create("s1", model.ShapePR, "f1"))
+	step(create("r3", model.ShapePR))
+	step(move("r3", model.TaskRunning, model.TaskGating))
+	step(verdict("r3", `{"gate":"github","state":"green","ready":true,"pr":19,"repo":"o/r","head":"abc123",`+
+		`"summary":"GREEN docs; changes more than docs, the owner's go merges","reviewer":"fanin/review",`+
+		`"at":"2026-03-04T06:40:07Z"}`))
 }
 
 // TestSnapshot covers the board data and the hosts view (see SCENARIOS ST-2, ST-3).
@@ -188,26 +195,6 @@ func TestSnapshot(t *testing.T) {
 			}
 		}
 	})
-	t.Run("ST-2_a_ready_verdict_without_a_PR_number_fails_the_snapshot", func(t *testing.T) {
-		e := newFleetEnv(t, nil)
-		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "x", Project: projAlpha, Shape: model.ShapePR}); err != nil {
-				return err
-			}
-			for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating} {
-				if err := tx.SetTaskState(ctx, "x", st, ""); err != nil {
-					return err
-				}
-			}
-			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "x",
-				Detail: "ready #abc: GREEN"})
-			return err
-		})
-		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
-		if resp.StatusCode != http.StatusInternalServerError {
-			t.Errorf("status = %d, want 500: an unreadable verdict is never a ready PR", resp.StatusCode)
-		}
-	})
 	t.Run("ST-2_unreadable_task_events_fail_the_snapshot", func(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -244,8 +231,8 @@ func TestSnapshot(t *testing.T) {
 		}}
 		got := snapshot(t, newFleetEnv(t, fleet)).Hosts
 		want := []wire.Host{
-			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}},
-			{Name: "box", Workers: []wire.Worker{
+			{Name: hostNUC, Warning: "herdr unreachable: ssh timed out", Workers: []wire.Worker{}, Projects: []string{}},
+			{Name: "box", Projects: []string{}, Reachable: true, LastSeen: &t0, Workers: []wire.Worker{
 				{Agent: "w1", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunStalled), WaitingOwner: true},
 				{Agent: "w2", Project: projAlpha, Kind: wire.WorkerManaged, Status: string(model.RunWorking)},
 				{Agent: "o1", Project: projAlpha, Kind: wire.WorkerOwner, Status: "idle"},

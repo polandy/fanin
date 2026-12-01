@@ -185,13 +185,13 @@
       "detail": "review: usage missing"
     },
     {
-      "seq": 13,
-      "type": "question_asked",
+      "seq": 15,
+      "type": "project_paused",
       "project": "beta",
-      "task_id": "t2",
+      "task_id": "",
       "run_id": "",
       "at": "2026-03-04T05:06:07Z",
-      "detail": "beta: which?"
+      "detail": "pause requested"
     },
     {
       "seq": 14,
@@ -232,7 +232,13 @@
           "created_at": "2026-03-04T05:06:07Z"
         }
       ],
-      "decisions": []
+      "decisions": [],
+      "running": [],
+      "gating": [],
+      "failed": {
+        "count": 0,
+        "newest": []
+      }
     },
     {
       "project": "alpha",
@@ -244,7 +250,23 @@
       "waiting": [],
       "ready": [],
       "holds": [],
-      "decisions": []
+      "decisions": [],
+      "running": [
+        {
+          "id": "t1",
+          "title": "first",
+          "shape": "pr",
+          "updated_at": "2026-03-04T05:06:07Z",
+          "run_id": "r1",
+          "host": "nuc",
+          "started_at": "2026-03-04T05:06:07Z"
+        }
+      ],
+      "gating": [],
+      "failed": {
+        "count": 0,
+        "newest": []
+      }
     },
     {
       "project": "beta",
@@ -265,7 +287,13 @@
       "waiting": [],
       "ready": [],
       "holds": [],
-      "decisions": []
+      "decisions": [],
+      "running": [],
+      "gating": [],
+      "failed": {
+        "count": 0,
+        "newest": []
+      }
     },
     {
       "project": "gone",
@@ -285,7 +313,13 @@
       "waiting": [],
       "ready": [],
       "holds": [],
-      "decisions": []
+      "decisions": [],
+      "running": [],
+      "gating": [],
+      "failed": {
+        "count": 0,
+        "newest": []
+      }
     }
   ],
   "hosts": [],
@@ -330,5 +364,45 @@
       "billable": 0
     }
   ],
-  "last_seq": 14
+  "project_info": [
+    {
+      "name": "gamma",
+      "max_parallel": 0,
+      "paused": false,
+      "color": "violet",
+      "color_source": "derived",
+      "error": "project config unreadable: \"gamma\""
+    },
+    {
+      "name": "alpha",
+      "host": "nuc",
+      "forge": "github",
+      "worker_kind": "claude",
+      "runtime": "herdr",
+      "max_parallel": 2,
+      "paused": false,
+      "color": "teal",
+      "color_source": "derived"
+    },
+    {
+      "name": "beta",
+      "host": "local",
+      "forge": "gitea",
+      "worker_kind": "opencode",
+      "runtime": "headless",
+      "max_parallel": 1,
+      "paused": true,
+      "color": "orange",
+      "color_source": "override"
+    },
+    {
+      "name": "gone",
+      "max_parallel": 0,
+      "paused": false,
+      "color": "orange",
+      "color_source": "derived",
+      "error": "project config unreadable: \"gone\""
+    }
+  ],
+  "last_seq": 15
 }

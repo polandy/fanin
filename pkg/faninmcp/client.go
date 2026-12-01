@@ -95,6 +95,19 @@ func (c *Client) Verify(ctx context.Context) (VerifyResult, error) {
 	return res, nil
 }
 
+// Ask sends the run's question to the owner through fanind and waits for the answer.
+func (c *Client) Ask(ctx context.Context, in Ask) (AskAnswer, error) {
+	var res AskAnswer
+	if err := c.post(ctx, AskPath(c.run), in, &res); err != nil {
+		return AskAnswer{}, err
+	}
+	if res.Answer == "" {
+		return AskAnswer{}, fmt.Errorf("%w: POST %s answered question %q without an answer; update fanin",
+			ErrAnswer, AskPath(c.run), res.QuestionID)
+	}
+	return res, nil
+}
+
 // post sends body; a 2xx answer is decoded into out, or discarded when out is nil.
 func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	b, err := json.Marshal(body)

@@ -1,0 +1,184 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+const (
+	hostBox   = "box"
+	hostSpare = "spare"
+	warnSlow  = "herdr unreachable: ssh timed out"
+)
+
+// flipFleet answers with hosts; set swaps the answer between two snapshots.
+type flipFleet struct {
+	mu    sync.Mutex
+	hosts []wire.Host
+}
+
+func (f *flipFleet) Hosts(context.Context) ([]wire.Host, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hosts, nil
+}
+
+func (f *flipFleet) set(hosts []wire.Host) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.hosts = hosts
+}
+
+func newHostEnv(t *testing.T, fleet Fleet, placement []ProjectPlacement) *env {
+	t.Helper()
+	clk := clock.NewManual(t0)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured,
+		Fleet: fleet, Placement: placement})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return &env{st: st, clk: clk, srv: srv, reg: reg}
+}
+
+// fillHostRuns stores one task per run: alpha's live run on nuc (alpha moved to box since), beta's live run on box,
+// a finished gamma run on nuc and a gamma run that has not started.
+func fillHostRuns(t *testing.T, e *env) {
+	t.Helper()
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		for _, r := range []struct {
+			task, project, host string
+			state               model.RunState
+		}{
+			{"ta", projAlpha, hostNUC, model.RunWorking},
+			{"tb", projBeta, hostBox, model.RunStalled},
+			{"tg", projGamma, hostNUC, model.RunSucceeded},
+			{"tn", projGamma, "", model.RunStarting},
+		} {
+			if err := tx.CreateTask(ctx, model.Task{ID: model.TaskID(r.task), Project: r.project, Title: r.task,
+				Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(r.task + "-r1"), TaskID: model.TaskID(r.task), Number: 1,
+				Token: model.Token("tok-" + r.task), State: r.state, Worker: model.Worker{Host: r.host}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// hostPlacement puts gamma on nuc and alpha (moved from nuc) and beta on box; spare has no project.
+var hostPlacement = []ProjectPlacement{
+	{Project: projGamma, Host: hostNUC, MaxParallel: 3},
+	{Project: projAlpha, Host: hostBox, MaxParallel: 2},
+	{Project: projBeta, Host: hostBox, MaxParallel: 1},
+}
+
+// TestHostLoad covers the capacity and used slots per host (see SCENARIOS UI-9, extends ST-3).
+func TestHostLoad(t *testing.T) {
+	seen := t0.Add(-3 * time.Minute)
+	t.Run("UI-9_two_hosts_match_their_golden_file", func(t *testing.T) {
+		fleet := fakeFleet{hosts: []wire.Host{
+			{Name: hostNUC, Workers: []wire.Worker{{Agent: "ta-r1", Project: projAlpha, Kind: wire.WorkerManaged,
+				Status: string(model.RunWorking), TaskID: "ta"}}},
+			{Name: hostBox, Warning: warnSlow, LastSeen: &seen},
+		}}
+		e := newHostEnv(t, fleet, hostPlacement)
+		fillHostRuns(t, e)
+		got, err := json.MarshalIndent(snapshot(t, e).Hosts, "", "  ")
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		got = append(got, '\n')
+		golden := filepath.Join("testdata", "hosts.golden.json")
+		if *update {
+			if err := os.WriteFile(golden, got, 0o600); err != nil {
+				t.Fatalf("write golden: %v", err)
+			}
+		}
+		want, err := os.ReadFile(golden)
+		if err != nil {
+			t.Fatalf("read golden: %v; run go test ./internal/api -update", err)
+		}
+		if diff := cmp.Diff(string(want), string(got)); diff != "" {
+			t.Errorf("hosts (-golden +got):\n%s", diff)
+		}
+	})
+	t.Run("UI-9_a_host_without_projects_has_capacity_0", func(t *testing.T) {
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare}}}, hostPlacement)
+		fillHostRuns(t, e)
+		want := []wire.Host{{Name: hostSpare, Workers: []wire.Worker{}, Projects: []string{}, Reachable: true,
+			LastSeen: &t0}}
+		if diff := cmp.Diff(want, snapshot(t, e).Hosts); diff != "" {
+			t.Errorf("hosts (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("UI-9_a_moved_project_counts_on_its_new_host_and_its_live_run_on_the_old", func(t *testing.T) {
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostNUC}, {Name: hostBox}}}, hostPlacement)
+		fillHostRuns(t, e)
+		type load struct {
+			Capacity, Used int
+			Projects       []string
+		}
+		got := map[string]load{}
+		for _, h := range snapshot(t, e).Hosts {
+			got[h.Name] = load{h.Capacity, h.Used, h.Projects}
+		}
+		want := map[string]load{
+			hostNUC: {Capacity: 3, Used: 1, Projects: []string{projGamma}},
+			hostBox: {Capacity: 3, Used: 1, Projects: []string{projAlpha, projBeta}},
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("load (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("UI-9_an_unreachable_host_keeps_its_load_and_the_time_it_was_last_read", func(t *testing.T) {
+		fleet := &flipFleet{hosts: []wire.Host{{Name: hostBox}}}
+		e := newHostEnv(t, fleet, hostPlacement)
+		fillHostRuns(t, e)
+		read := e.clk.Now()
+		if got := snapshot(t, e).Hosts; len(got) != 1 || !got[0].Reachable {
+			t.Fatalf("first read = %+v, want box reachable", got)
+		}
+		e.clk.Advance(5 * time.Minute)
+		fleet.set([]wire.Host{{Name: hostBox, Warning: warnSlow}})
+		want := []wire.Host{{Name: hostBox, Warning: warnSlow, Workers: []wire.Worker{}, Capacity: 3, Used: 1,
+			Projects: []string{projAlpha, projBeta}, Reachable: false, LastSeen: &read}}
+		if diff := cmp.Diff(want, snapshot(t, e).Hosts); diff != "" {
+			t.Errorf("hosts (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("UI-9_a_host_never_read_has_no_last_seen", func(t *testing.T) {
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostBox, Warning: warnSlow}}}, hostPlacement)
+		got := snapshot(t, e).Hosts
+		if len(got) != 1 || got[0].Reachable || got[0].LastSeen != nil {
+			t.Errorf("hosts = %+v, want box unreachable without last_seen", got)
+		}
+	})
+}

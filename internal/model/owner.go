@@ -17,6 +17,24 @@ const (
 // ErrInvalidQuestion is returned for an owner question the owner could not answer by picking an option.
 var ErrInvalidQuestion = errors.New("model: invalid owner question")
 
+// AnsweredBy names who closed an owner question.
+type AnsweredBy string
+
+// Who closes a question (SCENARIOS UI-10).
+const (
+	// AnsweredByOwner is the owner's answer through fanin.
+	AnsweredByOwner AnsweredBy = "owner"
+	// AnsweredByPane is an answer typed in the worker's pane.
+	AnsweredByPane AnsweredBy = "pane"
+	// AnsweredByFanin is fanin's own close of a question that no longer applies.
+	AnsweredByFanin AnsweredBy = "fanin"
+)
+
+// Valid reports whether b is one of the known answerers.
+func (b AnsweredBy) Valid() bool {
+	return b == AnsweredByOwner || b == AnsweredByPane || b == AnsweredByFanin
+}
+
 // QuestionKind says how a question reached the owner and how the answer goes back to the worker.
 type QuestionKind string
 
@@ -31,10 +49,12 @@ const (
 	// QuestionStuck asks the owner what becomes of a task that stopped; the answer runs an owner command (see
 	// SCENARIOS OA-13, OA-15).
 	QuestionStuck QuestionKind = "stuck"
+	// QuestionTool is asked through the worker's fanin_ask tool; the answer is its tool result (see SCENARIOS AW-24).
+	QuestionTool QuestionKind = "tool"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {
@@ -72,6 +92,8 @@ type OwnerQuestion struct {
 	Answer     string
 	AskedAt    time.Time
 	AnsweredAt time.Time
+	// AnsweredBy is who closed the question; empty while open and for rows answered before it was recorded.
+	AnsweredBy AnsweredBy
 }
 
 // Validate checks kind, text, MinOptions..MaxOptions (MaxDialogOptions for a dialog) distinct options, recommendation.

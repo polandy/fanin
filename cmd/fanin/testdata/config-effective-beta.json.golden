@@ -73,6 +73,7 @@
     "/settings/verify_timeout": "default",
     "/settings/worker_kind": "projects/beta.yaml:4",
     "/settings/worker_max_wall": "default",
+    "/settings/worker_runtime": "default",
     "/settings/worker_timeout": "default",
     "/worker_kind/runtime": "worker-kinds.yaml:7"
   },
@@ -120,6 +121,7 @@
     "verify_timeout": "15m0s",
     "worker_kind": "opencode",
     "worker_max_wall": "1h30m0s",
+    "worker_runtime": "herdr",
     "worker_timeout": "45m0s"
   },
   "worker_kind": {

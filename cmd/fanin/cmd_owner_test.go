@@ -229,6 +229,26 @@ func TestTaskCancelCommand(t *testing.T) {
 			t.Errorf("task = %v %v, want %s", task.State, err, model.TaskCanceled)
 		}
 	})
+	t.Run("OA-22_cancel_with_a_replacement_moves_the_waits", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "waits on a1", Shape: model.ShapePR,
+				After: []model.TaskID{"a1"}}); err != nil {
+				return err
+			}
+			return tx.CreateTask(ctx, model.Task{ID: "a3", Project: projAlpha, Title: "redo", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskCancel, "a1", "--replacement", "a3")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		task, err := st.Task(context.Background(), "a2")
+		if err != nil || len(task.After) != 1 || task.After[0] != "a3" {
+			t.Errorf("a2 after = %v %v, want [a3]", task.After, err)
+		}
+	})
 	t.Run("OA-8_cancel_of_an_unknown_task_fails", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
 		if code, _, errOut := ownerRun(t, url, argTask, taskCancel, "nope"); code != cli.ExitError ||

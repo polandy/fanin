@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/screen"
 	"github.com/polandy/fanin/internal/safego"
 )
 
@@ -163,7 +164,7 @@ func (o *observation) move(ctx context.Context, p phase, text string) bool {
 	}
 	now := o.r.clock.Now()
 	o.phase, o.since = p, now
-	o.fp, o.changed = fingerprint(text), now
+	o.fp, o.changed = screen.Fingerprint(text), now
 	if p == phaseIdle || p == phaseBlocked {
 		o.waitSince = now
 	}
@@ -181,7 +182,7 @@ func (o *observation) working(ctx context.Context, text string) {
 // stall reports a pane whose fingerprint stayed the same for window, then starts the next window.
 func (o *observation) stall(ctx context.Context, text string, window time.Duration, reason runtime.StallReason) {
 	now := o.r.clock.Now()
-	if fp := fingerprint(text); fp != o.fp {
+	if fp := screen.Fingerprint(text); fp != o.fp {
 		o.fp, o.changed = fp, now
 		return
 	}
@@ -189,35 +190,37 @@ func (o *observation) stall(ctx context.Context, text string, window time.Durati
 		return
 	}
 	o.changed = now
-	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: reason, LastWords: lastWords(text), Tail: text})
+	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: reason, LastWords: screen.LastWords(text), Tail: text})
 }
 
 func (o *observation) idle(ctx context.Context, text string) error {
 	now := o.r.clock.Now()
-	if now.Sub(o.started) < o.r.cfg.ResumeGrace && (o.enters > 0 || unsentInput(text)) {
-		if unsentInput(text) && o.enters < o.r.cfg.ResumeEnters {
+	if now.Sub(o.started) < o.r.cfg.ResumeGrace && (o.enters > 0 || screen.UnsentInput(text)) {
+		if screen.UnsentInput(text) && o.enters < o.r.cfg.ResumeEnters {
 			o.enters++
 			return o.r.enter(ctx, o.h)
 		}
 		return nil
 	}
-	kind := liveFooter(text)
+	kind := screen.LiveFooter(text)
 	bgHold := o.r.cfg.StallSlice * time.Duration(o.r.cfg.MaxBGWaits)
-	if kind != footerNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
-		if !o.move(ctx, phaseBG, text) && kind == footerShell {
+	if kind != screen.FooterNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
+		if o.move(ctx, phaseBG, text) {
+			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground})
+		} else if kind == screen.FooterShell {
 			o.stall(ctx, text, o.r.cfg.BGShellWindow, runtime.StallBGShell)
 		}
 		return nil
 	}
 	if o.move(ctx, phaseIdle, text) {
-		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventIdle, LastWords: lastWords(text), Tail: text,
-			BGFooter: kind != footerNone})
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventIdle, LastWords: screen.LastWords(text), Tail: text,
+			BGFooter: kind != screen.FooterNone})
 	}
 	return nil
 }
 
 func (o *observation) blocked(ctx context.Context, text string) {
-	d, opts, ok := parseDialog(text)
+	d, opts, ok := screen.ParseDialog(text)
 	if !ok {
 		d = runtime.DialogUnreadable
 	}

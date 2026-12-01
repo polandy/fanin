@@ -45,14 +45,14 @@ func TestObserveBackgroundFooter(t *testing.T) {
 		o := observe(t, herdr.StatusIdle, screen(reply, "", bgTask))
 		hold := polls(herdr.DefaultStallSlice) * herdr.DefaultMaxBGWaits
 		o.tick(hold - 1)
-		if len(o.got) != 0 {
-			t.Fatalf("events while the footer is live = %v, want none", o.types())
+		if diff := cmp.Diff(types(runtime.RunEventBackground), o.types()); diff != "" {
+			t.Fatalf("events while the footer is live (-want +got):\n%s", diff)
 		}
 		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventIdle), o.types()); diff != "" {
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventIdle), o.types()); diff != "" {
 			t.Fatalf("events after %d waits (-want +got):\n%s", herdr.DefaultMaxBGWaits, diff)
 		}
-		if !o.got[0].BGFooter {
+		if !o.last().BGFooter {
 			t.Error("idle after the hold lacks BGFooter, want it set for the AW-11 ladder")
 		}
 	})
@@ -64,13 +64,14 @@ func TestObserveBackgroundFooter(t *testing.T) {
 		o.tick(1)
 		o.fake.set(herdr.StatusIdle, idleScreen)
 		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventWorking, runtime.RunEventIdle), o.types()); diff != "" {
+		want := types(runtime.RunEventBackground, runtime.RunEventWorking, runtime.RunEventIdle)
+		if diff := cmp.Diff(want, o.types()); diff != "" {
 			t.Errorf("events (-want +got):\n%s", diff)
 		}
-		if o.got[1].LastWords != reply {
-			t.Errorf("last words = %q, want %q", o.got[1].LastWords, reply)
+		if o.last().LastWords != reply {
+			t.Errorf("last words = %q, want %q", o.last().LastWords, reply)
 		}
-		if o.got[1].BGFooter {
+		if o.last().BGFooter {
 			t.Error("idle without a footer has BGFooter set")
 		}
 	})
@@ -79,6 +80,15 @@ func TestObserveBackgroundFooter(t *testing.T) {
 		stale := screen("⏺ started a job\n"+bgTask+"\n"+strings.Repeat("⏺ more output\n", 20)+reply, "", footer)
 		o := observe(t, herdr.StatusIdle, stale)
 		if diff := cmp.Diff(types(runtime.RunEventIdle), o.types()); diff != "" {
+			t.Errorf("events (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("AW-29_working_agent_going_idle_on_its_own_background_work_says_so_once", func(t *testing.T) {
+		o := observe(t, herdr.StatusWorking, workingPane(1, 0))
+		o.fake.set(herdr.StatusIdle, screen("⏺ Monitor(make test --repeat-each 50)", "", bgTask))
+		o.tick(30)
+		if diff := cmp.Diff(types(runtime.RunEventWorking, runtime.RunEventBackground), o.types()); diff != "" {
 			t.Errorf("events (-want +got):\n%s", diff)
 		}
 	})
@@ -120,11 +130,11 @@ func TestObserveStall(t *testing.T) {
 	t.Run("AW-5_unchanged_shell_tail_for_20_min_is_stalled_bg_shell", func(t *testing.T) {
 		o := observe(t, herdr.StatusIdle, screen("⏺ Bash(make ci) running in the background", "", bgShell))
 		o.tick(polls(herdr.DefaultBGShellWindow) - 1)
-		if len(o.got) != 0 {
-			t.Fatalf("events before 20 min = %v, want none", o.types())
+		if diff := cmp.Diff(types(runtime.RunEventBackground), o.types()); diff != "" {
+			t.Fatalf("events before 20 min (-want +got):\n%s", diff)
 		}
 		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventStalled), o.types()); diff != "" {
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventStalled), o.types()); diff != "" {
 			t.Fatalf("events (-want +got):\n%s", diff)
 		}
 		if ev := o.last(); ev.Reason != runtime.StallBGShell {
@@ -137,11 +147,11 @@ func TestObserveStall(t *testing.T) {
 		o.tick(30)
 		o.fake.set(herdr.StatusIdle, screen("⏺ Bash(make ci)\n  ok internal/a\n  ok internal/b", "", bgShell))
 		o.tick(polls(herdr.DefaultBGShellWindow))
-		if len(o.got) != 0 {
-			t.Fatalf("events within the restarted window = %v, want none", o.types())
+		if diff := cmp.Diff(types(runtime.RunEventBackground), o.types()); diff != "" {
+			t.Fatalf("events within the restarted window (-want +got):\n%s", diff)
 		}
 		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventStalled), o.types()); diff != "" {
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventStalled), o.types()); diff != "" {
 			t.Errorf("events (-want +got):\n%s", diff)
 		}
 	})

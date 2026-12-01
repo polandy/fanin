@@ -31,7 +31,7 @@ const (
 	// GateDocsNote ends the verdict of a green docs-only PR.
 	GateDocsNote = "docs only, the owner's go merges"
 	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
-	GateUnreadNote = "gate unread, no forge reader; check the PR before the go"
+	GateUnreadNote = model.GateUnreadNote
 )
 
 // closeByHand is logged when an ended analysis's pane cannot be closed.
@@ -173,15 +173,21 @@ func (s *Scheduler) gateTurn(ctx context.Context, p config.Project, run model.Ru
 	return s.gateRead(ctx, p, run, pr, nil)
 }
 
-// gateRead is gateTurn whose first PR read is head when it is set.
+// gateRead is gateTurn whose first PR read is head when it is set. A read in flight reads again once it ends; one
+// that outlives its lease is read again (SCENARIOS WD-9).
 func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
 	ref := "#" + strconv.Itoa(pr)
+	if s.inFlight(run.TaskID, model.LeaseGate) {
+		s.busy[run.TaskID] = turnAgain
+		return nil
+	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
 	if s.d.Gates == nil {
-		return s.verdict(ctx, p, run, ReadyDetail+ref+": "+GateUnreadNote)
+		return s.verdict(ctx, p, run, model.GateVerdict{Gate: model.GateNone, State: model.VerdictPending, Ready: true,
+			PR: pr, Summary: GateUnreadNote})
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
@@ -192,9 +198,17 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	w := gate.NewWatcher(r, s.d.Clock, p.Gate, p.Name, run.TaskID, target)
 	st := s.gates[run.TaskID]
+	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseGate, ref, func(ctx context.Context) error {
+		delete(s.busy, run.TaskID)
+		return s.gateAgain(ctx, p, run, pr)
+	})
+	if err != nil {
+		s.gates[run.TaskID] = st
+		return err
+	}
 	s.busy[run.TaskID] = turnRunning
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
@@ -202,18 +216,25 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			files, filesErr = r.Files(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) {
+				return
+			}
 			again := s.busy[run.TaskID] == turnAgain
 			delete(s.busy, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+			if s.gone(ctx, run.TaskID) {
 				return
 			}
 			if err == nil {
-				err = s.gated(ctx, p, run, task, pr, step, files, filesErr)
+				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
 			if err == nil && again && !step.Final {
 				err = s.gateTurn(ctx, p, run, pr)
 			}
 			if err != nil {
+				// A failed step keeps the wait so the reconciler reads the gate again.
+				if _, waits := s.gates[run.TaskID]; !waits {
+					s.gates[run.TaskID] = st
+				}
 				s.fail(ctx, fmt.Errorf("sched: gate %s of task %s: %w", ref, run.TaskID, err))
 			}
 		})
@@ -221,10 +242,23 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	return nil
 }
 
-// gated applies one gate step: a head without a review gets fanin's review, a PR task goes on in gatedPR, a green
-// analysis PR waits for the owner's go, any other final answer goes to the owner.
-func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
+// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
+func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
+// a green analysis PR waits for the owner's go, any other final answer goes to the owner.
+func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, target gate.Target,
 	step gate.Step, files []string, filesErr error) error {
+	pr := target.Number
 	ref := "#" + strconv.Itoa(pr)
 	if !step.Final {
 		prev := s.gates[run.TaskID]
@@ -246,7 +280,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Err != nil:
 		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
-		return s.gatedPR(ctx, p, run, task, pr, step.Result, files, filesErr)
+		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}
@@ -260,12 +294,25 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR files unreadable; counted as code",
 			"pr", ref, "err", filesErr)
 	}
-	return s.ready(ctx, p, run, ref, step.Result.String()+"; "+note)
+	v := greenVerdict(target, step.Result)
+	v.Summary = step.Result.String() + "; " + note
+	return s.ready(ctx, p, run, v)
 }
 
-// verdict records detail as the task's gate verdict; the task stays gating.
-func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run, detail string) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+// greenVerdict is the verdict record of a green res on target; the caller sets its summary and readiness.
+func greenVerdict(target gate.Target, res gate.Result) model.GateVerdict {
+	return model.GateVerdict{Gate: string(target.Kind), State: model.VerdictGreen, PR: target.Number,
+		Repo: target.Repo, Head: res.Head, Reviewer: res.Reviewer}
+}
+
+// verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
+func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error {
+	v.At = s.d.Clock.Now()
+	detail, err := v.Detail()
+	if err != nil {
+		return fmt.Errorf("sched: %w", err)
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail})
 		return err
@@ -274,7 +321,7 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 		return fmt.Errorf("sched: record the gate verdict of %s: %w", run.TaskID, err)
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: gate verdict",
-		"verdict", detail)
+		"verdict", v.Line())
 	return nil
 }
 
@@ -288,8 +335,8 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	if task.State != model.TaskGating || len(runs) == 0 {
 		return nil
 	}
-	if s.merging[task.ID] {
-		return nil
+	if merging, err := s.hasLease(ctx, task.ID, model.LeaseMerge); err != nil || merging {
+		return err
 	}
 	if s.busy[task.ID] != turnIdle {
 		s.busy[task.ID] = turnAgain

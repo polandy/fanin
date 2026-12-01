@@ -13,7 +13,7 @@ import (
 type load struct {
 	// used are the slot numbers of the live runs and pickers.
 	used map[int]bool
-	// busy counts the live runs and pickers that work, so not a run whose task waits on the owner (AW-21).
+	// busy counts the live runs and pickers that work, so not a run whose task waits on the owner (AW-30).
 	busy int
 	// taken are the titles of the project's tasks that are no longer queued.
 	taken []string
@@ -51,7 +51,7 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 	return l, nil
 }
 
-// ownerWaits are the task states whose live run waits on the owner and counts against no slot (AW-21).
+// ownerWaits are the task states whose live run waits on the owner and counts against no slot (AW-30).
 var ownerWaits = []model.TaskState{model.TaskNeedsOwner, model.TaskPaused}
 
 // free returns the lowest slot number no live run or picker has, or 0 when max of them work.

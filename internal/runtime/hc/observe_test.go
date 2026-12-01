@@ -1,0 +1,241 @@
+package hc_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/hc"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+const (
+	border    = "────────────────────────────────────────"
+	footer    = "  ⏵⏵ auto mode on (shift+tab to cycle)"
+	reply     = "⏺ Done: PR #12 is open, CI runs."
+	approval  = "⏺ Bash(rm -rf build)\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No, and tell Claude what to do differently (esc)"
+	question  = "answer: Which colour do you prefer? (Red · Green · Blue)"
+	permitMsg = "approve Bash: rm -rf build"
+	beat      = 15 * time.Second
+)
+
+func screen(body, input, foot string) string {
+	return body + "\n\n" + border + "\n❯ " + input + "\n" + border + "\n" + foot + "\n"
+}
+
+var idleScreen = screen(reply, "", footer)
+
+// watch is one Observe under test.
+type watch struct {
+	f        *fixture
+	s        *stream
+	ch       <-chan runtime.RunEvent
+	seq      int
+	deadline time.Time
+}
+
+// observe starts Observe on the handle want and takes its stream open and its first liveness wait.
+func (f *fixture) observe(t *testing.T) *watch {
+	t.Helper()
+	ch, err := f.rt.Observe(t.Context(), want)
+	if err != nil {
+		t.Fatalf("Observe: %v", err)
+	}
+	w := &watch{f: f, ch: ch}
+	w.reopen(t)
+	return w
+}
+
+// reopen takes a stream open and the liveness wait after it.
+func (w *watch) reopen(t *testing.T) {
+	t.Helper()
+	w.s = w.f.open(t)
+	w.arm(t, cfg.HeartbeatMiss)
+}
+
+// arm takes a liveness wait of d.
+func (w *watch) arm(t *testing.T, d time.Duration) {
+	t.Helper()
+	w.f.wait(t, d)
+	w.deadline = w.f.clock.Now().Add(d)
+}
+
+func (w *watch) send(line string) { w.s.lines <- line }
+
+func (w *watch) next() int { w.seq++; return w.seq }
+
+func (w *watch) status(state string) { w.send(statusLine(w.next(), root(state), noRecords)) }
+
+// pass lets d go by in heartbeat steps, taking each liveness re-arm; nothing may be emitted meanwhile.
+func (w *watch) pass(t *testing.T, d time.Duration) {
+	t.Helper()
+	for range int(d / beat) {
+		w.f.clock.Advance(beat)
+		if !w.f.clock.Now().Before(w.deadline) {
+			got := <-w.f.clock.waits
+			w.deadline = w.f.clock.Now().Add(got)
+		}
+		w.send(heartbeat(w.seq))
+	}
+}
+
+func (w *watch) event(t *testing.T) runtime.RunEvent {
+	t.Helper()
+	ev, ok := <-w.ch
+	if !ok {
+		t.Fatal("events closed, want one more")
+	}
+	return ev
+}
+
+func (w *watch) expect(t *testing.T, types ...runtime.RunEventType) []runtime.RunEvent {
+	t.Helper()
+	var evs []runtime.RunEvent
+	var got []runtime.RunEventType
+	for range types {
+		ev := w.event(t)
+		evs, got = append(evs, ev), append(got, ev.Type)
+	}
+	if diff := cmp.Diff(types, got); diff != "" {
+		t.Fatalf("events (-want +got):\n%s", diff)
+	}
+	return evs
+}
+
+func (w *watch) closed(t *testing.T) {
+	t.Helper()
+	if ev, ok := <-w.ch; ok {
+		t.Fatalf("event %+v, want the channel closed", ev)
+	}
+}
+
+func TestObserveStatus(t *testing.T) {
+	t.Run("HC-9_working_blocked_done_and_repeats", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true}`})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", workingRun))
+		w.expect(t, runtime.RunEventWorking)
+		w.status("working")
+		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
+		ev := w.expect(t, runtime.RunEventDialog)[0]
+		if ev.Status != "blocked" || !ev.At.Equal(start) {
+			t.Errorf("dialog event = %+v, want status blocked at %s", ev, start)
+		}
+		w.status("working")
+		w.expect(t, runtime.RunEventAnsweredInPane, runtime.RunEventWorking)
+		w.status("done")
+		ev = w.expect(t, runtime.RunEventIdle)[0]
+		if ev.LastWords != reply || ev.Tail != idleScreen || ev.Status != "done" || ev.BGFooter {
+			t.Errorf("idle = %+v, want last words %q and the screen", ev, reply)
+		}
+		w.status("done")
+		if err := f.rt.Prompt(t.Context(), want, prompt); err != nil {
+			t.Fatal(err)
+		}
+		w.status("working")
+		w.expect(t, runtime.RunEventWorking)
+		f.runner.Done()
+	})
+	t.Run("HC-9_done_with_a_child_record_waits_for_the_subagent", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", workingRun))
+		w.expect(t, runtime.RunEventWorking)
+		w.send(statusLine(w.next(), root("done"), oneRecord))
+		w.send(statusLine(w.next(), root("done"), noRecords))
+		w.expect(t, runtime.RunEventIdle)
+		f.runner.Done()
+	})
+	t.Run("HC-9_error_is_idle_with_status_error", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", root("error")))
+		if ev := w.expect(t, runtime.RunEventIdle)[0]; ev.Status != "error" || ev.Tail != idleScreen {
+			t.Errorf("idle = %+v, want status error with the screen", ev)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-9_unknown_status_word_is_unreachable", func(t *testing.T) {
+		f := newFixture(t)
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", root("sleeping")))
+		ev := w.expect(t, runtime.RunEventUnreachable)[0]
+		if !errors.Is(ev.Err, runtime.ErrOddAnswer) {
+			t.Errorf("err = %v, want ErrOddAnswer", ev.Err)
+		}
+		w.closed(t)
+	})
+	t.Run("HC-9_unreadable_line_is_unreachable", func(t *testing.T) {
+		f := newFixture(t)
+		w := f.observe(t)
+		w.send("not json")
+		if ev := w.expect(t, runtime.RunEventUnreachable)[0]; !errors.Is(ev.Err, runtime.ErrOddAnswer) {
+			t.Errorf("err = %v, want ErrOddAnswer", ev.Err)
+		}
+		w.closed(t)
+	})
+}
+
+func TestObserveDialogs(t *testing.T) {
+	t.Run("HC-10_question_reads_msg_without_the_screen", func(t *testing.T) {
+		f := newFixture(t)
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", blockedRoot("question", question)))
+		ev := w.expect(t, runtime.RunEventDialog)[0]
+		if ev.Dialog != question || !cmp.Equal(ev.Options, []string{"Red", "Green", "Blue"}) {
+			t.Errorf("dialog = %q %q, want the msg and its three options", ev.Dialog, ev.Options)
+		}
+		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
+		w.send(statusLine(w.next(), blockedRoot("question", "answer: Ship it? (Yes · No)"), noRecords))
+		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{"Yes", "No"}) {
+			t.Errorf("second dialog options = %q", ev.Options)
+		}
+		if calls := f.runner.Calls(); len(calls) != 0 {
+			t.Errorf("calls = %v, want no screen read", calls)
+		}
+	})
+	t.Run("HC-11_permission_takes_options_from_the_screen", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(approval, "", footer)})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", blockedRoot("permission", permitMsg)))
+		ev := w.expect(t, runtime.RunEventDialog)[0]
+		if ev.Dialog != permitMsg || !cmp.Equal(ev.Options, []string{"Yes", "No, and tell Claude what to do differently (esc)"}) {
+			t.Errorf("dialog = %q %q", ev.Dialog, ev.Options)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-11_permission_without_options_is_unreadable", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", blockedRoot("auth", "log in")))
+		if ev := w.expect(t, runtime.RunEventDialog)[0]; ev.Dialog != runtime.DialogUnreadable || len(ev.Options) != 0 {
+			t.Errorf("dialog = %q %q, want unreadable", ev.Dialog, ev.Options)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-11_failed_screen_read_is_retried_then_unreachable", func(t *testing.T) {
+		f := newFixture(t)
+		for range cfg.ReadRetries + 1 {
+			f.runner.Expect(readArgv(hc.ScreenLines), hcErr("unavailable", 1))
+		}
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", blockedRoot("permission", permitMsg)))
+		for range cfg.ReadRetries {
+			f.waitAndPass(t, cfg.ReadRetryInterval)
+		}
+		if ev := w.expect(t, runtime.RunEventUnreachable)[0]; !errors.Is(ev.Err, runtime.ErrUnreachable) {
+			t.Errorf("err = %v, want ErrUnreachable", ev.Err)
+		}
+		w.closed(t)
+		f.runner.Done()
+	})
+}

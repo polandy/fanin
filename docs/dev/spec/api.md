@@ -42,17 +42,18 @@ none of the existing ones.
 | Route | Answer |
 |---|---|
 | `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)), the build `version`, and `last_seq` |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the build `version`, and `last_seq` |
 | `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
+| `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
-| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
+| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
 | `POST /api/v1/tasks/{id}/release` | optional body `wire.ReleaseRequest` (`reason`, `drop_after`); `wire.Ack`; 409 `conflict` when the task is not queued, waits on no failed or canceled task, or `drop_after` is not one of them, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `POST /api/v1/holds/{id}/lift` | `wire.Ack`; 404 for no active hold |
@@ -85,6 +86,85 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
 resolves `kind` and `runtime`; without it both stay empty.
 
+## Project info
+
+`wire.Snapshot.project_info` has one `wire.ProjectInfo` per name in `projects`, in the same order, so the CLI, TUI
+and web UI read a project's facts and colour instead of each deriving them (UI-6). `projects` stays for older clients.
+
+| Field | Source | Empty when |
+|---|---|---|
+| `name` | the project name | never |
+| `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
+| `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
+| `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
+| `color` | the `color` override, else `PALETTE[fnv1a32(name) % 8]` (UI-4) | never |
+| `color_source` | `override` when the project file sets `color`, else `derived` | never |
+| `error` | why the project's config could not be read, e.g. it left the config | the config was read |
+
+A project whose config cannot be read keeps its entry with `error`, the derived colour and its pause flag; the
+snapshot still answers 200. An unreadable pause table is a store error: the snapshot answers 500, as for every other
+store read. `Config.ProjectInfo` resolves the config part; without it each entry carries only `name`, `paused` and
+the derived colour.
+
+## Host
+
+`wire.Host` is one worker host of `snapshot.hosts` ([ui](ui.md)). The fleet (`api.Config.Fleet`) names the hosts
+and their workers; the daemon adds the load from the config and the store, so no client does the arithmetic
+(UI-9):
+
+| Field | Source | Empty when |
+|---|---|---|
+| `capacity` | the sum of `max_parallel` of the projects whose `host` is this host (`api.Config.Placement`) | 0 for a host without projects |
+| `used` | the unfinished runs of open tasks whose stored worker host (`runs.host`) is this host | 0 when none runs there |
+| `projects` | the names of those projects, in config order | an empty list, never null |
+| `reachable` | the fleet read the host (`warning` is empty) | false while the host does not answer |
+| `last_seen` | the later of the fleet's own `last_seen` and the daemon's last snapshot that read the host | the host was never read since the daemon started |
+
+- An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
+  the host. Only `workers` is empty.
+- `used` counts where a run lives, not where its project lives now: a project moved to another host frees its old
+  host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
+  never divides by a `capacity` of 0.
+- A host the fleet does not list is not shown, even when a project names it.
+
+## Task read
+
+`GET /api/v1/tasks/{id}` answers `wire.TaskDetail` for one task in any state, so a link to a done task keeps working
+(UI-10):
+
+| Field | Content |
+|---|---|
+| `task` | `wire.Task` |
+| `runs` | every run by number, as in the snapshot plus `tail`, the worker's pane tail at its latest stop |
+| `questions` | every question of the task, oldest first, open or answered; an answered one carries `answer`, `answered_at` and `answered_by` (`owner`, `pane` for an answer typed in the worker's pane, `fanin` for a close fanin made itself; empty for rows answered before migration 0021) |
+| `verdicts` | the task's `gate_verdict` events, oldest first |
+| `events` | the task's whole event log, oldest first |
+
+- The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
+  cut at a line start where one is in reach, and sets `tail_truncated`.
+- An id that is longer than `api.MaxTaskIDBytes` (256), is no valid UTF-8, or holds whitespace or a control
+  character is a 400 `bad_request`; an unknown id is a 404 `not_found`.
+- Any unreadable store answer is a 500 `internal` with only the error body, never part of the task.
+- Lists are `[]`, never `null`: a task without runs answers `"runs": []`.
+
+## Gate verdict and PR link
+
+`wire.Task` (snapshot `tasks`, `GET /api/v1/tasks`) `wire.BoardReady` and `wire.BoardGate` carry the task's latest gate verdict as
+`gate_verdict` and its PR link as `pr_url` (UI-11). Both are `omitempty` on a task without a `gate_verdict` event.
+
+- `gate_verdict` is `wire.GateVerdict`: `gate`, `state`, `ready`, `pr`, `head`, `summary`, `reviewer` and `at`, read
+  by `model.ParseGateVerdict` from the event ([gate](gate.md#verdict-record-scenarios-ui-11)), old ready lines
+  included.
+- A detail that does not parse is never an error of the answer: `state` is `unparsed`, `summary` the raw detail,
+  `at` the event's time, and the error is logged once per event (`task_id`, `project`, `seq`). The board lists
+  such a task under `waiting`, never under `ready`.
+- `pr_url` comes from `Config.PRLinks(project, repo, pr)`. fanind builds it from `forges.yaml` with
+  `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
+  `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without
+  a repo (old lines, no gate reader) or no `PRLinks` leaves it empty. The UI never builds forge URLs itself.
+- `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
+  before UI-11; a detail that does not parse is passed on as it is.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the
@@ -97,14 +177,15 @@ resolves `kind` and `runtime`; without it both stay empty.
 ## Go client
 
 `client.New(baseURL, token, httpClient)`: `Health`, `Snapshot`, `Events(ctx, after, ready, fn)` and `Post(ctx, path,
-body, out)` for the typed calls other strands add. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
+body, out)` for the typed calls other strands add. `Task(ctx, id)` reads one task. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
 `Questions` and `Wait(ctx, owner, after)` (`client.FromNow` for only new events). A failed call is a `*client.Error` (`errors.As`).
 
 ## Tests
 
 `internal/api/api_test.go` (httptest, real SQLite): POST without a token 401 and with it 200; a webhook-shaped call
-refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`);
+refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`, with a paused project, an override colour and an unreadable project config); `projectinfo_test.go` for UI-6, including an unreadable pause table (500);
 SSE after a store write, waiting on a channel; resume by cursor; keep-alive from the manual clock. `owner_routes_test.go`: every owner route through the client with a fake
 `Deliverer`, its failure codes (cancel: done, unknown, no token, bad body), and `wait` with a cursor, a cancel and a bad parameter. `webhook_routes_test.go`:
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each
-outcome's and error's status.
+outcome's and error's status. `task_read_test.go` (UI-10): the whole task with runs, tail, question history and
+verdicts; the tail cap; a closed task after a restart; a task without runs; 404, 400 and a 500 for each failed read.

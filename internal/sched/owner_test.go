@@ -316,11 +316,49 @@ func TestOwnerDelivery(t *testing.T) {
 		})
 	}
 
+	t.Run("AW-24_a_tool_answer_sends_nothing_to_the_pane", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		before := len(h.rt.sent(run.Worker.Agent))
+		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
+			AllowText: true, Question: "release when?", Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Answer(h.t.Context(), "a1", "after the audit", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.rt.sent(run.Worker.Agent)[before:]; len(got) != 0 || len(h.rt.pressed(run.Worker.Agent)) != 0 {
+			t.Errorf("prompts %q, keys %q; want none, the answer is the tool result", got, h.rt.pressed(run.Worker.Agent))
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+	})
+
+	t.Run("AW-27_a_tool_answer_to_an_ended_run_records_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
+		})
+		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
+			Question: model.OwnerQuestion{ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
+			Mode:     owner.DeliverPrompt, Text: "x"})
+		if !errors.Is(err, ErrNoWorker) {
+			t.Fatalf("Deliver = %v, want ErrNoWorker", err)
+		}
+	})
+
 	t.Run("OA-21_a_typed_answer_presses_the_option_then_types_the_text", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
+		h.rt.inDialog(run.Worker.Agent)
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog,
 			Options: []string{optYes, "Type something."}})
 		if _, err := svc.AnswerText(h.t.Context(), "a1", "", "use a table", owner.Ref{}); err != nil {
@@ -329,8 +367,44 @@ func TestOwnerDelivery(t *testing.T) {
 		if diff := cmp.Diff([]string{"2"}, h.rt.pressed(run.Worker.Agent)); diff != "" {
 			t.Errorf("keys (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]string{"use a table"}, h.rt.sent(run.Worker.Agent)); diff != "" {
-			t.Errorf("prompts (-want +got):\n%s", diff)
+		if diff := cmp.Diff([]string{"use a table"}, h.rt.typedTexts(run.Worker.Agent)); diff != "" {
+			t.Errorf("typed (-want +got):\n%s", diff)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none", got)
+		}
+		if got := h.events("a1", model.EventQuestionAnswered); len(got) != 1 ||
+			!strings.HasSuffix(got[0], "Type something.: use a table") {
+			t.Errorf("answered = %q, want one with the typed text", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+
+	t.Run("OA-21_a_refused_typed_answer_records_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.rt.inDialog(run.Worker.Agent)
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: pushDialog,
+			Options: []string{optYes, "Type something."}})
+		h.rt.mu.Lock()
+		h.rt.typeErr = runtime.ErrPromptRefused
+		h.rt.mu.Unlock()
+		_, err := svc.AnswerText(h.t.Context(), "a1", "", "use a table", owner.Ref{})
+		if !errors.Is(err, owner.ErrDelivery) || !errors.Is(err, runtime.ErrPromptRefused) {
+			t.Fatalf("AnswerText = %v, want ErrDelivery wrapping ErrPromptRefused", err)
+		}
+		if got := h.events("a1", model.EventQuestionAnswered); len(got) != 0 {
+			t.Errorf("answered = %q, want none", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Errorf("open questions = %+v, want the dialog still open", qs)
+		}
+		if got := h.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task = %s, want %s", got, model.TaskNeedsOwner)
 		}
 	})
 

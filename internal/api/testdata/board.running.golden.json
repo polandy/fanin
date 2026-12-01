@@ -1,0 +1,32 @@
+{
+  "alpha": [
+    {
+      "id": "run0",
+      "title": "title run0",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:40:07Z"
+    },
+    {
+      "id": "run1",
+      "title": "title run1",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:41:07Z",
+      "run_id": "run1-1",
+      "slot": 2,
+      "host": "nuc",
+      "started_at": "2026-03-04T06:42:07Z"
+    },
+    {
+      "id": "run2",
+      "title": "title run2",
+      "shape": "pr",
+      "updated_at": "2026-03-04T06:43:07Z",
+      "pr": 9,
+      "run_id": "run2-1",
+      "slot": 3,
+      "host": "nuc",
+      "started_at": "2026-03-04T06:44:07Z"
+    }
+  ],
+  "gamma": []
+}

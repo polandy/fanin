@@ -44,6 +44,8 @@ const (
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
 	CheckReviewImage = "review-image"
+	// CheckHC checks hc's version and machines for a project on worker_runtime hc (HC-18).
+	CheckHC = "hc"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -115,6 +117,7 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.forgeAuth(ctx, p)
 		dr.protection(ctx, p)
 		dr.models(ctx, p)
+		dr.hc(ctx, p)
 	}
 	dr.systemd(ctx)
 	return dr.res

@@ -190,6 +190,9 @@ func TestAnswerNeedsOwner(t *testing.T) {
 		if qs := e.openOf(t, taskID); len(qs) != 0 {
 			t.Errorf("open questions = %v, want none", qs)
 		}
+		if q, err := e.st.Question(context.Background(), qid); err != nil || q.AnsweredBy != model.AnsweredByFanin {
+			t.Errorf("answered by %q %v, want %q", q.AnsweredBy, err, model.AnsweredByFanin)
+		}
 	})
 }
 

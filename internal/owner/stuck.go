@@ -71,8 +71,7 @@ func (s *Service) AskStuck(ctx context.Context, id model.TaskID) (asked bool, er
 // AskStuckWith is AskStuck that first runs before, if set, in the same transaction (see SCENARIOS OA-16).
 func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func(context.Context, *store.Tx) error) (
 	asked bool, err error) {
-	var q model.OwnerQuestion
-	var qid, project string
+	var a askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		asked = false
 		if before != nil {
@@ -84,22 +83,14 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 		if err != nil {
 			return err
 		}
-		if _, err := tx.OpenTaskQuestion(ctx, id); !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		q, asked, err = stuckQuestion(ctx, tx, task)
-		if err != nil || !asked {
-			return err
-		}
-		project = task.Project
-		qid, err = tx.AskQuestion(ctx, q)
+		a, asked, err = askStuckTx(ctx, tx, task)
 		return err
 	})
 	if err != nil {
 		return false, fmt.Errorf("owner: ask about stuck task %q: %w", id, err)
 	}
 	if asked {
-		s.notifyQuestion(ctx, project, qid, q)
+		s.notifyAll(ctx, []askedQuestion{a})
 	}
 	return asked, nil
 }
@@ -108,8 +99,9 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 // An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18).
 func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
 	reason := StuckAnswerReason + q.ID
+	var asked []askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		note = ""
+		note, asked = "", nil
 		task, err := tx.Task(ctx, q.TaskID)
 		if err != nil {
 			return err
@@ -117,11 +109,11 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
 			if err == nil {
 				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
-				err = tx.AnswerQuestion(ctx, q.ID, note)
+				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
 			}
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, model.AnsweredByOwner); err != nil {
 			return err
 		}
 		switch d.Text {
@@ -145,7 +137,8 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			}
 			return nil
 		case StuckCancel:
-			return cancelTx(ctx, tx, q.TaskID, reason)
+			asked, err = cancelTx(ctx, tx, q.TaskID, "", reason)
+			return err
 		case StuckRetryGate:
 			return retryGateTx(ctx, tx, q.TaskID, reason)
 		case StuckMarkDone:
@@ -165,6 +158,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 	if err != nil {
 		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
+	s.notifyAll(ctx, asked)
 	return note, nil
 }
 
