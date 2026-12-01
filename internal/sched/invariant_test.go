@@ -20,7 +20,7 @@ const (
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
-	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() {
+	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
 	seq, err := h.st.LastEventSeq(ctx)
@@ -71,7 +71,7 @@ func (h *harness) checkProgress(ctx context.Context) {
 
 // violations lists what keeps task t from progress after a step.
 func (h *harness) violations(t model.Task, runs []model.Run, pr progress, asked bool) []string {
-	g := h.s.gapsOf(t, runs, pr.timers[t.ID], asked)
+	g := h.s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID])
 	var out []string
 	if g.unwatched {
 		out = append(out, violationUnwatched)

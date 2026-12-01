@@ -2,11 +2,13 @@ package renderfixture
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // source answers the API's reads from the fixture; nothing changes, so Changed never fires.
@@ -17,6 +19,26 @@ type source struct {
 
 func (s *source) OpenTasks(context.Context) ([]model.Task, error) {
 	return slices.Clone(s.f.Tasks), nil
+}
+
+// Task finds an open or a done task of the fixture.
+func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
+	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {
+		if t.ID == id {
+			return t, nil
+		}
+	}
+	return model.Task{}, fmt.Errorf("%w: task %q is not in the fixture", store.ErrNotFound, id)
+}
+
+func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	var out []model.OwnerQuestion
+	for _, q := range s.f.Questions {
+		if q.TaskID == task {
+			out = append(out, q)
+		}
+	}
+	return out, nil
 }
 
 func (s *source) DoneTasks(context.Context) ([]model.Task, error) { return slices.Clone(s.f.Done), nil }
@@ -104,3 +126,15 @@ type fleet []wire.Host
 func (f fleet) Hosts(context.Context) ([]wire.Host, error) { return slices.Clone(f), nil }
 
 func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { return nil, nil }
+
+func (s *source) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, nil }
+
+func (s *source) PausedProjects(context.Context) ([]string, error) {
+	var out []string
+	for _, p := range s.f.ProjectInfo {
+		if p.Paused {
+			out = append(out, p.Name)
+		}
+	}
+	return out, nil
+}

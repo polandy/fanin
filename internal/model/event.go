@@ -45,6 +45,26 @@ const (
 	EventReconciled EventType = "reconciled"
 	// EventSuspectTest records a test a worker found red outside its diff; its detail is the test (SCENARIOS BR-2).
 	EventSuspectTest EventType = "suspect_test"
+	// EventWorkerStopped records the stop signal of a worker's agent hooks; its detail is a StopDetail (AW-22).
+	EventWorkerStopped EventType = "worker_stopped"
+	// EventQuarantined records a store event the scheduler skipped after its handler failed too often; its detail
+	// names the event and the last error (SCENARIOS FP-11).
+	EventQuarantined EventType = "event_quarantined"
+)
+
+// The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
+const (
+	// ProgressHook is a tool call's heartbeat.
+	ProgressHook = "hook"
+	// ProgressStopRefused is a stop the hook refused because the run has no result; the worker goes on.
+	ProgressStopRefused = "hook: stop refused, no result"
+)
+
+// The details of a worker_stopped event: the turn ended with or without a result, or the session ended.
+const (
+	StopReported   = "stop: reported"
+	StopNoResult   = "stop: no result"
+	StopSessionEnd = "session end: "
 )
 
 // AllEventTypes lists every EventType.
@@ -55,7 +75,8 @@ var AllEventTypes = []EventType{
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
-	EventReviewTimedOut, EventReconciled, EventSuspectTest,
+	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventWorkerStopped,
+	EventQuarantined,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

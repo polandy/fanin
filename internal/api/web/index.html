@@ -12,12 +12,17 @@
   <nav>
     <a href="#inbox" data-view="inbox">Inbox <span id="inbox-count" class="badge" hidden></span></a>
     <a href="#board" data-view="board">Board</a>
+    <a href="#pipeline" data-view="pipeline">Pipeline</a>
     <a href="#hosts" data-view="hosts">Hosts</a>
   </nav>
   <span id="live" class="live" title="event stream">offline</span>
 </header>
 <p id="notice" class="notice" role="alert" hidden></p>
 <main id="main"></main>
+<aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
+<script src="pipeline.js"></script>
+<script src="pipeline-view.js"></script>
+<script src="pipeline-drawer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

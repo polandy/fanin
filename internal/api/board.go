@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -14,9 +13,14 @@ import (
 // boardDoneShown is how many of the newest done tasks the Erledigt section lists.
 const boardDoneShown = 4
 
-// buildBoard derives the ST-2 sections of every project in snap.Projects from the snapshot's open tasks and the
-// done tasks.
-func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task) ([]wire.BoardProject, error) {
+// boardFailedShown is how many of the newest failed tasks the failed list shows (SCENARIOS UI-8).
+const boardFailedShown = 4
+
+// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done;
+// unparsed holds the waiting reason of each task whose gate verdict could not be read, capped that of each queued
+// task behind its project's open PR (SCENARIOS CH-8).
+func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
+	unparsed, capped map[string]string) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
@@ -29,11 +33,18 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 	for _, q := range snap.Questions {
 		question[q.TaskID] = q.ID
 	}
+	// snap.Runs lists each task's runs by number, so the last one wins.
+	latest := map[string]wire.Run{}
+	for _, r := range snap.Runs {
+		latest[r.TaskID] = r
+	}
 	byProject := make(map[string]*wire.BoardProject, len(snap.Projects))
 	out := make([]wire.BoardProject, 0, len(snap.Projects))
 	for _, p := range snap.Projects {
 		out = append(out, wire.BoardProject{Project: p, Done: wire.BoardDone{Newest: []wire.BoardTask{}},
-			Next: []wire.BoardTask{}, Waiting: []wire.BoardTask{}, Ready: []wire.BoardReady{}, Holds: []wire.Hold{}, Decisions: []wire.BoardTask{}})
+			Next: []wire.BoardTask{}, Waiting: []wire.BoardTask{}, Ready: []wire.BoardReady{}, Holds: []wire.Hold{},
+			Decisions: []wire.BoardTask{}, Running: []wire.BoardRun{}, Gating: []wire.BoardGate{},
+			Failed: wire.BoardFailed{Newest: []wire.BoardTask{}}})
 	}
 	for i := range out {
 		byProject[out[i].Project] = &out[i]
@@ -50,21 +61,37 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		if t.Priority == string(model.PriorityHigh) {
 			bt.Priority = t.Priority
 		}
-		ready, ok, err := readyPR(ctx, src, t)
-		if err != nil {
-			return nil, err
+		gating := t.State == string(model.TaskGating) || t.State == string(model.TaskPostMerge)
+		unread := t.State == string(model.TaskGating) && unparsed[t.ID] != ""
+		var g gateRead
+		if gating && !unread {
+			var err error
+			if g, err = readGate(ctx, src, t, latest[t.ID]); err != nil {
+				return nil, err
+			}
+			g.gate.Priority = bt.Priority
 		}
 		switch {
-		case ok:
-			b.Ready = append(b.Ready, ready)
+		case unread:
+			bt.Reason = unparsed[t.ID]
+			b.Waiting = append(b.Waiting, bt)
+		case g.ready:
+			b.Ready = append(b.Ready, g.readyPR)
+			b.Gating = append(b.Gating, g.gate)
 		case t.State == string(model.TaskNeedsOwner) || t.State == string(model.TaskPaused) ||
 			t.State == string(model.TaskFailed):
 			if bt.QuestionID == "" {
+				var err error
 				if bt.Reason, err = stateDetail(ctx, src, t.ID); err != nil {
 					return nil, err
 				}
 			}
 			b.Waiting = append(b.Waiting, bt)
+			if t.State == string(model.TaskFailed) {
+				if err := addFailed(ctx, src, b, bt); err != nil {
+					return nil, err
+				}
+			}
 		case t.Shape == string(model.ShapeDecision):
 			b.Decisions = append(b.Decisions, bt)
 		case t.State == string(model.TaskQueued):
@@ -75,7 +102,14 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 				b.Waiting = append(b.Waiting, bt)
 				continue
 			}
+			if reason, ok := capped[t.ID]; ok {
+				bt.Blocked, bt.Reason = true, reason
+			}
 			b.Next = append(b.Next, bt)
+		case t.State == string(model.TaskRunning):
+			b.Running = append(b.Running, runningDTO(bt, t, latest[t.ID]))
+		case gating:
+			b.Gating = append(b.Gating, g.gate)
 		}
 	}
 	// done is the least recently updated first; the newest few are listed newest first.
@@ -91,12 +125,42 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 				State: string(t.State), Shape: string(t.Shape), UpdatedAt: t.UpdatedAt})
 		}
 	}
+	for i := range out {
+		f := &out[i].Failed
+		slices.SortStableFunc(f.Newest, func(a, b wire.BoardTask) int {
+			if c := b.UpdatedAt.Compare(a.UpdatedAt); c != 0 {
+				return c
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
+		f.Newest = f.Newest[:min(len(f.Newest), boardFailedShown)]
+	}
 	for _, h := range snap.Holds {
 		if b, ok := byProject[h.Project]; ok {
 			b.Holds = append(b.Holds, h)
 		}
 	}
 	return out, nil
+}
+
+// addFailed counts failed task bt in b's failed list; its reason is its latest state detail.
+func addFailed(ctx context.Context, src Source, b *wire.BoardProject, bt wire.BoardTask) error {
+	if bt.Reason == "" {
+		var err error
+		if bt.Reason, err = stateDetail(ctx, src, bt.ID); err != nil {
+			return err
+		}
+	}
+	bt.QuestionID = ""
+	b.Failed.Count++
+	b.Failed.Newest = append(b.Failed.Newest, bt)
+	return nil
+}
+
+// runningDTO is running task t with its latest run; the run fields stay empty while it has none.
+func runningDTO(bt wire.BoardTask, t wire.Task, run wire.Run) wire.BoardRun {
+	return wire.BoardRun{ID: bt.ID, Title: bt.Title, Shape: bt.Shape, UpdatedAt: bt.UpdatedAt, Priority: bt.Priority,
+		PR: t.PR, RunID: run.ID, Slot: run.Slot, Host: run.Host, StartedAt: run.StartedAt}
 }
 
 // waitsOnPrefix starts the reason of a queued task stranded behind a failed or canceled one (SCENARIOS OA-14).
@@ -130,33 +194,55 @@ func stateDetail(ctx context.Context, src Source, id string) (string, error) {
 	return "", nil
 }
 
-// readyPR reports whether task t is a gating task whose latest gate verdict is a ready verdict. A ready verdict
-// without a PR number is an error, never a ready PR.
-func readyPR(ctx context.Context, src Source, t wire.Task) (wire.BoardReady, bool, error) {
-	if t.State != string(model.TaskGating) {
-		return wire.BoardReady{}, false, nil
+// gateRead is the gate of a gating or post_merge task: its board entry and, while it waits on the go, its ready PR.
+type gateRead struct {
+	gate    wire.BoardGate
+	readyPR wire.BoardReady
+	ready   bool
+}
+
+// readGate reads task t's gate from its latest verdict (SCENARIOS UI-7, UI-11): ready waits on the go; a go after it,
+// a green verdict that merges on its own or post_merge is merging; any other is checking.
+func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateRead, error) {
+	g := gateRead{gate: wire.BoardGate{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
+		PR: t.PR, Stage: wire.GateStageChecking}}
+	if g.gate.PR == 0 && run.Result != nil {
+		g.gate.PR = run.Result.PR
 	}
 	events, err := src.Events(ctx, model.TaskID(t.ID))
 	if err != nil {
-		return wire.BoardReady{}, false, fmt.Errorf("read events of task %q: %w", t.ID, err)
+		return gateRead{}, fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
+	wentGo := false
 	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventOwnerGo {
+			wentGo = true
+		}
 		if e.Type != model.EventGateVerdict {
 			continue
 		}
-		rest, ok := strings.CutPrefix(e.Detail, model.ReadyVerdictPrefix)
-		if !ok {
-			return wire.BoardReady{}, false, nil
-		}
-		ref, line, _ := strings.Cut(rest, ": ")
-		pr, err := strconv.Atoi(strings.TrimPrefix(ref, "#"))
+		g.gate.Verdict = e.Detail
+		v, err := model.ParseGateVerdict(e.Detail, e.At)
 		if err != nil {
-			return wire.BoardReady{}, false, fmt.Errorf("gate verdict %q of task %q has no PR number (want %q#<n>: <verdict>): %w",
-				e.Detail, t.ID, model.ReadyVerdictPrefix, err)
+			break
 		}
-		return wire.BoardReady{ID: t.ID, Title: t.Title, PR: pr, Verdict: line, UpdatedAt: e.At}, true, nil
+		g.gate.Verdict, g.gate.PR, g.gate.GateVerdict, g.gate.PRURL = v.Line(), v.PR, t.GateVerdict, t.PRURL
+		switch {
+		case v.Ready && !wentGo:
+			g.gate.Stage = wire.GateStageReady
+		case v.Ready || v.State == model.VerdictGreen:
+			g.gate.Stage = wire.GateStageMerging
+		}
+		if v.Ready && t.State == string(model.TaskGating) && t.GateVerdict != nil {
+			g.readyPR, g.ready = wire.BoardReady{ID: t.ID, Title: t.Title, PR: v.PR, Verdict: v.Summary,
+				UpdatedAt: v.At, GateVerdict: *t.GateVerdict, PRURL: t.PRURL}, true
+		}
+		break
 	}
-	return wire.BoardReady{}, false, nil
+	if t.State == string(model.TaskPostMerge) {
+		g.gate.Stage = wire.GateStageMerging
+	}
+	return g, nil
 }
 
 // hostsDTO orders each host's workers: those waiting on the owner first, then managed before owner sessions,

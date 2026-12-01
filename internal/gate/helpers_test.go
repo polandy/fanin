@@ -92,6 +92,18 @@ func check(name string, state forge.CheckState, minute int) forge.Check {
 	return forge.Check{Name: name, State: state, UpdatedAt: start.Add(time.Duration(minute) * time.Minute)}
 }
 
+// expected is a required check nobody has posted yet (GitHub's EXPECTED).
+func expected(name string) forge.Check {
+	return forge.Check{Name: name, State: forge.CheckPending, Expected: true}
+}
+
+// unpostedFor is the PENDING result of running checks whose required checks names were never posted.
+func unpostedFor(names ...string) gate.Result {
+	res := pendingFor(gate.WaitChecks)
+	res.Unposted = names
+	return res
+}
+
 func review(state forge.CheckState, minute int, text string) forge.Check {
 	c := check(gate.ReviewContext, state, minute)
 	c.Description = text

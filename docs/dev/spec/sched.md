@@ -2,16 +2,16 @@
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-10, SP-11,
-LN-1 to LN-6, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, MG-1 to MG-5, MG-8.
+LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
 
 ## Reactor
 
-`Scheduler.Run` reads the event cursor, resumes the live runs, then repeats one step until ctx ends. A step:
+`Scheduler.Run` reads the event cursors, resumes the live runs, then repeats one step until ctx ends. A step:
 
-1. reads the store events after the cursor in batches of `EventBatch` (256);
+1. reads the store events after the cursors in batches of `EventBatch` (256) and applies each to its project;
 2. applies the runtime events the observers sent (`WorkerRuntime.Observe`);
 3. fires the due `stall`, `worker_timeout` and `await` timers, and the gate timers of a gating analysis;
 4. fills the free slots of every project;
@@ -21,23 +21,52 @@ Between steps the loop blocks on the next store commit (`Store.Changed`), a runt
 start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
 scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
-A store read or write that fails is logged as `sched: step failed, retrying` and holds the loop for `RetryAfter`
-(30 s, on the injected clock). The failed write changes nothing, so a run is never ended because the store
-refused a write. Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
+A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
+on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
+write. Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
+
+- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
+  hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held
+  project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  at the hold's end. A store read that serves every project (the events, the due timers) holds the whole loop.
+- **Event cursor (FP-10).** Each scheduled project has its own cursor in `event_cursors`: every event of the
+  project up to it is applied. An event moves its project's cursor once its handler returns; the cursor is
+  written in the transaction of the loop's next transition or after the step (`Store.SaveEventCursors`, which
+  signals no change). So an event committed before a stop or crash is applied after the restart, and an event
+  may be applied twice when the stop falls between its effect and the cursor write; every handler is idempotent
+  (state guards and leases). A project without a stored cursor (the first start, a new project) starts at the
+  last event.
+- **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an
+  `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
+  owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
+  The project's later events then move. A stop by ctx counts no failure.
 
 ## Slots (C-SLOTS)
 
 A project has `max_parallel` slots, numbered from 1. A slot is used by the latest run of every task that is
-neither queued nor ended while that run is live, and by every running picker. A new run gets the lowest free
-slot. Lanes are gone: neither the agent name nor any other identifier carries a lane (LN-1 to LN-4).
+neither queued nor ended while that run is live, and by every running picker. The live run of a task that waits on
+the owner (`needs_owner` or `paused`) keeps its slot number but counts against no slot, so a blocked task never
+starves the queue (AW-30); a run the owner resumes counts again, even past `max_parallel`. A new run starts once
+fewer than `max_parallel` count and gets the lowest number no live run or picker has. Lanes are gone: neither the
+agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
 the slots may be the very runs the hold blocks, and they free no slot until it is lifted (MG-8).
 
 ## Choosing a task
 
-`fill` takes the project's ready tasks in order: `high` priority first, then owner tasks, then the oldest
-(SCENARIOS CH-6). A task's `after` waits bind whatever its priority, since only ready tasks are ranked. It skips a task that a picker holds and a task
+`fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
+set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks
+are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
+
+A project has at most one open fanin PR (SCENARIOS CH-8). A started task that is not done, canceled or merging
+holds the PR its newest run reported (`done_pr`), else the `pr` it continues. While one is held, `fill` starts no
+other task of the project, whatever its state: paused, `needs_owner`, failed or gating. Let through are the holder
+itself, a task that continues that PR (same `pr` or `branch`), a stack (a task with `after` waits), a plan task and
+the fix task of a ci hold. `picked` checks the cap again before the spawn. An unreadable task or run fails the step
+and spawns nothing. The board shows a capped task under `next` with `blocked` and the reason
+`waits on open PR #<n> of <task>: one open PR per project`. A `stop` hold (MG-9, GH-20) comes first: it keeps
+even the tasks the cap lets through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
@@ -109,7 +138,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   `working` event moves it back. A `bg-shell` stall only marks the run. A run that waits on the owner is spared
   (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
-  stall clock (AW-10).
+  stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
+  background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
+  hold began, then the ladder climbs as usual (AW-29).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
@@ -121,13 +152,14 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - the worker is working;
   - the worker is blocked on a dialog;
   - the run or its task holds the project lock;
-  - the worker's own background-shell footer has been there for less than `BGFooterMax` (180 min);
+  - the worker has waited on its own background work (a `background` event or a `bg-shell` stall) for less than
+    `BGFooterMax` (180 min);
   - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
     agent being gone. An unknown state never ends a run.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
-  paused once it has used `max_runs_per_task` runs. A dialog, a held lock, an own background shell or an unknown
+  paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
@@ -148,9 +180,10 @@ only watched, and the timeout spares it.
 - **Retry.** A failed hand-off to the owner channel stays owed on the watch and the step fails; the next step after
   `RetryAfter` hands it over again.
 - **Delivery (OA-1 to OA-3).** `sched.OwnerDelivery` is the `owner.Deliverer`: a dialog option is pressed as its
-  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A question without a
-  run, an ended run or a run without an agent is `sched.ErrNoWorker`; a refused key or prompt is the runtime's
-  error. Either way the owner channel records nothing.
+  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A free-text dialog
+  option (OA-21) is pressed, then its text goes in with `WorkerRuntime.Type`, because the worker is still blocked
+  in the dialog and refuses a prompt. A question without a run, an ended run or a run without an agent is
+  `sched.ErrNoWorker`; a refused key, text or prompt is the runtime's error. Either way the owner channel records nothing.
 
 ## Nudge ladder (AW-10, AW-11, AW-13)
 
@@ -239,6 +272,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 
+The verdict lines in this spec are `GateVerdict.Line()`: the event detail is the structured record of
+[gate](gate.md#verdict-record-scenarios-ui-11) (UI-11), with the gate's forge kind, repo, head and reviewer.
+
 ## Plan tasks (PL-2 to PL-4)
 
 A plan task (`fanin task add --plan`) runs no worker. `begin` runs `Deps.Planner` in the background on the task's
@@ -283,6 +319,7 @@ an analysis. A final answer decides:
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
 | RED, closed or timed out | blocked to the owner |
+| RED, unposted | broken gate: the project stops (see Broken gate) |
 
 Under `merge.policy: go` (MG-12) every verdict that the table merges on its own becomes `ready #<n>: <result>;
 merge.policy go, the owner's go merges` instead, with the pre-go check run first. With `merge.auto_paths` set,
@@ -327,9 +364,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
 - Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
   error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
-  arms no retry and moves the task to `needs_owner` with
-  `ERROR #<n>: fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the
-  head: <error>`, sent as a note. A new head, a posted verdict, the hand-over or a cancel starts the count again.
+  arms no retry and stops the project as a broken gate (see Broken gate) with the cause
+  `fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the head: <error>`.
+  A new head, a posted verdict, the hand-over or a cancel starts the count again.
   The count and its head are part of the task's loop state, written with the review's end event, so a restart
   keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
@@ -337,6 +374,24 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
 - The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
   fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).
+
+## Broken gate (GH-20)
+
+A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
+count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
+(RED `unposted`, see [`gate.md`](gate.md)), for a PR or an analysis task. In one transaction the scheduler:
+
+- sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
+  `stop` hold, so a second broken gate sets no second hold;
+- moves the task to `needs_owner` with `ERROR #<n>: <cause>; new workers and merges held for all slots until
+  'fanin hold lift <id>'` and asks the stuck question (OA-16), whose text carries that detail; without an owner
+  channel the detail goes out as a note.
+
+It logs `sched: the gate cannot reach a verdict, the project is held` with the PR and the hold. The task asks once:
+it stays `needs_owner`, so no later tick asks again. The hold stops every fresh worker of the project, including
+the ones the one-open-PR cap (CH-8) lets through, and its merges, like a `stop_all` hook hold (MG-9); other
+projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
+step fills the free slots; the task itself waits for the owner's answer to its question.
 
 ## Opencode delivery (OC-1, OC-2, OC-6, CF-4)
 
@@ -368,7 +423,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
    `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
    model, or opencode in the sandbox).
 
-## Merge (MG-1 to MG-5, MG-8, MG-11, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, LN-6)
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -392,8 +447,18 @@ runs at a time:
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
   that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
-- `Deps.Merger.Merge` merges the PR; `merged` is logged and the task moves to `post_merge` with `merged #<n>`.
-  A failed merge goes to the owner.
+- `Deps.Merger.Merge` squash-merges the PR bound to a head (MG-6): the head of a green re-gate, else the go's head,
+  else the PR's head when fanind reads it before the merge. `merged` is logged and the task moves to `post_merge`
+  with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
+  merge goes to the owner.
+- The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
+  ` (#<n>)`, the body is a summary of the PR description followed by the `merge.trailers` lines. The summary
+  (`forge.SquashSummary`) drops HTML comments, fenced blocks, headings, checklist items, attribution lines and the
+  sections `Test plan`, `Testing`, `Tests`, `How to test`, `Setup`, `Checklist`, `Verification` and `Screenshots`,
+  and keeps at most 12 lines. An empty description gives a body of trailers only. A title without a Conventional
+  Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`) or a malformed trailer merges nothing
+  and goes to the owner as a failed merge.
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends
   succeeded, the task `done` and the pane is closed. A failed hook leaves its hold: the PR counts as merged, the
   detail is `ERROR #<n>: post-merge hook failed: <last line>; merging held for all slots until 'fanin hold lift
@@ -403,7 +468,7 @@ runs at a time:
   variable; an empty `post_merge_hook` runs nothing and holds nothing.
 - `post_merge_fail` picks the hold kind (MG-9). `hold_merges` writes a `merge` hold. `stop_all` writes a `stop`
   hold, which also stops every fresh worker of the project: `nextTask` skips the held tasks, and a task held while
-  its picker ran is logged with `paused: post-merge hook failed, no new worker`. Running workers go on. Its failed
+  its picker ran is logged with `paused: stop hold, no new worker` and the hold's id and reason. Running workers go on. Its failed
   detail reads `merging and new workers held for all slots until 'fanin hold lift <id>'`. The lift starts the held
   merges again and the next step fills the free slots.
 - `post_merge_hook_timeout` kills the hook through its ctx on `Deps.Clock` (MG-10). A killed hook fails like a
@@ -414,8 +479,8 @@ runs at a time:
 With `pre_go_check` set, a PR that waits for the owner's go runs `Deps.PreGo` (`internal/hook`, `hook.PreGo`)
 before the `ready` verdict: fetch base and branch, a throwaway worktree under `<state dir>/prego/`, `sh -c` the
 command there with `FANIN_PROJECT`, `FANIN_PR`, `FANIN_BASE`, `FANIN_BRANCH` and `FANIN_BASE_REF`, then the worktree
-is removed. The check runs off the loop; `checking` marks the task and a go that arrives meanwhile is kept as the
-standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
+is removed. The check runs off the loop under a `pre_go` lease (see Activity leases); the lease marks the task and
+a go that arrives meanwhile is kept as the standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
 detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an empty run branch goes to the owner as
 `pre-go check #<n>: ...` and never merges (FP-6). User interface: `docs/user/pre-go-check.md`.
 
@@ -504,8 +569,8 @@ transaction with the repair where the repair is a store write:
   (`live run not observed: observed again`). A starting run is driven by its start.
 - A running task whose working or stalled run lacks its `stall` or `worker_timeout` timer: the missing ones are
   armed one limit from now (`working run without its stall or timeout timer: armed again`).
-- A gating task with a gate wait in progress, no gate turn, pre-go check, merge, held merge or review in flight,
-  and no gate timer: a `gate_retry` due now is armed, which reads the gate (`gate wait without a gate read: gate
+- A gating task with a gate wait in progress, no gate turn, held merge or live activity lease (a pre-go check,
+  merge or review), and no gate timer: a `gate_retry` due now is armed, which reads the gate (`gate wait without a gate read: gate
   read again`). A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
@@ -524,7 +589,7 @@ driver, a running task with a slot but no run or picker, or an open question tha
 task of a live CI hold) fails the test. A stale timer is no violation: it is disarmed when it fires. A chain test
 runs each scenario chain once uninterrupted and once with the scheduler rebuilt on the same store after every
 step, and expects the same tasks, runs, open questions and merges. It restarts only when no run is starting: a
-stop inside a spawn keeps the slot for the owner by design (SP-11).
+stop inside a spawn is recovered on the next start (SP-20).
 
 ## Cancel (OA-8)
 
@@ -535,16 +600,19 @@ the task still holds, unless a merge of it is in flight. The slot is free at onc
 tasks. A merge that takes the lock after the cancel finds the task out of `gating`, logs `MergeDroppedLog` and
 merges nothing. A gate read, review, pre-go check or merge that ends after the cancel records nothing; a merge
 error is still logged. A worker that starts after its run was cancelled has its pane closed and is not watched;
-one whose start fails leaves the run `canceled`.
+one whose start fails leaves the run `canceled`. The cancel (and a resume) also cancels the context of a start still
+in flight, so a runtime that retries the spawn stops at once (SP-20).
 
-## Restart (SP-10, SP-11, SP-18)
+## Restart (SP-10, SP-11, SP-18, SP-20)
 
 `Run` first resumes every non-ended latest run of a scheduled project:
 
 - A run with a stored agent and pane is observed again with its stored handle. Its missing timers are armed again
   and no worker is started.
-- A run without a stored pane (for example, a restart between the run row and the recorded start) has unknown
-  status. It keeps its slot, nothing is started or observed for it, and it is logged as `status of <agent>
+- A run in `starting` without a stored pane never got a worker: nothing is left to finish that spawn. It ends
+  `failed` (`never started: <agent> had no terminal when fanind restarted`), its task goes back to `queued` and the
+  dispatcher spawns it again (SP-20). A failing second spawn fails the task as in SP-8.
+- Any other run without a stored pane (a corrupt row) has unknown status. It keeps its slot, nothing is started or observed for it, and it is logged as `status of <agent>
   unknown, no second worker started`.
 
 A stop by ctx is never a task failure:
@@ -552,6 +620,39 @@ A stop by ctx is never a task failure:
 - a task whose picker is still running stays queued;
 - a run whose start is still running stays starting;
 - a live run stays as it is.
+
+### Activity leases (WD-9)
+
+Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
+`gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
+(a plan run) and `merge` (a merge with its hook). There is no in-memory flag for a review, pre-go check or merge in
+flight; the lease is the flag, and a second activity of the same kind waits for it to end. A lease expires after
+the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review_timeout`, default 30 min),
+`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, the merge's `merge.lock_wait` plus its
+`post_merge_hook_timeout` (default 30 min), and `LeaseSlack` alone for a gate read.
+
+The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token
+before it applies the result. A lease that ended before, by expiry or by a restart, drops the result with a
+warning (`background work returned after its lease ended, result dropped`). An unwritable lease starts nothing and
+fails the step; an unreadable one is an error, never a verdict. A gate read whose lease or follow-up step fails
+keeps the task's gate wait, so the next reconciliation pass reads the gate again and retries the step.
+
+The reconciliation pass ends each expired lease of a scheduled project with a `reconciled` event, reason
+`activity lease expired: <kind>`, in the same transaction, cancels the activity's ctx and restarts or reports it.
+A restart or report that fails fails the step, and the next pass retries it before it looks at the leases:
+
+- `gate_read`: the gate is read again while the task gates and its merge is not in flight.
+- `review`: the run counts as a failed review run on its head; the gate retries it after `gate.RetryInterval`, and
+  the `ReviewAttempts`-th failure asks the owner.
+- `pre_go`: the owner is asked with `pre-go check #<n>: sched: background work ran past its lease`; nothing merges.
+- `pick`: the task spawns without a hint, as after a failed pick (PK-4).
+- `plan`: a queued plan task ends failed with `plan failed: sched: background work ran past its lease`.
+- `merge`: the owner is asked with `ERROR #<n>: sched: background work ran past its lease`. The merge lock is not
+  released; it frees when its own lease ends, since the merge may still be running.
+
+An expiry the store cannot record fails the step and reports nothing until a later pass records it. At start,
+`Run` deletes the leases of its scheduled projects: their activities died with the process before, and the loop
+state brings each back.
 
 ### Loop state (SP-18)
 
@@ -582,7 +683,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
-  while fanind was down (the event cursor starts at the last event), so it is applied now (MG-12).
+  while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
+  cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.
 - `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
   review was posted is not reviewed again. The failed runs counted on the head stay counted, so the cap hands the
   task to the owner on the same run as without the restart.
@@ -608,6 +710,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
   remote hosts are scheduled.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
+- An activity that ignores its ctx past its lease keeps running until it returns; its result is dropped.
 - A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run
   again. The CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook that
   failed just before the stop are not resumed.
@@ -622,13 +725,14 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - Wiring `resultwatch` to `report.Service`.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
-- The squash body that `fanind`'s merger sends has no trailers yet.
+- A merge without a go head and without a re-gate binds to the head fanind reads just before the merge, not to
+  the head the gate passed.
 - The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is
   not in flight, and a gating task with nothing in flight after a merge error; each needs the owner today.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
-- AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`, the
-  squash title with the PR number (MG-6), remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
+- AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
+  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`

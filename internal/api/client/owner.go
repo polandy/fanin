@@ -25,10 +25,11 @@ func (c *Client) Go(ctx context.Context, task string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/go")
 }
 
-// Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason.
-func (c *Client) Cancel(ctx context.Context, task, reason string) (wire.Ack, error) {
+// Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
+func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (wire.Ack, error) {
 	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/cancel", wire.CancelRequest{Reason: reason}, &ack)
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/cancel",
+		wire.CancelRequest{Reason: reason, Replacement: replacement}, &ack)
 	return ack, err
 }
 
@@ -74,6 +75,13 @@ func (c *Client) command(ctx context.Context, path string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, path, nil, &ack)
 	return ack, err
+}
+
+// Task calls GET /api/v1/tasks/{id}: one task, open or closed, with its runs, questions, verdicts and events.
+func (c *Client) Task(ctx context.Context, task string) (wire.TaskDetail, error) {
+	var d wire.TaskDetail
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task), nil, &d)
+	return d, err
 }
 
 // Questions calls GET /api/v1/questions.

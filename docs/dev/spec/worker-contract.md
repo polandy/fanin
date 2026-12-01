@@ -1,8 +1,8 @@
 # Worker contract
 
 Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd_workermcp.go` (stdio server),
-`internal/api/report_routes.go` and `internal/api/verify_route.go` (routes), `internal/report` (token check, store
-writes), `internal/verify` (`fanin_verify`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
+`internal/api/report_routes.go`, `internal/api/verify_route.go` and `internal/api/ask_route.go` (routes),
+`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
 
 ## Design
 
@@ -10,6 +10,9 @@ writes), `internal/verify` (`fanin_verify`) and `internal/resultwatch` (the `res
   from `fanin worker-mcp`, a stdio MCP server of the official Go SDK, which forwards each call to fanind.
 - A worker runs the project's fast checks with `fanin_verify` (see [Verify](#verify)): fanind runs them and answers
   once, so the worker does not poll a background shell turn by turn.
+- A worker asks the owner a decision with `fanin_ask` (see [Ask](#ask)): fanind stores it as an owner question and
+  answers with the owner's answer, so no pane text is read and no key is typed. Pane dialog detection stays for
+  dialogs the agent raises by itself.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -56,6 +59,7 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 {"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "verify_red_outside_diff", "test": "tests/e2e/login.spec.ts:43", "text": "red on main too"}}
 {"name": "fanin_progress", "arguments": {"text": "tests running"}}
 {"name": "fanin_verify", "arguments": {}}
+{"name": "fanin_ask", "arguments": {"question": "Which database should the cache use?", "options": [{"label": "redis", "description": "new service"}, {"label": "sqlite"}], "recommended": 2, "allow_text": true}}
 ```
 
 `pkg/faninmcp/testdata/tools.golden.json` pins the tool schemas (`go test ./pkg/faninmcp -update`). A daemon
@@ -70,6 +74,8 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/progress` | `{"text": "..."}` | `wire.Ack` |
 | `POST /api/v1/runs/{id}/usage` | `{"input_tokens": n, "output_tokens": n, "context_pct": n}` | `wire.Ack` |
 | `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
+| `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
+| `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route.
@@ -80,10 +86,11 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
 | a run that is not its task's current run, or has ended | 409 `conflict` |
 | an unknown run | 404 `not_found` |
-| a body that is not one report, an unknown kind, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
+| a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
-| an unreadable store, a verify step that cannot be started, or no report or verify service configured | 500 `internal` |
+| ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
+| an unreadable store, a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
 
@@ -112,6 +119,31 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
   that cannot be started at all is a 500, never a verdict.
 - The full end-to-end suite stays with the forge CI; `verify` is the fast tier only.
+
+## Ask
+
+`fanin_ask` asks the owner one question and blocks until it is closed (SCENARIOS AW-24):
+
+| Field | Value |
+|---|---|
+| `question` | the decision, at most 2000 characters (`faninmcp.AskQuestionCap`); fanind prefixes no project |
+| `options` | 2 to 4 (`model.MaxOptions`) options, each a distinct `label` of at most 120 characters and an optional `description` of at most 400 |
+| `recommended` | the recommended option, counted from 1 |
+| `allow_text` | true lets the owner answer in free text (SCENARIOS AW-25) |
+
+- `internal/ask` checks the run token like a report, validates the question (a refusal is 400 and stores nothing,
+  SCENARIOS AW-28), then `owner.Service.AskRun` stores it as a `tool` question of the run: the task moves to
+  `needs_owner` and the owner gets a note, as for every question ([owner](owner.md)). `WaitAnswer` then waits on
+  the store until the question is closed.
+- The answer is `faninmcp.AskAnswer`: `question_id`, `answer`, `option` (the picked option counted from 1, 0 for
+  free text) and `owner` (true for an owner answer). The tool shows `the owner picked option 2: wait`, `the owner
+  answered: <text>`, or `fanin closed the question without an owner answer: <why>; decide yourself, or report
+  blocked with reason needs_decision`.
+- fanin closes a question without an owner answer when the run asks another one (`superseded by a newer question`),
+  when the pane answer closes it (`answered in the pane`, SCENARIOS AW-26), or when the run ends (`worker ended:
+  run <id> is <state>`, SCENARIOS AW-27). An owner answer to it afterwards is `owner.ErrStaleAnswer`.
+- A dropped connection or a fanind restart leaves the question open; the same question asked again by the run
+  waits on it instead of asking twice. An open question of the run spares it from the stall check.
 
 ## Approval is the owner's
 
@@ -145,6 +177,32 @@ status line is replaced by fanin's.
   Claude Code cancels an in-flight status-line command when the next update comes, so a skipped response is not
   counted. The total runs a little low, and the limit fires late, never early.
 - opencode workers have no status line; their budget stays at zero tokens.
+
+## Hooks
+
+The run's `settings.json` installs four Claude Code command hooks, each `fanin worker-hook <signal>
+<run directory>/mcp.json` with a 10 s timeout and no matcher (SCENARIOS AW-21 to AW-23):
+
+| Claude hook | Signal | fanind records |
+|---|---|---|
+| `PreToolUse`, `PostToolUse` | `tool` | `progress` `hook`, at most once per 30 s per run (`report.HookEvery`, in memory) |
+| `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
+| `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |
+
+- `fanin worker-hook` reads the hook JSON from stdin (at most 1 MiB) and posts it with a 5 s timeout. It prints
+  nothing except a refused stop's `{"decision":"block","reason":...}`, so a heartbeat costs no tokens.
+- Every failure (fanind unreachable, a refused token, unreadable input, wrong arguments) exits 1, never 2: Claude
+  Code treats exit 2 as a block of the tool call or the stop. A failure is no verdict; the stall timer decides.
+- A stop is refused only once: the stop after a block carries `stop_hook_active` and is let through, so a worker
+  that cannot report still ends.
+- A hook heartbeat marks the run as hooked in the scheduler: its quiet pane is no longer a stall. Idle detection,
+  the silent-stop ladder and `stalled:bg-shell` stay pane-driven, since the pane read carries the tail and the
+  background footer. After a fanind restart a run counts as hooked again with its next heartbeat. A run without
+  hooks (opencode, or a hook that cannot run) falls back to the pane fingerprint.
+- Spike (Claude Code 2.1.310, `claude -p`): every tool call fired `PreToolUse` and `PostToolUse`; a blocked `Stop`
+  made the model continue and the next `Stop` came with `stop_hook_active`; `SessionEnd` fired on a normal end,
+  on SIGINT, SIGTERM and SIGHUP, and even on an argument error. SIGKILL fires nothing; that case is the stall
+  timer's.
 
 ## result.json
 

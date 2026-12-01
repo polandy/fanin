@@ -68,6 +68,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { return len(r.holds()) == 0 })
 		r.until(r.taskIn("f1", model.TaskCanceled))
+		r.onLoopUntil(func() bool { return !r.s.ciReading[h.ID] })
 		if diff := cmp.Diff([]string{liftedAt(h.ID, greenSHA)}, r.events("f1", model.EventHoldLifted)); diff != "" {
 			t.Errorf("hold_lifted (-want +got):\n%s", diff)
 		}
@@ -103,8 +104,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		hs := r.holds()
@@ -170,7 +170,7 @@ func TestCIHoldRecheck(t *testing.T) {
 			if tc.unread {
 				base.fail(errors.New("forge down"))
 			}
-			if err := svc.Cancel(t.Context(), fix, "not now"); err != nil {
+			if err := svc.Cancel(t.Context(), fix, "", "not now"); err != nil {
 				t.Fatal(err)
 			}
 			var q model.OwnerQuestion
@@ -201,7 +201,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		h := r.holds()[0]
 		r.until(r.runIn(RunID(h.FixTask, 1), model.RunWorking))
-		if err := r.owner().Cancel(t.Context(), h.FixTask, "main is green"); err != nil {
+		if err := r.owner().Cancel(t.Context(), h.FixTask, "", "main is green"); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -215,8 +215,7 @@ func TestCIHoldRecheck(t *testing.T) {
 		ci := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.baseCI = ci
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
 		h := r.holds()[0]

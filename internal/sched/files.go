@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/atomicfile"
@@ -27,6 +28,12 @@ const (
 	OpencodeConfigName = "opencode.json"
 	opencodeDeny       = "deny"
 	WorkerUsageArg     = "worker-usage"
+	// WorkerHookArg is the fanin subcommand each of the run's Claude hooks runs (SCENARIOS AW-21, AW-22).
+	WorkerHookArg = "worker-hook"
+	// HookType is the kind of each of the run's Claude hooks.
+	HookType = "command"
+	// HookTimeoutSec bounds one hook command in Claude Code, in seconds.
+	HookTimeoutSec = 10
 	// DefaultCommand is the fanin CLI the worker's MCP server runs, found on PATH.
 	DefaultCommand = "fanin"
 	dirPerm        = 0o700
@@ -64,13 +71,35 @@ type statusLine struct {
 	Command string `json:"command"`
 }
 
+// hookCommand is one command of a Claude hook.
+type hookCommand struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+// hookGroup is the hooks of one Claude hook event; without a matcher it matches every tool.
+type hookGroup struct {
+	Hooks []hookCommand `json:"hooks"`
+}
+
+// hookSignals maps each Claude hook event to the signal fanin worker-hook sends for it.
+var hookSignals = []struct {
+	event  string
+	signal faninmcp.HookEvent
+}{
+	{"PreToolUse", faninmcp.HookTool}, {"PostToolUse", faninmcp.HookTool}, {"Stop", faninmcp.HookStop},
+	{"SessionEnd", faninmcp.HookEnd},
+}
+
 type permissions struct {
 	Deny []string `json:"deny"`
 }
 
 type claudeSettings struct {
-	StatusLine  statusLine  `json:"statusLine"`
-	Permissions permissions `json:"permissions"`
+	StatusLine  statusLine             `json:"statusLine"`
+	Hooks       map[string][]hookGroup `json:"hooks"`
+	Permissions permissions            `json:"permissions"`
 }
 
 type opencodeConfig struct {
@@ -78,8 +107,8 @@ type opencodeConfig struct {
 }
 
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
-// whose status line reads the token from that file so that no command line carries it.
-func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunPaths, error) {
+// whose status line and hooks read the token from that file so that no command line carries it.
+func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunPaths, error) {
 	dir := filepath.Join(f.Dir, string(run.ID))
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return RunPaths{}, fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run.ID, err,
@@ -91,6 +120,9 @@ func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunP
 	}
 	env := map[string]string{faninmcp.EnvURL: f.DaemonURL, faninmcp.EnvRunID: string(run.ID),
 		faninmcp.EnvRunToken: string(run.Token)}
+	if p.Budgets.RolloverPct > 0 {
+		env[faninmcp.EnvRolloverPct] = strconv.Itoa(p.Budgets.RolloverPct)
+	}
 	paths := RunPaths{MCPConfig: filepath.Join(dir, MCPConfigName), Settings: filepath.Join(dir, SettingsName)}
 	mcp := faninmcp.MCPConfig{Servers: map[string]faninmcp.MCPServer{MCPServerName: {Command: cmd, Args: []string{WorkerMCPArg},
 		Env: env}}}
@@ -99,7 +131,12 @@ func (f Files) Prepare(_ context.Context, _ config.Project, run model.Run) (RunP
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
-		Permissions: permissions{Deny: deniedClaude}}
+		Hooks: map[string][]hookGroup{}, Permissions: permissions{Deny: deniedClaude}}
+	for _, h := range hookSignals {
+		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
+		settings.Hooks[h.event] = []hookGroup{{Hooks: []hookCommand{{Type: HookType, Command: hook,
+			Timeout: HookTimeoutSec}}}}
+	}
 	if err := writeJSON(paths.Settings, "settings", run.ID, settings); err != nil {
 		return RunPaths{}, err
 	}

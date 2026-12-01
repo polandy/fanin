@@ -67,22 +67,30 @@ func (l *mergeLog) all() []string {
 	return append([]string(nil), l.lines...)
 }
 
-// fakeMerger logs each merge and fails it with err.
+// fakeMerger logs each merge with the head it is bound to and fails it with err.
 type fakeMerger struct {
 	log    *mergeLog
 	mu     sync.Mutex
 	err    error
 	during func()
+	heads  []string
 }
 
-func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int) error {
+func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.heads = append(f.heads, head)
 	f.log.add("merge #" + strconv.Itoa(pr))
 	if f.during != nil {
 		f.during()
 	}
 	return f.err
+}
+
+func (f *fakeMerger) boundHeads() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.heads...)
 }
 
 // fakeHookRunner logs each hook run and fails it with err; while hold is set, a run signals on in and waits for
@@ -211,15 +219,15 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 }
 
 // await lets the loop step until ch signals.
-func (r *mergeRig) await(ch <-chan struct{}) {
-	r.t.Helper()
+func (h *harness) await(ch <-chan struct{}) {
+	h.t.Helper()
 	for {
 		select {
 		case <-ch:
 			return
-		case <-r.waiting:
-		case err := <-r.done:
-			r.t.Fatalf("Run returned early: %v", err)
+		case <-h.waiting:
+		case err := <-h.done:
+			h.t.Fatalf("Run returned early: %v", err)
 		}
 	}
 }
@@ -236,10 +244,22 @@ func (r *mergeRig) blockHook() (release func()) {
 // ready starts an analysis that reports pr and waits for its green verdict.
 func (r *mergeRig) ready(id model.TaskID, pr int) model.Run {
 	r.t.Helper()
-	run := r.startAnalysis(id)
-	r.report(run, model.Result{Kind: model.ResultDonePR, PR: pr})
-	r.until(r.hasEvent(id, model.EventGateVerdict))
-	return run
+	return r.readyAll([]model.TaskID{id}, pr)[0]
+}
+
+// readyAll starts the analyses ids before any of them holds a PR (CH-8), then reports prs[i] for ids[i] and waits
+// for each green verdict.
+func (r *mergeRig) readyAll(ids []model.TaskID, prs ...int) []model.Run {
+	r.t.Helper()
+	runs := make([]model.Run, len(ids))
+	for i, id := range ids {
+		runs[i] = r.startAnalysis(id)
+	}
+	for i, id := range ids {
+		r.report(runs[i], model.Result{Kind: model.ResultDonePR, PR: prs[i]})
+		r.until(r.hasEvent(id, model.EventGateVerdict))
+	}
+	return runs
 }
 
 // reportOwnerPR reports pr for the running owner PR task id; its green gate merges it without a go.
@@ -343,8 +363,7 @@ func TestMerge(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		release := r.blockHook()
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.await(r.hr.in)
 		r.goMerge("a2")
@@ -368,8 +387,7 @@ func TestMerge(t *testing.T) {
 		r.f.prs = []forge.PR{greenPR(), greenPR(), redPR(), greenPR()}
 		release := r.blockHook()
 		r.start()
-		r.ready("a1", prNumber)
-		run := r.ready("a2", prSecond)
+		run := r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)[1]
 		r.goMerge("a1")
 		r.await(r.hr.in)
 		r.goMerge("a2")
@@ -427,8 +445,7 @@ func TestMerge(t *testing.T) {
 		r := newMergeRig(t, cfg)
 		r.blockHook()
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.await(r.hr.in)
 		r.goMerge("a2")
@@ -486,9 +503,7 @@ func TestMerge(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.hr.set(errMerge)
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
-		r.ready("a3", prThird)
+		r.readyAll([]model.TaskID{"a1", "a2", "a3"}, prNumber, prSecond, prThird)
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		hs := r.holds()
@@ -534,8 +549,7 @@ func TestMerge(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.blockHook()
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.await(r.hr.in)
 		r.restart()
@@ -556,8 +570,7 @@ func TestMerge(t *testing.T) {
 	t.Run("LN-6_two_tasks_of_a_project_never_merge_at_once", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.start()
-		r.ready("a1", prNumber)
-		r.ready("a2", prSecond)
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.goMerge("a2")
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -867,8 +880,8 @@ func TestMergePostMergeFail(t *testing.T) {
 		r := newMergeRig(t, stopAll())
 		r.hr.set(errMerge)
 		r.start()
-		r.ready("a1", prNumber)
 		running := r.startOwner("w1")
+		r.ready("a1", prNumber)
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		hs := r.holds()

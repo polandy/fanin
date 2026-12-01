@@ -41,6 +41,8 @@ func (idleWorkers) Prompt(context.Context, runtime.RunHandle, string) error { re
 
 func (idleWorkers) Press(context.Context, runtime.RunHandle, string) error { return nil }
 
+func (idleWorkers) Type(context.Context, runtime.RunHandle, string) error { return nil }
+
 func (idleWorkers) Stop(context.Context, runtime.RunHandle) error { return nil }
 
 func (idleWorkers) Observe(context.Context, runtime.RunHandle) (<-chan runtime.RunEvent, error) {
@@ -198,7 +200,7 @@ func seedLiveRun(t *testing.T, path string) {
 const (
 	ghPRNumber   = 7
 	ghRepo       = "acme/beta"
-	ghViewFields = "number,title,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	ghViewFields = "number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
 	ghDoneAt     = "2026-11-25T09:05:00Z"
 	ghReviewAt   = "2026-11-25T09:06:00Z"
 	gitBin       = "git"

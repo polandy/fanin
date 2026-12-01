@@ -18,7 +18,7 @@ const cancelReason = "merged outside fanind"
 func (h *harness) cancelTask(id model.TaskID) {
 	h.t.Helper()
 	svc := owner.New(h.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
-	if err := svc.Cancel(h.t.Context(), id, cancelReason); err != nil {
+	if err := svc.Cancel(h.t.Context(), id, "", cancelReason); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -81,6 +81,19 @@ func TestCancel(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-8_a_cancel_stops_the_spawn_of_a_task_at_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.rt.block = true
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.startedAgent(AgentName("a1", 1)))
+		h.cancelTask("a1")
+		h.until(h.logged("spawn failed"))
+		if got := h.run(RunID("a1", 1)).State; got != model.RunCanceled {
+			t.Errorf("run state = %s, want %s", got, model.RunCanceled)
+		}
+	})
+
 	t.Run("OA-8_a_cancelled_task_with_a_go_waiting_for_the_lock_never_merges", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.start()
@@ -89,6 +102,7 @@ func TestCancel(t *testing.T) {
 		r.goMerge("a1")
 		r.await(r.waits)
 		r.cancelTask("a1")
+		r.quiet()
 		if err := r.st.ReleaseLock(t.Context(), projAlpha, "gone"); err != nil {
 			t.Fatal(err)
 		}

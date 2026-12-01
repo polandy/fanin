@@ -20,6 +20,8 @@ var (
 	ErrOddAnswer = errors.New("runtime: odd answer")
 	// ErrStartFailed is returned when no agent appeared after every start try.
 	ErrStartFailed = errors.New("runtime: agent start failed")
+	// ErrProgramMissing is returned when a runtime executable is not on the PATH of the process.
+	ErrProgramMissing = errors.New("runtime: program not found")
 	// ErrAgentTaken is returned when an agent of the same name lives in another pane.
 	ErrAgentTaken = errors.New("runtime: agent name taken")
 	// ErrTrustDialog is returned when the agent waits for the owner to trust the folder.
@@ -32,6 +34,12 @@ var (
 	ErrStatusUnknown = errors.New("runtime: agent status unknown")
 	// ErrUnreachable is returned when the runtime stays unreadable after every retry.
 	ErrUnreachable = errors.New("runtime: unreachable")
+)
+
+// The terminal runtimes a RunSpec and a RunHandle name; an empty name is RuntimeHerdr.
+const (
+	RuntimeHerdr = "herdr"
+	RuntimeHC    = "hc"
 )
 
 // The agent kinds a RunSpec names; an empty Kind is KindClaude.
@@ -70,6 +78,8 @@ type RunSpec struct {
 	Base string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
+	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
+	Runtime string
 }
 
 // SessionName is "<project> · <short title> · <agent>" (see SCENARIOS SP-1).
@@ -91,7 +101,10 @@ type RunHandle struct {
 	Agent     string
 	Workspace string
 	Tab       string
-	Pane      string
+	// Pane is the herdr pane or the hc terminal address.
+	Pane string
+	// Runtime is the terminal runtime the run lives in; empty is RuntimeHerdr (rows from before the hc runtime).
+	Runtime string
 }
 
 // RunEventType says what a RunEvent reports.
@@ -105,6 +118,8 @@ const (
 	RunEventDialog         RunEventType = "dialog"
 	RunEventStalled        RunEventType = RunEventType(model.RunStalled)
 	RunEventAnsweredInPane RunEventType = "answered_in_pane"
+	// RunEventBackground says the idle agent is held by its own live background work, once per hold (AW-29).
+	RunEventBackground RunEventType = "background"
 	// RunEventUnreachable is the last event when the runtime cannot be read or driven; Err says why.
 	RunEventUnreachable RunEventType = "unreachable"
 )
@@ -150,6 +165,8 @@ type WorkerRuntime interface {
 	Prompt(ctx context.Context, h RunHandle, text string) error
 	// Press sends one key, such as a dialog option's number, to a started agent; a refused key is an error at once.
 	Press(ctx context.Context, h RunHandle, key string) error
+	// Type types text into an open dialog text field and submits it, where Prompt is refused; a refusal is an error.
+	Type(ctx context.Context, h RunHandle, text string) error
 	// Observe streams the agent's events until ctx ends.
 	Observe(ctx context.Context, h RunHandle) (<-chan RunEvent, error)
 	// Stop closes the run's own pane and nothing beside it.

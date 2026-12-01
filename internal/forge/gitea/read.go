@@ -28,6 +28,7 @@ type refJSON struct {
 type prJSON struct {
 	Number    int     `json:"number"`
 	Title     string  `json:"title"`
+	Body      string  `json:"body"`
 	HTMLURL   string  `json:"html_url"`
 	State     string  `json:"state"`
 	Merged    bool    `json:"merged"`
@@ -191,7 +192,7 @@ func toPR(repo string, r prJSON) (forge.PR, error) {
 		mergeable = forge.MergeableYes
 	}
 	return forge.PR{
-		Repo: repo, Number: r.Number, Title: r.Title, URL: r.HTMLURL, State: state, Mergeable: mergeable,
+		Repo: repo, Number: r.Number, Title: r.Title, Body: r.Body, URL: r.HTMLURL, State: state, Mergeable: mergeable,
 		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, BaseBranch: r.Base.Ref,
 	}, nil
 }

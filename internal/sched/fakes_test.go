@@ -3,6 +3,7 @@ package sched
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
@@ -22,9 +23,13 @@ type fakeRuntime struct {
 	promptErrs map[string]error
 	stopErr    error
 	pressErr   error
-	// prompts are the texts sent per agent, presses the keys; stopped are the stopped agents.
+	typeErr    error
+	// blocked are the agents in a dialog: like herdr, they refuse prompts and take only keys and typed text.
+	blocked map[string]bool
+	// prompts are the texts sent per agent, presses the keys, typed the typed texts; stopped are the stopped agents.
 	prompts map[string][]string
 	presses map[string][]string
+	typed   map[string][]string
 	stopped []string
 	// block makes Start wait for its ctx; hold, when set, makes Start wait until it is closed.
 	block bool
@@ -34,7 +39,7 @@ type fakeRuntime struct {
 
 func newFakeRuntime() *fakeRuntime {
 	return &fakeRuntime{feeds: map[string]chan runtime.RunEvent{}, prompts: map[string][]string{},
-		presses: map[string][]string{}}
+		presses: map[string][]string{}, typed: map[string][]string{}, blocked: map[string]bool{}}
 }
 
 func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunHandle, error) {
@@ -55,12 +60,15 @@ func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.
 		return runtime.RunHandle{}, f.startErr
 	}
 	return runtime.RunHandle{TaskID: spec.TaskID, RunID: spec.RunID, Project: spec.Project, Agent: spec.Agent,
-		Workspace: "ws-" + spec.Project, Tab: "tab-" + spec.Agent, Pane: "pane-" + spec.Agent}, nil
+		Workspace: "ws-" + spec.Project, Tab: "tab-" + spec.Agent, Pane: "pane-" + spec.Agent, Runtime: spec.Runtime}, nil
 }
 
 func (f *fakeRuntime) Prompt(_ context.Context, h runtime.RunHandle, text string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.blocked[h.Agent] {
+		return fmt.Errorf("%w: %s is blocked and requires interactive input", runtime.ErrPromptRefused, h.Agent)
+	}
 	f.prompts[h.Agent] = append(f.prompts[h.Agent], text)
 	if err := f.promptErrs[h.Agent]; err != nil {
 		return err
@@ -76,6 +84,29 @@ func (f *fakeRuntime) Press(_ context.Context, h runtime.RunHandle, key string) 
 	}
 	f.presses[h.Agent] = append(f.presses[h.Agent], key)
 	return nil
+}
+
+func (f *fakeRuntime) Type(_ context.Context, h runtime.RunHandle, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.typeErr != nil {
+		return f.typeErr
+	}
+	f.typed[h.Agent] = append(f.typed[h.Agent], text)
+	delete(f.blocked, h.Agent)
+	return nil
+}
+
+func (f *fakeRuntime) typedTexts(agent string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.typed[agent]...)
+}
+
+func (f *fakeRuntime) inDialog(agent string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blocked[agent] = true
 }
 
 func (f *fakeRuntime) pressed(agent string) []string {
@@ -206,15 +237,19 @@ func (f *fakeUnpushed) asked() []string {
 	return append([]string(nil), f.branches...)
 }
 
-// syncBuffer is a log sink the loop and its goroutines write concurrently.
+// syncBuffer is a log sink the loop and its goroutines write concurrently; on, when set, sees every line.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
+	on  func(line string)
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.on != nil {
+		b.on(string(p))
+	}
 	return b.buf.Write(p)
 }
 

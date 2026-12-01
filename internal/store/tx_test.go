@@ -399,7 +399,7 @@ func TestRunWorker(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	createTasks(t, s, "t1")
-	w := model.Worker{Host: "h1", Agent: "t1-1"}
+	w := model.Worker{Host: "h1", Agent: "t1-1", Runtime: "hc"}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Worker: w})
 	})

@@ -41,12 +41,14 @@ func TestOwnerQuestions(t *testing.T) {
 	}
 
 	clk.Advance(time.Minute)
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, id, "now") })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, id, "now", model.AnsweredByOwner)
+	})
 	got, err := s.Question(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want.Answer, want.AnsweredAt = "now", t0.Add(time.Minute)
+	want.Answer, want.AnsweredAt, want.AnsweredBy = "now", t0.Add(time.Minute), model.AnsweredByOwner
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("answered question (-want +got):\n%s", d)
 	}
@@ -68,7 +70,7 @@ func TestOwnerQuestionFailures(t *testing.T) {
 		if _, err := tx.AskQuestion(ctx, answered); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, "q1", "later")
+		return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByOwner)
 	})
 	invalid := question("t1")
 	invalid.Options = invalid.Options[:1]
@@ -83,9 +85,13 @@ func TestOwnerQuestionFailures(t *testing.T) {
 			return second(tx.AskQuestion(ctx, question("nope")))
 		}, ErrNotFound},
 		{caseDup, func(ctx context.Context, tx *Tx) error { return second(tx.AskQuestion(ctx, answered)) }, nil},
-		{"empty answer", func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, "q1", " ") },
+		{"empty answer", func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", " ", model.AnsweredByOwner)
+		},
 			ErrInvalid},
-		{"answered twice", func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, "q1", "now") },
+		{"answered twice", func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", "now", model.AnsweredByOwner)
+		},
 			ErrNotFound},
 	}
 	for _, tt := range tests {
@@ -140,7 +146,9 @@ func TestOpenTaskQuestion(t *testing.T) {
 		t.Errorf("OpenTaskQuestion = %q %s text=%v, want the newest %q dialog without text", got.ID, got.Kind,
 			got.AllowText, second)
 	}
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, second, "now") })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, second, "now", model.AnsweredByOwner)
+	})
 	if got, err := s.OpenTaskQuestion(ctx, "t1"); err != nil || got.ID != first {
 		t.Errorf("OpenTaskQuestion after the answer = %q %v, want %q", got.ID, err, first)
 	}
@@ -191,10 +199,10 @@ func TestAnswerQuestionEvent(t *testing.T) {
 		return err
 	})
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.AnswerQuestion(ctx, withRun, "now"); err != nil {
+		if err := tx.AnswerQuestion(ctx, withRun, "now", model.AnsweredByOwner); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, taskOnly, "later")
+		return tx.AnswerQuestion(ctx, taskOnly, "later", model.AnsweredByOwner)
 	})
 	evs, err := s.Events(context.Background(), "t1")
 	if err != nil {
@@ -229,7 +237,9 @@ func TestOpenRunQuestions(t *testing.T) {
 		})
 		clk.Advance(time.Second)
 	}
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AnswerQuestion(ctx, ids["answered"], "now") })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, ids["answered"], "now", model.AnsweredByOwner)
+	})
 	var got []string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		qs, err := tx.OpenRunQuestions(ctx, "r1")
@@ -263,8 +273,8 @@ func TestCloseTaskQuestions(t *testing.T) {
 			return tx.CloseTaskQuestions(ctx, "t1", model.QuestionStuck, "task started")
 		})
 		got, err := s.Question(ctx, stuckID)
-		if err != nil || got.Answer != "task started" || got.AnsweredAt.IsZero() {
-			t.Errorf("stuck question = %+v, %v; want it answered with %q", got, err, "task started")
+		if err != nil || got.Answer != "task started" || got.AnsweredAt.IsZero() || got.AnsweredBy != model.AnsweredByFanin {
+			t.Errorf("stuck question = %+v, %v; want it answered by fanin with %q", got, err, "task started")
 		}
 		open, err := s.OpenQuestions(ctx)
 		if err != nil || len(open) != 1 || open[0].ID != transcriptID {
@@ -286,4 +296,40 @@ func TestCloseTaskQuestions(t *testing.T) {
 			return tx.CloseTaskQuestions(ctx, "t9", model.QuestionStuck, "task started")
 		})
 	})
+}
+
+// TestToolQuestionsCloseWithTheirRun covers SCENARIOS AW-27: a run that ends closes its open tool questions as
+// fanin's own answer; its other questions and other runs' tool questions stay open.
+func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1", "t2")
+	tool := question("t1")
+	tool.ID, tool.Kind = "tool", model.QuestionTool
+	dialog := question("t1")
+	dialog.ID, dialog.Kind = "dialog", model.QuestionDialog
+	other := question("t2")
+	other.ID, other.RunID, other.Kind = "q-other-run", "r2", model.QuestionTool
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, r := range []model.Run{{ID: "r1", TaskID: "t1", Number: 1}, {ID: "r2", TaskID: "t2", Number: 1}} {
+			if err := tx.CreateRun(ctx, r); err != nil {
+				return err
+			}
+		}
+		for _, q := range []model.OwnerQuestion{tool, dialog, other} {
+			if _, err := tx.AskQuestion(ctx, q); err != nil {
+				return err
+			}
+		}
+		return tx.SetRunState(ctx, "r1", model.RunFailed, "pane gone")
+	})
+	got, err := s.Question(ctx, "tool")
+	if want := RunEndedAnswer + "run r1 is failed"; err != nil || got.Answer != want || got.AnsweredBy != model.AnsweredByFanin {
+		t.Errorf("tool question %+v %v, want closed by fanin with %q", got, err, want)
+	}
+	for _, id := range []string{"dialog", "q-other-run"} {
+		if q, err := s.Question(ctx, id); err != nil || q.Answer != "" {
+			t.Errorf("question %s = %+v %v, want still open", id, q, err)
+		}
+	}
 }

@@ -47,6 +47,8 @@ const (
 	EnvURL      = "FANIN_URL"
 	EnvRunID    = "FANIN_RUN_ID"
 	EnvRunToken = "FANIN_RUN_TOKEN"
+	// EnvRolloverPct is the project's rollover share; a main-thread call at that share of the window is late.
+	EnvRolloverPct = "FANIN_ROLLOVER_PCT"
 )
 
 // ResultFileName is the fallback report in the run directory, for workers without MCP.

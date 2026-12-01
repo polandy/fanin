@@ -121,8 +121,16 @@ type Deps struct {
 type Scheduler struct {
 	d        Deps
 	projects []config.Project
-	cursor   int64
-	watched  map[model.RunID]*watch
+	// cursor is the lowest of cursors: each project's last applied store event (SCENARIOS FP-10).
+	cursor       int64
+	cursors      map[string]int64
+	savedCursors map[string]int64
+	// eventFails counts each store event's failed handler runs; errHold is each project a failed step holds until.
+	eventFails map[int64]int
+	errHold    map[string]time.Time
+	watched    map[model.RunID]*watch
+	// spawning holds the cancel of each run's worker start in flight.
+	spawning map[model.RunID]context.CancelFunc
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// stopped are the projects a consumed pause holds until they are resumed.
@@ -133,20 +141,19 @@ type Scheduler struct {
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	busy  map[model.TaskID]turnState
-	// merging marks a merge in flight, held a merge a hold paused and goAgain a standing go that the next green
-	// gate merges on.
-	merging map[model.TaskID]bool
+	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
 	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
 	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
-	// checking marks a task whose pre-go check runs: no merge starts before it ends.
-	checking map[model.TaskID]bool
-	// reviewing marks a review run in flight, reviewed the head each task's last review posted on and
-	// reviewFails the failed runs on the head reviewed last.
-	reviewing   map[model.TaskID]bool
+	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
+	inflight map[string]leased
+	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
+	unreported map[string]leased
+	// reviewed is the head each task's last review posted on and reviewFails the failed runs on the head reviewed
+	// last.
 	reviewed    map[model.TaskID]string
 	reviewFails map[model.TaskID]reviewFails
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
@@ -166,14 +173,16 @@ type reservation struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, picking: map[model.TaskID]reservation{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
-		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
+		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
-		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
+		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
+		errHold: map[string]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -204,17 +213,18 @@ func (s *Scheduler) Projects() []string {
 
 // Run resumes every live run, then reacts until ctx ends; a stop by ctx is no failure of any task.
 func (s *Scheduler) Run(ctx context.Context) error {
-	seq, err := s.d.Store.LastEventSeq(ctx)
-	if err != nil {
-		return fmt.Errorf("sched: read the event cursor: %w", err)
+	if err := s.loadCursors(ctx); err != nil {
+		return err
 	}
-	s.cursor = seq
 	stopped, err := s.d.Store.Stopped(ctx)
 	if err != nil {
 		return fmt.Errorf("sched: restore the paused projects: %w", err)
 	}
 	for _, p := range stopped {
 		s.stopped[p] = true
+	}
+	if err := s.dropStaleLeases(ctx); err != nil {
+		return err
 	}
 	if err := s.resume(ctx); err != nil {
 		return err
@@ -252,6 +262,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 
 // step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
 func (s *Scheduler) step(ctx context.Context) {
+	for p, until := range s.errHold {
+		if !s.d.Clock.Now().Before(until) {
+			delete(s.errHold, p)
+		}
+	}
 	if s.d.Clock.Now().Before(s.retryAt) {
 		return
 	}
@@ -279,21 +294,22 @@ func (s *Scheduler) fail(ctx context.Context, err error) {
 	s.failWith(ctx, s.d.Log, err)
 }
 
-// failRun is fail with the task and run IDs of the step that failed.
+// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
 func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
-	s.failWith(ctx, s.logFor(project, run.TaskID, run.ID), err)
+	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
 }
 
 func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 	if ctx.Err() != nil {
 		return
 	}
-	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
+	// The retry is due before the line is out: a reader of the line sees it armed.
 	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
+	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
 }
 
 // nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing
-// is due.
+// is due; a held project's timers wait for its hold's end.
 func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	next := s.reconcileAt
 	if !s.retryAt.IsZero() {
@@ -304,11 +320,16 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 			return nil, fmt.Errorf("sched: read the armed timers: %w", err)
 		}
 		for _, t := range timers {
-			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) {
+			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) || s.errHeld(t.Project) {
 				continue
 			}
 			if next.IsZero() || t.DueAt.Before(next) {
 				next = t.DueAt
+			}
+		}
+		for _, until := range s.errHold {
+			if next.IsZero() || until.Before(next) {
+				next = until
 			}
 		}
 	}
@@ -323,25 +344,6 @@ func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) {
 	select {
 	case s.done <- fn:
 	case <-ctx.Done():
-	}
-}
-
-// readEvents applies every store event after the cursor.
-func (s *Scheduler) readEvents(ctx context.Context) error {
-	for {
-		evs, err := s.d.Store.EventsAfter(ctx, s.cursor, EventBatch)
-		if err != nil {
-			return fmt.Errorf("sched: read the events after %d: %w", s.cursor, err)
-		}
-		for _, ev := range evs {
-			if err := s.onStoreEvent(ctx, ev); err != nil {
-				return err
-			}
-			s.cursor = ev.Seq
-		}
-		if len(evs) < EventBatch {
-			return nil
-		}
 	}
 }
 

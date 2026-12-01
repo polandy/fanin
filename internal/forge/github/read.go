@@ -17,12 +17,14 @@ import (
 const ListLimit = 1000
 
 const (
-	viewFields = "number,title,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	viewFields = "number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
 	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
 
 	typeCheckRun      = "CheckRun"
 	typeStatusContext = "StatusContext"
 	runCompleted      = "COMPLETED"
+	// contextExpected is a required status nobody posted yet; it has no time.
+	contextExpected = "EXPECTED"
 )
 
 // Check run conclusions and commit status states as GitHub spells them.
@@ -33,7 +35,7 @@ var (
 		"ACTION_REQUIRED": forge.CheckFailure, "STARTUP_FAILURE": forge.CheckFailure, "STALE": forge.CheckFailure,
 	}
 	contextStates = map[string]forge.CheckState{
-		"SUCCESS": forge.CheckSuccess, "PENDING": forge.CheckPending, "EXPECTED": forge.CheckPending,
+		"SUCCESS": forge.CheckSuccess, "PENDING": forge.CheckPending, contextExpected: forge.CheckPending,
 		"FAILURE": forge.CheckFailure, "ERROR": forge.CheckFailure,
 	}
 	prStates   = []forge.PRState{forge.StateOpen, forge.StateClosed, forge.StateMerged}
@@ -43,6 +45,7 @@ var (
 type prJSON struct {
 	Number      int         `json:"number"`
 	Title       string      `json:"title"`
+	Body        string      `json:"body"`
 	URL         string      `json:"url"`
 	State       string      `json:"state"`
 	Mergeable   string      `json:"mergeable"`
@@ -184,7 +187,7 @@ func decodeStrict(out []byte, v any) error {
 func convertPR(repo string, raw prJSON) (forge.PR, error) {
 	state, okState := oneOf(raw.State, prStates)
 	pr := forge.PR{
-		Repo: repo, Number: raw.Number, Title: raw.Title, URL: raw.URL, State: state,
+		Repo: repo, Number: raw.Number, Title: raw.Title, Body: raw.Body, URL: raw.URL, State: state,
 		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName,
 	}
 	if raw.Mergeable != "" {
@@ -235,11 +238,13 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 			at = rc.CreatedAt
 		}
 		// The review verdict is a status; its time decides which head it counts for (see SCENARIOS GH-5).
-		posted, err := parseTime(at, true)
+		expected := rc.State == contextExpected
+		posted, err := parseTime(at, !expected)
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("status %q time: %w", rc.Context, err)
 		}
-		return forge.Check{Name: rc.Context, State: state, UpdatedAt: posted, Description: rc.Description}, nil
+		return forge.Check{Name: rc.Context, State: state, UpdatedAt: posted, Description: rc.Description,
+			Expected: expected}, nil
 	default:
 		return forge.Check{}, fmt.Errorf("unknown check type %q", rc.Type)
 	}

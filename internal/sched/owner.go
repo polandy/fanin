@@ -33,14 +33,15 @@ type Questions interface {
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 }
 
-// OwnerDelivery is the owner.Deliverer into the question's run: a key for an option, else a prompt (OA-1 to OA-3).
+// OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
 type OwnerDelivery struct {
 	Store   *store.Store
 	Runtime runtime.WorkerRuntime
 }
 
 // Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
-// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4).
+// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4). A
+// tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
 	if q.Kind == model.QuestionPlan {
@@ -58,12 +59,15 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		return fmt.Errorf("%w: run %s of question %q is %s; cancel the task or answer a newer question",
 			ErrNoWorker, run.ID, q.ID, run.State)
 	}
+	if q.Kind == model.QuestionTool {
+		return nil
+	}
 	h := handle(q.Project, run)
 	if d.Mode == owner.DeliverKey {
 		if err := o.Runtime.Press(ctx, h, strconv.Itoa(d.Option)); err != nil || d.Typed == "" {
 			return err
 		}
-		return o.Runtime.Prompt(ctx, h, d.Typed)
+		return o.Runtime.Type(ctx, h, d.Typed)
 	}
 	return o.Runtime.Prompt(ctx, h, d.Text)
 }
@@ -108,8 +112,14 @@ func (s *Scheduler) noteDialog(ctx context.Context, w *watch, dialog string) {
 // payOwed retries what a watch still owes the owner channel.
 func (s *Scheduler) payOwed(ctx context.Context) error {
 	for _, w := range s.watched {
+		if s.errHeld(w.project) {
+			continue
+		}
 		if err := s.payOwner(ctx, w); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, w.project, s.logFor(w.project, w.run.TaskID, w.run.ID), err)
 		}
 	}
 	return nil

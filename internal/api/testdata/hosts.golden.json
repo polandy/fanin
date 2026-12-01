@@ -1,0 +1,36 @@
+[
+  {
+    "name": "nuc",
+    "workers": [
+      {
+        "agent": "ta-r1",
+        "project": "alpha",
+        "session": "",
+        "status": "working",
+        "kind": "managed",
+        "task_id": "ta",
+        "waiting_owner": false
+      }
+    ],
+    "capacity": 3,
+    "used": 1,
+    "projects": [
+      "gamma"
+    ],
+    "reachable": true,
+    "last_seen": "2026-03-04T05:06:07Z"
+  },
+  {
+    "name": "box",
+    "warning": "herdr unreachable: ssh timed out",
+    "workers": [],
+    "capacity": 3,
+    "used": 1,
+    "projects": [
+      "alpha",
+      "beta"
+    ],
+    "reachable": false,
+    "last_seen": "2026-03-04T05:03:07Z"
+  }
+]

@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), ST-3 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12, UI-13 and UI-14 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -14,14 +14,18 @@ Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: S
 
 ## Views
 
-The nav has three views, chosen by the URL hash; the task page is the link target for a task.
+The nav has four views, chosen by the URL hash; the task page is the link target for a task.
 
 | Hash | View |
 |---|---|
 | `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>", "question_id": "<id>", "revision": <task_revision>}`, the same call as `fanin answer`, so the logged event is identical. A 409 `stale` refreshes the inbox (SCENARIOS OA-9). A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
 | `#board` | One card per project, in snapshot order, with the ST-2 sections below. |
+| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. Desktop only. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions the inbox and board send: answer (with `question_id` and `revision`), go and hold lift (second click confirms) and task resume. Chain, runs, task facts, phone layout, focus and review mode follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |
+
+The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
+specified, not built: [agent-ui](agent-ui.md).
 
 ### Board sections (`snapshot.board`)
 
@@ -30,11 +34,19 @@ One `wire.BoardProject` per project in `snapshot.projects`:
 | Field | Section | Content |
 |---|---|---|
 | `done` | Done | `count` of tasks done in the project's current batch and the newest four (`newest`, newest first). The batch starts when the project's oldest open task was created: a task counts when it was last updated at or after that time. A project without an open task has an empty batch. |
-| `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open. Decision tasks are listed under `decisions`. |
-| `waiting` | Waiting on you | tasks in `needs_owner` or `paused`; `question_id` names the open question |
-| `ready` | Ready for go | gating tasks whose latest `gate_verdict` starts with `ready #<n>: `; `pr` is `<n>` and `verdict` the rest of the line. A ready verdict without a PR number fails the snapshot (500) |
+| `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open, or with a `reason` when the project's open PR caps it (SCENARIOS CH-8). Decision tasks are listed under `decisions`. |
+| `waiting` | Waiting on you | tasks in `needs_owner`, `paused` or `failed`; `question_id` names the open question |
+| `ready` | Ready for go | gating tasks whose latest `gate_verdict` ([gate](gate.md#verdict-record-scenarios-ui-11)) is ready for the owner's go; `pr` and `verdict` are its PR number and summary, `gate_verdict` the structured verdict and `pr_url` the PR link (UI-11). A gating task whose latest verdict is `unparsed` is not ready: it is listed under `waiting` with the reason `gate verdict unparsed: <error>` |
 | `holds` | CI and merge holds | the project's active holds, each with a Lift button (`POST /api/v1/holds/{id}/lift`) and its fix task |
 | `decisions` | Decisions | open tasks of shape `decision` that are not already waiting |
+| `running` | Running | tasks in `running` that are not decisions, oldest first, each with its latest run: `run_id`, `slot`, `host`, `started_at`; the run fields are empty while no run exists yet, and `pr` is set only when the task continues a PR |
+| `gating` | Gating and merging | tasks in `gating` or `post_merge`, oldest first, decisions only when ready, with `pr` and the gate `stage`: `checking` (no verdict, or one that neither waits on the go nor merges), `ready` (latest verdict is `ready`; also listed under `ready`), `merging` (latest verdict is `green` and merges on its own, the owner's go came after a ready verdict, or the task is in `post_merge`). `pr` comes from the latest verdict, else the task, else its latest run's result; `verdict` is the verdict's line (`GateVerdict.Line()`, the stored detail when it does not parse), `gate_verdict` the structured verdict and `pr_url` the PR link (UI-11) |
+| `failed` | Failed | `count` of the project's failed tasks and the newest four (`newest`, last updated first), each with its `reason` (latest state detail). Failed tasks stay under `waiting` too |
+
+**Stages (SCENARIOS UI-7).** Every open task is in exactly one of `next`, `waiting`, `decisions`, `running` and
+`gating`; `ready` is a subset of `gating` and `failed` of `waiting`. The pipeline view maps them to its columns:
+queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `checking` or `ready`), merging
+(`stage` `merging`) and done (`done`); the failed list reads `failed`.
 
 ### Hosts (`snapshot.hosts`)
 
@@ -45,6 +57,10 @@ One `wire.BoardProject` per project in `snapshot.projects`:
   is never an empty list.
 - Workers are ordered waiting-on-owner first, then managed before owner sessions, then by agent name. The view
   groups them as *Managed workers* and *Owner sessions*.
+- Each card shows the load: `used` of `capacity` slots with a bar, and the projects on the host (UI-9, fields in
+  [api](api.md#host)). A host without projects shows "no slots" and an empty bar; `used` above `capacity` fills
+  the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
+  was last seen ("never" without `last_seen`).
 
 ## Commands and the token
 
@@ -65,7 +81,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
 
 - **Fixture fanind.** `internal/api/renderfixture` serves the real `api.Server` and the embedded web UI on
   `127.0.0.1` from an in-memory source seeded from `internal/api/testdata/render/fixture.json`: five projects,
-  open questions, ready PRs, holds, runs, and two hosts of which one is unreachable. Its clock is fixed, it has no
+  open questions, ready PRs, holds, runs, `project_info` (host, forge and slots per project, `Stella` paused,
+  `JIT-Pack` with the override colour `orange`), and two hosts of which one is unreachable. Its clock is fixed, it has no
   workers, no network and no store file. A fixture that does not parse, names an unknown field or has a task
   without a project is an error at start. Start it with
   `go run -tags render ./internal/api/renderfixture/serve -addr 127.0.0.1:7421`; it prints its URL and the fixture token.
@@ -87,9 +104,15 @@ CI renders every view from fixture data, so the review sees pictures of the page
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
-`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
+`go test ./internal/api -update`, `ready`, `running`, `gating` and `failed` included); a task that moves
+through the stages between snapshots and a running or gating task without a PR (UI-7, UI-8); the hosts view with an unreachable host and a failing fleet.
+`internal/api/hosts_test.go`: the host load (`testdata/hosts.golden.json` with two hosts, a host without projects,
+an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
+`scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
+also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
+`scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
 request and horizontal scroll, and passes a clean page.

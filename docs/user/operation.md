@@ -80,23 +80,35 @@ fanin task add --project alpha --task "fix the crash" --priority high  # starts 
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
+fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 ```
 
+- A project has at most one open fanin PR. While a task holds one (queued, running, gating, paused, blocked or
+  failed), fanind starts no other task there; the overview and the board list the others under Next with
+  `waits on open PR #<n> of <task>`. That task itself, a task that continues its PR (`--branch`, `--pr`), a
+  stack added with `--after`, a plan and the fix task of a ci hold still start. Merge or cancel the task to free
+  the project.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
+  `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
+  is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
+  Without a replacement each waiting task gets a question at once: `release` (recommended) or `cancel`.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
-  budget pauses it again. Any other state is refused.
+  budget pauses it again. A running task is refused unless its run never started (no terminal was created); that
+  one is queued again too. Any other state is refused.
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
-- A task's priority is `high` or `normal` (the default). When a slot is free, fanind starts the ready tasks of the
-  project high first, then owner tasks, then the oldest; a task with `--after` still waits until its waits are done.
+- A task's priority is `high` or `normal` (the default; `high` for a task added with `--pr`). When a slot is free,
+  fanind starts the ready tasks of the project high first, then tasks that continue an open PR (`--pr`), then owner
+  tasks, then the oldest, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
+  waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
@@ -171,6 +183,12 @@ once the base is green again: fanind reads the base head before each merge and e
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
 
+A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
+on every attempt, or a required status check nobody posts (for example a branch protection that requires a context
+no CI produces). fanind starts no new worker of that project and merges nothing there until you lift it, and asks
+you once about the task. Post the review or fix the required checks, then `fanin hold lift <id>`, and answer the
+task's question (for example `retry gate`).
+
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
@@ -186,7 +204,8 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 ## Stuck and spent workers
 
-A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. The fresh
+A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle
+while its own background shell, task or monitor runs is not stalled, for up to 180 min. The fresh
 run's prompt carries a handover: state, open items, branch, last errors and the pane tail. A spent budget
 (`budgets` in the config) does the same, and so does a run still working `worker_max_wall` after its start. A worker that stops without a result is waited for while a background
 shell runs, then nudged to continue, then to push. After that its task is needs-owner, with the unpushed commits
@@ -194,6 +213,10 @@ and the last words in the detail; its pane stays open. Once a task has used `bud
 spent budget pauses it and a second stall sets it needs-owner. A pause ends the run and closes its pane, so the slot
 goes to the next task; `fanin task resume` continues it. A run that has already reported its result is not
 checked against the budget: a reported PR is gated.
+
+A run whose worker was never started (every spawn try failed, or fanind stopped inside the spawn) is not left
+running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
+cancel stops a spawn that is still retrying.
 
 A run without a sign of work for `worker_timeout` is handed over to a fresh run while the task has runs left; a
 run that had reported a PR before a nudge sent it back to work gets that PR gated instead. Only the last run's
@@ -207,6 +230,13 @@ and gates that PR again. Mark done ends the task done and closes the pane, and t
 Answering it with `fanin answer <task> <n>` runs that command. On start fanind asks for every such task that has
 no open question. A question whose task is no longer stuck (it ended done, or the task it waited on was resumed)
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
+
+fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
+store: its own time limit plus 10 minutes. Work that runs past it is ended by the next reconciliation pass, which
+writes a `reconciled` event `activity lease expired: <kind>`. A gate read is read again, a review counts as a
+failed review, a pick spawns without a hint, a plan run fails the task, and a stuck pre-go check or merge sets the
+task needs-owner with `ran past its lease` in the detail; nothing merges then. A restart of fanind drops the
+leases of the process before it.
 
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
@@ -243,18 +273,29 @@ journalctl -u fanind -o cat | jq 'select(.task_id == "t1")'
 Lines carry `task_id`, `run_id` and `project` where they apply; `log.level` sets the detail. Tokens are never
 logged.
 
+`sched: step failed, retrying` with a `project` holds that project for 30 seconds while the others keep moving; the
+step is retried on its own. A store event that fails five times in a row is skipped: fanind logs
+`sched: event quarantined`, records an `event_quarantined` event on the task (its detail names the event, the run
+and the error) and sends you the same text as a note. Look at the named run with `fanin status`; the task's later
+events are applied as usual.
+
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one
 click, the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
-the hosts view lists the workers per host (an unreachable host is one warning line). The page updates live. Commands
-ask for the owner token once per tab and keep it in that tab only.
+the hosts view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
+its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
+page updates live. Commands ask for the owner token once per tab and keep it in that tab only.
 
 Reading needs no token: every `GET` (the UI, `/api/v1/snapshot`, `events`, `questions`, `tasks`, `wait`,
 `/metrics`) answers anyone who reaches `listen`, with every task, question, hold and event detail. Commands need
 the owner token, reports the run token and webhooks their signature. To open the UI in the LAN, set `listen` to the
 host's LAN address (workers then reach the daemon there too) or put a reverse proxy in front; serve the proxy over
 HTTPS, since the UI sends the owner token with every command.
+
+`GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
+whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+read, or that left the config, keeps its entry with `error` saying why.
 
 ## Driving fanin from Claude Code
 
@@ -308,6 +349,10 @@ for each run; without them the command refuses to start and names the missing va
   `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
   host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
+- `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
+  optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
+  free text when allowed) and your answer goes back to the worker as the tool result; nothing is typed into the
+  pane. If the run ends first, the question closes with `worker ended: ...`.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file
@@ -325,6 +370,13 @@ and checks the share against `budgets.rollover_pct`. Each response counts its wh
 processed; an update Claude Code cancels is not counted, so the total runs a little low. opencode workers report
 no usage.
 
+`fanin worker-hook` is a Claude worker's hook. The same settings file runs it on every tool call, when the worker
+ends its turn and when the session ends. Each tool call is a heartbeat (at most one `progress` event `hook` per
+30 s), so a busy worker never stalls even when the model forgets `fanin_progress`, and its quiet pane no longer
+counts as a stall. A worker that tries to stop without a result is told once to report with `fanin_report`; its
+stop and session end show as `worker_stopped` events. A hook that cannot reach fanind blocks nothing: the stall
+timer and, for runs without hooks such as opencode, the pane fingerprint still catch a stuck worker.
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per
@@ -341,6 +393,9 @@ no usage.
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
-  qualifies). It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
+  (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
+  (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
+  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.

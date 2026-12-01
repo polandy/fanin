@@ -20,7 +20,7 @@ const (
 	spareUnknown = "status unknown"
 	spareWorking = "busy"
 	spareDialog  = "blocked on a dialog"
-	spareBGShell = "own background shell"
+	spareBG      = "own background work"
 	spareLock    = "holds the merge lock"
 )
 
@@ -35,6 +35,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	}
 	switch ev.Type {
 	case model.EventProgress:
+		if w := s.watched[ev.RunID]; w != nil && fromHooks(ev.Detail) {
+			w.hooked = true
+		}
 		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, "progress")
 	case model.EventResultReported:
 		if err := s.reported(ctx, ev); err != nil {
@@ -155,7 +158,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 	}
 	for _, t := range timers {
 		p, ok := s.project(t.Project)
-		if !ok || !ownTimer(t.Kind) {
+		if !ok || !ownTimer(t.Kind) || s.errHeld(p.Name) {
 			continue
 		}
 		fire := s.fire
@@ -163,7 +166,11 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 			fire = s.fireCIHold
 		}
 		if err := fire(ctx, p, t); err != nil {
-			return fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err)
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
+				fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
 		}
 	}
 	return nil
@@ -205,6 +212,11 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		limit := p.StallAfter.Std()
 		if due := act.Add(limit); due.After(now) {
 			return s.rearm(ctx, t, due, nil)
+		}
+		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+spareBG,
+				"agent", run.Worker.Agent)
+			return s.rearm(ctx, t, minTime(now.Add(limit), w.bgSince.Add(BGFooterMax)), nil)
 		}
 		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
 			return err
@@ -314,4 +326,9 @@ func minTime(a, b time.Time) time.Time {
 		return b
 	}
 	return a
+}
+
+// fromHooks reports whether a progress detail came from the worker's agent hooks (SCENARIOS AW-21, AW-22).
+func fromHooks(detail string) bool {
+	return detail == model.ProgressHook || detail == model.ProgressStopRefused
 }

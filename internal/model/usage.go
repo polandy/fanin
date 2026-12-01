@@ -17,6 +17,9 @@ type Usage struct {
 	InputTokens  int64
 	OutputTokens int64
 	ContextPct   int
+	// Transcript is the session's transcript reading; TranscriptUnread says the worker could not read it.
+	Transcript       *Transcript
+	TranscriptUnread bool
 }
 
 // Validate refuses negative counts and a share outside 0 to MaxPct.
@@ -27,6 +30,9 @@ func (u Usage) Validate() error {
 	}
 	if u.ContextPct < 0 || u.ContextPct > MaxPct {
 		return fmt.Errorf("%w: context_pct %d; send 0 to %d", ErrInvalidUsage, u.ContextPct, MaxPct)
+	}
+	if u.Transcript != nil {
+		return u.Transcript.Validate()
 	}
 	return nil
 }

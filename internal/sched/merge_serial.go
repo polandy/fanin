@@ -29,8 +29,8 @@ const (
 	RegateDetail = "re-gate "
 	// CIHeldDetail is logged for a task a CI hold keeps from a fresh worker.
 	CIHeldDetail = "paused: CI held, no new worker"
-	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9).
-	StopHeldDetail = "paused: post-merge hook failed, no new worker"
+	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9, GH-20).
+	StopHeldDetail = "paused: stop hold, no new worker"
 	// CIFixTitle leads the title of the owner task a red base branch creates.
 	CIFixTitle = "fix red CI on "
 	// CleanupFailed is logged when the cleanup after a merge left something behind.
@@ -42,9 +42,9 @@ const (
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
 
-// Merger squash-merges one green PR of a project.
+// Merger squash-merges one green PR bound to head ("" is the current head); a moved head is forge.ErrHeadMoved.
 type Merger interface {
-	Merge(ctx context.Context, p config.Project, pr int) error
+	Merge(ctx context.Context, p config.Project, pr int, head string) error
 }
 
 // Cleaner removes the branches and worktree of a merged PR; *cleanup.Cleaner is the real one.
@@ -97,6 +97,8 @@ type mergeJob struct {
 	heldWhy string
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
+	// lease covers the merge in the store (SCENARIOS WD-9).
+	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
 	goHead string
 }
@@ -123,7 +125,7 @@ type mergeEnd struct {
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
 	pending bool
-	// moved is a green re-gate of a head other than the go's: the new head waits for a new go.
+	// moved is a head other than the one the merge was for: the new head waits for a new gate and go.
 	moved bool
 	// owner moves the task to needs_owner with this detail.
 	owner string
@@ -143,10 +145,17 @@ func checkMergeDeps(d Deps) error {
 // startMerge begins the merge of a gating task whose latest run reported a PR; a task already merging, or no
 // Merger, merges nothing. regate reads the gate again under the lock.
 func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
-	if s.d.Merger == nil || s.merging[id] {
+	if s.d.Merger == nil {
 		return nil
 	}
-	if s.checking[id] {
+	if merging, err := s.hasLease(ctx, id, model.LeaseMerge); err != nil || merging {
+		return err
+	}
+	checking, err := s.hasLease(ctx, id, model.LeasePreGo)
+	if err != nil {
+		return err
+	}
+	if checking {
 		s.goAgain[id] = true
 		return nil
 	}
@@ -176,7 +185,8 @@ func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.Task
 	return s.startMerge(ctx, p, id, false)
 }
 
-// beginMerge marks j in flight, in the store too, and runs it off the loop.
+// beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease asks
+// the owner (SCENARIOS WD-9).
 func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
 	delete(s.held, id)
@@ -184,13 +194,19 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	if j.goHead = s.goHead[id]; j.goHead != "" {
 		j.regate = true
 	}
-	s.merging[id] = true
+	l, actx, err := s.takeLease(ctx, j.p, id, model.LeaseMerge, j.ref(), func(ctx context.Context) error {
+		return s.askLive(ctx, j.p, j.run, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+	})
+	if err != nil {
+		return err
+	}
+	j.lease = l
 	if err := s.flushLoop(ctx); err != nil {
-		delete(s.merging, id)
+		s.endLease(ctx, l)
 		return err
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		end := s.mergeOnce(ctx, j)
 		s.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
@@ -265,22 +281,28 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if end, held := s.mergeHeld(ctx, j); held {
 		return end
 	}
+	head := j.goHead
 	if regate {
-		if end, stop := s.regate(ctx, j); stop {
+		end, green, stop := s.regate(ctx, j)
+		if stop {
 			return end
 		}
+		head = green
 	}
-	if err := s.d.Merger.Merge(ctx, j.p, j.pr); err != nil {
+	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
+	if errors.Is(err, forge.ErrHeadMoved) {
+		return mergeEnd{moved: true}
+	}
+	if err != nil {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)}
 	}
 	return s.afterMerge(ctx, j, fixFor)
 }
 
-// regate reads the gate once more after another task's merge or under a head-bound go; only a green gate merges,
-// and under such a go only the go's head (SCENARIOS MG-2, MG-12).
-func (s *Scheduler) regate(ctx context.Context, j mergeJob) (mergeEnd, bool) {
+// regate reads the gate again under the lock and returns the green head the merge binds to (MG-2, MG-6, MG-12).
+func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
 	if s.d.Gates == nil {
-		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, true
+		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
 	}
 	r, target, err := s.d.Gates.For(ctx, j.p, j.pr)
 	if err == nil {
@@ -288,16 +310,16 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (mergeEnd, bool) {
 		if res, err = gate.Read(ctx, r, target); err == nil {
 			switch {
 			case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
-				return mergeEnd{moved: true}, true
+				return mergeEnd{moved: true}, "", true
 			case res.Verdict.IsGreen():
-				return mergeEnd{}, false
+				return mergeEnd{}, res.Head, false
 			case res.Verdict == gate.Pending:
-				return mergeEnd{pending: true}, true
+				return mergeEnd{pending: true}, "", true
 			}
-			return mergeEnd{red: &res}, true
+			return mergeEnd{red: &res}, "", true
 		}
 	}
-	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, true
+	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.
@@ -323,8 +345,7 @@ func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockReq
 
 // mergeEnded applies a merge attempt on the loop.
 func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
-	delete(s.merging, j.run.TaskID)
-	if ctx.Err() != nil || end.err == nil && s.gone(ctx, j.run.TaskID) {
+	if ctx.Err() != nil || !s.endLease(ctx, j.lease) || end.err == nil && s.gone(ctx, j.run.TaskID) {
 		return
 	}
 	var err error

@@ -5,8 +5,6 @@ package forge
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 )
 
@@ -26,6 +24,8 @@ var (
 	ErrInvalidRequest = errors.New("forge: invalid request")
 	// ErrRunFailed is a workflow run that ended without success.
 	ErrRunFailed = errors.New("forge: workflow run failed")
+	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
+	ErrHeadMoved = errors.New("forge: PR head moved")
 )
 
 // PRState is the lifecycle state of a pull request.
@@ -68,13 +68,17 @@ type Check struct {
 	UpdatedAt time.Time
 	// Description is a commit status's text, such as the review's reasons; empty for a check run.
 	Description string
+	// Expected marks a required status nobody posted yet; its State is CheckPending (SCENARIOS GH-20).
+	Expected bool
 }
 
 // PR is a pull request as the forge reports it.
 type PR struct {
-	Repo       string
-	Number     int
-	Title      string
+	Repo   string
+	Number int
+	Title  string
+	// Body is the PR description; Forge.PR fills it, ListOpen may leave it empty.
+	Body       string
 	URL        string
 	State      PRState
 	Mergeable  Mergeable
@@ -135,12 +139,6 @@ type MergeRequest struct {
 	HeadSHA string
 }
 
-// Trailer is one "Key: Value" line of a squash body.
-type Trailer struct {
-	Key   string
-	Value string
-}
-
 // Forge is what fanin needs from a code forge. Repo is "owner/name".
 type Forge interface {
 	// PR reads one pull request with its head and checks.
@@ -159,36 +157,6 @@ type Forge interface {
 	SquashMerge(ctx context.Context, req MergeRequest) error
 	// DeleteBranch deletes a branch of the repo.
 	DeleteBranch(ctx context.Context, repo, branch string) error
-}
-
-// SquashSubject is the squash subject: the PR title followed by " (#n)" (see SCENARIOS MG-6).
-func SquashSubject(title string, number int) string { return fmt.Sprintf("%s (#%d)", title, number) }
-
-// NewSquash builds the squash merge of pr: subject from SquashSubject, body of trailers only. A PR without a
-// title, head branch or head SHA is ErrInvalidRequest, so a bad view never reaches the merge.
-func NewSquash(pr PR, trailers []Trailer) (MergeRequest, error) {
-	switch {
-	case pr.Repo == "" || pr.Number <= 0:
-		return MergeRequest{}, fmt.Errorf("%w: PR repo %q number %d; read the PR from the forge first", ErrInvalidRequest, pr.Repo, pr.Number)
-	case strings.TrimSpace(pr.Title) == "":
-		return MergeRequest{}, fmt.Errorf("%w: PR %s#%d has an empty title; give the PR a title", ErrInvalidRequest, pr.Repo, pr.Number)
-	case pr.HeadBranch == "" || pr.HeadSHA == "":
-		return MergeRequest{}, fmt.Errorf("%w: PR %s#%d has head branch %q sha %q; re-read the PR", ErrInvalidRequest, pr.Repo, pr.Number, pr.HeadBranch, pr.HeadSHA)
-	}
-	lines := make([]string, 0, len(trailers))
-	for _, t := range trailers {
-		if t.Key == "" || strings.ContainsAny(t.Key, ": \n") || strings.Contains(t.Value, "\n") {
-			return MergeRequest{}, fmt.Errorf("%w: trailer %q: %q; use one line \"Key: Value\" with a key without spaces or colons", ErrInvalidRequest, t.Key, t.Value)
-		}
-		lines = append(lines, t.Key+": "+t.Value)
-	}
-	return MergeRequest{
-		Repo:    pr.Repo,
-		Number:  pr.Number,
-		Subject: SquashSubject(pr.Title, pr.Number),
-		Body:    strings.Join(lines, "\n"),
-		HeadSHA: pr.HeadSHA,
-	}, nil
 }
 
 // Workflows reads a repo's CI workflow runs (see SCENARIOS DR-1).

@@ -48,10 +48,12 @@ const (
 	ruleInstructionsBlank = "instructions-blank"
 	ruleForgeKnown        = "forge-known"
 	ruleKindKnown         = "kind-known"
-	ruleModelKnown        = "model-known"
-	ruleRetired           = "retired-key"
-	ruleRegexp            = "regexp-compiles"
-	ruleGlob              = "glob-valid"
+	// ruleRuntimeKind is an opencode worker kind or fallback of a project on hc.
+	ruleRuntimeKind = "runtime-kind"
+	ruleModelKnown  = "model-known"
+	ruleRetired     = "retired-key"
+	ruleRegexp      = "regexp-compiles"
+	ruleGlob        = "glob-valid"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
@@ -190,13 +192,14 @@ func decodeStrict(path string, m map[string]any, out any) error {
 }
 
 type faninFile struct {
-	Listen        string         `yaml:"listen"`
-	Store         string         `yaml:"store"`
-	Log           Log            `yaml:"log"`
-	OwnerTokenEnv string         `yaml:"owner_token_env"`
-	Notify        Notify         `yaml:"notify"`
-	Redaction     Redaction      `yaml:"redaction"`
-	Defaults      map[string]any `yaml:"defaults"`
+	Listen        string           `yaml:"listen"`
+	Store         string           `yaml:"store"`
+	Log           Log              `yaml:"log"`
+	OwnerTokenEnv string           `yaml:"owner_token_env"`
+	Notify        Notify           `yaml:"notify"`
+	Redaction     Redaction        `yaml:"redaction"`
+	Prices        map[string]Price `yaml:"prices"`
+	Defaults      map[string]any   `yaml:"defaults"`
 }
 
 type hostsFile struct {
@@ -221,7 +224,8 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		Prices: f.Prices,
+		Hosts:  map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)
 	}

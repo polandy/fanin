@@ -1,5 +1,56 @@
 [
   {
+    "description": "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply text. The answer is the picked option, the owner's free text when allow_text is true, or a note that fanin closed the question; then decide yourself or report blocked.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_text": {
+          "description": "true lets the owner answer in free text instead of picking an option",
+          "type": "boolean"
+        },
+        "options": {
+          "description": "2 to 4 answers the owner can pick",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "description": "one line on what this option means or costs",
+                "type": "string"
+              },
+              "label": {
+                "description": "the short answer, distinct from the other labels",
+                "type": "string"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "question": {
+          "description": "the decision the owner makes, with the context needed to make it",
+          "type": "string"
+        },
+        "recommended": {
+          "description": "the number of the recommended option, counted from 1",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "question",
+        "options",
+        "recommended"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_ask"
+  },
+  {
     "description": "Tell fanin the run is still working, with a short note. Call it only while you wait on a long background job (a build, a CI run, a review); a run with no heartbeat or result counts as stalled. Do not call it while you are working in the foreground.",
     "inputSchema": {
       "additionalProperties": false,

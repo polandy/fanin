@@ -19,11 +19,17 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
-// dispatch fills the free slots of every project.
+// dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
 func (s *Scheduler) dispatch(ctx context.Context) error {
 	for _, p := range s.projects {
+		if s.errHeld(p.Name) {
+			continue
+		}
 		if err := s.fill(ctx, p); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
 		}
 	}
 	return nil
@@ -55,55 +61,30 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first ready task (high, then owner, then oldest; CH-6) that no picker or hold blocks.
+// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7). A task
+// that would pile a second PR onto the project's open one waits (CH-8).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
+	open, err := s.openPRs(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	fixes, err := s.ciFixes(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
-			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
+			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
 	})
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
 			continue
 		}
-		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		}
-		if !held {
-			return t, true, nil
-		}
-	}
-	return model.Task{}, false, nil
-}
-
-// ciFixSlots is how many slots past max_parallel a ci hold's fix task may take (see SCENARIOS MG-8).
-const ciFixSlots = 1
-
-// ciFixTask returns the ready fix task of the project's ci hold that no picker holds and no other hold blocks.
-func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	holds, err := s.d.Store.Holds(ctx, p.Name)
-	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-	}
-	fixes := map[model.TaskID]bool{}
-	for _, h := range holds {
-		if h.Kind == model.HoldCI {
-			fixes[h.FixTask] = true
-		}
-	}
-	if len(fixes) == 0 {
-		return model.Task{}, false, nil
-	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
-	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
+		if _, capped := model.PileUp(t, open); capped && !fixes[t.ID] {
 			continue
 		}
 		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
@@ -125,7 +106,7 @@ func boolOrder(b bool) int {
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
-// task (SCENARIOS PK-6).
+// task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9).
 func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
 	if task.Shape == model.ShapePlan {
 		return s.beginPlan(ctx, p, task, slot)
@@ -139,17 +120,30 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
+	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
+		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	paused, err := s.consumePause(ctx, p)
 	if err != nil || paused {
+		s.endLease(ctx, l)
 		return err
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
-		s.post(ctx, func(ctx context.Context) { s.picked(ctx, p, task.ID, slot, res, err) })
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) {
+				return
+			}
+			s.picked(ctx, p, task.ID, slot, res, err)
+		})
 	})
 	return nil
 }
@@ -175,7 +169,14 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {
-		log.InfoContext(ctx, "sched: "+heldDetail(h))
+		log.InfoContext(ctx, "sched: "+heldDetail(h), "hold", h.ID, "reason", h.Reason)
+		return
+	}
+	if o, capped, err := s.pileUp(ctx, p, task); err != nil {
+		s.fail(ctx, fmt.Errorf("sched: read the open PRs of %s before a spawn: %w", p.Name, err))
+		return
+	} else if capped {
+		log.InfoContext(ctx, "sched: "+o.Reason())
 		return
 	}
 	if err := s.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {
@@ -277,7 +278,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: mdl,
-		Base: p.Base}
+		Base: p.Base, Runtime: p.WorkerRuntime}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}

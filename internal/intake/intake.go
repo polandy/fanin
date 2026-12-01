@@ -54,7 +54,7 @@ type TaskRequest struct {
 	// (SCENARIOS SP-17).
 	Branch string
 	PR     int
-	// Priority ranks the task for dispatch; empty means normal (SCENARIOS CH-6).
+	// Priority ranks the task for dispatch; empty means high with a PR, else normal (SCENARIOS CH-6, CH-7).
 	Priority model.Priority
 }
 
@@ -203,8 +203,16 @@ func (r TaskRequest) task() model.Task {
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
-		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, model.PriorityNormal),
+		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
 	}
+}
+
+// defaultPriority is high for a task that finishes an open PR, so it merges before new work (SCENARIOS CH-7).
+func defaultPriority(pr int) model.Priority {
+	if pr != 0 {
+		return model.PriorityHigh
+	}
+	return model.PriorityNormal
 }
 
 func title(text string) string {

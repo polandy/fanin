@@ -34,6 +34,8 @@ redaction:                          # optional; added to the built-in filter of 
   hosts: [ci.example.com]              # host names replaced by <host>, also inside links
   patterns:                         # regular expressions, run after the built-in ones
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
+prices:                             # optional; USD per million tokens, for the USD-eq in fanin overview
+  claude-opus-4-1: {input: 15, cache_write: 18.75, cache_read: 1.5, output: 75}
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
@@ -43,6 +45,9 @@ local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (
 addresses (`<private-ip>`) are always replaced, plus the `redaction.hosts` and `redaction.patterns` you add. http(s)
 links and relative paths such as `internal/forge/x.go` stay. A pattern that does not compile stops `fanind` at
 start with the key named.
+
+`prices` keys are the model names the token ledger shows (`fanin overview`); a model without an entry shows
+`USD-eq unpriced`, never 0. Enter your own list prices; fanin ships none.
 
 With `notify.kind: signal`, `fanind` sends a Signal note to your own number whenever a task asks a question: the
 prefix, the question and the link to the task page, at most 600 characters. `signal-cli` must be registered for
@@ -92,7 +97,11 @@ forges:
 For a project with `loop: fanin`, fanind reads its PRs and the checks of its base branch through this forge. A
 GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its `token_env` set, or fanind
 refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
-On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)`. The
+On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
+a short summary of the PR description (checklists, test plan and setup sections left out) followed by
+`merge.trailers`. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
+is gated again. A PR title without a Conventional Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`,
+`test`, `ci`) is not merged and goes to the owner. The
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
 worktrees under `state/prego/`.
 
@@ -179,7 +188,7 @@ Project-only keys (not allowed under `defaults`):
 | `path` | absolute path | required | the clone on its host |
 | `host` | name | required | `local` or a host of `hosts.yaml` |
 | `forge` | name | required | a forge of `forges.yaml` |
-| `max_parallel` | integer ≥ 1 | required | runs at once; a CI fix task may run one past it |
+| `max_parallel` | integer ≥ 1 | required | runs at once; a task waiting on the owner counts against none, and a CI fix task may run one past it |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
@@ -189,6 +198,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
+| `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
 
 Settings, in a project file or under `defaults`:
 
@@ -196,6 +206,7 @@ Settings, in a project file or under `defaults`:
 |---|---|---|---|
 | `base` | string | `main` | the branch PRs aim at |
 | `worker_kind` | kind name | `claude` | |
+| `worker_runtime` | `herdr` \| `hc` | `herdr` | terminal runtime of the project's interactive workers; `hc` needs hc 0.1.22 or newer and runs Claude kinds only (rule `runtime-kind`); a live run keeps the runtime it started in |
 | `model` | string | none | checked against the kind's `models` |
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
@@ -220,6 +231,7 @@ Settings, in a project file or under `defaults`:
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR on its own; `go` leaves it ready, with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
+| `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |

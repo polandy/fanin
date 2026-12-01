@@ -97,10 +97,27 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("UI-11_a_structured_verdict_and_PR_link_print_the_same_overview", func(t *testing.T) {
+		snap := overviewSnapshot()
+		r := &snap.Board[0].Ready[0]
+		r.GateVerdict = wire.GateVerdict{Gate: "github", State: "green", Ready: true, PR: r.PR, Head: "abc123",
+			Summary: r.Verdict, Reviewer: "fanin/review", At: overviewT0}
+		r.PRURL = "https://forge.example/o/r/pull/17"
+		_, plain, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, overviewSnapshot())},
+			"overview")
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview")
+		if code != 0 || errOut != "" {
+			t.Fatalf("overview = %d, stderr %q, want 0 and none", code, errOut)
+		}
+		if diff := cmp.Diff(plain, out); diff != "" {
+			t.Errorf("overview (-plain +structured):\n%s", diff)
+		}
+	})
+
 	t.Run("OB-6_token_totals_per_shape_model_and_phase_and_missing_readings", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Tokens = []wire.TokenTotal{
-			{Project: projAlpha, Shape: "pr", Model: "opus", Phase: "fix", Calls: 2, Input: 50, CacheCreation: 4,
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "fix", Calls: 2, Input: 50, CacheCreation: 4,
 				CacheRead: 300, Output: 5, Billable: 110},
 			{Project: projAlpha, Shape: "pr", Phase: "nudge", Calls: 1, Missing: 1},
 		}
@@ -119,6 +136,36 @@ func TestOverview(t *testing.T) {
 		_, gamma, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projGamma)
 		if strings.Contains(gamma, "tokens") {
 			t.Errorf("overview gamma = %q, want no tokens section", gamma)
+		}
+	})
+
+	t.Run("OB-9_worker_tokens_per_PR_with_usd_shares_and_quality", func(t *testing.T) {
+		snap := overviewSnapshot()
+		usd := 0.0042
+		snap.TaskTokens = []wire.TaskTokens{
+			{Project: projAlpha, TaskID: "a1", Title: "build", Shape: "pr", PR: 12, USDEq: &usd,
+				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: modelOpus, Calls: 3, ModelCalls: 4,
+					LateCalls: 1, Input: 100, CacheRead: 900, Output: 100, Subagent: 110, USDEq: &usd}},
+				FirstReview: "not_ready", FixRounds: 2, RedCI: 1},
+			{Project: projAlpha, TaskID: "a2", Title: "probe", Shape: "pr", Unpriced: []string{"haiku"},
+				Models: []wire.TokenTotal{{Project: projAlpha, Shape: "pr", Model: "haiku", Calls: 1, Input: 10}}},
+			{Project: projGamma, TaskID: "g1", Title: "gamma task", Shape: "pr"},
+		}
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview",
+			projAlpha)
+		for _, want := range []string{
+			"worker tokens per task:",
+			"#12 a1 build: 1100 tokens, USD-eq 0.0042, cache read 90%, late 1 of 4 calls, subagent 10%, " +
+				"first review not_ready, 2 fix rounds, 1 red CI",
+			"no PR a2 probe: 10 tokens, USD-eq unpriced (haiku), cache read 0%, late 0 of 0 calls, subagent 0%, " +
+				"first review -, 0 fix rounds, 0 red CI",
+		} {
+			if code != 0 || !strings.Contains(out, want) {
+				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+			}
+		}
+		if strings.Contains(out, "g1") {
+			t.Errorf("overview alpha = %q, want no gamma task", out)
 		}
 	})
 

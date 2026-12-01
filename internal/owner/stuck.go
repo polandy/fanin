@@ -40,7 +40,7 @@ const (
 	StuckAnswerReason = "owner answered question "
 )
 
-// ResumeTask queues a paused, needs_owner or failed task for a fresh run: its open run ends canceled, its
+// ResumeTask queues a paused, needs_owner or failed task, or a running one whose run never started, for a fresh run: its open run ends canceled, its
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -71,8 +71,7 @@ func (s *Service) AskStuck(ctx context.Context, id model.TaskID) (asked bool, er
 // AskStuckWith is AskStuck that first runs before, if set, in the same transaction (see SCENARIOS OA-16).
 func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func(context.Context, *store.Tx) error) (
 	asked bool, err error) {
-	var q model.OwnerQuestion
-	var qid, project string
+	var a askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		asked = false
 		if before != nil {
@@ -84,22 +83,14 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 		if err != nil {
 			return err
 		}
-		if _, err := tx.OpenTaskQuestion(ctx, id); !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		q, asked, err = stuckQuestion(ctx, tx, task)
-		if err != nil || !asked {
-			return err
-		}
-		project = task.Project
-		qid, err = tx.AskQuestion(ctx, q)
+		a, asked, err = askStuckTx(ctx, tx, task)
 		return err
 	})
 	if err != nil {
 		return false, fmt.Errorf("owner: ask about stuck task %q: %w", id, err)
 	}
 	if asked {
-		s.notifyQuestion(ctx, project, qid, q)
+		s.notifyAll(ctx, []askedQuestion{a})
 	}
 	return asked, nil
 }
@@ -108,8 +99,9 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 // An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18).
 func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
 	reason := StuckAnswerReason + q.ID
+	var asked []askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		note = ""
+		note, asked = "", nil
 		task, err := tx.Task(ctx, q.TaskID)
 		if err != nil {
 			return err
@@ -117,11 +109,11 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
 			if err == nil {
 				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
-				err = tx.AnswerQuestion(ctx, q.ID, note)
+				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
 			}
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, model.AnsweredByOwner); err != nil {
 			return err
 		}
 		switch d.Text {
@@ -145,7 +137,8 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			}
 			return nil
 		case StuckCancel:
-			return cancelTx(ctx, tx, q.TaskID, reason)
+			asked, err = cancelTx(ctx, tx, q.TaskID, "", reason)
+			return err
 		case StuckRetryGate:
 			return retryGateTx(ctx, tx, q.TaskID, reason)
 		case StuckMarkDone:
@@ -165,6 +158,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 	if err != nil {
 		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
+	s.notifyAll(ctx, asked)
 	return note, nil
 }
 
@@ -174,9 +168,10 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) {
-		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task", ErrNotResumable, id, task.State,
-			model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
+	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) &&
+		!neverStarted(ctx, tx, task) {
+		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task, or a running one whose run never started",
+			ErrNotResumable, id, task.State, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
 	}
 	detail := withReason(ResumeDetail, reason)
 	var runID model.RunID
@@ -201,6 +196,15 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: task.Project, TaskID: id,
 		RunID: runID, Detail: detail})
 	return err
+}
+
+// neverStarted reports whether task is running on a run that is starting and has no pane, so no worker exists.
+func neverStarted(ctx context.Context, tx *store.Tx, task model.Task) bool {
+	if task.State != model.TaskRunning {
+		return false
+	}
+	run, err := tx.LatestRun(ctx, task.ID)
+	return err == nil && run.State == model.RunStarting && run.Worker.Pane == ""
 }
 
 // releaseTx is ReleaseTask inside tx.

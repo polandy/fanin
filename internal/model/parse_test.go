@@ -30,4 +30,5 @@ func TestParse(t *testing.T) {
 	t.Run("verdict", func(t *testing.T) { roundTrip(t, model.AllVerdicts, model.ParseVerdict) })
 	t.Run("hold_kind", func(t *testing.T) { roundTrip(t, model.AllHoldKinds, model.ParseHoldKind) })
 	t.Run("event_type", func(t *testing.T) { roundTrip(t, model.AllEventTypes, model.ParseEventType) })
+	t.Run("lease_kind", func(t *testing.T) { roundTrip(t, model.AllLeaseKinds, model.ParseLeaseKind) })
 }

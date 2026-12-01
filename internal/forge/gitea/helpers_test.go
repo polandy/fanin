@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -19,6 +20,7 @@ const (
 	headBranch = "feat/widget"
 	baseBranch = "main"
 	title      = "feat: add the widget"
+	prBody     = "Adds the widget.\n\n- [x] make ci\n"
 	token      = "0123456789abcdef0123456789abcdef01234567"
 	doneAt     = "2026-11-25T09:05:00Z"
 	review     = "fanin/review"
@@ -133,7 +135,7 @@ func raw(code int, body string) http.HandlerFunc {
 // prDoc is the Gitea answer for PR 42; tests change single fields to break it.
 func prDoc() map[string]any {
 	return map[string]any{
-		"number": number, "title": title, "html_url": "https://git.example.com/acme/widget/pulls/42",
+		"number": number, "title": title, "body": prBody, "html_url": "https://git.example.com/acme/widget/pulls/42",
 		keyState: valOpen, keyMerged: false, "mergeable": true,
 		"head": map[string]any{keyRef: headBranch, keySHA: headSHA}, "base": map[string]any{keyRef: baseBranch, keySHA: "000"},
 	}
@@ -160,3 +162,11 @@ func combined(statuses ...map[string]any) map[string]any {
 }
 
 var _ forge.Forge = (*gitea.Client)(nil)
+
+// sequence answers the n-th call with hs[n], and every later call with the last one.
+func sequence(hs ...http.HandlerFunc) http.HandlerFunc {
+	var n atomic.Int32
+	return func(w http.ResponseWriter, r *http.Request) {
+		hs[min(int(n.Add(1))-1, len(hs)-1)](w, r)
+	}
+}

@@ -718,10 +718,10 @@ func TestPREnds(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
 		other := r.startPR("b1", "")
+		run := r.startPR("a1", "")
 		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, other.ID, "feat/b1") })
 		r.report(other, donePR)
 		r.until(r.taskIn("b1", model.TaskNeedsOwner))
-		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.Contains(got, "#42 is claimed by task b1") {
@@ -737,6 +737,7 @@ func TestPREnds(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
+		r.settled()
 		r.advance(30 * time.Minute)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail+"a1-1: #42 RED: still checks running") {

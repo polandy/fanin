@@ -14,7 +14,7 @@ fanin's domain types follow OpenAI's Symphony SPEC, pinned at commit
 | `Task.After` | §4.1.1 `blocked_by` | Hard dependencies: a task is dispatched only after every listed task is `done` (SCENARIOS CH-1) |
 | `Task.Shape` (`pr`, `analysis`, `decision`, `plan`) | — | **fanin**: how a task ends (a PR, a report, an owner decision, queued tasks) |
 | `Task.OwnerTask` | — | **fanin**: a task the owner named; its project loop ends after its first merge (SCENARIOS PK-6) |
-| `Task.Priority` | — | **fanin**: `high` or `normal` (default); the scheduler starts ready high tasks first (SCENARIOS CH-6, OA-20) |
+| `Task.Priority` | — | **fanin**: `high` or `normal` (default; `high` when intake gets a `PR`); the scheduler starts ready high tasks first, then tasks with a `PR` (SCENARIOS CH-6, CH-7, OA-20) |
 | `Task.Model()` | — | Owner model, else project model, else picked model (SCENARIOS PK-5); **fanin**. Worker kinds without a model choice (opencode) ignore it in the runtime adapter |
 | `Run` | §4.1.5 Run Attempt | `Number` counts from 1 (the SPEC's `attempt` is `null` for the first run) |
 | `Run.Slot` | §8.3 concurrency slot | Anonymous slot per project and host (concept C-SLOTS) |
@@ -103,7 +103,8 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` with the
-  reason as its detail, see [sched](sched.md#reconciliation-wd-8).
+  reason as its detail, see [sched](sched.md#reconciliation-wd-8). A store event the loop gave up on logs
+  `event_quarantined`, see [sched](sched.md#reactor).
 
 ## Rules
 

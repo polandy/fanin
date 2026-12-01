@@ -193,12 +193,36 @@ func TestMerge(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-6_a_head_that_moved_before_the_merge_is_not_merged", func(t *testing.T) {
+		f := newFake(t)
+		f.on(pullPath, reply(http.StatusOK, prWith("head", map[string]any{keyRef: headBranch, keySHA: "fff999"})))
+		if err := f.client(t).SquashMerge(context.Background(), squash(t)); !errors.Is(err, forge.ErrHeadMoved) {
+			t.Fatalf("err = %v, want ErrHeadMoved", err)
+		}
+		if diff := cmp.Diff([]string{pullPath}, f.callList()); diff != "" {
+			t.Errorf("calls (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("MG-6_a_merge_refused_after_the_head_moved_is_head_moved", func(t *testing.T) {
+		f := newFake(t)
+		f.on(pullPath, sequence(reply(http.StatusOK, prDoc()),
+			reply(http.StatusOK, prWith("head", map[string]any{keyRef: headBranch, keySHA: "fff999"}))))
+		f.on(mergePath, raw(http.StatusConflict, `{"message":"head out of date"}`))
+		if err := f.client(t).SquashMerge(context.Background(), squash(t)); !errors.Is(err, forge.ErrHeadMoved) {
+			t.Fatalf("err = %v, want ErrHeadMoved", err)
+		}
+		if diff := cmp.Diff([]string{pullPath, mergePath, pullPath}, f.callList()); diff != "" {
+			t.Errorf("calls (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("a_refused_merge_is_an_error", func(t *testing.T) {
 		f := newFake(t)
 		f.on(pullPath, reply(http.StatusOK, prDoc()))
-		f.on(mergePath, raw(http.StatusMethodNotAllowed, `{"message":"head moved"}`))
-		if err := f.client(t).SquashMerge(context.Background(), squash(t)); err == nil {
-			t.Fatal("err = nil, want the refusal")
+		f.on(mergePath, raw(http.StatusMethodNotAllowed, `{"message":"not mergeable"}`))
+		if err := f.client(t).SquashMerge(context.Background(), squash(t)); err == nil || errors.Is(err, forge.ErrHeadMoved) {
+			t.Fatalf("err = %v, want the refusal", err)
 		}
 	})
 

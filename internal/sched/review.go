@@ -50,26 +50,37 @@ type reviewFails struct {
 	n    int
 }
 
-// review runs fanin's review of head in the background, outside the worker slots, one per task at a time. A
-// posted verdict gates the PR again at once, a failed run after gate.RetryInterval; the ReviewAttempts-th failed
-// run on one head asks the owner.
+// review runs fanin's review of head in the background under a lease, outside the worker slots, one per task at a
+// time. A posted verdict gates the PR again at once, a failed run after gate.RetryInterval; the ReviewAttempts-th
+// failed run on one head asks the owner. A run that outlives its lease counts as failed (SCENARIOS WD-9).
 func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run, pr int, head string) error {
-	if s.reviewing[run.TaskID] {
-		return nil
+	if reviewing, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || reviewing {
+		return err
 	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
 	}
-	s.reviewing[run.TaskID] = true
+	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseReview, head, func(ctx context.Context) error {
+		task, err := s.d.Store.Task(ctx, run.TaskID)
+		if err != nil {
+			return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+		}
+		if task.State.Terminal() {
+			return nil
+		}
+		return s.reviewFailed(ctx, p, run, pr, head, ErrLeaseExpired)
+	})
+	if err != nil {
+		return err
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		posted, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.post(ctx, func(ctx context.Context) {
-			delete(s.reviewing, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
 			}
 			if err != nil {
@@ -118,9 +129,8 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}); err != nil {
 		return err
 	}
-	return s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: fanin review of head %s failed %d of %d times; review it "+
-		"by hand or post %s on the head: %v", GateErrorDetail, pr, head, f.n, ReviewAttempts, gate.ReviewContext,
-		cause))
+	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin review of head %s failed %d of %d times; review it "+
+		"by hand or post %s on the head: %v", head, f.n, ReviewAttempts, gate.ReviewContext, cause))
 }
 
 // reviewDetail is the detail of a review end event: the PR and head, then the error of a failed run.

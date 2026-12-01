@@ -2,6 +2,8 @@ package sched
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,7 +75,7 @@ func prIs(pr forge.PR) chainStep {
 
 func cancelTask(id model.TaskID) chainStep {
 	return func(r *mergeRig, svc *owner.Service) {
-		if err := svc.Cancel(r.t.Context(), id, "not now"); err != nil {
+		if err := svc.Cancel(r.t.Context(), id, "", "not now"); err != nil {
 			r.t.Fatal(err)
 		}
 	}
@@ -149,7 +151,7 @@ func runChain(t *testing.T, c chain, restart bool) chainEnd {
 	for _, step := range steps {
 		step(r, svc)
 		r.quiet()
-		r.until(r.noSpawn)
+		r.until(func() bool { return r.noSpawn() && r.calm() })
 		if restart {
 			r.stop()
 			r.reopen()
@@ -241,4 +243,30 @@ func TestChainRestart(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS SP-18
+func TestSettled(t *testing.T) {
+	t.Run("SP-18_not_settled_between_the_gate_lease_and_the_merge_lease", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		var mu sync.Mutex
+		var seen []bool
+		r.logs.on = func(line string) {
+			if strings.Contains(line, "sched: gate verdict") {
+				calm := r.calm()
+				mu.Lock()
+				seen = append(seen, calm)
+				mu.Unlock()
+			}
+		}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		mu.Lock()
+		defer mu.Unlock()
+		if diff := cmp.Diff([]bool{false}, seen); diff != "" {
+			t.Errorf("calm while the loop applies the gate verdict and starts the merge (-want +got):\n%s", diff)
+		}
+	})
 }

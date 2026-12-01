@@ -2,6 +2,7 @@ package gitea
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -163,8 +164,7 @@ func (c *Client) EnableAutoMerge(ctx context.Context, req forge.MergeRequest) er
 	return c.merge(ctx, req, true)
 }
 
-// SquashMerge merges now and deletes the branch. It reads the PR first: a merged PR is success, a closed one is
-// forge.ErrNotOpen, and an unreadable view stops before the merge (see SCENARIOS MG-6).
+// SquashMerge merges req.HeadSHA now and deletes the branch; a moved head is forge.ErrHeadMoved (see SCENARIOS MG-6).
 func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {
 		return err
@@ -173,15 +173,36 @@ func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error 
 	if err != nil {
 		return fmt.Errorf("forge: merge %s#%d: view before merge: %w", req.Repo, req.Number, err)
 	}
-	switch pr.State {
-	case forge.StateMerged:
+	switch {
+	case pr.State == forge.StateMerged:
 		return nil
-	case forge.StateOpen:
-		return c.merge(ctx, req, false)
+	case pr.State == forge.StateOpen && pr.HeadSHA != req.HeadSHA:
+		return headMoved(req, pr.HeadSHA)
+	case pr.State == forge.StateOpen:
+		return c.mergeNow(ctx, req)
 	default:
 		return fmt.Errorf("%w: merge %s#%d: state %s; reopen it or drop the task", forge.ErrNotOpen, req.Repo,
 			req.Number, pr.State)
 	}
+}
+
+// mergeNow merges and, when Gitea refuses for another reason than the network, re-reads the PR to tell a moved head.
+func (c *Client) mergeNow(ctx context.Context, req forge.MergeRequest) error {
+	err := c.merge(ctx, req, false)
+	if err == nil || errors.Is(err, forge.ErrNetwork) {
+		return err
+	}
+	pr, rerr := c.pull(ctx, req.Repo, req.Number)
+	if rerr == nil && pr.State == forge.StateOpen && pr.HeadSHA != req.HeadSHA {
+		return fmt.Errorf("%w (refused: %w)", headMoved(req, pr.HeadSHA), err)
+	}
+	return err
+}
+
+// headMoved is the ErrHeadMoved of req when the PR's head is head.
+func headMoved(req forge.MergeRequest, head string) error {
+	return fmt.Errorf("%w: merge %s#%d: head is %s, the merge is for %s; gate the new head first", forge.ErrHeadMoved,
+		req.Repo, req.Number, head, req.HeadSHA)
 }
 
 func (c *Client) merge(ctx context.Context, req forge.MergeRequest, whenGreen bool) error {

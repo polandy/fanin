@@ -1,0 +1,113 @@
+package model
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// ErrMalformedVerdict is a gate_verdict detail that is neither the structured record nor an old verdict line.
+var ErrMalformedVerdict = errors.New("model: malformed gate verdict")
+
+const (
+	// GreenVerdictPrefix leads the old detail of a gate_verdict whose PR merges without the owner's go.
+	GreenVerdictPrefix = "green "
+	// GateNone is the gate of a verdict no forge reader read.
+	GateNone = "none"
+	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
+	GateUnreadNote = "gate unread, no forge reader; check the PR before the go"
+	// verdictRefSep ends the PR reference of an old verdict line.
+	verdictRefSep = ": "
+)
+
+// GateVerdict is the structured detail of a gate_verdict event (SCENARIOS UI-11).
+type GateVerdict struct {
+	// Gate is the forge kind that read the PR, or GateNone.
+	Gate  string  `json:"gate"`
+	State Verdict `json:"state"`
+	// Ready is set when the PR waits for the owner's go; a green verdict that merges on its own is not ready.
+	Ready bool   `json:"ready"`
+	PR    int    `json:"pr"`
+	Repo  string `json:"repo,omitempty"`
+	// Head is the PR head commit the verdict is for.
+	Head    string `json:"head,omitempty"`
+	Summary string `json:"summary"`
+	// Reviewer is the review context that passed, empty when the gate names none.
+	Reviewer string    `json:"reviewer,omitempty"`
+	At       time.Time `json:"at"`
+}
+
+// Line renders v as the old verdict line: "ready #<n>: <summary>" or "green #<n>: <summary>".
+func (v GateVerdict) Line() string {
+	prefix := GreenVerdictPrefix
+	if v.Ready {
+		prefix = ReadyVerdictPrefix
+	}
+	return prefix + "#" + strconv.Itoa(v.PR) + verdictRefSep + v.Summary
+}
+
+// Detail encodes v as a gate_verdict detail.
+func (v GateVerdict) Detail() (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("model: encode the gate verdict of PR #%d: %w", v.PR, err)
+	}
+	return string(b), nil
+}
+
+// ParseGateVerdict reads a gate_verdict detail stored at at: the structured record or an old verdict line.
+func ParseGateVerdict(detail string, at time.Time) (GateVerdict, error) {
+	if strings.HasPrefix(detail, "{") {
+		return parseRecord(detail, at)
+	}
+	ready := true
+	rest, ok := strings.CutPrefix(detail, ReadyVerdictPrefix)
+	if !ok {
+		ready = false
+		if rest, ok = strings.CutPrefix(detail, GreenVerdictPrefix); !ok {
+			return GateVerdict{}, fmt.Errorf("%w: %q; want a JSON record, %q#<n>: <summary> or %q#<n>: <summary>",
+				ErrMalformedVerdict, detail, ReadyVerdictPrefix, GreenVerdictPrefix)
+		}
+	}
+	ref, summary, ok := strings.Cut(rest, verdictRefSep)
+	pr, err := strconv.Atoi(strings.TrimPrefix(ref, "#"))
+	if !ok || !strings.HasPrefix(ref, "#") || err != nil || pr < 1 {
+		return GateVerdict{}, fmt.Errorf("%w: %q has no PR reference; want #<n>%s<summary>", ErrMalformedVerdict,
+			detail, verdictRefSep)
+	}
+	state := VerdictGreen
+	if summary == GateUnreadNote {
+		state = VerdictPending
+	}
+	return GateVerdict{State: state, Ready: ready, PR: pr, Summary: summary, At: at}, nil
+}
+
+func parseRecord(detail string, at time.Time) (GateVerdict, error) {
+	var v GateVerdict
+	dec := json.NewDecoder(bytes.NewReader([]byte(detail)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		return GateVerdict{}, fmt.Errorf("%w: %q: %w", ErrMalformedVerdict, detail, err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return GateVerdict{}, fmt.Errorf("%w: %q has data after the record", ErrMalformedVerdict, detail)
+	}
+	if !slices.Contains(AllVerdicts, v.State) {
+		return GateVerdict{}, fmt.Errorf("%w: %q has state %q; want one of %v", ErrMalformedVerdict, detail, v.State,
+			AllVerdicts)
+	}
+	if v.PR < 1 {
+		return GateVerdict{}, fmt.Errorf("%w: %q has PR %d; want a PR number of 1 or more", ErrMalformedVerdict,
+			detail, v.PR)
+	}
+	if v.At.IsZero() {
+		v.At = at
+	}
+	return v, nil
+}

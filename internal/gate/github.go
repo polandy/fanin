@@ -9,7 +9,8 @@ import (
 )
 
 // GitHub returns the verdict of a GitHub PR as read with its head checks (see SCENARIOS GH-1 to GH-4). The review
-// is the newest ReviewContext status on the head; review findings wait until CI settles.
+// is the newest ReviewContext status on the head; review findings wait until CI settles. A PENDING on checks names
+// the required checks nobody posted yet (see SCENARIOS GH-20).
 func GitHub(pr forge.PR) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
@@ -19,6 +20,9 @@ func GitHub(pr forge.PR) Result {
 	for i, c := range pr.Checks {
 		if c.Name != ReviewContext {
 			ci = append(ci, c)
+			continue
+		}
+		if c.Expected {
 			continue
 		}
 		if review == nil || c.UpdatedAt.After(review.UpdatedAt) {
@@ -32,7 +36,9 @@ func GitHub(pr forge.PR) Result {
 	}
 	switch {
 	case len(running) > 0:
-		return pending(WaitChecks)
+		res := pending(WaitChecks)
+		res.Unposted = unposted(ci)
+		return res
 	case !hasCI(ci):
 		return pending(WaitNoChecks)
 	case pr.Mergeable != forge.MergeableYes:
@@ -44,7 +50,9 @@ func GitHub(pr forge.PR) Result {
 	case verdict != "":
 		return red(CauseReview, verdict)
 	}
-	return green(Green, pr.Title, pr.HeadSHA)
+	res := green(Green, pr.Title, pr.HeadSHA)
+	res.Reviewer = ReviewContext
+	return res
 }
 
 // redAll is the one RED that names a conflict, failed checks and a review on the head that is not ready, the
@@ -87,6 +95,17 @@ func reviewReason(review *forge.Check, head string) string {
 		return "review: not ready"
 	}
 	return "review: not ready: " + review.Description
+}
+
+// unposted names the required checks in checks nobody posted yet, nil when there is none.
+func unposted(checks []forge.Check) []string {
+	var names []string
+	for _, c := range checks {
+		if c.Expected {
+			names = append(names, c.Name)
+		}
+	}
+	return names
 }
 
 // hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope status is none.

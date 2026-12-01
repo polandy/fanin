@@ -23,6 +23,8 @@ const MaxOptionNumber = model.MaxDialogOptions
 const (
 	// SupersededAnswer closes a dialog question once the worker shows another dialog (see SCENARIOS AW-9).
 	SupersededAnswer = "superseded by a newer dialog"
+	// SupersededQuestionAnswer closes a tool question once the worker asks another one (see SCENARIOS AW-24).
+	SupersededQuestionAnswer = "superseded by a newer question"
 	// AnsweredInPaneAnswer closes a question the owner answered in the worker's pane (see SCENARIOS WA-3).
 	AnsweredInPaneAnswer = "answered in the pane"
 )
@@ -47,9 +49,11 @@ var (
 	ErrNotReady = errors.New("owner: task not ready")
 	// ErrNotCancellable is a cancel of a task that is done, merged or already canceled.
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
+	// ErrBadReplacement is a cancel whose replacement is unknown, dead, of another project or closes a wait cycle.
+	ErrBadReplacement = errors.New("owner: bad replacement")
 	// ErrNoDeliverer is returned by NoDeliverer.
 	ErrNoDeliverer = errors.New("owner: no deliverer")
-	// ErrNotResumable is a resume of a task that is not paused, needs_owner or failed.
+	// ErrNotResumable is a resume of a task that is not paused, needs_owner, failed or running on a never-started run.
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
 	// ErrInvalidPriority is a priority change to a value that is not high or normal.
 	ErrInvalidPriority = errors.New("owner: invalid priority")
@@ -161,25 +165,44 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 	}
 	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
 		Options: opts}
+	id, err := s.askOnce(ctx, q, SupersededAnswer)
+	if err != nil {
+		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)
+	}
+	return id, nil
+}
+
+// AskRun asks a run's tool question once and supersedes the run's other open tool questions (see SCENARIOS AW-24).
+func (s *Service) AskRun(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	id, err := s.askOnce(ctx, q, SupersededQuestionAnswer)
+	if err != nil {
+		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
+	}
+	return id, nil
+}
+
+// askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and
+// asks q, with a note.
+func (s *Service) askOnce(ctx context.Context, q model.OwnerQuestion, superseded string) (string, error) {
 	var id, project string
 	asked := false
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var open []model.OwnerQuestion
-		if d.RunID != "" {
+		if q.RunID != "" {
 			var err error
-			if open, err = tx.OpenRunQuestions(ctx, d.RunID); err != nil {
+			if open, err = tx.OpenRunQuestions(ctx, q.RunID); err != nil {
 				return err
 			}
 		}
 		for _, o := range open {
-			if o.Kind != model.QuestionDialog {
+			if o.Kind != q.Kind {
 				continue
 			}
-			if o.Question == text && slices.Equal(o.Options, opts) {
+			if sameQuestion(o, q) {
 				id = o.ID
 				return nil
 			}
-			if err := tx.AnswerQuestion(ctx, o.ID, SupersededAnswer); err != nil {
+			if err := tx.AnswerQuestion(ctx, o.ID, superseded, model.AnsweredByFanin); err != nil {
 				return err
 			}
 		}
@@ -189,12 +212,38 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 		return err
 	})
 	if err != nil {
-		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)
+		return "", err
 	}
 	if asked {
 		s.notifyQuestion(ctx, project, id, q)
 	}
 	return id, nil
+}
+
+// sameQuestion reports whether open asks what q asks.
+func sameQuestion(open, q model.OwnerQuestion) bool {
+	return open.Question == q.Question && slices.Equal(open.Options, q.Options) && open.AllowText == q.AllowText &&
+		open.Recommended == q.Recommended
+}
+
+// WaitAnswer blocks until question id is closed and returns it; a canceled ctx leaves it open (see SCENARIOS AW-24).
+func (s *Service) WaitAnswer(ctx context.Context, id string) (model.OwnerQuestion, error) {
+	for {
+		changed := s.store.Changed()
+		q, err := s.store.Question(ctx, id)
+		if err != nil {
+			return model.OwnerQuestion{}, fmt.Errorf("owner: wait for the answer to question %q: %w", id, err)
+		}
+		if !q.AnsweredAt.IsZero() {
+			return q, nil
+		}
+		select {
+		case <-ctx.Done():
+			return model.OwnerQuestion{}, fmt.Errorf("owner: wait for the answer to question %q: %w", id,
+				context.Cause(ctx))
+		case <-changed:
+		}
+	}
 }
 
 // AnsweredInPane closes the run's open questions, answered in the pane, and returns how many (see SCENARIOS WA-3).
@@ -208,7 +257,7 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 			return err
 		}
 		for _, q := range open {
-			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer); err != nil {
+			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer, model.AnsweredByPane); err != nil {
 				return err
 			}
 		}
@@ -263,7 +312,7 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 			ErrDelivery, q.ID, task, err)
 	}
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded()); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
 		err := resumeTaskAt(ctx, tx, q, seen.Revision)

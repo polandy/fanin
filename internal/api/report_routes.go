@@ -29,12 +29,13 @@ type Reports interface {
 	Report(ctx context.Context, run model.RunID, token string, res model.Result) error
 	Progress(ctx context.Context, run model.RunID, token, text string) error
 	Usage(ctx context.Context, run model.RunID, token string, u model.Usage) error
+	Hook(ctx context.Context, run model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer, error)
 }
 
 func init() { RegisterBuiltin(registerReport) }
 
 func registerReport(r *Registry) {
-	worker := func(pattern string, fn func(s *Server, r *http.Request, token string) (wire.Ack, error)) {
+	answer := func(pattern string, fn func(s *Server, r *http.Request, token string) (any, error)) {
 		r.Add(Route{Pattern: pattern, Auth: AuthRun, Handler: func(s *Server) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if s.cfg.Reports == nil {
@@ -42,15 +43,21 @@ func registerReport(r *Registry) {
 						"fanind runs without the report service; build api.Config with Reports")
 					return
 				}
-				ack, err := fn(s, r, bearer(r))
+				out, err := fn(s, r, bearer(r))
 				if err != nil {
 					writeReportError(s, w, r, err)
 					return
 				}
-				ack.Status = wire.StatusOK
-				WriteJSON(w, http.StatusOK, ack)
+				WriteJSON(w, http.StatusOK, out)
 			})
 		}})
+	}
+	worker := func(pattern string, fn func(s *Server, r *http.Request, token string) (wire.Ack, error)) {
+		answer(pattern, func(s *Server, r *http.Request, token string) (any, error) {
+			ack, err := fn(s, r, token)
+			ack.Status = wire.StatusOK
+			return ack, err
+		})
 	}
 	worker("POST /api/v1/runs/{id}/report", func(s *Server, r *http.Request, token string) (wire.Ack, error) {
 		var in faninmcp.Report
@@ -81,6 +88,13 @@ func registerReport(r *Registry) {
 		}
 		return wire.Ack{Detail: detailUsage},
 			s.cfg.Reports.Usage(r.Context(), model.RunID(r.PathValue("id")), token, report.UsageFromWire(in))
+	})
+	answer("POST /api/v1/runs/{id}/hook", func(s *Server, r *http.Request, token string) (any, error) {
+		var in faninmcp.Hook
+		if err := decodeStrict(r.Body, &in); err != nil {
+			return nil, &reportBodyError{err: err}
+		}
+		return s.cfg.Reports.Hook(r.Context(), model.RunID(r.PathValue("id")), token, in)
 	})
 }
 

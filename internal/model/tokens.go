@@ -59,6 +59,10 @@ type TokenUsage struct {
 	Label string
 	TokenCount
 	Missing int
+	// ModelCalls and LateCalls count transcript calls; Subagent marks the subagents' tokens (SCENARIOS OB-8).
+	ModelCalls int64
+	LateCalls  int64
+	Subagent   bool
 }
 
 // TokenTotal is the sum of the ledger entries of one project, task shape, model and phase.
@@ -70,5 +74,9 @@ type TokenTotal struct {
 	// Calls counts the ledger entries, Missing the readings that never came.
 	Calls   int
 	Missing int
+	// ModelCalls and LateCalls count transcript model calls (SCENARIOS OB-8); Subagent is the subagents' tokens.
+	ModelCalls int64
+	LateCalls  int64
+	Subagent   int64
 	TokenCount
 }

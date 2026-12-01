@@ -14,6 +14,7 @@ const (
 	ToolReport   = "fanin_report"
 	ToolProgress = "fanin_progress"
 	ToolVerify   = "fanin_verify"
+	ToolAsk      = "fanin_ask"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -65,6 +66,19 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		res, err := c.Verify(ctx)
 		if err != nil {
 			return fail(ToolVerify, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
+	})
+	mcp.AddTool(srv, &mcp.Tool{
+		Name: ToolAsk,
+		Description: "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. " +
+			"Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply " +
+			"text. The answer is the picked option, the owner's free text when allow_text is true, or a note " +
+			"that fanin closed the question; then decide yourself or report blocked.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Ask) (*mcp.CallToolResult, any, error) {
+		res, err := c.Ask(ctx, in)
+		if err != nil {
+			return fail(ToolAsk, c.BaseURL(), err), nil, nil
 		}
 		return text(res.Text()), nil, nil
 	})
