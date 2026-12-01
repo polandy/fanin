@@ -75,15 +75,15 @@ header (fetch stream, not `EventSource`).
 ### Prompt box
 
 **AG-10.** A free text box sends `POST /api/v1/runs/{id}/prompt` `{"text": "...", "revision": <task_revision>}`. The
-text is typed and submitted as one prompt (`WorkerRuntime.Prompt`). Empty text or text over `api.MaxPromptBytes`
-(16 KiB) is 400. The box keeps its text until the API answers 200.
+text is typed and submitted as one prompt (`WorkerRuntime.Prompt`). Empty text is 400 `bad_request`; text over
+`api.MaxPromptBytes` (16 KiB) is 413 `too_large`. The box keeps its text until the API answers 200.
 
 **AG-11.** Each prompt logs `owner_prompted` with the run, the client (`web`, `tui`, `cli`) and the text cut to a new
 limit `model.MaxPromptLogRunes` (2000); the full text is never posted to a forge. A prompt to a working agent is delivered like
 any prompt (the agent queues it); fanin adds no wording of its own.
 
-**AG-12.** A prompt to an agent that waits on a dialog is 409 `blocked` naming the open question: the owner answers
-the dialog (AG-14) or takes over. A finished or gone run is 409 `conflict`; an unreachable runtime is 502
+**AG-12.** A prompt to an agent that waits on a dialog is 409 `blocked` (a new code in `wire`) naming the open
+question: the owner answers the dialog (AG-14) or takes over. A finished or gone run is 409 `conflict`; an unreachable runtime is 502
 `delivery_failed`, never resent on its own (HC-8). A stale `revision` is 409 `stale` (as OA-9).
 
 ### Dialogs
