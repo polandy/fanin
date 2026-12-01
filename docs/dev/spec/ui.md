@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 and UI-13 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 
 ## Delivery
 
@@ -14,12 +14,13 @@ Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: S
 
 ## Views
 
-The nav has three views, chosen by the URL hash; the task page is the link target for a task.
+The nav has four views, chosen by the URL hash; the task page is the link target for a task.
 
 | Hash | View |
 |---|---|
 | `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>", "question_id": "<id>", "revision": <task_revision>}`, the same call as `fanin answer`, so the logged event is identical. A 409 `stale` refreshes the inbox (SCENARIOS OA-9). A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
 | `#board` | One card per project, in snapshot order, with the ST-2 sections below. |
+| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task linking to its task page; chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. Desktop only, read-only; detail drawer, phone layout, focus and review mode follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |
 
@@ -109,6 +110,8 @@ through the stages between snapshots and a running or gating task without a PR (
 an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
+`scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
+also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
 request and horizontal scroll, and passes a clean page.
