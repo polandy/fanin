@@ -26,7 +26,7 @@ func TestLoadWorkerRuntimeHC17(t *testing.T) {
 	})
 	t.Run("HC-17_daemon_default_applies", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "  worker_runtime: hc\n",
-			fileAlpha: noFallback, "projects/beta.yaml": strings.Replace(betaYAML, "worker_kind: opencode",
+			fileAlpha: noFallback, fileBeta: strings.Replace(betaYAML, "worker_kind: opencode",
 				"worker_kind: claude", 1)}))
 		for _, p := range cfg.Projects {
 			if p.WorkerRuntime != WorkerRuntimeHC {
@@ -44,7 +44,7 @@ func TestLoadWorkerRuntimeHC17(t *testing.T) {
 			[]string{"/worker_runtime"}},
 		{"HC-17_opencode_fallback_under_hc", map[string]string{fileAlpha: alphaYAML + "worker_runtime: hc\n"},
 			fileAlpha, []string{"/fallback", `"opencode"`, ruleRuntimeKind}},
-		{"HC-17_opencode_kind_under_hc", map[string]string{"projects/beta.yaml": betaYAML + "worker_runtime: hc\n"},
+		{"HC-17_opencode_kind_under_hc", map[string]string{fileBeta: betaYAML + "worker_runtime: hc\n"},
 			"beta.yaml", []string{"/worker_kind", `"opencode"`, ruleRuntimeKind, "herdr"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

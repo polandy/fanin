@@ -1,7 +1,6 @@
 # hc runtime spec
 
-Status: design input. It lands ahead of its code as the guidelines allow for step-0 design docs (decision 7);
-the code PR makes it the spec of record and adds its scenarios.
+Status: spec of record. Its scenarios are HC-1 to HC-18 in [`scenarios.md`](../scenarios.md).
 
 `internal/runtime/hc` is a second `WorkerRuntime` adapter (concept D2) beside
 [`runtime-herdr.md`](runtime-herdr.md). It drives `hc` (herdr-core, 0.1.22 or newer) instead of `herdr`. The spike
@@ -158,6 +157,9 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
 - **`quiet` stall (AW-4).** A `working` root with no `status`, `title` or `turn` line for `StallSlices` times
   `StallSlice` is `stalled` with reason `quiet`. The heartbeat does not count as activity. No fingerprint is
   needed: status lines replace it. The daemon's `fanin_progress` heartbeat stays the primary stall signal.
+- **Windows in heartbeats.** The quiet stall, the footer recheck every `StallSlice`, the footer hold and
+  `BGShellWindow` are counted in heartbeats (`Heartbeat`, 15 s each), not read from the clock: a line is then
+  judged by what came before it, never by when the reader happened to wake.
 - **Resume (AW-8).** On Observe's start, the snapshot is the first sample. An idle root with text left in the input
   box gets `hc keys enter` within `ResumeGrace`, at most `ResumeEnters` times, as in the herdr adapter.
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
@@ -203,6 +205,7 @@ Each error wraps the `*runtime.ExitError` where there is one and names the agent
 | `ReadyWindow` | 120 s | HC-3, HC-5 |
 | `WorkChecks` | 10 | SP-6 |
 | `WorkCheckInterval` | 3 s | SP-6 |
+| `Heartbeat` | 15 s, hc's heartbeat period | HC-12, HC-13 |
 | `HeartbeatMiss` | 45 s (three heartbeats) | HC-15 |
 | `ReadRetries` | 3 | HC-15 |
 | `ReadRetryInterval` | 30 s | HC-15 |
@@ -234,7 +237,7 @@ loader refuses would be wrong.
 
 ## Scenarios
 
-Added to [`scenarios.md`](../scenarios.md) with their tests in the code PR:
+In [`scenarios.md`](../scenarios.md), section 31, with their tests:
 
 | ID | Scenario |
 |---|---|
@@ -254,6 +257,8 @@ Added to [`scenarios.md`](../scenarios.md) with their tests in the code PR:
 | HC-14 | a self-started turn after a `BGFooter` idle is `working`, not `answered_in_pane` |
 | HC-15 | a silent or ended stream is re-opened; a change made meanwhile yields its event once; after the retries `unreachable` |
 | HC-16 | a `finished` or `removed` terminal is `gone` and the channel closes |
+| HC-17 | `worker_runtime` picks the runtime per project, herdr by default; a run keeps the runtime it started in |
+| HC-18 | `fanin doctor` checks hc's version and host for each project on hc |
 
 ## Not yet
 

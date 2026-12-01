@@ -34,6 +34,12 @@ var (
 	ErrUnreachable = errors.New("runtime: unreachable")
 )
 
+// The terminal runtimes a RunSpec and a RunHandle name; an empty name is RuntimeHerdr.
+const (
+	RuntimeHerdr = "herdr"
+	RuntimeHC    = "hc"
+)
+
 // The agent kinds a RunSpec names; an empty Kind is KindClaude.
 const (
 	KindClaude   = "claude"
@@ -70,6 +76,8 @@ type RunSpec struct {
 	Base string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
+	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
+	Runtime string
 }
 
 // SessionName is "<project> · <short title> · <agent>" (see SCENARIOS SP-1).
@@ -91,7 +99,10 @@ type RunHandle struct {
 	Agent     string
 	Workspace string
 	Tab       string
-	Pane      string
+	// Pane is the herdr pane or the hc terminal address.
+	Pane string
+	// Runtime is the terminal runtime the run lives in; empty is RuntimeHerdr (rows from before the hc runtime).
+	Runtime string
 }
 
 // RunEventType says what a RunEvent reports.

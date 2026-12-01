@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// TestPrompt covers a sent, a refused and a failed prompt (see SCENARIOS HC-7, HC-8).
 func TestPrompt(t *testing.T) {
 	ctx := context.Background()
 	t.Run("HC-7_sent", func(t *testing.T) {
@@ -107,7 +108,7 @@ func TestStop(t *testing.T) {
 		{"FP-7_kill_then_rm", func(f *fixture) { f.stopScript() }, false},
 		{"FP-7_finished_is_only_removed", func(f *fixture) {
 			f.runner.Expect(getArgv, testutil.Reply{Stdout: getAnswer("finished")})
-			f.runner.Expect(rmArgv, testutil.Reply{Stdout: `{"removed":true}`})
+			f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 		}, false},
 		{"FP-7_gone_is_done", func(f *fixture) { f.runner.Expect(getArgv, hcErr("not_found", 3)) }, false},
 		{"FP-7_kill_not_found_is_done", func(f *fixture) {

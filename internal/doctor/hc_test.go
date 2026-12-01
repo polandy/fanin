@@ -11,7 +11,8 @@ import (
 const (
 	cmdHCVersion  = "hc --version"
 	cmdHCMachines = "hc machine ls --json"
-	hcHostsYAML   = "hosts:\n  host-a:\n    address: host-a.example.com\n"
+	hcHost        = "host-a"
+	hcHostsYAML   = "hosts:\n  " + hcHost + ":\n    address: host-a.example.com\n"
 	alphaOnHC     = alphaBase + "worker_runtime: hc\n"
 )
 
@@ -32,7 +33,7 @@ func hcRunner(version string) *fakeRunner {
 
 // TestDoctorHC covers SCENARIOS HC-18: a project on hc needs hc 0.1.22 or newer and a host hc can reach.
 func TestDoctorHC(t *testing.T) {
-	remote := strings.Replace(alphaOnHC, "host: local", "host: host-a", 1)
+	remote := strings.Replace(alphaOnHC, "host: local", "host: "+hcHost, 1)
 	for _, tc := range []struct {
 		name   string
 		alpha  string
@@ -44,17 +45,17 @@ func TestDoctorHC(t *testing.T) {
 		{"HC-18_newer_minor_is_ok", alphaOnHC, hcRunner("hc 0.2.0\n"), doctor.OK, []string{"0.2.0"}},
 		{"HC-18_old_hc_fails", alphaOnHC, hcRunner("hc 0.1.9\n"), doctor.Fail, []string{"0.1.9", "0.1.22", "hc update"}},
 		{"HC-18_unreadable_version_fails", alphaOnHC, hcRunner("hc nightly\n"), doctor.Fail, []string{"nightly"}},
-		{"HC-18_remote_host_listed", remote, hcRunner("hc 0.1.22\n"), doctor.OK, []string{"host-a"}},
+		{"HC-18_remote_host_listed", remote, hcRunner("hc 0.1.22\n"), doctor.OK, []string{hcHost}},
 		{"HC-18_remote_host_not_listed", remote, func() *fakeRunner {
 			r := hcRunner("hc 0.1.22\n")
 			r.answers[cmdHCMachines] = `{"machines":[{"name":"host-b"}]}`
 			return r
-		}(), doctor.Fail, []string{"host-a", "hc machine add host-a"}},
+		}(), doctor.Fail, []string{hcHost, "hc machine add " + hcHost}},
 		{"HC-18_machine_list_unreadable_fails", remote, func() *fakeRunner {
 			r := hcRunner("hc 0.1.22\n")
 			r.answers[cmdHCMachines] = "not json"
 			return r
-		}(), doctor.Fail, []string{"host-a"}},
+		}(), doctor.Fail, []string{hcHost}},
 		{"HC-18_hc_missing_fails", alphaOnHC, func() *fakeRunner {
 			r := hcRunner("")
 			r.fails = map[string]error{cmdHCVersion: errors.New("hc: not found")}

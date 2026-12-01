@@ -277,7 +277,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: mdl,
-		Base: p.Base}
+		Base: p.Base, Runtime: p.WorkerRuntime}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}

@@ -190,7 +190,8 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 // handle is the runtime handle of the run's stored worker.
 func handle(project string, run model.Run) runtime.RunHandle {
 	return runtime.RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: run.Worker.Host,
-		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane}
+		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane,
+		Runtime: run.Worker.Runtime}
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

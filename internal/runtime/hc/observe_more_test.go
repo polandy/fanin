@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/hc"
@@ -48,7 +49,7 @@ func TestObserveBackground(t *testing.T) {
 		w.send(snapshot(w.next(), "live", workingRun))
 		w.expect(t, runtime.RunEventWorking)
 		w.status("done")
-		w.pass(t, small.StallSlice*small.MaxBGWaits)
+		w.pass(t, small.StallSlice*time.Duration(small.MaxBGWaits))
 		ev := w.expect(t, runtime.RunEventIdle)[0]
 		if !ev.BGFooter {
 			t.Errorf("idle = %+v, want BGFooter", ev)

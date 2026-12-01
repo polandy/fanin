@@ -15,6 +15,7 @@ settings:
   base: main # projects/alpha.yaml:4
   fallback: opencode # projects/alpha.yaml:5
   worker_kind: claude # default
+  worker_runtime: herdr # default
   model: sonnet # projects/alpha.yaml:6
   review_skill: /pr-review # fanin.yaml:9
   review_model: sonnet # default

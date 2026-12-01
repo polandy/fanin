@@ -28,6 +28,7 @@ func (f *fixture) ready(t *testing.T) *stream {
 	return s
 }
 
+// TestStartRefusesBadSpecs covers a spec refused before any hc call (see SCENARIOS HC-1).
 func TestStartRefusesBadSpecs(t *testing.T) {
 	opencode := spec
 	opencode.Kind = runtime.KindOpencode
@@ -148,7 +149,7 @@ func TestStartReady(t *testing.T) {
 func (f *fixture) stopScript() {
 	f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("live")})
 	f.runner.Expect(killArgv, testutil.Reply{Stdout: `{}`})
-	f.runner.Expect(rmArgv, testutil.Reply{Stdout: `{"removed":true}`})
+	f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 }
 
 func getAnswer(state string) string {
@@ -170,7 +171,7 @@ func TestStartFailures(t *testing.T) {
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: "claude: command not found\n"})
 		f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("finished")})
-		f.runner.Expect(rmArgv, testutil.Reply{Stdout: `{"removed":true}`})
+		f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 		done := f.startAsync(spec)
 		s := f.ready(t)
 		s.lines <- snapshot(1, "live", "")
@@ -187,7 +188,7 @@ func TestStartFailures(t *testing.T) {
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: `{"address":"t7","state":"finished","exit_code":2}`})
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: "bad flag\n"})
 		f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("finished")})
-		f.runner.Expect(rmArgv, testutil.Reply{Stdout: `{"removed":true}`})
+		f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 		res := <-f.startAsync(spec)
 		if !errors.Is(res.err, runtime.ErrStartFailed) {
 			t.Fatalf("Start = %v, want ErrStartFailed", res.err)

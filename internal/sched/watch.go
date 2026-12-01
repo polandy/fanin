@@ -45,7 +45,8 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
-	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane}
+	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
+		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
 	live, cancelled := false, false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

@@ -29,6 +29,8 @@ const (
 	runID      = "T-3-run-1"
 	session    = project + " · " + title + " · " + agent
 
+	label     = "--label"
+	removed   = `{"removed":true}`
 	runAnswer = `{"address":"t7","state":"live","exit_code":null}`
 	plainText = "some output\n❯ \n"
 )
@@ -43,7 +45,7 @@ var (
 
 	launch  = []string{"claude", "--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile, "--name", session, prompt}
 	runArgv = hcv(append([]string{"run", "--bg", "--json", "--no-parent", "--no-notify", "--name", agent, "--cwd", worktree,
-		"--label", "fanin.task=" + taskID, "--label", "fanin.run=" + runID, "--label", "fanin.project=" + project, "--"}, launch...)...)
+		label, "fanin.task=" + taskID, label, "fanin.run=" + runID, label, "fanin.project=" + project, "--"}, launch...)...)
 	eventsArgv = hcv("events", "--json", "--terminal", addr)
 	sendArgv   = hcv("send", "--json", addr, prompt)
 	enterArgv  = hcv("keys", "--json", addr, "enter")
