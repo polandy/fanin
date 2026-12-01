@@ -97,6 +97,8 @@ type mergeJob struct {
 	heldWhy string
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
+	// lease covers the merge in the store (SCENARIOS WD-9).
+	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
 	goHead string
 }
@@ -143,10 +145,17 @@ func checkMergeDeps(d Deps) error {
 // startMerge begins the merge of a gating task whose latest run reported a PR; a task already merging, or no
 // Merger, merges nothing. regate reads the gate again under the lock.
 func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
-	if s.d.Merger == nil || s.merging[id] {
+	if s.d.Merger == nil {
 		return nil
 	}
-	if s.checking[id] {
+	if merging, err := s.hasLease(ctx, id, model.LeaseMerge); err != nil || merging {
+		return err
+	}
+	checking, err := s.hasLease(ctx, id, model.LeasePreGo)
+	if err != nil {
+		return err
+	}
+	if checking {
 		s.goAgain[id] = true
 		return nil
 	}
@@ -176,7 +185,8 @@ func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.Task
 	return s.startMerge(ctx, p, id, false)
 }
 
-// beginMerge marks j in flight, in the store too, and runs it off the loop.
+// beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease asks
+// the owner (SCENARIOS WD-9).
 func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
 	delete(s.held, id)
@@ -184,13 +194,19 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	if j.goHead = s.goHead[id]; j.goHead != "" {
 		j.regate = true
 	}
-	s.merging[id] = true
+	l, actx, err := s.takeLease(ctx, j.p, id, model.LeaseMerge, j.ref(), func(ctx context.Context) error {
+		return s.askLive(ctx, j.p, j.run, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+	})
+	if err != nil {
+		return err
+	}
+	j.lease = l
 	if err := s.flushLoop(ctx); err != nil {
-		delete(s.merging, id)
+		s.endLease(ctx, l)
 		return err
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		end := s.mergeOnce(ctx, j)
 		s.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
@@ -323,8 +339,7 @@ func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockReq
 
 // mergeEnded applies a merge attempt on the loop.
 func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
-	delete(s.merging, j.run.TaskID)
-	if ctx.Err() != nil || end.err == nil && s.gone(ctx, j.run.TaskID) {
+	if ctx.Err() != nil || !s.endLease(ctx, j.lease) || end.err == nil && s.gone(ctx, j.run.TaskID) {
 		return
 	}
 	var err error

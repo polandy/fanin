@@ -133,20 +133,19 @@ type Scheduler struct {
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	busy  map[model.TaskID]turnState
-	// merging marks a merge in flight, held a merge a hold paused and goAgain a standing go that the next green
-	// gate merges on.
-	merging map[model.TaskID]bool
+	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
 	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
 	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
-	// checking marks a task whose pre-go check runs: no merge starts before it ends.
-	checking map[model.TaskID]bool
-	// reviewing marks a review run in flight, reviewed the head each task's last review posted on and
-	// reviewFails the failed runs on the head reviewed last.
-	reviewing   map[model.TaskID]bool
+	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
+	inflight map[string]leased
+	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
+	unreported map[string]leased
+	// reviewed is the head each task's last review posted on and reviewFails the failed runs on the head reviewed
+	// last.
 	reviewed    map[model.TaskID]string
 	reviewFails map[model.TaskID]reviewFails
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
@@ -168,10 +167,10 @@ type reservation struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
-		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{}, merging: map[model.TaskID]bool{},
+		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
-		checking: map[model.TaskID]bool{}, reviewing: map[model.TaskID]bool{}, reviewed: map[model.TaskID]string{},
+		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}}
 	if err := checkMergeDeps(d); err != nil {
@@ -215,6 +214,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 	for _, p := range stopped {
 		s.stopped[p] = true
+	}
+	if err := s.dropStaleLeases(ctx); err != nil {
+		return err
 	}
 	if err := s.resume(ctx); err != nil {
 		return err
@@ -288,8 +290,9 @@ func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 	if ctx.Err() != nil {
 		return
 	}
-	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
+	// The retry is due before the line is out: a reader of the line sees it armed.
 	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
+	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
 }
 
 // nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing

@@ -38,6 +38,7 @@ tags C-STORE and C-LOCK.
 | `owner_questions` | `id` | `model.OwnerQuestion`; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
+| `leases` | (`task_id`, `kind`) | an activity lease of a task (0019, see Leases): project, `kind` (`model.LeaseKind`), `token`, `subject`, `taken_at`, `expires_at` |
 | `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `updated_at` |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
@@ -95,6 +96,17 @@ One row per project in `project_locks`, with a holder (a task or run ID) and a l
 - A lease that is not renewed in time frees the lock: a holder that died stops renewing (SCENARIOS MG-3).
   `RenewLock` extends a live lease; `ReleaseLock` frees it, and both return `store.ErrLockNotHeld` for a holder
   that does not hold it (the scheduler releases a run it knows is dead the same way).
+
+## Leases
+
+One row per task and activity kind in `leases` marks background work in flight (SCENARIOS WD-9).
+
+- `TakeLease(ctx, LeaseRequest{Project, TaskID, Kind, Subject, Term})` stores a lease until now plus `Term` with a
+  fresh token. Any stored lease of that task and kind, even an expired one, is `store.ErrLeaseHeld` until it ends.
+- `EndLease(ctx, lease)`, and `Tx.EndLease` inside a transition, deletes the row only while the lease's token holds
+  it and reports whether it did; false means it ended or was replaced before.
+- `HasLease` reads whether a task holds a lease of a kind; `Leases` returns every row (an unknown kind is
+  `ErrCorrupt`); `DropLeases(ctx, project)` deletes a project's rows, as a restart does.
 
 ## Holds
 

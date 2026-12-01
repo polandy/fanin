@@ -214,6 +214,13 @@ Answering it with `fanin answer <task> <n>` runs that command. On start fanind a
 no open question. A question whose task is no longer stuck (it ended done, or the task it waited on was resumed)
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
+fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
+store: its own time limit plus 10 minutes. Work that runs past it is ended by the next reconciliation pass, which
+writes a `reconciled` event `activity lease expired: <kind>`. A gate read is read again, a review counts as a
+failed review, a pick spawns without a hint, a plan run fails the task, and a stuck pre-go check or merge sets the
+task needs-owner with `ran past its lease` in the detail; nothing merges then. A restart of fanind drops the
+leases of the process before it.
+
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
 

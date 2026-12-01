@@ -87,10 +87,11 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for id := range s.gates {
 		ids[id] = true
 	}
-	for _, m := range []map[model.TaskID]bool{s.checking, s.goAgain, s.merging} {
-		for id := range m {
-			ids[id] = true
-		}
+	for id := range s.goAgain {
+		ids[id] = true
+	}
+	for _, a := range s.inflight {
+		ids[a.lease.TaskID] = true
 	}
 	for id := range s.busy {
 		ids[id] = true
@@ -131,7 +132,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 // loopState is what the loop keeps of task id now.
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
-		Merging: s.merging[id], ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		Merging: s.inFlight(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n}
 	if st, ok := s.gates[id]; ok {
 		raw, err := json.Marshal(st)
@@ -143,7 +144,7 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	switch {
 	case s.busy[id] != turnIdle:
 		l.Phase = loopReading
-	case s.checking[id]:
+	case s.inFlight(id, model.LeasePreGo):
 		l.Phase = loopChecking
 	}
 	return l, nil
