@@ -232,6 +232,8 @@ type Project struct {
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
 	// Roles names the model of the picker, worker and reviewer role; an empty one keeps today's choice (RL-1).
 	Roles Roles `yaml:"roles,omitempty"`
+	// ModelRules choose the worker model per task by fixed rules (MC-1).
+	ModelRules ModelRules `yaml:"model_rules,omitempty"`
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -248,6 +250,7 @@ type Roles struct {
 	Picker   Role `yaml:"picker,omitempty"`
 	Worker   Role `yaml:"worker,omitempty"`
 	Reviewer Role `yaml:"reviewer,omitempty"`
+	Planner  Role `yaml:"planner,omitempty"`
 }
 
 // Role is the model one role runs with.

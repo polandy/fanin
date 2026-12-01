@@ -13,6 +13,8 @@ type RoleModels struct {
 	Picker   string
 	Worker   string
 	Reviewer string
+	// Planner is the model of a plan run; empty means the plan task's worker model.
+	Planner string
 }
 
 // applyRoles lets the roles block win over the plain model and review_model keys, so the rest of the daemon
@@ -37,7 +39,7 @@ func (c Config) RoleModels(p Project) (RoleModels, error) {
 	if m := p.Roles.Picker.Model; m != "" {
 		picker = m
 	}
-	return RoleModels{Picker: picker, Worker: w, Reviewer: p.ReviewModel}, nil
+	return RoleModels{Picker: picker, Worker: w, Reviewer: p.ReviewModel, Planner: p.Roles.Planner.Model}, nil
 }
 
 // checkRoles checks the roles block of one project against the models of its kinds.
@@ -49,6 +51,10 @@ func (c Config) checkRoles(path string, p Project, kind WorkerKind) error {
 	if m := p.Roles.Picker.Model; m != "" && len(c.WorkerKinds[c.Picker.Kind].Models) > 0 &&
 		!slices.Contains(c.WorkerKinds[c.Picker.Kind].Models, m) {
 		return refErr(path, "/roles/picker/model", m, ruleModelKnown, "not a model of the picker kind "+c.Picker.Kind,
+			"use one of its models in "+fileWorkerKinds)
+	}
+	if m := p.Roles.Planner.Model; m != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, m) {
+		return refErr(path, "/roles/planner/model", m, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
 	}
 	return nil

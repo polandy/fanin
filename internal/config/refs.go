@@ -87,6 +87,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := c.checkRoles(path, p, kind); err != nil {
 		return err
 	}
+	if err := checkModelRules(path, p, kind); err != nil {
+		return err
+	}
 	if p.Model != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
