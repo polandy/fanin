@@ -1,5 +1,8 @@
 # hc runtime spec
 
+Status: design input. It lands ahead of its code as the guidelines allow for step-0 design docs (decision 7);
+the code PR makes it the spec of record and adds its scenarios.
+
 `internal/runtime/hc` is a second `WorkerRuntime` adapter (concept D2) beside
 [`runtime-herdr.md`](runtime-herdr.md). It drives `hc` (herdr-core, 0.1.22 or newer) instead of `herdr`. The spike
 in [`hc-program-status.md`](hc-program-status.md) is the evidence for every status rule below. The interface, the
@@ -45,6 +48,7 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 | prompt | `send --json <addr> <text>` | `.started`, `.status`, `.turn` |
 | key | `keys --json <addr> <key>` (an owner's option number, OA-1, or `enter`) | `.status`, `.turn` |
 | stop | `kill --json <addr>`, then `rm --json <addr>` | exit code |
+| version | `--version` (doctor only) | `hc <semver>` |
 | machines | `machine ls --json` (doctor only) | machine names |
 
 `<launch>` is the claude command line of the herdr adapter: `claude --permission-mode auto --strict-mcp-config
@@ -60,7 +64,7 @@ Never used: `send --force` (it would answer a dialog), `wait --children` (see Ob
 
 1. Refuse a bad agent name or a kind other than claude with `ErrInvalidSpec` (HC-1).
 2. `hc run`. On an error kind:
-   - `name_taken`: `hc get <host>/<agent>`; a live terminal labelled with this run is the run's own (started,
+   - `name_taken`: `hc get` on the name (`<host>/<agent>` for a remote host); a live terminal labelled with this run is the run's own (started,
      go on, like SP-3); any other is `ErrAgentTaken`, no prompt.
    - `invalid_params`, `invalid_template`, `config`: `ErrInvalidSpec` at once, never retried (SP-15).
    - `machine_unknown`: `ErrInvalidSpec` naming the host and the fix `hc machine add`.
