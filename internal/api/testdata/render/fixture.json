@@ -763,6 +763,11 @@
   {
    "name": "sentinel",
    "warning": "the host did not answer within 5 s; its workers are not listed",
+   "workers": [],
+   "last_seen": "2026-11-28T11:57:00Z"
+  },
+  {
+   "name": "spare",
    "workers": []
   }
  ]

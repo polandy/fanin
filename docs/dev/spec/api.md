@@ -105,6 +105,27 @@ snapshot still answers 200. An unreadable pause table is a store error: the snap
 store read. `Config.ProjectInfo` resolves the config part; without it each entry carries only `name`, `paused` and
 the derived colour.
 
+## Host
+
+`wire.Host` is one worker host of `snapshot.hosts` ([ui](ui.md)). The fleet (`api.Config.Fleet`) names the hosts
+and their workers; the daemon adds the load from the config and the store, so no client does the arithmetic
+(UI-9):
+
+| Field | Source | Empty when |
+|---|---|---|
+| `capacity` | the sum of `max_parallel` of the projects whose `host` is this host (`api.Config.Placement`) | 0 for a host without projects |
+| `used` | the unfinished runs of open tasks whose stored worker host (`runs.host`) is this host | 0 when none runs there |
+| `projects` | the names of those projects, in config order | an empty list, never null |
+| `reachable` | the fleet read the host (`warning` is empty) | false while the host does not answer |
+| `last_seen` | the later of the fleet's own `last_seen` and the daemon's last snapshot that read the host | the host was never read since the daemon started |
+
+- An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
+  the host. Only `workers` is empty.
+- `used` counts where a run lives, not where its project lives now: a project moved to another host frees its old
+  host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
+  never divides by a `capacity` of 0.
+- A host the fleet does not list is not shown, even when a project names it.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the

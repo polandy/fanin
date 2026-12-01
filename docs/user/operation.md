@@ -260,8 +260,9 @@ logged.
 
 Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one
 click, the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
-the hosts view lists the workers per host (an unreachable host is one warning line). The page updates live. Commands
-ask for the owner token once per tab and keep it in that tab only.
+the hosts view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
+its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
+page updates live. Commands ask for the owner token once per tab and keep it in that tab only.
 
 Reading needs no token: every `GET` (the UI, `/api/v1/snapshot`, `events`, `questions`, `tasks`, `wait`,
 `/metrics`) answers anyone who reaches `listen`, with every task, question, hold and event detail. Commands need

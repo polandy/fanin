@@ -167,6 +167,15 @@ func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
 		MaxParallel: p.MaxParallel, Color: color, ColorSource: source}, nil
 }
 
+// placement puts each project_info entry on its host for the host capacity (SCENARIOS UI-9).
+func (f *Fixture) placement() []api.ProjectPlacement {
+	out := make([]api.ProjectPlacement, 0, len(f.ProjectInfo))
+	for _, p := range f.ProjectInfo {
+		out = append(out, api.ProjectPlacement{Project: p.Name, Host: p.Host, MaxParallel: p.MaxParallel})
+	}
+	return out
+}
+
 // Source returns the read side of the fixture.
 func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan struct{})} }
 
@@ -176,7 +185,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
-		Projects: f.Projects, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts)})
+		Projects: f.Projects, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts), Placement: f.placement()})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

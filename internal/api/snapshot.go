@@ -74,6 +74,8 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 	}
 	projects := map[string]bool{}
+	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
+	used := map[string]int{}
 	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
 	live := map[string]bool{}
 	for _, t := range tasks {
@@ -94,6 +96,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 			snap.Runs = append(snap.Runs, dto)
 			if !run.State.Terminal() {
 				live[string(run.ID)] = true
+				if run.Worker.Host != "" {
+					used[run.Worker.Host]++
+				}
 			}
 		}
 	}
@@ -131,7 +136,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		if err != nil {
 			return wire.Snapshot{}, fmt.Errorf("read hosts: %w", err)
 		}
-		snap.Hosts = hostsDTO(hosts)
+		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
 	}
 	return snap, nil
 }
