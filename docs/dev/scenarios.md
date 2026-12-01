@@ -1641,7 +1641,7 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   without projects has capacity 0 and the hosts view still renders. An unreachable host keeps its capacity, used
   slots and projects, with `reachable` false and the time it was last read. A project moved to another host
   counts toward the new host's capacity, while its still-running run keeps a slot on the old host.
-- Source: ui-review-2026-11-28 "Proposed API additions" #4. Test: `internal/api/board_test.go`,
+- Source: ui-review-2026-11-28 "Proposed API additions" #4. Test: `internal/api/hosts_test.go`,
   `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/placement_test.go`. Mark: CHANGES (new).
 
 ## 28. Upgrade and build version

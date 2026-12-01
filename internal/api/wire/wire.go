@@ -281,11 +281,18 @@ const (
 	WorkerOwner   = "owner"
 )
 
-// Host is one machine and its agents. A non-empty Warning means the host could not be read; Workers is then empty.
+// Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be
+// read; Workers is then empty, the load stays and Reachable is false.
 type Host struct {
 	Name    string   `json:"name"`
 	Warning string   `json:"warning,omitempty"`
 	Workers []Worker `json:"workers"`
+	// Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
+	Capacity  int        `json:"capacity"`
+	Used      int        `json:"used"`
+	Projects  []string   `json:"projects"`
+	Reachable bool       `json:"reachable"`
+	LastSeen  *time.Time `json:"last_seen,omitempty"`
 }
 
 // Event is one entry of the event log, the data of a server-sent event.

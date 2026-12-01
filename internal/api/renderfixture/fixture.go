@@ -33,16 +33,18 @@ type Fixture struct {
 	Now      time.Time `json:"now"`
 	Projects []string  `json:"projects"`
 	// Kinds maps a project to its worker kind and Runtimes a kind to its runtime.
-	Kinds     map[string]string     `json:"kinds"`
-	Runtimes  map[string]string     `json:"runtimes"`
-	Tasks     []model.Task          `json:"tasks"`
-	Done      []model.Task          `json:"done"`
-	Runs      []model.Run           `json:"runs"`
-	Questions []model.OwnerQuestion `json:"questions"`
-	Holds     []model.Hold          `json:"holds"`
-	Locks     []model.Lock          `json:"locks"`
-	Events    []model.Event         `json:"events"`
-	Hosts     []wire.Host           `json:"hosts"`
+	Kinds    map[string]string `json:"kinds"`
+	Runtimes map[string]string `json:"runtimes"`
+	// Placement puts the projects on the hosts for the host capacity.
+	Placement []api.ProjectPlacement `json:"placement"`
+	Tasks     []model.Task           `json:"tasks"`
+	Done      []model.Task           `json:"done"`
+	Runs      []model.Run            `json:"runs"`
+	Questions []model.OwnerQuestion  `json:"questions"`
+	Holds     []model.Hold           `json:"holds"`
+	Locks     []model.Lock           `json:"locks"`
+	Events    []model.Event          `json:"events"`
+	Hosts     []wire.Host            `json:"hosts"`
 	clock     *clock.Manual
 }
 
@@ -84,6 +86,11 @@ func (f *Fixture) validate() error {
 	projects := map[string]bool{}
 	for _, p := range f.Projects {
 		projects[p] = true
+	}
+	for _, p := range f.Placement {
+		if !projects[p.Project] {
+			return bad("placement names project %q, which is not in \"projects\"; add it or fix the placement", p.Project)
+		}
 	}
 	known := map[model.TaskID]bool{}
 	for _, t := range slices.Concat(f.Tasks, f.Done) {
@@ -137,7 +144,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
-		Projects: f.Projects, Kinds: f.Kind, Fleet: fleet(f.Hosts)})
+		Projects: f.Projects, Kinds: f.Kind, Fleet: fleet(f.Hosts), Placement: f.Placement})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

@@ -91,9 +91,9 @@ CI renders every view from fixture data, so the review sees pictures of the page
 ## Tests
 
 `internal/api/board_test.go`: one golden file per board section from one fixture (`testdata/board.*.golden.json`,
-`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet,
-and the host load (`testdata/hosts.golden.json`: two hosts, a host without projects, an unreachable host, a moved
-project).
+`go test ./internal/api -update`, `ready` included), the hosts view with an unreachable host and a failing fleet.
+`internal/api/hosts_test.go`: the host load (`testdata/hosts.golden.json` with two hosts, a host without projects,
+an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client.
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.

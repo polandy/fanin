@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
@@ -59,6 +61,13 @@ type Fleet interface {
 	Hosts(ctx context.Context) ([]wire.Host, error)
 }
 
+// ProjectPlacement is where a project runs and how many runs it may have at once.
+type ProjectPlacement struct {
+	Project     string `json:"project"`
+	Host        string `json:"host"`
+	MaxParallel int    `json:"max_parallel"`
+}
+
 // KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
 // project or the kind is unknown.
 type KindResolver func(project, taskKind string) (kind, runtime string)
@@ -83,6 +92,8 @@ type Config struct {
 	Verify Verifier
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
+	// Placement is every configured project's host and max_parallel, in config order; it feeds the host capacity.
+	Placement []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
@@ -110,6 +121,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	// seen is when a snapshot last read each host reachable.
+	seenMu sync.Mutex
+	seen   map[string]time.Time
 }
 
 // Source returns the read side of the store.
@@ -136,7 +150,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken))}
+	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), seen: map[string]time.Time{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
