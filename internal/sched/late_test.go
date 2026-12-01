@@ -151,6 +151,17 @@ func TestUnreadableStoreOnTheLoop(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-8_an_unknown_started_run_is_a_failed_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			h.s.started(ctx, h.alpha(), model.Run{ID: "nope", TaskID: "a1"}, runtime.RunHandle{Agent: "a1-late"}, nil)
+		})
+		if !h.logged("cannot record the started worker")() {
+			t.Errorf("log lacks the read failure:\n%s", h.logs.String())
+		}
+	})
+
 	t.Run("SP-18_an_unwritable_loop_state_drop_is_a_failed_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)
@@ -300,6 +311,25 @@ func TestGateLeaseEnds(t *testing.T) {
 		h.clearLeaseFault("DELETE", model.LeaseGate)
 		if v := h.events("a1", model.EventGateVerdict); len(v) != 0 {
 			t.Errorf("verdicts = %q, want none from a read whose lease did not end", v)
+		}
+	})
+
+	t.Run("WD-8_an_unwritable_gate_timer_disarm_fails_the_fire", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.startOwner("a1")
+		tm := store.Timer{Project: projAlpha, TaskID: "a1", Kind: gate.TimerWait, DueAt: epoch.Add(workerMaxWall)}
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			var err error
+			tm.ID, err = tx.ArmTimer(ctx, tm)
+			return err
+		})
+		h.fault("timers", "UPDATE")
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.fire(ctx, h.alpha(), tm) })
+		h.clearFault("timers", "UPDATE")
+		if err == nil || !strings.Contains(err.Error(), "injected fault") {
+			t.Errorf("fire = %v, want the injected disarm fault", err)
 		}
 	})
 
