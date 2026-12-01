@@ -148,9 +148,10 @@ only watched, and the timeout spares it.
 - **Retry.** A failed hand-off to the owner channel stays owed on the watch and the step fails; the next step after
   `RetryAfter` hands it over again.
 - **Delivery (OA-1 to OA-3).** `sched.OwnerDelivery` is the `owner.Deliverer`: a dialog option is pressed as its
-  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A question without a
-  run, an ended run or a run without an agent is `sched.ErrNoWorker`; a refused key or prompt is the runtime's
-  error. Either way the owner channel records nothing.
+  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A free-text dialog
+  option (OA-21) is pressed, then its text goes in with `WorkerRuntime.Type`, because the worker is still blocked
+  in the dialog and refuses a prompt. A question without a run, an ended run or a run without an agent is
+  `sched.ErrNoWorker`; a refused key, text or prompt is the runtime's error. Either way the owner channel records nothing.
 
 ## Nudge ladder (AW-10, AW-11, AW-13)
 

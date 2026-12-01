@@ -1357,8 +1357,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   types the text into the dialog; the answer is logged as `<label>: <text>`. Text on a question without a
   free-text option, text with a plain option number, or the free-text option without text is refused with
   400 and a message naming the fix; nothing is sent or recorded.
+  The text is typed into the dialog's text field and submitted, never sent as a prompt: the worker is still
+  blocked in the dialog. A refused text records nothing and the question stays open.
 - Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
-  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
+  `internal/runtime/herdr/agent_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
 
 **OA-22**
 - Given: the owner cancels a task that queued tasks wait on (`after`).
