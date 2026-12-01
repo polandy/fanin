@@ -65,9 +65,9 @@ type Fleet interface {
 
 // ProjectPlacement is where a project runs and how many runs it may have at once.
 type ProjectPlacement struct {
-	Project     string `json:"project"`
-	Host        string `json:"host"`
-	MaxParallel int    `json:"max_parallel"`
+	Project     string
+	Host        string
+	MaxParallel int
 }
 
 // KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
