@@ -110,6 +110,14 @@ func (h *harness) clearLeaseFault(op string, kind model.LeaseKind) {
 	h.sql(fmt.Sprintf(`DROP TRIGGER fault_lease_%s_%s`, op, kind))
 }
 
+// blockedPick makes each pick of h wait for its ctx and returns the channel the pick signals on as it starts.
+func blockedPick(h *harness) chan struct{} {
+	in := make(chan struct{}, 1)
+	h.pk.block = true
+	h.pk.during = func() { in <- struct{}{} }
+	return in
+}
+
 // see SCENARIOS WD-9
 func TestLeaseExpiry(t *testing.T) {
 	t.Run("WD-9_a_gate_read_that_never_returns_is_read_again", func(t *testing.T) {
@@ -160,10 +168,10 @@ func TestLeaseExpiry(t *testing.T) {
 
 	t.Run("WD-9_a_pick_that_never_returns_spawns_without_a_hint", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.block = true
+		in := blockedPick(h)
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.until(func() bool { return h.pk.calls() == 1 })
+		h.await(in)
 		h.expire(model.LeasePick)
 		h.reconciled("a1", ReconcileLeaseExpired+string(model.LeasePick))
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
@@ -178,8 +186,7 @@ func TestLeaseExpiry(t *testing.T) {
 		}}
 		h, _ := planHarness(t, pl)
 		h.addTask(planTask("p1"))
-		r := &mergeRig{harness: h}
-		r.await(in)
+		h.await(in)
 		h.expire(model.LeasePlan)
 		h.reconciled("p1", ReconcileLeaseExpired+string(model.LeasePlan))
 		h.until(h.taskIn("p1", model.TaskFailed))
@@ -246,10 +253,10 @@ func TestLeaseFaults(t *testing.T) {
 
 	t.Run("WD-9_an_expiry_the_store_cannot_record_reports_nothing_until_it_can", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.block = true
+		in := blockedPick(h)
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.until(func() bool { return h.pk.calls() == 1 })
+		h.await(in)
 		h.fault("leases", "DELETE")
 		h.expire(model.LeasePick)
 		h.until(h.logged(stepFailed))
@@ -264,13 +271,13 @@ func TestLeaseFaults(t *testing.T) {
 
 	t.Run("WD-9_a_restart_drops_the_leases_of_the_process_before", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.block = true
+		in := blockedPick(h)
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.until(func() bool { return h.pk.calls() == 1 })
+		h.await(in)
 		h.stop()
 		h.pk.mu.Lock()
-		h.pk.block = false
+		h.pk.block, h.pk.during = false, nil
 		h.pk.mu.Unlock()
 		h.restart()
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
