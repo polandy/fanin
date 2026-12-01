@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
@@ -149,12 +150,25 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 	now := w.clock.Now()
 	if st.Waits == 0 || !now.Before(st.WaitEnds) {
 		if st.Waits >= lim.MaxWaits {
-			return Step{Final: true, State: st, Result: red(CauseTimeout, fmt.Sprintf("still %s after %d waits", res.Wait, st.Waits))}
+			return Step{Final: true, State: st, Result: waitedOut(res, st.Waits)}
 		}
 		st.Waits++
 		st.WaitEnds = now.Add(lim.WatchTimeout.Std())
 	}
 	return w.arm(st, TimerWait, min(WatchInterval, st.WaitEnds.Sub(now)))
+}
+
+// waitedOut is the RED of a GitHub PR still pending after waits: unposted when a required check never came, else a
+// timeout (see SCENARIOS GH-7, GH-20).
+func waitedOut(res Result, waits int) Result {
+	switch len(res.Unposted) {
+	case 0:
+		return red(CauseTimeout, fmt.Sprintf("still %s after %d waits", res.Wait, waits))
+	case 1:
+		return red(CauseUnposted, fmt.Sprintf("required check %s never posted after %d waits", res.Unposted[0], waits))
+	}
+	return red(CauseUnposted, fmt.Sprintf("required checks %s never posted after %d waits",
+		strings.Join(res.Unposted, ", "), waits))
 }
 
 // giteaNext polls a pending gate: no status becomes NOCI, running checks become RED (see SCENARIOS GT-4).

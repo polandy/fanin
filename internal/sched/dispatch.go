@@ -163,7 +163,7 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {
-		log.InfoContext(ctx, "sched: "+heldDetail(h))
+		log.InfoContext(ctx, "sched: "+heldDetail(h), "hold", h.ID, "reason", h.Reason)
 		return
 	}
 	if o, capped, err := s.pileUp(ctx, p, task); err != nil {

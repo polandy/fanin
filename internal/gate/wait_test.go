@@ -124,6 +124,22 @@ func TestGitHubWaits(t *testing.T) {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
 	})
+	t.Run("GH-20_a_required_check_never_posted_is_red_unposted_after_the_waits", func(t *testing.T) {
+		pr := pendingPR(check("ci", forge.CheckSuccess, 0), expected("deploy"), review(forge.CheckSuccess, 1, ""))
+		step, _ := drive(t, answer(pr), limits(), githubTarget())
+		want := redFor(gate.CauseUnposted, "required check deploy never posted after 12 waits")
+		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
+			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
+		}
+	})
+	t.Run("GH-20_a_running_check_next_to_an_unposted_one_still_names_the_unposted", func(t *testing.T) {
+		pr := pendingPR(check("ci", forge.CheckPending, 0), expected("deploy"), expected("audit"))
+		step, _ := drive(t, answer(pr), limits(), githubTarget())
+		want := redFor(gate.CauseUnposted, "required checks deploy, audit never posted after 12 waits")
+		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
+			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
+		}
+	})
 	t.Run("GH-7_settled_checks_are_read_again_after_settle", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{pr: running}, {pr: running}, {pr: openPR()}}}
 		step, armed := drive(t, f, limits(), githubTarget())

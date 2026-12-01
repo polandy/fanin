@@ -289,11 +289,23 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 // owner's stuck question in the same transaction (OA-16).
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
+	_, err := s.toOwnerWith(ctx, p, run, state, fixedDetail(detail))
+	return err
+}
+
+// toOwnerWith is toOwner whose detail build writes first in the move's transaction; it returns that detail.
+func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
+	build detailTx) (string, error) {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
-		return err
+		return "", err
 	}
+	var detail string
 	move := func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		if detail, err = build(ctx, tx); err != nil {
+			return err
+		}
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {
 			return err
@@ -317,13 +329,21 @@ func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run
 		err = s.d.Store.Transition(ctx, move)
 	}
 	if err != nil {
-		return fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
+		return "", fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
 	if state == model.TaskPaused && run.Worker.Pane != "" {
 		s.closePane(ctx, p, run)
 	}
-	return nil
+	return detail, nil
+}
+
+// detailTx writes in tx what a move to the owner needs and returns the task's detail.
+type detailTx func(ctx context.Context, tx *store.Tx) (string, error)
+
+// fixedDetail is a detailTx that writes nothing and returns detail.
+func fixedDetail(detail string) detailTx {
+	return func(context.Context, *store.Tx) (string, error) { return detail, nil }
 }
 
 // endRun ends run id canceled with detail unless it has ended.

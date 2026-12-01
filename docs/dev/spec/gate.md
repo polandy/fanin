@@ -10,7 +10,7 @@ answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-
 the base the PR must aim at. A target without repo or with a PR number below 1 is `forge.ErrInvalidRequest`
 before any forge call; a worker's PR number goes through `forge.ParseNumber` first (GT-6).
 
-## GitHub verdicts (SCENARIOS GH-1 to GH-5)
+## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20)
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
@@ -21,7 +21,7 @@ its description carries the review's reasons. Every other check is CI. The first
 | PR not open | RED `PR is MERGED, not OPEN` |
 | `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
-| A check pending | PENDING `checks running` (review findings wait until CI settles) |
+| A check pending | PENDING `checks running` (review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
 | No review on the head | RED `no review for head <sha>`, cause `no_review`, `Result.Head` the head |
@@ -36,6 +36,10 @@ Review reasons are appended only for a review on the head without a ready verdic
 none, as fanin reviews a head only once its checks are green. So one RED names everything a worker must fix on
 that head (GH-17). A PR that cannot be read (GH-5), including a review status without a readable time, is an
 error.
+
+A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is read as a pending check with
+`forge.Check.Expected` set (GH-20). It keeps the verdict PENDING like any running check, and the PENDING names it in
+`Result.Unposted`. An expected `fanin/review` is no review.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
 
@@ -92,7 +96,8 @@ check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_review` (a GitHub head without any review, every other check green), `review`
-(none with a verdict, or a failed one) or `timeout` (a wait or poll limit). A conflict wins over failed checks. The scheduler picks the nudge by it.
+(none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
+reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none.
 
@@ -101,7 +106,7 @@ checks; on Gitea any other RED), `no_review` (a GitHub head without any review, 
 `gate.DocsOnly(files)`: the list is non-empty and every path starts with `docs/` or ends in `.md`, except any
 `CLAUDE.md` and anything under a `.claude/` directory, which count as code.
 
-## Waits (SCENARIOS GH-6, GH-7, GT-4)
+## Waits (SCENARIOS GH-6, GH-7, GH-20, GT-4)
 
 `gate.NewWatcher(reader, clock, limits, project, task, target)` runs one task's gate with the `gate` limits of the
 project config. `Turn(ctx, timers, state)` reads once and returns a `Step`: a final result, a final error, or a
@@ -113,7 +118,7 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s | 3 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits` |
+| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |

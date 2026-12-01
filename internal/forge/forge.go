@@ -68,6 +68,8 @@ type Check struct {
 	UpdatedAt time.Time
 	// Description is a commit status's text, such as the review's reasons; empty for a check run.
 	Description string
+	// Expected marks a required status nobody posted yet; its State is CheckPending (SCENARIOS GH-20).
+	Expected bool
 }
 
 // PR is a pull request as the forge reports it.

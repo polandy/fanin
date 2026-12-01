@@ -129,9 +129,8 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}); err != nil {
 		return err
 	}
-	return s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: fanin review of head %s failed %d of %d times; review it "+
-		"by hand or post %s on the head: %v", GateErrorDetail, pr, head, f.n, ReviewAttempts, gate.ReviewContext,
-		cause))
+	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin review of head %s failed %d of %d times; review it "+
+		"by hand or post %s on the head: %v", head, f.n, ReviewAttempts, gate.ReviewContext, cause))
 }
 
 // reviewDetail is the detail of a review end event: the PR and head, then the error of a failed run.

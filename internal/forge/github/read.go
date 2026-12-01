@@ -23,6 +23,8 @@ const (
 	typeCheckRun      = "CheckRun"
 	typeStatusContext = "StatusContext"
 	runCompleted      = "COMPLETED"
+	// contextExpected is a required status nobody posted yet; it has no time.
+	contextExpected = "EXPECTED"
 )
 
 // Check run conclusions and commit status states as GitHub spells them.
@@ -33,7 +35,7 @@ var (
 		"ACTION_REQUIRED": forge.CheckFailure, "STARTUP_FAILURE": forge.CheckFailure, "STALE": forge.CheckFailure,
 	}
 	contextStates = map[string]forge.CheckState{
-		"SUCCESS": forge.CheckSuccess, "PENDING": forge.CheckPending, "EXPECTED": forge.CheckPending,
+		"SUCCESS": forge.CheckSuccess, "PENDING": forge.CheckPending, contextExpected: forge.CheckPending,
 		"FAILURE": forge.CheckFailure, "ERROR": forge.CheckFailure,
 	}
 	prStates   = []forge.PRState{forge.StateOpen, forge.StateClosed, forge.StateMerged}
@@ -235,11 +237,13 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 			at = rc.CreatedAt
 		}
 		// The review verdict is a status; its time decides which head it counts for (see SCENARIOS GH-5).
-		posted, err := parseTime(at, true)
+		expected := rc.State == contextExpected
+		posted, err := parseTime(at, !expected)
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("status %q time: %w", rc.Context, err)
 		}
-		return forge.Check{Name: rc.Context, State: state, UpdatedAt: posted, Description: rc.Description}, nil
+		return forge.Check{Name: rc.Context, State: state, UpdatedAt: posted, Description: rc.Description,
+			Expected: expected}, nil
 	default:
 		return forge.Check{}, fmt.Errorf("unknown check type %q", rc.Type)
 	}

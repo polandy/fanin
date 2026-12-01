@@ -614,6 +614,19 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: the journal (a task was blocked as pushed without a PR after a review nudge). Test:
   `internal/report/report_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
 
+**GH-20**
+- Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
+  status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
+- Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
+  `unposted`, `required check <name> never posted after <n> waits`. The scheduler sets one `stop` hold on the
+  project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
+  and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
+  other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
+  next task.
+- Source: owner addition 2026-12-01 (a failed review freed the slot and the next task started from the base).
+  Test: `internal/forge/github/read_test.go`, `internal/gate/github_test.go`, `internal/gate/wait_test.go`,
+  `internal/sched/broken_gate_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
