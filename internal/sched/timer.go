@@ -158,7 +158,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 	}
 	for _, t := range timers {
 		p, ok := s.project(t.Project)
-		if !ok || !ownTimer(t.Kind) {
+		if !ok || !ownTimer(t.Kind) || s.errHeld(p.Name) {
 			continue
 		}
 		fire := s.fire
@@ -166,7 +166,11 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 			fire = s.fireCIHold
 		}
 		if err := fire(ctx, p, t); err != nil {
-			return fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err)
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, p.Name, s.logFor(p.Name, t.TaskID, ""),
+				fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
 		}
 	}
 	return nil

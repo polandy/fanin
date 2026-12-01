@@ -1559,6 +1559,23 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
   an error, not a verdict; `git` is an error; a pane call fails the step. Nothing retries inside the runner.
 - Source: —. Test: —. Mark: ADDENDUM.
 
+**FP-10**
+- Each scheduled project's event cursor is stored (`event_cursors`) with the loop's next transition or after the
+  step. A store event committed before a stop or crash is applied after the restart; an event applied before the
+  stop is not applied again. A project without a stored cursor starts at the last event.
+- Source: —. Test: `internal/sched/events_test.go`, `internal/store/cursor_test.go`. Mark: CHANGES (new).
+
+**FP-11**
+- A store event whose handler fails `EventAttempts` (5) times is quarantined: an `event_quarantined` event names its
+  seq, type, run and error, the project's cursor moves past it, the owner gets a note, and the project's later
+  events move. The quarantined event is not read again after a restart.
+- Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
+
+**FP-12**
+- A step error that belongs to one project (its event, timer, slot fill, owner hand-off or merge) holds only that
+  project for `RetryAfter`; the other projects keep reading events and starting workers.
+- Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
+
 ## 18. Shadow import
 
 `fanind --shadow DIR` mirrors the bash state into the store during migration step 3 ([spec](spec/shadow.md)).

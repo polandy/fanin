@@ -42,6 +42,7 @@ tags C-STORE and C-LOCK.
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
 | `leases` | (`task_id`, `kind`) | an activity lease of a task (0019, see Leases): project, `kind` (`model.LeaseKind`), `token`, `subject`, `taken_at`, `expires_at` |
+| `event_cursors` | `project` | the scheduler's event cursor of a project (0023, SCENARIOS FP-10): `seq`, the last store event the project applied or skipped |
 | `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `updated_at` |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
@@ -138,6 +139,10 @@ A restart opens the same file and reads:
 - `LoopStates(ctx)`: the `task_loop` rows, which the scheduler writes with `Tx.SetLoopState` (an upsert) and
   `Tx.DropLoopState` whenever its state of a task changes (SCENARIOS SP-18). A `gate_state` that is not JSON is
   `ErrCorrupt`. Neither write appends an event: the rows are the loop's bookkeeping, not history.
+- `EventCursors(ctx)`: the `event_cursors` rows. The scheduler writes them with `Tx.SetEventCursor` (an upsert, in
+  the transaction of its loop state) or `SaveEventCursors(ctx, cursors)`, one transaction that signals no change,
+  since no reader of `Changed` waits on a cursor (SCENARIOS FP-10). An empty project or a negative seq is
+  `ErrInvalid`.
 
 ## Retention
 
@@ -145,5 +150,6 @@ The store keeps everything. Tasks, runs, events, lifted holds, disarmed timers a
 deleted or rewritten: the event log is the audit trail that status, overview and the per-project Markdown log
 are rendered from. Rows are small, so one file holds years of history. Archiving or pruning, if it is ever
 needed, is a separate decision with its own ADR and runs as an explicit owner command, never automatically.
-Two tables are working state, not history: a `project_locks` row is deleted on release and a `task_loop` row is
-replaced on every change and deleted once the loop holds nothing for its task.
+Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
+replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
+replaced as its project's events are applied.

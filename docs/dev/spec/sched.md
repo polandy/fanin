@@ -9,9 +9,9 @@ LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-1
 
 ## Reactor
 
-`Scheduler.Run` reads the event cursor, resumes the live runs, then repeats one step until ctx ends. A step:
+`Scheduler.Run` reads the event cursors, resumes the live runs, then repeats one step until ctx ends. A step:
 
-1. reads the store events after the cursor in batches of `EventBatch` (256);
+1. reads the store events after the cursors in batches of `EventBatch` (256) and applies each to its project;
 2. applies the runtime events the observers sent (`WorkerRuntime.Observe`);
 3. fires the due `stall`, `worker_timeout` and `await` timers, and the gate timers of a gating analysis;
 4. fills the free slots of every project;
@@ -21,9 +21,25 @@ Between steps the loop blocks on the next store commit (`Store.Changed`), a runt
 start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
 scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
-A store read or write that fails is logged as `sched: step failed, retrying` and holds the loop for `RetryAfter`
-(30 s, on the injected clock). The failed write changes nothing, so a run is never ended because the store
-refused a write. Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
+A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
+on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
+write. Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
+
+- **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
+  hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held
+  project reads, fires and fills nothing until `RetryAfter` has passed; the others keep moving and the loop wakes
+  at the hold's end. A store read that serves every project (the events, the due timers) holds the whole loop.
+- **Event cursor (FP-10).** Each scheduled project has its own cursor in `event_cursors`: every event of the
+  project up to it is applied. An event moves its project's cursor once its handler returns; the cursor is
+  written in the transaction of the loop's next transition or after the step (`Store.SaveEventCursors`, which
+  signals no change). So an event committed before a stop or crash is applied after the restart, and an event
+  may be applied twice when the stop falls between its effect and the cursor write; every handler is idempotent
+  (state guards and leases). A project without a stored cursor (the first start, a new project) starts at the
+  last event.
+- **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an
+  `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
+  owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
+  The project's later events then move. A stop by ctx counts no failure.
 
 ## Slots (C-SLOTS)
 
@@ -667,7 +683,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
-  while fanind was down (the event cursor starts at the last event), so it is applied now (MG-12).
+  while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
+  cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.
 - `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
   review was posted is not reviewed again. The failed runs counted on the head stay counted, so the cap hands the
   task to the owner on the same run as without the restart.

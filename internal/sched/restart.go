@@ -32,8 +32,11 @@ func (s *Scheduler) flushLoop(ctx context.Context) error {
 		return nil //nolint:nilerr // a stop by ctx writes nothing: the row keeps what was in flight
 	}
 	set, drop, err := s.loopChanges()
-	if err != nil || len(set) == 0 && len(drop) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(set) == 0 && len(drop) == 0 {
+		return s.saveCursors(ctx)
 	}
 	return s.commitLoop(ctx, set, drop, nil)
 }
@@ -48,13 +51,20 @@ func (s *Scheduler) transition(ctx context.Context, fn func(ctx context.Context,
 	return s.commitLoop(ctx, set, drop, fn)
 }
 
-// commitLoop runs fn, when set, and writes set and drops drop in one transaction; the saved state follows the commit.
+// commitLoop runs fn, when set, and writes set, drops drop and the moved event cursors in one transaction; the
+// saved state follows the commit.
 func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop []model.TaskID,
 	fn func(ctx context.Context, tx *store.Tx) error) error {
+	cursors := s.cursorChanges()
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if fn != nil {
 			if err := fn(ctx, tx); err != nil {
 				return err
+			}
+		}
+		for project, seq := range cursors {
+			if err := tx.SetEventCursor(ctx, project, seq); err != nil {
+				return fmt.Errorf("sched: write the event cursors: %w", err)
 			}
 		}
 		for _, l := range set {
@@ -74,6 +84,9 @@ func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop 
 	}
 	for _, l := range set {
 		s.saved[l.TaskID] = l
+	}
+	for project, seq := range cursors {
+		s.savedCursors[project] = seq
 	}
 	for _, id := range drop {
 		delete(s.saved, id)
@@ -259,28 +272,6 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		return s.goWhileDown(ctx, p, t)
 	}
 	return nil
-}
-
-// goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it (SCENARIOS
-// SP-18, MG-12): the loop's cursor starts at the last event.
-func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.Task) error {
-	evs, err := s.d.Store.Events(ctx, t.ID)
-	if err != nil {
-		return fmt.Errorf("read the events: %w", err)
-	}
-	var goSeq, verdictSeq int64
-	for _, ev := range evs {
-		switch ev.Type {
-		case model.EventOwnerGo:
-			goSeq = ev.Seq
-		case model.EventGateVerdict:
-			verdictSeq = ev.Seq
-		}
-	}
-	if goSeq <= verdictSeq {
-		return nil
-	}
-	return s.ownerGo(ctx, p, t.ID)
 }
 
 // gateArmed reports whether a gate timer of task id is armed: its read then follows when it fires.
