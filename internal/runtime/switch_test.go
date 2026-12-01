@@ -25,6 +25,7 @@ func (n named) Start(_ context.Context, s runtime.RunSpec) (runtime.RunHandle, e
 
 func (n named) Prompt(context.Context, runtime.RunHandle, string) error { n.note("prompt"); return nil }
 func (n named) Press(context.Context, runtime.RunHandle, string) error  { n.note("press"); return nil }
+func (n named) Type(context.Context, runtime.RunHandle, string) error   { n.note("type"); return nil }
 func (n named) Stop(context.Context, runtime.RunHandle) error           { n.note("stop"); return nil }
 
 func (n named) Observe(context.Context, runtime.RunHandle) (<-chan runtime.RunEvent, error) {
@@ -59,14 +60,14 @@ func TestSwitch(t *testing.T) {
 		old, hc := runtime.RunHandle{Pane: "p"}, runtime.RunHandle{Pane: "t1", Runtime: runtime.RuntimeHC}
 		for _, h := range []runtime.RunHandle{old, hc} {
 			_, oerr := sw.Observe(ctx, h)
-			for _, err := range []error{sw.Prompt(ctx, h, "x"), sw.Press(ctx, h, "1"), oerr, sw.Stop(ctx, h)} {
+			for _, err := range []error{sw.Prompt(ctx, h, "x"), sw.Press(ctx, h, "1"), sw.Type(ctx, h, "t"), oerr, sw.Stop(ctx, h)} {
 				if err != nil {
 					t.Errorf("%s call: %v", h.Runtime, err)
 				}
 			}
 		}
-		want := []string{"herdr observe", "herdr prompt", "herdr press", "herdr stop",
-			"hc observe", "hc prompt", "hc press", "hc stop"}
+		want := []string{"herdr observe", "herdr prompt", "herdr press", "herdr type", "herdr stop",
+			"hc observe", "hc prompt", "hc press", "hc type", "hc stop"}
 		if diff := cmp.Diff(want, calls); diff != "" {
 			t.Errorf("calls (-want +got):\n%s", diff)
 		}
@@ -78,7 +79,7 @@ func TestSwitch(t *testing.T) {
 			t.Errorf("Start = %v, want ErrInvalidSpec", err)
 		}
 		for name, err := range map[string]error{
-			"prompt": sw.Prompt(ctx, bad, "x"), "press": sw.Press(ctx, bad, "1"), "stop": sw.Stop(ctx, bad),
+			"prompt": sw.Prompt(ctx, bad, "x"), "press": sw.Press(ctx, bad, "1"), "type": sw.Type(ctx, bad, "t"), "stop": sw.Stop(ctx, bad),
 		} {
 			if !errors.Is(err, runtime.ErrInvalidSpec) {
 				t.Errorf("%s = %v, want ErrInvalidSpec", name, err)
