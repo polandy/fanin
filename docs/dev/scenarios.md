@@ -385,6 +385,15 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
   `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
 
+**AW-21**
+- Given: a task waits on the owner (`needs_owner` or `paused`) while its run is live, e.g. after a reported
+  `blocked`.
+- Then: the run uses no slot of `max_parallel`; its pane stays open and keeps its slot number, so the next ready
+  task starts on the lowest number no live run has. Once the owner resumes the task, its run counts again, even
+  past `max_parallel`.
+- Source: two tasks blocked on a red CI outside their diff held both slots of `max_parallel: 2`, so the queued CI
+  fix never started. Test: `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.
