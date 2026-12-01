@@ -41,6 +41,9 @@ type progress struct {
 	runs      map[model.TaskID][]model.Run
 	timers    map[model.TaskID][]store.Timer
 	questions []model.OwnerQuestion
+	// leases are the stored activity leases, leased the tasks with a live one (SCENARIOS WD-9).
+	leases []store.Lease
+	leased map[model.TaskID]bool
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
@@ -61,6 +64,9 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if seq != s.cursor {
 		return nil
 	}
+	if err := s.expireLeases(ctx, pr.leases); err != nil {
+		return err
+	}
 	open := map[model.TaskID]bool{}
 	asked := map[model.TaskID]bool{}
 	for _, q := range pr.questions {
@@ -72,7 +78,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 		if !ok {
 			continue
 		}
-		if err := s.reconcileTask(ctx, p, t, pr.runs[t.ID], pr.timers[t.ID], asked[t.ID]); err != nil {
+		if err := s.reconcileTask(ctx, p, t, pr.runs[t.ID], pr.timers[t.ID], asked[t.ID], pr.leased[t.ID]); err != nil {
 			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
 		}
 	}
@@ -95,7 +101,8 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
 func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
-	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{}}
+	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{},
+		leased: map[model.TaskID]bool{}}
 	var err error
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
@@ -115,6 +122,15 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	for _, t := range armed {
 		if t.Kind != TimerCIHold && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
+		}
+	}
+	if pr.leases, err = s.d.Store.Leases(ctx); err != nil {
+		return pr, fmt.Errorf("sched: reconcile: read the leases: %w", err)
+	}
+	now := s.d.Clock.Now()
+	for _, l := range pr.leases {
+		if !l.Expired(now) {
+			pr.leased[l.TaskID] = true
 		}
 	}
 	if s.d.Owner != nil {
@@ -139,8 +155,9 @@ type gaps struct {
 	unasked bool
 }
 
-// gapsOf derives from task t's runs, its armed timers and whether it has an open question what the pass repairs.
-func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer, asked bool) gaps {
+// gapsOf derives from task t's runs, its armed timers, whether it has an open question and whether a live lease
+// covers background work of it what the pass repairs.
+func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer, asked, leased bool) gaps {
 	var g gaps
 	live := len(runs) > 0 && !runs[len(runs)-1].State.Terminal()
 	if live {
@@ -161,15 +178,15 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	if live {
 		g.missing = missingRunTimers(t, g.run, kept)
 	}
-	g.noGate = s.gateStranded(t, kept)
+	g.noGate = s.gateStranded(t, kept, leased)
 	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
 
 // reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
 func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	timers []store.Timer, asked bool) error {
-	g := s.gapsOf(t, runs, timers, asked)
+	timers []store.Timer, asked, leased bool) error {
+	g := s.gapsOf(t, runs, timers, asked, leased)
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
 		return err
 	}
@@ -220,14 +237,13 @@ func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []strin
 	return missing
 }
 
-// gateStranded reports whether gating task t waits on a gate that nothing reads again: no turn, check, merge,
-// held merge or review runs and no gate timer is armed.
-func (s *Scheduler) gateStranded(t model.Task, timers []store.Timer) bool {
+// gateStranded reports whether gating task t waits on a gate that nothing reads again: no turn, held merge or
+// leased work (a check, merge or review) runs and no gate timer is armed.
+func (s *Scheduler) gateStranded(t model.Task, timers []store.Timer, leased bool) bool {
 	if _, waits := s.gates[t.ID]; !waits || t.State != model.TaskGating {
 		return false
 	}
-	if _, held := s.held[t.ID]; held || s.busy[t.ID] != turnIdle || s.checking[t.ID] || s.merging[t.ID] ||
-		s.reviewing[t.ID] {
+	if _, held := s.held[t.ID]; held || s.busy[t.ID] != turnIdle || leased {
 		return false
 	}
 	return !slices.ContainsFunc(timers, func(tm store.Timer) bool { return gateTimer(tm.Kind) })

@@ -737,6 +737,7 @@ func TestPREnds(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
+		r.settled()
 		r.advance(30 * time.Minute)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail+"a1-1: #42 RED: still checks running") {

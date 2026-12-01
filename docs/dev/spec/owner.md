@@ -51,8 +51,9 @@ question of another task, one that is not the newest open one, or a revision oth
    (SCENARIOS OA-1).
    A dialog option the worker shows as `Type something.` or `Chat about this` is a free-text option
    (`Option.FreeText`, `model.FreeTextLabels`). `Answer` with `--text` (`AnswerRequest.Text`, `fanin_answer` `text`)
-   picks it (the number in the answer, else the first one) and types the text: a key press, then the text as a
-   prompt; the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
+   picks it (the number in the answer, else the first one) and types the text: a key press, then the text typed
+   into the dialog's text field and submitted (`WorkerRuntime.Type`, never a prompt: the worker is still blocked
+   in the dialog); the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
    option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).

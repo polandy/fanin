@@ -55,7 +55,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first ready task (high, then owner, then oldest; CH-6) that no picker or hold blocks.
+// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
@@ -63,7 +63,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
-			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
+			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
 	})
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
@@ -125,7 +125,7 @@ func boolOrder(b bool) int {
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
-// task (SCENARIOS PK-6).
+// task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9).
 func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
 	if task.Shape == model.ShapePlan {
 		return s.beginPlan(ctx, p, task, slot)
@@ -139,17 +139,30 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
+	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
+		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	paused, err := s.consumePause(ctx, p)
 	if err != nil || paused {
+		s.endLease(ctx, l)
 		return err
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
-		s.post(ctx, func(ctx context.Context) { s.picked(ctx, p, task.ID, slot, res, err) })
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) {
+				return
+			}
+			s.picked(ctx, p, task.ID, slot, res, err)
+		})
 	})
 	return nil
 }

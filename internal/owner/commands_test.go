@@ -128,7 +128,7 @@ func TestCancel(t *testing.T) {
 			if err := e.st.Transition(context.Background(), tc.setup); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.svc.Cancel(context.Background(), taskID, reason); err != nil {
+			if err := e.svc.Cancel(context.Background(), taskID, "", reason); err != nil {
 				t.Fatal(err)
 			}
 			if got := e.state(t); got != model.TaskCanceled {
@@ -150,7 +150,7 @@ func TestCancel(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.Cancel(context.Background(), "t2", " "); err != nil {
+		if err := e.svc.Cancel(context.Background(), "t2", "", " "); err != nil {
 			t.Fatal(err)
 		}
 		ready, err := e.st.Ready(context.Background(), proj)
@@ -170,7 +170,7 @@ func TestCancel(t *testing.T) {
 	t.Run("OA-8_the_open_question_of_a_cancelled_task_closes", func(t *testing.T) {
 		e := newEnv(t)
 		e.ask(t, model.QuestionDialog, false)
-		if err := e.svc.Cancel(context.Background(), taskID, reason); err != nil {
+		if err := e.svc.Cancel(context.Background(), taskID, "", reason); err != nil {
 			t.Fatal(err)
 		}
 		if qs, err := e.st.OpenQuestions(context.Background()); err != nil || len(qs) != 0 {
@@ -190,7 +190,7 @@ func TestCancel(t *testing.T) {
 			if err := e.st.Transition(context.Background(), to(tc.states...)); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.svc.Cancel(context.Background(), taskID, reason); !errors.Is(err, ErrNotCancellable) {
+			if err := e.svc.Cancel(context.Background(), taskID, "", reason); !errors.Is(err, ErrNotCancellable) {
 				t.Errorf("Cancel = %v, want ErrNotCancellable", err)
 			}
 			if got := e.events(t, model.EventTaskCancelled); len(got) != 0 {
@@ -200,7 +200,7 @@ func TestCancel(t *testing.T) {
 	}
 	t.Run("OA-8_cancel_of_an_unknown_task", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.svc.Cancel(context.Background(), "nope", reason); !errors.Is(err, store.ErrNotFound) {
+		if err := e.svc.Cancel(context.Background(), "nope", "", reason); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("Cancel = %v, want ErrNotFound", err)
 		}
 	})

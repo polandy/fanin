@@ -209,8 +209,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse`, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree `ErrBranchExists`; each
-  fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
+  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
+  `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
   `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
@@ -233,6 +233,16 @@ These scenarios cover starting a worker and handing it its prompt.
 ## 3. Await, stall, nudge budgets
 
 These scenarios cover waiting for a worker's result and nudging it when it stops.
+
+**SP-19**
+- Given: a task adopts a branch (SP-17) that the worktree of another task of the project still has checked out.
+- Then: a holder task that is `done` or `canceled` has its worktree released when it is clean and origin has its
+  `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
+  commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
+  and the fix. A holder that is live or `failed` (it may be requeued), and a tree no task has, are never released;
+  the spawn fails on `ErrInUse`.
+- Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
+  Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
 
 **AW-1**
 - Given: a worker prints a status line in its reply.
@@ -261,8 +271,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a pane unchanged for 3 slices of 300 s (only timers or a spinner change).
 - Then: `NO-STATUS stalled:quiet`. Real output resets the count.
 - Source: `await.sh:95-114`. Test: `await.sh#13-#16`. Mark: CHANGES (C-REPORT).
-  A stall is a missing `fanin_progress` heartbeat for `stall_after`; the pane fingerprint stays as a fallback for
-  workers without MCP.
+  A stall is a missing heartbeat for `stall_after`: the agent hooks' (AW-21) or `fanin_progress`. The pane
+  fingerprint stays as a fallback for runs without hooks (AW-23).
 
 **AW-5**
 - Given: a background shell whose tail stays the same for one 20 min window.
@@ -384,6 +394,31 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   tells the worker to run its checks itself.
 - Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
   `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
+
+**AW-21**
+- Given: a Claude worker whose run settings install fanin's hooks, calling tools.
+- Then: every tool call runs `fanin worker-hook tool`, which posts a heartbeat with the run token and prints
+  nothing, so it costs no tokens. fanind records at most one `progress` event (`hook`) per 30 s per run; each one
+  resets the stall timer. From the first one on, the run's quiet pane is no stall; without heartbeats for
+  `stall_after` the run still stalls.
+- Source: issue #105; the heartbeat no longer depends on the model calling `fanin_progress`. Test:
+  `internal/report/hook_test.go`, `internal/api/hook_route_test.go`, `internal/sched/hook_test.go`,
+  `cmd/fanin/cmd_workerhook_test.go`. Mark: CHANGES (new).
+
+**AW-22**
+- Given: the worker ends its turn (Stop hook) or its session (SessionEnd hook).
+- Then: a stop before the run has a result is refused once: the hook prints Claude Code's `block` decision with a
+  reason that names `fanin_report`, and fanind records `progress` `hook: stop refused, no result`. The stop that
+  follows (`stop_hook_active`) is let through as `worker_stopped` `stop: no result`, so the session never loops; a
+  stop with a result is `stop: reported`. A session end is `worker_stopped` `session end: <reason>`. A hook that
+  cannot reach fanind or read its input exits 1, never 2, so it blocks nothing; a wrong token or older run records
+  nothing.
+- Source: issue #105. Test: as AW-21. Mark: CHANGES (new).
+
+**AW-23**
+- Given: a run without hooks (opencode, or a Claude worker that never sent one).
+- Then: the pane fingerprint stays the stall signal: a quiet pane stalls and nudges the run as in AW-4.
+- Source: issue #105. Test: `internal/sched/hook_test.go`. Mark: CHANGES (new).
 
 ## 4. GitHub gate
 
@@ -811,6 +846,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-11-30. Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`,
   `internal/store/priority_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES.
 
+**CH-7**
+- Given: a ready task that continues an open PR (`pr` set, SP-17), and older ready tasks without one.
+- Then: the scheduler starts the open-PR task first, so the PR merges before new work lands on the base branch
+  and conflicts with it. Holds still block it (a ci hold lets only its fix task through) and a `high` task still
+  starts before it. A task added with `pr` and no priority is `high`; an explicit `--priority normal` stays normal.
+- Source: owner addition 2026-12-01 (two takeover PRs waited 19 hours behind new tasks and ended in merge
+  conflicts). Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
+
 ## 10. watch-agents, arm/park/check, Stop hook
 
 These scenarios cover how the owner session learns that a worker settled.
@@ -918,6 +961,16 @@ These scenarios cover how a hung loop is detected and killed.
   settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
   run, or an open question names no open task.
 - Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
+
+**WD-9**
+- Given: a gate read, review, pre-go check, pick, plan run or merge that never returns.
+- Then: it holds a store lease that expires after its own limit plus 10 min. The reconciliation pass ends the
+  expired lease with `reconciled` (`activity lease expired: <kind>`) and cancels the activity. Then a gate read
+  reads again, a review counts as failed and runs again, a pre-go check or merge asks the owner and never merges,
+  a pick spawns without a hint, and a plan task fails. A result that returns after its lease ended is dropped. An
+  unwritable lease starts nothing and is retried. An expiry the store cannot record reports nothing until it can.
+  A restart drops the leases of the process before it. There is no LLM call.
+- Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
 ## 12. Opencode path + review
 
@@ -1181,7 +1234,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: `signal.sh`. Test: `signal.sh`. Mark: PARITY (the push channel links to `/#/task/<id>`).
 
 **OA-8**
-- `fanin task cancel <task> [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
+- `fanin task cancel <task> [--replacement <id>] [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
   for good: a queued task leaves the queue; a running, gating or needs_owner task has its open run canceled, its
   slot and merge lock freed and its worker's pane closed, so the next queued task spawns. Nothing is merged and
   nothing is written to the forge; the PR stays as it is. Its open question closes, and one `task_cancelled`
@@ -1322,8 +1375,26 @@ These scenarios cover how owner answers reach workers and what the owner session
   types the text into the dialog; the answer is logged as `<label>: <text>`. Text on a question without a
   free-text option, text with a plain option number, or the free-text option without text is refused with
   400 and a message naming the fix; nothing is sent or recorded.
+  The text is typed into the dialog's text field and submitted, never sent as a prompt: the worker is still
+  blocked in the dialog. A refused text records nothing and the question stays open.
 - Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
-  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
+  `internal/runtime/herdr/agent_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
+
+**OA-22**
+- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
+  queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
+  `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
+  `failed` or `canceled`, or that waits (directly or through others) on a task whose wait moves to it, so the
+  rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
+- Without a replacement the same transaction asks each queued dependent that has no open question its `stuck`
+  question at once (`<task> waits on canceled <id>`, `release` recommended, `cancel`) and pushes a note, before the
+  scheduler sees the cancel. The question closes when the owner answers it (OA-15), cancels the dependent, or the
+  wait no longer strands it (OA-18). No LLM is asked.
+- Source: owner addition 2026-12-01 (a canceled task stranded its chain until the next stuck sweep). Test:
+  `internal/owner/cancel_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
 
 ## 17. Failure paths
 
@@ -1634,6 +1705,17 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   columns and the effective worker kind of its task. A run with an unknown host or kind, or of a project that left
   the config, leaves those fields empty and the snapshot still answers.
 - Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
+
+**UI-4**
+- A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
+  `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
+  so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**UI-5**
+- A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
+  case fails config validation with the project file and `/color` named and the allowed names listed.
+- Source: —. Test: `internal/config/config_test.go`, `internal/palette/palette_test.go`. Mark: CHANGES (new).
 
 ## 28. Upgrade and build version
 

@@ -174,7 +174,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	reports := report.New(st, log)
+	reports := report.New(st, d.clock, log)
 	verifier, err := newVerifier(cfg, reports, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)

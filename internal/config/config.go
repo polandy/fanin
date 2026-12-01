@@ -237,6 +237,8 @@ type Project struct {
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
+	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
+	Color string `yaml:"color,omitempty"`
 }
 
 // Roles are the per-project model overrides by role.
