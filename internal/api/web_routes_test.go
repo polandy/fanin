@@ -127,7 +127,7 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
+// see SCENARIOS UI-12, UI-13, UI-14: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
 	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-drawer.js"} {
