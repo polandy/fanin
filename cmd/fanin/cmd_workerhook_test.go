@@ -141,11 +141,11 @@ func TestWorkerHookFailures(t *testing.T) {
 		args  []string
 		stdin string
 	}{
-		{"daemon_refuses_tool", []string{"tool", cfg}, toolInput},
-		{"daemon_refuses_stop", []string{"stop", cfg}, stopInput},
-		{"input_is_no_json", []string{"tool", okCfg}, "nope"},
+		{"daemon_refuses_tool", []string{string(faninmcp.HookTool), cfg}, toolInput},
+		{"daemon_refuses_stop", []string{string(faninmcp.HookStop), cfg}, stopInput},
+		{"input_is_no_json", []string{string(faninmcp.HookTool), okCfg}, "{not json"},
 		{"unknown_event", []string{"pre", okCfg}, toolInput},
-		{"mcp_config_missing", []string{"tool", missing}, toolInput},
+		{"mcp_config_missing", []string{string(faninmcp.HookTool), missing}, toolInput},
 		{"no_arguments", nil, toolInput},
 	}
 	for _, tc := range cases {
