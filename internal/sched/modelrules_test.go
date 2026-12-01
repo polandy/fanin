@@ -21,6 +21,8 @@ func ruledConfig() config.Config {
 	return cfg
 }
 
+// see SCENARIOS MC-4
+//
 // TestModelRules covers SCENARIOS MC-4 and MC-5: the model of a run follows the project's rules, the choice and
 // its rule are stored on the task, and a stored choice is kept by later runs.
 func TestModelRules(t *testing.T) {
@@ -70,6 +72,8 @@ func TestModelRules(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MC-6
+//
 // TestPlannerRole covers SCENARIOS MC-6: a plan run takes roles.planner.model; without it the task's worker model.
 func TestPlannerRole(t *testing.T) {
 	for _, tc := range []struct{ name, role, want string }{

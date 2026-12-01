@@ -24,6 +24,8 @@ func rulesProject(t *testing.T, extra string) (Config, Project) {
 	return cfg, p
 }
 
+// see SCENARIOS MC-2
+//
 // TestChooseModel covers SCENARIOS MC-1 and MC-2: a default model per task shape, upgraded by the explicit task
 // flag, a label or a listed path, in a fixed precedence; the choice names the rule.
 func TestChooseModel(t *testing.T) {
