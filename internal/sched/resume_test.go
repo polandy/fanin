@@ -65,8 +65,11 @@ func TestResume(t *testing.T) {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "slot 1"); err != nil {
 				return err
 			}
-			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, Slot: 1,
-				Worker: model.Worker{Agent: AgentName("a1", 1)}})
+			if err := tx.CreateRun(ctx, model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, Slot: 1,
+				Worker: model.Worker{Agent: AgentName("a1", 1)}}); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, RunID("a1", 1), model.RunWorking, "")
 		})
 		h.addTask(ownerTask("a2"))
 		h.start()
@@ -265,6 +268,65 @@ func TestFilesPrepareRolloverPct(t *testing.T) {
 		}
 		if env.RolloverPct != 60 {
 			t.Errorf("rollover pct = %d, want 60", env.RolloverPct)
+		}
+	})
+}
+
+// stuckStarting leaves task id running with a run in starting and no worker, as a restart in mid-spawn does.
+func (h *harness) stuckStarting(id model.TaskID) {
+	h.t.Helper()
+	h.addTask(ownerTask(id))
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskState(ctx, id, model.TaskRunning, "slot 1"); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: RunID(id, 1), TaskID: id, Number: 1, Slot: 1,
+			Worker: model.Worker{Agent: AgentName(id, 1)}})
+	})
+}
+
+func TestNeverStartedRun(t *testing.T) {
+	t.Run("SP-19_a_run_in_starting_without_a_pane_after_a_restart_ends_and_the_task_spawns_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.stuckStarting("a1")
+		h.start()
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		first := h.run(RunID("a1", 1))
+		if first.State != model.RunFailed {
+			t.Errorf("first run state = %s, want %s", first.State, model.RunFailed)
+		}
+		if got := strings.Join(h.events("a1", model.EventRunState), "\n"); !strings.Contains(got, NeverStartedDetail) {
+			t.Errorf("run details = %q, want one with %q", got, NeverStartedDetail)
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s again on its second run", got, model.TaskRunning)
+		}
+	})
+
+	t.Run("SP-19_the_second_spawn_failing_fails_the_task_with_the_reason", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.stuckStarting("a1")
+		h.rt.startErr = errPaneGone
+		h.start()
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.events("a1", model.EventRunState); !strings.Contains(got[len(got)-1], SpawnFailedDetail) {
+			t.Errorf("last run detail = %q, want %q in it", got[len(got)-1], SpawnFailedDetail)
+		}
+	})
+
+	t.Run("SP-19_a_run_in_starting_with_a_stored_pane_is_observed_not_ended", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.stuckStarting("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunWorker(ctx, RunID("a1", 1), model.Worker{Agent: AgentName("a1", 1), Pane: "pane-a1-1"})
+		})
+		h.start()
+		h.until(func() bool { return len(h.rt.observes()) == 1 })
+		if got := h.run(RunID("a1", 1)).State; got != model.RunStarting {
+			t.Errorf("run state = %s, want %s", got, model.RunStarting)
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
 		}
 	})
 }

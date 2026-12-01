@@ -8,6 +8,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// NeverStartedDetail leads the detail of a run that was starting, with no worker, when fanind restarted.
+const NeverStartedDetail = "never started: "
+
 // resume observes every live run of a scheduled project again and arms its missing timers; a run without a
 // stored pane keeps its slot and starts nothing (SCENARIOS SP-10, SP-11). Then each task's loop state resumes
 // (SP-18).
