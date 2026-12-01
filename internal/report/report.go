@@ -6,7 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"sync"
+	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -23,18 +27,25 @@ var (
 	ErrStaleRun = errors.New("report: not the current run")
 )
 
+// HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
+const HookEvery = 30 * time.Second
+
 // Service checks a report's run token and records it in the store.
 type Service struct {
-	st  *store.Store
-	log *slog.Logger
+	st    *store.Store
+	clock clock.Clock
+	log   *slog.Logger
+	mu    sync.Mutex
+	// beats is when each run's last tool-call heartbeat was recorded.
+	beats map[model.RunID]time.Time
 }
 
 // New returns the service; a nil log uses slog.Default.
-func New(st *store.Store, log *slog.Logger) *Service {
+func New(st *store.Store, clk clock.Clock, log *slog.Logger) *Service {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Service{st: st, log: log}
+	return &Service{st: st, clock: clk, log: log, beats: map[model.RunID]time.Time{}}
 }
 
 // FromWire turns a worker's report into a model.Result; an unknown kind wraps model.ErrUnknownValue.
@@ -100,6 +111,64 @@ func (s *Service) Progress(ctx context.Context, id model.RunID, token, text stri
 		})
 		return err
 	})
+}
+
+// Hook records one signal of the worker's agent hooks (SCENARIOS AW-21, AW-22): a tool call is a heartbeat, at most
+// one per HookEvery; a stop without a result is refused once, then recorded; a session end is recorded.
+func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer,
+	error) {
+	if !slices.Contains(faninmcp.HookEvents, h.Event) {
+		return faninmcp.HookAnswer{}, fmt.Errorf("report: hook event %q of run %q: %w; send one of %v", h.Event, id,
+			model.ErrUnknownValue, faninmcp.HookEvents)
+	}
+	now := s.clock.Now()
+	if h.Event == faninmcp.HookTool && s.beatSince(id, now) {
+		_, _, err := s.Current(ctx, id, token)
+		return faninmcp.HookAnswer{}, err
+	}
+	var ans faninmcp.HookAnswer
+	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		run, project, err := s.current(ctx, tx, id, token)
+		if err != nil {
+			return err
+		}
+		ev := model.Event{Type: model.EventWorkerStopped, Project: project, TaskID: run.TaskID, RunID: id}
+		switch {
+		case h.Event == faninmcp.HookTool:
+			ev.Type, ev.Detail = model.EventProgress, model.ProgressHook
+		case h.Event == faninmcp.HookEnd:
+			ev.Detail = model.CapField(model.StopSessionEnd + h.Reason)
+		case run.Result != nil:
+			ev.Detail = model.StopReported
+		case !h.Active:
+			ev.Type, ev.Detail = model.EventProgress, model.ProgressStopRefused
+			ans = faninmcp.HookAnswer{Block: true, Reason: faninmcp.NoResultReason}
+		default:
+			ev.Detail = model.StopNoResult
+		}
+		_, err = tx.AppendEvent(ctx, ev)
+		return err
+	})
+	if err != nil {
+		return faninmcp.HookAnswer{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch h.Event {
+	case faninmcp.HookTool:
+		s.beats[id] = now
+	case faninmcp.HookEnd:
+		delete(s.beats, id)
+	}
+	return ans, nil
+}
+
+// beatSince reports whether run's last tool-call heartbeat was recorded less than HookEvery before now.
+func (s *Service) beatSince(id model.RunID, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last, ok := s.beats[id]
+	return ok && now.Sub(last) < HookEvery
 }
 
 // UsageFromWire turns a status line's usage into a model.Usage.
