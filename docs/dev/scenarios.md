@@ -1949,6 +1949,16 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   at 1280 px from the fixture and fails when a column, a lane's nodes, an edge or the toggle is missing.
 - Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
 
+**UI-14**
+- Selecting a pipeline node opens a detail drawer: a fixed overlay on the right that never moves or rescales the
+  graph. Opening scrolls the selected node into the part of the viewport the drawer does not cover; closing (the
+  close button or Escape) restores the exact scroll from before it opened. The drawer's "Now" box explains the
+  node's state and offers the owner actions through the existing owner API: an open question's options and free
+  text (answer with `question_id` and `revision`), go on a ready PR, lift on the hold a task is the fix for or a
+  held merge, and resume on a failed or paused task. Go and lift send nothing on the first click; the second
+  click confirms.
+- Source: concept "Detail panel". Test: `scripts/render/drawer.test.js` (a real browser against a stub daemon, the `render` CI job). Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

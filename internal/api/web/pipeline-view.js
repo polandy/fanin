@@ -1,5 +1,5 @@
 'use strict';
-// The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md). Read-only.
+// The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
 const PIPE_MIN_ZOOM = 0.55;
@@ -48,12 +48,14 @@ function pipeNode(n, byId, doneTop) {
   const cls = ['node', 'p-' + ps];
   if (n.col === 'done') cls.push('done');
   if (Pipeline.isStuck(t) || ps === 'fixing') cls.push('stuck');
+  if (t.id === pipeSel) cls.push('sel');
   const top = el('div', { class: 'top' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
     t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id)];
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
+    onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } },
     'aria-label': t.id + ' ' + (t.title || '') + ', ' + (PIPE_STATE_LABEL[ps] || ps) + (blocks ? ', blocks ' + blocks : '') }, kids);
   if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks' }, blocks));
   return node;
@@ -98,6 +100,9 @@ function pipeEdge(e, pos) {
 
 function renderPipeline() {
   const L = Pipeline.layout(snap, { doneOpen: pipeDoneOpen });
+  pipeTasks = L.byId;
+  const old = document.getElementById('pipe');
+  const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
   if (L.nodes.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
   const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px' }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
@@ -116,13 +121,13 @@ function renderPipeline() {
   svg.append(defs);
   canvas.append(svg);
   const scaler = el('div', { class: 'scaler' }, head, canvas);
-  const pipe = el('div', { class: 'pipe', id: 'pipe' }, scaler);
-  pipeAfterRender(pipe, scaler, canvas, svg, L);
+  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe' }, scaler);
+  pipeAfterRender(pipe, scaler, canvas, svg, L, keep);
   return [pipe];
 }
 
 // pipeAfterRender scales the canvas to the page width and draws the edges once the nodes have their height.
-function pipeAfterRender(pipe, scaler, canvas, svg, L) {
+function pipeAfterRender(pipe, scaler, canvas, svg, L, keep) {
   requestAnimationFrame(() => {
     const pos = new Map();
     for (const n of canvas.querySelectorAll('.node')) {
@@ -134,6 +139,8 @@ function pipeAfterRender(pipe, scaler, canvas, svg, L) {
     scaler.style.transform = 'scale(' + zoom + ')';
     scaler.style.width = L.W + 'px';
     pipe.style.height = Math.ceil((L.H + 40) * zoom) + 'px';
+    pipe.dataset.zoom = String(zoom);
+    if (keep) { pipe.scrollLeft = keep.left; window.scrollTo(keep.x, keep.y); }
     pipe.dataset.ready = 'true';
   });
 }

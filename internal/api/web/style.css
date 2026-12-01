@@ -109,3 +109,31 @@ main.wide { max-width: none; }
 .edge.dead { stroke-dasharray: 5 4; }
 marker path { fill: var(--edge); }
 marker.hot path, marker.dead path { fill: var(--edge-dead); }
+
+/* pipeline detail drawer: fixed over the right edge, the graph keeps its width and zoom */
+.pipe { overflow-x: auto; overflow-y: hidden; }
+.pipe.with-drawer { padding-right: 448px; }
+.node.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.drawer { position: fixed; right: 16px; top: 16px; bottom: 16px; width: 400px; max-width: calc(100vw - 32px); z-index: 40; overflow: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.drawer[hidden] { display: none; }
+.drawer .dh { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.drawer .dh h2 { margin: 8px 0 6px; font-size: 16px; }
+.drawer .dclose { margin-left: auto; padding: 0 .55rem; font-size: 18px; line-height: 1.4; }
+.drawer .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.drawer .body { padding: 12px 16px 16px; display: grid; gap: 14px; }
+.drawer .stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.drawer .stages div { font-size: 11px; text-align: center; padding: 4px 2px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
+.drawer .stages div.on { background: var(--s-running-bg); color: var(--s-running); border-color: transparent; }
+.drawer .stages div.past { color: var(--s-done); }
+.drawer .stages div.past::before { content: "✓ "; }
+.now { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 13px; display: grid; gap: 6px; }
+.now h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; }
+.now p, .now pre { margin: 0; }
+.now .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.now .qtext { font-size: 14px; }
+.now .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.now .facts dt { color: var(--muted); }
+.now .facts dd { margin: 0; font-family: ui-monospace, monospace; }
+.now button.go, .now button.lift { border-color: var(--accent); }
+.now button.armed { background: var(--accent); color: var(--bg); }

@@ -140,6 +140,7 @@ function render() {
   main.classList.toggle('wide', r.view === 'pipeline');
   const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };
   main.replaceChildren(...views[r.view](r));
+  renderDrawer();
 }
 
 function renderInbox() {
