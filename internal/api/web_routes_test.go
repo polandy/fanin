@@ -130,16 +130,17 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 // see SCENARIOS UI-12, UI-13: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-drawer.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
 		}
 	}
 	page := string(e.do(t, http.MethodGet, "/ui/", "", nil).Body)
-	logic, view, app := strings.Index(page, `src="pipeline.js"`), strings.Index(page, `src="pipeline-view.js"`), strings.Index(page, `src="app.js"`)
-	if logic < 0 || view < logic || app < view {
-		t.Errorf("index.html loads pipeline.js at %d, pipeline-view.js at %d, app.js at %d, want that order", logic, view, app)
+	logic, view, drawer, app := strings.Index(page, `src="pipeline.js"`), strings.Index(page, `src="pipeline-view.js"`),
+		strings.Index(page, `src="pipeline-drawer.js"`), strings.Index(page, `src="app.js"`)
+	if logic < 0 || view < logic || drawer < view || app < drawer {
+		t.Errorf("index.html loads pipeline.js at %d, pipeline-view.js at %d, pipeline-drawer.js at %d, app.js at %d, want that order", logic, view, drawer, app)
 	}
 	if !strings.Contains(page, `href="#pipeline"`) {
 		t.Errorf("index.html has no nav link to #pipeline")

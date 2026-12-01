@@ -80,7 +80,7 @@ async function open(browser, base) {
 const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
 const graph = (page) => page.evaluate(() => {
   const c = document.querySelector('.canvas').getBoundingClientRect();
-  return { w: c.width, transform: document.querySelector('.scaler').style.transform, top: c.top + window.scrollY };
+  return { w: c.width, transform: document.querySelector('.scaler').style.transform, top: Math.round(c.top + window.scrollY) };
 });
 
 test('UI-14 the detail drawer', async (t) => {
@@ -105,7 +105,7 @@ test('UI-14 the detail drawer', async (t) => {
       });
       assert.strictEqual(seen.drawerPosition, 'fixed');
       assert.ok(seen.top >= 0 && seen.bottom <= seen.innerHeight, `node is in the viewport: ${JSON.stringify(seen)}`);
-      assert.ok(seen.right <= seen.drawerLeft || seen.top >= 0, 'node is not under the drawer');
+      assert.ok(seen.right <= seen.drawerLeft, 'node is not under the drawer');
       assert.notStrictEqual(await page.evaluate(() => window.scrollY), 120, 'opening scrolled the page');
       assert.deepStrictEqual(await graph(page), { ...before, top: before.top }, 'the graph did not move or rescale');
 
