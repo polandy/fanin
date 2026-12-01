@@ -76,6 +76,11 @@ func TestGitHubVerdicts(t *testing.T) {
 			redFor(gate.CauseClosed, "PR is MERGED, not OPEN")},
 		{"FP-6_unknown_check_state_is_failed", openPR(check("ci", "weird", 0), ready),
 			redFor(gate.CauseCI, "failed: ci weird")},
+		{"GH-20_a_required_check_nobody_posted_keeps_the_gate_pending_and_is_named",
+			openPR(ci, expected("deploy"), ready), unpostedFor("deploy")},
+		{"GH-20_an_expected_review_nobody_posted_is_no_review", openPR(ci, expected(gate.ReviewContext)),
+			gate.Result{Verdict: gate.Red, Cause: gate.CauseNoReview, Head: headSHA,
+				Reasons: []string{"no review for head " + headSHA}}},
 		{"FP-6_unknown_mergeable_is_never_green", withPR(func(pr *forge.PR) { pr.Mergeable = "" }),
 			pendingFor(gate.WaitMergeable)},
 	}
