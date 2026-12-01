@@ -84,6 +84,7 @@ Every `PollInterval` one probe runs `agent get` and `pane read <pane> --lines 20
 | `idle` | herdr says `idle` or `done`, once per stop | `LastWords`, `Tail` |
 | `gone` | herdr no longer lists the agent; the channel closes, the pane is not read (AW-7) | |
 | `dialog` | herdr says `blocked`; again when the dialog text changes | `Dialog`, `Options` |
+| `background` | an idle agent's live background footer starts holding it, once per hold (AW-21) | |
 | `stalled` | see Stalls | `Reason`, `LastWords`, `Tail` |
 | `answered_in_pane` | the agent leaves a dialog, or goes from idle to working, and fanin sent it no prompt, Enter or key since it began waiting (WA-3) | |
 | `unreachable` | a read stayed failed after every retry, or an Enter failed; the channel closes | `Err` |
@@ -100,7 +101,8 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   `Dialog` is `<question> 1. <option> / 2. <option>`, cut to 400 runes; `Options` are the labels without their
   numbers. A blocked pane without such options is `unreadable` and has no `Options`. A numbered list in a reply has no cursor and is no dialog.
 - **Background work (AW-3).** A footer in the bottom `FooterLines` (4) that counts background tasks, agents or
-  shells holds an idle agent: no `idle` is sent for up to `MaxBGWaits` (50) slices of `StallSlice`. The `idle`
+  shells holds an idle agent: `background` is sent once as the hold begins, and no `idle` is sent for up to
+  `MaxBGWaits` (50) slices of `StallSlice`. The `idle`
   sent once the hold is over carries `BGFooter`, so the scheduler waits again (AW-11). A footer further up the
   scrollback does not count.
 - **Stalls (AW-4, AW-5).** The pane fingerprint drops the spinner line and timers and token counts. A working

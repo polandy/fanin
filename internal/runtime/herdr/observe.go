@@ -204,7 +204,9 @@ func (o *observation) idle(ctx context.Context, text string) error {
 	kind := liveFooter(text)
 	bgHold := o.r.cfg.StallSlice * time.Duration(o.r.cfg.MaxBGWaits)
 	if kind != footerNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
-		if !o.move(ctx, phaseBG, text) && kind == footerShell {
+		if o.move(ctx, phaseBG, text) {
+			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground})
+		} else if kind == footerShell {
 			o.stall(ctx, text, o.r.cfg.BGShellWindow, runtime.StallBGShell)
 		}
 		return nil

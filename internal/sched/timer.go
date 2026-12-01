@@ -20,7 +20,7 @@ const (
 	spareUnknown = "status unknown"
 	spareWorking = "busy"
 	spareDialog  = "blocked on a dialog"
-	spareBGShell = "own background shell"
+	spareBG      = "own background work"
 	spareLock    = "holds the merge lock"
 )
 
@@ -205,6 +205,11 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		limit := p.StallAfter.Std()
 		if due := act.Add(limit); due.After(now) {
 			return s.rearm(ctx, t, due, nil)
+		}
+		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+spareBG,
+				"agent", run.Worker.Agent)
+			return s.rearm(ctx, t, minTime(now.Add(limit), w.bgSince.Add(BGFooterMax)), nil)
 		}
 		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
 			return err

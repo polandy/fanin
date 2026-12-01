@@ -118,9 +118,8 @@ func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Tas
 		return spareWorking, next, nil
 	case w.last.Type == runtime.RunEventDialog:
 		return spareDialog, next, nil
-	case w.last.Type == runtime.RunEventStalled && w.last.Reason == runtime.StallBGShell &&
-		now.Sub(w.bgSince) < BGFooterMax:
-		return spareBGShell, minTime(next, w.bgSince.Add(BGFooterMax)), nil
+	case w.heldInBackground(now):
+		return spareBG, minTime(next, w.bgSince.Add(BGFooterMax)), nil
 	}
 	locks, err := s.d.Store.Locks(ctx)
 	if err != nil {

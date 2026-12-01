@@ -23,7 +23,7 @@ type watch struct {
 	last runtime.RunEvent
 	// unknown is set while the worker's status cannot be read (WD-3).
 	unknown bool
-	// activity is the newest runtime sign of work; bgSince is when a bg-shell stall began.
+	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
 	bgSince  time.Time
 	// dialogAt is when the newest dialog event arrived.
@@ -136,8 +136,8 @@ func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
 }
 
 // onRunEvent applies one runtime event; working moves a stalled run back, stalled marks it and climbs the stall
-// ladder, idle climbs the silent-stop ladder, a dialog asks the owner and a pane answer closes the question (AW-4,
-// AW-5, AW-9, AW-10, AW-11, WA-3).
+// ladder, idle climbs the silent-stop ladder, background starts the hold, a dialog asks the owner and a pane answer
+// closes the question (AW-4, AW-5, AW-9, AW-10, AW-11, AW-21, WA-3).
 func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEvent) {
 	defer s.applied.Add(1)
 	if s.watched[w.run.ID] != w {
@@ -157,6 +157,11 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	case runtime.RunEventDialog:
 		w.unknown, w.bgSince, w.owed, w.dialogAt = false, time.Time{}, &ev, now
 		err = s.payOwner(ctx, w)
+	case runtime.RunEventBackground:
+		w.unknown = false
+		if w.bgSince.IsZero() {
+			w.bgSince = now
+		}
 	case runtime.RunEventStalled:
 		w.unknown = false
 		if ev.Reason == runtime.StallBGShell {
@@ -185,6 +190,14 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	if err != nil {
 		s.fail(ctx, err)
 	}
+}
+
+// heldInBackground reports whether the worker waits on its own background work begun less than BGFooterMax
+// before now (WD-2, AW-21).
+func (w *watch) heldInBackground(now time.Time) bool {
+	held := w.last.Type == runtime.RunEventBackground ||
+		(w.last.Type == runtime.RunEventStalled && w.last.Reason == runtime.StallBGShell)
+	return held && !w.bgSince.IsZero() && now.Sub(w.bgSince) < BGFooterMax
 }
 
 // observeEnded marks the status unknown when the stream closed without the agent being gone.

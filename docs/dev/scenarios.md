@@ -385,6 +385,16 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
   `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
 
+**AW-21**
+- Given: an idle worker held by its own live background work (a background shell, task, agent or monitor in its
+  footer), such as long repeated test runs, past `stall_after` without a heartbeat.
+- Then: no stall, no nudge: the stall timer logs `stall spared: own background work` and looks again one
+  `stall_after` later, and the worker timeout spares it too. The spare ends `BGFooterMax` (180 min) after the hold
+  began, and the stall ladder climbs as usual. Once the worker works again or the footer is gone, the stall path
+  runs as before.
+- Source: workers blocked as stalled while their own `--repeat-each` runs went on. Test:
+  `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`. Mark: CHANGES (new).
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.
@@ -891,7 +901,7 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.
 - Then: it is handed over to a fresh run with `wall time spent: …`, or its task pauses after `max_runs_per_task`
-  runs. A dialog, a held lock, an own background shell or an unknown status still spares it.
+  runs. A dialog, a held lock, own background work or an unknown status still spares it.
 - Source: none; the bash watchdog has no wall limit. Mark: CHANGES (C-BUDGET).
 
 **WD-6**

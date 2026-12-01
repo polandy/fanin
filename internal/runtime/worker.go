@@ -105,6 +105,8 @@ const (
 	RunEventDialog         RunEventType = "dialog"
 	RunEventStalled        RunEventType = RunEventType(model.RunStalled)
 	RunEventAnsweredInPane RunEventType = "answered_in_pane"
+	// RunEventBackground says the idle agent is held by its own live background work, once per hold (AW-21).
+	RunEventBackground RunEventType = "background"
 	// RunEventUnreachable is the last event when the runtime cannot be read or driven; Err says why.
 	RunEventUnreachable RunEventType = "unreachable"
 )
