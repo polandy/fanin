@@ -119,6 +119,8 @@ type harness struct {
 	done     chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
+	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
+	idle atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
@@ -168,6 +170,8 @@ func (h *harness) start() {
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
+			seq, err := h.st.LastEventSeq(ctx)
+			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.checkProgress(ctx)
 			select {
 			case h.waiting <- struct{}{}:
