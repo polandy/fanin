@@ -1,5 +1,5 @@
 // Package ask turns a worker's fanin_ask call into an owner question and waits for the answer
-// (docs/dev/spec/worker-contract.md, SCENARIOS AW-21 to AW-25).
+// (docs/dev/spec/worker-contract.md, SCENARIOS AW-24 to AW-28).
 package ask
 
 import (
@@ -76,7 +76,7 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 	if err != nil {
 		return faninmcp.AskAnswer{}, err
 	}
-	log.InfoContext(ctx, "ask: answered", "question_id", qid, "by_owner", done.ByOwner)
+	log.InfoContext(ctx, "ask: answered", "question_id", qid, "answered_by", string(done.AnsweredBy))
 	return answer(done), nil
 }
 
@@ -112,8 +112,8 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 
 // answer maps a closed question to the tool result; an owner answer equal to a label is that option.
 func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
-	a := faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Owner: q.ByOwner}
-	if !q.ByOwner {
+	a := faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Owner: q.AnsweredBy == model.AnsweredByOwner}
+	if q.AnsweredBy != model.AnsweredByOwner {
 		return a
 	}
 	for i, o := range q.Options {

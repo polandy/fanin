@@ -41,8 +41,8 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
+	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -63,7 +63,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	o := owner.New(st, promptDeliverer{}, nil)
-	svc, err := New(Deps{Runs: report.New(st, nil), Questions: o})
+	svc, err := New(Deps{Runs: report.New(st, clk, nil), Questions: o})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ type result struct {
 
 func TestAsk(t *testing.T) {
 	ctx := context.Background()
-	t.Run("AW-21_option_answer_is_the_tool_result", func(t *testing.T) {
+	t.Run("AW-24_option_answer_is_the_tool_result", func(t *testing.T) {
 		e := newEnv(t)
 		id, ch := e.askAsync(t, question(false))
 		q, err := e.st.Question(ctx, id)
@@ -123,7 +123,7 @@ func TestAsk(t *testing.T) {
 			t.Errorf("Ask = %+v %v, want %+v", r.a, r.err, wantA)
 		}
 	})
-	t.Run("AW-22_free_text_answer_is_the_tool_result", func(t *testing.T) {
+	t.Run("AW-25_free_text_answer_is_the_tool_result", func(t *testing.T) {
 		e := newEnv(t)
 		id, ch := e.askAsync(t, question(true))
 		if _, err := e.owner.AnswerText(ctx, taskID, "", "use redis", owner.Ref{QuestionID: id}); err != nil {
@@ -135,7 +135,7 @@ func TestAsk(t *testing.T) {
 			t.Errorf("Ask = %+v %v, want %+v", r.a, r.err, wantA)
 		}
 	})
-	t.Run("AW-23_question_closed_by_fanin_is_no_owner_answer", func(t *testing.T) {
+	t.Run("AW-26_question_closed_by_fanin_is_no_owner_answer", func(t *testing.T) {
 		e := newEnv(t)
 		id, ch := e.askAsync(t, question(false))
 		if _, err := e.owner.AnsweredInPane(ctx, runID); err != nil {
@@ -150,7 +150,7 @@ func TestAsk(t *testing.T) {
 			t.Errorf("owner answer to the closed question = %v, want ErrStaleAnswer", err)
 		}
 	})
-	t.Run("AW-24_worker_ends_while_the_question_is_open", func(t *testing.T) {
+	t.Run("AW-27_worker_ends_while_the_question_is_open", func(t *testing.T) {
 		e := newEnv(t)
 		_, ch := e.askAsync(t, question(false))
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -167,7 +167,7 @@ func TestAsk(t *testing.T) {
 			t.Errorf("open questions %+v %v, want none", open, err)
 		}
 	})
-	t.Run("AW-24_ended_run_cannot_ask", func(t *testing.T) {
+	t.Run("AW-27_ended_run_cannot_ask", func(t *testing.T) {
 		e := newEnv(t)
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunState(ctx, runID, model.RunCanceled, "")
@@ -178,7 +178,7 @@ func TestAsk(t *testing.T) {
 			t.Errorf("Ask from an ended run = %v, want ErrStaleRun", err)
 		}
 	})
-	t.Run("AW-25_wrong_token_asks_nothing", func(t *testing.T) {
+	t.Run("AW-28_wrong_token_asks_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.svc.Ask(ctx, runID, "guess", question(false)); !errors.Is(err, report.ErrToken) {
 			t.Errorf("Ask with a wrong token = %v, want ErrToken", err)
@@ -195,13 +195,13 @@ func TestAskValidation(t *testing.T) {
 		name string
 		edit func(*faninmcp.Ask)
 	}{
-		{"AW-25_no_recommendation", func(a *faninmcp.Ask) { a.Recommended = 0 }},
-		{"AW-25_recommendation_past_the_options", func(a *faninmcp.Ask) { a.Recommended = 3 }},
-		{"AW-25_one_option", func(a *faninmcp.Ask) { a.Options = a.Options[:1] }},
-		{"AW-25_duplicate_labels", func(a *faninmcp.Ask) { a.Options[1].Label = optShip }},
-		{"AW-25_empty_question", func(a *faninmcp.Ask) { a.Question = " " }},
-		{"AW-25_question_too_long", func(a *faninmcp.Ask) { a.Question = long }},
-		{"AW-25_label_too_long", func(a *faninmcp.Ask) { a.Options[0].Label = long[:faninmcp.AskLabelCap+1] }},
+		{"AW-28_no_recommendation", func(a *faninmcp.Ask) { a.Recommended = 0 }},
+		{"AW-28_recommendation_past_the_options", func(a *faninmcp.Ask) { a.Recommended = 3 }},
+		{"AW-28_one_option", func(a *faninmcp.Ask) { a.Options = a.Options[:1] }},
+		{"AW-28_duplicate_labels", func(a *faninmcp.Ask) { a.Options[1].Label = optShip }},
+		{"AW-28_empty_question", func(a *faninmcp.Ask) { a.Question = " " }},
+		{"AW-28_question_too_long", func(a *faninmcp.Ask) { a.Question = long }},
+		{"AW-28_label_too_long", func(a *faninmcp.Ask) { a.Options[0].Label = long[:faninmcp.AskLabelCap+1] }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

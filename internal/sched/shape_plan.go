@@ -91,7 +91,8 @@ func (s *Scheduler) waitPlan(ctx context.Context, task model.Task, latest store.
 	return nil
 }
 
-// runPlan holds the slot and runs the planner in the background; prev and feedback make it a revision.
+// runPlan holds the slot and runs the planner in the background under a lease; prev and feedback make it a revision.
+// A run that outlives its lease fails the task (SCENARIOS WD-9).
 func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Task, slot int, prev store.Plan,
 	feedback string) error {
 	wp := p
@@ -101,14 +102,33 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 		s.endPlan(ctx, p, task, PlanFailedDetail+err.Error())
 		return nil //nolint:nilerr // a refused plan task is ended failed, not a failed step
 	}
+	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePlan, "", func(ctx context.Context) error {
+		delete(s.picking, task.ID)
+		t, err := s.d.Store.Task(ctx, task.ID)
+		if err != nil {
+			return fmt.Errorf("sched: read task %s: %w", task.ID, err)
+		}
+		if t.State == model.TaskQueued {
+			s.endPlan(ctx, p, t, PlanFailedDetail+ErrLeaseExpired.Error())
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := plan.Request{Project: p.Name, Dir: p.Path, Base: p.Base, Model: mdl, Text: task.Prompt,
 		Previous: prev.JSON, Feedback: feedback}
 	rev := prev.Revision + 1
 	log := s.logFor(p.Name, task.ID, "")
-	safego.Go(ctx, log, func(ctx context.Context) {
+	safego.Go(actx, log, func(ctx context.Context) {
 		res, err := s.d.Planner.Plan(ctx, req)
-		s.post(ctx, func(ctx context.Context) { s.planned(ctx, p, task.ID, rev, feedback, mdl, res, err) })
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.endLease(ctx, l) {
+				return
+			}
+			s.planned(ctx, p, task.ID, rev, feedback, mdl, res, err)
+		})
 	})
 	return nil
 }

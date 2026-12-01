@@ -1,0 +1,124 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// MaxTailBytes caps the tail of each run in a task read; the newest part is kept (SCENARIOS UI-10).
+const MaxTailBytes = 16 << 10
+
+// MaxTaskIDBytes is the longest task id a task read accepts.
+const MaxTaskIDBytes = 256
+
+func init() { RegisterBuiltin(registerTaskRead) }
+
+func registerTaskRead(r *Registry) {
+	r.Add(Route{Pattern: "GET /api/v1/tasks/{id}", Handler: func(s *Server) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id := r.PathValue("id")
+			if msg := checkTaskID(id); msg != "" {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
+				return
+			}
+			d, err := buildTaskDetail(r.Context(), s, model.TaskID(id))
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				WriteError(w, http.StatusNotFound, wire.CodeNotFound,
+					fmt.Sprintf("no task %q; GET /api/v1/tasks lists the open ones", id))
+			case err != nil:
+				s.Logger().ErrorContext(r.Context(), "api: task read", "task_id", id, "err", err)
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"the store could not be read: "+err.Error())
+			default:
+				WriteJSON(w, http.StatusOK, d)
+			}
+		})
+	}})
+}
+
+// checkTaskID returns what is wrong with id, "" for a well-formed one.
+func checkTaskID(id string) string {
+	switch {
+	case id == "":
+		return "the task id is empty; name a task: GET /api/v1/tasks/<id>"
+	case len(id) > MaxTaskIDBytes:
+		return fmt.Sprintf("the task id is %d bytes, over %d; no task has such an id", len(id), MaxTaskIDBytes)
+	case !utf8.ValidString(id):
+		return fmt.Sprintf("the task id %q is no valid UTF-8; send the id as fanin printed it", id)
+	case strings.ContainsFunc(id, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }):
+		return fmt.Sprintf("the task id %q holds whitespace or a control character; send the id as fanin printed it", id)
+	}
+	return ""
+}
+
+// buildTaskDetail reads task id with its runs, questions and events; a task the store lacks is store.ErrNotFound.
+func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.TaskDetail, error) {
+	src := s.Source()
+	t, err := src.Task(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read task %q: %w", id, err)
+	}
+	runs, err := src.Runs(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read runs of task %q: %w", id, err)
+	}
+	nudges, err := src.NudgeCounts(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("count the nudges of task %q: %w", id, err)
+	}
+	questions, err := src.TaskQuestions(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read questions of task %q: %w", id, err)
+	}
+	events, err := src.Events(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read events of task %q: %w", id, err)
+	}
+	d := wire.TaskDetail{Task: taskDTO(t), Runs: make([]wire.Run, 0, len(runs)),
+		Questions: make([]wire.Question, 0, len(questions)), Verdicts: []wire.Event{},
+		Events: make([]wire.Event, 0, len(events))}
+	for _, run := range runs {
+		dto := runDTO(run, t, s.cfg.Kinds)
+		dto.Nudges = nudges[run.ID]
+		dto.Tail, dto.TailTruncated = capTail(run.Tail)
+		d.Runs = append(d.Runs, dto)
+	}
+	for _, q := range questions {
+		dto := questionDTO(q)
+		dto.Answer, dto.AnsweredAt, dto.AnsweredBy = q.Answer, q.AnsweredAt, string(q.AnsweredBy)
+		d.Questions = append(d.Questions, dto)
+	}
+	for _, ev := range events {
+		dto := eventDTO(ev)
+		d.Events = append(d.Events, dto)
+		if ev.Type == model.EventGateVerdict {
+			d.Verdicts = append(d.Verdicts, dto)
+		}
+	}
+	return d, nil
+}
+
+// capTail keeps the newest MaxTailBytes of tail, from a line start when the kept part has one.
+func capTail(tail string) (string, bool) {
+	if len(tail) <= MaxTailBytes {
+		return tail, false
+	}
+	cut := tail[len(tail)-MaxTailBytes:]
+	if i := strings.IndexByte(cut, '\n'); i >= 0 && i+1 < len(cut) {
+		return cut[i+1:], true
+	}
+	for len(cut) > 0 && !utf8.RuneStart(cut[0]) {
+		cut = cut[1:]
+	}
+	return cut, true
+}

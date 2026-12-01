@@ -17,7 +17,7 @@ type Asker interface {
 
 func init() { RegisterBuiltin(registerAsk) }
 
-// registerAsk serves POST /api/v1/runs/{id}/ask, which blocks until the question is closed (SCENARIOS AW-21).
+// registerAsk serves POST /api/v1/runs/{id}/ask, which blocks until the question is closed (SCENARIOS AW-24).
 func registerAsk(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/runs/{id}/ask", Auth: AuthRun, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

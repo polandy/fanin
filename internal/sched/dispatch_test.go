@@ -19,6 +19,11 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
+const (
+	pickedTodo = "next todo"
+	mainRed    = "main red"
+)
+
 func ownerTask(id model.TaskID) model.Task {
 	return model.Task{ID: id, Title: "owner " + string(id), Prompt: "do " + string(id), OwnerTask: true}
 }
@@ -31,9 +36,18 @@ func (h *harness) events(id model.TaskID, typ model.EventType) []string {
 	}
 	var out []string
 	for _, ev := range evs {
-		if ev.Type == typ {
-			out = append(out, ev.Detail)
+		if ev.Type != typ {
+			continue
 		}
+		if typ != model.EventGateVerdict {
+			out = append(out, ev.Detail)
+			continue
+		}
+		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		if err != nil {
+			h.t.Fatalf("gate verdict %q: %v", ev.Detail, err)
+		}
+		out = append(out, v.Line())
 	}
 	return out
 }
@@ -204,7 +218,7 @@ func TestDispatch(t *testing.T) {
 	// see SCENARIOS LN-1, LN-4
 	t.Run("LN-1_LN-4_any_task_kind_takes_the_lowest_free_slot", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.pk.res = pick.Result{Task: "next todo"}
+		h.pk.res = pick.Result{Task: pickedTodo}
 		h.start()
 		h.addTask(ownerTask("a1"))
 		h.addTask(model.Task{ID: "a2", Title: "analyze", Shape: model.ShapeAnalysis, OwnerTask: true, Prompt: "why"})
@@ -235,7 +249,7 @@ func TestDispatch(t *testing.T) {
 		if diff := cmp.Diff(map[model.TaskID]int{"a2": 2, "a3": 1}, got); diff != "" {
 			t.Errorf("slots (-want +got):\n%s", diff)
 		}
-		if oc := h.rt.starts()[2]; oc.Model != "" || !strings.Contains(oc.Prompt, "next todo") {
+		if oc := h.rt.starts()[2]; oc.Model != "" || !strings.Contains(oc.Prompt, pickedTodo) {
 			t.Errorf("opencode spec = model %q prompt %q, want no model and the picked task", oc.Model, oc.Prompt)
 		}
 	})
@@ -322,7 +336,7 @@ func TestDispatchStops(t *testing.T) {
 	t.Run("ci_hold_blocks_fresh_workers_but_its_fix_task", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "a2"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed, FixTask: "a2"})
 			return err
 		})
 		h.start()
@@ -345,7 +359,7 @@ func TestDispatchStops(t *testing.T) {
 		h.addTask(ownerTask("a4"))
 		h.addTask(ownerTask("a3"))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "a3"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed, FixTask: "a3"})
 			return err
 		})
 		h.until(h.runIn(RunID("a3", 1), model.RunWorking))

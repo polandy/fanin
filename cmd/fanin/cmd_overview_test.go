@@ -97,6 +97,23 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("UI-11_a_structured_verdict_and_PR_link_print_the_same_overview", func(t *testing.T) {
+		snap := overviewSnapshot()
+		r := &snap.Board[0].Ready[0]
+		r.GateVerdict = wire.GateVerdict{Gate: "github", State: "green", Ready: true, PR: r.PR, Head: "abc123",
+			Summary: r.Verdict, Reviewer: "fanin/review", At: overviewT0}
+		r.PRURL = "https://forge.example/o/r/pull/17"
+		_, plain, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, overviewSnapshot())},
+			"overview")
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview")
+		if code != 0 || errOut != "" {
+			t.Fatalf("overview = %d, stderr %q, want 0 and none", code, errOut)
+		}
+		if diff := cmp.Diff(plain, out); diff != "" {
+			t.Errorf("overview (-plain +structured):\n%s", diff)
+		}
+	})
+
 	t.Run("OB-6_token_totals_per_shape_model_and_phase_and_missing_readings", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Tokens = []wire.TokenTotal{

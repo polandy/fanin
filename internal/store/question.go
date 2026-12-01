@@ -11,9 +11,9 @@ import (
 )
 
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
-	asked_at, answered_at, task_revision, by_owner`
+	asked_at, answered_at, task_revision, answered_by`
 
-// RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-24).
+// RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-27).
 const RunEndedAnswer = "worker ended: "
 
 // AskQuestion stores a validated owner question, with a new ID when q.ID is empty and kind transcript when q.Kind
@@ -37,7 +37,7 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		return "", fmt.Errorf("store: encode options of question %q: %w", q.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO owner_questions (`+questionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, 0)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '')`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
 		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now),
 		task.Revision); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
@@ -48,28 +48,22 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	return q.ID, err
 }
 
-// AnswerQuestion closes an open question with answer as fanin's own close and appends question_answered, the
-// "owner answer for <run>: <answer>" line of the log (see SCENARIOS OA-2).
-func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string) error {
-	return t.answerQuestion(ctx, id, answer, false)
-}
-
-// AnswerQuestionByOwner is AnswerQuestion for an answer the owner gave (see SCENARIOS AW-23).
-func (t *Tx) AnswerQuestionByOwner(ctx context.Context, id, answer string) error {
-	return t.answerQuestion(ctx, id, answer, true)
-}
-
-func (t *Tx) answerQuestion(ctx context.Context, id, answer string, byOwner bool) error {
+// AnswerQuestion records an answer and its answerer and logs question_answered (see SCENARIOS OA-2, UI-10).
+func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.AnsweredBy) error {
 	if strings.TrimSpace(answer) == "" {
 		return fmt.Errorf("%w: empty answer to question %q; pick an option or give a text", ErrInvalid, id)
+	}
+	if !by.Valid() {
+		return fmt.Errorf("%w: answerer %q of question %q; use %q, %q or %q", ErrInvalid, by, id,
+			model.AnsweredByOwner, model.AnsweredByPane, model.AnsweredByFanin)
 	}
 	q, err := scanQuestion(t.tx.QueryRowContext(ctx,
 		`SELECT `+questionColumns+` FROM owner_questions WHERE id = ? AND answered_at = 0`, id))
 	if err != nil {
 		return notFound(err, "open question", id)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE owner_questions SET answer = ?, answered_at = ?, by_owner = ? WHERE id = ?`,
-		answer, toDB(t.now), boolToDB(byOwner), id); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE owner_questions SET answer = ?, answered_at = ?, answered_by = ? WHERE id = ?`,
+		answer, toDB(t.now), string(by), id); err != nil {
 		return fmt.Errorf("store: answer question %q: %w", id, err)
 	}
 	to := string(q.RunID)
@@ -100,7 +94,7 @@ func (t *Tx) CloseTaskQuestions(ctx context.Context, task model.TaskID, kind mod
 		return fmt.Errorf("store: read the open %s questions of task %q: %w", kind, task, err)
 	}
 	for _, id := range ids {
-		if err := t.AnswerQuestion(ctx, id, answer); err != nil {
+		if err := t.AnswerQuestion(ctx, id, answer, model.AnsweredByFanin); err != nil {
 			return err
 		}
 	}
@@ -109,19 +103,19 @@ func (t *Tx) CloseTaskQuestions(ctx context.Context, task model.TaskID, kind mod
 
 func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 	var (
-		q                       model.OwnerQuestion
-		task, run, opt, kind    string
-		text, asked, ans, owner int64
+		q                        model.OwnerQuestion
+		task, run, opt, kind, by string
+		text, asked, ans         int64
 	)
 	if err := sc.Scan(&q.ID, &task, &run, &q.Project, &kind, &text, &q.Question, &opt, &q.Recommended, &q.Answer,
-		&asked, &ans, &q.TaskRevision, &owner); err != nil {
+		&asked, &ans, &q.TaskRevision, &by); err != nil {
 		return model.OwnerQuestion{}, err
 	}
 	var err error
 	if q.Kind, err = model.ParseQuestionKind(kind); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
-	q.AllowText, q.ByOwner = text != 0, owner != 0
+	q.AllowText, q.AnsweredBy = text != 0, model.AnsweredBy(by)
 	if err := json.Unmarshal([]byte(opt), &q.Options); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
@@ -161,7 +155,7 @@ func (t *Tx) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.Own
 	return q, nil
 }
 
-// closeRunToolQuestions closes the open tool questions of a run that ended in state (see SCENARIOS AW-24).
+// closeRunToolQuestions closes the open tool questions of a run that ended in state (see SCENARIOS AW-27).
 func (t *Tx) closeRunToolQuestions(ctx context.Context, run model.RunID, state model.RunState) error {
 	open, err := t.OpenRunQuestions(ctx, run)
 	if err != nil {
@@ -171,7 +165,8 @@ func (t *Tx) closeRunToolQuestions(ctx context.Context, run model.RunID, state m
 		if q.Kind != model.QuestionTool {
 			continue
 		}
-		if err := t.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", RunEndedAnswer, run, state)); err != nil {
+		if err := t.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", RunEndedAnswer, run, state),
+			model.AnsweredByFanin); err != nil {
 			return err
 		}
 	}
@@ -194,6 +189,16 @@ func (s *Store) OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error
 		ORDER BY asked_at, rowid`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read open questions: %w", err)
+	}
+	return scanAll(rows, scanQuestion)
+}
+
+// TaskQuestions returns every owner question of a task, open or answered, oldest first (SCENARIOS UI-10).
+func (s *Store) TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions WHERE task_id = ?
+		ORDER BY asked_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read questions of task %q: %w", task, err)
 	}
 	return scanAll(rows, scanQuestion)
 }

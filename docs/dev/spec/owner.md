@@ -19,7 +19,7 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 - `AskRun` asks a run's `tool` question (a worker's `fanin_ask`, [worker contract](worker-contract.md#ask)) once
   the same way: the same open question is returned, another open `tool` question of the run is answered
   `superseded by a newer question` (`owner.SupersededQuestionAnswer`). `WaitAnswer(id)` blocks on
-  `store.Changed` until the question is closed and returns it; a canceled context leaves it open (SCENARIOS AW-21).
+  `store.Changed` until the question is closed and returns it; a canceled context leaves it open (SCENARIOS AW-24).
 - Kinds: `tool` (a worker's `fanin_ask`; an option number, or free text when `allow_text` is set; the answer goes
   back as the tool result, nothing is typed) and `dialog` (a worker's numbered menu; only an option number is a
   valid answer) and `transcript` (a question in the worker's output; free text too when `allow_text` is set) and
@@ -56,12 +56,13 @@ question of another task, one that is not the newest open one, or a revision oth
    (SCENARIOS OA-1).
    A dialog option the worker shows as `Type something.` or `Chat about this` is a free-text option
    (`Option.FreeText`, `model.FreeTextLabels`). `Answer` with `--text` (`AnswerRequest.Text`, `fanin_answer` `text`)
-   picks it (the number in the answer, else the first one) and types the text: a key press, then the text as a
-   prompt; the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
+   picks it (the number in the answer, else the first one) and types the text: a key press, then the text typed
+   into the dialog's text field and submitted (`WorkerRuntime.Type`, never a prompt: the worker is still blocked
+   in the dialog); the answer is recorded as `<label>: <text>`. Text on a question without such an option, on a plain
    option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
-3. Record: in one transition the question is answered and marked as the owner's (`ByOwner`, false for fanin's own
+3. Record: in one transition the question is answered and marked as the owner's (`AnsweredBy` `owner`, `pane` or `fanin` for the
    closes; `question_answered` with `owner answer for <run>: <answer>`, SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
    The task write expects the revision read before delivery: a task another writer moved on meanwhile is left as
    that writer left it, and only the question closes (SCENARIOS OA-10).

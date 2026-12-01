@@ -9,7 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-// TestAskTool covers SCENARIOS AW-21: fanin_ask posts the question to the run's ask route and shows the answer.
+// TestAskTool covers SCENARIOS AW-24: fanin_ask posts the question to the run's ask route and shows the answer.
 func TestAskTool(t *testing.T) {
 	args := map[string]any{"question": "ship?", "recommended": 1, "options": []any{
 		map[string]any{"label": "yes", "description": "merge today"}, map[string]any{"label": "no"}}}
@@ -25,7 +25,7 @@ func TestAskTool(t *testing.T) {
 	if diff := cmp.Diff(want, fake.got); diff != "" {
 		t.Errorf("requests (-want +got):\n%s", diff)
 	}
-	t.Run("AW-25_refusal_is_a_tool_error", func(t *testing.T) {
+	t.Run("AW-28_refusal_is_a_tool_error", func(t *testing.T) {
 		fake := &fakeDaemon{status: http.StatusBadRequest,
 			body: `{"error":{"code":"bad_request","message":"model: invalid owner question: 1 options; give 2 to 4"}}`}
 		srv := httptest.NewServer(fake)
@@ -35,7 +35,7 @@ func TestAskTool(t *testing.T) {
 			t.Errorf("text = %q (error %v), want the refusal", text, isErr)
 		}
 	})
-	t.Run("AW-21_unreadable_answer_is_a_tool_error", func(t *testing.T) {
+	t.Run("AW-24_unreadable_answer_is_a_tool_error", func(t *testing.T) {
 		srv := httptest.NewServer(&fakeDaemon{status: http.StatusOK, body: `{"question_id":"q1"}`})
 		t.Cleanup(srv.Close)
 		if text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolAsk, args); !isErr {
@@ -50,9 +50,9 @@ func TestAskAnswerText(t *testing.T) {
 		in   AskAnswer
 		want string
 	}{
-		{"AW-21_option", AskAnswer{Answer: "ship", Option: 1, Owner: true}, "the owner picked option 1: ship"},
-		{"AW-22_free_text", AskAnswer{Answer: "use redis", Owner: true}, "the owner answered: use redis"},
-		{"AW-23_closed_by_fanin", AskAnswer{Answer: "answered in the pane"},
+		{"AW-24_option", AskAnswer{Answer: "ship", Option: 1, Owner: true}, "the owner picked option 1: ship"},
+		{"AW-25_free_text", AskAnswer{Answer: "use redis", Owner: true}, "the owner answered: use redis"},
+		{"AW-26_closed_by_fanin", AskAnswer{Answer: "answered in the pane"},
 			"fanin closed the question without an owner answer: answered in the pane; " + askClosedHint},
 	}
 	for _, tc := range cases {

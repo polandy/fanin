@@ -41,7 +41,7 @@ type waited struct {
 }
 
 func TestAskRun(t *testing.T) {
-	t.Run("AW-21_tool_question_is_stored_and_moves_the_task_to_needs_owner", func(t *testing.T) {
+	t.Run("AW-24_tool_question_is_stored_and_moves_the_task_to_needs_owner", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(false))
 		q, err := e.st.Question(context.Background(), id)
@@ -52,7 +52,7 @@ func TestAskRun(t *testing.T) {
 			t.Errorf("task state %s, want %s", got, model.TaskNeedsOwner)
 		}
 	})
-	t.Run("AW-21_same_question_again_waits_on_the_open_one", func(t *testing.T) {
+	t.Run("AW-24_same_question_again_waits_on_the_open_one", func(t *testing.T) {
 		e := newEnv(t)
 		first := e.askRun(t, toolQuestion(false))
 		if again := e.askRun(t, toolQuestion(false)); again != first {
@@ -62,14 +62,14 @@ func TestAskRun(t *testing.T) {
 			t.Errorf("%d question_asked events, want 1", n)
 		}
 	})
-	t.Run("AW-21_another_question_supersedes_the_open_one", func(t *testing.T) {
+	t.Run("AW-24_another_question_supersedes_the_open_one", func(t *testing.T) {
 		e := newEnv(t)
 		first := e.askRun(t, toolQuestion(false))
 		other := toolQuestion(true)
 		other.Question = "alpha: which cache?"
 		second := e.askRun(t, other)
 		q, err := e.st.Question(context.Background(), first)
-		if err != nil || second == first || q.Answer != SupersededQuestionAnswer || q.ByOwner {
+		if err != nil || second == first || q.Answer != SupersededQuestionAnswer || q.AnsweredBy != model.AnsweredByFanin {
 			t.Errorf("first question %+v %v, want closed by fanin with %q", q, err, SupersededQuestionAnswer)
 		}
 	})
@@ -88,7 +88,7 @@ func TestAskRun(t *testing.T) {
 
 func TestWaitAnswer(t *testing.T) {
 	ctx := context.Background()
-	t.Run("AW-21_option_answer_reaches_the_waiting_worker", func(t *testing.T) {
+	t.Run("AW-24_option_answer_reaches_the_waiting_worker", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(false))
 		ch := e.waitAsync(id)
@@ -100,25 +100,25 @@ func TestWaitAnswer(t *testing.T) {
 			t.Errorf("delivery %+v, want option 2 %q", d, optWait)
 		}
 		got := <-ch
-		if got.err != nil || got.q.Answer != optWait || !got.q.ByOwner {
+		if got.err != nil || got.q.Answer != optWait || got.q.AnsweredBy != model.AnsweredByOwner {
 			t.Errorf("WaitAnswer = %+v %v, want %q by the owner", got.q, got.err, optWait)
 		}
 		if s := e.state(t); s != model.TaskRunning {
 			t.Errorf("task state %s, want %s", s, model.TaskRunning)
 		}
 	})
-	t.Run("AW-22_free_text_answer_reaches_the_waiting_worker", func(t *testing.T) {
+	t.Run("AW-25_free_text_answer_reaches_the_waiting_worker", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(true))
 		if _, err := e.svc.AnswerText(ctx, taskID, "", "use redis", Ref{QuestionID: id}); err != nil {
 			t.Fatalf("AnswerText: %v", err)
 		}
 		q, err := e.svc.WaitAnswer(ctx, id)
-		if err != nil || q.Answer != "use redis" || !q.ByOwner {
+		if err != nil || q.Answer != "use redis" || q.AnsweredBy != model.AnsweredByOwner {
 			t.Errorf("WaitAnswer = %+v %v, want the free text by the owner", q, err)
 		}
 	})
-	t.Run("AW-22_free_text_refused_without_allow_text", func(t *testing.T) {
+	t.Run("AW-25_free_text_refused_without_allow_text", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(false))
 		if _, err := e.svc.Answer(ctx, taskID, "use redis", Ref{QuestionID: id}); !errors.Is(err, ErrInvalidAnswer) {
@@ -129,14 +129,14 @@ func TestWaitAnswer(t *testing.T) {
 			t.Errorf("question %+v %v, want still open", q, err)
 		}
 	})
-	t.Run("AW-23_answer_to_a_closed_question_is_stale", func(t *testing.T) {
+	t.Run("AW-26_answer_to_a_closed_question_is_stale", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(false))
 		if _, err := e.svc.AnsweredInPane(ctx, runID); err != nil {
 			t.Fatal(err)
 		}
 		q, err := e.svc.WaitAnswer(ctx, id)
-		if err != nil || q.ByOwner || q.Answer != AnsweredInPaneAnswer {
+		if err != nil || q.AnsweredBy != model.AnsweredByPane || q.Answer != AnsweredInPaneAnswer {
 			t.Errorf("WaitAnswer = %+v %v, want closed by fanin", q, err)
 		}
 		_, err = e.svc.Answer(ctx, taskID, "1", Ref{QuestionID: id})
@@ -147,7 +147,7 @@ func TestWaitAnswer(t *testing.T) {
 			t.Errorf("delivered %v, want nothing", e.del.got)
 		}
 	})
-	t.Run("AW-24_worker_ends_while_the_question_is_open", func(t *testing.T) {
+	t.Run("AW-27_worker_ends_while_the_question_is_open", func(t *testing.T) {
 		e := newEnv(t)
 		id := e.askRun(t, toolQuestion(false))
 		ch := e.waitAsync(id)
@@ -157,7 +157,7 @@ func TestWaitAnswer(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := <-ch
-		if got.err != nil || got.q.ByOwner || !strings.HasPrefix(got.q.Answer, store.RunEndedAnswer) {
+		if got.err != nil || got.q.AnsweredBy != model.AnsweredByFanin || !strings.HasPrefix(got.q.Answer, store.RunEndedAnswer) {
 			t.Errorf("WaitAnswer = %+v %v, want closed with %q", got.q, got.err, store.RunEndedAnswer)
 		}
 		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{QuestionID: id}); !errors.Is(err, ErrStaleAnswer) {

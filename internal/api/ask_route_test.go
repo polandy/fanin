@@ -54,12 +54,12 @@ func newAskServer(t *testing.T, a Asker) string {
 	return srv.URL
 }
 
-// TestAskRoute covers SCENARIOS AW-21, AW-25: POST /api/v1/runs/{id}/ask answers the owner's answer with the run
+// TestAskRoute covers SCENARIOS AW-24, AW-28: POST /api/v1/runs/{id}/ask answers the owner's answer with the run
 // token; a refusal maps to its status, a missing service to 500.
 func TestAskRoute(t *testing.T) {
 	ctx := context.Background()
 	in := faninmcp.Ask{Question: "ship?", Recommended: 1, Options: []faninmcp.AskOption{{Label: "merge"}, {Label: "hold"}}}
-	t.Run("AW-21_answers_the_owner_answer", func(t *testing.T) {
+	t.Run("AW-24_answers_the_owner_answer", func(t *testing.T) {
 		want := faninmcp.AskAnswer{QuestionID: "q1", Answer: "hold", Option: 2, Owner: true}
 		a := &fakeAsker{res: want}
 		c, err := faninmcp.NewClient(newAskServer(t, a), "r2", runToken, nil)
@@ -83,12 +83,12 @@ func TestAskRoute(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"AW-25_invalid_question", fmt.Errorf("%w: 1 options", model.ErrInvalidQuestion), http.StatusBadRequest,
+		{"AW-28_invalid_question", fmt.Errorf("%w: 1 options", model.ErrInvalidQuestion), http.StatusBadRequest,
 			wire.CodeBadRequest},
-		{"AW-25_wrong_token", report.ErrToken, http.StatusUnauthorized, wire.CodeUnauthorized},
-		{"AW-24_stale_run", report.ErrStaleRun, http.StatusConflict, wire.CodeConflict},
-		{"AW-25_unknown_run", store.ErrNotFound, http.StatusNotFound, wire.CodeNotFound},
-		{"AW-25_unreadable_store_is_never_an_answer", fmt.Errorf("disk I/O error"), http.StatusInternalServerError,
+		{"AW-28_wrong_token", report.ErrToken, http.StatusUnauthorized, wire.CodeUnauthorized},
+		{"AW-27_stale_run", report.ErrStaleRun, http.StatusConflict, wire.CodeConflict},
+		{"AW-28_unknown_run", store.ErrNotFound, http.StatusNotFound, wire.CodeNotFound},
+		{"AW-28_unreadable_store_is_never_an_answer", fmt.Errorf("disk I/O error"), http.StatusInternalServerError,
 			wire.CodeInternal},
 	}
 	for _, tc := range cases {
@@ -101,7 +101,7 @@ func TestAskRoute(t *testing.T) {
 			wantWorkerError(t, err, tc.status, tc.code)
 		})
 	}
-	t.Run("AW-25_without_the_service", func(t *testing.T) {
+	t.Run("AW-28_without_the_service", func(t *testing.T) {
 		c, err := faninmcp.NewClient(newAskServer(t, nil), "r2", runToken, nil)
 		if err != nil {
 			t.Fatal(err)
