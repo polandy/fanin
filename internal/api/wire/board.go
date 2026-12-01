@@ -42,7 +42,7 @@ type BoardProject struct {
 	Done BoardDone `json:"done"`
 	// Next are the queued tasks that have not started.
 	Next []BoardTask `json:"next"`
-	// Waiting are the tasks that wait on the owner: needs_owner or paused.
+	// Waiting are the tasks that wait on the owner: needs_owner, paused or failed.
 	Waiting []BoardTask `json:"waiting"`
 	// Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
 	Ready []BoardReady `json:"ready"`
