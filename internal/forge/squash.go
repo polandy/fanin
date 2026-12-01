@@ -46,8 +46,7 @@ func ParseTrailer(line string) (Trailer, error) {
 // SquashSubject is the squash subject: the PR title followed by " (#n)" (see SCENARIOS MG-6).
 func SquashSubject(title string, number int) string { return fmt.Sprintf("%s (#%d)", title, number) }
 
-// SquashSummary is the part of a PR body a squash body keeps: its prose without headings, checklists, code blocks,
-// HTML comments, attribution lines and test or setup sections, cut at SummaryMaxLines (see SCENARIOS MG-6).
+// SquashSummary is the prose of a PR body without checklists, code, headings or test and setup sections (MG-6).
 func SquashSummary(body string) string {
 	body = commentRe.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
 	var kept []string
@@ -77,9 +76,7 @@ func SquashSummary(body string) string {
 	return strings.TrimRight(strings.Join(kept, "\n"), "\n")
 }
 
-// NewSquash builds the squash merge of pr: subject from SquashSubject, body of the SquashSummary of the PR body
-// followed by the trailers, bound to the PR's head. A PR without a Conventional Commit title, head branch or head
-// SHA is ErrInvalidRequest, so a bad view never reaches the merge.
+// NewSquash builds the squash merge of pr: SquashSubject, SquashSummary then trailers, bound to the PR's head.
 func NewSquash(pr PR, trailers []Trailer) (MergeRequest, error) {
 	switch {
 	case pr.Repo == "" || pr.Number <= 0:

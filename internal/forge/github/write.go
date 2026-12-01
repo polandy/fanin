@@ -88,9 +88,7 @@ func (c *Client) PostStatus(ctx context.Context, st forge.Status) error {
 	return err
 }
 
-// SquashMerge merges now, bound to req.HeadSHA. It reads the PR first and stops on a bad view or a moved head
-// (forge.ErrHeadMoved); a network failure is retried after each of MergeRetryDelays, and the PR is checked for
-// MERGED before every retry (see SCENARIOS MG-6).
+// SquashMerge merges req.HeadSHA now, re-reading the PR before every network retry (see SCENARIOS MG-6).
 func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {
 		return err

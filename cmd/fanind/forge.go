@@ -171,9 +171,7 @@ func (f *forges) ReviewText(ctx context.Context, p config.Project, pr int) (stri
 	return review.LatestText(comments)
 }
 
-// Merge squash-merges PR pr of p bound to head (the PR's current head when empty): subject "<title> (#n)", body the
-// PR summary and p's merge trailers. A PR already merged is success, a moved head is forge.ErrHeadMoved, and the
-// forge retries a network failure only after checking for MERGED (SCENARIOS MG-6).
+// Merge squash-merges PR pr of p bound to head ("" is its current head) with p's merge trailers (SCENARIOS MG-6).
 func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head string) error {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {

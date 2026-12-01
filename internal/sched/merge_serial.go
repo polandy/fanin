@@ -42,8 +42,7 @@ const (
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
 
-// Merger squash-merges one green PR of a project, bound to head; an empty head binds to the forge's current head.
-// A head that moved is forge.ErrHeadMoved.
+// Merger squash-merges one green PR bound to head ("" is the current head); a moved head is forge.ErrHeadMoved.
 type Merger interface {
 	Merge(ctx context.Context, p config.Project, pr int, head string) error
 }
@@ -300,8 +299,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	return s.afterMerge(ctx, j, fixFor)
 }
 
-// regate reads the gate once more after another task's merge or under a head-bound go; only a green gate merges,
-// and under such a go only the go's head. It returns the green head the merge binds to (SCENARIOS MG-2, MG-6, MG-12).
+// regate reads the gate again under the lock and returns the green head the merge binds to (MG-2, MG-6, MG-12).
 func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
 	if s.d.Gates == nil {
 		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true

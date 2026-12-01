@@ -164,9 +164,7 @@ func (c *Client) EnableAutoMerge(ctx context.Context, req forge.MergeRequest) er
 	return c.merge(ctx, req, true)
 }
 
-// SquashMerge merges now, bound to req.HeadSHA, and deletes the branch. It reads the PR first: a merged PR is
-// success, a closed one is forge.ErrNotOpen, a moved head is forge.ErrHeadMoved, and an unreadable view stops
-// before the merge. A refused merge whose PR head has since moved is forge.ErrHeadMoved (see SCENARIOS MG-6).
+// SquashMerge merges req.HeadSHA now and deletes the branch; a moved head is forge.ErrHeadMoved (see SCENARIOS MG-6).
 func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {
 		return err
@@ -201,6 +199,7 @@ func (c *Client) mergeNow(ctx context.Context, req forge.MergeRequest) error {
 	return err
 }
 
+// headMoved is the ErrHeadMoved of req when the PR's head is head.
 func headMoved(req forge.MergeRequest, head string) error {
 	return fmt.Errorf("%w: merge %s#%d: head is %s, the merge is for %s; gate the new head first", forge.ErrHeadMoved,
 		req.Repo, req.Number, head, req.HeadSHA)
