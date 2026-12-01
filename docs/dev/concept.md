@@ -179,12 +179,13 @@ One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.
    `hc events` process. Contract test on recorded fixtures; `fanin doctor` checks version and protocol generation.
 4. `feat(runtime)`: `Screen`, `Interrupt` and `Attach` (stream plus input) on `WorkerRuntime`; herdr answers
    `Attach` with a "not supported" sentinel.
-5. `feat(api)`: `POST /runs/{id}/prompt`, `/keys`, `/interrupt`, `/stop` and their CLI commands, for both runtimes.
+5. `feat(api)`: `GET /runs/{id}/screen`, `POST /runs/{id}/prompt`, `/keys`, `/interrupt`, `/kill` and their CLI
+   commands, for both runtimes. Routes, views and controls of steps 5 to 9: [`spec/agent-ui.md`](spec/agent-ui.md).
 6. `feat(sched)`: takeover as a run state with `owner_attached` and `owner_released` events; nudges and stall
    timers pause while it holds.
 7. `feat(api)`: terminal stream route (SSE out, POST in), observe and control modes, owner token.
-8. `feat(ui)`: run panel on the task page: state, prompt box, dialog buttons, live terminal, Take over, Stop.
-9. `feat(cli)`: `fanin attach <task|run>`.
+8. `feat(ui)`: agents list and agent page: state, prompt box, dialog buttons, live terminal, Take over, Stop, Kill.
+9. `feat(cli)`: `fanin attach <task|run>`; then `fanin tui` with the same views.
 10. Spike, then `feat(runtime)`: opencode under hc; the sandbox wrapper wraps any terminal runtime.
 11. `feat(sched)`: workers on remote hosts, with its own spec for worktree preparation there.
 12. Fewer screen reads, one PR each: no trust dialog before start; permission prompts through a hook as a
