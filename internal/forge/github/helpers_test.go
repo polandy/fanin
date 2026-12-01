@@ -17,12 +17,13 @@ const (
 	headSHA = "abc123def456"
 	token   = "ghp_0123456789abcdefghijABCDEFGHIJ012345"
 
-	viewFields = "number,title,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	viewFields = "number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
 	netStderr  = "error connecting to api.github.com: dial tcp: i/o timeout"
 
 	title         = "feat: add the widget"
 	subject       = title + " (#42)"
 	trailerBody   = "Task-Id: t-1"
+	prBody        = "Adds the widget.\n\n- [x] make ci\n"
 	headBranch    = "feat/widget"
 	baseBranch    = "main"
 	flagRepo      = "--repo"
@@ -52,7 +53,7 @@ var (
 // prDoc is the gh pr view answer for PR 42; tests change single fields to break it.
 func prDoc() map[string]any {
 	return map[string]any{
-		"number": number, "title": title, "url": "https://github.com/acme/widget/pull/42",
+		"number": number, "title": title, "body": prBody, "url": "https://github.com/acme/widget/pull/42",
 		keyState: "OPEN", "mergeable": "MERGEABLE", "headRefName": headBranch, "headRefOid": headSHA,
 		"baseRefName": baseBranch,
 		keyRollup: []any{

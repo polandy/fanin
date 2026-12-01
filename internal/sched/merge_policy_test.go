@@ -2,6 +2,7 @@ package sched
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -156,6 +157,29 @@ func TestMergePolicy(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("MG-6_MG-12_the_merge_is_bound_to_the_head_of_the_go", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyGo, nil, forge.KindGitHub, codeFile)
+		r.start()
+		r.readyPR()
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{greenPR().HeadSHA}, r.m.boundHeads()); diff != "" {
+			t.Errorf("bound heads (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("MG-6_a_head_the_forge_says_moved_waits_for_a_new_go", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyGo, nil, forge.KindGitHub, codeFile)
+		r.m.err = fmt.Errorf("%w: head branch was modified", forge.ErrHeadMoved)
+		r.start()
+		r.readyPR()
+		r.goMerge("a1")
+		if v := r.verdicts(2); v[1] != goReady {
+			t.Errorf("verdicts = %q, want a new ready verdict after the moved head", v)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s", got, model.TaskGating)
 		}
 	})
 	t.Run("MG-12_a_fix_after_a_red_re_gate_needs_a_new_go", func(t *testing.T) {

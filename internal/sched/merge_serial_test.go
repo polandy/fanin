@@ -67,22 +67,30 @@ func (l *mergeLog) all() []string {
 	return append([]string(nil), l.lines...)
 }
 
-// fakeMerger logs each merge and fails it with err.
+// fakeMerger logs each merge with the head it is bound to and fails it with err.
 type fakeMerger struct {
 	log    *mergeLog
 	mu     sync.Mutex
 	err    error
 	during func()
+	heads  []string
 }
 
-func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int) error {
+func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.heads = append(f.heads, head)
 	f.log.add("merge #" + strconv.Itoa(pr))
 	if f.during != nil {
 		f.during()
 	}
 	return f.err
+}
+
+func (f *fakeMerger) boundHeads() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.heads...)
 }
 
 // fakeHookRunner logs each hook run and fails it with err; while hold is set, a run signals on in and waits for

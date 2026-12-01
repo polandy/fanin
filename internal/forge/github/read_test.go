@@ -24,7 +24,7 @@ func TestPR(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := forge.PR{
-			Repo: repo, Number: number, Title: title, URL: "https://github.com/acme/widget/pull/42",
+			Repo: repo, Number: number, Title: title, Body: prBody, URL: "https://github.com/acme/widget/pull/42",
 			State: forge.StateOpen, Mergeable: forge.MergeableYes, HeadBranch: headBranch, HeadSHA: headSHA,
 			BaseBranch: baseBranch,
 			Checks: []forge.Check{
