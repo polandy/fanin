@@ -16,10 +16,15 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 - `AnsweredInPane(run)` answers every open question of the run with `answered in the pane`
   (`owner.AnsweredInPaneAnswer`, logged `owner answer for <run>: answered in the pane`) and moves the task back to
   `running`; nothing is delivered (SCENARIOS WA-3). A run without an open question changes nothing.
-- Kinds: `dialog` (a worker's numbered menu; only an option number is a valid answer) and `transcript` (a
-  question in the worker's output; free text too when `allow_text` is set) and `plan` (a plan revision to approve,
-  drop or answer with feedback; nothing is delivered, the scheduler reads the recorded answer, see [plan](plan.md))
-  and `stuck` (a task that stopped without a result, asked by `AskStuck` with no run and no state change; its
+- `AskRun` asks a run's `tool` question (a worker's `fanin_ask`, [worker contract](worker-contract.md#ask)) once
+  the same way: the same open question is returned, another open `tool` question of the run is answered
+  `superseded by a newer question` (`owner.SupersededQuestionAnswer`). `WaitAnswer(id)` blocks on
+  `store.Changed` until the question is closed and returns it; a canceled context leaves it open (SCENARIOS AW-24).
+- Kinds: `tool` (a worker's `fanin_ask`; an option number, or free text when `allow_text` is set; the answer goes
+  back as the tool result, nothing is typed) and `dialog` (a worker's numbered menu; only an option number is a
+  valid answer) and `transcript` (a question in the worker's output; free text too when `allow_text` is set) and
+  `plan` (a plan revision to approve, drop or answer with feedback; nothing is delivered, the scheduler reads the
+  recorded answer, see [plan](plan.md)) and `stuck` (a task that stopped without a result, asked by `AskStuck` with no run and no state change; its
   answer runs an owner command, see below).
 - `AskWith(ctx, q, before)` is `Ask` that first runs `before` in the same transaction, so a caller's own write (the
   plan revision) and the question land together or not at all (SCENARIOS PL-3).
@@ -57,8 +62,8 @@ question of another task, one that is not the newest open one, or a revision oth
    option, or a free-text option without text is `ErrInvalidAnswer` and sends nothing (SCENARIOS OA-21). If the text fails after the key went in, the delivery fails and records nothing; the pane then shows the open text field, so type the text there.
 2. Deliver through the `owner.Deliverer`: a key press for a dialog, a prompt for a transcript answer. A failed
    delivery is `owner.ErrDelivery` and records nothing (SCENARIOS OA-3).
-3. Record: in one transition the question is answered (`question_answered` with `owner answer for <run>: <answer>`,
-   SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
+3. Record: in one transition the question is answered and marked as the owner's (`AnsweredBy` `owner`; a pane answer is `pane`,
+   fanin's own closes `fanin`; `question_answered` with `owner answer for <run>: <answer>`, SCENARIOS OA-2) and the task leaves `needs_owner`: to `running` when the question names a run, else `queued`.
    The task write expects the revision read before delivery: a task another writer moved on meanwhile is left as
    that writer left it, and only the question closes (SCENARIOS OA-10).
 

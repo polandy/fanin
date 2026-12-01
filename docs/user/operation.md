@@ -326,6 +326,10 @@ for each run; without them the command refuses to start and names the missing va
   `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
   host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
+- `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
+  optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
+  free text when allowed) and your answer goes back to the worker as the tool result; nothing is typed into the
+  pane. If the run ends first, the question closes with `worker ended: ...`.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file

@@ -40,7 +40,8 @@ type OwnerDelivery struct {
 }
 
 // Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
-// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4).
+// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4). A
+// tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
 	if q.Kind == model.QuestionPlan {
@@ -57,6 +58,9 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	if run.State.Terminal() || run.Worker.Agent == "" {
 		return fmt.Errorf("%w: run %s of question %q is %s; cancel the task or answer a newer question",
 			ErrNoWorker, run.ID, q.ID, run.State)
+	}
+	if q.Kind == model.QuestionTool {
+		return nil
 	}
 	h := handle(q.Project, run)
 	if d.Mode == owner.DeliverKey {

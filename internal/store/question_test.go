@@ -297,3 +297,39 @@ func TestCloseTaskQuestions(t *testing.T) {
 		})
 	})
 }
+
+// TestToolQuestionsCloseWithTheirRun covers SCENARIOS AW-27: a run that ends closes its open tool questions as
+// fanin's own answer; its other questions and other runs' tool questions stay open.
+func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1", "t2")
+	tool := question("t1")
+	tool.ID, tool.Kind = "tool", model.QuestionTool
+	dialog := question("t1")
+	dialog.ID, dialog.Kind = "dialog", model.QuestionDialog
+	other := question("t2")
+	other.ID, other.RunID, other.Kind = "q-other-run", "r2", model.QuestionTool
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, r := range []model.Run{{ID: "r1", TaskID: "t1", Number: 1}, {ID: "r2", TaskID: "t2", Number: 1}} {
+			if err := tx.CreateRun(ctx, r); err != nil {
+				return err
+			}
+		}
+		for _, q := range []model.OwnerQuestion{tool, dialog, other} {
+			if _, err := tx.AskQuestion(ctx, q); err != nil {
+				return err
+			}
+		}
+		return tx.SetRunState(ctx, "r1", model.RunFailed, "pane gone")
+	})
+	got, err := s.Question(ctx, "tool")
+	if want := RunEndedAnswer + "run r1 is failed"; err != nil || got.Answer != want || got.AnsweredBy != model.AnsweredByFanin {
+		t.Errorf("tool question %+v %v, want closed by fanin with %q", got, err, want)
+	}
+	for _, id := range []string{"dialog", "q-other-run"} {
+		if q, err := s.Question(ctx, id); err != nil || q.Answer != "" {
+			t.Errorf("question %s = %+v %v, want still open", id, q, err)
+		}
+	}
+}

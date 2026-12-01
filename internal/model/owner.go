@@ -49,10 +49,12 @@ const (
 	// QuestionStuck asks the owner what becomes of a task that stopped; the answer runs an owner command (see
 	// SCENARIOS OA-13, OA-15).
 	QuestionStuck QuestionKind = "stuck"
+	// QuestionTool is asked through the worker's fanin_ask tool; the answer is its tool result (see SCENARIOS AW-24).
+	QuestionTool QuestionKind = "tool"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

@@ -13,6 +13,9 @@ import (
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
 	asked_at, answered_at, task_revision, answered_by`
 
+// RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-27).
+const RunEndedAnswer = "worker ended: "
+
 // AskQuestion stores a validated owner question, with a new ID when q.ID is empty and kind transcript when q.Kind
 // is empty, at the task's current revision, and appends question_asked.
 func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, error) {
@@ -150,6 +153,24 @@ func (t *Tx) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.Own
 		return model.OwnerQuestion{}, notFound(err, "open question of task", string(task))
 	}
 	return q, nil
+}
+
+// closeRunToolQuestions closes the open tool questions of a run that ended in state (see SCENARIOS AW-27).
+func (t *Tx) closeRunToolQuestions(ctx context.Context, run model.RunID, state model.RunState) error {
+	open, err := t.OpenRunQuestions(ctx, run)
+	if err != nil {
+		return err
+	}
+	for _, q := range open {
+		if q.Kind != model.QuestionTool {
+			continue
+		}
+		if err := t.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", RunEndedAnswer, run, state),
+			model.AnsweredByFanin); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // OpenRunQuestions returns the unanswered questions of a run inside the transaction, oldest first.

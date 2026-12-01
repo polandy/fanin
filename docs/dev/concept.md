@@ -51,7 +51,8 @@ scenarios fanin must pass.
   opencode runtime are further adapters behind the same interface. Nothing outside `internal/runtime` knows
   which one runs a task.
 - Workers report their result through a small MCP tool (`fanin_report`, plus `fanin_progress` as a heartbeat, and
-  `fanin_verify`, which has fanind run the project's fast checks and answer once);
+  `fanin_verify`, which has fanind run the project's fast checks and answer once, and `fanin_ask`, which asks the
+  owner a decision and answers with the owner's answer);
   a `result.json` in the run directory is the fallback for workers without MCP. The worker's agent hooks send a
   heartbeat on every tool call and refuse a stop without a result. Pane text is read only to detect dialogs and
   stalls (the fingerprint only for runs without hooks), never to find the result.

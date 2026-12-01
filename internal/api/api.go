@@ -102,6 +102,8 @@ type Config struct {
 	Reports Reports
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
+	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.
+	Ask Asker
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
 	// Placement is every configured project's host and max_parallel, in config order; it feeds the host capacity.
