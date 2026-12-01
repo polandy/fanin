@@ -208,7 +208,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	var allow listFlag
 	fs.Var(&allow, "allow", "repo-relative path or glob the task may change (repeatable)")
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
-	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch")
+	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch, makes the task high priority by default")
 	priority := fs.String("priority", "", "high or normal (default normal); a high task starts first")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err

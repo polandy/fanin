@@ -55,7 +55,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first ready task (high, then owner, then oldest; CH-6) that no picker or hold blocks.
+// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
@@ -63,7 +63,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
-			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
+			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
 	})
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {

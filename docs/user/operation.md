@@ -99,8 +99,10 @@ fanin task priority t3 high                                         # let queued
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
-- A task's priority is `high` or `normal` (the default). When a slot is free, fanind starts the ready tasks of the
-  project high first, then owner tasks, then the oldest; a task with `--after` still waits until its waits are done.
+- A task's priority is `high` or `normal` (the default; `high` for a task added with `--pr`). When a slot is free,
+  fanind starts the ready tasks of the project high first, then tasks that continue an open PR (`--pr`), then owner
+  tasks, then the oldest, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
+  waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
