@@ -2,6 +2,8 @@ package sched
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -242,4 +244,30 @@ func TestChainRestart(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS SP-18
+func TestSettled(t *testing.T) {
+	t.Run("SP-18_not_settled_between_the_gate_lease_and_the_merge_lease", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		var mu sync.Mutex
+		var seen []bool
+		r.logs.on = func(line string) {
+			if strings.Contains(line, "sched: gate verdict") {
+				calm := r.calm()
+				mu.Lock()
+				seen = append(seen, calm)
+				mu.Unlock()
+			}
+		}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		mu.Lock()
+		defer mu.Unlock()
+		if diff := cmp.Diff([]bool{false}, seen); diff != "" {
+			t.Errorf("calm while the loop applies the gate verdict and starts the merge (-want +got):\n%s", diff)
+		}
+	})
 }

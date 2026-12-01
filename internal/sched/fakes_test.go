@@ -237,15 +237,19 @@ func (f *fakeUnpushed) asked() []string {
 	return append([]string(nil), f.branches...)
 }
 
-// syncBuffer is a log sink the loop and its goroutines write concurrently.
+// syncBuffer is a log sink the loop and its goroutines write concurrently; on, when set, sees every line.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
+	on  func(line string)
 }
 
 func (b *syncBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.on != nil {
+		b.on(string(p))
+	}
 	return b.buf.Write(p)
 }
 
