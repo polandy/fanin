@@ -197,6 +197,7 @@ Settings, in a project file or under `defaults`:
 |---|---|---|---|
 | `base` | string | `main` | the branch PRs aim at |
 | `worker_kind` | kind name | `claude` | |
+| `worker_runtime` | `herdr` \| `hc` | `herdr` | terminal runtime of the project's interactive workers; `hc` needs hc 0.1.22 or newer and runs Claude kinds only (rule `runtime-kind`); a live run keeps the runtime it started in |
 | `model` | string | none | checked against the kind's `models` |
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |

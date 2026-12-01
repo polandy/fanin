@@ -61,6 +61,15 @@ const (
 	RuntimeHeadless = "headless"
 )
 
+// worker_runtime values: the terminal runtime of a project's interactive workers.
+const (
+	WorkerRuntimeHerdr = "herdr"
+	WorkerRuntimeHC    = "hc"
+)
+
+// WorkerKindOpencode is the worker kind the opencode sandbox runs; its wrapper only wraps herdr.
+const WorkerKindOpencode = "opencode"
+
 // oc_merge values.
 const (
 	OCMergeAuto   = "auto"
@@ -192,6 +201,7 @@ type Project struct {
 	Base          string   `yaml:"base"`
 	Fallback      string   `yaml:"fallback,omitempty"`
 	WorkerKind    string   `yaml:"worker_kind"`
+	WorkerRuntime string   `yaml:"worker_runtime"`
 	Model         string   `yaml:"model,omitempty"`
 	ReviewSkill   string   `yaml:"review_skill"`
 	ReviewModel   string   `yaml:"review_model"`
