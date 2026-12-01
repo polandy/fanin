@@ -254,6 +254,10 @@ the owner token, reports the run token and webhooks their signature. To open the
 host's LAN address (workers then reach the daemon there too) or put a reverse proxy in front; serve the proxy over
 HTTPS, since the UI sends the owner token with every command.
 
+`GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
+whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+read, or that left the config, keeps its entry with `error` saying why.
+
 ## Driving fanin from Claude Code
 
 The repository ships four skills in `.claude/skills/` for an orchestrating Claude Code session that works against a

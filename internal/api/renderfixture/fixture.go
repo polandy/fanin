@@ -18,7 +18,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/palette"
 )
 
 // Token is the owner token of the fixture server; it opens nothing but the fixture.
@@ -102,7 +101,7 @@ func (f *Fixture) validate() error {
 		if !projects[p.Name] {
 			return bad("project_info names project %q, which is not in \"projects\"; add it or drop the entry", p.Name)
 		}
-		if _, err := palette.Of(p.Name, p.Color); err != nil {
+		if _, _, err := api.ProjectColor(p.Name, p.Color); err != nil {
 			return bad("project_info: %v", err)
 		}
 	}
@@ -159,13 +158,9 @@ func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
 		return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errNoProjectInfo, project)
 	}
 	p := f.ProjectInfo[i]
-	color, err := palette.Of(p.Name, p.Color)
+	color, source, err := api.ProjectColor(p.Name, p.Color)
 	if err != nil {
 		return wire.ProjectInfo{}, err
-	}
-	source := wire.ColorDerived
-	if p.Color != "" {
-		source = wire.ColorOverride
 	}
 	kind, runtime := f.Kind(project, "")
 	return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: kind, Runtime: runtime,

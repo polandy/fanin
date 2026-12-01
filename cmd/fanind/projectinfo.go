@@ -20,13 +20,9 @@ func projectInfo(cfg config.Config) api.ProjectResolver {
 			return wire.ProjectInfo{}, fmt.Errorf("%w: %q; add projects/%s.yaml or let its tasks finish",
 				errProjectNotConfigured, name, name)
 		}
-		color, err := p.EffectiveColor()
+		color, source, err := api.ProjectColor(p.Name, p.Color)
 		if err != nil {
 			return wire.ProjectInfo{}, fmt.Errorf("project %q: %w", name, err)
-		}
-		source := wire.ColorDerived
-		if p.Color != "" {
-			source = wire.ColorOverride
 		}
 		return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
 			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, Color: color,

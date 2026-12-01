@@ -154,6 +154,19 @@ func projectOrder(configured []string, seen map[string]bool) []string {
 	return append(out, rest...)
 }
 
+// ProjectColor is the colour of project and where it comes from: override when set, else the derived one. An
+// override outside the palette is palette.ErrUnknown (SCENARIOS UI-5, UI-6).
+func ProjectColor(project, override string) (color, source string, err error) {
+	color, err = palette.Of(project, override)
+	if err != nil {
+		return "", "", err
+	}
+	if override != "" {
+		return color, wire.ColorOverride, nil
+	}
+	return color, wire.ColorDerived, nil
+}
+
 // projectInfo is the info entry of project; resolve may be nil. A resolve error keeps the entry with the error.
 func projectInfo(project string, paused bool, resolve ProjectResolver) wire.ProjectInfo {
 	info := wire.ProjectInfo{Color: palette.Derived(project), ColorSource: wire.ColorDerived}
