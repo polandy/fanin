@@ -136,3 +136,21 @@ Every setting is a flag or an environment variable, never read from the repo:
 `make build` stamps the version from `git describe`. See it with `fanin version`, in the `version` field of
 `/api/v1/health` and `/api/v1/snapshot` (next to the `commit`), on the first line of `fanin status`, and as the
 metric `fanin_build_info{version="...",commit="..."}`.
+
+### Self-deploy after a merge to fanin's own repo
+
+A merge to the daemon's own repository leaves the running daemon behind the merged head. Make the step explicit:
+
+1. Set `post_merge_hook` of the fanin project to `scripts/deploy-self.sh record` with `FANIN_STATE_DIR` set to the
+   daemon's state directory (the `state` directory next to the store). It fetches the repo and records `origin/main`
+   as the merged head; it does not restart anything.
+2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, waits until no
+   merge is in flight (`fanin deploy idle`: no task in `post_merge`, no live project lock; `FANIN_IDLE_TIMEOUT`,
+   default 1800 s, then it fails and upgrades nothing), runs `upgrade.sh` on exactly that commit and records it as
+   deployed. The restart is safe at that point: tasks, leases and timers are in the store.
+3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
+   older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
+   carries the same.
+
+`deploy-self.sh` takes `FANIN_STATE_DIR` (required), `FANIN_REPO`, `FANIN_REF` (default `origin/main`),
+`FANIN_CLI` (default `fanin`), `FANIN_IDLE_TIMEOUT`, `FANIN_IDLE_INTERVAL` and the variables of `upgrade.sh`.

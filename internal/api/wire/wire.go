@@ -221,7 +221,9 @@ type Snapshot struct {
 	// Version is the build version of the running fanind.
 	Version string `json:"version"`
 	// Commit is the commit fanind was built from.
-	Commit    string     `json:"commit"`
+	Commit string `json:"commit"`
+	// Deploy is the self-deploy record; absent when the daemon keeps none (SCENARIOS DP-2).
+	Deploy    *Deploy    `json:"deploy,omitempty"`
 	Projects  []string   `json:"projects"`
 	Tasks     []Task     `json:"tasks"`
 	Runs      []Run      `json:"runs"`

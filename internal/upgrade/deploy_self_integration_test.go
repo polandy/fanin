@@ -1,0 +1,101 @@
+//go:build integration
+
+package upgrade_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// selfEnv is one deploy-self.sh run: the script next to a fake upgrade.sh, a git repo with an origin, and a fake
+// fanin that logs its calls and reports a merge in flight for the first FAKE_BUSY idle polls.
+type selfEnv struct {
+	dir, script, calls string
+	environ            []string
+}
+
+func newSelfEnv(t *testing.T, busy string) *selfEnv {
+	t.Helper()
+	root := t.TempDir()
+	e := &selfEnv{dir: root, calls: filepath.Join(root, "calls")}
+	src, err := os.ReadFile("../../scripts/deploy-self.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.script = filepath.Join(root, "scripts", "deploy-self.sh")
+	write(t, e.script, string(src))
+	write(t, filepath.Join(root, "scripts", "upgrade.sh"), "#!/bin/sh\necho \"upgrade $*\" >> \"$CALLS\"\n")
+	write(t, filepath.Join(root, "fakebin", "fanin"), `#!/bin/sh
+echo "fanin $*" >> "$CALLS"
+if [ "$2" = idle ]; then
+  n=$(cat "$BUSY_FILE" 2>/dev/null || echo "$FAKE_BUSY")
+  [ "$n" -gt 0 ] && { echo $((n - 1)) > "$BUSY_FILE"; exit 1; }
+fi
+exit 0
+`)
+	origin, repo := filepath.Join(root, "origin"), filepath.Join(root, "repo")
+	for _, c := range [][]string{{"init", "-q", "--bare", origin}, {"init", "-q", repo},
+		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"},
+		{"-C", repo, "remote", "add", "origin", origin}, {"-C", repo, "push", "-q", "origin", "HEAD:refs/heads/main"}} {
+		if out, err := run(t, root, nil, "git", c...); err != nil {
+			t.Fatalf("git %v: %v\n%s", c, err, out)
+		}
+	}
+	e.environ = []string{"CALLS=" + e.calls, "BUSY_FILE=" + filepath.Join(root, "busy"), "FAKE_BUSY=" + busy,
+		"PATH=" + filepath.Join(root, "fakebin") + ":" + os.Getenv("PATH"), "FANIN_REPO=" + repo,
+		"FANIN_STATE_DIR=" + filepath.Join(root, "state"), "FANIN_IDLE_INTERVAL=0", "FANIN_IDLE_TIMEOUT=3"}
+	return e
+}
+
+func (e *selfEnv) log(t *testing.T) string {
+	t.Helper()
+	b, _ := os.ReadFile(e.calls)
+	return string(b)
+}
+
+// see SCENARIOS DP-3: the deploy records the merged head, waits for no merge in flight, upgrades that commit and
+// records it as deployed.
+func TestDeploySelfWaitsThenDeploys(t *testing.T) {
+	e := newSelfEnv(t, "2")
+	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
+		t.Fatalf("deploy: %v\n%s", err, out)
+	}
+	calls := e.log(t)
+	if strings.Count(calls, "fanin deploy idle") != 3 {
+		t.Errorf("want 3 idle polls (2 busy, 1 idle), calls:\n%s", calls)
+	}
+	order := []string{"fanin deploy merged", "fanin deploy idle", "upgrade ", "fanin deploy deployed"}
+	at := 0
+	for _, w := range order {
+		i := strings.Index(calls[at:], w)
+		if i < 0 {
+			t.Fatalf("calls miss %q in order:\n%s", w, calls)
+		}
+		at += i + len(w)
+	}
+}
+
+// see SCENARIOS DP-3: a merge still in flight at the timeout deploys nothing and fails.
+func TestDeploySelfTimesOutBusy(t *testing.T) {
+	e := newSelfEnv(t, "1000")
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err == nil || !strings.Contains(out, "still in flight") {
+		t.Fatalf("want a busy failure, got %v\n%s", err, out)
+	}
+	if calls := e.log(t); strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deployed") {
+		t.Errorf("a busy deploy ran the upgrade:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-1: record only notes the merged head.
+func TestDeploySelfRecord(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	if out, err := run(t, e.dir, e.environ, "bash", e.script, "record"); err != nil {
+		t.Fatalf("record: %v\n%s", err, out)
+	}
+	if calls := e.log(t); !strings.Contains(calls, "fanin deploy merged") || strings.Contains(calls, "upgrade") {
+		t.Errorf("calls:\n%s", calls)
+	}
+}
