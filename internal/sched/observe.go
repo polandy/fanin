@@ -11,7 +11,7 @@ import (
 )
 
 // The wait before a lost observation starts again: it doubles from ObserveBackoffMin up to ObserveBackoffMax
-// (SCENARIOS WD-10).
+// (SCENARIOS WD-11).
 const (
 	ObserveBackoffMin = 10 * time.Second
 	ObserveBackoffMax = 5 * time.Minute
@@ -91,7 +91,7 @@ func (s *Scheduler) nextObserveWake() time.Time {
 }
 
 // retryObservers starts the due observations again and asks the owner about each status unknown past its limit
-// (SCENARIOS WD-10).
+// (SCENARIOS WD-11).
 func (s *Scheduler) retryObservers(ctx context.Context) {
 	now := s.d.Clock.Now()
 	for _, w := range s.watched {

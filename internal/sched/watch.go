@@ -27,7 +27,7 @@ type watch struct {
 	streaming bool
 	retryAt   time.Time
 	backoff   time.Duration
-	// asked is set once the owner was asked about this unknown stretch (WD-10).
+	// asked is set once the owner was asked about this unknown stretch (WD-11).
 	asked bool
 	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
@@ -125,7 +125,7 @@ func (s *Scheduler) end(ctx context.Context, task model.Task, detail string, fai
 }
 
 // watch observes the run's worker until it is unwatched; an observation that cannot start or ends leaves the
-// status unknown and is started again with a backoff (WD-10).
+// status unknown and is started again with a backoff (WD-11).
 func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
 	w := &watch{project: project, run: run}
 	s.watched[run.ID] = w
