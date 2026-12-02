@@ -1,0 +1,10 @@
+test	Run tests	2026-12-01T10:00:00.1234567Z === RUN   TestA
+test	Run tests	2026-12-01T10:00:00.2Z --- FAIL: TestGate (0.01s)
+test	Run tests	2026-12-01T10:00:00.2Z     --- FAIL: TestGate/sub (0.00s)
+test	Run tests	2026-12-01T10:00:00.2Z         gate_test.go:42: got red, want green
+test	Run tests	2026-12-01T10:00:00.3Z FAIL
+test	Run tests	2026-12-01T10:00:00.3Z FAIL	github.com/polandy/fanin/internal/gate	0.012s
+test	Run tests	2026-12-01T10:00:01Z --- FAIL: TestSched (0.02s)
+test	Run tests	2026-12-01T10:00:01Z FAIL	github.com/polandy/fanin/internal/sched	0.5s
+test	Run tests	2026-12-01T10:00:01Z ##[error]Process completed with exit code 1.
+lint	golangci-lint	2026-12-01T10:00:02Z internal/x/x.go:3:2: unused variable y (unused)
