@@ -125,9 +125,11 @@ func TestDeploySelfSkipsDocsOnlyMerge(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", c, err, o)
 		}
 	}
-	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
-	if err != nil || !strings.Contains(out, "nothing to deploy") {
-		t.Fatalf("deploy = %v, want a skip:\n%s", err, out)
+	for _, action := range []string{"record", "deploy"} {
+		out, err := run(t, e.dir, e.environ, "bash", e.script, action)
+		if err != nil || !strings.Contains(out, "nothing to deploy") {
+			t.Fatalf("%s = %v, want a skip:\n%s", action, err, out)
+		}
 	}
 	if calls := e.log(t); strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deploy merged") {
 		t.Errorf("a docs-only merge ran the upgrade or recorded a merged head:\n%s", calls)

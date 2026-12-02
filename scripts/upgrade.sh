@@ -11,7 +11,7 @@
 #   --unit NAME     $FANIN_UNIT         systemd unit (default fanind)
 #   --systemctl CMD $FANIN_SYSTEMCTL    systemctl command, e.g. "sudo systemctl" (default systemctl)
 #   --timeout SECS  $FANIN_HEALTH_TIMEOUT   wait for the new version (default 60)
-#   --smoke CMD     $FANIN_SMOKE        optional spawn smoke check, run with the new build's bin dir in
+#   --smoke EXE     $FANIN_SMOKE        optional spawn smoke check (one executable), run with the new build's bin dir in
 #                                       FANIN_NEW_BIN_DIR before anything is installed; non-zero stops the upgrade
 #   --interval SECS $FANIN_HEALTH_INTERVAL  pause between health polls (default 1)
 set -euo pipefail
