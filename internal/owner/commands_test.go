@@ -206,6 +206,11 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+const (
+	fixTitle     = "fix CI"
+	otherProject = "other-project"
+)
+
 func TestAddCIHold(t *testing.T) {
 	ctx := context.Background()
 	queue := func(t *testing.T, e *env, task model.Task) {
@@ -218,7 +223,7 @@ func TestAddCIHold(t *testing.T) {
 	}
 	t.Run("MG-8_CH-8_opens_a_ci_hold_with_the_fix_task", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: "fix CI", Shape: model.ShapePR})
+		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: fixTitle, Shape: model.ShapePR})
 		id, err := e.svc.AddCIHold(ctx, proj, "fix1", "job timeout")
 		if err != nil || id == "" {
 			t.Fatalf("AddCIHold = %q %v, want an ID", id, err)
@@ -240,14 +245,14 @@ func TestAddCIHold(t *testing.T) {
 	})
 	t.Run("MG-8_fix_task_of_another_project", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: "other", Title: "fix CI", Shape: model.ShapePR})
+		queue(t, e, model.Task{ID: "fix1", Project: otherProject, Title: fixTitle, Shape: model.ShapePR})
 		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
 		}
 	})
 	t.Run("MG-8_finished_fix_task", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: "fix CI", Shape: model.ShapePR})
+		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: fixTitle, Shape: model.ShapePR})
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "fix1", model.TaskCanceled, "")
 		}); err != nil {
