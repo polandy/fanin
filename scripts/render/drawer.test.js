@@ -25,7 +25,7 @@ function snapshotOf() {
   tasks.push({ ...task('ask', 'needs_owner'), created_at: later(1) });
   tasks.push({ ...task('bad', 'failed'), created_at: later(2) });
   tasks.push({ ...task('fix', 'running'), created_at: later(3) });
-  tasks.push({ ...task('rdy', 'gating', { pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234', summary: 'CI green, review passed' } }), created_at: later(4) });
+  tasks.push({ ...task('rdy', 'gating', { pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234def5678', reviewer: 'claude', summary: 'CI green, review passed' }, pr_url: 'https://forge.test/p/pulls/7' }), created_at: later(4) });
   return {
     version: 'test', last_seq: 1, projects: ['p'], tasks, runs: [], holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'fix', created_at: later(0) }],
     locks: [], hosts: [], project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue' }],
@@ -116,6 +116,30 @@ test('UI-14 the detail drawer', async (t) => {
       assert.deepStrictEqual(await graph(page), before);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
+  });
+
+  await t.test('UI-17 the gate verdict renders as text: gate, state, PR link, head cut to 7, reviewer', async () => {
+    const { context, page } = await open(browser, daemon.base);
+    try {
+      await pick(page, 'rdy');
+      await page.locator('#drawer .facts').waitFor();
+      const facts = await page.locator('#drawer .facts').evaluate((dl) => [...dl.children].map((n) => n.textContent));
+      assert.deepStrictEqual(facts, ['Gate', 'github', 'State', 'green', 'PR', '#7', 'Head', 'abc1234', 'Reviewer', 'claude']);
+      assert.strictEqual(await page.locator('#drawer .facts a').getAttribute('href'), 'https://forge.test/p/pulls/7');
+      assert.ok(!(await page.locator('#drawer').innerText()).includes('[object'));
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-17 both task link forms open the task page', async () => {
+    for (const hash of ['#task/ask', '#/task/ask']) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 600 } });
+      try {
+        const page = await context.newPage();
+        await page.goto(daemon.base + '/' + hash);
+        await page.waitForSelector('main h2');
+        assert.strictEqual(await page.locator('main h2').innerText(), 'Task ask', hash);
+      } finally { await context.close(); }
+    }
   });
 
   await t.test('a question is answered with its id and revision', async () => {

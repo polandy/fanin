@@ -105,10 +105,15 @@ function pipeQuestion(q) {
   return [el('p', { class: 'qtext' }, q.question), el('div', { class: 'options' }, opts), free];
 }
 
-function pipeVerdict(g) {
+// HEAD_CHARS is the length a commit id is cut to.
+const HEAD_CHARS = 7;
+
+function pipeVerdict(t) {
+  const g = t.gate_verdict;
   if (!g) return [];
-  const rows = [['Gate', g.gate], ['State', g.state], ['Head', g.head], ['Reviewer', g.reviewer]].filter((r) => r[1]);
-  return [el('p', {}, g.summary), el('dl', { class: 'facts' }, rows.map((r) => [el('dt', {}, r[0]), el('dd', {}, r[1])]))];
+  const pr = g.pr ? (t.pr_url ? el('a', { href: t.pr_url, target: '_blank', rel: 'noopener' }, '#' + g.pr) : '#' + g.pr) : '';
+  const rows = [['Gate', g.gate], ['State', g.state], ['PR', pr], ['Head', (g.head || '').slice(0, HEAD_CHARS)], ['Reviewer', g.reviewer]].filter((r) => r[1]);
+  return [el('p', {}, g.summary), el('dl', { class: 'facts' }, rows.flatMap((r) => [el('dt', {}, r[0]), el('dd', {}, r[1])]))];
 }
 
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
@@ -121,14 +126,14 @@ function pipeNow(t, ps) {
   if (q) {
     parts.push(...pipeQuestion(q));
   } else if (ps === 'ready') {
-    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t.gate_verdict));
+    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
     acts.push(el('button', { class: 'go' + (pipeArmed === DRAWER_ARMED_GO + t.id ? ' armed' : ''),
       onclick: pipeArm(DRAWER_ARMED_GO + t.id, () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go'))) },
     pipeArmed === DRAWER_ARMED_GO + t.id ? 'Confirm go' : 'Go'));
   } else if (ps === 'fixing') {
-    parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t.gate_verdict));
+    parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
-    parts.push(el('p', {}, el('b', {}, 'Waiting for the gate.')), ...pipeVerdict(t.gate_verdict));
+    parts.push(el('p', {}, el('b', {}, 'Waiting for the gate.')), ...pipeVerdict(t));
   } else if (t.state === 'failed' || t.state === 'paused') {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),

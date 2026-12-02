@@ -31,7 +31,7 @@ function snapshotOf() {
     version: 'test', last_seq: 1, projects: ['z', 'p'], tasks, runs: [], locks: [], hosts: [],
     holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'fix', created_at: at(0) }],
     project_info: [{ name: 'z', max_parallel: 2, color: 'teal' }, { name: 'p', max_parallel: 2, color: 'blue' }],
-    questions: [{ id: 'qq1', task_id: 'ask', project: 'p', kind: 'choice', allow_text: false, question: 'Which store?', recommended: 1,
+    questions: [{ id: 'qq1', task_id: 'ask', project: 'p', kind: 'choice', allow_text: true, question: 'Which store?', recommended: 1,
       options: [{ label: 'sqlite' }, { label: 'postgres' }], task_revision: 3, asked_at: at(4) }],
     board: [{ project: 'z', done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] },
       { project: 'p', done: { count: 3, newest: [{ id: 'd1', title: 'Old one', state: 'done' }, { id: 'd2', title: 'Old two', state: 'done' }] },
@@ -41,11 +41,12 @@ function snapshotOf() {
 
 async function stubDaemon() {
   const posts = [];
+  const live = { snap: snapshotOf };
   const sockets = new Set();
   const server = http.createServer((req, res) => {
     if (req.url === '/api/v1/snapshot') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(snapshotOf()));
+      res.end(JSON.stringify(live.snap()));
     } else if (req.url.startsWith('/api/v1/events')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(': open\n\n');
@@ -66,18 +67,18 @@ async function stubDaemon() {
   });
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, close: () => { for (const s of sockets) s.destroy(); server.close(); } };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, live, close: () => { for (const s of sockets) s.destroy(); server.close(); } };
 }
 
-async function open(browser, daemon) {
+async function open(browser, daemon, hash = '#pipeline', ready = '.mproj') {
   const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), ['fanin-owner-token', TOKEN]);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   daemon.posts.length = 0;
-  await page.goto(daemon.base + '/#pipeline');
-  await page.waitForSelector('.mproj');
+  await page.goto(daemon.base + '/' + hash);
+  await page.waitForSelector(ready);
   return { context, page, errors };
 }
 
@@ -125,7 +126,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mproj[data-project="z"] .mproj-h').tap();
-      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 3);
+      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 2);
       await page.locator('.mproj[data-project="p"] .mproj-h').tap();
       assert.strictEqual(await page.locator('.mproj[data-project="p"] .mrow').count(), 0);
       await page.locator('.mproj[data-project="p"] .mproj-h').tap();
@@ -228,6 +229,61 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       await page.locator('#review .rclose').tap();
       await page.waitForSelector('#review', { state: 'hidden' });
       assert.ok(await page.locator('.mproj').count() > 0, 'leaving shows the phone view again');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-17 the phone opens on the pipeline, the desktop on the inbox', async () => {
+    const phone = await open(browser, daemon, '', '.mproj');
+    try {
+      assert.strictEqual(await phone.page.locator('nav a.active, #tabbar .active').first().getAttribute('data-view'), 'pipeline');
+    } finally { await phone.context.close(); }
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    try {
+      const page = await context.newPage();
+      await page.goto(daemon.base + '/');
+      await page.waitForSelector('main .card, main .muted');
+      assert.strictEqual(await page.locator('.mproj').count(), 0);
+      assert.strictEqual(await page.locator('.card .options').count(), 1, 'the inbox lists the question');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-17 nothing waits for you only when the Needs you count is zero', async () => {
+    const calm = () => ({ ...snapshotOf(), questions: [], holds: [], tasks: [task('r1', 'z', 'running')] });
+    const noQuestion = () => ({ ...snapshotOf(), questions: [], tasks: snapshotOf().tasks.filter((x) => x.id !== 'ask') });
+    for (const [name, snap, quiet] of [['holds and failures but no question', noQuestion, false], ['nothing at all', calm, true]]) {
+      daemon.live.snap = snap;
+      const { context, page } = await open(browser, daemon, '#inbox', 'main');
+      try {
+        const badge = await page.locator('#needs-tab .badge').innerText();
+        const text = await page.locator('main').innerText();
+        assert.strictEqual(/Nothing waits for you/.test(text), quiet, `${name}: ${text}`);
+        assert.strictEqual(badge === '0', quiet, `${name}: badge ${badge}`);
+        if (!quiet) assert.match(text, new RegExp(badge + ' item'));
+      } finally { await context.close(); daemon.live.snap = snapshotOf; }
+    }
+  });
+
+  await t.test('UI-17 form fields stay at 16 px or more so iOS does not zoom on focus', async () => {
+    const { context, page } = await open(browser, daemon, '#inbox', '.card input[name=text]');
+    try {
+      const sizes = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
+      assert.ok(sizes.length > 0);
+      assert.deepStrictEqual(sizes.filter((n) => n < 16), []);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-17 an open card lists the tasks that move or need the owner, the queued ones fold', async () => {
+    const { context, page } = await open(browser, daemon);
+    try {
+      await page.locator('.mproj[data-project="z"] .mproj-h').tap();
+      const ids = () => page.locator('.mproj[data-project="z"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
+      assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2']);
+      const stub = page.locator('.mproj[data-project="z"] .mstub');
+      assert.strictEqual((await stub.innerText()).trim(), '1 queued · show');
+      await stub.tap();
+      assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2', 'z4']);
+      assert.strictEqual((await page.locator('.mproj[data-project="z"] .mstub').innerText()).trim(), '1 queued · hide');
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mstub').count(), 1, 'p has only the done fold: nothing queued');
     } finally { await context.close(); }
   });
 
