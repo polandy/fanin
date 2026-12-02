@@ -277,6 +277,15 @@ hand as repo admin:
 This is only for a fix of fanind itself. A PR that touches anything else waits for the daemon's review, however
 long that takes.
 
+## Deploying the web UI
+
+The web UI is embedded in the `fanind` binary (`internal/api/web`). After every merge that touches
+`internal/api/web`, deploy `fanind` yourself: a merged UI change is not live until the daemon is rebuilt and
+restarted. Compare the build id in the UI footer, or `commit` in `GET /api/v1/health`, with the merged commit.
+
+Every web and API answer carries `Content-Security-Policy` (own files only, no inline script or style, no
+framing) and `X-Content-Type-Options: nosniff`.
+
 ## Logs
 
 `fanind` logs to stderr, so under systemd `journalctl -u fanind` reads them (`-f` follows, `--since "1 hour ago"`

@@ -2193,6 +2193,13 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
 - Source: the owner-approved phone review of the web UI, 2026-12-02. Test: `scripts/render/drawer.test.js`,
   `scripts/render/phone.test.js` (the `render` CI job), `internal/notify/link_internal_test.go`. Mark: CHANGES (new).
 
+**UI-R01**
+- Every web and API answer carries a `Content-Security-Policy` without `unsafe-inline` (`script-src 'self'`,
+  `manifest-src 'self'`, `frame-ancestors 'none'`) and `X-Content-Type-Options: nosniff`. The page has no inline
+  script or style; `el()` applies `style` through the CSSOM. The UI footer and `GET /api/v1/health` show the build id.
+- Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
+  Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
