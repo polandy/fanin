@@ -114,14 +114,14 @@ type harness struct {
 	hookRun  runtime.Runner
 	stateDir string
 	files    RunFiles
-	// beat feeds Deps.Beat; stats is the loop's counters.
-	beat     func()
-	stats    *metrics.Loop
-	logs     *syncBuffer
-	s        *Scheduler
-	cancel   context.CancelFunc
-	waiting  chan struct{}
-	done     chan error
+	// beatFn feeds Deps.Beat; stats is the loop's counters.
+	beatFn  func()
+	stats   *metrics.Loop
+	logs    *syncBuffer
+	s       *Scheduler
+	cancel  context.CancelFunc
+	waiting chan struct{}
+	done    chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -172,7 +172,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Beat: h.beat, Stats: h.stats,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Beat: h.beatFn, Stats: h.stats,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)

@@ -13,7 +13,7 @@ func TestLoopBeat(t *testing.T) {
 	t.Run("WD-12_a_blocked_loop_stops_feeding_the_watchdog", func(t *testing.T) {
 		var beats atomic.Int64
 		h := newHarness(t, testConfig())
-		h.beat = func() { beats.Add(1) }
+		h.beatFn = func() { beats.Add(1) }
 		h.start()
 		first := beats.Load()
 		if first == 0 {

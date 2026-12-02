@@ -43,6 +43,7 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 	if err != nil {
 		return fmt.Errorf("status: read the snapshot from %s: %w", g.DaemonURL, err)
 	}
+	out.Println("fanind " + snap.Version + " (" + snap.Commit + ")")
 	projects := snap.Projects
 	if len(args) > 0 {
 		for _, p := range args {

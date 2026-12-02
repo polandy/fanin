@@ -20,9 +20,9 @@ import (
 
 const (
 	buildLinePrefix = "fanind "
-	statusToken = "owner-secret"
-	projAlpha   = "alpha"
-	projGamma   = "gamma"
+	statusToken     = "owner-secret"
+	projAlpha       = "alpha"
+	projGamma       = "gamma"
 )
 
 var statusT0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)

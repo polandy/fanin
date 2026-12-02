@@ -24,9 +24,10 @@ vuln:
 	govulncheck $(GO_PKGS)
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
 build:
-	go build -ldflags "-X github.com/polandy/fanin/internal/version.Version=$(VERSION)" -o bin/ ./cmd/...
+	go build -ldflags "-X github.com/polandy/fanin/internal/version.Version=$(VERSION) -X github.com/polandy/fanin/internal/version.Commit=$(COMMIT)" -o bin/ ./cmd/...
 
 vet:
 	go vet $(GO_PKGS)

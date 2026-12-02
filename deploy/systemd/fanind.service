@@ -13,6 +13,9 @@ EnvironmentFile=/etc/fanin/fanind.env
 # systemd starts units with a bare environment: tools fanind runs are found through this PATH.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 StateDirectory=fanin
+# The scheduler loop feeds the watchdog after each completed step; 180 s is well above its 60 s wake-up.
+WatchdogSec=180s
+NotifyAccess=main
 Restart=on-failure
 RestartSec=5s
 NoNewPrivileges=true

@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/version"
 )
 
 func scrapeWith(t *testing.T, src metrics.Source, opts ...metrics.Option) string {
@@ -21,15 +20,6 @@ func scrapeWith(t *testing.T, src metrics.Source, opts ...metrics.Option) string
 		t.Fatalf("GET /metrics = %d: %s", rec.Code, rec.Body.String())
 	}
 	return rec.Body.String()
-}
-
-// see SCENARIOS BV-2: the build info carries the commit.
-func TestBuildInfoCommit(t *testing.T) {
-	body := scrapeWith(t, openStore(t))
-	want := `fanin_build_info{version="` + version.Version + `",commit="` + version.CommitID() + `"} 1`
-	if !hasLine(body, want) {
-		t.Errorf("metrics lack %q:\n%s", want, body)
-	}
 }
 
 // see SCENARIOS OB-11

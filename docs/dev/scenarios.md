@@ -1109,6 +1109,14 @@ These scenarios cover how a hung loop is detected and killed.
   recovers before the limit asks nothing.
 - Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
 
+**WD-12**
+- Given: fanind runs under a service-manager watchdog (`NOTIFY_SOCKET`, `WATCHDOG_USEC`).
+- Then: the scheduler loop sends `WATCHDOG=1` after each completed iteration, at most once per a quarter of the
+  interval. A loop blocked in a step sends nothing, so the manager restarts fanind. Without the variables nothing is
+  sent; a non-positive or non-numeric `WATCHDOG_USEC` is an error naming the variable; a failed send is returned
+  and retried.
+- Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
@@ -1756,6 +1764,14 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   verdict or task is an error.
 - Source: —. Test: `internal/store/transcript_test.go`, `internal/sched/tokens_test.go`. Mark: CHANGES (C-BUDGET).
 
+**OB-11**
+- Given: a running scheduler.
+- Then: `/metrics` lists `fanin_reconcile_repairs_total` (`reconciled` events), `fanin_late_reports_total`
+  (`late_result` events), `fanin_tasks_without_driver` (the last reconciliation pass), `fanin_nudges_avoided_total`
+  (a review, conflict or fix nudge withheld for a spent budget) and `fanin_oldest_gate_episode_seconds` (age at
+  scrape time). Each is 0 without a loop or without the condition.
+- Source: —. Test: `internal/metrics/loop_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+
 ## 21. Task scope
 
 A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.md#task-scope-scenarios-sc-1-sc-2)).
@@ -2028,6 +2044,13 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   (value 1) all carry it.
 - Source: —. Test: `internal/version/version_test.go`, `internal/api/api_test.go`, `internal/metrics/metrics_test.go`,
   `cmd/fanin/main_test.go`. Mark: CHANGES (new).
+
+**BV-2**
+- The build carries its commit (`make build` stamps it, else the VCS data of `go build`, else `unknown`).
+  `GET /api/v1/health` and `GET /api/v1/snapshot` (`commit`), `fanin status` (first line `fanind <version>
+  (<commit>)`) and the metric `fanin_build_info{version,commit}` report it.
+- Source: —. Test: `internal/version/version_test.go`, `internal/api/api_test.go`,
+  `internal/metrics/loop_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES (new).
 
 **UP-1**
 - `scripts/upgrade.sh REF` with a ref that does not build installs nothing and restarts nothing.
