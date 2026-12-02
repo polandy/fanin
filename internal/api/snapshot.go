@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -155,7 +156,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	for _, p := range snap.Projects {
 		snap.ProjectInfo = append(snap.ProjectInfo, projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo))
 	}
-	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open))
+	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open, snap.ProjectInfo))
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
@@ -169,24 +170,55 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	return snap, nil
 }
 
-// pileUps returns why each queued task waits behind its project's open PR; a ci hold's fix task never does.
-func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string]string {
+// pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8).
+func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
+	info []wire.ProjectInfo) map[string]string {
 	fixes := map[model.TaskID]bool{}
 	for _, h := range holds {
 		if h.Kind == model.HoldCI {
 			fixes[h.FixTask] = true
 		}
 	}
+	state := map[model.TaskID]model.Task{}
+	for _, t := range tasks {
+		state[t.ID] = t
+		fixes[t.ID] = fixes[t.ID] || t.FixLane
+	}
+	limits := map[string]model.Limits{}
+	for _, p := range info {
+		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
+			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs)}
+	}
+	classified := map[string][]model.OpenPR{}
+	for project, prs := range open {
+		for _, o := range prs {
+			t := state[o.Task]
+			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
+			classified[project] = append(classified[project], o)
+		}
+	}
 	out := map[string]string{}
 	for _, t := range tasks {
-		if t.State != model.TaskQueued || fixes[t.ID] {
+		if t.State != model.TaskQueued {
 			continue
 		}
-		if o, capped := model.PileUp(t, open[t.Project]); capped {
-			out[string(t.ID)] = o.Reason()
+		lim, ok := limits[t.Project]
+		if !ok {
+			lim = model.Limits{Active: model.DefaultMaxActivePRs, Parked: model.DefaultMaxParkedPRs}
+		}
+		if adm := model.Admit(t, classified[t.Project], lim, fixes[t.ID]); !adm.Admit {
+			out[string(t.ID)] = adm.Reason()
 		}
 	}
 	return out
+}
+
+// mergeHeld reports whether an active hold of project stops the merge of task: any merge or stop hold, and a ci hold
+// unless task is its fix task.
+func mergeHeld(holds []model.Hold, project string, task model.TaskID) bool {
+	return slices.ContainsFunc(holds, func(h model.Hold) bool {
+		return h.Project == project && (h.Kind != model.HoldCI || h.FixTask != task)
+	})
 }
 
 // projectOrder lists the configured projects in order, then every other project in seen, sorted.
@@ -243,7 +275,7 @@ func taskDTO(t model.Task) wire.Task {
 	return wire.Task{
 		ID: string(t.ID), Project: t.Project, Title: t.Title, Prompt: t.Prompt, Shape: string(t.Shape),
 		State: string(t.State), OwnerTask: t.OwnerTask, Priority: string(t.Priority), After: after, Model: t.Model(), ModelRule: t.ModelRule, Labels: t.Labels,
-		Upgrade: t.Upgrade, Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Upgrade: t.Upgrade, FixLane: t.FixLane, Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }
 

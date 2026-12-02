@@ -24,7 +24,7 @@ const (
 
 	openReady      = "ready"
 	openBlocked    = "blocked"
-	openCapped     = "capped"
+	openCapped     = "waits"
 	openNeedsOwner = "needs-owner"
 	openStranded   = "stranded"
 )
@@ -117,7 +117,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 				blocked++
 			case capReason[t.ID] != "":
 				capped++
-				capNote = cmp.Or(capNote, strings.TrimSuffix(capReason[t.ID], ": "+model.PileUpRule))
+				capNote = cmp.Or(capNote, strings.Trim(strings.TrimPrefix(capReason[t.ID], openCapped+" "), "()"))
 			default:
 				ready++
 			}

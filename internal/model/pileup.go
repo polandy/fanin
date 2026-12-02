@@ -5,23 +5,63 @@ import (
 	"fmt"
 )
 
-// OpenPR is a PR that a started, unmerged task of a project holds open (see SCENARIOS CH-8).
+// PRClass says how a project's unmerged PR counts against its PR limits (SCENARIOS CH-8). It is derived from the
+// task's state and holds, never stored.
+type PRClass string
+
+// The PR classes.
+const (
+	// ClassActive is a PR whose task runs, gates or is queued for its own resume.
+	ClassActive PRClass = "active"
+	// ClassParked is a PR whose task waits on a trigger: paused, needs_owner, failed, or gating with its merge held.
+	ClassParked PRClass = "parked"
+	// ClassFree is a PR that no longer counts: done, canceled or merging.
+	ClassFree PRClass = "free"
+)
+
+// Unpark names what moves a parked PR on again.
+type Unpark string
+
+// The unpark triggers.
+const (
+	// UnparkFix is the merge of the fix task of a test that was red outside the PR's diff.
+	UnparkFix Unpark = "fix_merged"
+	// UnparkHold is the lift of the hold that stops the PR's merge.
+	UnparkHold Unpark = "hold_lifted"
+	// UnparkCatchUp is the catch-up after the next merge, for a PR in conflict after its nudges.
+	UnparkCatchUp Unpark = "catch_up"
+	// UnparkOwner is the owner's answer: budget, environment, decision or conflict.
+	UnparkOwner Unpark = "owner"
+)
+
+// OpenPR is a PR that a started, unmerged task of a project holds open (see SCENARIOS CH-8). PR is 0 for a started
+// chain task that has no PR yet.
 type OpenPR struct {
 	Task   TaskID
 	PR     int
 	Branch string
+	Class  PRClass
+	// Reason and Unpark say why a parked PR waits and what unparks it; both are empty for an active one.
+	Reason string
+	Unpark Unpark
 }
 
-// PileUpRule is the rule a capped task's reason ends in.
-const PileUpRule = "one open PR per project"
+// Label names the PR for a reason line.
+func (o OpenPR) Label() string {
+	if o.PR == 0 {
+		return "of " + string(o.Task)
+	}
+	return fmt.Sprintf("#%d of %s", o.PR, o.Task)
+}
 
-// Reason says why a task waits behind o, for the board and the overview.
-func (o OpenPR) Reason() string {
-	return fmt.Sprintf("waits on open PR #%d of %s: %s", o.PR, o.Task, PileUpRule)
+// WaitReason says why a task waits behind the active PR o, for the board and the overview.
+func (o OpenPR) WaitReason() string {
+	return fmt.Sprintf("waits (active PR %s)", o.Label())
 }
 
 // HeldPR returns the PR task t holds open: the newest done_pr its runs report, else the PR it continues once it has
-// a run. A done, canceled or merging task holds none, nor does a task that never started.
+// a run. A started chain task without a PR holds an empty one. A done, canceled or merging task holds none, nor
+// does a task that never started. The class is left for ClassOf.
 func HeldPR(t Task, runs []Run) (OpenPR, bool) {
 	if t.State.Terminal() || t.State == TaskPostMerge || len(runs) == 0 {
 		return OpenPR{}, false
@@ -34,20 +74,86 @@ func HeldPR(t Task, runs []Run) (OpenPR, bool) {
 	if t.PR > 0 {
 		return OpenPR{Task: t.ID, PR: t.PR, Branch: t.Branch}, true
 	}
+	if len(t.After) > 0 {
+		return OpenPR{Task: t.ID}, true
+	}
 	return OpenPR{}, false
 }
 
-// PileUp returns the open PR that keeps ready task t from starting, so a project has at most one open fanin PR
-// (SCENARIOS CH-8). A plan task, a stack (a task with after waits) and a task that continues an open PR (its own,
-// or one it names by PR or branch) start anyway.
-func PileUp(t Task, open []OpenPR) (OpenPR, bool) {
-	if len(open) == 0 || t.Shape == ShapePlan || len(t.After) > 0 {
-		return OpenPR{}, false
+// ClassOf returns the class of the PR a task in state holds; mergeHeld is true when a hold stops its merge.
+func ClassOf(state TaskState, mergeHeld bool) PRClass {
+	switch state {
+	case TaskPaused, TaskNeedsOwner, TaskFailed:
+		return ClassParked
+	case TaskGating:
+		if mergeHeld {
+			return ClassParked
+		}
+		return ClassActive
+	case TaskRunning, TaskQueued:
+		return ClassActive
 	}
-	for _, o := range open {
+	return ClassFree
+}
+
+// The default PR limits, used where a project's config is not at hand.
+const (
+	DefaultMaxActivePRs = 1
+	DefaultMaxParkedPRs = 2
+)
+
+// Limits are a project's PR limits.
+type Limits struct {
+	// Active is max_active_prs and Parked is max_parked_prs.
+	Active, Parked int
+}
+
+// Admission is the verdict of Admit.
+type Admission struct {
+	// Admit is true when the task may start.
+	Admit bool
+	// Wait is the active PR a refused task waits behind.
+	Wait OpenPR
+	// Ceiling is true when the refusal is the parked ceiling; Wait is then empty.
+	Ceiling bool
+}
+
+// Reason says why the task waits, for the board, the log and the overview.
+func (a Admission) Reason() string {
+	if a.Ceiling {
+		return "waits (parked ceiling reached)"
+	}
+	return a.Wait.WaitReason()
+}
+
+// Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
+// continues a held PR (its own, or one it names by PR or branch) start whatever the counts. Any other task needs
+// fewer active PRs than limits.Active and fewer parked ones than limits.Parked; the active limit is checked first.
+func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
+	if fixLane || t.FixLane || t.Shape == ShapePlan {
+		return Admission{Admit: true}
+	}
+	var active, parked int
+	var first OpenPR
+	for _, o := range prs {
 		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
-			return OpenPR{}, false
+			return Admission{Admit: true}
+		}
+		switch o.Class {
+		case ClassActive:
+			if active == 0 {
+				first = o
+			}
+			active++
+		case ClassParked:
+			parked++
 		}
 	}
-	return open[0], true
+	switch {
+	case active >= limits.Active:
+		return Admission{Wait: first}
+	case parked >= limits.Parked:
+		return Admission{Ceiling: true}
+	}
+	return Admission{Admit: true}
 }

@@ -23,7 +23,7 @@ func stalledRig(t *testing.T) *harness {
 	cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 	h := newHarness(t, cfg)
 	h.withOwner()
-	h.seedOpenPR("a1", model.TaskNeedsOwner)
+	h.seedOpenPR("a1", model.TaskGating)
 	h.addTask(ownerTask("a2"))
 	h.start()
 	return h
@@ -82,7 +82,7 @@ func TestStalledLoop(t *testing.T) {
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 		h := newHarness(t, cfg)
 		h.withOwner()
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskGating)
 		h.start()
 		h.advance(stallLimit)
 		h.advance(stallLimit)
@@ -98,7 +98,7 @@ func TestStalledLoop(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 		h := newHarness(t, cfg)
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskGating)
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.clk.Advance(stallLimit)
@@ -199,7 +199,7 @@ func TestStalledLoopOwnerFails(t *testing.T) {
 		h := newHarness(t, cfg)
 		nf := &noteFault{Questions: h.withOwner()}
 		h.questions = nf
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskGating)
 		h.addTask(ownerTask("a2"))
 		return h, nf
 	}

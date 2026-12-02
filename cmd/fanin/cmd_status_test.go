@@ -215,7 +215,7 @@ func TestStatus(t *testing.T) {
 			if err := tx.SetRunResult(ctx, "r1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: "feat/a1"}); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "gate red")
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, "")
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +223,7 @@ func TestStatus(t *testing.T) {
 		if code != cli.ExitOK {
 			t.Fatalf("exit %d, stderr %s", code, errOut)
 		}
-		want := "open: capped 2 (waits on open PR #7 of a1), failed 1"
+		want := "open: waits 2 (active PR #7 of a1)"
 		if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
 			t.Errorf("status = %q, want it to end in %q", lines, want)
 		}

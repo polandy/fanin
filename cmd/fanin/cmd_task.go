@@ -213,11 +213,12 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	var labels listFlag
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
+	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority}
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}

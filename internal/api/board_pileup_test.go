@@ -33,7 +33,7 @@ func TestBoardPileUp(t *testing.T) {
 					return err
 				}
 			}
-			for _, st := range []model.TaskState{model.TaskRunning, model.TaskPaused} {
+			for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating} {
 				if err := tx.SetTaskState(ctx, "a1", st, ""); err != nil {
 					return err
 				}
@@ -60,21 +60,21 @@ func TestBoardPileUp(t *testing.T) {
 		b := boardOf(t, snapshot(t, e), projAlpha)
 		got := next(t, b, "a2")
 		want := wire.BoardTask{ID: "a2", Title: "new work", State: string(model.TaskQueued), Shape: string(model.ShapePR),
-			UpdatedAt: got.UpdatedAt, Blocked: true, Reason: "waits on open PR #7 of a1: one open PR per project"}
+			UpdatedAt: got.UpdatedAt, Blocked: true, Reason: "waits (active PR #7 of a1)"}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("a2 (-want +got):\n%s", diff)
 		}
 	})
 
-	t.Run("CH-8_a_task_that_continues_the_pr_or_a_stack_is_not_capped", func(t *testing.T) {
+	t.Run("CH-8_a_task_that_continues_the_pr_is_not_capped_but_a_chain_task_waits", func(t *testing.T) {
 		e := newFleetEnv(t, nil)
 		fill(t, e)
 		b := boardOf(t, snapshot(t, e), projAlpha)
 		if got := next(t, b, "a3"); got.Reason != "" || got.Blocked {
 			t.Errorf("a3 = %+v, want no reason: it continues PR #7", got)
 		}
-		if got := next(t, b, "a4"); got.Reason != "" {
-			t.Errorf("a4 = %+v, want no cap reason: it is a stack", got)
+		if got := next(t, b, "a4"); got.Reason != "waits (active PR #7 of a1)" {
+			t.Errorf("a4 = %+v, want the wait reason: a chain task is counted like any other", got)
 		}
 	})
 }

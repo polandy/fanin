@@ -878,7 +878,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A base that went red on its own (a CI job timeout, no fanind merge) has no hold. The owner opens one by hand:
     `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
     project and the project must have no ci hold for it yet; otherwise it is refused. The hold is an ordinary `ci`
-    hold, so the fix task skips the one-open-PR cap (CH-8) and takes the extra slot, and a green base lifts it. A
+    hold, so the fix task skips the PR limits (CH-8) and takes the extra slot, and a green base lifts it. A
     hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
     the fix task, the slot, the lift on green and the recheck timer.
   - A new hold adopts an existing fix instead of queueing a duplicate: an unfinished task of the project titled
@@ -1039,19 +1039,30 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   conflicts). Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
 **CH-8**
-- Given: a project has a task with an open fanin PR that is not merged: the task is queued, running, gating,
-  paused, `needs_owner` or failed.
-- Then: the scheduler starts no other task of that project, so new work never piles a second PR onto the base.
-  Let through are the task itself (its resume, a fix nudge, a conflict run), a task that continues that PR (same
-  `pr` or `branch`), a stack queued with `--after`, a plan task and the fix task of a ci hold. A done or canceled
-  task frees the cap. The board, the snapshot and the overview list a capped task under Next with the reason
-  `waits on open PR #<n> of <task>: one open PR per project`; `fanin status` counts it as `capped <n> (waits on
-  open PR #<n> of <task>)` instead of `ready`, so an idle project with queued work says why. An unreadable task
-  or run spawns nothing. When a red base without a ci hold deadlocks the cap (the open PR's task failed on the red
-  base, the fix task waits), the owner opens a ci hold by hand (MG-8).
-- Source: owner decision 2026-12-01 (after three failed review runs a task went to the owner, its slot freed and
-  the next task started from the base). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
-  `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
+- Given: a project with `max_active_prs` (default 1) and `max_parked_prs` (default 2), and tasks that hold an open
+  fanin PR that is not merged. The class of each PR is derived from its task, nothing is stored:
+  - active: the task is running, gating (merge not stopped by a hold) or queued for its own resume;
+  - parked: paused, `needs_owner`, failed, or gating with its merge stopped by a hold;
+  - free: done, canceled or in `post_merge`.
+- Then: the scheduler starts an ordinary task only while the project has fewer than `max_active_prs` active PRs and
+  fewer than `max_parked_prs` parked ones. Let through are the task itself (its resume, a fix nudge, a conflict
+  run), a task that continues a PR (same `pr` or `branch`), a plan task and the fix lane. A task added with
+  `--after` has no exemption: it counts like any other once its predecessors are done.
+  - The fix lane is the fix task of a ci hold, the suspect fix that `queueSuspectFix` creates and a task added with
+    `task add --fix-for <task|pr|hold>`. It passes both limits and `max_parallel` through the one extra slot, and
+    the project has at most one fix-lane task at a time. A `--fix-for` task pauses its target: when the fix merges
+    the target is queued again exactly once (BR-6).
+  - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
+    is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
+  - At `max_parked_prs` with a ready task refused for it, the owner gets one question that names each parked PR,
+    its reason and its trigger; no ordinary task starts meanwhile and the question closes once a PR is unparked. A
+    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+  - The board, the snapshot and the overview list a waiting task under Next with `waits (active PR #<n> of
+    <task>)`; `fanin status` counts it as `waits <n> (active PR #<n> of <task>)` instead of `ready`.
+  - An unreadable task, run, hold or suspect row spawns nothing.
+- Source: owner decision 2026-12-02 (stage 1 of the no-deadlock design, replaces the one-open-PR cap of 2026-12-01,
+  ADR-0004). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
+  `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
 ## 10. watch-agents, arm/park/check, Stop hook
 
@@ -1201,7 +1212,7 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-13**
 - Given: a project with `loop: fanin` and `loop_stall_after` (default 30 min) that has a ready task, no
   worker (no run, picker or planner in a slot) and no event for `loop_stall_after`, for example a pile-up deadlock.
-- Then: the loop logs `ready task skipped` with the reason for each ready task (open PR of one-PR-per-project, a
+- Then: the loop logs `ready task skipped` with the reason for each ready task (an active PR at `max_active_prs`, the parked ceiling, a
   hold, or "no cause found"), logs `project loop stalled`, opens one `stalled` owner question on the oldest ready
   task that names the project, the quiet time, the cause of each task and a recommended action, and counts it in
   `fanin_stalled_projects` and `fanin_stall_alarms_total`. The question moves no task. An event inside the window

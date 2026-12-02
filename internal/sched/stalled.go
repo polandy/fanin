@@ -110,7 +110,7 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 	if err != nil {
 		return err
 	}
-	fixes, err := s.ciFixes(ctx, p)
+	fixes, err := s.fixLane(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -143,9 +143,14 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 // skipOf says why the dispatcher leaves ready task t alone, in the order nextTask checks.
 func (s *Scheduler) skipOf(ctx context.Context, p config.Project, t model.Task, open []model.OpenPR,
 	fixes map[model.TaskID]bool) (skip, error) {
-	if o, capped := model.PileUp(t, open); capped && !fixes[t.ID] {
-		return skip{task: t.ID, reason: o.Reason(),
-			action: fmt.Sprintf("merge or close PR #%d of %s, or cancel %s", o.PR, o.Task, o.Task)}, nil
+	switch adm := model.Admit(t, open, limits(p), fixes[t.ID]); {
+	case adm.Ceiling:
+		return skip{task: t.ID, reason: adm.Reason(),
+			action: "resolve a parked PR: fix what it waits on, or cancel its task"}, nil
+	case !adm.Admit:
+		o := adm.Wait
+		return skip{task: t.ID, reason: adm.Reason(),
+			action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, nil
 	}
 	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
 	if err != nil {

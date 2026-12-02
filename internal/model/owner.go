@@ -54,10 +54,13 @@ const (
 	// QuestionStalled asks the owner about a project whose loop sat idle with ready tasks; the answer only
 	// acknowledges it (see SCENARIOS WD-13).
 	QuestionStalled QuestionKind = "stalled"
+	// QuestionParked asks the owner about the parked PR ceiling or a parked fix-lane task; the answer only
+	// acknowledges it (see SCENARIOS CH-8).
+	QuestionParked QuestionKind = "parked"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionStalled}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionStalled, QuestionParked}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

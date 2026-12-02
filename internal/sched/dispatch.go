@@ -37,6 +37,9 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 
 // fill starts the project's ready tasks, owner tasks first, until no slot or no task is left.
 func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
+	if err := s.watchFixPark(ctx, p); err != nil {
+		return err
+	}
 	for !s.stopped[p.Name] {
 		load, err := s.load(ctx, p)
 		if err != nil {
@@ -48,7 +51,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 			if slot = load.free(p.MaxParallel + ciFixSlots); slot == 0 {
 				return nil
 			}
-			next = s.ciFixTask
+			next = s.fixLaneTask
 		}
 		task, ok, err := next(ctx, p)
 		if err != nil || !ok {
@@ -62,7 +65,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 }
 
 // nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7). A task
-// that would pile a second PR onto the project's open one waits (CH-8).
+// the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
@@ -72,7 +75,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	fixes, err := s.ciFixes(ctx, p)
+	fixes, err := s.fixLane(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
 	}
@@ -80,12 +83,25 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
 			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
 	})
+	var ceiling model.TaskID
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
 			continue
 		}
-		if _, capped := model.PileUp(t, open); capped && !fixes[t.ID] {
+		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
+			if adm.Ceiling && ceiling == "" {
+				ceiling = t.ID
+			}
 			continue
+		}
+		if fixes[t.ID] {
+			busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+			if err != nil {
+				return model.Task{}, false, err
+			}
+			if busy {
+				continue
+			}
 		}
 		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
 		if err != nil {
@@ -95,7 +111,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			return t, true, nil
 		}
 	}
-	return model.Task{}, false, nil
+	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
 }
 
 func boolOrder(b bool) int {
@@ -172,11 +188,11 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		log.InfoContext(ctx, "sched: "+heldDetail(h), "hold", h.ID, "reason", h.Reason)
 		return
 	}
-	if o, capped, err := s.pileUp(ctx, p, task); err != nil {
+	if adm, err := s.admit(ctx, p, task); err != nil {
 		s.fail(ctx, fmt.Errorf("sched: read the open PRs of %s before a spawn: %w", p.Name, err))
 		return
-	} else if capped {
-		log.InfoContext(ctx, "sched: "+o.Reason())
+	} else if !adm.Admit {
+		log.InfoContext(ctx, "sched: "+adm.Reason())
 		return
 	}
 	if err := s.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {
@@ -362,38 +378,4 @@ func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, e
 		return 0, err
 	}
 	return latest.Number + 1, nil
-}
-
-// consumePause clears a pending pause before the project's next worker and stops the project (FP-2).
-func (s *Scheduler) consumePause(ctx context.Context, p config.Project) (bool, error) {
-	paused := false
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		var err error
-		paused, err = tx.ConsumePause(ctx, p.Name)
-		return err
-	})
-	if err != nil {
-		return false, fmt.Errorf("sched: consume the pause of %s: %w", p.Name, err)
-	}
-	if paused {
-		s.stopped[p.Name] = true
-		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
-	}
-	return paused, nil
-}
-
-// heldDetail is the log line of a task hold h keeps from a fresh worker.
-func heldDetail(h model.Hold) string {
-	if h.Kind == model.HoldStop {
-		return StopHeldDetail
-	}
-	return CIHeldDetail
-}
-
-// hookHold is the kind of hold p's post-merge hook keeps and what it stops, for the failed detail (SCENARIOS MG-9).
-func hookHold(p config.Project) (model.HoldKind, string) {
-	if p.PostMergeFail == config.PostMergeFailStopAll {
-		return model.HoldStop, "merging and new workers"
-	}
-	return model.HoldMerge, "merging"
 }

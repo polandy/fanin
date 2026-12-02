@@ -38,33 +38,68 @@ func TestHeldPR(t *testing.T) {
 	}
 }
 
-func TestPileUp(t *testing.T) {
-	open := []OpenPR{{Task: "a1", PR: 7, Branch: heldBranch}}
+func TestAdmit(t *testing.T) {
+	act := OpenPR{Task: "a1", PR: 7, Branch: heldBranch, Class: ClassActive}
+	park := func(id TaskID, pr int) OpenPR { return OpenPR{Task: id, PR: pr, Class: ClassParked} }
+	lim := Limits{Active: 1, Parked: 2}
 	cases := []struct {
-		name string
-		task Task
-		open []OpenPR
-		ok   bool
+		name    string
+		task    Task
+		prs     []OpenPR
+		lim     Limits
+		fix     bool
+		admit   bool
+		ceiling bool
 	}{
-		{"CH-8_new_work_waits_behind_an_open_pr", Task{ID: "a2", Shape: ShapePR}, open, true},
-		{"CH-8_an_owner_task_waits_too", Task{ID: "a2", Shape: ShapePR, OwnerTask: true}, open, true},
-		{"CH-8_no_open_pr_no_wait", Task{ID: "a2", Shape: ShapePR}, nil, false},
-		{"CH-8_the_holder_itself_starts", Task{ID: "a1", Shape: ShapePR}, open, false},
-		{"CH-8_a_task_naming_the_pr_starts", Task{ID: "a2", Shape: ShapePR, PR: 7}, open, false},
-		{"CH-8_a_task_naming_the_branch_starts", Task{ID: "a2", Shape: ShapePR, Branch: heldBranch}, open, false},
-		{"CH-8_a_task_naming_another_pr_waits", Task{ID: "a2", Shape: ShapePR, PR: 8}, open, true},
-		{"CH-8_a_stack_starts", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, open, false},
-		{"CH-8_a_plan_starts", Task{ID: "a2", Shape: ShapePlan}, open, false},
+		{"CH-8_no_pr_admits", Task{ID: "a2", Shape: ShapePR}, nil, lim, false, true, false},
+		{"CH-8_an_active_pr_at_the_limit_makes_new_work_wait", Task{ID: "a2", Shape: ShapePR}, []OpenPR{act}, lim, false, false, false},
+		{"CH-8_a_raised_active_limit_admits", Task{ID: "a2", Shape: ShapePR}, []OpenPR{act}, Limits{Active: 2, Parked: 2}, false, true, false},
+		{"CH-8_parked_prs_below_the_ceiling_admit", Task{ID: "a2", Shape: ShapePR}, []OpenPR{park("a1", 7), park("a3", 8)}, Limits{Active: 1, Parked: 3}, false, true, false},
+		{"CH-8_parked_prs_do_not_count_as_active", Task{ID: "a2", Shape: ShapePR}, []OpenPR{park("a1", 7)}, lim, false, true, false},
+		{"CH-8_the_parked_ceiling_refuses_ordinary_work", Task{ID: "a2", Shape: ShapePR}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, false, true},
+		{"CH-8_active_wait_comes_before_the_ceiling", Task{ID: "a2", Shape: ShapePR}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, false, false},
+		{"CH-8_a_zero_parked_limit_refuses_at_one", Task{ID: "a2", Shape: ShapePR}, []OpenPR{park("a1", 7)}, Limits{Active: 1}, false, false, true},
+		{"CH-8_the_fix_lane_passes_both_limits", Task{ID: "a2", Shape: ShapePR}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, true, true, false},
+		{"CH-8_a_marked_fix_task_passes_both_limits", Task{ID: "a2", Shape: ShapePR, FixLane: true}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, true, false},
+		{"CH-8_the_holder_itself_resumes", Task{ID: "a1", Shape: ShapePR}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, true, false},
+		{"CH-8_a_task_naming_the_pr_continues", Task{ID: "a2", Shape: ShapePR, PR: 7}, []OpenPR{act}, lim, false, true, false},
+		{"CH-8_a_task_naming_the_branch_continues", Task{ID: "a2", Shape: ShapePR, Branch: heldBranch}, []OpenPR{act}, lim, false, true, false},
+		{"CH-8_a_task_naming_another_pr_waits", Task{ID: "a2", Shape: ShapePR, PR: 8}, []OpenPR{act}, lim, false, false, false},
+		{"CH-8_a_chain_task_is_counted_like_any_other", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, []OpenPR{act}, lim, false, false, false},
+		{"CH-8_a_plan_starts", Task{ID: "a2", Shape: ShapePlan}, []OpenPR{act}, lim, false, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := PileUp(c.task, c.open)
-			if ok != c.ok || (ok && got != open[0]) {
-				t.Errorf("PileUp = %+v, %v; want ok %v", got, ok, c.ok)
+			got := Admit(c.task, c.prs, c.lim, c.fix)
+			if got.Admit != c.admit || got.Ceiling != c.ceiling {
+				t.Errorf("Admit = %+v, want admit %v ceiling %v", got, c.admit, c.ceiling)
+			}
+			if !got.Admit && !got.Ceiling && got.Wait != act {
+				t.Errorf("Wait = %+v, want %+v", got.Wait, act)
 			}
 		})
 	}
-	if got, want := open[0].Reason(), "waits on open PR #7 of a1: one open PR per project"; got != want {
-		t.Errorf("Reason = %q, want %q", got, want)
+	if got, want := act.WaitReason(), "waits (active PR #7 of a1)"; got != want {
+		t.Errorf("WaitReason = %q, want %q", got, want)
+	}
+}
+
+func TestClassOf(t *testing.T) {
+	cases := []struct {
+		state TaskState
+		held  bool
+		want  PRClass
+	}{
+		{TaskRunning, false, ClassActive}, {TaskQueued, false, ClassActive}, {TaskGating, false, ClassActive},
+		{TaskGating, true, ClassParked}, {TaskPaused, false, ClassParked}, {TaskNeedsOwner, false, ClassParked},
+		{TaskFailed, false, ClassParked}, {TaskDone, false, ClassFree}, {TaskCanceled, false, ClassFree},
+		{TaskPostMerge, false, ClassFree},
+	}
+	for _, c := range cases {
+		t.Run("CH-8_"+string(c.state), func(t *testing.T) {
+			if got := ClassOf(c.state, c.held); got != c.want {
+				t.Errorf("ClassOf(%s, %v) = %s, want %s", c.state, c.held, got, c.want)
+			}
+		})
 	}
 }

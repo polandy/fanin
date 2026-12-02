@@ -59,6 +59,8 @@ type TaskRequest struct {
 	// Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
 	Labels  []string
 	Upgrade bool
+	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
+	FixFor string
 }
 
 // Service queues requests in the store, checked against the config.
@@ -192,7 +194,16 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return "", err
 	}
-	return task.ID, tx.CreateTask(ctx, task)
+	task.FixLane = r.FixFor != ""
+	if err := tx.CreateTask(ctx, task); err != nil {
+		return "", err
+	}
+	if r.FixFor != "" {
+		if err := linkFix(ctx, tx, r, task.ID); err != nil {
+			return "", err
+		}
+	}
+	return task.ID, nil
 }
 
 func (r TaskRequest) task() model.Task {
