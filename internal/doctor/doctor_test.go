@@ -269,6 +269,8 @@ func TestDoctor(t *testing.T) {
 	})
 }
 
+const ciWorkflow = ".github/workflows/ci.yml"
+
 // see SCENARIOS GH-22
 func TestJobTimeouts(t *testing.T) {
 	const bounded = "jobs:\n  test:\n    timeout-minutes: 15\n    runs-on: x\n  call:\n    uses: ./.github/workflows/r.yml\n"
@@ -291,7 +293,7 @@ func TestJobTimeouts(t *testing.T) {
 		return run(t, dir, healthy(), env)
 	}
 	t.Run("GH-22_github_jobs_without_a_timeout_warn_and_name_each_job", func(t *testing.T) {
-		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": unbounded}), doctor.CheckJobTimeouts, projAlpha)
+		got := find(t, rows(t, map[string]string{ciWorkflow: unbounded}), doctor.CheckJobTimeouts, projAlpha)
 		want := ".github/workflows/ci.yml:e2e, .github/workflows/ci.yml:lint"
 		if got.Status != doctor.Warn || !strings.Contains(got.Detail, want) {
 			t.Errorf("job-timeouts = %s %q, want warn naming %q", got.Status, got.Detail, want)
@@ -304,7 +306,7 @@ func TestJobTimeouts(t *testing.T) {
 		}
 	})
 	t.Run("GH-22_a_warning_does_not_fail_the_run", func(t *testing.T) {
-		res := rows(t, map[string]string{".github/workflows/ci.yml": unbounded})
+		res := rows(t, map[string]string{ciWorkflow: unbounded})
 		for _, r := range res {
 			if r.Check == doctor.CheckJobTimeouts && r.Status == doctor.Fail {
 				t.Errorf("job-timeouts = %s, want warn", r.Status)
@@ -312,13 +314,13 @@ func TestJobTimeouts(t *testing.T) {
 		}
 	})
 	t.Run("GH-22_bounded_jobs_and_reusable_calls_are_ok", func(t *testing.T) {
-		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": bounded}), doctor.CheckJobTimeouts, projAlpha)
+		got := find(t, rows(t, map[string]string{ciWorkflow: bounded}), doctor.CheckJobTimeouts, projAlpha)
 		if got.Status != doctor.OK {
 			t.Errorf("job-timeouts = %s %q, want ok", got.Status, got.Detail)
 		}
 	})
 	t.Run("GH-22_an_unreadable_workflow_is_an_error_not_a_pass", func(t *testing.T) {
-		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": "jobs: [\n"}), doctor.CheckJobTimeouts, projAlpha)
+		got := find(t, rows(t, map[string]string{ciWorkflow: "jobs: [\n"}), doctor.CheckJobTimeouts, projAlpha)
 		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "ci.yml") {
 			t.Errorf("job-timeouts = %s %q, want fail naming the file", got.Status, got.Detail)
 		}

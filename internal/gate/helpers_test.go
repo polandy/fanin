@@ -104,13 +104,6 @@ func requiredFor(names ...string) gate.Result {
 	return res
 }
 
-// unpostedFor is the PENDING result of running checks whose required checks names were never posted.
-func unpostedFor(names ...string) gate.Result {
-	res := pendingFor(gate.WaitChecks)
-	res.Unposted = names
-	return res
-}
-
 func review(state forge.CheckState, minute int, text string) forge.Check {
 	c := check(gate.ReviewContext, state, minute)
 	c.Description = text

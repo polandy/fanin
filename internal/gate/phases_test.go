@@ -10,9 +10,14 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 )
 
+const (
+	ciCheck     = "ci"
+	deployCheck = "deploy"
+)
+
 // see SCENARIOS GH-22
 func TestQueuedRunningAndRequired(t *testing.T) {
-	ci := check("ci", forge.CheckSuccess, 0)
+	ci := check(ciCheck, forge.CheckSuccess, 0)
 	ready := review(forge.CheckSuccess, 1, "")
 	jobs := func(count int, age time.Duration) gate.Jobs { return gate.Jobs{Count: count, Oldest: age} }
 	phases := func(w gate.Wait, q, r gate.Jobs, unposted ...string) gate.Result {
@@ -40,12 +45,12 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 			[]forge.Check{ci, {Name: "build", State: forge.CheckPending, Queued: true}}, 12, nil,
 			phases(gate.WaitQueued, jobs(1, 0), jobs(0, 0))},
 		{"GH-22_a_required_check_that_never_started_is_named",
-			[]forge.Check{ci}, 3, []string{"ci", "deploy"}, requiredFor("deploy")},
+			[]forge.Check{ci}, 3, []string{ciCheck, deployCheck}, requiredFor(deployCheck)},
 		{"GH-22_a_required_check_is_named_next_to_a_running_one",
-			[]forge.Check{ci, check("build", forge.CheckPending, 1)}, 3, []string{"deploy"},
-			phases(gate.WaitChecks, jobs(0, 0), jobs(1, 2*time.Minute), "deploy")},
+			[]forge.Check{ci, check("build", forge.CheckPending, 1)}, 3, []string{deployCheck},
+			phases(gate.WaitChecks, jobs(0, 0), jobs(1, 2*time.Minute), deployCheck)},
 		{"GH-22_required_checks_that_are_all_posted_change_nothing",
-			[]forge.Check{ci, check("deploy", forge.CheckSuccess, 1)}, 3, []string{"ci", "deploy"}, gate.Result{}},
+			[]forge.Check{ci, check(deployCheck, forge.CheckSuccess, 1)}, 3, []string{ciCheck, deployCheck}, gate.Result{}},
 	}
 	for _, kind := range []struct {
 		name   string
@@ -88,8 +93,8 @@ func TestPendingStringShowsPhases(t *testing.T) {
 // see SCENARIOS GH-22
 func TestRequiredCheckNeverStartsIsRed(t *testing.T) {
 	t.Run("GH-22_github_names_the_check_after_the_waits", func(t *testing.T) {
-		pr := pendingPR(check("ci", forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, ""))
-		tg := at(githubTarget(), 0, "deploy")
+		pr := pendingPR(check(ciCheck, forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, ""))
+		tg := at(githubTarget(), 0, deployCheck)
 		step, _ := drive(t, answer(pr), limits(), tg)
 		want := redFor(gate.CauseUnposted, "required check deploy never posted after 12 waits")
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
@@ -97,8 +102,8 @@ func TestRequiredCheckNeverStartsIsRed(t *testing.T) {
 		}
 	})
 	t.Run("GH-22_gitea_names_the_check_after_the_polls", func(t *testing.T) {
-		pr := pendingPR(check("ci", forge.CheckSuccess, 0))
-		tg := at(giteaTarget(), 0, "ci", "deploy")
+		pr := pendingPR(check(ciCheck, forge.CheckSuccess, 0))
+		tg := at(giteaTarget(), 0, ciCheck, deployCheck)
 		step, armed := drive(t, answer(pr), limits(), tg)
 		want := redFor(gate.CauseUnposted, "required check deploy never posted after 40 polls")
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
