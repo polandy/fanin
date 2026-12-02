@@ -146,3 +146,17 @@ func TestDeploySelfReportsEvent(t *testing.T) {
 		t.Errorf("no event:\n%s", calls)
 	}
 }
+
+// see SCENARIOS DP-4: a failed write of the merged head fails the step instead of passing as a skip.
+func TestDeploySelfFailedRecordFails(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), "#!/bin/sh\necho \"fanin $*\" >> \"$CALLS\"\nexit 1\n")
+	for _, action := range []string{"record", "deploy"} {
+		if out, err := run(t, e.dir, e.environ, "bash", e.script, action); err == nil {
+			t.Errorf("%s succeeded though the merged head was not written:\n%s", action, out)
+		}
+	}
+	if calls := e.log(t); strings.Contains(calls, "upgrade ") {
+		t.Errorf("calls:\n%s", calls)
+	}
+}

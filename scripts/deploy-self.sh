@@ -26,6 +26,8 @@ idle_interval=${FANIN_IDLE_INTERVAL:-5}
 read -ra deploy_paths <<<"${FANIN_DEPLOY_PATHS:-cmd internal pkg web go.mod go.sum Makefile}"
 case $idle_timeout$idle_interval in *[!0-9]*) die "FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL are whole seconds" ;; esac
 
+skip_status=10 # record_merged's status for a merge that needs no deploy
+
 record_merged() {
   git -C "$repo" fetch --quiet origin || die "cannot fetch origin of $repo; fix the remote"
   head=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "cannot resolve $ref in $repo; fix FANIN_REF"
@@ -33,15 +35,15 @@ record_merged() {
   if [ -n "$deployed" ] && git -C "$repo" cat-file -e "$deployed^{commit}" 2>/dev/null &&
     git -C "$repo" diff --quiet "$deployed" "$head" -- "${deploy_paths[@]}"; then
     echo "deploy-self: nothing to deploy, $head changes none of ${deploy_paths[*]} since $deployed"
-    return 1
+    return "$skip_status"
   fi
   "$cli" deploy merged "$state_dir" "$head"
 }
 
 case $1 in
-  record) record_merged || true ;;
+  record) record_merged || [ $? -eq "$skip_status" ] ;;
   deploy)
-    record_merged || exit 0
+    record_merged || { [ $? -eq "$skip_status" ] && exit 0; exit 1; }
     waited=0
     echo "deploy-self: waiting for no merge in flight"
     until "$cli" deploy idle >/dev/null 2>&1; do
