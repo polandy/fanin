@@ -300,6 +300,9 @@ type Merge struct {
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
 	Trailers []string `yaml:"trailers,omitempty"`
+	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
+	// base red on these alone holds no merge (MG-8).
+	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`
 }
 
 // Gate holds the wait limits of the gate per forge kind.

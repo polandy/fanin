@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,10 @@ const (
 	CIFixAdoptedLog = "sched: ci hold adopts an existing fix task"
 	// CIFixMergedNote is the cause of a lift by a fix PR merged outside fanind, ahead of the PR number.
 	CIFixMergedNote = "fix PR merged #"
+	// CIFixNothingDetail leads the detail of a fix task that reported nothing while its ci hold stands.
+	CIFixNothingDetail = "ci fix found no code defect, hold stays: "
+	// MergedOutsideDetail leads the detail of a task whose PR was merged outside fanind, ahead of the PR number.
+	MergedOutsideDetail = "merged outside fanind: #"
 	// CIFixCancelledLog is logged when the fix task of a ci hold is cancelled while its base is not green.
 	CIFixCancelledLog = "sched: fix task cancelled while its ci hold stands; asking the owner"
 )
@@ -99,6 +104,19 @@ func (s *Scheduler) activeCIHold(ctx context.Context, project string, task model
 	return model.Hold{}, false, nil
 }
 
+// nothingReported ends a run that reported nothing; the fix task of a standing ci hold goes to the owner instead and
+// keeps the hold, as no later merge may be what turns the base green (SCENARIOS MG-8).
+func (s *Scheduler) nothingReported(ctx context.Context, p config.Project, run model.Run, text string) error {
+	_, fixing, err := s.activeCIHold(ctx, p.Name, run.TaskID)
+	if err != nil {
+		return err
+	}
+	if fixing {
+		return s.askOwner(ctx, p, run, CIFixNothingDetail+text)
+	}
+	return s.closeAnalysis(ctx, p, run, IdleDetail+text)
+}
+
 // ciHoldFixedBy returns the ci hold this task's merge lifts, or "".
 func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, error) {
 	h, ok, err := s.activeCIHold(ctx, j.p.Name, j.run.TaskID)
@@ -108,33 +126,43 @@ func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, erro
 	return h.ID, nil
 }
 
-// baseCI reads the base branch before a merge: a green head lifts a standing ci hold, a red one sets a hold with a
-// fix task, and an unreadable read goes to the owner (SCENARIOS MG-8).
-func (s *Scheduler) baseCI(ctx context.Context, j mergeJob) (mergeEnd, bool) {
-	if s.d.BaseCI == nil {
-		return mergeEnd{}, false
+// baseCI reads the base branch before a merge, not for the fix task of a hold (fixFor): a green head lifts a
+// standing ci hold, a red one sets a hold with a fix task, and an unreadable read goes to the owner. A head red
+// on merge.head_only_checks alone opens no hold and lets the merge through a standing one: only a merge can turn
+// those checks green (SCENARIOS MG-8).
+func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end mergeEnd, stop, through bool) {
+	if s.d.BaseCI == nil || fixFor != "" {
+		return mergeEnd{}, false, false
 	}
 	head, err := s.d.BaseCI.BaseChecks(ctx, j.p)
 	if err != nil {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: CI of %s unreadable: %v", MergeErrorDetail, j.ref(), j.p.Base,
-			err)}, true
+			err)}, true, false
 	}
 	h, held, err := s.activeCIHold(ctx, j.p.Name, "")
 	if err != nil {
-		return mergeEnd{err: err}, true
+		return mergeEnd{err: err}, true, false
 	}
 	verdict, red := baseVerdict(head.Checks)
+	headOnly := verdict == ciRed && onlyHeadChecks(j.p, red)
 	switch {
 	case held && verdict == ciGreen:
 		if _, err := s.liftGreen(ctx, j.p, h, head.SHA); err != nil {
-			return mergeEnd{err: err}, true
+			return mergeEnd{err: err}, true, false
 		}
-	case !held && verdict == ciRed:
+	case !held && verdict == ciRed && !headOnly:
 		if end, stop := s.openCIHold(ctx, j, head.SHA, red); stop {
-			return end, true
+			return end, true, false
 		}
 	}
-	return mergeEnd{}, false
+	return mergeEnd{}, false, headOnly
+}
+
+// onlyHeadChecks reports whether every check of red is one of p's merge.head_only_checks.
+func onlyHeadChecks(p config.Project, red []string) bool {
+	return len(red) > 0 && !slices.ContainsFunc(red, func(n string) bool {
+		return !slices.Contains(p.Merge.HeadOnlyChecks, n)
+	})
 }
 
 // setCIHold opens the ci hold of the red base head sha on fix, or on a new fix task when fix is empty, in one
@@ -304,9 +332,10 @@ func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.T
 	return out, nil
 }
 
-// mergeHeld records a merge a hold pauses; held is false when nothing holds it or the holds are unreadable.
-func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob) (mergeEnd, bool) {
-	h, ok, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID)
+// mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it
+// or the holds are unreadable.
+func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
+	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, ciThrough)
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
 	}

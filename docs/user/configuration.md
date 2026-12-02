@@ -244,6 +244,7 @@ Settings, in a project file or under `defaults`:
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR on its own; `go` leaves it ready, with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
 | `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |
+| `merge.head_only_checks` | list of strings | none | checks that judge only the head commit, for example a commit-trailer check: when main is red on these alone, only the next merge can turn it green, so `fanind` opens no ci hold and lets a green PR merge through a standing one |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |

@@ -534,6 +534,15 @@ owner like an unreadable base, with no hold. The hold stores the base head SHA i
 asks `CIFixes.Merged` for the fix task's PR: a merged PR lifts the hold (`fix PR merged #<n>`) through the same
 `liftBecause`, which cancels every unstarted `fix red CI on …` task of the project and nudges the live workers.
 
+A fix task that reports `nothing` while its hold stands goes to `needs_owner` with `ci fix found no code defect, hold
+stays: <text>`; the hold stays, so the red head is not held again. A base red only on checks named in
+`merge.head_only_checks` (they judge the head commit, so only the next merge turns them green) opens no hold, and a
+merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge` or `stop` hold still holds it.
+
+A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
+ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
+unmerged or unreadable, it goes to the owner as before.
+
 An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.

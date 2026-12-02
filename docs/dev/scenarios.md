@@ -893,9 +893,15 @@ These scenarios cover how merges are serialised and what happens after one.
     #<n>`; the unstarted fix tasks of the project are cancelled with the lift and the live workers get
     `NUDGE_CI_FIXED`, which ends them with `nothing`. An unreadable PR keeps the hold and is noted like an
     unreadable base.
+  - A fix task that reports `nothing` while its hold stands goes to `needs_owner` with the task's text and the hold
+    stays: it is not lifted and not opened again for the same head.
+  - A base red only on checks named in `merge.head_only_checks` opens no hold, and a green PR merges through a
+    standing ci hold then; any other failed check, a `merge` hold or a `stop` hold still holds the merge.
+  - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
+    #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
   Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
-  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
+  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.

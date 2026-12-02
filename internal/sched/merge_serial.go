@@ -273,12 +273,11 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 			return end
 		}
 	}
-	if fixFor == "" {
-		if end, stop := s.baseCI(ctx, j); stop {
-			return end
-		}
+	base, stop, through := s.baseCI(ctx, j, fixFor)
+	if stop {
+		return base
 	}
-	if end, held := s.mergeHeld(ctx, j); held {
+	if end, held := s.mergeHeld(ctx, j, through); held {
 		return end
 	}
 	head := j.goHead
