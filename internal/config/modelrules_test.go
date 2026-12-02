@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+const labelCheap = "cheap"
+
 const rulesBlock = `model_rules:
   shapes: {analysis: haiku, decision: opus}
   upgrade: opus
@@ -45,11 +47,11 @@ func TestChooseModel(t *testing.T) {
 		{"MC-1_dir_path", ModelFacts{Shape: "pr", Paths: []string{"docs/user/x.md"}}, modelHaiku, "path:docs/"},
 		{"MC-1_picked_before_kind_default", ModelFacts{Shape: "pr", Picked: modelHaiku}, modelHaiku, RulePicked},
 		{"MC-2_owner_wins_over_flag", ModelFacts{Shape: "pr", Owner: modelHaiku, Upgrade: true}, modelHaiku, RuleOwner},
-		{"MC-2_flag_wins_over_label", ModelFacts{Shape: "pr", Upgrade: true, Labels: []string{"cheap"}}, modelOpus,
+		{"MC-2_flag_wins_over_label", ModelFacts{Shape: "pr", Upgrade: true, Labels: []string{labelCheap}}, modelOpus,
 			RuleFlag},
-		{"MC-2_label_wins_over_path", ModelFacts{Shape: "pr", Labels: []string{"cheap"},
+		{"MC-2_label_wins_over_path", ModelFacts{Shape: "pr", Labels: []string{labelCheap},
 			Paths: []string{"internal/sched/x.go"}}, modelHaiku, "label:cheap"},
-		{"MC-2_first_listed_label_wins", ModelFacts{Shape: "pr", Labels: []string{"cheap", "risky"}}, modelOpus,
+		{"MC-2_first_listed_label_wins", ModelFacts{Shape: "pr", Labels: []string{labelCheap, "risky"}}, modelOpus,
 			"label:risky"},
 		{"MC-2_path_wins_over_shape", ModelFacts{Shape: "analysis", Paths: []string{"internal/sched/x.go"}}, modelOpus,
 			"path:internal/sched/**"},

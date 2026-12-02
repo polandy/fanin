@@ -11,11 +11,13 @@ import (
 	"github.com/polandy/fanin/internal/plan"
 )
 
+const labelRisky = "risky"
+
 func ruledConfig() config.Config {
 	cfg := testConfig()
 	cfg.Projects[0].ModelRules = config.ModelRules{
 		Upgrade: modelOpus,
-		Labels:  []config.LabelRule{{Label: "risky", Model: modelOpus}},
+		Labels:  []config.LabelRule{{Label: labelRisky, Model: modelOpus}},
 		Paths:   []config.PathRule{{Glob: "internal/sched/**", Model: modelOpus}},
 	}
 	return cfg
@@ -33,7 +35,7 @@ func TestModelRules(t *testing.T) {
 		want     string
 		wantRule string
 	}{
-		{"MC-4_label", model.Task{Labels: []string{"risky"}}, modelHaiku, modelOpus, "label:risky"},
+		{"MC-4_label", model.Task{Labels: []string{labelRisky}}, modelHaiku, modelOpus, "label:" + labelRisky},
 		{"MC-4_flag", model.Task{Upgrade: true}, modelHaiku, modelOpus, config.RuleFlag},
 		{"MC-4_path", model.Task{AllowedPaths: []string{"internal/sched/x.go"}}, modelHaiku, modelOpus,
 			"path:internal/sched/**"},
@@ -47,7 +49,7 @@ func TestModelRules(t *testing.T) {
 			h.pk.res = pick.Result{Task: flakyTask, Model: tc.picked}
 			h.start()
 			task := tc.task
-			task.ID, task.Title = "a1", "loop"
+			task.ID, task.Title = "a1", titleLoop
 			h.addTask(task)
 			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 			if got := h.rt.starts()[0].Model; got != tc.want {
@@ -63,10 +65,10 @@ func TestModelRules(t *testing.T) {
 	t.Run("MC-5_a_restart_keeps_the_choice", func(t *testing.T) {
 		h := newHarness(t, ruledConfig())
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "loop", OwnerTask: true, Labels: []string{"risky"}})
+		h.addTask(model.Task{ID: "a1", Title: titleLoop, OwnerTask: true, Labels: []string{labelRisky}})
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		h.restart()
-		if got := h.task("a1"); got.ChosenModel != modelOpus || got.ModelRule != "label:risky" {
+		if got := h.task("a1"); got.ChosenModel != modelOpus || got.ModelRule != "label:"+labelRisky {
 			t.Errorf("task model = %q by %q after a restart, want opus by label:risky", got.ChosenModel, got.ModelRule)
 		}
 	})
