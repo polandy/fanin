@@ -26,7 +26,7 @@ import (
 
 const deployCmd = "./deploy"
 
-var mergeArgv = []string{"gh", "pr", "merge", "7", "--repo", ghRepo, "--squash", "--subject", "feat: x (#7)",
+var mergeArgv = []string{"gh", "pr", "merge", "7", ghRepoFlag, ghRepo, "--squash", "--subject", "feat: x (#7)",
 	"--body", "", "--match-head-commit", "abc123"}
 
 // signalClock is a manual clock that reports every After call, so a test advances it only once the merge waits.
@@ -297,7 +297,7 @@ func TestDaemonMergeDeps(t *testing.T) {
 		sd, cfg, _, r := mergeDeps(t)
 		p := betaOf(t, cfg)
 		tree := filepath.Join(sd.StateDir, hook.PreGoDir, projectBeta+"-7")
-		r.Expect([]string{gitBin, "-C", p.Path, "fetch", "--quiet", "origin", baseBranch, "feat/x"}, testutil.Reply{})
+		r.Expect([]string{gitBin, "-C", p.Path, "fetch", "--quiet", gitOrigin, baseBranch, "feat/x"}, testutil.Reply{})
 		r.Expect([]string{gitBin, "-C", p.Path, "worktree", "add", "--force", "--detach", tree, "FETCH_HEAD"},
 			testutil.Reply{})
 		r.Expect([]string{hook.Shell, hook.ShellFlag, "./check"}, testutil.Reply{ExitCode: 1, Stdout: "would: restart"})

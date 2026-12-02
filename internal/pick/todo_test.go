@@ -16,6 +16,12 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+const (
+	pickProject = "fanin"
+	emptyCase   = "empty"
+	firstOpen   = "AP-2a nested step"
+)
+
 const todoText = `# Todo
 
 Some prose that is no item.
@@ -97,7 +103,7 @@ func todoReq(t *testing.T, text string) pick.Request {
 			t.Fatal(err)
 		}
 	}
-	return pick.Request{Project: "fanin", Forge: pick.ForgeGitHub, Dir: dir, BaseBranch: "main"}
+	return pick.Request{Project: pickProject, Forge: pick.ForgeGitHub, Dir: dir, BaseBranch: "main"}
 }
 
 func chooser(r pick.Reads, fb pick.Fallback) *pick.Chooser {
@@ -127,10 +133,10 @@ func TestPickPK10_SkipRules(t *testing.T) {
 		taken pick.Taken
 		task  string
 	}{
-		{"open PR head branch", pick.Taken{PRs: []string{"feat/ap-2-first-open"}}, "AP-2a nested step"},
-		{"open PR title", pick.Taken{PRs: []string{"feat(x): AP-2 first open item"}}, "AP-2a nested step"},
-		{"remote branch", pick.Taken{Branches: []string{"origin/fix/ap-2-first", "origin/main"}}, "AP-2a nested step"},
-		{"owner decision issue", pick.Taken{OwnerIssues: []string{"Owner decision: AP-2 first open item"}}, "AP-2a nested step"},
+		{"open PR head branch", pick.Taken{PRs: []string{"feat/ap-2-first-open"}}, firstOpen},
+		{"open PR title", pick.Taken{PRs: []string{"feat(x): AP-2 first open item"}}, firstOpen},
+		{"remote branch", pick.Taken{Branches: []string{"origin/fix/ap-2-first", "origin/main"}}, firstOpen},
+		{"owner decision issue", pick.Taken{OwnerIssues: []string{"Owner decision: AP-2 first open item"}}, firstOpen},
 		{"an id is not a prefix match", pick.Taken{PRs: []string{"feat/ap-20-other"}}, "AP-2 first open item"},
 		{"several rules", pick.Taken{PRs: []string{"feat/ap-2-x"}, Branches: []string{"ap-2a-y"},
 			OwnerIssues: []string{"AP-3 question"}}, "AP-10 tenth"},
@@ -161,11 +167,11 @@ func TestPickPK10_RequestInProgressSkips(t *testing.T) {
 // see SCENARIOS PK-3, PK-10
 func TestPickPK10_NothingLeftIsIdle(t *testing.T) {
 	taken := pick.Taken{PRs: []string{"ap-2 ap-2a ap-3 ap-10"}}
-	for name, text := range map[string]string{"all taken": todoText, "all done": "- [x] AP-1 done\n", "empty": "\n"} {
+	for name, text := range map[string]string{"all taken": todoText, "all done": "- [x] AP-1 done\n", emptyCase: "\n"} {
 		t.Run(name, func(t *testing.T) {
 			fb := &fakeFallback{}
 			r := todoReq(t, text)
-			if name == "empty" {
+			if name == emptyCase {
 				r = todoReq(t, "\n")
 			}
 			got, err := chooser(&fakeReads{taken: taken}, fb).Pick(context.Background(), r)

@@ -209,11 +209,13 @@ const (
 	ghHeadBranch = "feat/x"
 	ghBadGateway = "HTTP 502"
 	gitOrigin    = "origin"
+	gitGetURL    = "get-url"
+	ghRepoFlag   = "--repo"
 )
 
 var (
-	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, "remote", "get-url", gitOrigin}
-	viewArgv   = []string{"gh", "pr", "view", "7", "--repo", ghRepo, "--json", ghViewFields}
+	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, "remote", gitGetURL, gitOrigin}
+	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, "--json", ghViewFields}
 	baseArgv   = []string{"gh", "api", "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
 	origin = testutil.Reply{Stdout: "git@github.com:" + ghRepo + ".git\n"}
