@@ -41,6 +41,8 @@
     "/host/local": "default",
     "/host/name": "hosts.yaml:3",
     "/project": "projects/beta.yaml",
+    "/settings/auto_answer": "default",
+    "/settings/auto_answer_grace": "default",
     "/settings/base": "default",
     "/settings/budgets/fix_rounds_per_run": "default",
     "/settings/budgets/max_runs_per_task": "fanin.yaml:11",
@@ -80,6 +82,8 @@
   },
   "project": "beta",
   "settings": {
+    "auto_answer": true,
+    "auto_answer_grace": "5m0s",
     "base": "main",
     "budgets": {
       "fix_rounds_per_run": 2,

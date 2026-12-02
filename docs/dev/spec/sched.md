@@ -580,6 +580,11 @@ failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `do
 every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
 (OA-18).
 
+Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
+`auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
+`owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
+(OA-25); any other failure fails the step. `auto_answer: false` offers nothing (OA-26).
+
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.

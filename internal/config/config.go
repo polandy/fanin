@@ -217,10 +217,13 @@ type Project struct {
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
-	Gate               Gate     `yaml:"gate"`
-	OCMerge            string   `yaml:"oc_merge"`
-	Loop               string   `yaml:"loop"`
-	PostMergeHook      string   `yaml:"post_merge_hook,omitempty"`
+	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
+	AutoAnswer      bool     `yaml:"auto_answer"`
+	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
+	Gate            Gate     `yaml:"gate"`
+	OCMerge         string   `yaml:"oc_merge"`
+	Loop            string   `yaml:"loop"`
+	PostMergeHook   string   `yaml:"post_merge_hook,omitempty"`
 	// PostMergeFail is hold_merges or stop_all (SCENARIOS MG-9).
 	PostMergeFail string `yaml:"post_merge_fail"`
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).

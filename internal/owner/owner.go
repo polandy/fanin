@@ -306,7 +306,7 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, err
 	}
 	if q.Kind == model.QuestionStuck {
-		d.Note, err = s.answerStuck(ctx, q, d)
+		d.Note, err = s.answerStuck(ctx, q, d, false)
 		return d, err
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {

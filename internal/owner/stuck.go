@@ -96,9 +96,13 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 }
 
 // answerStuck closes the stuck question q and runs the command its answer d names, in one transaction.
-// An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18).
-func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
-	reason := StuckAnswerReason + q.ID
+// An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18). An
+// auto answer is fanin's own: it records fanin as the answerer and logs auto_answered (OA-23).
+func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery, auto bool) (note string, err error) {
+	reason, by := StuckAnswerReason+q.ID, model.AnsweredByOwner
+	if auto {
+		reason, by = AutoAnswerReason+q.ID, model.AnsweredByFanin
+	}
 	var asked []askedQuestion
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		note, asked = "", nil
@@ -111,49 +115,23 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
 				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
 			}
+			if err == nil && auto {
+				err = fmt.Errorf("%w: question %q of task %q is stale: %s", ErrAutoRefused, q.ID, q.TaskID, note)
+			}
 			return err
 		}
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, model.AnsweredByOwner); err != nil {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, by); err != nil {
 			return err
 		}
-		switch d.Text {
-		case StuckResume:
-			return resumeTx(ctx, tx, q.TaskID, reason)
-		case StuckRelease:
-			return releaseTx(ctx, tx, q.TaskID, "", reason)
-		case StuckReleaseDependents:
-			task, err := tx.Task(ctx, q.TaskID)
-			if err != nil {
-				return err
-			}
-			deps, err := dependents(ctx, tx, task)
-			if err != nil {
-				return err
-			}
-			for _, dep := range deps {
-				if err := releaseTx(ctx, tx, dep.ID, "", reason); err != nil {
-					return err
-				}
-			}
+		if asked, err = runStuckCommand(ctx, tx, q, d, reason); err != nil {
+			return err
+		}
+		if !auto {
 			return nil
-		case StuckCancel:
-			asked, err = cancelTx(ctx, tx, q.TaskID, "", reason)
-			return err
-		case StuckRetryGate:
-			return retryGateTx(ctx, tx, q.TaskID, reason)
-		case StuckMarkDone:
-			return markDoneTx(ctx, tx, q.TaskID, reason)
-		case StuckKeepCIHold:
-			return nil
-		case StuckLiftCIHold:
-			h, ok, err := ciHoldOf(ctx, tx, q.TaskID)
-			if err != nil || !ok {
-				return err
-			}
-			return tx.LiftHold(ctx, h.ID)
 		}
-		return fmt.Errorf("%w: %q to stuck question %q; pick one of %s", ErrInvalidAnswer, d.Text, q.ID,
-			optionList(q))
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutoAnswered, Project: task.Project, TaskID: q.TaskID,
+			Detail: fmt.Sprintf(AutoAnswerDetail, q.TaskID, d.Text)})
+		return err
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
@@ -162,7 +140,6 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 	return note, nil
 }
 
-// resumeTx is ResumeTask inside tx.
 func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
 	task, err := tx.Task(ctx, id)
 	if err != nil {

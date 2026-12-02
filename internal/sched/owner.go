@@ -31,6 +31,8 @@ type Questions interface {
 	AskStuckWith(ctx context.Context, task model.TaskID, before func(ctx context.Context, tx *store.Tx) error) (bool, error)
 	// CloseStale closes the stuck questions of a task that is no longer stuck, all of an ended one (OA-18).
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
+	// AutoAnswer answers an open stuck question with its recommended option; owner.ErrAutoRefused leaves it open (OA-23).
+	AutoAnswer(ctx context.Context, question string) error
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).

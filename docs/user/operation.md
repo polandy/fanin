@@ -236,6 +236,11 @@ Answering it with `fanin answer <task> <n>` runs that command. On start fanind a
 no open question. A question whose task is no longer stuck (it ended done, or the task it waited on was resumed)
 closes on its own. `fanin overview` lists them under waiting for owner with the reason.
 
+A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
+with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
+release, mark done, a failed task, a high-priority task, one labelled `release`, `high-impact`, `secrets`,
+`deletion` or `deploy`, every other kind of question and a task fanind already answered twice stay with you.
+
 fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
 store: its own time limit plus 10 minutes. Work that runs past it is ended by the next reconciliation pass, which
 writes a `reconciled` event `activity lease expired: <kind>`. A gate read is read again, a review counts as a
