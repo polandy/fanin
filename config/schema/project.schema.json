@@ -49,6 +49,7 @@
       }
     },
     "color": {"description": "the project's colour in every view; default derived from the project name (SCENARIOS UI-4, UI-5)", "enum": ["blue", "amber", "violet", "teal", "rose", "green", "orange", "cyan"]},
+    "todo_file": {"description": "checklist the picker reads, relative to the checkout; default TODO.md", "type": "string", "minLength": 1, "pattern": "^[^/]"},
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}
   }
 }

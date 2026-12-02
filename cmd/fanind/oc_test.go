@@ -72,7 +72,7 @@ func TestDaemonOpencode(t *testing.T) {
 
 	t.Run("OC-12_a_checkout_without_the_aiagent_remote_is_an_error_naming_the_fix", func(t *testing.T) {
 		d, _, p, r := ocSeam(t)
-		r.Expect([]string{gitBin, "-C", betaDir, "remote", "get-url", sched.OCRemote},
+		r.Expect([]string{gitBin, "-C", betaDir, gitRemote, gitGetURL, sched.OCRemote},
 			testutil.Reply{ExitCode: 2, Stderr: "error: No such remote 'aiagent'"})
 		_, err := d.Deliver(t.Context(), p, ocBetaBranch)
 		if !errors.Is(err, sched.ErrOCRemote) || !strings.Contains(err.Error(), "git remote add") {

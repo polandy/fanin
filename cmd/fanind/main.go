@@ -289,6 +289,9 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 		return sched.Deps{}, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
 	}
 	rt, pk := workers(cfg, log)
+	if d.workers == nil {
+		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
+	}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, FailLog: fg, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,

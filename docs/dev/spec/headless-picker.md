@@ -16,6 +16,25 @@ later as another argv behind the same `Run`.
 - A non-zero exit is the runner's `*runtime.ExitError`; unparsable JSON, `is_error` or an empty result is `runtime.ErrOddAnswer`.
 - A spec without model, prompt or a positive timeout is `runtime.ErrInvalidSpec`; nothing is started.
 
+## Todo picker
+
+`pick.Chooser` is what the scheduler calls first for a task without a prompt (PK-9..PK-11). It picks in Go and runs
+the model picker below only when the todo file does not parse. It spends no tokens.
+
+- The todo file is the project's `todo_file` (default `TODO.md`) in the checkout. Each item is one checklist line,
+  `- [ ] <ID> <title>` (`*` works too, nesting is ignored); `- [x]` is done. Other text is ignored. An empty file has
+  no items. Text without any checklist line, or a `[ ]` line without an ID, is `ErrTodo` (PK-9).
+- The first open item that nothing names is the pick. An item is named when its ID, as a whole token and ignoring
+  case, is in the head branch or title of an open PR, in a remote branch (`git ls-remote --heads origin`), in the
+  title of an open `needs-owner` issue (GitHub only; the forge seam has no Gitea issue read) or in the request's
+  in-progress list (PK-10). `AP-2` does not match `ap-20`.
+- The pick is `<ID> <title>` with no model: the routing rules (MC-1) choose it. No item left is idle (PK-3).
+- A read of the forge, git or the todo file that fails is `ErrBadPick`, never an empty answer; the worker then picks
+  its own task (PK-4).
+- A missing or unparsable todo file runs the model picker, logs `pick: todo file unusable, the model picks` and
+  adds a `pick_fallback` event to the task, counted as `fanin_pick_fallbacks_total` (PK-11). The model's pick is used
+  as before, tokens included (PK-8).
+
 ## Picker
 
 `Picker.Pick(ctx, Request) (Result, error)` runs the picker with the model and timeout of `pick.Config` (the picker

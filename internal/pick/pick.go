@@ -57,6 +57,8 @@ type Request struct {
 	BaseBranch string
 	// Model overrides the picker's configured model for this project (RL-1).
 	Model string
+	// TodoFile is the todo file relative to Dir; empty means DefaultTodoFile.
+	TodoFile string
 	// InProgress names the tasks that are already taken; the picker skips them.
 	InProgress []string
 }
@@ -69,6 +71,8 @@ type Result struct {
 	Task   string
 	Model  string
 	Usage  headless.Usage
+	// Fallback is true when the model picker answered because the todo file did not parse (SCENARIOS PK-11).
+	Fallback bool
 }
 
 // Picker runs the picker through a headless runtime.

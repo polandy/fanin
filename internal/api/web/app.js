@@ -113,6 +113,7 @@ const EVENT_TYPES = [
   'task_resumed', 'task_released', 'task_prioritized', 'gate_retried', 'task_marked_done', 'review_posted', 'review_failed',
   'review_timed_out', 'reconciled', 'suspect_test', 'worker_stopped', 'late_result',
   'event_quarantined',
+  'pick_fallback',
 ];
 
 function route() {

@@ -91,6 +91,27 @@ These scenarios cover how the next task is chosen and with which model.
   one) records no event. The picker model stays the kind's choice (`haiku` is a valid `picker.model`).
 - Source: `loop.sh`. Test: `PK-8`. Mark: CHANGES (C-BUDGET): the bash loop did not count the picker.
 
+**PK-9**
+- Given: a todo file with checklist lines `- [ ] <ID> <title>` and `- [x] …`, prose, nested lines; or one that has
+  no checklist line, an ID-less line or a broken box; or an empty one.
+- Then: the parser returns the items in file order. The broken files are `ErrTodo`; the empty one has no items.
+- Source: new (C-PICK). Test: `PK-9`. Mark: CHANGES (C-PICK): the model read free-form todo docs.
+
+**PK-10**
+- Given: a todo file that parses.
+- When: the loop needs a task.
+- Then: the first open item is picked in Go, with no model run and no model in the pick. Items named by an open PR
+  (head branch or title), a remote branch, an open `needs-owner` issue (GitHub) or the in-progress list are skipped;
+  an ID matches as a whole token, `AP-2` not `ap-20`. No item left ends `idle` (PK-3). A failed forge or git read is
+  `ErrBadPick`, never a verdict (PK-4).
+- Source: new (C-PICK). Test: `PK-10`. Mark: CHANGES (C-PICK).
+
+**PK-11**
+- Given: a missing todo file or one that does not parse.
+- Then: the model picker (PK-1, PK-2) answers instead; the pick is logged, the task gets a `pick_fallback` event and
+  `fanin_pick_fallbacks_total` counts it, also when the model's run fails.
+- Source: new (C-PICK). Test: `PK-11`. Mark: CHANGES (C-PICK).
+
 ## 2. Spawn
 
 These scenarios cover starting a worker and handing it its prompt.

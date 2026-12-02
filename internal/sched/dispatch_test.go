@@ -174,6 +174,28 @@ func TestDispatch(t *testing.T) {
 		}
 	})
 
+	t.Run("PK-11_fallback_pick_is_counted_as_an_event_and_still_spawns", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.res = pick.Result{Task: flakyTask, Model: modelOpus, Fallback: true}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := h.events("a1", model.EventPickFallback); len(got) != 1 {
+			t.Errorf("pick_fallback events = %v, want one", got)
+		}
+	})
+
+	t.Run("PK-11_a_pick_by_the_todo_parser_records_no_fallback", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.pk.res = pick.Result{Task: flakyTask}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop})
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := h.events("a1", model.EventPickFallback); len(got) != 0 {
+			t.Errorf("pick_fallback events = %v, want none", got)
+		}
+	})
+
 	t.Run("PK-5_model_precedence_owner_project_picker", func(t *testing.T) {
 		for _, tc := range []struct {
 			name         string

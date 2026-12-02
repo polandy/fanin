@@ -39,7 +39,7 @@ func picker(r runtime.Runner, clk clock.Clock) *pick.Picker {
 }
 
 func req(forge pick.Forge) pick.Request {
-	return pick.Request{Project: "fanin", Forge: forge, Dir: repoDir, BaseBranch: baseBranch, InProgress: []string{"AP-18"}}
+	return pick.Request{Project: pickProject, Forge: forge, Dir: repoDir, BaseBranch: baseBranch, InProgress: []string{"AP-18"}}
 }
 
 func TestPickPK1_GitHubReadOnlyPickLine(t *testing.T) {
@@ -59,7 +59,7 @@ func TestPickPK1_GitHubReadOnlyPickLine(t *testing.T) {
 	if c.Dir != repoDir {
 		t.Errorf("dir = %q, want %q", c.Dir, repoDir)
 	}
-	for _, s := range []string{"fanin", baseBranch, "AP-18", "gh pr list", "PICK sonnet|opus: <task>", "NOTHING: <reason>"} {
+	for _, s := range []string{pickProject, baseBranch, "AP-18", "gh pr list", "PICK sonnet|opus: <task>", "NOTHING: <reason>"} {
 		if !strings.Contains(string(c.Stdin), s) {
 			t.Errorf("prompt lacks %q:\n%s", s, c.Stdin)
 		}
@@ -126,7 +126,7 @@ func TestPickPK3_NothingIsIdle(t *testing.T) {
 func TestPickPK4_BadOutputIsAnErrorWithTail(t *testing.T) {
 	tests := []struct{ name, out string }{
 		{"junk", "I could not decide"},
-		{"empty", ""},
+		{emptyCase, ""},
 		{"unknown model", "PICK haiku: do it"},
 		{"pick inside a line", "I would say PICK sonnet: do it"},
 		{"pick not last", "PICK sonnet: do it\nbut wait"},
