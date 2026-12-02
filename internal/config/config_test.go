@@ -433,3 +433,21 @@ func TestLoadRedaction(t *testing.T) {
 		t.Errorf("unknown redaction key: Load = %v, want ErrInvalid", err)
 	}
 }
+
+// TestRequiredChecks covers SCENARIOS GH-22: a project lists the check names its PR head must post; an empty name
+// is refused.
+func TestRequiredChecks(t *testing.T) {
+	t.Run("GH-22_the_project_lists_required_checks", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  required_checks: [ci, deploy]\n"}))
+		alpha, _ := cfg.Project("alpha")
+		if diff := cmp.Diff([]string{"ci", "deploy"}, alpha.Gate.RequiredChecks); diff != "" {
+			t.Errorf("required_checks (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-22_an_empty_name_is_an_error", func(t *testing.T) {
+		dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  required_checks: [\"\"]\n"}))
+		if _, err := Load(dir); err == nil {
+			t.Fatal("Load = nil error, want the empty required check refused")
+		}
+	})
+}

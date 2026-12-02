@@ -272,7 +272,8 @@ func TestDaemonForges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := gate.Target{Kind: forge.KindGitHub, Repo: ghRepo, Number: ghPRNumber, Base: baseBranch}
+			want := gate.Target{Kind: forge.KindGitHub, Repo: ghRepo, Number: ghPRNumber, Base: baseBranch,
+				Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
 			if diff := cmp.Diff(want, target); diff != "" {
 				t.Errorf("target (-want +got):\n%s", diff)
 			}

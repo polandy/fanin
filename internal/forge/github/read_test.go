@@ -63,6 +63,28 @@ func TestPR(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-22_a_check_run_waits_for_a_runner_or_runs", func(t *testing.T) {
+		d := prDoc()
+		d["statusCheckRollup"] = []any{
+			checkRun("q", "QUEUED", "", "2026-11-25T09:00:00Z", ""),
+			checkRun("w", "WAITING", "", "", ""),
+			checkRun("r", "IN_PROGRESS", "", "2026-11-25T09:01:00Z", ""),
+		}
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		got, err := c.PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var queued []bool
+		for _, ch := range got.Checks {
+			queued = append(queued, ch.State == forge.CheckPending && ch.Queued)
+		}
+		if diff := cmp.Diff([]bool{true, true, false}, queued); diff != "" {
+			t.Errorf("queued (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("GH-20_an_expected_status_nobody_posted_is_pending_and_marked_expected", func(t *testing.T) {
 		d := prDoc()
 		d["statusCheckRollup"] = []any{commitStatus(expectedContext, "EXPECTED", "", "")}

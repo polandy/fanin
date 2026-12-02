@@ -268,3 +268,66 @@ func TestDoctor(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-22
+func TestJobTimeouts(t *testing.T) {
+	const bounded = "jobs:\n  test:\n    timeout-minutes: 15\n    runs-on: x\n  call:\n    uses: ./.github/workflows/r.yml\n"
+	const unbounded = "jobs:\n  lint:\n    runs-on: x\n  test:\n    timeout-minutes: 15\n    runs-on: x\n  e2e:\n    runs-on: x\n"
+	rows := func(t *testing.T, files map[string]string) []doctor.Result {
+		t.Helper()
+		repo := t.TempDir()
+		for rel, body := range files {
+			path := filepath.Join(repo, rel)
+			if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir := writeConfig(t, func(f map[string]string) {
+			f["projects/alpha.yaml"] = "path: " + repo + "\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\n"
+		})
+		return run(t, dir, healthy(), env)
+	}
+	t.Run("GH-22_github_jobs_without_a_timeout_warn_and_name_each_job", func(t *testing.T) {
+		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": unbounded}), doctor.CheckJobTimeouts, projAlpha)
+		want := ".github/workflows/ci.yml:e2e, .github/workflows/ci.yml:lint"
+		if got.Status != doctor.Warn || !strings.Contains(got.Detail, want) {
+			t.Errorf("job-timeouts = %s %q, want warn naming %q", got.Status, got.Detail, want)
+		}
+	})
+	t.Run("GH-22_gitea_workflows_are_read_too", func(t *testing.T) {
+		got := find(t, rows(t, map[string]string{".gitea/workflows/ci.yaml": unbounded}), doctor.CheckJobTimeouts, projAlpha)
+		if got.Status != doctor.Warn || !strings.Contains(got.Detail, ".gitea/workflows/ci.yaml:lint") {
+			t.Errorf("job-timeouts = %s %q, want warn naming the gitea job", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-22_a_warning_does_not_fail_the_run", func(t *testing.T) {
+		res := rows(t, map[string]string{".github/workflows/ci.yml": unbounded})
+		for _, r := range res {
+			if r.Check == doctor.CheckJobTimeouts && r.Status == doctor.Fail {
+				t.Errorf("job-timeouts = %s, want warn", r.Status)
+			}
+		}
+	})
+	t.Run("GH-22_bounded_jobs_and_reusable_calls_are_ok", func(t *testing.T) {
+		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": bounded}), doctor.CheckJobTimeouts, projAlpha)
+		if got.Status != doctor.OK {
+			t.Errorf("job-timeouts = %s %q, want ok", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-22_an_unreadable_workflow_is_an_error_not_a_pass", func(t *testing.T) {
+		got := find(t, rows(t, map[string]string{".github/workflows/ci.yml": "jobs: [\n"}), doctor.CheckJobTimeouts, projAlpha)
+		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "ci.yml") {
+			t.Errorf("job-timeouts = %s %q, want fail naming the file", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-22_no_workflow_files_give_no_row", func(t *testing.T) {
+		for _, r := range rows(t, nil) {
+			if r.Check == doctor.CheckJobTimeouts && r.Subject == projAlpha {
+				t.Errorf("got row %+v, want none without workflow files", r)
+			}
+		}
+	})
+}

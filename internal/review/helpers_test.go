@@ -309,5 +309,5 @@ func headGate(t *testing.T, f *fakeForge) gate.Result {
 	if err != nil {
 		t.Fatalf("PR: %v", err)
 	}
-	return gate.GitHub(pr)
+	return gate.GitHub(pr, gate.Target{})
 }
