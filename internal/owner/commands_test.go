@@ -208,6 +208,7 @@ func TestCancel(t *testing.T) {
 
 const (
 	fixTitle     = "fix CI"
+	fixTask      = "fix1"
 	otherProject = "other-project"
 )
 
@@ -223,17 +224,17 @@ func TestAddCIHold(t *testing.T) {
 	}
 	t.Run("MG-8_CH-8_opens_a_ci_hold_with_the_fix_task", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: fixTitle, Shape: model.ShapePR})
-		id, err := e.svc.AddCIHold(ctx, proj, "fix1", "job timeout")
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		id, err := e.svc.AddCIHold(ctx, proj, fixTask, "job timeout")
 		if err != nil || id == "" {
 			t.Fatalf("AddCIHold = %q %v, want an ID", id, err)
 		}
 		holds, err := e.st.Holds(ctx, proj)
-		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" ||
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != fixTask ||
 			holds[0].Reason != "job timeout" {
 			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
 		}
-		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("second AddCIHold = %v, want ErrBadFixTask", err)
 		}
 	})
@@ -245,20 +246,20 @@ func TestAddCIHold(t *testing.T) {
 	})
 	t.Run("MG-8_fix_task_of_another_project", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: otherProject, Title: fixTitle, Shape: model.ShapePR})
-		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+		queue(t, e, model.Task{ID: fixTask, Project: otherProject, Title: fixTitle, Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
 		}
 	})
 	t.Run("MG-8_finished_fix_task", func(t *testing.T) {
 		e := newEnv(t)
-		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskState(ctx, "fix1", model.TaskCanceled, "")
+			return tx.SetTaskState(ctx, fixTask, model.TaskCanceled, "")
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
 		}
 		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {

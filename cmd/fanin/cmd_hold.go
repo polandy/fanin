@@ -11,6 +11,7 @@ import (
 
 // Hold actions; add takes the kind of the hold, only ci.
 const (
+	holdCmd  = "hold"
 	holdLift = "lift"
 	holdAdd  = "add"
 	holdCI   = "ci"
@@ -21,7 +22,7 @@ const holdUsage = "hold needs an action: fanin hold lift <hold id> | fanin hold 
 
 func init() {
 	register(Command{
-		Name:    "hold",
+		Name:    holdCmd,
 		Summary: "lift a hold or open a ci hold: hold lift <id> | hold add ci --project <p> --fix <task>",
 		Run:     runHold,
 	})
@@ -34,7 +35,7 @@ func runHold(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	if len(args) != 2 || args[0] != holdLift {
 		return cli.Usagef("%s", holdUsage)
 	}
-	c, err := daemonClient(g, "hold")
+	c, err := daemonClient(g, holdCmd)
 	if err != nil {
 		return err
 	}
