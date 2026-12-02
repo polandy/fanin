@@ -319,7 +319,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
-| RED, CI | `nudge-fix` with the tail (≤ 4 KB, redacted) of the failed step's log from `Deps.FailLog`; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict` per task, from the same fix budget; a second conflict pauses the task |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
@@ -334,7 +334,7 @@ ready verdict under `go` (`gate.Result.Head`), and the owner's go is bound to it
 
 A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
 one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
-text when a review is among them and the failed step's log when CI is. It counts as one fix round against
+text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
 `fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
 
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to

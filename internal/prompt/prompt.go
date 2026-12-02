@@ -76,7 +76,7 @@ type Vars struct {
 	Branch   string
 	// Review, when set, is appended before Log: the review comment of a RED with more causes (SCENARIOS GH-17).
 	Review string
-	// Log, when set, is appended in a code fence: the tail of a failed CI step's log.
+	// Log, when set, is appended in a code fence: the digest of the failed CI log.
 	Log string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
@@ -142,7 +142,7 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 		for strings.Contains(v.Log, fence) {
 			fence += "`"
 		}
-		out += "\nLog of the failed step (tail):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
+		out += "\nFailing checks (digest of the CI log):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"

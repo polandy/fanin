@@ -179,8 +179,8 @@ type BranchHead struct {
 	Checks []Check
 }
 
-// FailLogMax is the most bytes of a failed step's log a fix nudge carries.
-const FailLogMax = 4096
+// FailLogMax is the most bytes of a failed run's log fanind reads to digest it for a fix nudge.
+const FailLogMax = 256 << 10
 
 // FailLogs reads the log of the failed CI steps of a commit.
 type FailLogs interface {
