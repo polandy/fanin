@@ -133,3 +133,20 @@ func TestStalledLoop(t *testing.T) {
 		h.until(func() bool { return len(h.stallQuestions()) == 0 && h.stats.Stalled() == 0 })
 	})
 }
+
+func TestStalledLoopUnreadableStore(t *testing.T) {
+	for _, table := range []string{"tasks", "owner_questions", "events"} {
+		t.Run("WD-13_an_unreadable_"+table+"_table_fails_the_watch", func(t *testing.T) {
+			h := stalledRig(t)
+			h.clk.Advance(stallLimit)
+			h.quiet()
+			restore := h.renamed(table)
+			var err error
+			h.onLoop(func(ctx context.Context) { err = h.s.watchStalls(ctx) })
+			restore()
+			if err == nil {
+				t.Fatalf("watchStalls with %s unreadable = nil, want an error: an unreadable store is no verdict", table)
+			}
+		})
+	}
+}
