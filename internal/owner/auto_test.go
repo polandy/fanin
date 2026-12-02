@@ -24,6 +24,16 @@ func (e *env) stuckOf(t *testing.T) string {
 	return qs[0].ID
 }
 
+// pause moves t1 to paused, through running when it is queued.
+func (e *env) pause(t *testing.T) {
+	t.Helper()
+	if e.state(t) == model.TaskQueued {
+		e.to(t, "", model.TaskRunning, model.TaskPaused)
+		return
+	}
+	e.to(t, "", model.TaskPaused)
+}
+
 // edit changes t1 in one transaction, e.g. to add a label before its question is asked.
 func (e *env) edit(t *testing.T, fn func(ctx context.Context, tx *store.Tx) error) {
 	t.Helper()
@@ -132,6 +142,9 @@ func TestAutoAnswerRefused(t *testing.T) {
 					Labels: []string{"release"}}); err != nil {
 					return err
 				}
+				if err := tx.SetTaskState(ctx, nextID, model.TaskRunning, ""); err != nil {
+					return err
+				}
 				return tx.SetTaskState(ctx, nextID, model.TaskPaused, "")
 			})
 			if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
@@ -171,12 +184,12 @@ func TestAutoAnswerRefused(t *testing.T) {
 	t.Run("OA-25_the_third_auto_answer_of_a_task_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		for i := range AutoAnswerLimit {
-			e.to(t, "", model.TaskPaused)
+			e.pause(t)
 			if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
 				t.Fatalf("auto answer %d: %v", i+1, err)
 			}
 		}
-		e.to(t, "", model.TaskPaused)
+		e.pause(t)
 		err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t))
 		if !errors.Is(err, ErrAutoRefused) {
 			t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)

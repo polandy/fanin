@@ -40,6 +40,9 @@ const (
 	EventTaskPrioritized  EventType = "task_prioritized"
 	EventGateRetried      EventType = "gate_retried"
 	EventTaskMarkedDone   EventType = "task_marked_done"
+	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
+	// task and the option (SCENARIOS OA-23).
+	EventAutoAnswered EventType = "auto_answered"
 	EventReviewPosted     EventType = "review_posted"
 	EventReviewFailed     EventType = "review_failed"
 	EventReviewTimedOut   EventType = "review_timed_out"
@@ -80,7 +83,7 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventWorkerStopped,
-	EventQuarantined, EventLateResult, EventPickFallback,
+	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

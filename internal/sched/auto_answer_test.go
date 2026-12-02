@@ -1,0 +1,85 @@
+package sched
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+)
+
+// autoGrace is the grace period of the auto answer in these tests.
+const autoGrace = 5 * time.Minute
+
+// autoHarness starts a harness whose project answers routine questions itself after autoGrace when on.
+func autoHarness(t *testing.T, on bool) *harness {
+	t.Helper()
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+	cfg.Projects[0].AutoAnswer = on
+	cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+	h := newHarness(t, cfg)
+	h.withOwner()
+	h.start()
+	return h
+}
+
+// pausedWithQuestion pauses a task on its budget and returns its open stuck question.
+func (h *harness) pausedWithQuestion(task model.Task) model.OwnerQuestion {
+	h.t.Helper()
+	h.addTask(task)
+	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
+	h.pauseOnBudget(h.run(RunID(task.ID, 1)))
+	return h.stuckQuestion(task.ID)
+}
+
+func TestAutoAnswer(t *testing.T) {
+	t.Run("OA-23_the_recommended_option_is_applied_after_the_grace_period_and_recorded", func(t *testing.T) {
+		h := autoHarness(t, true)
+		q := h.pausedWithQuestion(ownerTask("a1"))
+		h.advance(autoGrace - time.Second)
+		if got := h.questionsOf("a1"); got != 1 {
+			t.Fatalf("open questions before the grace period ends = %d, want 1", got)
+		}
+		h.advance(time.Second)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+		if d := cmp.Diff([]string{"auto-answered a1: resume"}, h.events("a1", model.EventAutoAnswered)); d != "" {
+			t.Errorf("auto_answered events (-want +got):\n%s", d)
+		}
+		got, err := h.st.Question(t.Context(), q.ID)
+		if err != nil || got.AnsweredBy != model.AnsweredByFanin || got.Answer != owner.StuckResume {
+			t.Errorf("question = %q by %q (%v), want %q by %q", got.Answer, got.AnsweredBy, err, owner.StuckResume,
+				model.AnsweredByFanin)
+		}
+		if h.questionsOf("a1") != 0 {
+			t.Errorf("open questions = %d, want none", h.questionsOf("a1"))
+		}
+	})
+	t.Run("OA-26_a_project_with_the_policy_off_waits_for_the_owner", func(t *testing.T) {
+		h := autoHarness(t, false)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.advance(10 * autoGrace)
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+			t.Errorf("auto_answered events = %v, want none", got)
+		}
+		if got := h.questionsOf("a1"); got != 1 {
+			t.Errorf("open questions = %d, want the stuck question", got)
+		}
+	})
+	t.Run("OA-25_a_high_priority_task_waits_for_the_owner", func(t *testing.T) {
+		h := autoHarness(t, true)
+		task := ownerTask("a1")
+		task.Priority = model.PriorityHigh
+		h.pausedWithQuestion(task)
+		h.advance(10 * autoGrace)
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+			t.Errorf("auto_answered events = %v, want none", got)
+		}
+		if got := h.questionsOf("a1"); got != 1 {
+			t.Errorf("open questions = %d, want the stuck question", got)
+		}
+	})
+}
