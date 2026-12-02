@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/deploy"
@@ -93,5 +95,36 @@ func TestDeployIdle(t *testing.T) {
 	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle")
 	if code == cli.ExitOK || !strings.Contains(errOut, "m1 is in post-merge") {
 		t.Fatalf("post-merge task: exit %d, stderr %q", code, errOut)
+	}
+}
+
+// see SCENARIOS DP-3: a live project lock blocks the deploy, a stale one does not.
+func TestDeployIdleLocks(t *testing.T) {
+	st, _, url := startDaemon(t)
+	env := map[string]string{envURL: url}
+	ctx := context.Background()
+	// r0 names no open task or live run: its lock is stale.
+	if err := st.AcquireLock(ctx, store.LockRequest{Project: projGamma, Holder: "r0", Lease: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != "idle\n" {
+		t.Fatalf("stale lock: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+	st, _, url = startDaemon(t)
+	fillStatus(t, st) // alpha's lock is held by the live run r1; gamma's is stale
+	code, _, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "idle")
+	if code == cli.ExitOK || !strings.Contains(errOut, "project alpha is locked by r1") {
+		t.Fatalf("live lock: exit %d, stderr %q", code, errOut)
+	}
+}
+
+// see SCENARIOS DP-3: an unreachable daemon is an error, never idle.
+func TestDeployIdleUnreachable(t *testing.T) {
+	srv := httptest.NewServer(nil)
+	url := srv.URL
+	srv.Close()
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "idle")
+	if code == cli.ExitOK || out != "" || !strings.Contains(errOut, "read the snapshot") {
+		t.Fatalf("unreachable: exit %d, out %q, stderr %q", code, out, errOut)
 	}
 }
