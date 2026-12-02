@@ -30,6 +30,12 @@ var statusT0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 // startDaemon serves the API over a real store with the projects beta, alpha and gamma in config order.
 func startDaemon(t *testing.T) (*store.Store, *clock.Manual, string) {
 	t.Helper()
+	return startDaemonIn(t, "")
+}
+
+// startDaemonIn is startDaemon with the self-deploy record read from stateDir.
+func startDaemonIn(t *testing.T, stateDir string) (*store.Store, *clock.Manual, string) {
+	t.Helper()
 	clk := clock.NewManual(statusT0)
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
 	if err != nil {
@@ -43,7 +49,7 @@ func startDaemon(t *testing.T) (*store.Store, *clock.Manual, string) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
-		Projects: []string{"beta", projAlpha, projGamma}})
+		Projects: []string{"beta", projAlpha, projGamma}, StateDir: stateDir})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
 	}

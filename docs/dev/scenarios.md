@@ -2107,6 +2107,27 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   never from the repo; a missing one is an error that names the variable.
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
 
+**DP-1**
+- The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
+  (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;
+  a commit that is not hex is refused, a corrupt record is an error. `scripts/deploy-self.sh record` records
+  `origin/main` as the merged head.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`,
+  `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-2**
+- `GET /api/v1/snapshot` carries `deploy` `{running, merged, deployed, behind}` when the daemon keeps a record.
+  `behind` is true when the running commit is not the merged head. `fanin status` and `fanin overview` print
+  `deploy: BEHIND head: running <a>, merged <b>`, or `deploy: running <a> is the merged head`; without a merged
+  commit they print no deploy line.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-3**
+- `scripts/deploy-self.sh deploy` records the merged head, waits until `fanin deploy idle` succeeds (no task in
+  `post_merge` and no live project lock), runs `upgrade.sh` on exactly the recorded commit and records it as
+  deployed. A merge still in flight at `FANIN_IDLE_TIMEOUT` fails the step and upgrades nothing.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
 ## 29. Blocked reasons
 
 A blocked result names one reason class; `fanind` applies its policy ([sched](spec/sched.md#blocked-reasons-br-1-to-br-5)).
