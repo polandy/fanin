@@ -192,7 +192,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in,
 		Webhooks: hooks, Reports: reports,
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(cfg), Prices: prices(cfg)})
+		PRLinks: prLinks(cfg), Prices: prices(cfg),
+		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

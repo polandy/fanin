@@ -16,6 +16,7 @@ func TestPrompt(t *testing.T) {
 	ctx := context.Background()
 	t.Run("HC-7_sent", func(t *testing.T) {
 		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":2}`})
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
@@ -23,23 +24,29 @@ func TestPrompt(t *testing.T) {
 		f.runner.Done()
 	})
 	for _, c := range []struct {
-		name  string
-		reply testutil.Reply
-		want  error
+		name    string
+		reply   testutil.Reply
+		want    error
+		retried bool
 	}{
-		{"HC-7_blocked_is_refused", hcErr("blocked", 9), runtime.ErrPromptRefused},
-		{"HC-7_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused},
-		{"HC-7_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused},
-		{"HC-7_status_mismatch_is_refused", hcErr("status_mismatch", 10), runtime.ErrPromptRefused},
-		{"HC-7_cancelled_is_refused", hcErr("cancelled", 1), runtime.ErrPromptRefused},
-		{"HC-8_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable},
-		{"HC-8_unreadable_answer", testutil.Reply{ExitCode: 1, Stderr: "segfault"}, runtime.ErrUnreachable},
-		{"HC-8_no_hc", testutil.Reply{Err: errors.New("exec: hc not found")}, runtime.ErrUnreachable},
-		{"HC-8_timeout", testutil.Reply{Err: &runtime.TimeoutError{Argv: sendArgv}}, runtime.ErrUnreachable},
+		{"HC-7_blocked_is_refused", hcErr("blocked", 9), runtime.ErrPromptRefused, false},
+		{"HC-7_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused, false},
+		{"HC-7_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused, false},
+		{"HC-7_status_mismatch_is_refused", hcErr("status_mismatch", 10), runtime.ErrPromptRefused, false},
+		{"HC-7_cancelled_is_refused", hcErr("cancelled", 1), runtime.ErrPromptRefused, false},
+		{"HC-8_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable, true},
+		{"HC-8_unreadable_answer", testutil.Reply{ExitCode: 1, Stderr: "segfault"}, runtime.ErrUnreachable, true},
+		{"HC-8_no_hc", testutil.Reply{Err: errors.New("exec: hc not found")}, runtime.ErrUnreachable, true},
+		{"HC-8_timeout", testutil.Reply{Err: &runtime.TimeoutError{Argv: sendArgv}}, runtime.ErrUnreachable, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
+			f.runner.Expect(readArgv(hc.InputLines), idleRead())
 			f.runner.Expect(sendArgv, c.reply)
+			if c.retried {
+				f.runner.Expect(readArgv(hc.InputLines), idleRead())
+				f.runner.Expect(sendArgv, c.reply)
+			}
 			err := f.rt.Prompt(ctx, want, prompt)
 			if !errors.Is(err, c.want) {
 				t.Fatalf("Prompt = %v, want %v", err, c.want)
@@ -53,8 +60,51 @@ func TestPrompt(t *testing.T) {
 			f.runner.Done()
 		})
 	}
+	t.Run("HC-20_send_refused_after_idle_terminal_succeeds_after_the_read", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, hcErr("unreachable", 1))
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true}`})
+		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-21_gone_terminal_is_named_gone", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), hcErr("not_found", 3))
+		err := f.rt.Prompt(ctx, want, prompt)
+		if !errors.Is(err, runtime.ErrTerminalGone) || !errors.Is(err, runtime.ErrPromptRefused) {
+			t.Fatalf("Prompt = %v, want ErrTerminalGone and ErrPromptRefused", err)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-21_send_not_found_is_gone", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, hcErr("not_found", 3))
+		if err := f.rt.Prompt(ctx, want, prompt); !errors.Is(err, runtime.ErrTerminalGone) {
+			t.Fatalf("Prompt = %v, want ErrTerminalGone", err)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-20_refused_again_after_the_read_is_unreachable", func(t *testing.T) {
+		f := newFixture(t)
+		for range 2 {
+			f.runner.Expect(readArgv(hc.InputLines), idleRead())
+			f.runner.Expect(sendArgv, hcErr("unreachable", 1))
+		}
+		err := f.rt.Prompt(ctx, want, prompt)
+		if !errors.Is(err, runtime.ErrUnreachable) {
+			t.Fatalf("Prompt = %v, want ErrUnreachable", err)
+		}
+		mustContain(t, err, "twice", agent, addr)
+		f.runner.Done()
+	})
 	t.Run("HC-7_refusal_keeps_hc_kind_and_message", func(t *testing.T) {
 		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, hcErr("blocked", 9))
 		err := f.rt.Prompt(ctx, want, prompt)
 		mustContain(t, err, "blocked", "blocked happened")

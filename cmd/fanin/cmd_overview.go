@@ -42,6 +42,9 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 				p, strings.Join(snap.Projects, ", "))
 		}
 	}
+	if l := deployLine(snap.Deploy); l != "" {
+		out.Println(l)
+	}
 	for _, b := range snap.Board {
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))

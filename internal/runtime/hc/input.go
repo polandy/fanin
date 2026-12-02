@@ -11,20 +11,57 @@ import (
 // refusedPrompt are the hc kinds that say the terminal did not take a prompt (SCENARIOS SP-5, AW-13, HC-7).
 var refusedPrompt = []string{kindBlocked, kindFinished, kindNotFound, kindCancelled, kindStatusMismatch}
 
+// promptAttempts is how many times Prompt reads and sends before it gives up (HC-20).
+const promptAttempts = 2
+
 // refusedKey are the hc kinds that say the terminal did not take a key (SCENARIOS OA-3).
 var refusedKey = []string{kindFinished, kindNotFound}
 
-// Prompt sends text to the run's terminal, never with --force and never twice: a failed send may have arrived (HC-7, HC-8).
+// Prompt sends text to the run's terminal, never with --force. hc wants a read of the screen before each send, so
+// the read comes first; a send that fails without a verdict is retried once after a fresh read (HC-7, HC-8, HC-20).
 func (r *Runtime) Prompt(ctx context.Context, h runtime.RunHandle, text string) error {
-	if _, err := r.hc(ctx, "send", "--json", h.Pane, text); err != nil {
-		if k := hcKind(err); slices.Contains(refusedPrompt, k) {
-			return fmt.Errorf("%w: hc refused the prompt to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, k, err)
+	return r.deliver(ctx, h, text, false)
+}
+
+// deliver is Prompt; read says the caller just read the screen, so the first send needs no read of its own.
+func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string, read bool) error {
+	var last error
+	for attempt := 0; attempt < promptAttempts; attempt++ {
+		if !read || attempt > 0 {
+			if _, err := r.readScreen(ctx, h.Pane, InputLines); err != nil {
+				return r.promptFailed(h, err)
+			}
 		}
-		return fmt.Errorf("%w: prompt to %s (terminal %s) failed; read the screen before sending again: %w",
-			runtime.ErrUnreachable, h.Agent, h.Pane, err)
+		_, err := r.hc(ctx, "send", "--json", h.Pane, text)
+		if err == nil {
+			r.notePrompt(h)
+			return nil
+		}
+		if k := hcKind(err); slices.Contains(refusedPrompt, k) {
+			return r.promptRefused(h, k, err)
+		}
+		last = err
 	}
-	r.notePrompt(h)
-	return nil
+	return fmt.Errorf("%w: prompt to %s (terminal %s) failed twice after reading the screen; check the terminal: %w",
+		runtime.ErrUnreachable, h.Agent, h.Pane, last)
+}
+
+// promptRefused wraps hc's refusal kind; a terminal that is not found is also ErrTerminalGone (HC-21).
+func (r *Runtime) promptRefused(h runtime.RunHandle, kind string, err error) error {
+	if kind == kindNotFound {
+		return fmt.Errorf("%w: %w: hc has no terminal %s of %s; continue the run in a new worker: %w",
+			runtime.ErrPromptRefused, runtime.ErrTerminalGone, h.Pane, h.Agent, err)
+	}
+	return fmt.Errorf("%w: hc refused the prompt to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, kind, err)
+}
+
+// promptFailed classifies a failed read before a send.
+func (r *Runtime) promptFailed(h runtime.RunHandle, err error) error {
+	if k := hcKind(err); k == kindNotFound {
+		return r.promptRefused(h, k, err)
+	}
+	return fmt.Errorf("%w: prompt to %s (terminal %s) not sent, the screen is unreadable: %w",
+		runtime.ErrUnreachable, h.Agent, h.Pane, err)
 }
 
 // Press sends key to the run's terminal, as fanin input like a prompt; hc lets keys through to a dialog (OA-1, OA-3).

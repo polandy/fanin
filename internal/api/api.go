@@ -120,6 +120,8 @@ type Config struct {
 	ForgeTokens func() []wire.ForgeToken
 	// Prices are the model list prices by model name; a model without one has no USD-eq (SCENARIOS OB-9).
 	Prices map[string]model.Price
+	// StateDir holds the self-deploy record; without it the snapshot carries none.
+	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
 }

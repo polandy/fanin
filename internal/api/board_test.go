@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 type fakeFleet struct {
@@ -29,15 +30,7 @@ func (f fakeFleet) Hosts(context.Context) ([]wire.Host, error) { return f.hosts,
 func newFleetEnv(t *testing.T, fleet Fleet) *env {
 	t.Helper()
 	clk := clock.NewManual(t0)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet,

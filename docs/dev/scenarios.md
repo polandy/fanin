@@ -2128,6 +2128,27 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   never from the repo; a missing one is an error that names the variable.
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
 
+**DP-1**
+- The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
+  (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;
+  a commit that is not hex is refused, a corrupt record is an error. `scripts/deploy-self.sh record` records
+  `origin/main` as the merged head.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`,
+  `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-2**
+- `GET /api/v1/snapshot` carries `deploy` `{running, merged, deployed, behind}` when the daemon keeps a record.
+  `behind` is true when the running commit is not the merged head. `fanin status` and `fanin overview` print
+  `deploy: BEHIND head: running <a>, merged <b>`, or `deploy: running <a> is the merged head`; without a merged
+  commit they print no deploy line.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-3**
+- `scripts/deploy-self.sh deploy` records the merged head, waits until `fanin deploy idle` succeeds (no task in
+  `post_merge` and no live project lock), runs `upgrade.sh` on exactly the recorded commit and records it as
+  deployed. A merge still in flight at `FANIN_IDLE_TIMEOUT` fails the step and upgrades nothing.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
 ## 29. Blocked reasons
 
 A blocked result names one reason class; `fanind` applies its policy ([sched](spec/sched.md#blocked-reasons-br-1-to-br-5)).
@@ -2295,6 +2316,19 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Then: no retry: the start fails at once with `ErrStartFailed` wrapping `ErrProgramMissing`, naming the unit PATH fix.
 - Source: incident 2026-12 (8 tries of `exec: hc: executable file not found`). Test:
   `internal/runtime/hc/start_test.go`, `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES.
+
+**HC-20**
+- Given: hc wants a read of the screen before each send, and a send can fail without a verdict.
+- Then: `Prompt` reads the screen, then sends. A send that fails without an hc kind is retried once after a fresh read;
+  a second failure is `ErrUnreachable` naming the agent and the terminal. A refusal kind is never retried.
+- Source: incident 2026-12 (nudges to a finished worker failed the task). Test: `internal/runtime/hc/input_test.go`.
+  Mark: CHANGES (new).
+
+**HC-21**
+- Given: the worker's terminal is gone (`not_found` on the read or the send).
+- Then: the error wraps `ErrPromptRefused` and `ErrTerminalGone`; a nudge that meets it queues the task again with a
+  `task_resumed` event, so a new run continues it, instead of failing the task.
+- Source: incident 2026-12. Test: `internal/runtime/hc/input_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (new).
 
 ## 32. Store
 
