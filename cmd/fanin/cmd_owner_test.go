@@ -184,11 +184,31 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code, _, errOut := ownerRun(t, url, "hold", "lift", "h1"); code != cli.ExitOK {
+		if code, _, errOut := ownerRun(t, url, holdCmd, "lift", "h1"); code != cli.ExitOK {
 			t.Fatalf("hold lift: exit %d %s", code, errOut)
 		}
 		if holds, err := st.AllHolds(context.Background()); err != nil || len(holds) != 0 {
 			t.Errorf("holds = %v %v, want none", holds, err)
+		}
+	})
+	t.Run("MG-8_hold_add_ci_opens_a_ci_hold_for_a_queued_task", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "fix1", Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", "fix1",
+			flagReason, "job timeout")
+		if code != cli.ExitOK || !strings.HasPrefix(out, projAlpha+": ci hold ") {
+			t.Fatalf("hold add ci: exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		holds, err := st.AllHolds(context.Background())
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" {
+			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
+		}
+		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", "nope"); code == cli.ExitOK {
+			t.Error("hold add ci with an unknown task succeeded, want a failure")
 		}
 	})
 	// see SCENARIOS FP-2, CH-3
@@ -208,7 +228,7 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		}
 	})
 	t.Run("usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{"go"}, {"hold", "drop", "h1"}, {"pause"}, {"resume", "a", "b"},
+		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"}, {"pause"}, {"resume", "a", "b"},
 			{"wait", "--after", "x"}, {"wait", "extra"}, {"go", "a1"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)

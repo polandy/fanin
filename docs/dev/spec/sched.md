@@ -523,6 +523,9 @@ The owner cancelling the fix task reads the base at once: green lifts the hold a
 unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
 hold` lifts it now, see [owner](owner.md)).
 
+A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
+[owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
+
 An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.

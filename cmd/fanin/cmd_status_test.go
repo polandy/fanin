@@ -193,6 +193,42 @@ func TestStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("CH-8_a_project_capped_by_an_open_pr_says_why_it_is_idle", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			for _, task := range []model.Task{
+				{ID: "a1", Project: projAlpha, Title: "failed on red main", Shape: model.ShapePR},
+				{ID: "a2", Project: projAlpha, Title: "fix main", Shape: model.ShapePR},
+				{ID: "a3", Project: projAlpha, Title: "more", Shape: model.ShapePR},
+			} {
+				if err := tx.CreateTask(ctx, task); err != nil {
+					return err
+				}
+			}
+			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "a1", Number: 1, Branch: "feat/a1",
+				State: model.RunFailed}); err != nil {
+				return err
+			}
+			if err := tx.SetRunResult(ctx, "r1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: "feat/a1"}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "gate red")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, lines, errOut := statusRun(t, url, projAlpha)
+		if code != cli.ExitOK {
+			t.Fatalf("exit %d, stderr %s", code, errOut)
+		}
+		want := "open: capped 2 (waits on open PR #7 of a1), failed 1"
+		if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
+			t.Errorf("status = %q, want it to end in %q", lines, want)
+		}
+	})
+
 	t.Run("ST-1_lock_after_its_lease_ran_out_is_stale", func(t *testing.T) {
 		st, clk, url := startDaemon(t)
 		fillStatus(t, st)

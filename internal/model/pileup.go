@@ -12,9 +12,12 @@ type OpenPR struct {
 	Branch string
 }
 
+// PileUpRule is the rule a capped task's reason ends in.
+const PileUpRule = "one open PR per project"
+
 // Reason says why a task waits behind o, for the board and the overview.
 func (o OpenPR) Reason() string {
-	return fmt.Sprintf("waits on open PR #%d of %s: one open PR per project", o.PR, o.Task)
+	return fmt.Sprintf("waits on open PR #%d of %s: %s", o.PR, o.Task, PileUpRule)
 }
 
 // HeldPR returns the PR task t holds open: the newest done_pr its runs report, else the PR it continues once it has

@@ -2,27 +2,40 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
+	"io"
 
 	"github.com/polandy/fanin/internal/cli"
 )
 
-// holdLift is the only hold action.
-const holdLift = "lift"
+// Hold actions; add takes the kind of the hold, only ci.
+const (
+	holdCmd  = "hold"
+	holdLift = "lift"
+	holdAdd  = "add"
+	holdCI   = "ci"
+)
+
+const holdUsage = "hold needs an action: fanin hold lift <hold id> | fanin hold add ci --project <p> --fix <task> " +
+	"[--reason TEXT]"
 
 func init() {
 	register(Command{
-		Name:    "hold",
-		Summary: "lift a hold: hold lift <hold id>",
+		Name:    holdCmd,
+		Summary: "lift a hold or open a ci hold: hold lift <id> | hold add ci --project <p> --fix <task>",
 		Run:     runHold,
 	})
 }
 
 func runHold(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	if len(args) != 2 || args[0] != holdLift {
-		return cli.Usagef("hold needs an action and a hold id: fanin hold %s <hold id>", holdLift)
+	if len(args) > 0 && args[0] == holdAdd {
+		return runHoldAddCI(ctx, g, out, args[1:])
 	}
-	c, err := daemonClient(g, "hold")
+	if len(args) != 2 || args[0] != holdLift {
+		return cli.Usagef("%s", holdUsage)
+	}
+	c, err := daemonClient(g, holdCmd)
 	if err != nil {
 		return err
 	}
@@ -31,5 +44,33 @@ func runHold(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return fmt.Errorf("hold lift %s: %w", args[1], err)
 	}
 	out.Println(args[1] + ": " + ack.Detail)
+	return nil
+}
+
+// runHoldAddCI runs fanin hold add ci --project P --fix TASK [--reason TEXT] (SCENARIOS MG-8).
+func runHoldAddCI(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	if len(args) == 0 || args[0] != holdCI {
+		return cli.Usagef("hold add needs the kind %s: %s", holdCI, holdUsage)
+	}
+	fs := flag.NewFlagSet("hold add ci", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	project := fs.String("project", "", "project whose base CI is red")
+	fix := fs.String("fix", "", "queued task that fixes the base")
+	reason := fs.String("reason", "", "why the base is red")
+	if err := fs.Parse(args[1:]); err != nil {
+		return cli.Usagef("%v", err)
+	}
+	if fs.NArg() != 0 || *project == "" || *fix == "" {
+		return cli.Usagef("hold add ci needs --project and --fix: %s", holdUsage)
+	}
+	c, err := daemonClient(g, "hold add")
+	if err != nil {
+		return err
+	}
+	ack, err := c.AddCIHold(ctx, *project, *fix, *reason)
+	if err != nil {
+		return fmt.Errorf("hold add ci on %s: %w", *project, err)
+	}
+	out.Println(*project + ": " + ack.Detail)
 	return nil
 }

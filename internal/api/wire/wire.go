@@ -350,6 +350,12 @@ type PriorityRequest struct {
 	Priority string `json:"priority"`
 }
 
+// CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
+type CIHoldRequest struct {
+	Fix    string `json:"fix"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // Ack is the answer of an owner command; Detail says what it did.
 type Ack struct {
 	Status string `json:"status"`

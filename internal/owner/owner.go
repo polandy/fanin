@@ -65,6 +65,8 @@ var (
 	ErrNotWaiting = errors.New("owner: task is not waiting for the owner")
 	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
 	ErrStaleAnswer = errors.New("owner: stale answer")
+	// ErrBadFixTask is a ci hold whose fix task is not an unfinished task of the project.
+	ErrBadFixTask = errors.New("owner: bad ci fix task")
 )
 
 // Ref binds an answer to the question and task revision the owner read; empty fields are not checked (OA-9).
