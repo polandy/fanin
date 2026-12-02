@@ -136,6 +136,38 @@ func TestDeploySelfSkipsDocsOnlyMerge(t *testing.T) {
 	}
 }
 
+// pushMain commits one file on main of the env's repo.
+func (e *selfEnv) pushMain(t *testing.T, file string) {
+	t.Helper()
+	write(t, filepath.Join(e.repo, file), "x\n")
+	for _, c := range [][]string{{"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "change"}, {"push", "-q", "origin", "HEAD:refs/heads/main"}} {
+		if o, err := run(t, e.repo, nil, "git", c...); err != nil {
+			t.Fatalf("git %v: %v\n%s", c, err, o)
+		}
+	}
+}
+
+// see SCENARIOS DP-4: a merge that touches a deploy path, or follows an unknown deployed commit, deploys.
+func TestDeploySelfDeploysDaemonMergeAndUnknownDeployed(t *testing.T) {
+	for name, deployed := range map[string]string{"known": "", "unknown": "0123456789abcdef0123456789abcdef01234567"} {
+		t.Run(name, func(t *testing.T) {
+			e := newSelfEnv(t, "0")
+			if deployed == "" {
+				base, _ := run(t, e.dir, nil, "git", "-C", e.repo, "rev-parse", "HEAD")
+				deployed = strings.TrimSpace(base)
+			}
+			write(t, filepath.Join(e.dir, "state", "deploy.json"), `{"deployed":"`+deployed+`"}`)
+			e.pushMain(t, "internal/a.go")
+			if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
+				t.Fatalf("deploy: %v\n%s", err, out)
+			}
+			if calls := e.log(t); !strings.Contains(calls, "upgrade ") || !strings.Contains(calls, "deploy deployed") {
+				t.Errorf("the merge was not deployed:\n%s", calls)
+			}
+		})
+	}
+}
+
 // see SCENARIOS DP-4: a deploy reports the deployed commit as an event through the configured command.
 func TestDeploySelfReportsEvent(t *testing.T) {
 	e := newSelfEnv(t, "0")
