@@ -300,20 +300,6 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	return spec, choice, nil
 }
 
-// chooseModel applies the project's model rules to task; a choice stored on the task is kept (MC-1, MC-5).
-func (s *Scheduler) chooseModel(p config.Project, task model.Task, picked string) (config.ModelChoice, error) {
-	owner := task.OwnerModel
-	if task.ChosenModel != "" {
-		owner = task.ChosenModel
-	}
-	got, err := s.d.Config.ChooseModel(p, config.ModelFacts{Shape: string(task.Shape), Owner: owner, Picked: picked,
-		Upgrade: task.Upgrade, Labels: task.Labels, Paths: task.AllowedPaths})
-	if err == nil && task.ChosenModel != "" {
-		got.Rule = task.ModelRule
-	}
-	return got, err
-}
-
 // WorktreeOf is the worktree path of a run of task with hint, false for a run without one (fanin_verify, AW-20).
 func WorktreeOf(p config.Project, task model.Task, hint string) (string, bool) {
 	tree, ok := treeOf(p, task, hint)
