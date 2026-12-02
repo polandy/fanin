@@ -134,7 +134,7 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
-		BaseBranch: p.Base, Model: p.Roles.Picker.Model, InProgress: taken}
+		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
 	safego.Go(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
@@ -182,6 +182,12 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	if err := s.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {
 		s.fail(ctx, err)
 		return
+	}
+	if res.Fallback {
+		if err := s.recordPickFallback(ctx, p, id, perr); err != nil {
+			s.fail(ctx, err)
+			return
+		}
 	}
 	var hint, mdl string
 	switch {

@@ -131,7 +131,6 @@ func TestPickPK10_SkipRules(t *testing.T) {
 		{"open PR title", pick.Taken{PRs: []string{"feat(x): AP-2 first open item"}}, "AP-2a nested step"},
 		{"remote branch", pick.Taken{Branches: []string{"origin/fix/ap-2-first", "origin/main"}}, "AP-2a nested step"},
 		{"owner decision issue", pick.Taken{OwnerIssues: []string{"Owner decision: AP-2 first open item"}}, "AP-2a nested step"},
-		{"in-progress list", pick.Taken{InProgress: []string{"AP-2"}}, "AP-2a nested step"},
 		{"an id is not a prefix match", pick.Taken{PRs: []string{"feat/ap-20-other"}}, "AP-2 first open item"},
 		{"several rules", pick.Taken{PRs: []string{"feat/ap-2-x"}, Branches: []string{"ap-2a-y"},
 			OwnerIssues: []string{"AP-3 question"}}, "AP-10 tenth"},

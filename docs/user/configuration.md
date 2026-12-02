@@ -163,6 +163,11 @@ picker:
   model: sonnet
 ```
 
+The next task is the first open line of the project's todo file (`todo_file`, default `TODO.md`), written as
+`- [ ] <ID> <title>`; a finished item is deleted or ticked `- [x]`. It is skipped while an open PR, a remote branch or an
+open `needs-owner` issue names its ID. A todo file that is missing or has no such lines makes fanind ask the picker
+model instead, and counts that in `fanin_pick_fallbacks_total`.
+
 The worker model is the owner's choice, else the project's `model`, else the picker's, else the kind's
 `default_model`.
 
@@ -193,6 +198,7 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host |
+| `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |

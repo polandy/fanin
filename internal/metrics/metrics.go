@@ -41,6 +41,7 @@ var counters = []struct {
 	{"fanin_nudges_total", "Nudges sent to workers.", model.EventWorkerNudged, ""},
 	{"fanin_reconcile_repairs_total", "Repairs of the reconciliation pass.", model.EventReconciled, ""},
 	{"fanin_late_reports_total", "Results reported after their run was timed out or handed over.", model.EventLateResult, ""},
+	{"fanin_pick_fallbacks_total", "Picks the model made because the todo file did not parse.", model.EventPickFallback, ""},
 	{"fanin_merges_total", "PRs merged.", model.EventMerged, ""},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventHookFailed, AdapterHook},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventNotifyFailed, AdapterNotify},

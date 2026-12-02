@@ -114,7 +114,7 @@ func TestMetrics(t *testing.T) {
 				return err
 			}
 			for _, typ := range []model.EventType{model.EventWorkerNudged, model.EventWorkerNudged,
-				model.EventMerged, model.EventHookFailed, model.EventNotifyFailed} {
+				model.EventMerged, model.EventHookFailed, model.EventNotifyFailed, model.EventPickFallback} {
 				if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "a1", RunID: "r1"}); err != nil {
 					return err
 				}
@@ -129,6 +129,7 @@ func TestMetrics(t *testing.T) {
 			`fanin_runs_started_total{project="alpha"} 1`,
 			`fanin_nudges_total{project="alpha"} 2`,
 			`fanin_merges_total{project="alpha"} 1`,
+			`fanin_pick_fallbacks_total{project="alpha"} 1`,
 			`fanin_adapter_errors_total{adapter="hook",project="alpha"} 1`,
 			`fanin_adapter_errors_total{adapter="notify",project="alpha"} 1`,
 		} {
