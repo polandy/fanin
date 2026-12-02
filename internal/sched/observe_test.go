@@ -1,0 +1,133 @@
+package sched
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+)
+
+const unknownLimit = 30 * time.Minute
+
+// unreachableRuntime restarts the scheduler with a runtime whose observe fails until it is set right again.
+func (h *harness) unreachableRuntime() {
+	h.t.Helper()
+	h.stop()
+	h.reopen()
+	h.rt.observeErr = runtime.ErrStatusUnknown
+	h.withOwner()
+	h.start()
+}
+
+func (h *harness) recoverRuntime() {
+	h.rt.mu.Lock()
+	h.rt.observeErr = nil
+	h.rt.mu.Unlock()
+}
+
+func TestUnknownStatusIsObservedAgain(t *testing.T) {
+	t.Run("WD-11_recovers_before_the_limit_and_asks_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.unreachableRuntime()
+		if n := len(h.rt.observes()); n != 1 {
+			t.Fatalf("observes after the resume = %d, want 1", n)
+		}
+		h.advance(ObserveBackoffMin)
+		if n := len(h.rt.observes()); n != 2 {
+			t.Fatalf("observes after one backoff = %d, want 2", n)
+		}
+		h.recoverRuntime()
+		h.advance(ObserveBackoffMax)
+		if n := len(h.rt.observes()); n != 3 {
+			t.Fatalf("observes after the runtime recovered = %d, want 3", n)
+		}
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.advance(2 * unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %v, want none for a status that recovered", qs)
+		}
+		h.alive(run)
+		if n := len(h.rt.observes()); n != 3 {
+			t.Errorf("observes = %d, want 3: a read status is not observed again", n)
+		}
+	})
+
+	t.Run("WD-11_never_recovers_asks_once_and_ends_no_run", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.unreachableRuntime()
+		for range unknownLimit/time.Minute - 1 {
+			h.advance(time.Minute)
+		}
+		if n := len(h.rt.observes()); n < 3 {
+			t.Errorf("observes = %d, want it retried with a backoff", n)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Fatalf("open questions before the limit = %v, want none", qs)
+		}
+		h.advance(time.Minute)
+		qs := h.openQuestions()
+		if len(qs) != 1 {
+			t.Fatalf("open questions at the limit = %v, want one", qs)
+		}
+		q := qs[0]
+		if q.TaskID != run.TaskID || q.RunID != run.ID || q.Kind != model.QuestionTool ||
+			!strings.Contains(q.Question, string(run.TaskID)) || !strings.Contains(q.Question, "slot 1") {
+			t.Errorf("question = %+v, want one for %s and its slot 1", q, run.TaskID)
+		}
+		if got := h.task(run.TaskID).State; got != model.TaskNeedsOwner {
+			t.Errorf("task = %s, want needs_owner", got)
+		}
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Errorf("open questions after more waiting = %v, want still one", qs)
+		}
+		if got := h.run(run.ID).State; got.Terminal() {
+			t.Errorf("run = %s, want it alive: no run ends on an unreadable status", got)
+		}
+		if n := len(h.rt.stops()); n != 0 {
+			t.Errorf("stops = %d, want none", n)
+		}
+	})
+
+	t.Run("WD-11_stream_ends_asks_again_only_after_the_status_was_read_and_lost", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.closeFeed(run.Worker.Agent)
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Fatalf("open questions after the stream ended = %v, want one", qs)
+		}
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Fatalf("open questions after more waiting = %v, want still one", qs)
+		}
+		h.rt.mu.Lock()
+		h.rt.feeds[run.Worker.Agent] = nil
+		h.rt.mu.Unlock()
+		seen := len(h.rt.observes())
+		for len(h.rt.observes()) == seen {
+			h.advance(ObserveBackoffMax)
+		}
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.closeFeed(run.Worker.Agent)
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 2 {
+			t.Errorf("open questions after the status was read and lost again = %v, want two", qs)
+		}
+		if got := h.run(run.ID).State; got.Terminal() {
+			t.Errorf("run = %s, want it alive: no run ends on an unreadable status", got)
+		}
+		if n := len(h.rt.stops()); n != 0 {
+			t.Errorf("stops = %d, want none", n)
+		}
+	})
+}

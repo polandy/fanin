@@ -190,6 +190,16 @@ func TestHealthVersion(t *testing.T) {
 	}
 }
 
+// see SCENARIOS BV-2: health carries the commit.
+func TestHealthCommit(t *testing.T) {
+	e := newEnv(t)
+	resp := e.do(t, http.MethodGet, "/api/v1/health", "", nil)
+	var h wire.Health
+	if err := json.Unmarshal(resp.Body, &h); err != nil || h.Commit != version.CommitID() {
+		t.Errorf("health commit = %q, %v; want %q", h.Commit, err, version.CommitID())
+	}
+}
+
 // see SCENARIOS HL-1: health says per forge whether its token is set, never the value.
 func TestHealthForgeTokens(t *testing.T) {
 	tokens := []wire.ForgeToken{{Forge: "gitea", Env: "GITEA_TOKEN", Set: true}, {Forge: "gh", Env: "GH_TOKEN"},
@@ -420,6 +430,9 @@ func TestSnapshotGolden(t *testing.T) {
 	}
 	if snap.Version != version.Version { // see SCENARIOS BV-1
 		t.Errorf("snapshot version = %q, want %q", snap.Version, version.Version)
+	}
+	if snap.Commit != version.CommitID() { // see SCENARIOS BV-2
+		t.Errorf("snapshot commit = %q, want %q", snap.Commit, version.CommitID())
 	}
 	golden := filepath.Join("testdata", "snapshot.golden.json")
 	if *update {

@@ -29,7 +29,7 @@ func TestPR(t *testing.T) {
 			BaseBranch: baseBranch,
 			Checks: []forge.Check{
 				{Name: "ci", State: forge.CheckSuccess, UpdatedAt: at},
-				{Name: review, State: forge.CheckPending, UpdatedAt: at, Description: reviewText},
+				{Name: review, State: forge.CheckPending, UpdatedAt: at, Description: reviewText, Queued: true},
 			},
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
@@ -85,6 +85,23 @@ func TestPR(t *testing.T) {
 		want := []forge.CheckState{forge.CheckPending, forge.CheckFailure, forge.CheckFailure, forge.CheckSkipped, forge.CheckFailure}
 		if diff := cmp.Diff(want, states); diff != "" {
 			t.Errorf("states (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("GH-22_a_pending_status_waits_for_a_runner_and_a_running_one_runs", func(t *testing.T) {
+		f := newFake(t)
+		f.on(pullPath, reply(http.StatusOK, prDoc()))
+		f.on(statusPath, reply(http.StatusOK, combined(status("a", "pending"), status("b", "running"))))
+		got, err := f.client(t).PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var queued []bool
+		for _, ch := range got.Checks {
+			queued = append(queued, ch.Queued)
+		}
+		if diff := cmp.Diff([]bool{true, false}, queued); diff != "" {
+			t.Errorf("queued (-want +got):\n%s", diff)
 		}
 	})
 

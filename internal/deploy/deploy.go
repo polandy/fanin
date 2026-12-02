@@ -1,0 +1,102 @@
+// Package deploy keeps the record of the self-deploy step: the newest commit merged to the daemon's own
+// repository and the commit last deployed from it (SCENARIOS DP-1 to DP-3).
+package deploy
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/polandy/fanin/internal/atomicfile"
+)
+
+// FileName is the record's file inside the state directory.
+const FileName = "deploy.json"
+
+// fileMode is the permission of the record.
+const fileMode = 0o644
+
+// ErrBadCommit is a commit that is empty or not a hex string.
+var ErrBadCommit = errors.New("deploy: bad commit")
+
+// State is the record: Merged is the newest merged commit, Deployed the one the last successful deploy built.
+type State struct {
+	Merged   string `json:"merged,omitempty"`
+	Deployed string `json:"deployed,omitempty"`
+}
+
+// Path is the record's path in stateDir.
+func Path(stateDir string) string { return filepath.Join(stateDir, FileName) }
+
+// Read loads the record; a missing file is the empty State, an unreadable one an error.
+func Read(stateDir string) (State, error) {
+	b, err := os.ReadFile(Path(stateDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return State{}, nil
+	}
+	if err != nil {
+		return State{}, fmt.Errorf("deploy: read %s: %w; fix the permissions or delete the file", Path(stateDir), err)
+	}
+	var s State
+	if err := json.Unmarshal(b, &s); err != nil {
+		return State{}, fmt.Errorf("deploy: parse %s: %w; fix or delete the file", Path(stateDir), err)
+	}
+	return s, nil
+}
+
+// Write stores the record atomically.
+func Write(stateDir string, s State) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return fmt.Errorf("deploy: encode record: %w", err)
+	}
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		return fmt.Errorf("deploy: create %s: %w", stateDir, err)
+	}
+	if err := atomicfile.Write(Path(stateDir), b, fileMode); err != nil {
+		return fmt.Errorf("deploy: write %s: %w", Path(stateDir), err)
+	}
+	return nil
+}
+
+// Mark records commit as the merged head (deployed false) or as deployed (true); the other field stays.
+func Mark(stateDir, commit string, deployed bool) error {
+	if err := CheckCommit(commit); err != nil {
+		return err
+	}
+	s, err := Read(stateDir)
+	if err != nil {
+		return err
+	}
+	if deployed {
+		s.Deployed = commit
+	} else {
+		s.Merged = commit
+	}
+	return Write(stateDir, s)
+}
+
+// CheckCommit accepts a hex commit of any length.
+func CheckCommit(c string) error {
+	if c == "" || strings.Trim(c, "0123456789abcdef") != "" {
+		return fmt.Errorf("%w: %q is not a hex commit; pass the output of git rev-parse", ErrBadCommit, c)
+	}
+	return nil
+}
+
+// Same reports whether two commits name one revision; the shorter is a prefix of the longer.
+func Same(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// Behind reports whether the running commit is not the newest merged one. Without a merged record nothing is
+// known, so the daemon is not shown as behind.
+func Behind(running string, s State) bool {
+	return s.Merged != "" && !Same(running, s.Merged)
+}

@@ -42,7 +42,7 @@ none of the existing ones.
 | Route | Answer |
 |---|---|
 | `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version`, and `last_seq` |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `behind`; DP-2), and `last_seq` |
 | `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
@@ -81,7 +81,8 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 | `agent` | `runs.agent`, the agent name on the host | the run has not started |
 | `kind` | the task's worker kind, else the project's `worker_kind` | the project left the config and the task named no kind |
 | `runtime` | `runtime` of that kind in `worker-kinds.yaml` | the kind is unknown |
-| `model` | the task's effective model (owner, project, picked) | no model |
+| `model` | the task's effective model: the chosen one once a run started, else owner, project, picked | no model |
+| `model_rule` | the rule that chose `model` (`owner`, `flag`, `label:x`, `path:glob`, `shape:x`, `project`, `picked`, `default`, `none`; MC-5); `labels` and `upgrade` are the rule inputs | before the first run |
 
 Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
 resolves `kind` and `runtime`; without it both stay empty.

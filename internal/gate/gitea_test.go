@@ -20,7 +20,7 @@ func TestGiteaVerdicts(t *testing.T) {
 		edit(&pr)
 		return pr
 	}
-	running := pendingFor(gate.WaitChecks)
+	running := runningFor(1, 0)
 	tests := []struct {
 		name  string
 		pr    forge.PR

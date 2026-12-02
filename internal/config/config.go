@@ -215,10 +215,12 @@ type Project struct {
 	StallAfter    Duration `yaml:"stall_after"`
 	WorkerTimeout Duration `yaml:"worker_timeout"`
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
-	Gate          Gate     `yaml:"gate"`
-	OCMerge       string   `yaml:"oc_merge"`
-	Loop          string   `yaml:"loop"`
-	PostMergeHook string   `yaml:"post_merge_hook,omitempty"`
+	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
+	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
+	Gate               Gate     `yaml:"gate"`
+	OCMerge            string   `yaml:"oc_merge"`
+	Loop               string   `yaml:"loop"`
+	PostMergeHook      string   `yaml:"post_merge_hook,omitempty"`
 	// PostMergeFail is hold_merges or stop_all (SCENARIOS MG-9).
 	PostMergeFail string `yaml:"post_merge_fail"`
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).
@@ -232,6 +234,8 @@ type Project struct {
 	WorktreeDir string `yaml:"worktree_dir,omitempty"`
 	// Roles names the model of the picker, worker and reviewer role; an empty one keeps today's choice (RL-1).
 	Roles Roles `yaml:"roles,omitempty"`
+	// ModelRules choose the worker model per task by fixed rules (MC-1).
+	ModelRules ModelRules `yaml:"model_rules,omitempty"`
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -248,6 +252,7 @@ type Roles struct {
 	Picker   Role `yaml:"picker,omitempty"`
 	Worker   Role `yaml:"worker,omitempty"`
 	Reviewer Role `yaml:"reviewer,omitempty"`
+	Planner  Role `yaml:"planner,omitempty"`
 }
 
 // Role is the model one role runs with.
@@ -299,6 +304,8 @@ type Merge struct {
 type Gate struct {
 	GitHub GitHubGate `yaml:"github"`
 	Gitea  GiteaGate  `yaml:"gitea"`
+	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
+	RequiredChecks []string `yaml:"required_checks,omitempty"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).

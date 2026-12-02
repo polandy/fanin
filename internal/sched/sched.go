@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/pick"
@@ -85,6 +86,10 @@ type Deps struct {
 	Gates PRGates
 	// Waiting, when set, is called each time the loop is about to block.
 	Waiting func()
+	// Beat, when set, is called after each completed loop iteration and feeds the service manager's watchdog (WD-12).
+	Beat func()
+	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
+	Stats *metrics.Loop
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
@@ -162,6 +167,10 @@ type Scheduler struct {
 	ciReading map[string]bool
 	ciUnread  map[string]bool
 	done      chan func(context.Context)
+	// gateSince is when each task's current gate episode began; driverless counts the tasks the running
+	// reconciliation pass found without a driver.
+	gateSince  map[model.TaskID]time.Time
+	driverless int
 	// applied counts the runtime events and stream ends the loop handled.
 	applied atomic.Int64
 }
@@ -182,7 +191,7 @@ func New(d Deps) (*Scheduler, error) {
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
-		errHold: map[string]time.Time{}}
+		errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -245,6 +254,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		if err != nil {
 			s.fail(ctx, err)
 		}
+		s.observeGates()
+		if s.d.Beat != nil {
+			s.d.Beat()
+		}
 		if s.d.Waiting != nil {
 			s.d.Waiting()
 		}
@@ -275,6 +288,7 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		err = s.fireTimers(ctx)
 	}
+	s.retryObservers(ctx)
 	if err == nil {
 		err = s.dispatch(ctx)
 	}
@@ -332,6 +346,9 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 				next = until
 			}
 		}
+	}
+	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
+		next = at
 	}
 	if next.IsZero() {
 		return nil, nil

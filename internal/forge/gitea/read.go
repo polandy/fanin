@@ -13,6 +13,9 @@ import (
 
 const stateOpen, stateClosed = "open", "closed"
 
+// statusQueued is the Gitea status of a job that waits for a runner; "running" is one that runs.
+const statusQueued = "pending"
+
 // statusStates maps Gitea's commit status states; warning counts as failure, so it never passes a gate.
 var statusStates = map[string]forge.CheckState{
 	"pending": forge.CheckPending, "running": forge.CheckPending, "success": forge.CheckSuccess,
@@ -167,7 +170,8 @@ func toCheck(s statusJSON) (forge.Check, error) {
 	if err != nil {
 		return forge.Check{}, fmt.Errorf("status %s time %q: %w", s.Context, at, err)
 	}
-	return forge.Check{Name: s.Context, State: state, UpdatedAt: t.UTC(), Description: s.Description}, nil
+	return forge.Check{Name: s.Context, State: state, UpdatedAt: t.UTC(), Description: s.Description,
+		Queued: s.Status == statusQueued}, nil
 }
 
 // toPR maps a Gitea PR; mergeable false counts as conflicting, as gitea-gate.sh did.

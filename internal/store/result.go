@@ -1,0 +1,37 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// SetLateResult stores a result of a run that fanind timed out or handed over and appends late_result; the
+// scheduler does not take it as a report (SCENARIOS WD-10).
+func (t *Tx) SetLateResult(ctx context.Context, id model.RunID, res model.Result) error {
+	return t.setResult(ctx, id, res, model.EventLateResult)
+}
+
+func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, typ model.EventType) error {
+	res = res.Normalize()
+	if err := res.Validate(); err != nil {
+		return fmt.Errorf("store: result of run %q: %w", id, err)
+	}
+	run, project, err := t.runWithProject(ctx, id)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(res)
+	if err != nil {
+		return fmt.Errorf("store: encode result of run %q: %w", id, err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET result = ? WHERE id = ?`, string(body), string(id)); err != nil {
+		return fmt.Errorf("store: set result of run %q: %w", id, err)
+	}
+	_, err = t.AppendEvent(ctx, model.Event{
+		Type: typ, Project: project, TaskID: run.TaskID, RunID: id, Detail: string(res.Kind),
+	})
+	return err
+}

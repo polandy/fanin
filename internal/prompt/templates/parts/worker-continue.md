@@ -1,0 +1,1 @@
+This task continues branch `{{BRANCH}}`, whose PR is #{{PR}}. Its work so far is pushed: read `git log origin/{{BASE}}..HEAD` and the PR's comments, then carry on from that state instead of starting over. Open no second PR; report `done_pr` with #{{PR}}.

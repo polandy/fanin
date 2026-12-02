@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
 	"github.com/polandy/fanin/internal/version"
@@ -69,9 +70,18 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	}
 	snap := wire.Snapshot{
 		Version: version.Version,
+		Commit:  version.CommitID(),
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
+	}
+	if s.cfg.StateDir != "" {
+		rec, err := deploy.Read(s.cfg.StateDir)
+		if err != nil {
+			return wire.Snapshot{}, err
+		}
+		snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed,
+			Behind: deploy.Behind(snap.Commit, rec)}
 	}
 	projects := map[string]bool{}
 	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
@@ -232,8 +242,8 @@ func taskDTO(t model.Task) wire.Task {
 	}
 	return wire.Task{
 		ID: string(t.ID), Project: t.Project, Title: t.Title, Prompt: t.Prompt, Shape: string(t.Shape),
-		State: string(t.State), OwnerTask: t.OwnerTask, Priority: string(t.Priority), After: after, Model: t.Model(), Worker: t.WorkerKind,
-		AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		State: string(t.State), OwnerTask: t.OwnerTask, Priority: string(t.Priority), After: after, Model: t.Model(), ModelRule: t.ModelRule, Labels: t.Labels,
+		Upgrade: t.Upgrade, Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }
 

@@ -91,7 +91,7 @@ func TestStallLadder(t *testing.T) {
 		h.until(func() bool { return slices.Contains(h.rt.stops(), run.Worker.Agent) })
 		got := h.startSpec(AgentName("a1", 2)).Prompt
 		for _, want := range []string{"## Handover from run 1", "no progress for 10m0s after the stall nudge",
-			"still hangs", "do a1"} {
+			"still hangs", promptA1} {
 			if !strings.Contains(got, want) {
 				t.Errorf("next prompt lacks %q:\n%s", want, got)
 			}

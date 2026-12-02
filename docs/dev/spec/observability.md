@@ -11,16 +11,37 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `fanin_build_info` | gauge | `version` | always 1; the build version of the running fanind |
+| `fanin_build_info` | gauge | `version`, `commit` | always 1; the build version and commit of the running fanind (BV-2) |
 | `fanin_tasks` | gauge | `project`, `state` | tasks per state, every state listed |
 | `fanin_runs` | gauge | `project`, `state` | runs per state of their task's project |
 | `fanin_runs_started_total` | counter | `project` | `run_started` events |
 | `fanin_nudges_total` | counter | `project` | `worker_nudged` events |
 | `fanin_merges_total` | counter | `project` | `merged` events |
+| `fanin_reconcile_repairs_total` | counter | `project` | `reconciled` events (OB-11) |
+| `fanin_late_reports_total` | counter | `project` | `late_result` events (OB-11) |
+| `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate); 0 until the first pass (OB-11) |
+| `fanin_nudges_avoided_total` | counter | | nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent; counted in the process, so it restarts at 0 (OB-11) |
+| `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` needs no token, like the snapshot;
 bind `listen` to a trusted interface.
+
+## Watchdog (scenario WD-12)
+
+`internal/watchdog` feeds systemd's watchdog. When `NOTIFY_SOCKET` and `WATCHDOG_USEC` are set (the unit has
+`WatchdogSec`), the scheduler loop sends `WATCHDOG=1` through `Deps.Beat` after each completed iteration (step,
+flush, wake computation), at most once per a quarter of the interval. Nothing else feeds it: a loop that is stuck
+in a step stops feeding and systemd restarts fanind. An idle loop wakes at least every `ReconcileEvery` (60 s), so
+`WatchdogSec` must stay well above that; the unit uses 180 s. A bad `WATCHDOG_USEC` stops fanind at start; a failed
+send is logged and tried again. Without the variables the feeder is off. A daemon with no `loop: fanin` project has no loop to feed from: a
+ticker (`Feeder.Run`, every quarter of the interval) feeds instead, so the unit's `WatchdogSec` never restarts it.
+
+## Build info (scenario BV-2)
+
+`version.CommitID` is the `-X ...version.Commit` stamp (`make build`, the flake), else the `vcs.revision` of
+`go build`, else `unknown`. `GET /api/v1/health` and the snapshot carry `commit` next to `version`, the metric
+`fanin_build_info` has the `commit` label, and `fanin status` leads with `fanind <version> (<commit>)`.
 
 ## Token accounting (scenario OB-6)
 

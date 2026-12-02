@@ -246,6 +246,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	switch res.Cause {
 	case gate.CauseReview, gate.CauseNoReview:
 		if cur.Budget.ReviewNudges >= ReviewNudges {
+			s.d.Stats.NudgeAvoided()
 			return s.toOwner(ctx, p, run, model.TaskPaused, fmt.Sprintf("%s; review nudges spent: %d of %d", paused,
 				cur.Budget.ReviewNudges, ReviewNudges))
 		}
@@ -263,6 +264,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			return err
 		}
 		if n >= ConflictNudges {
+			s.d.Stats.NudgeAvoided()
 			return s.toOwner(ctx, p, run, model.TaskPaused, fmt.Sprintf("%s; still conflicting after %d nudge; "+
 				"merge origin/%s by hand", paused, n, p.Base))
 		}
@@ -271,6 +273,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	b := cur.Budget
 	b.FixRounds++
 	if reason := spent(b, p.Budgets); reason != "" {
+		s.d.Stats.NudgeAvoided()
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunCounts(ctx, cur.ID, b)
 		})

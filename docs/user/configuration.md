@@ -216,10 +216,16 @@ Settings, in a project file or under `defaults`:
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
 | `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
+| `roles.planner.model` | string | the plan task's worker model | model of a plan run; one of the worker kind's `models` (MC-6) |
+| `model_rules.shapes.<shape>` | string | none | default worker model per task shape `pr`, `analysis`, `decision`, `plan` (MC-1) |
+| `model_rules.upgrade` | string | none | worker model of a task added with `--upgrade` (MC-1) |
+| `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
+| `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
 | `loop` | `bash` \| `fanin` | `bash` | `fanin` lets `fanind` start the workers, gate their PRs and nudge them; local projects only for now |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
+| `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
@@ -239,6 +245,7 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.poll_interval` | duration | `60s` | |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
+| `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 

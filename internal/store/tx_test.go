@@ -21,6 +21,7 @@ func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	in.AllowedPaths = []string{"internal/scope/", "docs/**"}
 	in.Branch, in.PR = "feat/old", 41
 	in.Priority = model.PriorityHigh
+	in.Labels, in.Upgrade = []string{"risky", "docs"}, true
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, in) })
 	clk.Advance(time.Minute)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {

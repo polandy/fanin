@@ -7,13 +7,15 @@ type EventType string
 
 // The event types.
 const (
-	EventTaskCreated      EventType = "task_created"
-	EventTaskState        EventType = "task_state"
-	EventRunStarted       EventType = "run_started"
-	EventRunState         EventType = "run_state"
-	EventProgress         EventType = "progress"
-	EventTokenUsage       EventType = "token_usage"
-	EventResultReported   EventType = "result_reported"
+	EventTaskCreated    EventType = "task_created"
+	EventTaskState      EventType = "task_state"
+	EventRunStarted     EventType = "run_started"
+	EventRunState       EventType = "run_state"
+	EventProgress       EventType = "progress"
+	EventTokenUsage     EventType = "token_usage"
+	EventResultReported EventType = "result_reported"
+	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
+	EventLateResult       EventType = "late_result"
 	EventGateVerdict      EventType = "gate_verdict"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"
@@ -76,7 +78,7 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventWorkerStopped,
-	EventQuarantined,
+	EventQuarantined, EventLateResult,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

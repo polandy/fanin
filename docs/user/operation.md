@@ -45,7 +45,8 @@ fanin --daemon-url http://127.0.0.1:7420 status          # every project, in con
 fanin --daemon-url http://127.0.0.1:7420 status alpha    # only alpha
 ```
 
-`--daemon-url` falls back to `$FANIN_URL`. Each line shows:
+`--daemon-url` falls back to `$FANIN_URL`. The first line is `fanind <version> (<commit>)`, the build of the
+running daemon. Each project line shows:
 
 - `loop=active|idle`: whether a task of the project is running, in its gates or in post-merge.
 - `worker=<n>`: the workers still running.
@@ -77,6 +78,7 @@ fanin task add --project alpha --task "fix the build" --model opus   # queue an 
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
 fanin task add --project alpha --plan "split the store by table"     # plan it first, queue on your approval
 fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
+fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
@@ -381,8 +383,14 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
-  `fanin_adapter_errors_total`. It needs no token: bind `listen` to a trusted interface. An unreadable store is a
-  500.
+  `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
+  `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
+  `fanin_oldest_gate_episode_seconds`;
+  `fanin_build_info` carries `version` and `commit`. It needs no token: bind `listen` to a trusted interface. An
+  unreadable store is a 500.
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+  loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
+  60 s.
 - `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
   number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
@@ -396,6 +404,8 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
   (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
-  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
+  have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
+  a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.

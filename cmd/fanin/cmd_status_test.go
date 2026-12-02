@@ -15,18 +15,26 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/version"
 )
 
 const (
-	statusToken = "owner-secret"
-	projAlpha   = "alpha"
-	projGamma   = "gamma"
+	buildLinePrefix = "fanind "
+	statusToken     = "owner-secret"
+	projAlpha       = "alpha"
+	projGamma       = "gamma"
 )
 
 var statusT0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 
 // startDaemon serves the API over a real store with the projects beta, alpha and gamma in config order.
 func startDaemon(t *testing.T) (*store.Store, *clock.Manual, string) {
+	t.Helper()
+	return startDaemonIn(t, "")
+}
+
+// startDaemonIn is startDaemon with the self-deploy record read from stateDir.
+func startDaemonIn(t *testing.T, stateDir string) (*store.Store, *clock.Manual, string) {
 	t.Helper()
 	clk := clock.NewManual(statusT0)
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
@@ -41,7 +49,7 @@ func startDaemon(t *testing.T) (*store.Store, *clock.Manual, string) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
-		Projects: []string{"beta", projAlpha, projGamma}})
+		Projects: []string{"beta", projAlpha, projGamma}, StateDir: stateDir})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
 	}
@@ -101,7 +109,24 @@ func fillStatus(t *testing.T, st *store.Store) {
 func statusRun(t *testing.T, url string, args ...string) (int, []string, string) {
 	t.Helper()
 	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, append([]string{"status"}, args...)...)
-	return code, strings.Split(strings.TrimSuffix(out, "\n"), "\n"), errOut
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) > 0 && strings.HasPrefix(lines[0], buildLinePrefix) {
+		lines = lines[1:]
+	}
+	return code, lines, errOut
+}
+
+// see SCENARIOS BV-2: status leads with the daemon's version and commit.
+func TestStatusBuild(t *testing.T) {
+	_, _, url := startDaemon(t)
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "status")
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	want := "fanind " + version.Version + " (" + version.CommitID() + ")\n"
+	if !strings.HasPrefix(out, want) {
+		t.Errorf("status = %q, want it to start with %q", out, want)
+	}
 }
 
 func TestStatus(t *testing.T) {

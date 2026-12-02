@@ -24,9 +24,10 @@ vuln:
 	govulncheck $(GO_PKGS)
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
 
 build:
-	go build -ldflags "-X github.com/polandy/fanin/internal/version.Version=$(VERSION)" -o bin/ ./cmd/...
+	go build -ldflags "-X github.com/polandy/fanin/internal/version.Version=$(VERSION) -X github.com/polandy/fanin/internal/version.Commit=$(COMMIT)" -o bin/ ./cmd/...
 
 vet:
 	go vet $(GO_PKGS)
@@ -79,6 +80,6 @@ private-check-history:
 schema-check:
 	go run ./internal/config/cmd/schemacheck config/examples
 
-# Every scenario has a test or an entry in scripts/scenario-exceptions.txt.
+# Every scenario has a test, an exception (scripts/scenario-exceptions.txt) or an open mark (scripts/scenario-open.txt).
 scenario-check:
-	scripts/check-scenarios.sh --strict
+	go run ./cmd/scenariocheck -strict

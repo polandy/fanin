@@ -54,7 +54,7 @@ func TestRoles(t *testing.T) {
 		})
 	}
 	t.Run("RL-1_unknown_role_key", func(t *testing.T) {
-		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "roles:\n  planner: {model: opus}\n"})))
+		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "roles:\n  tester: {model: opus}\n"})))
 		if err == nil {
 			t.Fatal("Load accepted an unknown role")
 		}

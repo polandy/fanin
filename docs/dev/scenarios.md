@@ -496,6 +496,21 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: two tasks blocked on a red CI outside their diff held both slots of `max_parallel: 2`, so the queued CI
   fix never started. Test: `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
 
+**AW-31**
+- Given: a worker that keeps sending `fanin_progress` heartbeats but makes no headway (the same step again and
+  again).
+- Then: every heartbeat restarts the `stall` and `worker_timeout` clocks, so neither fires and the run holds its
+  slot; the owner needs a progress-without-change signal to see it.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
+**AW-32**
+- Given: a worker blocked in `fanin_ask` that the owner does not answer.
+- Then: the stall is spared (AW-10) and the question stays open; the owner needs a reminder after a limit, or the
+  run a bound, so the slot is not held for ever.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.
@@ -552,8 +567,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-9**
 - Given: RED from CI.
-- Then: a fix nudge with the reason and the redacted tail (at most 4 KB) of the failed step's log, up to 2, then
-  `paused #n: … (worker <a> still open)`. A log that cannot be read is warned about; the nudge goes with the reason alone.
+- Then: a fix nudge with the reason and the digest (at most 4 KB, redacted) of the failed CI log (GH-21), up to 2, then
+  `paused #n: … (worker <a> still open)`. The log goes in as the GH-21 digest; a log that cannot be read is warned
+  about and the digest says so.
 - Source: `loop.sh:237-266`. Test: `loop.sh#3`. Mark: CHANGES (C-BUDGET).
   After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`.
 
@@ -639,6 +655,33 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-01 (a failed review freed the slot and the next task started from the base).
   Test: `internal/forge/github/read_test.go`, `internal/gate/github_test.go`, `internal/gate/wait_test.go`,
   `internal/sched/broken_gate_test.go`. Mark: CHANGES.
+
+**GH-21**
+- Given: a RED from CI whose failed run log fanind can read.
+- Then: fanind parses the log in Go into a digest of at most 4 KB: per failing step the job, the step, the failing
+  test identifiers (`go test`, pytest and Playwright output) and the last lines of the step's log. The fix nudge
+  carries the digest instead of a raw log tail. Each failing test is also reported once per task to the
+  suspect-test table (BR-2), so a test that fails in two unrelated tasks queues one fix task without a model. A log
+  that cannot be read gives a digest that says so, with the cause; the nudge still goes out.
+- Source: owner addition 2026-12-02 (workers spent turns fetching and reading full logs). Test:
+  `internal/digest/digest_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (GH-9).
+
+**GH-22**
+- Given: a PR whose checks are pending, on GitHub or Gitea; and a project that lists `gate.required_checks`.
+- Then: the gate tells the pending checks apart. A check that waits for a runner (GitHub check run not
+  `IN_PROGRESS`, Gitea status `pending`) is queued; one that runs (GitHub `IN_PROGRESS`, Gitea `running`) is running.
+  The PENDING verdict counts both and reports the age of the oldest of each (`queued 2, oldest 12m0s; running 1,
+  oldest 3m0s`); a check without a time has no age. With nothing running the wait is `checks queued`, and a limit
+  reached then is `still checks queued after <n> waits|polls`. A required check that is not in the head's checks
+  (or is `EXPECTED`) is `never started`: the verdict is PENDING `required checks not started` naming it in
+  `Result.Unposted`, and the wait limit ends RED `unposted` (`required check <name> never posted after <n> waits`
+  on GitHub, `… polls` on Gitea) instead of waiting for ever.
+- `fanin doctor` warns (`job-timeouts`, status `warn`, no failure) about each workflow job of a local project's
+  `.github/workflows` and `.gitea/workflows` without `timeout-minutes`; a job calling a reusable workflow counts as
+  set; a workflow file that cannot be parsed fails the row.
+- Source: owner addition 2026-12-02 (a queued job with no runner looked like a running one). Test:
+  `internal/gate/phases_test.go`, `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES.
 
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
@@ -1078,6 +1121,33 @@ These scenarios cover how a hung loop is detected and killed.
   unwritable lease starts nothing and is retried. An expiry the store cannot record reports nothing until it can.
   A restart drops the leases of the process before it. There is no LLM call.
 - Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
+
+**WD-10**
+- Given: a worker whose run fanind timed out or handed over reports a result with its own run token.
+- Then: the report is kept as a late result of that run (`late_result`), not refused and not taken as a current
+  report. The reconciliation pass adopts it when the task has no newer result: a late `done_pr` becomes the live
+  current run's result and the PR is gated, a late `pushed` branch is offered to the current run (`nudge-late`);
+  a late result with a newer result on the task is dropped. A wrong token is still refused (401), and so is a
+  report of a run that failed, was canceled or succeeded (409). The decision is plain Go: no LLM call.
+- Source: —. Test: `internal/report/report_test.go`, `internal/sched/late_result_test.go`. Mark: NEW.
+
+**WD-11**
+- Given: a worker whose status cannot be read: its observation cannot start, ends without the agent being gone, or
+  the runtime is unreachable.
+- Then: the scheduler observes it again with a capped backoff (10 s, doubling up to 5 min) until it reads again; the
+  run keeps its slot and is never ended on the unreadable status. Once the status has stayed unknown for
+  `unknown_status_limit` (default 30 min) the owner gets one question that names the task and its slot and its task
+  waits as `needs_owner`; it asks again only after the status was read once more and lost again. A status that
+  recovers before the limit asks nothing.
+- Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
+
+**WD-12**
+- Given: fanind runs under a service-manager watchdog (`NOTIFY_SOCKET`, `WATCHDOG_USEC`).
+- Then: the scheduler loop sends `WATCHDOG=1` after each completed iteration, at most once per a quarter of the
+  interval. A loop blocked in a step sends nothing, so the manager restarts fanind. Without the variables nothing is
+  sent; a non-positive or non-numeric `WATCHDOG_USEC` is an error naming the variable; a failed send is returned
+  and retried.
+- Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
 
 ## 12. Opencode path + review
 
@@ -1726,6 +1796,14 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   verdict or task is an error.
 - Source: —. Test: `internal/store/transcript_test.go`, `internal/sched/tokens_test.go`. Mark: CHANGES (C-BUDGET).
 
+**OB-11**
+- Given: a running scheduler.
+- Then: `/metrics` lists `fanin_reconcile_repairs_total` (`reconciled` events), `fanin_late_reports_total`
+  (`late_result` events), `fanin_tasks_without_driver` (the last reconciliation pass), `fanin_nudges_avoided_total`
+  (a review, conflict or fix nudge withheld for a spent budget) and `fanin_oldest_gate_episode_seconds` (age at
+  scrape time). Each is 0 without a loop or without the condition.
+- Source: —. Test: `internal/metrics/loop_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+
 ## 21. Task scope
 
 A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.md#task-scope-scenarios-sc-1-sc-2)).
@@ -1999,6 +2077,13 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Source: —. Test: `internal/version/version_test.go`, `internal/api/api_test.go`, `internal/metrics/metrics_test.go`,
   `cmd/fanin/main_test.go`. Mark: CHANGES (new).
 
+**BV-2**
+- The build carries its commit (`make build` stamps it, else the VCS data of `go build`, else `unknown`).
+  `GET /api/v1/health` and `GET /api/v1/snapshot` (`commit`), `fanin status` (first line `fanind <version>
+  (<commit>)`) and the metric `fanin_build_info{version,commit}` report it.
+- Source: —. Test: `internal/version/version_test.go`, `internal/api/api_test.go`,
+  `internal/metrics/loop_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES (new).
+
 **UP-1**
 - `scripts/upgrade.sh REF` with a ref that does not build installs nothing and restarts nothing.
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
@@ -2021,6 +2106,27 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Install directory, config directory, URL, unit and systemctl command come from flags or `FANIN_*` variables,
   never from the repo; a missing one is an error that names the variable.
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**DP-1**
+- The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
+  (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;
+  a commit that is not hex is refused, a corrupt record is an error. `scripts/deploy-self.sh record` records
+  `origin/main` as the merged head.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`,
+  `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-2**
+- `GET /api/v1/snapshot` carries `deploy` `{running, merged, deployed, behind}` when the daemon keeps a record.
+  `behind` is true when the running commit is not the merged head. `fanin status` and `fanin overview` print
+  `deploy: BEHIND head: running <a>, merged <b>`, or `deploy: running <a> is the merged head`; without a merged
+  commit they print no deploy line.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-3**
+- `scripts/deploy-self.sh deploy` records the merged head, waits until `fanin deploy idle` succeeds (no task in
+  `post_merge` and no live project lock), runs `upgrade.sh` on exactly the recorded commit and records it as
+  deployed. A merge still in flight at `FANIN_IDLE_TIMEOUT` fails the step and upgrades nothing.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
 
 ## 29. Blocked reasons
 
@@ -2211,6 +2317,45 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   statements run unkept, and all answer as before. A statement that does not prepare is an error and is not kept.
   `Close` finalizes the kept statements.
 - Source: —. Test: `internal/store/stmtcache_test.go`. Mark: CHANGES (new).
+
+## 33. Model choice per task
+
+**MC-1**
+- A project's `model_rules` choose the worker model without a model call: the default model per task shape
+  (`shapes`), upgraded by the task's `--upgrade` flag (`upgrade`), a task label (`labels`, first listed label wins) or a
+  path of the task's `allowed_paths` (`paths`, first listed glob wins). Without a matching rule the choice is today's:
+  `model`, the picked model, the kind default. A worker kind without models takes none.
+- Source: —. Test: `internal/config/modelrules_test.go`, `internal/sched/modelrules_test.go`,
+  `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new key).
+
+**MC-2**
+- Precedence: the owner's `--model`, the upgrade flag, a label, a path, the shape default, `model`, the picked model,
+  the kind default. The choice names the rule that made it: `owner`, `flag`, `label:<l>`, `path:<glob>`,
+  `shape:<s>`, `project`, `picked`, `default`, `none`.
+- Source: —. Test: `internal/config/modelrules_test.go`. Mark: CHANGES (new).
+
+**MC-3**
+- A rule model outside the worker kind's `models`, an unknown shape key, a bad glob and an unknown `roles.planner`
+  model are config errors naming the key; a rule model the task's own worker kind does not take is `ErrModel` and the
+  task fails.
+- Source: —. Test: `internal/config/modelrules_test.go`. Mark: CHANGES (C-CONFIG).
+
+**MC-4**
+- The run starts with the chosen model; `--label` and `--upgrade` of `fanin task add` (and `labels` and `upgrade` of
+  `POST /api/v1/tasks`, the labels of a webhook issue) are the inputs.
+- Source: —. Test: `internal/sched/modelrules_test.go`. Mark: CHANGES (new).
+
+**MC-5**
+- The chosen model and its rule are stored on the task when its run starts (`model` and `model_rule` of the task in
+  the snapshot and `GET /api/v1/tasks`, `fanin task list`, the pipeline drawer). A restart or a hand-over run keeps the
+  stored choice.
+- Source: —. Test: `internal/sched/modelrules_test.go`, `internal/store/modelchoice_test.go`,
+  `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new column).
+
+**MC-6**
+- `roles.planner.model` is the model of a plan run; without it the plan task's worker model. The picker and the
+  reviewer keep `roles.picker.model` and `roles.reviewer.model` (RL-1).
+- Source: —. Test: `internal/sched/modelrules_test.go`, `internal/config/modelrules_test.go`. Mark: CHANGES (new key).
 
 ## Coverage gaps today
 

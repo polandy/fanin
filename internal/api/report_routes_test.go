@@ -114,8 +114,8 @@ func TestReportRoutes(t *testing.T) {
 	}{
 		{"AW-1_token_of_an_older_run_is_refused", "r2", oldRunToken,
 			faninmcp.Report{Kind: faninmcp.KindNothing, Text: "x"}, http.StatusUnauthorized, wire.CodeUnauthorized},
-		{"AW-1_older_run_reporting_is_refused", "r1", oldRunToken,
-			faninmcp.Report{Kind: faninmcp.KindNothing, Text: "x"}, http.StatusConflict, wire.CodeConflict},
+		{"WD-10_handed_over_run_with_the_current_token_is_refused", "r1", runToken,
+			faninmcp.Report{Kind: faninmcp.KindNothing, Text: "x"}, http.StatusUnauthorized, wire.CodeUnauthorized},
 		{"owner_token_is_no_run_token", "r2", ownerToken,
 			faninmcp.Report{Kind: faninmcp.KindNothing, Text: "x"}, http.StatusUnauthorized, wire.CodeUnauthorized},
 		{"GH-14_done_pr_without_number_is_refused", "r2", runToken,

@@ -11,7 +11,7 @@ import (
 // GitHub returns the verdict of a GitHub PR as read with its head checks (see SCENARIOS GH-1 to GH-4). The review
 // is the newest ReviewContext status on the head; review findings wait until CI settles. A PENDING on checks names
 // the required checks nobody posted yet (see SCENARIOS GH-20).
-func GitHub(pr forge.PR) Result {
+func GitHub(pr forge.PR, t Target) Result {
 	if pr.State != forge.StateOpen {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
@@ -30,14 +30,17 @@ func GitHub(pr forge.PR) Result {
 		}
 	}
 	verdict := reviewReason(review, pr.HeadSHA)
-	bad, running := sortChecks(ci)
+	bad, queued, running := sortChecks(ci, t.Now)
+	missing := notStarted(ci, t.Required)
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
 		return res
 	}
 	switch {
-	case len(running) > 0:
-		res := pending(WaitChecks)
-		res.Unposted = unposted(ci)
+	case queued.Count+running.Count > 0:
+		return waitFor(queued, running, missing)
+	case len(missing) > 0 && hasCI(ci):
+		res := pending(WaitRequired)
+		res.Unposted = missing
 		return res
 	case !hasCI(ci):
 		return pending(WaitNoChecks)
@@ -95,17 +98,6 @@ func reviewReason(review *forge.Check, head string) string {
 		return "review: not ready"
 	}
 	return "review: not ready: " + review.Description
-}
-
-// unposted names the required checks in checks nobody posted yet, nil when there is none.
-func unposted(checks []forge.Check) []string {
-	var names []string
-	for _, c := range checks {
-		if c.Expected {
-			names = append(names, c.Name)
-		}
-	}
-	return names
 }
 
 // hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope status is none.

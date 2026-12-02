@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,8 @@ const (
 	NudgeConflict Name = "nudge-conflict"
 	// NudgePushed asks a worker that reported pushed to open its PR and report done_pr (SCENARIOS GH-16).
 	NudgePushed Name = "nudge-pushed"
+	// NudgeLate offers the current run the branch an earlier run pushed and reported late (SCENARIOS WD-10).
+	NudgeLate Name = "nudge-late"
 	// NudgeVerifyRed tells a worker that named a test red outside its diff to finish its task anyway (SCENARIOS BR-2).
 	NudgeVerifyRed Name = "nudge-verify-red"
 )
@@ -56,7 +59,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
-	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeVerifyRed}
+	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -72,9 +75,11 @@ type Vars struct {
 	// Worktree and Branch are the run's prepared worktree and branch (SCENARIOS SP-12).
 	Worktree string
 	Branch   string
+	// PR is the number of the task's open PR for {{PR}}, 0 when it has none.
+	PR int
 	// Review, when set, is appended before Log: the review comment of a RED with more causes (SCENARIOS GH-17).
 	Review string
-	// Log, when set, is appended in a code fence: the tail of a failed CI step's log.
+	// Log, when set, is appended in a code fence: the digest of the failed CI log.
 	Log string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
@@ -105,10 +110,18 @@ func Render(name Name, v Vars) (string, error) {
 }
 
 func render(fsys fs.FS, name Name, v Vars) (string, error) {
+	if name == Worker {
+		return renderWorker(fsys, Facts{}, v)
+	}
 	p, err := readText(fsys, templateDir+"/"+string(name)+".md")
 	if err != nil {
 		return "", err
 	}
+	return expand(fsys, name, p, v)
+}
+
+// expand resolves the includes and placeholders of template text p and appends the optional blocks of v.
+func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	for i := 0; ; i++ {
 		m := includeRe.FindStringSubmatch(p)
 		if m == nil {
@@ -124,11 +137,11 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 		p = strings.ReplaceAll(p, m[0], part)
 	}
 	if left := unknownPlaceholder(p); left != "" {
-		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH or INCLUDE:<part>", ErrPlaceholder, left, name)
+		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR or INCLUDE:<part>", ErrPlaceholder, left, name)
 	}
 	// Placeholders are gone before the values go in, so a hint is never expanded.
 	out := strings.NewReplacer("{{REPO}}", v.Repo, "{{BASE}}", v.Base, "{{HINT}}", v.Hint, "{{WORKTREE}}", v.Worktree,
-		"{{BRANCH}}", v.Branch).Replace(p) + "\n"
+		"{{BRANCH}}", v.Branch, "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
 	}
@@ -140,7 +153,7 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 		for strings.Contains(v.Log, fence) {
 			fence += "`"
 		}
-		out += "\nLog of the failed step (tail):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
+		out += "\nFailing checks (digest of the CI log):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"
@@ -151,7 +164,7 @@ func render(fsys fs.FS, name Name, v Vars) (string, error) {
 func unknownPlaceholder(p string) string {
 	for _, m := range placeholderRe.FindAllString(p, -1) {
 		switch m {
-		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}":
+		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}", "{{PR}}":
 		default:
 			return m
 		}

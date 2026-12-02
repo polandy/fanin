@@ -218,7 +218,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		}
 		doc = ho.Markdown()
 	}
-	spec, err := s.spec(p, task, hint, picked, doc)
+	spec, choice, err := s.spec(p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.end(ctx, task, err.Error(), true)
@@ -242,6 +242,9 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, StuckStartedAnswer); err != nil {
 			return err
 		}
+		if err := tx.SetTaskModelChoice(ctx, task.ID, choice.Model, choice.Rule); err != nil {
+			return err
+		}
 		return tx.CreateRun(ctx, run)
 	})
 	if err != nil {
@@ -259,25 +262,25 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends
 // with its handover.
 func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
-	error) {
+	config.ModelChoice, error) {
 	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
-		return runtime.RunSpec{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
 			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
 	}
 	forgeKind := s.d.Config.Forges[p.Forge].Kind
 	if kind == intake.KindOpencode && (forgeKind != config.ForgeGitHub || task.Shape != model.ShapePR) {
-		return runtime.RunSpec{}, fmt.Errorf("%w: task %s: opencode runs %s tasks of GitHub projects only; project %s "+
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: opencode runs %s tasks of GitHub projects only; project %s "+
 			"has forge kind %q and the task is %s; use a Claude worker", ErrWorkerKind, task.ID, model.ShapePR, p.Name,
 			forgeKind, task.Shape)
 	}
 	wp := p
 	wp.WorkerKind, wp.Model = kind, cmp.Or(task.ProjectModel, p.Model)
-	mdl, err := s.d.Config.WorkerModel(wp, task.OwnerModel, picked)
+	choice, err := s.chooseModel(wp, task, picked)
 	if err != nil {
-		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
-	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: mdl,
+	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: choice.Model,
 		Base: p.Base, Runtime: p.WorkerRuntime}
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
@@ -287,14 +290,20 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	}
 	rules, err := p.LoadInstructions()
 	if err != nil {
-		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
-	spec.Prompt, err = prompt.Render(promptName(kind, task.Shape, forgeKind), prompt.Vars{Repo: p.Path, Base: p.Base,
-		Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, Instructions: rules, Handover: handover})
+	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
+		Instructions: rules, Handover: handover}
+	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {
+		spec.Prompt, err = prompt.RenderWorker(prompt.Facts{Explicit: task.OwnerTask,
+			Continue: task.Branch != "" || handover != ""}, vars)
+	} else {
+		spec.Prompt, err = prompt.Render(name, vars)
+	}
 	if err != nil {
-		return runtime.RunSpec{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
-	return spec, nil
+	return spec, choice, nil
 }
 
 // WorktreeOf is the worktree path of a run of task with hint, false for a run without one (fanin_verify, AW-20).

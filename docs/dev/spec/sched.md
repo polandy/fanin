@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-10, SP-11,
-LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
+LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
@@ -128,7 +128,7 @@ forge that is not GitHub or of a shape other than PR (SP-9). An opencode spec ca
 project's base. A started worker that cannot be
 recorded is logged as having unknown status and keeps its slot: no second worker is started.
 
-## Timers (WD-1, WD-2, WD-3, WD-5, FP-6)
+## Timers (WD-1, WD-2, WD-3, WD-5, WD-10, WD-11, FP-6)
 
 The timers are store rows armed on the injected clock, so they survive a restart. The newest sign of work is the
 run's start, a `progress` event, an owner answer (`question_answered`), or a runtime `working` event.
@@ -156,6 +156,11 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
     `BGFooterMax` (180 min);
   - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
     agent being gone. An unknown state never ends a run.
+- **Unknown status (WD-11)**: a lost observation (it cannot start, its stream ends with the agent not gone, or the
+  runtime is unreachable) is started again after `ObserveBackoffMin` (10 s), doubling up to `ObserveBackoffMax`
+  (5 min), for as long as the status is unknown; any runtime event ends the unknown stretch. A status unknown for
+  `unknown_status_limit` asks the owner once per stretch (a `tool` question on the run naming the task, the agent
+  and the slot, the task `needs_owner`). No run ends on an unreadable status.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
@@ -315,7 +320,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
-| RED, CI | `nudge-fix` with the tail (≤ 4 KB, redacted) of the failed step's log from `Deps.FailLog`; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict` per task, from the same fix budget; a second conflict pauses the task |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (≤ 1500 chars, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task |
@@ -330,7 +335,7 @@ ready verdict under `go` (`gate.Result.Head`), and the owner's go is bound to it
 
 A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
 one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
-text when a review is among them and the failed step's log when CI is. It counts as one fix round against
+text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
 `fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
 
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
@@ -575,6 +580,13 @@ transaction with the repair where the repair is a store write:
   read again`). A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
+- A late result (`late_result`, WD-10) of a `timed_out` or `rolled_over` run that no pass decided on:
+  a run of the task with a higher number that has a result drops it (`late result superseded by a newer result,
+  dropped: <run> (<kind>)`). Else, once the PR task is running with a live working or stalled current run, a late
+  `done_pr` is copied to that run as its result, so the usual `result_reported` handling gates the PR, and a late
+  `pushed` branch is sent to it as `nudge-late` (`late result adopted: <run> (<kind>)`). Any other kind, or a task
+  of another shape, is kept as it is (`late result kept, not adopted: ...`). Each late result is decided once, by
+  its `reconciled` event; until a live current run exists the pass looks again. No LLM call.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.

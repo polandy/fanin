@@ -9,19 +9,36 @@ people.
 
 | Name | For |
 |---|---|
-| `worker` | a worker with forge access: task to reviewed PR |
+| `worker` | a worker with forge access: task to reviewed PR; composed in Go from parts, see Worker variants |
 | `worker-oc` | a sandboxed worker without network: task to a commit |
 | `worker-gitea` | a worker without forge access in a repo that deploys: task to a pushed branch |
 | `worker-analyze` | an analysis question, answered as a docs PR or an owner-decision issue |
 | `worker-gitea-analyze` | the analysis variant without forge access |
 
-Shared text lives in `templates/parts/` (`owner-input`, `no-herdr-no-ssh`, `hard-limits-hosts`, `status-line`).
+Shared text lives in `templates/parts/` (`owner-input`, `no-herdr-no-ssh`, `hard-limits-hosts`, `status-line`, and the `worker-*` parts of the `worker` prompt).
+
+## Worker variants
+
+`prompt.RenderWorker(Facts{Explicit, Continue}, Vars)` selects the parts of the `worker` prompt in Go from the task's
+facts and numbers the steps; `Render(Worker, ...)` is the first variant. The scheduler sets `Explicit` for an owner task
+(the owner wrote its prompt) and `Continue` for a task with a pushed branch or a handover (`Vars.Branch`, `Vars.PR`).
+
+| Variant | Facts | Task steps |
+|---|---|---|
+| picked | neither | pick the next open task, decide on an owner-decision issue, delete the done todo item |
+| explicit | `Explicit` | take the owner's task from the hint; no picking, no owner-decision issue, no todo |
+| continue (PR) | `Continue`, `PR > 0` | carry on from the branch and its PR #N; report `done_pr` with it |
+| continue (no PR) | `Continue`, `PR == 0` | carry on from the branch; open its PR when done |
+
+Every variant points verification to `fanin_verify`, questions to `fanin_ask` and results to `fanin_report` with its
+reason classes. No variant tells the worker to update the branch, set a title, wait for CI or review: fanind does
+(SP-7). Golden files `testdata/worker-variant-*.golden.md` pin each variant.
 
 The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progress), `nudge-continue`
 (NUDGE_CONTINUE, a stop without a result), `nudge-secure` (NUDGE_SECURE, push the unpushed commits; `nudge-secure-pr` for a PR task: push and carry on; `nudge-secured`, the answer to a pushed report after it),
-`nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `Vars.Log` appends the failed step's log tail in a code fence),
+`nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `Vars.Log` appends the digest of the failed CI log in a code fence),
 `nudge-review` (HINT, the review text), `nudge-conflict` (HINT and BASE, merge `origin/<base>` in, never
-rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-ci-fixed`
+rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-late` (HINT, the branch an earlier run reported late; continue from it, WD-10), `nudge-ci-fixed`
 (BASE, the base branch is green again; merge it in) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
 and open the PR, the forge CI decides, BR-2). The red-PR nudges (`nudge-fix`, `nudge-review`,
 `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this PR's number (GH-18).

@@ -111,6 +111,38 @@ func TestDispatch(t *testing.T) {
 		}
 	})
 
+	t.Run("SP-7_owner_task_gets_the_explicit_worker_variant_and_a_continued_one_its_branch_and_pr", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			task  model.Task
+			facts prompt.Facts
+		}{
+			{"explicit", ownerTask("a1"), prompt.Facts{Explicit: true}},
+			{"continued", model.Task{ID: "a1", Title: titleLoop, Prompt: promptA1, OwnerTask: true, Branch: "fix/a1-x", PR: 9},
+				prompt.Facts{Explicit: true, Continue: true}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h := newHarness(t, testConfig())
+				h.start()
+				h.addTask(tc.task)
+				h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+				tree := worktree.For(alphaProject(t, h.cfg), "a1", false, tc.task.Prompt)
+				branch := tree.Branch
+				if tc.task.Branch != "" {
+					branch = tc.task.Branch
+				}
+				want, err := prompt.RenderWorker(tc.facts, prompt.Vars{Repo: pathAlpha, Base: baseMain, Hint: tc.task.Prompt,
+					Worktree: tree.Path, Branch: branch, PR: tc.task.PR})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(want, h.rt.starts()[0].Prompt); diff != "" {
+					t.Errorf("prompt (-want +got):\n%s", diff)
+				}
+			})
+		}
+	})
+
 	t.Run("PK-8_no_usage_records_no_event", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo}

@@ -47,6 +47,8 @@ type Health struct {
 	Status string `json:"status"`
 	// Version is the build version of the running fanind.
 	Version string `json:"version"`
+	// Commit is the commit fanind was built from.
+	Commit string `json:"commit"`
 	// ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
 	ForgeTokens []ForgeToken `json:"forge_tokens,omitempty"`
 }
@@ -73,7 +75,12 @@ type Task struct {
 	Priority string   `json:"priority"`
 	After    []string `json:"after"`
 	Model    string   `json:"model"`
-	Worker   string   `json:"worker,omitempty"`
+	// ModelRule is the rule that chose Model (owner, flag, label:x, path:glob, shape:x, project, picked, default);
+	// empty before the first run (SCENARIOS MC-5).
+	ModelRule string   `json:"model_rule,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
+	Upgrade   bool     `json:"upgrade,omitempty"`
+	Worker    string   `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
@@ -212,7 +219,11 @@ type Lock struct {
 // after=LastSeq to see only later changes.
 type Snapshot struct {
 	// Version is the build version of the running fanind.
-	Version   string     `json:"version"`
+	Version string `json:"version"`
+	// Commit is the commit fanind was built from.
+	Commit string `json:"commit"`
+	// Deploy is the self-deploy record; absent when the daemon keeps none (SCENARIOS DP-2).
+	Deploy    *Deploy    `json:"deploy,omitempty"`
 	Projects  []string   `json:"projects"`
 	Tasks     []Task     `json:"tasks"`
 	Runs      []Run      `json:"runs"`
@@ -362,6 +373,9 @@ type TaskRequest struct {
 	PR     int    `json:"pr,omitempty"`
 	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
+	// Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
+	Labels  []string `json:"labels,omitempty"`
+	Upgrade bool     `json:"upgrade,omitempty"`
 }
 
 // TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).

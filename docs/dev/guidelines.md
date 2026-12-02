@@ -245,15 +245,21 @@ coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
-scenario-check:  ; scripts/check-scenarios.sh --report docs/dev/scenarios.md   # every ID has a test name, no unknown IDs
+scenario-check:  ; go run ./cmd/scenariocheck -strict   # every ID has a test, an exception or an open mark; no unknown IDs
 ```
 
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
-- **`scenario-check`.** It starts in report-only mode in step 1 and becomes blocking once step 2 has ported the
-  gate scenarios.
+- **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios.md` and looks for
+  them in `*_test.go` files: test names (`TestX/GH-2_...`, `t.Run("GH-2_...")`) and `see SCENARIOS GH-2` comments.
+  An ID with none of these fails, and so does a test that cites an ID the list does not define.
+- **Open scenarios.** A scenario that cannot have a test yet goes into `scripts/scenario-open.txt` as
+  `ID<TAB>reason` (comment lines start with `#`). The check accepts it and lists it as open. An open line with no
+  reason, for an undefined ID, for an ID that has a test, or for an ID that is also an exception fails, so the
+  line is removed in the PR that adds the test. `scripts/scenario-exceptions.txt` has the same format for retired
+  or out-of-repo behaviour that never gets a test here.
 - **Integration.** `make integration` runs the `-tags integration` tests; GitHub CI runs it as its own step.
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the

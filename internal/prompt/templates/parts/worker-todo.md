@@ -1,0 +1,1 @@
+Delete the finished item from the todo file in the same PR (when the hint names one step of a larger item, build only that step and leave the remaining steps in the todo). Keep your worktree and branch even when you take another task than the hint's.

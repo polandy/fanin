@@ -64,10 +64,12 @@ const (
 type Check struct {
 	Name  string
 	State CheckState
-	// UpdatedAt is when the check finished, or started while it is pending; zero only for a queued check run.
+	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
 	// Description is a commit status's text, such as the review's reasons; empty for a check run.
 	Description string
+	// Queued marks a pending check that waits for a runner; a pending check that is not Queued runs.
+	Queued bool
 	// Expected marks a required status nobody posted yet; its State is CheckPending (SCENARIOS GH-20).
 	Expected bool
 }
@@ -179,8 +181,8 @@ type BranchHead struct {
 	Checks []Check
 }
 
-// FailLogMax is the most bytes of a failed step's log a fix nudge carries.
-const FailLogMax = 4096
+// FailLogMax is the most bytes of a failed run's log fanind reads to digest it for a fix nudge.
+const FailLogMax = 256 << 10
 
 // FailLogs reads the log of the failed CI steps of a commit.
 type FailLogs interface {

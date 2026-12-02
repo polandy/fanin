@@ -41,6 +41,19 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 `forge.Check.Expected` set (GH-20). It keeps the verdict PENDING like any running check, and the PENDING names it in
 `Result.Unposted`. An expected `fanin/review` is no review.
 
+## Queued, running and required checks (SCENARIOS GH-22)
+
+`forge.Check.Queued` marks a pending check that waits for a runner: a GitHub check run whose status is not
+`IN_PROGRESS`, a Gitea status `pending` (`running` runs). `Result.Queued` and `Result.Running` count the pending
+checks of each phase with the age of the oldest (`Jobs.Oldest`, measured against `Target.Now`; zero when the forge
+gave no time). The wait is `checks queued` when nothing runs, else `checks running`. `Result.String` appends both
+counts to a PENDING.
+
+`gate.required_checks` of the project reaches the gate as `Target.Required`. A name that is not among the head's
+checks, or is `Expected`, is not started: it fills `Result.Unposted` and, when nothing else is pending, the wait
+is `required checks not started`. The wait limits (`max_waits` on GitHub, `max_polls` on Gitea) then end RED
+`unposted`.
+
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
 
 All RED reasons are given together: the PR is not open, it aims at another base, `CONFLICTING`, failed checks. A
@@ -122,7 +135,7 @@ timer is due; every turn counts.
 | Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
-| Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls` |
+| Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |
 
 A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`, and the gate reads again every
 `gate.WatchInterval` inside it, so checks that turn green, or a mergeable state GitHub has just computed, are read

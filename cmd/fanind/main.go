@@ -45,6 +45,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
+	"github.com/polandy/fanin/internal/watchdog"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -79,6 +80,8 @@ type deps struct {
 	workers func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker)
 	// runner replaces the runner of gh and git for the forges, and of the hooks, when set.
 	runner runtime.Runner
+	// notifySend replaces the datagram to the service manager's notify socket when set.
+	notifySend watchdog.Send
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -155,7 +158,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)
-	stopSched, err := startSched(ctx, cancel, cfg, st, notifier, svc, log, d)
+	loop := &metrics.Loop{}
+	stopSched, err := startSched(ctx, cancel, cfg, st, notifier, svc, loop, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the project files or forges.yaml of %s", err, *cfgPath)
 	}
@@ -187,8 +191,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in,
 		Webhooks: hooks, Reports: reports,
-		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(cfg), Prices: prices(cfg)})
+		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
+		PRLinks: prLinks(cfg), Prices: prices(cfg),
+		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -222,9 +227,13 @@ func fanin(cfg config.Config) map[string]bool {
 
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.Config, st *store.Store,
-	notifier notify.Notifier, svc *owner.Service, log *slog.Logger, d deps) (func(), error) {
+	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (func(), error) {
+	feeder, warn, err := newFeeder(log, d)
+	if err != nil {
+		return nil, err
+	}
 	if len(fanin(cfg)) == 0 {
-		return func() {}, nil
+		return tickWatchdog(ctx, feeder, warn, log), nil
 	}
 	sd, err := schedDeps(cfg, st, notifier, log, d)
 	if err != nil {
@@ -232,6 +241,12 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.
 	}
 	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
 	sd.Owner = svc
+	sd.Stats = loop
+	sd.Beat = func() {
+		if err := feeder.Feed(); err != nil {
+			warn(err)
+		}
+	}
 	s, err := sched.New(sd)
 	if err != nil {
 		return nil, err
