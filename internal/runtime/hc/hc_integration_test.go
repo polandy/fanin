@@ -29,6 +29,7 @@ func TestOverExecAgainstFakeHC(t *testing.T) {
 	fake.On(runArgv[1:], fakebin.Answer{Stdout: runAnswer + "\n"})
 	fake.On(eventsArgv[1:], fakebin.Answer{Stdout: snapshot(1, "live", workingRun) + "\n" +
 		eventLine(2, "finished", `{"exit_code":0}`) + "\n"})
+	fake.On(readArgv(hc.InputLines)[1:], fakebin.Answer{Stdout: "idle\n"})
 	fake.On(sendArgv[1:], fakebin.Answer{Stderr: `{"error":{"kind":"blocked","message":"t7 is blocked","hint":"answer it"}}`,
 		Exit: 9})
 	bin.Install()

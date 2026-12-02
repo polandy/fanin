@@ -94,8 +94,9 @@ A failed screen read, resend or key during Start is an error, not a skipped step
 - **Prompt** is `hc send <addr> <text>`, never with `--force` and never with `--if`. Error kinds:
   `blocked` (exit 9: the worker waits on a dialog), `finished` (exit 11), `not_found`, `cancelled` and
   `status_mismatch` are `ErrPromptRefused` with hc's kind and message (SP-5, AW-13, HC-7). `unavailable` or an
-  unreadable answer is `ErrUnreachable`. A failed or timed-out send is never resent on its own: it may have
-  arrived; the caller reads the screen first (HC-8).
+  unreadable answer is `ErrUnreachable`. hc wants a read of the screen before each send, so Prompt reads first
+  (`hc read`); a send that fails without a kind is retried once after a fresh read, and a second failure is
+  `ErrUnreachable` (HC-8, HC-20). `not_found` on the read or the send also wraps `ErrTerminalGone` (HC-21).
 - **Press** is `hc keys <addr> <key>`. hc lets keys through to a blocked terminal, which is the point: an owner's
   option number answers the dialog (OA-1). `finished` and `not_found` are `ErrPromptRefused`; `invalid_params` is
   `ErrInvalidSpec`; `unavailable` is `ErrUnreachable`.

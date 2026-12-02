@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 var errSend = errors.New("pane gone")
@@ -45,16 +45,7 @@ type ownerEnv struct {
 // newOwnerEnv serves the API with the owner channel over a real store; task t1 of alpha runs in r1.
 func newOwnerEnv(t *testing.T) *ownerEnv {
 	t.Helper()
-	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clock.NewManual(t0))
 	del := &recordingDeliverer{}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
