@@ -1,0 +1,134 @@
+package prompt
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+type workerVariant struct {
+	name  string
+	facts Facts
+	pr    int
+}
+
+var workerVariants = []workerVariant{
+	{name: "picked"},
+	{name: "explicit", facts: Facts{Explicit: true}},
+	{name: "continue-pr", facts: Facts{Continue: true}, pr: 42},
+	{name: "continue-nopr", facts: Facts{Continue: true}},
+}
+
+func renderVariant(t *testing.T, w workerVariant) string {
+	t.Helper()
+	v := vars
+	v.PR = w.pr
+	out, err := RenderWorker(w.facts, v)
+	if err != nil {
+		t.Fatalf("RenderWorker(%s): %v", w.name, err)
+	}
+	return out
+}
+
+func TestWorkerVariants(t *testing.T) {
+	t.Run("SP-7_golden_per_variant", func(t *testing.T) {
+		for _, w := range workerVariants {
+			t.Run(w.name, func(t *testing.T) {
+				got := renderVariant(t, w)
+				path := filepath.Join("testdata", "worker-variant-"+w.name+".golden.md")
+				if *update {
+					if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				want, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read golden: %v (run go test ./internal/prompt -update)", err)
+				}
+				if d := cmp.Diff(string(want), got); d != "" {
+					t.Errorf("%s differs from golden (-want +got):\n%s", w.name, d)
+				}
+			})
+		}
+	})
+
+	t.Run("SP-7_variants_differ_in_the_task_steps", func(t *testing.T) {
+		const picking, issue = "pick the next open task", "`needs-owner`"
+		for _, w := range workerVariants {
+			out := renderVariant(t, w)
+			picks := w.name == "picked"
+			if got := strings.Contains(out, picking); got != picks {
+				t.Errorf("%s: mentions picking a task = %v, want %v", w.name, got, picks)
+			}
+			if got := strings.Contains(out, "Owner decision:"); got != picks {
+				t.Errorf("%s: mentions the owner-decision issue = %v, want %v", w.name, got, picks)
+			}
+			if got := strings.Contains(out, issue); got != picks {
+				t.Errorf("%s: mentions the %s label = %v, want %v", w.name, issue, got, picks)
+			}
+			if got := strings.Contains(out, "Delete the finished item from the todo"); got != picks {
+				t.Errorf("%s: mentions the todo = %v, want %v", w.name, got, picks)
+			}
+		}
+	})
+
+	t.Run("SP-7_continuation_names_branch_and_pr_state", func(t *testing.T) {
+		withPR := renderVariant(t, workerVariants[2])
+		for _, want := range []string{"`" + testBranch + "`", "#42", "done_pr"} {
+			if !strings.Contains(withPR, want) {
+				t.Errorf("continue-pr: %q missing", want)
+			}
+		}
+		noPR := renderVariant(t, workerVariants[3])
+		if !strings.Contains(noPR, "no PR yet") || strings.Contains(noPR, "#42") {
+			t.Errorf("continue-nopr: want the no-PR text and no PR number, got %q", noPR)
+		}
+	})
+
+	t.Run("SP-7_rules_point_to_the_tools_and_reason_classes", func(t *testing.T) {
+		for _, w := range workerVariants {
+			out := renderVariant(t, w)
+			for _, want := range []string{"`fanin_verify`", "`fanin_ask`", "`fanin_report`", "`needs_decision`", "`needs_secret`",
+				"`env_broken`", "`verify_red_outside_diff`"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: %s missing", w.name, want)
+				}
+			}
+		}
+	})
+
+	t.Run("SP-7_no_variant_mentions_a_step_fanind_does", func(t *testing.T) {
+		removed := []string{"git fetch && git merge", "git merge origin/", "up to date", "PR title", "becomes the PR", "Don't wait for CI",
+			"gh pr checks", "gh pr merge", "/pr-review"}
+		for _, w := range workerVariants {
+			out := renderVariant(t, w)
+			for _, bad := range removed {
+				if strings.Contains(out, bad) {
+					t.Errorf("%s: still mentions %q", w.name, bad)
+				}
+			}
+		}
+	})
+
+	t.Run("SP-7_steps_are_numbered_in_order", func(t *testing.T) {
+		for _, w := range workerVariants {
+			n := 0
+			for _, l := range lines(renderVariant(t, w)) {
+				var got int
+				if _, err := fmt.Sscanf(l, "%d. ", &got); err == nil {
+					n++
+					if got != n {
+						t.Errorf("%s: step %d numbered %d", w.name, n, got)
+					}
+				}
+			}
+			if n == 0 {
+				t.Errorf("%s: no numbered step", w.name)
+			}
+		}
+	})
+}

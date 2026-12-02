@@ -292,8 +292,14 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
-	spec.Prompt, err = prompt.Render(promptName(kind, task.Shape, forgeKind), prompt.Vars{Repo: p.Path, Base: p.Base,
-		Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, Instructions: rules, Handover: handover})
+	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
+		Instructions: rules, Handover: handover}
+	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {
+		spec.Prompt, err = prompt.RenderWorker(prompt.Facts{Explicit: task.OwnerTask,
+			Continue: task.Branch != "" || handover != ""}, vars)
+	} else {
+		spec.Prompt, err = prompt.Render(name, vars)
+	}
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
