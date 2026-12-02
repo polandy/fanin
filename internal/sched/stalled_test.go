@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -131,7 +132,7 @@ func TestStalledLoop(t *testing.T) {
 		h := stalledRig(t)
 		h.clk.Advance(stallLimit)
 		h.until(func() bool { return len(h.stallQuestions()) == 1 })
-		h.sql(`UPDATE tasks SET state = 'done' WHERE id = 'a1'`)
+		h.sqlOnLoop(`UPDATE tasks SET state = 'done' WHERE id = 'a1'`)
 		h.advance(time.Minute)
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		h.until(func() bool { return len(h.stallQuestions()) == 0 && h.stats.Stalled() == 0 })
@@ -152,10 +153,16 @@ func TestStalledLoopUnreadableStore(t *testing.T) {
 			h := stalledRig(t)
 			h.clk.Advance(stallLimit)
 			h.quiet()
-			restore := h.renamed(table)
-			var err error
-			h.onLoop(func(ctx context.Context) { err = h.s.watchStalls(ctx) })
-			restore()
+			var err, aside, back error
+			// One loop turn, so no step runs against the renamed table and error-holds the project first.
+			h.onLoop(func(ctx context.Context) {
+				aside = h.exec(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME TO %s_aside`, table, table))
+				err = h.s.watchStalls(ctx)
+				back = h.exec(ctx, fmt.Sprintf(`ALTER TABLE %s_aside RENAME TO %s`, table, table))
+			})
+			if aside != nil || back != nil {
+				t.Fatalf("rename of %s = %v, restore = %v", table, aside, back)
+			}
 			if err == nil {
 				t.Fatalf("watchStalls with %s unreadable = nil, want an error: an unreadable store is no verdict", table)
 			}
