@@ -118,7 +118,7 @@ func TestDispatch(t *testing.T) {
 			facts prompt.Facts
 		}{
 			{"explicit", ownerTask("a1"), prompt.Facts{Explicit: true}},
-			{"continued", model.Task{ID: "a1", Title: titleLoop, Prompt: "do a1", OwnerTask: true, Branch: "fix/a1-x", PR: 9},
+			{"continued", model.Task{ID: "a1", Title: titleLoop, Prompt: promptA1, OwnerTask: true, Branch: "fix/a1-x", PR: 9},
 				prompt.Facts{Explicit: true, Continue: true}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
