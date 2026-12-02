@@ -1,0 +1,3 @@
+web	playwright	2026-12-01T10:00:00Z   1) [chromium] › tests/e2e/a.spec.ts:43:5 › board › shows the card ──────
+web	playwright	2026-12-01T10:00:00Z     Error: expect(locator).toBeVisible()
+web	playwright	2026-12-01T10:00:00Z   1 failed

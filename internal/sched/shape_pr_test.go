@@ -476,17 +476,60 @@ func TestPRRedFailLog(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-9_an_unreadable_log_nudges_with_the_reasons_alone", func(t *testing.T) {
+	t.Run("GH-21_an_unreadable_log_nudges_with_a_digest_that_says_so", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		fl := &fakeFailLog{err: errors.New("gh down")}
 		r.failLog = fl
 		r.start()
 		text := r.redRound(r.startPR("a1", ""), 1)
-		if !strings.Contains(text, "#42 RED: failed: ci failure") || strings.Contains(text, "gh down") {
-			t.Errorf("fix nudge = %q, want the reasons without the read error", text)
+		if !strings.Contains(text, "#42 RED: failed: ci failure") || !strings.Contains(text, "unreadable") {
+			t.Errorf("fix nudge = %q, want the reasons and the note that the log is unreadable", text)
 		}
 		if len(fl.asks) != 1 || fl.asks[0] != 42 {
 			t.Errorf("log reads = %v, want one for PR 42", fl.asks)
+		}
+	})
+}
+
+// see SCENARIOS GH-21
+func TestPRRedSuspectFeed(t *testing.T) {
+	const shared = "ex.com/p.TestShared"
+	const log = "test\tRun tests\t2026-12-01T10:00:00Z --- FAIL: TestShared (0.01s)\n" +
+		"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
+	t.Run("GH-21_the_fix_nudge_carries_job_step_and_test", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: log}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		for _, want := range []string{"test / Run tests", shared} {
+			if !strings.Contains(text, want) {
+				t.Errorf("fix nudge = %q, want %q", text, want)
+			}
+		}
+	})
+
+	t.Run("GH-21_a_test_failing_in_two_unrelated_tasks_queues_one_fix_task", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: log}
+		r.start()
+		a1, a2 := r.startPR("a1", ""), r.startPR("a2", "")
+		r.redRound(a1, 1)
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Fatalf("fix tasks after one task = %v, want none", got)
+		}
+		// a second report of the same task is not a second naming
+		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, []string{shared}); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Fatalf("fix tasks after the same task named it twice = %v, want none", got)
+		}
+		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, []string{shared}); err != nil {
+			t.Fatal(err)
+		}
+		fixes := r.fixTasks()
+		if len(fixes) != 1 || !strings.Contains(fixes[0].Title, shared) {
+			t.Errorf("fix tasks = %v, want one for %s", fixes, shared)
 		}
 	})
 }

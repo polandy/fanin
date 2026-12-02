@@ -552,8 +552,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-9**
 - Given: RED from CI.
-- Then: a fix nudge with the reason and the redacted tail (at most 4 KB) of the failed step's log, up to 2, then
-  `paused #n: … (worker <a> still open)`. A log that cannot be read is warned about; the nudge goes with the reason alone.
+- Then: a fix nudge with the reason and the digest (at most 4 KB, redacted) of the failed CI log (GH-21), up to 2, then
+  `paused #n: … (worker <a> still open)`. The log goes in as the GH-21 digest; a log that cannot be read is warned
+  about and the digest says so.
 - Source: `loop.sh:237-266`. Test: `loop.sh#3`. Mark: CHANGES (C-BUDGET).
   After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`.
 
@@ -639,6 +640,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-01 (a failed review freed the slot and the next task started from the base).
   Test: `internal/forge/github/read_test.go`, `internal/gate/github_test.go`, `internal/gate/wait_test.go`,
   `internal/sched/broken_gate_test.go`. Mark: CHANGES.
+
+**GH-21**
+- Given: a RED from CI whose failed run log fanind can read.
+- Then: fanind parses the log in Go into a digest of at most 4 KB: per failing step the job, the step, the failing
+  test identifiers (`go test`, pytest and Playwright output) and the last lines of the step's log. The fix nudge
+  carries the digest instead of a raw log tail. Each failing test is also reported once per task to the
+  suspect-test table (BR-2), so a test that fails in two unrelated tasks queues one fix task without a model. A log
+  that cannot be read gives a digest that says so, with the cause; the nudge still goes out.
+- Source: owner addition 2026-12-02 (workers spent turns fetching and reading full logs). Test:
+  `internal/digest/digest_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (GH-9).
 
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
