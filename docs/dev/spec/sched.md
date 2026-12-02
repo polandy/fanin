@@ -406,7 +406,7 @@ On `committed`:
 
 - from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop: the
   owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2). A `done_pr` the same live run reports
-  afterwards moves the `needs_owner` task back to `running`, closes its stuck question and gates the PR (OC-19);
+  afterwards, while the task's last move to the owner was an ERROR, moves the `needs_owner` task back to `running`, closes its stuck question and gates the PR (OC-19);
 - without `Deps.OCDeliver`, or without the project's reviewer (`Deps.Reviewer` for `review_kind: claude`,
   `Deps.OCReview` for `review_kind: opencode`): the owner gets an `ERROR`, the branch is left for a hand push;
 - else, in the background, `OCDelivery.Deliver`, then under `review_kind: opencode` `OCReviewer.Review`. Either

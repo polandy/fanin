@@ -1310,7 +1310,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: —. Test: `internal/report/report_test.go`, `cmd/fanind/commitkinds_test.go`. Mark: CHANGES.
 
 **OC-19**
-- Given: a PR task in `needs_owner` after an ERROR (OC-2), whose live latest run reports `done_pr` afterwards.
+- Given: a PR task in `needs_owner` whose last move to the owner was an ERROR (OC-2), whose live latest run reports `done_pr` afterwards. A `needs_owner` from any other cause is left to the owner.
 - Then: the task moves back to `running`, its stuck question closes and the PR goes to the gate; no fresh run.
 - Source: —. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
 

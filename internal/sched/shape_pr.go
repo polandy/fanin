@@ -63,7 +63,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 		return nil
 	}
 	if task.State == model.TaskNeedsOwner {
-		if ok, err := s.takeLatePR(ctx, p, task, run); err != nil || !ok {
+		if ok, err := s.takeLatePR(ctx, p, task, run, ev); err != nil || !ok {
 			return err
 		}
 	}
@@ -89,13 +89,28 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 }
 
 // takeLatePR moves a needs_owner task back to running when its live latest run reports a PR after the ERROR, and
-// closes the owner's stuck question; it reports whether the PR goes to the gate (SCENARIOS OC-19).
-func (s *Scheduler) takeLatePR(ctx context.Context, p config.Project, task model.Task, run model.Run) (bool, error) {
-	if run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 {
+// closes the owner's stuck question; it reports whether the PR goes to the gate. Only a fresh report counts, and
+// only when the task's last move to the owner was an ERROR (SCENARIOS OC-19).
+func (s *Scheduler) takeLatePR(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	ev model.Event) (bool, error) {
+	if ev.Type != model.EventResultReported || run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 {
+		return false, nil
+	}
+	evs, err := s.d.Store.Events(ctx, task.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the events of task %s: %w", task.ID, err)
+	}
+	var last string
+	for _, e := range evs {
+		if e.Type == model.EventTaskState {
+			last = e.Detail
+		}
+	}
+	if !strings.HasPrefix(last, GateErrorDetail) {
 		return false, nil
 	}
 	taken := false
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		taken = false
 		latest, err := tx.LatestRun(ctx, task.ID)
 		if err != nil || latest.ID != run.ID {

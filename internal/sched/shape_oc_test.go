@@ -132,6 +132,19 @@ func TestCommitted(t *testing.T) {
 		}
 	})
 
+	t.Run("OC-19_a_done_pr_after_another_owner_question_is_not_taken", func(t *testing.T) {
+		r := ocRig(t, &fakeOC{})
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which way?"})
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.report(run, donePR)
+		r.noMerge()
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task state = %s, want needs_owner", got)
+		}
+	})
+
 	stops := []struct {
 		name      string
 		oc        *fakeOC
