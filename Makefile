@@ -80,6 +80,6 @@ private-check-history:
 schema-check:
 	go run ./internal/config/cmd/schemacheck config/examples
 
-# Every scenario has a test or an entry in scripts/scenario-exceptions.txt.
+# Every scenario has a test, an exception (scripts/scenario-exceptions.txt) or an open mark (scripts/scenario-open.txt).
 scenario-check:
-	scripts/check-scenarios.sh --strict
+	go run ./cmd/scenariocheck -strict

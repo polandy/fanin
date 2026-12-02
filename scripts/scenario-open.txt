@@ -1,0 +1,3 @@
+# ID<TAB>reason. A scenario without a test yet; it must have no test (docs/dev/guidelines.md, "Open scenarios").
+AW-31	no signal yet for a worker that heartbeats without progress; needs an owner decision on the limit
+AW-32	no reminder or bound yet for an unanswered fanin_ask; needs an owner decision on the limit
