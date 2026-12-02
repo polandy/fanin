@@ -25,6 +25,8 @@ var (
 	ErrToken = errors.New("report: wrong run token")
 	// ErrStaleRun is a run that is no longer its task's current run: a newer run exists or it has ended.
 	ErrStaleRun = errors.New("report: not the current run")
+	// ErrCommitRefused is a committed report from a worker kind that opens its own PR.
+	ErrCommitRefused = errors.New("report: committed refused")
 )
 
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
@@ -36,6 +38,8 @@ type Service struct {
 	clock clock.Clock
 	log   *slog.Logger
 	mu    sync.Mutex
+	// commits says whether a task's worker may report committed, and its kind; nil allows every worker.
+	commits func(task model.Task) (kind string, ok bool)
 	// beats is when each run's last tool-call heartbeat was recorded.
 	beats map[model.RunID]time.Time
 }
@@ -46,6 +50,12 @@ func New(st *store.Store, clk clock.Clock, log *slog.Logger) *Service {
 		log = slog.Default()
 	}
 	return &Service{st: st, clock: clk, log: log, beats: map[model.RunID]time.Time{}}
+}
+
+// RefuseCommits makes Report refuse a committed result of a task when commits answers false for it; kind names the
+// worker kind in the refusal. Call it before the service takes reports.
+func (s *Service) RefuseCommits(commits func(task model.Task) (kind string, ok bool)) {
+	s.commits = commits
 }
 
 // FromWire turns a worker's report into a model.Result; an unknown kind wraps model.ErrUnknownValue.
@@ -75,6 +85,11 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		if err != nil {
 			return err
 		}
+		if res.Kind == model.ResultCommitted && s.commits != nil {
+			if err := s.refuseCommit(ctx, tx, run); err != nil {
+				return err
+			}
+		}
 		if res.Kind == model.ResultPushed {
 			if res, err = s.pushedToPR(ctx, tx, run, res); err != nil {
 				return err
@@ -82,6 +97,22 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+}
+
+// refuseCommit fails for a run whose worker kind opens its own PR; the worker sees the message.
+func (s *Service) refuseCommit(ctx context.Context, tx *store.Tx, run model.Run) error {
+	task, err := tx.Task(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
+	kind, ok := s.commits(task)
+	if ok {
+		return nil
+	}
+	s.log.WarnContext(ctx, "report: committed refused", "task_id", string(run.TaskID), "run_id", string(run.ID),
+		"project", task.Project, "kind", kind)
+	return fmt.Errorf("%w: a %s worker does not commit without a PR; keep working, wait for your verify, push the "+
+		"branch, open the PR and report %s with its number", ErrCommitRefused, kind, model.ResultDonePR)
 }
 
 // late reports whether run id ended by a timeout or a handover; its worker may still report (SCENARIOS WD-10).

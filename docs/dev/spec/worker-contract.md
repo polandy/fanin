@@ -35,7 +35,7 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 |---|---|---|
 | `kind` | string | required; one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked` |
 | `pr` | integer | required for `done_pr` (SCENARIOS GH-14) |
-| `branch` | string | required for `pushed` and `committed`; one line, at most 400 characters |
+| `branch` | string | required for `pushed` and `committed`; one line, at most 400 characters; `committed` is for opencode workers only: any other kind gets a 400 telling it to keep working, push, open the PR and report `done_pr` (OC-18) |
 | `issue` | integer | required for `issue` |
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |

@@ -32,6 +32,8 @@ const (
 	OCManualNote = "oc_merge manual, the owner's go merges"
 	// NoCINote ends the verdict of a Gitea PR without any check.
 	NoCINote = "no CI, the owner's go merges"
+	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the ERROR.
+	LatePRDetail = "PR reported after the question, gated: "
 	// PreGoFailedDetail leads the question of a PR whose pre_go_check failed or could not run.
 	PreGoFailedDetail = "pre-go check "
 )
@@ -50,7 +52,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	if task.Shape != model.ShapePR || task.State != model.TaskRunning {
+	if task.Shape != model.ShapePR || (task.State != model.TaskRunning && task.State != model.TaskNeedsOwner) {
 		return nil
 	}
 	run, err := s.d.Store.Run(ctx, ev.RunID)
@@ -59,6 +61,11 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil
+	}
+	if task.State == model.TaskNeedsOwner {
+		if ok, err := s.takeLatePR(ctx, p, task, run); err != nil || !ok {
+			return err
+		}
 	}
 	res := *run.Result
 	switch res.Kind {
@@ -79,6 +86,40 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	}
 	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
 		model.ResultDonePR))
+}
+
+// takeLatePR moves a needs_owner task back to running when its live latest run reports a PR after the ERROR, and
+// closes the owner's stuck question; it reports whether the PR goes to the gate (SCENARIOS OC-19).
+func (s *Scheduler) takeLatePR(ctx context.Context, p config.Project, task model.Task, run model.Run) (bool, error) {
+	if run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 {
+		return false, nil
+	}
+	taken := false
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		taken = false
+		latest, err := tx.LatestRun(ctx, task.ID)
+		if err != nil || latest.ID != run.ID {
+			return err
+		}
+		cur, err := tx.Task(ctx, task.ID)
+		if err != nil || cur.State != model.TaskNeedsOwner {
+			return err
+		}
+		taken = true
+		return tx.SetTaskState(ctx, task.ID, model.TaskRunning, LatePRDetail+"#"+strconv.Itoa(run.Result.PR))
+	})
+	if err != nil {
+		return false, fmt.Errorf("sched: take the PR of task %s: %w", task.ID, err)
+	}
+	if !taken {
+		return false, nil
+	}
+	if s.d.Owner != nil {
+		s.closeStale(ctx, task)
+	}
+	s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: a PR reported after the ERROR goes to the gate",
+		"pr", run.Result.PR)
+	return true, nil
 }
 
 // checkHead reads the PR once in the background; headRead checks its head before the gate (SCENARIOS GH-14).

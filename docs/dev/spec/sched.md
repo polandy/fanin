@@ -399,12 +399,14 @@ the ones the one-open-PR cap (CH-8) lets through, and its merges, like a `stop_a
 projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
 step fills the free slots; the task itself waits for the owner's answer to its question.
 
-## Opencode delivery (OC-1, OC-2, OC-6, CF-4)
+## Opencode delivery (OC-1, OC-2, OC-6, OC-18, OC-19, CF-4)
 
 An opencode worker commits in the sandbox and reports `committed` with its `oc/<slug>` branch; it opens no PR.
 On `committed`:
 
-- from any worker kind but opencode: the owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2);
+- from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop: the
+  owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2). A `done_pr` the same live run reports
+  afterwards moves the `needs_owner` task back to `running`, closes its stuck question and gates the PR (OC-19);
 - without `Deps.OCDeliver`, or without the project's reviewer (`Deps.Reviewer` for `review_kind: claude`,
   `Deps.OCReview` for `review_kind: opencode`): the owner gets an `ERROR`, the branch is left for a hand push;
 - else, in the background, `OCDelivery.Deliver`, then under `review_kind: opencode` `OCReviewer.Review`. Either

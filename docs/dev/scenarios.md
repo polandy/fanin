@@ -1302,6 +1302,18 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Unreadable files are an error and post nothing; a pattern Go cannot read is an invalid spec before anything runs.
 - Source: —. Test: `internal/review/incremental_test.go`. Mark: CHANGES.
 
+**OC-18**
+- Given: a worker that is not opencode (task or project `worker_kind`).
+- Then: its `committed` report is refused with a 400 the tool shows: a <kind> worker does not commit without a PR;
+  keep working, wait for your verify, push the branch, open the PR and report `done_pr` with its number. Nothing is
+  recorded, the task stays running. An opencode worker's `committed` is taken.
+- Source: —. Test: `internal/report/report_test.go`, `cmd/fanind/commitkinds_test.go`. Mark: CHANGES.
+
+**OC-19**
+- Given: a PR task in `needs_owner` after an ERROR (OC-2), whose live latest run reports `done_pr` afterwards.
+- Then: the task moves back to `running`, its stuck question closes and the PR goes to the gate; no fresh run.
+- Source: —. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
+
 ## 13. deploy-release
 
 **DR-1**

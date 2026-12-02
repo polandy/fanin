@@ -115,6 +115,23 @@ func TestCommitted(t *testing.T) {
 		}
 	})
 
+	t.Run("OC-19_a_done_pr_after_the_ERROR_is_gated_instead_of_dropped", func(t *testing.T) {
+		oc := &fakeOC{}
+		r := ocRig(t, oc)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, committed)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if got := oc.calls(); len(got) != 0 {
+			t.Errorf("oc calls = %q, want none", got)
+		}
+	})
+
 	stops := []struct {
 		name      string
 		oc        *fakeOC
