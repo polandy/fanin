@@ -2,7 +2,9 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,4 +151,76 @@ func TestStalledLoopUnreadableStore(t *testing.T) {
 			}
 		})
 	}
+}
+
+var errNote = errors.New("injected note failure")
+
+// noteFault is the owner whose stalled-loop question calls fail while the flag is set.
+type noteFault struct {
+	Questions
+	ask, closeNote atomic.Bool
+}
+
+func (n *noteFault) AskNote(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	if n.ask.Load() {
+		return "", errNote
+	}
+	return n.Questions.AskNote(ctx, q)
+}
+
+func (n *noteFault) CloseNote(ctx context.Context, task model.TaskID) error {
+	if n.closeNote.Load() {
+		return errNote
+	}
+	return n.Questions.CloseNote(ctx, task)
+}
+
+func TestStalledLoopOwnerFails(t *testing.T) {
+	rig := func(t *testing.T) (*harness, *noteFault) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		nf := &noteFault{Questions: h.withOwner()}
+		h.questions = nf
+		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.addTask(ownerTask("a2"))
+		return h, nf
+	}
+
+	t.Run("WD-13_a_failing_question_fails_the_watch_and_is_asked_again_later", func(t *testing.T) {
+		h, nf := rig(t)
+		nf.ask.Store(true)
+		h.start()
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return strings.Contains(h.logs.String(), "step failed") })
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.watchStalls(ctx) })
+		if !errors.Is(err, errNote) || !strings.Contains(err.Error(), projAlpha) {
+			t.Errorf("watchStalls = %v, want the ask error naming %s", err, projAlpha)
+		}
+		if h.stats.StallAlarms() != 0 || len(h.stallQuestions()) != 0 {
+			t.Errorf("alarms = %d, questions = %d, want none: the owner heard nothing", h.stats.StallAlarms(),
+				len(h.stallQuestions()))
+		}
+		nf.ask.Store(false)
+		h.clk.Advance(RetryAfter)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+	})
+
+	t.Run("WD-13_a_failing_close_fails_the_close_and_keeps_the_question", func(t *testing.T) {
+		h, nf := rig(t)
+		h.start()
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		nf.closeNote.Store(true)
+		var err error
+		open := h.stallQuestions()
+		h.onLoop(func(ctx context.Context) { err = h.s.closeStalls(ctx, h.alpha(), open) })
+		if !errors.Is(err, errNote) || !strings.Contains(err.Error(), projAlpha) {
+			t.Errorf("closeStalls = %v, want the close error naming %s", err, projAlpha)
+		}
+		if n := len(h.stallQuestions()); n != 1 {
+			t.Errorf("stall questions = %d, want the open one kept", n)
+		}
+	})
 }
