@@ -126,7 +126,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mproj[data-project="z"] .mproj-h').tap();
-      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 3);
+      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 2);
       await page.locator('.mproj[data-project="p"] .mproj-h').tap();
       assert.strictEqual(await page.locator('.mproj[data-project="p"] .mrow').count(), 0);
       await page.locator('.mproj[data-project="p"] .mproj-h').tap();
@@ -232,7 +232,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R00 the phone opens on the pipeline, the desktop on the inbox', async () => {
+  await t.test('UI-17 the phone opens on the pipeline, the desktop on the inbox', async () => {
     const phone = await open(browser, daemon, '', '.mproj');
     try {
       assert.strictEqual(await phone.page.locator('nav a.active, #tabbar .active').first().getAttribute('data-view'), 'pipeline');
@@ -247,7 +247,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R00 nothing waits for you only when the Needs you count is zero', async () => {
+  await t.test('UI-17 nothing waits for you only when the Needs you count is zero', async () => {
     const calm = () => ({ ...snapshotOf(), questions: [], holds: [], tasks: [task('r1', 'z', 'running')] });
     const noQuestion = () => ({ ...snapshotOf(), questions: [], tasks: snapshotOf().tasks.filter((x) => x.id !== 'ask') });
     for (const [name, snap, quiet] of [['holds and failures but no question', noQuestion, false], ['nothing at all', calm, true]]) {
@@ -263,7 +263,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     }
   });
 
-  await t.test('UI-R00 form fields stay at 16 px or more so iOS does not zoom on focus', async () => {
+  await t.test('UI-17 form fields stay at 16 px or more so iOS does not zoom on focus', async () => {
     const { context, page } = await open(browser, daemon, '#inbox', '.card input[name=text]');
     try {
       const sizes = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
@@ -272,7 +272,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R00 an open card lists the tasks that move or need the owner, the queued ones fold', async () => {
+  await t.test('UI-17 an open card lists the tasks that move or need the owner, the queued ones fold', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mproj[data-project="z"] .mproj-h').tap();

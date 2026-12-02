@@ -2181,6 +2181,18 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   window switches back to the desktop graph.
 - Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
+**UI-17**
+- Phone hotfixes from the phone review. The gate verdict in the drawer and the review pass renders as text: gate,
+  state, the PR as a link when the forge has a base URL, the head cut to 7 characters, the reviewer. A task link works
+  as `#task/<id>` and as `#/task/<id>`, the form the notifications use (`internal/notify` `taskPath`; a Go test ties the
+  constant to `app.js`). Without a hash the phone opens the pipeline, a wider window the inbox. "Nothing waits for you"
+  shows only when the Needs you count (questions, go, failures, dead waits, holds, paused projects) is zero; otherwise
+  the empty inbox says how many items need the owner. Form fields are at least 16 px so iOS does not zoom on focus.
+  An open phone project card lists the tasks that move or need the owner and folds the queued ones into one row
+  "n queued · show".
+- Source: the owner-approved phone review of the web UI, 2026-12-02. Test: `scripts/render/drawer.test.js`,
+  `scripts/render/phone.test.js` (the `render` CI job), `internal/notify/link_internal_test.go`. Mark: CHANGES (new).
+
 ## 28. Upgrade and build version
 
 An upgrade script and a stamped version ([install](../user/install.md#upgrade)).

@@ -5,6 +5,7 @@
 const PHONE_QUERY = '(max-width: 860px)';
 const phoneOpen = new Set();
 const phoneDoneOpen = new Set();
+const phoneQueuedOpen = new Set();
 let phoneInitial = true;
 
 const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
@@ -134,13 +135,22 @@ function phoneCard(project, ctx) {
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
   card.append(...phoneBanners(project, info));
+  const showQueued = phoneQueuedOpen.has(project);
+  const shown = (t) => showQueued || phoneBucket(t, byId) !== 'queued';
   const chains = Pipeline.chainsOf(mine);
   for (const c of chains.filter((x) => x.length > 1)) {
+    const rows = phoneChainOrder(c).filter(shown);
+    if (!rows.length) continue;
     card.append(el('div', { class: 'chain' }, el('div', { class: 'chain-h' }, el('span', {}, 'Chain'),
-      el('span', { class: 'prog' }, c.length + ' tasks')), ...phoneRows(phoneChainOrder(c), byId)));
+      el('span', { class: 'prog' }, c.length + ' tasks')), ...phoneRows(rows, byId)));
   }
-  const singles = chains.filter((x) => x.length === 1).flat().sort((a, b) => Pipeline.STAGES.indexOf(Pipeline.stageOf(a)) - Pipeline.STAGES.indexOf(Pipeline.stageOf(b)));
+  const singles = chains.filter((x) => x.length === 1).flat().filter(shown).sort((a, b) => Pipeline.STAGES.indexOf(Pipeline.stageOf(a)) - Pipeline.STAGES.indexOf(Pipeline.stageOf(b)));
   if (singles.length) card.append(el('div', { class: 'chain singles' }, ...singles.map((t) => phoneRow(t, byId, 'only'))));
+  if (counts.queued > 0) {
+    card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showQueued),
+      onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
+    el('span', { class: 'rail only' }, el('i')), counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'))));
+  }
   if (done.count > 0) card.append(el('div', { class: 'chain singles' }, ...phoneDoneFold(project, done, byId, doneNodes)));
   return card;
 }

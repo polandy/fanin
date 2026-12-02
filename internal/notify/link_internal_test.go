@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestUIR00LinkMatchesRouter keeps the link constant in step with a hash form the web router accepts.
-func TestUIR00LinkMatchesRouter(t *testing.T) {
+// TestUI17LinkMatchesRouter see SCENARIOS UI-17: keeps the link constant in step with a hash form the web router accepts.
+func TestUI17LinkMatchesRouter(t *testing.T) {
 	src, err := os.ReadFile("../api/web/app.js")
 	if err != nil {
 		t.Fatalf("read the web router: %v", err)

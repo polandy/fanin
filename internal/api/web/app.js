@@ -4,6 +4,8 @@ const API = '/api/v1';
 const TOKEN_KEY = 'fanin-owner-token';
 const REFRESH_DELAY_MS = 200;
 const VIEWS = ['inbox', 'board', 'pipeline', 'hosts'];
+// TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
+const TASK_ROUTES = ['task/', '/task/'];
 
 let snap = null;
 let refreshTimer = null;
@@ -116,10 +118,17 @@ const EVENT_TYPES = [
   'pick_fallback', 'auto_answered',
 ];
 
+// defaultView is the pipeline on a phone, the inbox elsewhere.
+function defaultView() {
+  return window.matchMedia(PHONE_QUERY).matches ? 'pipeline' : 'inbox';
+}
+
 function route() {
   const h = location.hash.replace(/^#/, '');
-  if (h.startsWith('task/')) return { view: 'task', id: decodeURIComponent(h.slice(5)) };
-  return { view: VIEWS.includes(h) ? h : 'inbox' };
+  for (const prefix of TASK_ROUTES) {
+    if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
+  }
+  return { view: VIEWS.includes(h) ? h : defaultView() };
 }
 
 function taskLink(id, title) {
@@ -150,7 +159,11 @@ function render() {
 }
 
 function renderInbox() {
-  if (snap.questions.length === 0) return [el('p', { class: 'muted' }, 'Nothing waits for you.')];
+  const needs = reviewQueue(snap).length;
+  if (needs === 0) return [el('p', { class: 'muted' }, 'Nothing waits for you.')];
+  if (snap.questions.length === 0) {
+    return [el('p', { class: 'muted' }, 'No question waits, but ' + needs + ' item' + (needs === 1 ? '' : 's') + ' need you. Open Needs you to go through them.')];
+  }
   return snap.questions.map((q) => {
     const opts = q.options.map((o, i) => el('button', {
       class: i + 1 === q.recommended ? 'recommended' : '',

@@ -118,7 +118,7 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R00 the gate verdict renders as text: gate, state, PR link, head cut to 7, reviewer', async () => {
+  await t.test('UI-17 the gate verdict renders as text: gate, state, PR link, head cut to 7, reviewer', async () => {
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'rdy');
@@ -130,7 +130,7 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R00 both task link forms open the task page', async () => {
+  await t.test('UI-17 both task link forms open the task page', async () => {
     for (const hash of ['#task/ask', '#/task/ask']) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 600 } });
       try {
