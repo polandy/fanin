@@ -1,12 +1,14 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const stallLimit = 30 * time.Minute
@@ -101,5 +103,33 @@ func TestStalledLoop(t *testing.T) {
 		if n := len(h.openQuestions()); n != 0 {
 			t.Errorf("open questions = %d, want none without an owner channel", n)
 		}
+	})
+
+	t.Run("WD-13_a_held_task_names_the_hold_and_how_to_lift_it", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.addTask(ownerTask("a2"))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main is red",
+				FixTask: "a9"})
+			return err
+		})
+		h.start()
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		q := h.stallQuestions()[0]
+		if !strings.Contains(q.Question, "main is red") || !strings.Contains(q.Question, "fanin hold lift") {
+			t.Errorf("question = %q, want the hold reason and the lift command", q.Question)
+		}
+	})
+
+	t.Run("WD-13_the_question_closes_once_nothing_is_ready", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		h.cancelTask("a2")
+		h.until(func() bool { return len(h.stallQuestions()) == 0 && h.stats.Stalled() == 0 })
 	})
 }
