@@ -1,0 +1,39 @@
+package owner
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// MovedOnAnswer closes a stalled-loop question once its project runs again.
+const MovedOnAnswer = "the project moved on"
+
+// AskNote stores q and notifies the owner without moving its task: the task keeps its state, so a queued task
+// stays ready (see SCENARIOS WD-13).
+func (s *Service) AskNote(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	var id string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		id, err = tx.AskQuestion(ctx, q)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: ask about task %q: %w", q.TaskID, err)
+	}
+	s.notifyQuestion(ctx, q.Project, id, q)
+	return id, nil
+}
+
+// CloseNote closes the open stalled-loop questions of a task whose project runs again.
+func (s *Service) CloseNote(ctx context.Context, id model.TaskID) error {
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CloseTaskQuestions(ctx, id, model.QuestionStalled, MovedOnAnswer)
+	})
+	if err != nil {
+		return fmt.Errorf("owner: close the stalled-loop questions of task %q: %w", id, err)
+	}
+	return nil
+}

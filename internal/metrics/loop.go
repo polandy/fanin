@@ -13,6 +13,38 @@ type Loop struct {
 	noDriver  atomic.Int64
 	avoided   atomic.Int64
 	gateSince atomic.Int64
+	stalled   atomic.Int64
+	alarms    atomic.Int64
+}
+
+// SetStalled records how many projects the last pass found stalled: ready tasks, no worker, no recent event.
+func (l *Loop) SetStalled(n int) {
+	if l != nil {
+		l.stalled.Store(int64(n))
+	}
+}
+
+// Stalled is the count SetStalled recorded.
+func (l *Loop) Stalled() int {
+	if l == nil {
+		return 0
+	}
+	return int(l.stalled.Load())
+}
+
+// StallAlarm counts a stalled project the loop raised.
+func (l *Loop) StallAlarm() {
+	if l != nil {
+		l.alarms.Add(1)
+	}
+}
+
+// StallAlarms is the number of stall alarms since the process started.
+func (l *Loop) StallAlarms() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.alarms.Load()
 }
 
 // SetNoDriver records how many open tasks the last reconciliation pass found without a driver.

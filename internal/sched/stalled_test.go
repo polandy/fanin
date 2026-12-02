@@ -46,8 +46,8 @@ func TestStalledLoop(t *testing.T) {
 			!strings.Contains(q.Question, "#7") || q.Recommended < 1 || q.Recommended > len(q.Options) {
 			t.Errorf("question = %+v, want one for a2 naming the open PR #7 of a1 and a recommendation", q)
 		}
-		if got := h.task("a2").State; got != model.TaskNeedsOwner {
-			t.Errorf("a2 = %s, want needs_owner while the question is open", got)
+		if got := h.task("a2").State; got != model.TaskQueued {
+			t.Errorf("a2 = %s, want queued: the question moves no task", got)
 		}
 		if !strings.Contains(h.logs.String(), "sched: ready task skipped") || !strings.Contains(h.logs.String(), "task_id=a2") {
 			t.Errorf("log lacks the skip reason of a2:\n%s", h.logs.String())
@@ -68,7 +68,7 @@ func TestStalledLoop(t *testing.T) {
 		if n := len(h.stallQuestions()); n != 0 {
 			t.Fatalf("stall questions = %d, want none: an event came inside each window", n)
 		}
-		h.clk.Advance(time.Minute)
+		h.clk.Advance(stallLimit)
 		h.until(func() bool { return len(h.stallQuestions()) == 1 })
 	})
 

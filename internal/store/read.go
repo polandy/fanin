@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -208,6 +210,18 @@ func (s *Store) LastEventSeq(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("store: read last event seq: %w", err)
 	}
 	return seq, nil
+}
+
+// LastEventAt returns when the project's newest event happened; ok is false when it has none.
+func (s *Store) LastEventAt(ctx context.Context, project string) (at time.Time, ok bool, err error) {
+	var n sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, `SELECT MAX(at) FROM events WHERE project = ?`, project).Scan(&n); err != nil {
+		return time.Time{}, false, fmt.Errorf("store: read the last event time of %s: %w", project, err)
+	}
+	if !n.Valid {
+		return time.Time{}, false, nil
+	}
+	return fromDB(n.Int64), true, nil
 }
 
 // ProjectTasks returns every task of a project, oldest first, whatever its state.

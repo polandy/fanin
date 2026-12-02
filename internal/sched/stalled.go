@@ -1,0 +1,194 @@
+package sched
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// The options of a stalled-loop question.
+const (
+	stalledAct      = "Act on the cause"
+	stalledKeep     = "Keep waiting"
+	stalledKeepHint = "no change; fanin asks again after another loop_stall_after without an event"
+)
+
+// stalledListMax is how many skipped tasks the question names.
+const stalledListMax = 5
+
+const (
+	stalledNoCause   = "no cause found: it is neither capped nor held, so the next step starts it"
+	stalledUnknownDo = "read fanind's log for the skip reasons"
+)
+
+// skip is why the picker leaves one ready task alone and what the owner can do about it.
+type skip struct {
+	task   model.TaskID
+	reason string
+	action string
+}
+
+// watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
+// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
+func (s *Scheduler) watchStalls(ctx context.Context) error {
+	s.stallWake = time.Time{}
+	for _, p := range s.projects {
+		if p.LoopStallAfter.Std() <= 0 || s.stopped[p.Name] || s.errHeld(p.Name) {
+			delete(s.stalled, p.Name)
+			continue
+		}
+		if err := s.watchStall(ctx, p); err != nil {
+			return err
+		}
+	}
+	s.d.Stats.SetStalled(len(s.stalled))
+	return nil
+}
+
+func (s *Scheduler) watchStall(ctx context.Context, p config.Project) error {
+	load, err := s.load(ctx, p)
+	if err != nil {
+		return err
+	}
+	ready, err := s.d.Store.Ready(ctx, p.Name)
+	if err != nil {
+		return fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	open, err := s.stallAsked(ctx, p.Name)
+	if err != nil {
+		return err
+	}
+	asked := len(open) > 0
+	if load.busy > 0 || len(ready) == 0 {
+		delete(s.stalled, p.Name)
+		return s.closeStalls(ctx, p, open)
+	}
+	last, ok, err := s.d.Store.LastEventAt(ctx, p.Name)
+	if err != nil {
+		return err
+	}
+	due := last.Add(p.LoopStallAfter.Std())
+	if !ok || s.d.Clock.Now().Before(due) {
+		if !asked {
+			delete(s.stalled, p.Name)
+		}
+		if ok && (s.stallWake.IsZero() || due.Before(s.stallWake)) {
+			s.stallWake = due
+		}
+		return nil
+	}
+	if s.stalled[p.Name] || asked {
+		s.stalled[p.Name] = true
+		return nil
+	}
+	return s.raiseStall(ctx, p, ready, s.d.Clock.Now().Sub(last))
+}
+
+// stallAsked returns the project's open stalled-loop questions.
+func (s *Scheduler) stallAsked(ctx context.Context, project string) ([]model.OwnerQuestion, error) {
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the open questions for the stalled project %s: %w", project, err)
+	}
+	var out []model.OwnerQuestion
+	for _, q := range qs {
+		if q.Project == project && q.Kind == model.QuestionStalled {
+			out = append(out, q)
+		}
+	}
+	return out, nil
+}
+
+// raiseStall logs the skip reason of every ready task and asks the owner what to do about the oldest one.
+func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []model.Task, quiet time.Duration) error {
+	open, err := s.openPRs(ctx, p)
+	if err != nil {
+		return err
+	}
+	fixes, err := s.ciFixes(ctx, p)
+	if err != nil {
+		return err
+	}
+	skips := make([]skip, 0, len(ready))
+	for _, t := range ready {
+		sk, err := s.skipOf(ctx, p, t, open, fixes)
+		if err != nil {
+			return err
+		}
+		s.logFor(p.Name, t.ID, "").WarnContext(ctx, "sched: ready task skipped", "reason", sk.reason)
+		skips = append(skips, sk)
+	}
+	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project loop stalled", "ready", len(ready),
+		"quiet", quiet.Round(time.Minute))
+	if s.d.Owner != nil {
+		q := model.OwnerQuestion{ID: rand.Text(), TaskID: ready[0].ID, Project: p.Name, Kind: model.QuestionStalled,
+			Question: stalledText(p.Name, quiet, skips),
+			Options: []model.Option{{Label: stalledAct, Description: skips[0].action},
+				{Label: stalledKeep, Description: stalledKeepHint}},
+			Recommended: 1}
+		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+			return fmt.Errorf("sched: ask the owner about the stalled project %s: %w", p.Name, err)
+		}
+	}
+	s.stalled[p.Name] = true
+	s.d.Stats.StallAlarm()
+	return nil
+}
+
+// skipOf says why the dispatcher leaves ready task t alone, in the order nextTask checks.
+func (s *Scheduler) skipOf(ctx context.Context, p config.Project, t model.Task, open []model.OpenPR,
+	fixes map[model.TaskID]bool) (skip, error) {
+	if o, capped := model.PileUp(t, open); capped && !fixes[t.ID] {
+		return skip{task: t.ID, reason: o.Reason(),
+			action: fmt.Sprintf("merge or close PR #%d of %s, or cancel %s", o.PR, o.Task, o.Task)}, nil
+	}
+	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+	if err != nil {
+		return skip{}, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	if held {
+		return skip{task: t.ID, reason: fmt.Sprintf("%s: %s", heldDetail(h), h.Reason),
+			action: fmt.Sprintf("fix the cause of hold %s and run fanin hold lift", h.ID)}, nil
+	}
+	return skip{task: t.ID, reason: stalledNoCause, action: stalledUnknownDo}, nil
+}
+
+// stalledText is the question: the project, what stands still, for how long and the cause of each skipped task.
+func stalledText(project string, quiet time.Duration, skips []skip) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project %s: %d ready task(s), no worker and no event for %s. ", project, len(skips),
+		quiet.Round(time.Minute))
+	for i, sk := range skips {
+		if i == stalledListMax {
+			fmt.Fprintf(&b, "And %d more. ", len(skips)-i)
+			break
+		}
+		fmt.Fprintf(&b, "%s is skipped: %s. ", sk.task, sk.reason)
+	}
+	fmt.Fprintf(&b, "Recommended: %s.", skips[0].action)
+	return b.String()
+}
+
+// closeStalls closes the open stalled-loop questions of a project that runs again or has nothing ready.
+func (s *Scheduler) closeStalls(ctx context.Context, p config.Project, open []model.OwnerQuestion) error {
+	for _, q := range open {
+		if err := s.d.Owner.CloseNote(ctx, q.TaskID); err != nil {
+			return fmt.Errorf("sched: close the stalled-loop question of %s: %w", p.Name, err)
+		}
+		s.logFor(p.Name, q.TaskID, "").InfoContext(ctx, "sched: closed a stalled-loop question, the project moved on")
+	}
+	return nil
+}
+
+// earliest returns the earlier of two wake times; a zero one is unset.
+func earliest(a, b time.Time) time.Time {
+	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
+		return b
+	}
+	return a
+}

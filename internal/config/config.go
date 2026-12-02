@@ -217,6 +217,9 @@ type Project struct {
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
+	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
+	// (SCENARIOS WD-13); zero turns the watchdog off.
+	LoopStallAfter Duration `yaml:"loop_stall_after"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
 	AutoAnswer      bool     `yaml:"auto_answer"`
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`

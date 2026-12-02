@@ -232,6 +232,7 @@ Settings, in a project file or under `defaults`:
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
+| `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
 | `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |

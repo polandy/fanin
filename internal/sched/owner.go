@@ -33,6 +33,9 @@ type Questions interface {
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 	// AutoAnswer answers an open stuck question with its recommended option; owner.ErrAutoRefused leaves it open (OA-23).
 	AutoAnswer(ctx context.Context, question string) error
+	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
+	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
+	CloseNote(ctx context.Context, task model.TaskID) error
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
@@ -42,11 +45,11 @@ type OwnerDelivery struct {
 }
 
 // Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
-// question has no worker: the scheduler reads its recorded answer once the task is queued again (SCENARIOS PL-4). A
-// tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
+// or stalled question has no worker: the scheduler reads its recorded answer once the task is queued again
+// (SCENARIOS PL-4, WD-13). A tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
-	if q.Kind == model.QuestionPlan {
+	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled {
 		return nil
 	}
 	if q.RunID == "" {
