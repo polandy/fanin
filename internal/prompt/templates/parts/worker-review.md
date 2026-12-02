@@ -1,0 +1,1 @@
+Run no review yourself, neither of your local diff nor of the PR. fanind updates the branch, waits for CI and reviews each green PR head; it wakes you only when a check, the review or a merge conflict is red. Then fix what it reports on the same branch, run `fanin_verify`, push, and end with your status line again.
