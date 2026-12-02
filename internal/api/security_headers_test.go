@@ -11,7 +11,7 @@ import (
 // see SCENARIOS UI-R01: every web and API answer, errors included, carries the security headers.
 func TestUIR01SecurityHeaders(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/", "/ui/app.js", "/api/v1/health", "/api/v1/nope", "/ui/nope.js"} {
+	for _, path := range []string{uiPath, uiPath + "app.js", "/api/v1/health", "/api/v1/nope", uiPath + "nope.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("GET %s X-Content-Type-Options = %q, want nosniff", path, got)
@@ -31,7 +31,7 @@ func TestUIR01SecurityHeaders(t *testing.T) {
 // see SCENARIOS UI-R01: the page ships no inline script or style, so the policy needs no unsafe-inline.
 func TestUIR01PageHasNoInlineCode(t *testing.T) {
 	e := newEnv(t)
-	body := string(e.do(t, http.MethodGet, "/ui/", "", nil).Body)
+	body := string(e.do(t, http.MethodGet, uiPath, "", nil).Body)
 	for _, bad := range []string{"<style", " style=", " onclick=", "javascript:"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("index.html contains inline code %q", bad)
@@ -51,7 +51,7 @@ func TestUIR01BuildID(t *testing.T) {
 	if !strings.Contains(body, `"commit":"`+version.CommitID()+`"`) {
 		t.Errorf("health = %s, want commit %q", body, version.CommitID())
 	}
-	if page := string(e.do(t, http.MethodGet, "/ui/", "", nil).Body); !strings.Contains(page, `id="build-id"`) {
+	if page := string(e.do(t, http.MethodGet, uiPath, "", nil).Body); !strings.Contains(page, `id="build-id"`) {
 		t.Error("index.html has no #build-id element")
 	}
 }

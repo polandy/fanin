@@ -16,7 +16,7 @@ import (
 func TestWebUIIsServed(t *testing.T) {
 	e := newEnv(t)
 	for path, wantType := range map[string]string{
-		"/ui/":          "text/html",
+		uiPath:          "text/html",
 		"/ui/app.js":    "text/javascript",
 		"/ui/style.css": "text/css",
 	} {
