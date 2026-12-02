@@ -1,0 +1,142 @@
+package sched
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const (
+	parkedAct  = "Resolve the parked PRs"
+	parkedKeep = "Keep waiting"
+)
+
+// fixParks are the states in which a fix-lane task is parked.
+var fixParks = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}
+
+// watchFixPark is watchParked for the fix lane alone, which the ceiling pass of nextTask leaves untouched.
+func (s *Scheduler) watchFixPark(ctx context.Context, p config.Project) error {
+	return s.watchParked(ctx, p, nil, "", false)
+}
+
+// watchParked asks the owner when the project's parked PRs reached max_parked_prs and a ready task is refused
+// for it (ceilingTask), and when a fix-lane task parks, naming the chain it blocks; it closes each question once its
+// cause is gone (SCENARIOS CH-8).
+func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []model.OpenPR,
+	ceilingTask model.TaskID, ceilingPass bool) error {
+	if s.d.Owner == nil {
+		return nil
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the open questions of %s: %w", p.Name, err)
+	}
+	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	if err != nil {
+		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+	}
+	asked := map[model.TaskID]bool{}
+	for _, q := range qs {
+		if q.Project != p.Name || q.Kind != model.QuestionParked {
+			continue
+		}
+		asked[q.TaskID] = true
+		keep := ceilingTask != "" || !ceilingPass
+		for _, t := range tasks {
+			if t.ID == q.TaskID && t.FixLane {
+				keep = slices.Contains(fixParks, t.State)
+			}
+		}
+		if !keep {
+			if err := s.d.Owner.ClosePark(ctx, q.TaskID); err != nil {
+				return fmt.Errorf("sched: close the parked question of %s: %w", q.TaskID, err)
+			}
+			delete(asked, q.TaskID)
+		}
+	}
+	if ceilingPass && ceilingTask != "" && !s.askedCeiling(tasks, asked) {
+		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open), parkedAct); err != nil {
+			return err
+		}
+	}
+	for _, t := range tasks {
+		if t.FixLane && slices.Contains(fixParks, t.State) && !asked[t.ID] {
+			text, err := s.fixParkText(ctx, p, t)
+			if err != nil {
+				return err
+			}
+			if err := s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// askedCeiling reports whether an open parked question belongs to no fix-lane task, so it is the ceiling's.
+func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool) bool {
+	for id := range asked {
+		if !slices.ContainsFunc(tasks, func(t model.Task) bool { return t.ID == id && t.FixLane }) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Scheduler) askParked(ctx context.Context, p config.Project, task model.TaskID, text, act string) error {
+	q := model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: p.Name, Kind: model.QuestionParked, Question: text,
+		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
+		Recommended: 1}
+	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+		return fmt.Errorf("sched: ask the owner about the parked PRs of %s: %w", p.Name, err)
+	}
+	s.logFor(p.Name, task, "").WarnContext(ctx, "sched: parked PRs asked about", "question", text)
+	return nil
+}
+
+// ceilingText names each parked PR with its reason and what unparks it.
+func ceilingText(p config.Project, open []model.OpenPR) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project %s: %d parked PRs, the ceiling max_parked_prs is %d, so no new ordinary task starts. ",
+		p.Name, countClass(open, model.ClassParked), p.MaxParkedPRs)
+	for _, o := range open {
+		if o.Class == model.ClassParked {
+			fmt.Fprintf(&b, "PR %s is parked (%s), unparked by %s. ", o.Label(), o.Reason, o.Unpark)
+		}
+	}
+	b.WriteString("Recommended: resolve the oldest one.")
+	return b.String()
+}
+
+// fixParkText names the chain a parked fix-lane task blocks: the tasks paused until its fix merges.
+func (s *Scheduler) fixParkText(ctx context.Context, p config.Project, fix model.Task) (string, error) {
+	ids, err := s.d.Store.FixWaiters(ctx, fix.ID)
+	if err != nil {
+		return "", fmt.Errorf("sched: read the tasks waiting on fix %s: %w", fix.ID, err)
+	}
+	waiting := make([]string, len(ids))
+	for i, id := range ids {
+		waiting[i] = string(id)
+	}
+	chain := "no task waits on it yet"
+	if len(waiting) > 0 {
+		chain = "blocks " + strings.Join(waiting, ", ")
+	}
+	return fmt.Sprintf("Project %s: fix-lane task %s (%s) is %s and %s. The fix lane is stuck until you answer. "+
+		"Recommended: unpark it.", p.Name, fix.ID, fix.Title, fix.State, chain), nil
+}
+
+func countClass(open []model.OpenPR, c model.PRClass) int {
+	n := 0
+	for _, o := range open {
+		if o.Class == c {
+			n++
+		}
+	}
+	return n
+}

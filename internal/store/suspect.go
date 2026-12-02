@@ -107,3 +107,31 @@ func (t *Tx) FixedSuspects(ctx context.Context, project string, task model.TaskI
 		return s, err
 	})
 }
+
+// TaskSuspectWaits reads the tests whose fix task task waits on, oldest first.
+func (s *Store) TaskSuspectWaits(ctx context.Context, task model.TaskID) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT test FROM suspect_waits WHERE task_id = ? ORDER BY waited_at, rowid`,
+		string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the suspect waits of task %q: %w", task, err)
+	}
+	return scanAll(rows, func(row scanner) (string, error) {
+		var s string
+		err := row.Scan(&s)
+		return s, err
+	})
+}
+
+// FixWaiters reads the tasks that wait on a test that task is the fix task of, oldest first.
+func (s *Store) FixWaiters(ctx context.Context, task model.TaskID) ([]model.TaskID, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT w.task_id FROM suspect_waits w WHERE w.test IN
+		(SELECT test FROM suspect_tests WHERE fix_task = ?) ORDER BY w.waited_at, w.rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the tasks waiting on the fix %q: %w", task, err)
+	}
+	return scanAll(rows, func(row scanner) (model.TaskID, error) {
+		var id string
+		err := row.Scan(&id)
+		return model.TaskID(id), err
+	})
+}

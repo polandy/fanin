@@ -25,7 +25,7 @@ func projectInfo(cfg config.Config) api.ProjectResolver {
 			return wire.ProjectInfo{}, fmt.Errorf("project %q: %w", name, err)
 		}
 		return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
-			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, Color: color,
+			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, Color: color,
 			ColorSource: source}, nil
 	}
 }

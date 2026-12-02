@@ -20,6 +20,8 @@ settings:
   review_kind: claude # default
   review_timeout: 30m0s # default
   max_parallel: 1 # projects/beta.yaml:5
+  max_active_prs: 1 # default
+  max_parked_prs: 2 # default
   budgets:
     fix_rounds_per_run: 2 # default
     rollover_pct: 75 # default

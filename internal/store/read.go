@@ -13,7 +13,7 @@ import (
 
 const taskColumns = `id, project, title, prompt, shape, state, owner_task, after_ids, owner_model, project_model,
 	picked_model, created_at, updated_at, worker_kind, allowed_paths, revision, branch, pr, priority,
-	labels, upgrade, chosen_model, model_rule`
+	labels, upgrade, chosen_model, model_rule, fix_lane`
 
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
@@ -28,12 +28,12 @@ func scanTask(sc scanner) (model.Task, error) {
 		allowed, priority       string
 		labels                  string
 		ownerTask, created, upd int64
-		upgrade                 int64
+		upgrade, fixLane        int64
 	)
 	if err := sc.Scan(&id, &t.Project, &t.Title, &t.Prompt, &shape, &state, &ownerTask, &after, &t.OwnerModel,
 		&t.ProjectModel, &t.PickedModel, &created, &upd, &t.WorkerKind,
 		&allowed, &t.Revision, &t.Branch, &t.PR, &priority,
-		&labels, &upgrade, &t.ChosenModel, &t.ModelRule); err != nil {
+		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane); err != nil {
 		return model.Task{}, err
 	}
 	t.ID = model.TaskID(id)
@@ -66,6 +66,7 @@ func scanTask(sc scanner) (model.Task, error) {
 		t.Labels = nil
 	}
 	t.Upgrade = upgrade != 0
+	t.FixLane = fixLane != 0
 	t.OwnerTask = ownerTask != 0
 	t.CreatedAt, t.UpdatedAt = fromDB(created), fromDB(upd)
 	return t, nil

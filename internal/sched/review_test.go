@@ -193,7 +193,7 @@ func TestFaninReview(t *testing.T) {
 
 	t.Run("OC-3_a_review_run_takes_no_worker_slot", func(t *testing.T) {
 		cfg := mergeConfig()
-		cfg.Projects[0].MaxParallel = 2
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 2, 2
 		r, rv := reviewRig(t, cfg, noReviewPR(headFirst), greenAt(headFirst))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
 		r.addTask(ownerTask("a0"))

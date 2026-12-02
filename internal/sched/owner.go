@@ -36,6 +36,8 @@ type Questions interface {
 	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
 	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
 	CloseNote(ctx context.Context, task model.TaskID) error
+	// ClosePark closes the open parked-PR questions of a task (CH-8).
+	ClosePark(ctx context.Context, task model.TaskID) error
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
@@ -49,7 +51,7 @@ type OwnerDelivery struct {
 // (SCENARIOS PL-4, WD-13). A tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
-	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled {
+	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked {
 		return nil
 	}
 	if q.RunID == "" {

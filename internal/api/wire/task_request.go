@@ -1,0 +1,25 @@
+package wire
+
+// TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
+type TaskRequest struct {
+	ID      string   `json:"id,omitempty"`
+	Project string   `json:"project"`
+	Task    string   `json:"task,omitempty"`
+	Analyze string   `json:"analyze,omitempty"`
+	Plan    string   `json:"plan,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Worker  string   `json:"worker,omitempty"`
+	After   []string `json:"after,omitempty"`
+	// AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).
+	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
+	Branch string `json:"branch,omitempty"`
+	PR     int    `json:"pr,omitempty"`
+	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
+	Priority string `json:"priority,omitempty"`
+	// Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
+	Labels  []string `json:"labels,omitempty"`
+	Upgrade bool     `json:"upgrade,omitempty"`
+	// FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
+	FixFor string `json:"fix_for,omitempty"`
+}

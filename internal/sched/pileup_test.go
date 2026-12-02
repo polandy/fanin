@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
@@ -30,20 +31,78 @@ func (h *harness) seedOpenPR(id model.TaskID, state model.TaskState) {
 	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
 }
 
-func TestPileUpCap(t *testing.T) {
-	for _, state := range []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed,
-		model.TaskGating} {
-		t.Run("CH-8_a_"+string(state)+"_task_with_an_open_pr_blocks_a_new_spawn", func(t *testing.T) {
+const (
+	redTest = "internal/x/x_test.go"
+	fixID   = model.TaskID("f1")
+)
+
+// seedFix stores fix-lane task fixID and makes owner a waiter of the suspect test it fixes.
+func (h *harness) seedFix(waiter model.TaskID) model.Task {
+	h.t.Helper()
+	fix := ownerTask(fixID)
+	fix.FixLane, fix.Priority = true, model.PriorityHigh
+	h.addTask(fix)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: redTest, TaskID: waiter,
+			FixTask: fixID}); err != nil {
+			return err
+		}
+		return tx.AddSuspectWait(ctx, projAlpha, redTest, waiter)
+	})
+	return fix
+}
+
+func (h *harness) mergeFix() {
+	h.t.Helper()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: fixID,
+			Detail: MergedDetail + "#9"})
+		return err
+	})
+}
+
+func (h *harness) parkedQuestions() []model.OwnerQuestion {
+	h.t.Helper()
+	var out []model.OwnerQuestion
+	for _, q := range h.openQuestions() {
+		if q.Kind == model.QuestionParked {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func TestPileUpLimits(t *testing.T) {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed} {
+		t.Run("CH-8_a_"+string(state)+"_pr_is_parked_and_does_not_block_a_new_spawn", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.seedOpenPR("a1", state)
 			h.addTask(ownerTask("a2"))
 			h.start()
-			h.quiet()
-			if runs := h.runs("a2"); len(runs) != 0 {
-				t.Errorf("a2 runs = %d, want none while a1 holds PR #%d open", len(runs), heldPR)
-			}
+			h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		})
 	}
+
+	t.Run("CH-8_a_gating_task_with_an_open_pr_is_active_and_blocks_a_new_spawn", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskGating)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none while a1 holds PR #%d active", len(runs), heldPR)
+		}
+	})
+
+	t.Run("CH-8_a_raised_max_active_prs_lets_the_next_task_start", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].MaxActivePRs = 2
+		h := newHarness(t, cfg)
+		h.seedOpenPR("a1", model.TaskGating)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+	})
 
 	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
 		t.Run("CH-8_a_"+string(state)+"_task_frees_the_cap", func(t *testing.T) {
@@ -63,14 +122,14 @@ func TestPileUpCap(t *testing.T) {
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 		h.quiet()
 		if runs := h.runs("a2"); len(runs) != 0 {
-			t.Errorf("a2 runs = %d, want none while a1 holds PR #%d open", len(runs), heldPR)
+			t.Errorf("a2 runs = %d, want none while a1 holds PR #%d active", len(runs), heldPR)
 		}
 	})
 
 	for name, cont := range map[string]model.Task{"pr": {PR: heldPR}, "branch": {Branch: heldBranch}} {
 		t.Run("CH-8_a_task_that_continues_the_open_pr_by_its_"+name+"_starts", func(t *testing.T) {
 			h := newHarness(t, testConfig())
-			h.seedOpenPR("a1", model.TaskPaused)
+			h.seedOpenPR("a1", model.TaskGating)
 			task := ownerTask("a2")
 			task.PR, task.Branch = cont.PR, cont.Branch
 			h.addTask(task)
@@ -79,20 +138,23 @@ func TestPileUpCap(t *testing.T) {
 		})
 	}
 
-	t.Run("CH-8_a_stack_with_after_is_let_through", func(t *testing.T) {
+	t.Run("CH-8_a_chain_task_counts_as_active_and_waits_behind_an_active_pr", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a0", model.TaskDone)
-		h.seedOpenPR("a1", model.TaskPaused)
-		stacked := ownerTask("a2")
-		stacked.After = []model.TaskID{"a0"}
-		h.addTask(stacked)
+		h.seedOpenPR("a1", model.TaskGating)
+		chained := ownerTask("a2")
+		chained.After = []model.TaskID{"a0"}
+		h.addTask(chained)
 		h.start()
-		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none: a chain task has no exemption", len(runs))
+		}
 	})
 
 	t.Run("CH-8_the_fix_task_of_a_ci_hold_is_let_through", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a1", model.TaskGating)
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed, FixTask: "a2"})
 			return err
@@ -101,29 +163,6 @@ func TestPileUpCap(t *testing.T) {
 		h.start()
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 	})
-
-	t.Run("CH-8_MG-8_a_hand_opened_ci_hold_frees_the_fix_task_while_the_pr_stays_open_and_the_cap_holds_for_others",
-		func(t *testing.T) {
-			h := newHarness(t, testConfig())
-			h.seedOpenPR("a1", model.TaskFailed)
-			fix, other := ownerTask("a2"), ownerTask("a3")
-			fix.Priority = model.PriorityHigh
-			h.addTask(fix)
-			h.addTask(other)
-			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed,
-					FixTask: "a2"})
-				return err
-			})
-			h.start()
-			h.until(h.runIn(RunID("a2", 1), model.RunWorking))
-			if st := h.task("a1").State; st != model.TaskFailed {
-				t.Errorf("a1 state = %s, want %s: its PR stays open", st, model.TaskFailed)
-			}
-			if runs := h.runs("a3"); len(runs) != 0 {
-				t.Errorf("a3 runs = %d, want none while a1 holds PR #%d open", len(runs), heldPR)
-			}
-		})
 
 	t.Run("CH-8_a_queued_task_with_an_open_pr_blocks_until_it_starts", func(t *testing.T) {
 		h := newHarness(t, testConfig())
@@ -137,7 +176,7 @@ func TestPileUpCap(t *testing.T) {
 		h.start()
 		h.quiet()
 		if runs := h.runs("a2"); len(runs) != 0 {
-			t.Errorf("a2 runs = %d, want none while queued a1 holds PR #%d open", len(runs), heldPR)
+			t.Errorf("a2 runs = %d, want none while queued a1 holds PR #%d active", len(runs), heldPR)
 		}
 	})
 
@@ -156,6 +195,125 @@ func TestPileUpCap(t *testing.T) {
 		h.until(func() bool { return h.logged(stepFailed)() || len(h.runs("a2")) > 0 })
 		if runs := h.runs("a2"); len(runs) != 0 {
 			t.Errorf("a2 runs = %d, want none while a1's runs are unreadable", len(runs))
+		}
+	})
+}
+
+func TestParkedCeiling(t *testing.T) {
+	t.Run("CH-8_the_parked_ceiling_starts_no_ordinary_task_and_asks_the_owner_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a3", model.TaskFailed)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.quiet()
+		qs := h.parkedQuestions()
+		if len(qs) != 1 || !strings.Contains(qs[0].Question, "a1") || !strings.Contains(qs[0].Question, "a3") ||
+			qs[0].Recommended < 1 || qs[0].Recommended > len(qs[0].Options) {
+			t.Errorf("questions = %+v, want one naming the parked a1 and a3 with a recommendation", qs)
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none at the parked ceiling", n)
+		}
+		if got := h.task("a2").State; got != model.TaskQueued {
+			t.Errorf("a2 = %s, want queued: the question moves no task", got)
+		}
+	})
+
+	t.Run("CH-8_the_fix_lane_starts_at_the_parked_ceiling", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a3", model.TaskFailed)
+		h.seedFix("a1")
+		h.start()
+		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
+	})
+
+	t.Run("CH-8_the_question_closes_once_a_parked_pr_is_resolved", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a3", model.TaskFailed)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.cancelTask("a3")
+		h.sql(`UPDATE tasks SET updated_at = updated_at + 1 WHERE id = 'a2'`)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: projAlpha, TaskID: "a3"})
+			return err
+		})
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.until(func() bool { return len(h.parkedQuestions()) == 0 })
+	})
+
+	t.Run("CH-8_a_parked_fix_lane_task_asks_the_owner_naming_the_chain", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		q := h.parkedQuestions()[0]
+		if q.TaskID != fixID || !strings.Contains(q.Question, "a1") || !strings.Contains(q.Question, string(fixID)) {
+			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
+		}
+	})
+}
+
+func TestFixLane(t *testing.T) {
+	t.Run("CH-8_a_suspect_fix_starts_beside_an_ordinary_task_and_a_third_waits", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.addTask(ownerTask("a2"))
+		h.addTask(ownerTask("a3"))
+		h.start()
+		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if n := len(h.rt.starts()); n != 2 {
+			t.Errorf("starts = %d, want the fix and one ordinary task", n)
+		}
+		if runs := h.runs("a3"); len(runs) != 0 {
+			t.Errorf("a3 runs = %d, want none: max_parallel is full", len(runs))
+		}
+	})
+
+	t.Run("CH-8_one_fix_lane_task_at_a_time", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedFix("a1")
+		second := ownerTask("f2")
+		second.FixLane = true
+		h.addTask(second)
+		h.start()
+		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("f2"); len(runs) != 0 {
+			t.Errorf("f2 runs = %d, want none while %s runs", len(runs), fixID)
+		}
+	})
+
+	t.Run("CH-8_a_fix_for_task_resumes_the_parked_pr_exactly_once_after_its_merge", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.start()
+		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
+		h.mergeFix()
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.mergeFix()
+		h.quiet()
+		resumed := len(h.events("a1", model.EventTaskResumed))
+		if resumed != 1 {
+			t.Errorf("task_resumed events of a1 = %d, want exactly one", resumed)
+		}
+		if n := len(h.runs("a1")); n != 2 {
+			t.Errorf("a1 runs = %d, want 2", n)
 		}
 	})
 }

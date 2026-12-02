@@ -59,14 +59,25 @@ set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after`
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
-A project has at most one open fanin PR (SCENARIOS CH-8). A started task that is not done, canceled or merging
-holds the PR its newest run reported (`done_pr`), else the `pr` it continues. While one is held, `fill` starts no
-other task of the project, whatever its state: paused, `needs_owner`, failed or gating. Let through are the holder
-itself, a task that continues that PR (same `pr` or `branch`), a stack (a task with `after` waits), a plan task and
-the fix task of a ci hold. `picked` checks the cap again before the spawn. An unreadable task or run fails the step
-and spawns nothing. The board shows a capped task under `next` with `blocked` and the reason
-`waits on open PR #<n> of <task>: one open PR per project`. A `stop` hold (MG-9, GH-20) comes first: it keeps
-even the tasks the cap lets through.
+A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
+A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
+it continues, or, with `after` and no PR yet, a PR-less slot. `internal/sched/pileup.go` classifies each (`openPRs`)
+and `model.Admit` decides: active = running, gating or queued; parked = paused, `needs_owner`, failed or gating with
+a merge hold, with a reason and unpark trigger from `parkOf` (suspect wait, hold, else owner). `nextTask`, `picked`
+and the stalled-loop `skipOf` all call it. An ordinary task waits at `max_active_prs` and is refused at
+`max_parked_prs`; let through are the holder itself, a task that continues that PR (same `pr` or `branch`), a plan
+task and the fix lane. A chain task (`after`) has no exemption. An unreadable task, run, hold or suspect row fails
+the step and spawns nothing.
+
+The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
+fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slot (`ciFixSlots`), one task at a
+time (`fixLaneBusy`). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+`resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
+
+`watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
+and one per fix-lane task that parks, naming the chain it blocks; each closes once its cause is gone. The board
+shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
+comes first: it keeps even the tasks the limits let through.
 
 - An owner task spawns at once and never runs the picker (PK-6).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
@@ -163,10 +174,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   and the slot, the task `needs_owner`). No run ends on an unreadable status.
 - **Stalled loop (WD-13)**: after each dispatch pass, a project that has a ready task, no
   busy slot (runs, pickers and planners count) and no event for that long is raised once: `ready task skipped` is
-  logged per task with the dispatcher's reason (`model.PileUp`, a dispatch hold, else "no cause found"), and a
-  `stalled` question (`AskNote`, no task moves) names the cause and a recommendation on the oldest ready task. The
-  loop wakes at the due time. A paused or error-held project is skipped. The open question dedupes; it closes when
-  a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+  logged per task with the dispatcher's reason (`model.Admit`'s `Admission.Reason`, a dispatch hold, else
+  "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
+  on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
+  question dedupes; it closes when a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
@@ -406,7 +417,7 @@ count: the review run failed on every attempt on one head (`ReviewAttempts`), an
 
 It logs `sched: the gate cannot reach a verdict, the project is held` with the PR and the hold. The task asks once:
 it stays `needs_owner`, so no later tick asks again. The hold stops every fresh worker of the project, including
-the ones the one-open-PR cap (CH-8) lets through, and its merges, like a `stop_all` hook hold (MG-9); other
+the ones the PR limits (CH-8) let through, and its merges, like a `stop_all` hook hold (MG-9); other
 projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
 step fills the free slots; the task itself waits for the owner's answer to its question.
 

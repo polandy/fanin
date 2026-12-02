@@ -122,7 +122,7 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	text := title + "\n\nTasks " + strings.Join(tasks, ", ") + " found " + key + " red for a cause outside " +
 		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test."
 	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-		Prompt: text, Priority: model.PriorityHigh}); err != nil {
+		Prompt: text, Priority: model.PriorityHigh, FixLane: true}); err != nil {
 		return "", err
 	}
 	return id, nil

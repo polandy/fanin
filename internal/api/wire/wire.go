@@ -80,7 +80,9 @@ type Task struct {
 	ModelRule string   `json:"model_rule,omitempty"`
 	Labels    []string `json:"labels,omitempty"`
 	Upgrade   bool     `json:"upgrade,omitempty"`
-	Worker    string   `json:"worker,omitempty"`
+	// FixLane marks a task of the fix lane (SCENARIOS CH-8).
+	FixLane bool   `json:"fix_lane,omitempty"`
+	Worker  string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
@@ -259,6 +261,9 @@ type ProjectInfo struct {
 	WorkerKind  string `json:"worker_kind,omitempty"`
 	Runtime     string `json:"runtime,omitempty"`
 	MaxParallel int    `json:"max_parallel"`
+	// MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
+	MaxActivePRs int `json:"max_active_prs,omitempty"`
+	MaxParkedPRs int `json:"max_parked_prs,omitempty"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
@@ -360,28 +365,6 @@ type CIHoldRequest struct {
 type Ack struct {
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`
-}
-
-// TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
-type TaskRequest struct {
-	ID      string   `json:"id,omitempty"`
-	Project string   `json:"project"`
-	Task    string   `json:"task,omitempty"`
-	Analyze string   `json:"analyze,omitempty"`
-	Plan    string   `json:"plan,omitempty"`
-	Model   string   `json:"model,omitempty"`
-	Worker  string   `json:"worker,omitempty"`
-	After   []string `json:"after,omitempty"`
-	// AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).
-	AllowedPaths []string `json:"allowed_paths,omitempty"`
-	// Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
-	Branch string `json:"branch,omitempty"`
-	PR     int    `json:"pr,omitempty"`
-	// Priority is high or normal; empty means normal (SCENARIOS CH-6).
-	Priority string `json:"priority,omitempty"`
-	// Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
-	Labels  []string `json:"labels,omitempty"`
-	Upgrade bool     `json:"upgrade,omitempty"`
 }
 
 // TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).

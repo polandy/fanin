@@ -37,3 +37,17 @@ func (s *Service) CloseNote(ctx context.Context, id model.TaskID) error {
 	}
 	return nil
 }
+
+// ParkClosedAnswer closes a parked-PR question once its cause is gone.
+const ParkClosedAnswer = "the parked PRs resolved"
+
+// ClosePark closes the open parked-PR questions of a task whose cause is gone (see SCENARIOS CH-8).
+func (s *Service) ClosePark(ctx context.Context, id model.TaskID) error {
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CloseTaskQuestions(ctx, id, model.QuestionParked, ParkClosedAnswer)
+	})
+	if err != nil {
+		return fmt.Errorf("owner: close the parked-PR questions of task %q: %w", id, err)
+	}
+	return nil
+}

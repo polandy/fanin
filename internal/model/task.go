@@ -97,6 +97,8 @@ type Task struct {
 	Labels []string
 	// Upgrade is the explicit flag that asks for the project's upgrade model.
 	Upgrade bool
+	// FixLane marks a task that fixes a red another PR waits on; it passes the PR limits and max_parallel (CH-8).
+	FixLane bool
 	// ChosenModel is the worker model the model rules chose and ModelRule the rule that did; empty until the
 	// first run starts (see SCENARIOS MC-5).
 	ChosenModel string

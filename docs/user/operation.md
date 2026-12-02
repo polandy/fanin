@@ -53,7 +53,7 @@ running daemon. Each project line shows:
 - `merge=free`, `held by <holder>` or `stale (<holder>)`: the project lock. `stale` means the lease ran out or its
   holder is gone; the lock is free to take.
 - `last:` the newest event of the project.
-- `open:` ready, blocked, capped (queued behind the project's open PR, with its number and task), paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
+- `open:` ready, blocked, waits (queued behind the project's active PR, with its number and task), paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
   task), and the active holds; a `merge` or `stop` hold names its reason, the failed post-merge hook's last
   output line.
 
@@ -91,12 +91,18 @@ fanin task release t2 --drop-after t1                               # drop only 
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 ```
 
-- A project has at most one open fanin PR. While a task holds one (queued, running, gating, paused, blocked or
-  failed), fanind starts no other task there; the overview and the board list the others under Next with
-  `waits on open PR #<n> of <task>`. That task itself, a task that continues its PR (`--branch`, `--pr`), a
-  stack added with `--after`, a plan and the fix task of a ci hold still start. Merge or cancel the task to free
-  the project. If main's CI went red on its own (no ci hold exists) and the task holding the PR failed on it, the
-  fix task never starts: open a ci hold with `fanin hold add ci --project <p> --fix <task>`.
+- A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
+  and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). While
+  the active limit is full, the overview and the board list the other tasks under Next with
+  `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
+  no ordinary task starts and you get one question that names each parked PR, why it is parked and what unparks
+  it. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
+  `--after` counts like any other task. Merge or cancel the task to free its PR.
+- The fix lane starts regardless of both limits and `max_parallel`, one task at a time: the fix task of a ci hold, the
+  suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
+  or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
+  question naming the chain it blocks. If main's CI went red on its own (no ci hold exists), open one with
+  `fanin hold add ci --project <p> --fix <task>`.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -124,7 +130,7 @@ fanin task priority t3 high                                         # let queued
   open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
   read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
   closes the open question.
-- `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--after <id>` and `--allow <path>` (both repeatable). An
+- `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the

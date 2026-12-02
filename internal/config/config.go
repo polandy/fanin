@@ -210,6 +210,9 @@ type Project struct {
 	ReviewKind    string   `yaml:"review_kind"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
+	// MaxActivePRs and MaxParkedPRs limit the project's unmerged PRs that run or wait on a trigger (SCENARIOS CH-8).
+	MaxActivePRs  int      `yaml:"max_active_prs"`
+	MaxParkedPRs  int      `yaml:"max_parked_prs"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
 	StallAfter    Duration `yaml:"stall_after"`
@@ -294,44 +297,6 @@ type Budgets struct {
 	RolloverPct     int   `yaml:"rollover_pct"`
 	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
 	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
-}
-
-// Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
-type Merge struct {
-	LockWait  Duration `yaml:"lock_wait"`
-	LockLease Duration `yaml:"lock_lease"`
-	// Policy is MergePolicyAuto or MergePolicyGo.
-	Policy string `yaml:"policy"`
-	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
-	AutoPaths []string `yaml:"auto_paths,omitempty"`
-	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
-	Trailers []string `yaml:"trailers,omitempty"`
-	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
-	// base red on these alone holds no merge (MG-8).
-	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`
-}
-
-// Gate holds the wait limits of the gate per forge kind.
-type Gate struct {
-	GitHub GitHubGate `yaml:"github"`
-	Gitea  GiteaGate  `yaml:"gitea"`
-	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
-	RequiredChecks []string `yaml:"required_checks,omitempty"`
-}
-
-// GitHubGate are the pending-check limits of a GitHub gate (GH-7).
-type GitHubGate struct {
-	WatchTimeout     Duration `yaml:"watch_timeout"`
-	Settle           Duration `yaml:"settle"`
-	MaxWaits         int      `yaml:"max_waits"`
-	MaxWatchFailures int      `yaml:"max_watch_failures"`
-}
-
-// GiteaGate are the poll limits of a Gitea gate (GT-4).
-type GiteaGate struct {
-	PollInterval   Duration `yaml:"poll_interval"`
-	NociAfterPolls int      `yaml:"noci_after_polls"`
-	MaxPolls       int      `yaml:"max_polls"`
 }
 
 // Load reads the config directory dir, validates every file against its embedded schema and the references

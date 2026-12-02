@@ -309,6 +309,43 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-6_priority_is_stored_and_defaults_to_normal", testCH6PriorityIsStored)
 	t.Run("CH-6_unknown_priority_queues_nothing", testCH6UnknownPriorityQueuesNothing)
 	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
+	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
+	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
+}
+
+func testCH8FixForTask(t *testing.T) {
+	svc, st := newService(t)
+	ctx := context.Background()
+	target, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "red pr"})
+	if err != nil {
+		t.Fatalf("Enqueue target: %v", err)
+	}
+	fix, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "fix main", FixFor: string(target.ID)})
+	if err != nil {
+		t.Fatalf("Enqueue fix: %v", err)
+	}
+	if !fix.FixLane {
+		t.Errorf("fix = %+v; want it marked as fix lane", fix)
+	}
+	waiters, err := st.FixWaiters(ctx, fix.ID)
+	if err != nil || len(waiters) != 1 || waiters[0] != target.ID {
+		t.Errorf("waiters of %s = %v, %v; want [%s]", fix.ID, waiters, err, target.ID)
+	}
+	plain, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "other"})
+	if err != nil || plain.FixLane {
+		t.Errorf("plain = %+v, %v; want no fix lane mark", plain, err)
+	}
+}
+
+func testCH8FixForUnknown(t *testing.T) {
+	svc, st := newService(t)
+	_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "fix", FixFor: "no-such-target"})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "no-such-target") {
+		t.Errorf("err = %v; want ErrInvalid naming the target", err)
+	}
+	if got := openTasks(t, st); len(got) != 0 {
+		t.Errorf("tasks = %v; want none queued", got)
+	}
 }
 
 func testCH6PriorityIsStored(t *testing.T) {

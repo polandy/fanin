@@ -130,3 +130,65 @@ func TestSuspectWaits(t *testing.T) {
 		}
 	})
 }
+
+func TestFixWaiters(t *testing.T) {
+	t.Run("CH-8_waits_and_waiters_of_a_fix_are_read_oldest_first", func(t *testing.T) {
+		s, clk := newStore(t)
+		createTasks(t, s, "a1", "a2", "f1")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.AddSuspectTest(ctx, model.SuspectTest{Project: project, Test: suspectFile, TaskID: "a1", FixTask: "f1"})
+		})
+		for _, id := range []model.TaskID{"a1", "a2"} {
+			clk.Advance(time.Second)
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AddSuspectWait(ctx, project, suspectFile, id)
+			})
+		}
+		got, err := s.FixWaiters(t.Context(), "f1")
+		if diff := cmp.Diff([]model.TaskID{"a1", "a2"}, got); err != nil || diff != "" {
+			t.Errorf("waiters = %v, %v (-want +got):\n%s", got, err, diff)
+		}
+		waits, err := s.TaskSuspectWaits(t.Context(), "a2")
+		if diff := cmp.Diff([]string{suspectFile}, waits); err != nil || diff != "" {
+			t.Errorf("waits of a2 = %v, %v (-want +got):\n%s", waits, err, diff)
+		}
+		if none, err := s.FixWaiters(t.Context(), "a1"); err != nil || len(none) != 0 {
+			t.Errorf("waiters of a task that fixes nothing = %v, %v; want none", none, err)
+		}
+	})
+
+	t.Run("CH-8_a_closed_store_is_an_error_not_an_empty_answer", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.FixWaiters(t.Context(), "f1"); err == nil {
+			t.Error("FixWaiters on a closed store = nil error, want one")
+		}
+		if _, err := s.TaskSuspectWaits(t.Context(), "a1"); err == nil {
+			t.Error("TaskSuspectWaits on a closed store = nil error, want one")
+		}
+	})
+}
+
+func TestFixLaneColumn(t *testing.T) {
+	s, _ := newStore(t)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "f1", Project: project, Shape: model.ShapePR, FixLane: true}); err != nil {
+			return err
+		}
+		if err := tx.CreateTask(ctx, model.Task{ID: "a1", Project: project, Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		if _, err := tx.Runs(ctx, "a1"); err != nil {
+			return err
+		}
+		return nil
+	})
+	for id, want := range map[model.TaskID]bool{"f1": true, "a1": false} {
+		got, err := s.Task(t.Context(), id)
+		if err != nil || got.FixLane != want {
+			t.Errorf("task %s FixLane = %v, %v; want %v", id, got.FixLane, err, want)
+		}
+	}
+}
