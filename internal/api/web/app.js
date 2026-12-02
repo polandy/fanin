@@ -14,10 +14,19 @@ let taskStream = null;
 const main = document.getElementById('main');
 
 // el builds an element; children are text or nodes, never HTML.
+// setStyle applies 'a:b;c:d' through the CSSOM; the policy forbids inline style attributes.
+function setStyle(node, css) {
+  for (const decl of css.split(';')) {
+    const i = decl.indexOf(':');
+    if (i > 0) node.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
+  }
+}
+
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'class') node.className = v;
+    else if (k === 'style') setStyle(node, v);
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (v === true) node.setAttribute(k, '');
     else if (v !== false && v != null) node.setAttribute(k, v);
@@ -284,3 +293,13 @@ function watchTask(id, list) {
 
 window.addEventListener('hashchange', render);
 refresh().then(() => { if (snap) connect(snap.last_seq); });
+
+async function showBuildID() {
+  try {
+    const resp = await fetch(API + '/health');
+    if (!resp.ok) return;
+    const h = await resp.json();
+    document.getElementById('build-id').textContent = 'build ' + h.version + ' ' + h.commit;
+  } catch (e) { /* the footer stays empty */ }
+}
+showBuildID();
