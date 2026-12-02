@@ -881,9 +881,21 @@ These scenarios cover how merges are serialised and what happens after one.
     hold, so the fix task skips the one-open-PR cap (CH-8) and takes the extra slot, and a green base lifts it. A
     hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
     the fix task, the slot, the lift on green and the recheck timer.
+  - A new hold adopts an existing fix instead of queueing a duplicate: an unfinished task of the project titled
+    `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR is green on
+    every check and whose diff touches a failing job (a workflow file, or a file whose name is part of a failing
+    check's name). An unreadable PR is no verdict: the merge goes to the owner and no hold opens.
+  - `fanin hold fix <hold> <task>` points an active ci hold at an existing unfinished task of its project that no
+    other ci hold names; the task's merge then lifts it.
+  - A ci hold remembers the base head SHA it opened for. A lifted hold does not re-open for that head; it waits
+    for a new head that is red.
+  - On the timer, a fix task whose PR is merged, by fanind or by anyone else, lifts the hold with `fix PR merged
+    #<n>`; the unstarted fix tasks of the project are cancelled with the lift and the live workers get
+    `NUDGE_CI_FIXED`, which ends them with `nothing`. An unreadable PR keeps the hold and is noted like an
+    unreadable base.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
   Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
-  `internal/sched/merge_ci_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
+  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.

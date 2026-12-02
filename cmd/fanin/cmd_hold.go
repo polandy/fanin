@@ -14,16 +14,17 @@ const (
 	holdCmd  = "hold"
 	holdLift = "lift"
 	holdAdd  = "add"
+	holdFix  = "fix"
 	holdCI   = "ci"
 )
 
-const holdUsage = "hold needs an action: fanin hold lift <hold id> | fanin hold add ci --project <p> --fix <task> " +
+const holdUsage = "hold needs an action: fanin hold lift <hold id> | fanin hold fix <hold id> <task> | fanin hold add ci --project <p> --fix <task> " +
 	"[--reason TEXT]"
 
 func init() {
 	register(Command{
 		Name:    holdCmd,
-		Summary: "lift a hold or open a ci hold: hold lift <id> | hold add ci --project <p> --fix <task>",
+		Summary: "lift a hold, open a ci hold or re-point one: hold lift <id> | hold fix <id> <task> | hold add ci --project <p> --fix <task>",
 		Run:     runHold,
 	})
 }
@@ -31,6 +32,9 @@ func init() {
 func runHold(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) > 0 && args[0] == holdAdd {
 		return runHoldAddCI(ctx, g, out, args[1:])
+	}
+	if len(args) == 3 && args[0] == holdFix {
+		return runHoldFix(ctx, g, out, args[1], args[2])
 	}
 	if len(args) != 2 || args[0] != holdLift {
 		return cli.Usagef("%s", holdUsage)
@@ -44,6 +48,20 @@ func runHold(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return fmt.Errorf("hold lift %s: %w", args[1], err)
 	}
 	out.Println(args[1] + ": " + ack.Detail)
+	return nil
+}
+
+// runHoldFix runs fanin hold fix HOLD TASK: the ci hold waits for the merge of TASK (SCENARIOS MG-8).
+func runHoldFix(ctx context.Context, g Globals, out cli.Output, hold, task string) error {
+	c, err := daemonClient(g, holdCmd)
+	if err != nil {
+		return err
+	}
+	ack, err := c.SetHoldFix(ctx, hold, task)
+	if err != nil {
+		return fmt.Errorf("hold fix %s %s: %w", hold, task, err)
+	}
+	out.Println(hold + ": " + ack.Detail)
 	return nil
 }
 

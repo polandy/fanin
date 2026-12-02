@@ -157,6 +157,13 @@ func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) (forge.BranchHe
 	return f.answers[min(f.reads, len(f.answers))-1], nil
 }
 
+// set replaces the queue of base heads.
+func (f *fakeBaseCI) set(heads ...forge.BranchHead) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answers, f.reads = heads, 0
+}
+
 func (f *fakeBaseCI) fail(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

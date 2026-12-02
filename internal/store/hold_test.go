@@ -213,3 +213,60 @@ func TestHoldFailures(t *testing.T) {
 		t.Errorf("DispatchHold on a corrupt row: %v, want ErrCorrupt", err)
 	}
 }
+
+func TestLastCIBase(t *testing.T) {
+	t.Run("MG-8_the_newest_ci_hold_with_a_base_head_counts_even_when_lifted", func(t *testing.T) {
+		st, _ := newStore(t)
+		ctx := context.Background()
+		if got, err := st.LastCIBase(ctx, cursorAlpha); err != nil || got != "" {
+			t.Fatalf("LastCIBase with no hold = %q %v, want empty", got, err)
+		}
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1", BaseSHA: shaABC})
+		setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t2"})
+		liftHold(t, st, id)
+		if got, err := st.LastCIBase(ctx, cursorAlpha); err != nil || got != shaABC {
+			t.Errorf("LastCIBase = %q %v, want abc", got, err)
+		}
+		if got, err := st.LastCIBase(ctx, "beta"); err != nil || got != "" {
+			t.Errorf("LastCIBase of another project = %q %v, want empty", got, err)
+		}
+	})
+}
+
+func TestSetHoldFix(t *testing.T) {
+	t.Run("MG-8_re-points_an_active_ci_hold_and_appends_hold_set", func(t *testing.T) {
+		st, _ := newStore(t)
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
+		mustTx(t, st, func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, id, "t2") })
+		hs, err := st.Holds(t.Context(), cursorAlpha)
+		if err != nil || len(hs) != 1 || hs[0].FixTask != "t2" {
+			t.Fatalf("holds = %+v %v, want the fix task t2", hs, err)
+		}
+		var all []model.Hold
+		mustTx(t, st, func(ctx context.Context, tx *Tx) error {
+			var err error
+			all, err = tx.AllHolds(ctx)
+			return err
+		})
+		if len(all) != 1 || all[0].ID != id {
+			t.Errorf("Tx.AllHolds = %+v, want the one hold", all)
+		}
+	})
+	t.Run("MG-8_refuses_a_lifted_hold_and_a_hold_of_another_kind", func(t *testing.T) {
+		st, _ := newStore(t)
+		ci := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
+		stop := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldStop})
+		liftHold(t, st, ci)
+		err := st.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, ci, "t2") })
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetHoldFix on a lifted hold = %v, want ErrNotFound", err)
+		}
+		err = st.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, stop, "t2") })
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHoldFix on a stop hold = %v, want ErrInvalid", err)
+		}
+	})
+}
+
+// shaABC is the commit SHA the hold and loop tests share.
+const shaABC = "abc"

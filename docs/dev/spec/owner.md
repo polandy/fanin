@@ -84,6 +84,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
 | `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck, and every open question of a `done` or `canceled` one, with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
 | `LiftHold(id)` | lifts an active hold (SCENARIOS MG-4) |
+| `SetCIHoldFix(hold, fix)` | points the active ci hold at the unfinished task `fix` of its project instead of its fix task and appends `hold_set`, which arms the timer for the new task. An unknown hold or task is `ErrNotFound`; a hold of another kind, a task of another project, a finished one or one another ci hold has is `ErrBadFixTask` (SCENARIOS MG-8) |
 | `AddCIHold(project, fix, reason)` | opens a `ci` hold on a red base that no merge held, naming the unfinished task `fix` of the project as its fix task; returns the hold ID. A fix task of another project, a finished one or one that already has a ci hold is `ErrBadFixTask` (SCENARIOS MG-8) |
 | `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and marks the flag consumed; the project stays stopped, across a restart too, until `Resume` (SCENARIOS FP-2, CH-3). Returns false when already set or stopped |
 | `Resume(project)` | clears the flag |

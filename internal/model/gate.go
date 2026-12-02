@@ -45,7 +45,9 @@ type Hold struct {
 	Kind    HoldKind
 	Reason  string
 	// FixTask is the task whose merge lifts a HoldCI; empty for the other kinds.
-	FixTask   TaskID
+	FixTask TaskID
+	// BaseSHA is the base head a ci hold opened for; empty for a hold opened by hand.
+	BaseSHA   string
 	CreatedAt time.Time
 	LiftedAt  time.Time
 }

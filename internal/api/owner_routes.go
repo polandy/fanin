@@ -21,6 +21,7 @@ const (
 	detailGo            = "released"
 	detailLifted        = "lifted"
 	detailCIHold        = "ci hold "
+	detailHoldFix       = "fix task set to "
 	detailPaused        = "paused before the next worker"
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
@@ -72,6 +73,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
+	cmd("POST /api/v1/holds/{id}/fix", holdFix)
 	cmd("POST /api/v1/projects/{p}/holds/ci", ciHold)
 	cmd("POST /api/v1/projects/{p}/pause", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
@@ -177,6 +179,16 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 	}
 	return wire.Ack{Detail: detailPriority + req.Priority}, s.cfg.Owner.SetPriority(r.Context(),
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
+}
+
+// holdFix runs Owner.SetCIHoldFix with the wire.CIHoldRequest body; only Fix is read (SCENARIOS MG-8).
+func holdFix(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.CIHoldRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeCIHold, err: err}
+	}
+	return wire.Ack{Detail: detailHoldFix + req.Fix}, s.cfg.Owner.SetCIHoldFix(r.Context(), r.PathValue("id"),
+		model.TaskID(req.Fix))
 }
 
 // ciHold runs Owner.AddCIHold with the wire.CIHoldRequest body (SCENARIOS MG-8).

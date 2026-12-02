@@ -551,20 +551,20 @@ func TestCIHoldRoute(t *testing.T) {
 	ctx := context.Background()
 	e := newOwnerEnv(t)
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "fix1", Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
 	})
 	t.Run("MG-8_opens_a_ci_hold_by_hand", func(t *testing.T) {
-		ack, err := e.c.AddCIHold(ctx, projAlpha, "fix1", "job timeout")
+		ack, err := e.c.AddCIHold(ctx, projAlpha, fixOne, "job timeout")
 		if err != nil || !strings.HasPrefix(ack.Detail, detailCIHold) {
 			t.Fatalf("AddCIHold = %+v %v, want a detail starting %q", ack, err, detailCIHold)
 		}
 		holds, err := e.st.AllHolds(ctx)
-		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" {
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != fixOne {
 			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
 		}
 	})
 	t.Run("MG-8_a_second_hold_for_the_same_task_is_a_bad_request", func(t *testing.T) {
-		_, err := e.c.AddCIHold(ctx, projAlpha, "fix1", "")
+		_, err := e.c.AddCIHold(ctx, projAlpha, fixOne, "")
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 	})
 	t.Run("MG-8_unknown_task_is_not_found", func(t *testing.T) {
@@ -572,7 +572,43 @@ func TestCIHoldRoute(t *testing.T) {
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("MG-8_unknown_project_is_not_found", func(t *testing.T) {
-		_, err := e.c.AddCIHold(ctx, "nope", "fix1", "")
+		_, err := e.c.AddCIHold(ctx, "nope", fixOne, "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+}
+
+func TestHoldFixRoute(t *testing.T) {
+	ctx := context.Background()
+	e := newOwnerEnv(t)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		for _, id := range []model.TaskID{fixOne, "fix2"} {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	ack, err := e.c.AddCIHold(ctx, projAlpha, fixOne, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimPrefix(ack.Detail, detailCIHold)
+	t.Run("MG-8_points_the_hold_at_another_task", func(t *testing.T) {
+		ack, err := e.c.SetHoldFix(ctx, id, "fix2")
+		if err != nil || ack.Detail != detailHoldFix+"fix2" {
+			t.Fatalf("SetHoldFix = %+v %v", ack, err)
+		}
+		holds, err := e.st.AllHolds(ctx)
+		if err != nil || len(holds) != 1 || holds[0].FixTask != "fix2" {
+			t.Errorf("holds = %+v %v, want the hold on fix2", holds, err)
+		}
+	})
+	t.Run("MG-8_unknown_hold_is_not_found", func(t *testing.T) {
+		_, err := e.c.SetHoldFix(ctx, "nope", fixOne)
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("MG-8_unknown_task_is_not_found", func(t *testing.T) {
+		_, err := e.c.SetHoldFix(ctx, id, "nope")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 }
@@ -793,3 +829,6 @@ func TestSetPriorityRoute(t *testing.T) {
 		}
 	})
 }
+
+// fixOne is the fix task ID the hold tests share.
+const fixOne = "fix1"

@@ -294,7 +294,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
 	}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
-		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, FailLog: fg, ReviewText: fg,
+		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Worktrees: worktree.New(runner),
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),

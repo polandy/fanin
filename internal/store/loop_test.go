@@ -34,11 +34,11 @@ func TestLoopState(t *testing.T) {
 			t.Fatal(err)
 		}
 		first := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":1}`), Phase: "reading",
-			ReviewHead: "abc", Held: "paused #42: merge held", GoStands: true, Merging: true}
+			ReviewHead: shaABC, Held: "paused #42: merge held", GoStands: true, Merging: true}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, first) })
 		clk.Advance(time.Minute)
 		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def",
-			GoHead: "abc", ReviewFailHead: "def", ReviewFails: 2}
+			GoHead: shaABC, ReviewFailHead: "def", ReviewFails: 2}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.SetLoopState(ctx, second); err != nil {
 				return err

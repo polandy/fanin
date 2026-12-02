@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/model"
@@ -25,9 +26,9 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 	if hold.ID == "" {
 		hold.ID = rand.Text()
 	}
-	if _, err := t.tx.ExecContext(ctx, `INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at)
-		VALUES (?, ?, ?, ?, ?, ?, 0)`, hold.ID, hold.Project, string(hold.Kind), model.CapField(hold.Reason),
-		string(hold.FixTask), toDB(t.now)); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at,
+		base_sha) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, hold.ID, hold.Project, string(hold.Kind),
+		model.CapField(hold.Reason), string(hold.FixTask), toDB(t.now), hold.BaseSHA); err != nil {
 		return "", fmt.Errorf("store: set %s hold of project %q: %w", hold.Kind, hold.Project, err)
 	}
 	_, err := t.AppendEvent(ctx, model.Event{
@@ -60,6 +61,40 @@ func (t *Tx) LiftHoldBecause(ctx context.Context, id, why string) error {
 	return err
 }
 
+// SetHoldFix names task as the fix task of one active ci hold and appends hold_set, which arms the hold's re-read
+// timer for the new task (see SCENARIOS MG-8).
+func (t *Tx) SetHoldFix(ctx context.Context, id string, task model.TaskID) error {
+	hold, err := scanHold(t.tx.QueryRowContext(ctx, `SELECT `+holdColumns+` FROM holds WHERE id = ? AND lifted_at = 0`,
+		id))
+	if err != nil {
+		return notFound(err, "active hold", id)
+	}
+	if hold.Kind != model.HoldCI {
+		return fmt.Errorf("%w: %s hold %s has no fix task; only a %s hold has one", ErrInvalid, hold.Kind, id,
+			model.HoldCI)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE holds SET fix_task = ? WHERE id = ?`, string(task), id); err != nil {
+		return fmt.Errorf("store: set the fix task of hold %q: %w", id, err)
+	}
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventHoldSet, Project: hold.Project, TaskID: task,
+		Detail: fmt.Sprintf("%s hold %s: fix task %s instead of %s", hold.Kind, id, task, hold.FixTask)})
+	return err
+}
+
+// LastCIBase returns the base head SHA of the project's newest ci hold that has one, lifted or not; "" when none.
+func (s *Store) LastCIBase(ctx context.Context, project string) (string, error) {
+	var sha string
+	err := s.db.QueryRowContext(ctx, `SELECT base_sha FROM holds WHERE project = ? AND kind = ? AND base_sha != ''
+		ORDER BY created_at DESC, rowid DESC LIMIT 1`, project, string(model.HoldCI)).Scan(&sha)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("store: read the last ci hold base of project %q: %w", project, err)
+	}
+	return sha, nil
+}
+
 // SetHoldReason rewrites the reason of one active hold, as a failed post-merge hook does (see SCENARIOS MG-4).
 func (t *Tx) SetHoldReason(ctx context.Context, id, reason string) error {
 	res, err := t.tx.ExecContext(ctx, `UPDATE holds SET reason = ? WHERE id = ? AND lifted_at = 0`,
@@ -77,7 +112,7 @@ func (t *Tx) SetHoldReason(ctx context.Context, id, reason string) error {
 	return nil
 }
 
-const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at`
+const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at, base_sha`
 
 func scanHold(sc scanner) (model.Hold, error) {
 	var (
@@ -85,7 +120,7 @@ func scanHold(sc scanner) (model.Hold, error) {
 		kind, fix       string
 		created, lifted int64
 	)
-	if err := sc.Scan(&h.ID, &h.Project, &kind, &h.Reason, &fix, &created, &lifted); err != nil {
+	if err := sc.Scan(&h.ID, &h.Project, &kind, &h.Reason, &fix, &created, &lifted, &h.BaseSHA); err != nil {
 		return model.Hold{}, err
 	}
 	var err error
@@ -112,6 +147,16 @@ func (t *Tx) Holds(ctx context.Context, project string) ([]model.Hold, error) {
 		ORDER BY created_at, id`, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read holds of project %q: %w", project, err)
+	}
+	return scanAll(rows, scanHold)
+}
+
+// AllHolds returns the active holds of every project inside the transaction, oldest first.
+func (t *Tx) AllHolds(ctx context.Context) ([]model.Hold, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+holdColumns+` FROM holds WHERE lifted_at = 0
+		ORDER BY created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: read active holds: %w", err)
 	}
 	return scanAll(rows, scanHold)
 }
