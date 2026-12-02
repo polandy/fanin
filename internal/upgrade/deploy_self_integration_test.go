@@ -13,7 +13,7 @@ import (
 // fanin that logs its calls and reports a merge in flight for the first FAKE_BUSY idle polls.
 type selfEnv struct {
 	dir, repo, script, calls string
-	environ            []string
+	environ                  []string
 }
 
 func newSelfEnv(t *testing.T, busy string) *selfEnv {
