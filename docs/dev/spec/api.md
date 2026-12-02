@@ -81,7 +81,8 @@ state, budget, `context_pct` (0 to 100), result and times it names where and how
 | `agent` | `runs.agent`, the agent name on the host | the run has not started |
 | `kind` | the task's worker kind, else the project's `worker_kind` | the project left the config and the task named no kind |
 | `runtime` | `runtime` of that kind in `worker-kinds.yaml` | the kind is unknown |
-| `model` | the task's effective model (owner, project, picked) | no model |
+| `model` | the task's effective model: the chosen one once a run started, else owner, project, picked | no model |
+| `model_rule` | the rule that chose `model` (`owner`, `flag`, `label:x`, `path:glob`, `shape:x`, `project`, `picked`, `default`, `none`; MC-5); `labels` and `upgrade` are the rule inputs | before the first run |
 
 Every one is `omitempty`: an unknown host, kind or project gives an empty field, never an error. `Config.Kinds`
 resolves `kind` and `runtime`; without it both stay empty.

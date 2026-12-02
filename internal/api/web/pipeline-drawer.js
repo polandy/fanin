@@ -187,7 +187,7 @@ function renderDrawer() {
   document.getElementById('sheet-bg').hidden = !t;
   if (!t) { drawer.replaceChildren(); return; }
   const ps = Pipeline.pillState(t, pipeTasks);
-  const chips = [t.shape, t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
+  const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
   drawer.replaceChildren(
     el('header', { class: 'dh' },
       el('div', { class: 'handle' }),

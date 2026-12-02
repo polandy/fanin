@@ -100,13 +100,18 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if err != nil {
 		return fmt.Errorf("store: encode allowed paths of task %q: %w", task.ID, err)
 	}
+	labels, err := json.Marshal(nonNil(task.Labels))
+	if err != nil {
+		return fmt.Errorf("store: encode labels of task %q: %w", task.ID, err)
+	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
-		allowed_paths, branch, pr, priority) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		allowed_paths, branch, pr, priority, labels, upgrade, chosen_model, model_rule)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
 		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
-		string(task.Priority)); err != nil {
+		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
