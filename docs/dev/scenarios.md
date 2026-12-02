@@ -2210,6 +2210,13 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   never from the repo; a missing one is an error that names the variable.
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
 
+**UP-6**
+- Before anything is installed, `upgrade.sh` runs the new build's `fanin --config <dir> doctor` and, when set
+  (`--smoke` or `FANIN_SMOKE`), the spawn smoke check with `FANIN_NEW_BIN_DIR` pointing at the new build. A failing
+  doctor or smoke check installs nothing and restarts nothing; a health miss after the restart still rolls back
+  (UP-3).
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
 **DP-1**
 - The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
   (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;
@@ -2230,6 +2237,13 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   `post_merge` and no live project lock), runs `upgrade.sh` on exactly the recorded commit and records it as
   deployed. A merge still in flight at `FANIN_IDLE_TIMEOUT` fails the step and upgrades nothing.
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-4**
+- `deploy-self.sh deploy` deploys nothing and succeeds when the recorded deployed commit differs from the merged
+  head in none of `FANIN_DEPLOY_PATHS` (default `cmd internal pkg web go.mod go.sum Makefile`). A failed upgrade
+  (build, doctor, smoke check or health rollback) records no deployed commit. After a deploy, `FANIN_DEPLOY_EVENT_CMD`
+  runs as `CMD deployed <commit>` to report the deployed commit; its failure is logged, not fatal.
+- Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
 
 ## 29. Blocked reasons
 

@@ -6,7 +6,8 @@
 #           record it as deployed. Prints one line per step.
 # Environment: FANIN_REPO (default: the repo holding this script), FANIN_STATE_DIR (the daemon's state directory,
 # required), FANIN_REF (default origin/main), FANIN_URL, FANIN_BIN_DIR and FANIN_CONFIG (as upgrade.sh),
-# FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL in seconds (default 1800 and 5), FANIN_CLI (default fanin).
+# FANIN_DEPLOY_PATHS (paths whose change needs a deploy; default the daemon, the web UI and the build files),
+# FANIN_DEPLOY_EVENT_CMD (run as `CMD deployed <commit>` after a deploy, to report it), FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL in seconds (default 1800 and 5), FANIN_CLI (default fanin).
 set -euo pipefail
 
 die() { echo "deploy-self: $*" >&2; exit 1; }
@@ -20,6 +21,7 @@ idle_interval=${FANIN_IDLE_INTERVAL:-5}
 
 [ $# -eq 1 ] || die "give one action: record or deploy"
 [ -n "$state_dir" ] || die "the state directory is not set; set FANIN_STATE_DIR to the daemon's state directory"
+read -ra deploy_paths <<<"${FANIN_DEPLOY_PATHS:-cmd internal pkg web go.mod go.sum Makefile}"
 case $idle_timeout$idle_interval in *[!0-9]*) die "FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL are whole seconds" ;; esac
 
 record_merged() {
@@ -32,6 +34,12 @@ case $1 in
   record) record_merged ;;
   deploy)
     record_merged
+    deployed=$(sed -n 's/.*"deployed" *: *"\([0-9a-f]*\)".*/\1/p' "$state_dir/deploy.json" 2>/dev/null || true)
+    if [ -n "$deployed" ] && git -C "$repo" cat-file -e "$deployed^{commit}" 2>/dev/null &&
+      git -C "$repo" diff --quiet "$deployed" "$head" -- "${deploy_paths[@]}"; then
+      echo "deploy-self: nothing to deploy, $head changes none of ${deploy_paths[*]} since $deployed"
+      exit 0
+    fi
     waited=0
     echo "deploy-self: waiting for no merge in flight"
     until "$cli" deploy idle >/dev/null 2>&1; do
@@ -43,6 +51,8 @@ case $1 in
     echo "deploy-self: deploying $head"
     "$(dirname "$0")/upgrade.sh" "$head"
     "$cli" deploy deployed "$state_dir" "$head"
-    echo "deploy-self: deployed $head" ;;
+    echo "deploy-self: deployed $head"
+    [ -z "${FANIN_DEPLOY_EVENT_CMD:-}" ] || "$FANIN_DEPLOY_EVENT_CMD" deployed "$head" ||
+      echo "deploy-self: reporting the deploy through $FANIN_DEPLOY_EVENT_CMD failed" >&2 ;;
   *) die "unknown action $1; use record or deploy" ;;
 esac

@@ -12,14 +12,14 @@ import (
 // selfEnv is one deploy-self.sh run: the script next to a fake upgrade.sh, a git repo with an origin, and a fake
 // fanin that logs its calls and reports a merge in flight for the first FAKE_BUSY idle polls.
 type selfEnv struct {
-	dir, script, calls string
+	dir, repo, script, calls string
 	environ            []string
 }
 
 func newSelfEnv(t *testing.T, busy string) *selfEnv {
 	t.Helper()
 	root := t.TempDir()
-	e := &selfEnv{dir: root, calls: filepath.Join(root, "calls")}
+	e := &selfEnv{dir: root, repo: filepath.Join(root, "repo"), calls: filepath.Join(root, "calls")}
 	src, err := os.ReadFile("../../scripts/deploy-self.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ if [ "$2" = idle ]; then
 fi
 exit 0
 `)
-	origin, repo := filepath.Join(root, "origin"), filepath.Join(root, "repo")
+	origin, repo := filepath.Join(root, "origin"), e.repo
 	for _, c := range [][]string{{"init", "-q", "--bare", origin}, {"init", "-q", repo},
 		{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"},
 		{"-C", repo, "remote", "add", "origin", origin}, {"-C", repo, "push", "-q", "origin", "HEAD:refs/heads/main"}} {
@@ -116,9 +116,9 @@ func TestDeploySelfFailedUpgradeRecordsNoDeploy(t *testing.T) {
 // see SCENARIOS DP-4: a merge that touches neither the daemon nor the web UI deploys nothing.
 func TestDeploySelfSkipsDocsOnlyMerge(t *testing.T) {
 	e := newSelfEnv(t, "0")
-	repo := e.environ[len(e.environ)-3][len("FANIN_REPO="):]
+	repo := e.repo
 	base, _ := run(t, e.dir, nil, "git", "-C", repo, "rev-parse", "HEAD")
-	e.environ = append(e.environ, "FANIN_DEPLOYED="+strings.TrimSpace(base))
+	write(t, filepath.Join(e.dir, "state", "deploy.json"), `{"deployed":"`+strings.TrimSpace(base)+`"}`)
 	write(t, filepath.Join(repo, "docs", "a.md"), "x\n")
 	for _, c := range [][]string{{"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs"}, {"push", "-q", "origin", "HEAD:refs/heads/main"}} {
 		if o, err := run(t, repo, nil, "git", c...); err != nil {
