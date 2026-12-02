@@ -339,8 +339,8 @@ func testCH8FixForTask(t *testing.T) {
 
 func testCH8FixForUnknown(t *testing.T) {
 	svc, st := newService(t)
-	_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "fix", FixFor: "nope"})
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "nope") {
+	_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "fix", FixFor: "no-such-target"})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "no-such-target") {
 		t.Errorf("err = %v; want ErrInvalid naming the target", err)
 	}
 	if got := openTasks(t, st); len(got) != 0 {
