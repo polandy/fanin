@@ -304,6 +304,8 @@ type Merge struct {
 type Gate struct {
 	GitHub GitHubGate `yaml:"github"`
 	Gitea  GiteaGate  `yaml:"gitea"`
+	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
+	RequiredChecks []string `yaml:"required_checks,omitempty"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).

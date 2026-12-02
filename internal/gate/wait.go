@@ -89,7 +89,9 @@ func NewWatcher(r Reader, c clock.Clock, limits config.Gate, project string, tas
 // Turn reads the gate once and, unless it is final, arms the timer that brings it back. A timer that cannot be
 // armed is an error, never a verdict.
 func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, error) {
-	res, err := Read(ctx, w.reader, w.target)
+	t := w.target
+	t.Now = w.clock.Now()
+	res, err := Read(ctx, w.reader, t)
 	step := w.next(st, res, err)
 	if step.Final {
 		return step, nil
@@ -150,7 +152,7 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 	now := w.clock.Now()
 	if st.Waits == 0 || !now.Before(st.WaitEnds) {
 		if st.Waits >= lim.MaxWaits {
-			return Step{Final: true, State: st, Result: waitedOut(res, st.Waits)}
+			return Step{Final: true, State: st, Result: waitedOut(res, st.Waits, "waits")}
 		}
 		st.Waits++
 		st.WaitEnds = now.Add(lim.WatchTimeout.Std())
@@ -158,17 +160,17 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 	return w.arm(st, TimerWait, min(WatchInterval, st.WaitEnds.Sub(now)))
 }
 
-// waitedOut is the RED of a GitHub PR still pending after waits: unposted when a required check never came, else a
-// timeout (see SCENARIOS GH-7, GH-20).
-func waitedOut(res Result, waits int) Result {
+// waitedOut is the RED of a PR still pending after n waits or polls: unposted when a required check never started,
+// else a timeout (see SCENARIOS GH-7, GH-20).
+func waitedOut(res Result, n int, unit string) Result {
 	switch len(res.Unposted) {
 	case 0:
-		return red(CauseTimeout, fmt.Sprintf("still %s after %d waits", res.Wait, waits))
+		return red(CauseTimeout, fmt.Sprintf("still %s after %d %s", res.Wait, n, unit))
 	case 1:
-		return red(CauseUnposted, fmt.Sprintf("required check %s never posted after %d waits", res.Unposted[0], waits))
+		return red(CauseUnposted, fmt.Sprintf("required check %s never posted after %d %s", res.Unposted[0], n, unit))
 	}
-	return red(CauseUnposted, fmt.Sprintf("required checks %s never posted after %d waits",
-		strings.Join(res.Unposted, ", "), waits))
+	return red(CauseUnposted, fmt.Sprintf("required checks %s never posted after %d %s",
+		strings.Join(res.Unposted, ", "), n, unit))
 }
 
 // giteaNext polls a pending gate: no status becomes NOCI, running checks become RED (see SCENARIOS GT-4).
@@ -186,7 +188,7 @@ func (w *Watcher) giteaNext(st State, res Result) Step {
 		return w.arm(st, TimerPoll, lim.PollInterval.Std())
 	}
 	if st.Polls >= lim.MaxPolls {
-		return Step{Final: true, State: st, Result: red(CauseTimeout, fmt.Sprintf("still %s after %d polls", res.Wait, st.Polls))}
+		return Step{Final: true, State: st, Result: waitedOut(res, st.Polls, "polls")}
 	}
 	st.Polls++
 	return w.arm(st, TimerPoll, lim.PollInterval.Std())

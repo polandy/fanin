@@ -97,9 +97,9 @@ func expected(name string) forge.Check {
 	return forge.Check{Name: name, State: forge.CheckPending, Expected: true}
 }
 
-// unpostedFor is the PENDING result of running checks whose required checks names were never posted.
-func unpostedFor(names ...string) gate.Result {
-	res := pendingFor(gate.WaitChecks)
+// requiredFor is the PENDING result of no running job and the required checks names not started.
+func requiredFor(names ...string) gate.Result {
+	res := pendingFor(gate.WaitRequired)
 	res.Unposted = names
 	return res
 }
@@ -118,6 +118,12 @@ func giteaTarget() gate.Target {
 	return gate.Target{Kind: forge.KindGitea, Repo: repo, Number: number, Base: base}
 }
 
+// at is t with the clock at the given minute after start and the required checks.
+func at(t gate.Target, minute int, required ...string) gate.Target {
+	t.Now, t.Required = start.Add(time.Duration(minute)*time.Minute), required
+	return t
+}
+
 // limits are the schema defaults of the gate section (see SCENARIOS GH-7, GT-4).
 func limits() config.Gate {
 	return config.Gate{
@@ -134,6 +140,20 @@ func mustRead(t *testing.T, f *fakeForge, tg gate.Target) gate.Result {
 		t.Fatalf("Read: %v", err)
 	}
 	return got
+}
+
+// runningFor is the PENDING result of count running checks, the oldest running for age.
+func runningFor(count int, age time.Duration) gate.Result {
+	res := pendingFor(gate.WaitChecks)
+	res.Running = gate.Jobs{Count: count, Oldest: age}
+	return res
+}
+
+// queuedCheck is a check run that waits for a runner since minute.
+func queuedCheck(name string, minute int) forge.Check {
+	c := check(name, forge.CheckPending, minute)
+	c.Queued = true
+	return c
 }
 
 // pendingFor is the PENDING result of wait w.

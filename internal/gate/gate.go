@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/forge"
 )
@@ -46,6 +49,8 @@ type Wait string
 // The pending reasons.
 const (
 	WaitChecks           Wait = "checks running"
+	WaitQueued           Wait = "checks queued"
+	WaitRequired         Wait = "required checks not started"
 	WaitNoChecks         Wait = "no checks"
 	WaitMergeable        Wait = "mergeable UNKNOWN"
 	WaitChecksUnreadable Wait = "statuses unreadable"
@@ -92,8 +97,25 @@ type Result struct {
 	Head string
 	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
 	Reviewer string
-	// Unposted names the required checks nobody posted yet, set for a PENDING GitHub verdict (SCENARIOS GH-20).
+	// Unposted names the required checks nobody posted yet, set for a PENDING verdict (SCENARIOS GH-20, GH-22).
 	Unposted []string
+	// Queued and Running count the pending checks by phase, with the age of the oldest (SCENARIOS GH-22).
+	Queued, Running Jobs
+}
+
+// Jobs counts the checks in one phase and says how long the oldest has been in it.
+type Jobs struct {
+	Count int
+	// Oldest is zero when the forge gave no time or the gate has no clock.
+	Oldest time.Duration
+}
+
+// String renders j as "2 queued, oldest 3m0s" with the phase name.
+func (j Jobs) String() string {
+	if j.Oldest <= 0 {
+		return strconv.Itoa(j.Count)
+	}
+	return fmt.Sprintf("%d, oldest %s", j.Count, j.Oldest)
 }
 
 // String renders r as the loop shows it: "GREEN <title>", "PENDING: checks running", "RED: a; b".
@@ -101,10 +123,19 @@ func (r Result) String() string {
 	if r.Verdict.IsGreen() {
 		return strings.TrimSpace(string(r.Verdict) + " " + r.Title)
 	}
-	if len(r.Reasons) == 0 {
+	reasons := r.Reasons
+	if r.Verdict == Pending {
+		if r.Queued.Count > 0 {
+			reasons = append(slices.Clone(reasons), "queued "+r.Queued.String())
+		}
+		if r.Running.Count > 0 {
+			reasons = append(slices.Clone(reasons), "running "+r.Running.String())
+		}
+	}
+	if len(reasons) == 0 {
 		return string(r.Verdict)
 	}
-	return string(r.Verdict) + ": " + strings.Join(r.Reasons, "; ")
+	return string(r.Verdict) + ": " + strings.Join(reasons, "; ")
 }
 
 // Reader is what the gate reads from a forge.
@@ -120,6 +151,10 @@ type Target struct {
 	Number int
 	// Base is the branch the PR must aim at; Gitea refuses any other (see SCENARIOS GT-5).
 	Base string
+	// Required are the check names the head must post (SCENARIOS GH-22).
+	Required []string
+	// Now is the time the ages of pending checks are measured against; zero reports no age.
+	Now time.Time
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
@@ -134,7 +169,7 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 		}
-		return GitHub(pr), nil
+		return GitHub(pr, t), nil
 	case forge.KindGitea:
 		return readGitea(ctx, r, t)
 	default:
@@ -174,17 +209,62 @@ func failed(s forge.CheckState) bool {
 	return s != forge.CheckSuccess && s != forge.CheckSkipped && s != forge.CheckPending
 }
 
-// sortChecks splits checks into failed and running names, in forge order.
-func sortChecks(checks []forge.Check) (bad, running []string) {
+// sortChecks splits checks into failed names and the queued and running phases, in forge order. A required
+// check that is Expected is not a job at all.
+func sortChecks(checks []forge.Check, now time.Time) (bad []string, queued, running Jobs) {
 	for _, c := range checks {
 		switch {
+		case c.State == forge.CheckPending && c.Expected:
+		case c.State == forge.CheckPending && c.Queued:
+			queued.add(c, now)
 		case c.State == forge.CheckPending:
-			running = append(running, c.Name)
+			running.add(c, now)
 		case failed(c.State):
 			bad = append(bad, c.Name+" "+string(c.State))
 		}
 	}
-	return bad, running
+	return bad, queued, running
+}
+
+func (j *Jobs) add(c forge.Check, now time.Time) {
+	j.Count++
+	if c.UpdatedAt.IsZero() || now.IsZero() {
+		return
+	}
+	j.Oldest = max(j.Oldest, now.Sub(c.UpdatedAt))
+}
+
+// notStarted names the required checks that are Expected or missing from checks, in config order and then the
+// Expected ones in forge order, each once.
+func notStarted(checks []forge.Check, required []string) []string {
+	var names []string
+	add := func(n string) {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	for _, c := range checks {
+		if c.Expected {
+			add(c.Name)
+		}
+	}
+	for _, n := range required {
+		if !slices.ContainsFunc(checks, func(c forge.Check) bool { return c.Name == n && !c.Expected }) {
+			add(n)
+		}
+	}
+	return names
+}
+
+// waitFor is the pending result of checks that are not all done: queued only when no job runs, else running.
+func waitFor(queued, running Jobs, unposted []string) Result {
+	w := WaitChecks
+	if running.Count == 0 && queued.Count > 0 {
+		w = WaitQueued
+	}
+	res := pending(w)
+	res.Queued, res.Running, res.Unposted = queued, running, unposted
+	return res
 }
 
 func red(c Cause, reasons ...string) Result { return Result{Verdict: Red, Cause: c, Reasons: reasons} }

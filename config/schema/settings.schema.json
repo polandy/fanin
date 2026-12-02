@@ -121,6 +121,7 @@
                 "max_watch_failures": {"description": "failed waits that do not use up a wait", "type": "integer", "minimum": 0, "default": 6}
               }
             },
+            "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
             "gitea": {
               "type": "object",
               "additionalProperties": false,

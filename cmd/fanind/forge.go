@@ -30,6 +30,7 @@ const GiteaTimeout = 30 * time.Second
 type forges struct {
 	res    *forge.Resolver
 	runner runtime.Runner
+	clock  clock.Clock
 }
 
 var (
@@ -83,7 +84,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 	if err != nil {
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
-	return &forges{res: res, runner: runner}, nil
+	return &forges{res: res, runner: runner, clock: clk}, nil
 }
 
 // newScrubber builds the filter of every forge post from the redaction config.
@@ -109,7 +110,8 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
-	return client, gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base}, nil
+	return client, gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base,
+		Required: p.Gate.RequiredChecks, Now: f.clock.Now()}, nil
 }
 
 // BaseChecks reads the head of p's base branch and its checks (SCENARIOS MG-8).
