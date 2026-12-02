@@ -34,7 +34,47 @@
           "properties": {
             "picker": {"$ref": "#/$defs/role"},
             "worker": {"$ref": "#/$defs/role"},
-            "reviewer": {"$ref": "#/$defs/role"}
+            "reviewer": {"$ref": "#/$defs/role"},
+            "planner": {"$ref": "#/$defs/role"}
+          }
+        },
+        "model_rules": {
+          "description": "deterministic worker model choice: owner model, then the task flag, a label, a path, the shape default, then model, the picked model and the kind default (MC-1, MC-2)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shapes": {
+              "description": "default model per task shape",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pr": {"type": "string", "minLength": 1},
+                "analysis": {"type": "string", "minLength": 1},
+                "decision": {"type": "string", "minLength": 1},
+                "plan": {"type": "string", "minLength": 1}
+              }
+            },
+            "upgrade": {"description": "model of a task started with the upgrade flag", "type": "string", "minLength": 1},
+            "labels": {
+              "description": "model per task label, the first listed label that the task carries wins",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["label", "model"],
+                "properties": {"label": {"type": "string", "minLength": 1}, "model": {"type": "string", "minLength": 1}}
+              }
+            },
+            "paths": {
+              "description": "model per path pattern, the first listed pattern that matches a path of the task's allowed_paths wins",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["glob", "model"],
+                "properties": {"glob": {"type": "string", "minLength": 1}, "model": {"type": "string", "minLength": 1}}
+              }
+            }
           }
         },
         "oc_merge": {"description": "auto merges a green opencode PR, manual leaves it ready", "enum": ["auto", "manual"], "default": "auto"},

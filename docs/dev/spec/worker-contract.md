@@ -48,6 +48,11 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
   their own events like the others (SCENARIOS FP-3). A later report of the same run replaces the result;
   `pushed` on a PR task whose PR is known (an earlier `done_pr` of the run, or the task's `pr`) is stored as
   `done_pr` for that PR (SCENARIOS GH-18).
+- A `fanin_report` with the token of a run that fanind timed out or handed over (`timed_out`, `rolled_over`) is not
+  refused: the result is stored on that run and appended as `late_result` (detail: the kind), never as
+  `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
+  [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
+  canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
 
@@ -84,7 +89,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | Case | Status |
 |---|---|
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
-| a run that is not its task's current run, or has ended | 409 `conflict` |
+| a run that is not its task's current run, or has ended; a report of a timed-out or handed-over run is kept as a late result instead (see below) | 409 `conflict` |
 | an unknown run | 404 `not_found` |
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |

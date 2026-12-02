@@ -173,3 +173,27 @@ func TestTaskImportAndListCommands(t *testing.T) {
 		t.Errorf("CH-6 list does not mark the high task: %q", out)
 	}
 }
+
+// TestTaskModelFlags covers SCENARIOS MC-1 and MC-5: --label and --upgrade reach the stored task, and the list
+// shows the chosen model with its rule.
+func TestTaskModelFlags(t *testing.T) {
+	st, url := startIntakeDaemon(t)
+	code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "risky", "--label", "risky",
+		"--label", "docs", "--upgrade")
+	if code != cli.ExitOK {
+		t.Fatalf("add: exit %d, stderr %q", code, errOut)
+	}
+	ts := queued(t, st)
+	if len(ts) != 1 || !ts[0].Upgrade || len(ts[0].Labels) != 2 || ts[0].Labels[0] != "risky" {
+		t.Fatalf("stored task = %+v, want upgrade and labels risky, docs", ts)
+	}
+	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskModelChoice(ctx, ts[0].ID, modelOpus, "label:risky")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, out, _ := taskRun(t, url, "task", "list", "--project", projAlpha)
+	if !strings.Contains(out, "\tmodel opus (label:risky)\n") {
+		t.Errorf("list = %q, want the model and its rule", out)
+	}
+}

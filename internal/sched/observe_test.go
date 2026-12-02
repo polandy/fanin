@@ -28,7 +28,7 @@ func (h *harness) recoverRuntime() {
 }
 
 func TestUnknownStatusIsObservedAgain(t *testing.T) {
-	t.Run("WD-10_recovers_before_the_limit_and_asks_nothing", func(t *testing.T) {
+	t.Run("WD-11_recovers_before_the_limit_and_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -56,7 +56,7 @@ func TestUnknownStatusIsObservedAgain(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-10_never_recovers_asks_once_and_ends_no_run", func(t *testing.T) {
+	t.Run("WD-11_never_recovers_asks_once_and_ends_no_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")

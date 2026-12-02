@@ -23,6 +23,7 @@ const (
 	curToken = "token-of-run-2"
 	project  = "alpha"
 	branchX  = "feat/x"
+	wrongTok = "wrong run token"
 )
 
 var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -105,9 +106,9 @@ func TestReportToken(t *testing.T) {
 		want  error
 		log   string
 	}{
-		{"AW-1_older_run_with_its_own_token_is_refused", "r1", oldToken, ErrStaleRun, "not the current run"},
-		{"AW-1_older_run_token_on_the_current_run_is_refused", "r2", oldToken, ErrToken, "wrong run token"},
-		{"AW-1_empty_token_is_refused", "r2", "", ErrToken, "wrong run token"},
+		{"WD-10_handed_over_run_with_a_wrong_token_is_refused", "r1", "forged", ErrToken, wrongTok},
+		{"AW-1_older_run_token_on_the_current_run_is_refused", "r2", oldToken, ErrToken, wrongTok},
+		{"AW-1_empty_token_is_refused", "r2", "", ErrToken, wrongTok},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,6 +146,55 @@ func TestReportToken(t *testing.T) {
 		}
 		if e.log.Len() != 0 {
 			t.Errorf("log = %q, want nothing for an accepted report", e.log.String())
+		}
+	})
+}
+
+// TestLateReport covers SCENARIOS WD-10: a run fanind timed out or handed over keeps a late result.
+func TestLateReport(t *testing.T) {
+	ctx := context.Background()
+	late := model.Result{Kind: model.ResultDonePR, PR: 42}
+	t.Run("a_handed_over_run_stores_its_late_result", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.svc.Report(ctx, "r1", oldToken, late); err != nil {
+			t.Fatalf("Report = %v, want the late result kept", err)
+		}
+		if diff := cmp.Diff(&late, e.result(t, "r1")); diff != "" {
+			t.Errorf("result of r1 (-want +got):\n%s", diff)
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 1 || got[0].RunID != "r1" ||
+			got[0].Detail != string(model.ResultDonePR) {
+			t.Errorf("late_result events = %v, want one of r1", got)
+		}
+		if got := e.events(t, model.EventResultReported); len(got) != 0 {
+			t.Errorf("result_reported events = %v, want none: a late result is no current report", got)
+		}
+		if r := e.result(t, "r2"); r != nil {
+			t.Errorf("result of r2 = %+v, want none", r)
+		}
+	})
+	t.Run("a_timed_out_run_stores_its_late_result", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, "r2", model.RunTimedOut, "timeout")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.Report(ctx, "r2", curToken, late); err != nil {
+			t.Fatalf("Report = %v, want the late result kept", err)
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 1 || got[0].RunID != "r2" {
+			t.Errorf("late_result events = %v, want one of r2", got)
+		}
+	})
+	t.Run("an_invalid_late_result_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		err := e.svc.Report(ctx, "r1", oldToken, model.Result{Kind: model.ResultDonePR})
+		if !errors.Is(err, model.ErrInvalidResult) {
+			t.Fatalf("Report = %v, want ErrInvalidResult", err)
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 0 {
+			t.Errorf("late_result events = %v, want none", got)
 		}
 	})
 }

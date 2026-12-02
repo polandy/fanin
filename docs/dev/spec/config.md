@@ -124,12 +124,17 @@ Settings, in a project file or under `defaults`:
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
 | `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
+| `roles.planner.model` | string | the plan task's worker model | model of a plan run; one of the worker kind's `models` (MC-6) |
+| `model_rules.shapes.<shape>` | string | none | default worker model per task shape `pr`, `analysis`, `decision`, `plan` (MC-1) |
+| `model_rules.upgrade` | string | none | worker model of a task added with `--upgrade` (MC-1) |
+| `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
+| `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go (OC-7) |
 | `loop` | `bash` \| `fanin` | `bash` | who drives the workers: the bash orchestrator or `fanind` ([sched](sched.md)) |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall (AW-4) |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run (WD-1) |
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
-| `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-10) |
+| `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | |

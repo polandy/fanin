@@ -56,6 +56,9 @@ type TaskRequest struct {
 	PR     int
 	// Priority ranks the task for dispatch; empty means high with a PR, else normal (SCENARIOS CH-6, CH-7).
 	Priority model.Priority
+	// Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
+	Labels  []string
+	Upgrade bool
 }
 
 // Service queues requests in the store, checked against the config.
@@ -204,6 +207,7 @@ func (r TaskRequest) task() model.Task {
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
+		Labels: r.Labels, Upgrade: r.Upgrade,
 	}
 }
 

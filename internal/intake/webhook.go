@@ -172,7 +172,16 @@ func (w *Webhooks) issue(ctx context.Context, hook config.Webhook, event string,
 	}
 	text := strings.Join([]string{p.Issue.Title, p.Issue.Body, p.Issue.URL}, "\n\n")
 	return w.enqueue(ctx, TaskRequest{ID: model.TaskID(fmt.Sprintf("%s-issue-%d", hook.Project, p.Issue.Number)),
-		Project: hook.Project, Task: text, Model: hook.Model})
+		Project: hook.Project, Task: text, Model: hook.Model, Labels: labelNames(p.Issue.Labels)})
+}
+
+// labelNames lists the names of labels.
+func labelNames(labels []issueLabel) []string {
+	names := make([]string, 0, len(labels))
+	for _, l := range labels {
+		names = append(names, l.Name)
+	}
+	return names
 }
 
 // alert queues one analysis per firing alert group and start (see SCENARIOS IN-3).

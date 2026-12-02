@@ -93,14 +93,26 @@ type Task struct {
 	OwnerModel   string
 	ProjectModel string
 	PickedModel  string
+	// Labels are the task's labels for the model rules of its project (see SCENARIOS MC-1).
+	Labels []string
+	// Upgrade is the explicit flag that asks for the project's upgrade model.
+	Upgrade bool
+	// ChosenModel is the worker model the model rules chose and ModelRule the rule that did; empty until the
+	// first run starts (see SCENARIOS MC-5).
+	ChosenModel string
+	ModelRule   string
 	// Revision counts the writes of the task row; a write names the revision it read (see SCENARIOS OA-10).
 	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// Model returns the worker model: the owner's, else the project's, else the picked one (see SCENARIOS PK-5).
+// Model returns the worker model: the chosen one once a run started, else the owner's, the project's, then the
+// picked one (see SCENARIOS PK-5, MC-5).
 func (t Task) Model() string {
+	if t.ChosenModel != "" {
+		return t.ChosenModel
+	}
 	for _, m := range []string{t.OwnerModel, t.ProjectModel, t.PickedModel} {
 		if m != "" {
 			return m

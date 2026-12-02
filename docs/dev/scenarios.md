@@ -1080,6 +1080,15 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
 **WD-10**
+- Given: a worker whose run fanind timed out or handed over reports a result with its own run token.
+- Then: the report is kept as a late result of that run (`late_result`), not refused and not taken as a current
+  report. The reconciliation pass adopts it when the task has no newer result: a late `done_pr` becomes the live
+  current run's result and the PR is gated, a late `pushed` branch is offered to the current run (`nudge-late`);
+  a late result with a newer result on the task is dropped. A wrong token is still refused (401), and so is a
+  report of a run that failed, was canceled or succeeded (409). The decision is plain Go: no LLM call.
+- Source: —. Test: `internal/report/report_test.go`, `internal/sched/late_result_test.go`. Mark: NEW.
+
+**WD-11**
 - Given: a worker whose status cannot be read: its observation cannot start, ends without the agent being gone, or
   the runtime is unreachable.
 - Then: the scheduler observes it again with a capped backoff (10 s, doubling up to 5 min) until it reads again; the
@@ -2208,6 +2217,45 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   statements run unkept, and all answer as before. A statement that does not prepare is an error and is not kept.
   `Close` finalizes the kept statements.
 - Source: —. Test: `internal/store/stmtcache_test.go`. Mark: CHANGES (new).
+
+## 33. Model choice per task
+
+**MC-1**
+- A project's `model_rules` choose the worker model without a model call: the default model per task shape
+  (`shapes`), upgraded by the task's `--upgrade` flag (`upgrade`), a task label (`labels`, first listed label wins) or a
+  path of the task's `allowed_paths` (`paths`, first listed glob wins). Without a matching rule the choice is today's:
+  `model`, the picked model, the kind default. A worker kind without models takes none.
+- Source: —. Test: `internal/config/modelrules_test.go`, `internal/sched/modelrules_test.go`,
+  `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new key).
+
+**MC-2**
+- Precedence: the owner's `--model`, the upgrade flag, a label, a path, the shape default, `model`, the picked model,
+  the kind default. The choice names the rule that made it: `owner`, `flag`, `label:<l>`, `path:<glob>`,
+  `shape:<s>`, `project`, `picked`, `default`, `none`.
+- Source: —. Test: `internal/config/modelrules_test.go`. Mark: CHANGES (new).
+
+**MC-3**
+- A rule model outside the worker kind's `models`, an unknown shape key, a bad glob and an unknown `roles.planner`
+  model are config errors naming the key; a rule model the task's own worker kind does not take is `ErrModel` and the
+  task fails.
+- Source: —. Test: `internal/config/modelrules_test.go`. Mark: CHANGES (C-CONFIG).
+
+**MC-4**
+- The run starts with the chosen model; `--label` and `--upgrade` of `fanin task add` (and `labels` and `upgrade` of
+  `POST /api/v1/tasks`, the labels of a webhook issue) are the inputs.
+- Source: —. Test: `internal/sched/modelrules_test.go`. Mark: CHANGES (new).
+
+**MC-5**
+- The chosen model and its rule are stored on the task when its run starts (`model` and `model_rule` of the task in
+  the snapshot and `GET /api/v1/tasks`, `fanin task list`, the pipeline drawer). A restart or a hand-over run keeps the
+  stored choice.
+- Source: —. Test: `internal/sched/modelrules_test.go`, `internal/store/modelchoice_test.go`,
+  `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new column).
+
+**MC-6**
+- `roles.planner.model` is the model of a plan run; without it the plan task's worker model. The picker and the
+  reviewer keep `roles.picker.model` and `roles.reviewer.model` (RL-1).
+- Source: —. Test: `internal/sched/modelrules_test.go`, `internal/config/modelrules_test.go`. Mark: CHANGES (new key).
 
 ## Coverage gaps today
 
