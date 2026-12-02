@@ -42,10 +42,10 @@ const (
 	EventTaskMarkedDone   EventType = "task_marked_done"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
-	EventAutoAnswered EventType = "auto_answered"
-	EventReviewPosted     EventType = "review_posted"
-	EventReviewFailed     EventType = "review_failed"
-	EventReviewTimedOut   EventType = "review_timed_out"
+	EventAutoAnswered   EventType = "auto_answered"
+	EventReviewPosted   EventType = "review_posted"
+	EventReviewFailed   EventType = "review_failed"
+	EventReviewTimedOut EventType = "review_timed_out"
 	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
 	EventReconciled EventType = "reconciled"
 	// EventSuspectTest records a test a worker found red outside its diff; its detail is the test (SCENARIOS BR-2).

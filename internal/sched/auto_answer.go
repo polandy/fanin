@@ -1,0 +1,72 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+)
+
+// autoAnswerDue answers the open stuck questions of projects with the policy on whose grace period has passed;
+// a question fanin must not answer is left open and not offered again (SCENARIOS OA-23, OA-25).
+func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
+	if s.d.Owner == nil {
+		return nil
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: auto answer: read the open questions: %w", err)
+	}
+	now := s.d.Clock.Now()
+	for _, q := range qs {
+		p, ok := s.project(q.Project)
+		if !ok || !s.autoCandidate(p, q) || s.errHeld(p.Name) {
+			continue
+		}
+		if q.AskedAt.Add(p.AutoAnswerGrace.Std()).After(now) {
+			continue
+		}
+		log := s.logFor(p.Name, q.TaskID, q.RunID)
+		switch err := s.d.Owner.AutoAnswer(ctx, q.ID); {
+		case errors.Is(err, owner.ErrAutoRefused):
+			s.autoRefused[q.ID] = true
+			log.InfoContext(ctx, "sched: question left to the owner", "question", q.ID, "err", err)
+		case err != nil:
+			return fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
+		default:
+			log.InfoContext(ctx, "sched: answered a routine question with its recommendation", "question", q.ID)
+		}
+	}
+	return nil
+}
+
+// autoCandidate reports whether fanin may consider answering q of project p after its grace period.
+func (s *Scheduler) autoCandidate(p config.Project, q model.OwnerQuestion) bool {
+	return p.AutoAnswer && q.Kind == model.QuestionStuck && !s.autoRefused[q.ID]
+}
+
+// nextAutoAnswer returns the earliest grace-period end of an open question fanin may answer, or the zero time.
+func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
+	if s.d.Owner == nil {
+		return time.Time{}, nil
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("sched: auto answer: read the open questions: %w", err)
+	}
+	var next time.Time
+	for _, q := range qs {
+		p, ok := s.project(q.Project)
+		if !ok || !s.autoCandidate(p, q) {
+			continue
+		}
+		if at := q.AskedAt.Add(p.AutoAnswerGrace.Std()); next.IsZero() || at.Before(next) {
+			next = at
+		}
+	}
+	return next, nil
+}

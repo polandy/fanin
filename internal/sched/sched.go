@@ -169,7 +169,9 @@ type Scheduler struct {
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
 	ciReading map[string]bool
 	ciUnread  map[string]bool
-	done      chan func(context.Context)
+	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
+	autoRefused map[string]bool
+	done        chan func(context.Context)
 	// gateSince is when each task's current gate episode began; driverless counts the tasks the running
 	// reconciliation pass found without a driver.
 	gateSince  map[model.TaskID]time.Time
@@ -192,7 +194,7 @@ func New(d Deps) (*Scheduler, error) {
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
@@ -299,6 +301,9 @@ func (s *Scheduler) step(ctx context.Context) {
 		err = s.payOwed(ctx)
 	}
 	if err == nil {
+		err = s.autoAnswerDue(ctx)
+	}
+	if err == nil {
 		err = s.reconcileAll(ctx)
 	}
 	if err != nil {
@@ -348,6 +353,13 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 			if next.IsZero() || until.Before(next) {
 				next = until
 			}
+		}
+		at, err := s.nextAutoAnswer(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
 		}
 	}
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {

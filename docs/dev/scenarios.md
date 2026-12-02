@@ -1634,6 +1634,36 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/owner/cancel_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES.
 
+**OA-23**
+- Given: a project with `auto_answer: true` (the default) and a task paused or `needs_owner` whose open `stuck`
+  question recommends `resume`.
+- Then: while `auto_answer_grace` (default 5 min) has not passed since the question was asked it stays open. Once it
+  has, fanind answers it with the recommended option as its own answer (`answered_by` fanin), runs that option's
+  command and logs `auto_answered` with `auto-answered <task>: <option>`. A question closed meanwhile is left alone.
+- Source: owner addition 2026-12-02 (a human answered most of these with the recommendation). Test:
+  `internal/owner/auto_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES.
+
+**OA-24**
+- Given: a `needs_owner` task whose latest run reported a PR, so its `stuck` question recommends `retry gate`.
+- Then: after the grace period fanind answers `retry gate`, the task runs again, `gate_retried` is logged and so is
+  `auto-answered <task>: retry gate`.
+- Source: owner addition 2026-12-02. Test: `internal/owner/auto_test.go`. Mark: CHANGES.
+
+**OA-25**
+- Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
+  `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
+  `keep ci hold`); a stuck question of a `failed` task; a task with `priority: high` or a label `release`,
+  `high-impact`, `secrets`, `deletion` or `deploy`; or a task fanind already answered twice.
+- Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
+  scheduler does not offer it again; the refusal is logged.
+- Source: owner addition 2026-12-02. Test: `internal/owner/auto_test.go`, `internal/sched/auto_answer_test.go`.
+  Mark: CHANGES.
+
+**OA-26**
+- Given: a project with `auto_answer: false`.
+- Then: no question is answered by fanind, however long it waits.
+- Source: owner addition 2026-12-02. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
+
 ## 17. Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
