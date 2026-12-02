@@ -126,11 +126,11 @@ func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, erro
 	return h.ID, nil
 }
 
-// baseCI reads the base branch before a merge: a green head lifts a standing ci hold, a red one sets a hold with a
+// baseCI reads the base branch before a merge, but not for the fix task of a hold (fixFor): a green head lifts a standing ci hold, a red one sets a hold with a
 // fix task, and an unreadable read goes to the owner. A head red on merge.head_only_checks alone opens no hold and
 // lets the merge through a standing one: only a merge can turn those checks green (SCENARIOS MG-8).
-func (s *Scheduler) baseCI(ctx context.Context, j mergeJob) (end mergeEnd, stop, through bool) {
-	if s.d.BaseCI == nil {
+func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end mergeEnd, stop, through bool) {
+	if s.d.BaseCI == nil || fixFor != "" {
 		return mergeEnd{}, false, false
 	}
 	head, err := s.d.BaseCI.BaseChecks(ctx, j.p)
