@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -51,9 +52,15 @@ type env struct {
 	svc *Service
 }
 
+// parallelTests holds the tests that already run in parallel; a test may build several envs.
+var parallelTests sync.Map
+
 // newEnv opens a real store with task t1 running in run r1.
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	if _, again := parallelTests.LoadOrStore(t, true); !again {
+		t.Parallel()
+	}
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"),
 		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
