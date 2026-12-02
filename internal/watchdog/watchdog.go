@@ -3,6 +3,7 @@
 package watchdog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -89,4 +90,24 @@ func Datagram(addr, msg string) error {
 		werr = cerr
 	}
 	return werr
+}
+
+// Interval is the watchdog interval, zero while the feeder is off.
+func (f *Feeder) Interval() time.Duration { return f.interval }
+
+// Run feeds on a ticker until ctx ends, for a daemon without a scheduler loop; onErr gets each failed feed.
+func (f *Feeder) Run(ctx context.Context, onErr func(error)) {
+	if !f.Enabled() {
+		return
+	}
+	for {
+		if err := f.Feed(); err != nil {
+			onErr(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-f.clk.After(f.interval / feedDivisor):
+		}
+	}
 }

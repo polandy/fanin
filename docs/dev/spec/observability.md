@@ -20,7 +20,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_reconcile_repairs_total` | counter | `project` | `reconciled` events (OB-11) |
 | `fanin_late_reports_total` | counter | `project` | `late_result` events (OB-11) |
 | `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate); 0 until the first pass (OB-11) |
-| `fanin_nudges_avoided_total` | counter | | nudges withheld because the review, conflict or fix budget was spent; counted in the process, so it restarts at 0 (OB-11) |
+| `fanin_nudges_avoided_total` | counter | | nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent; counted in the process, so it restarts at 0 (OB-11) |
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 
@@ -34,7 +34,8 @@ bind `listen` to a trusted interface.
 flush, wake computation), at most once per a quarter of the interval. Nothing else feeds it: a loop that is stuck
 in a step stops feeding and systemd restarts fanind. An idle loop wakes at least every `ReconcileEvery` (60 s), so
 `WatchdogSec` must stay well above that; the unit uses 180 s. A bad `WATCHDOG_USEC` stops fanind at start; a failed
-send is logged and tried again. Without the variables the feeder is off.
+send is logged and tried again. Without the variables the feeder is off. A daemon with no `loop: fanin` project has no loop to feed from: a
+ticker (`Feeder.Run`, every quarter of the interval) feeds instead, so the unit's `WatchdogSec` never restarts it.
 
 ## Build info (scenario BV-2)
 

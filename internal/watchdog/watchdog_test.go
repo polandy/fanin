@@ -2,8 +2,8 @@ package watchdog_test
 
 import (
 	"context"
-	"runtime"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 

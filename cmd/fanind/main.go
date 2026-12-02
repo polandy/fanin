@@ -80,6 +80,8 @@ type deps struct {
 	workers func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker)
 	// runner replaces the runner of gh and git for the forges, and of the hooks, when set.
 	runner runtime.Runner
+	// notifySend replaces the datagram to the service manager's notify socket when set.
+	notifySend watchdog.Send
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -225,8 +227,12 @@ func fanin(cfg config.Config) map[string]bool {
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.Config, st *store.Store,
 	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (func(), error) {
+	feeder, warn, err := newFeeder(log, d)
+	if err != nil {
+		return nil, err
+	}
 	if len(fanin(cfg)) == 0 {
-		return func() {}, nil
+		return tickWatchdog(ctx, feeder, warn, log), nil
 	}
 	sd, err := schedDeps(cfg, st, notifier, log, d)
 	if err != nil {
@@ -235,13 +241,9 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.
 	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
 	sd.Owner = svc
 	sd.Stats = loop
-	feeder, err := watchdog.New(d.getenv, d.clock, watchdog.Datagram)
-	if err != nil {
-		return nil, err
-	}
 	sd.Beat = func() {
 		if err := feeder.Feed(); err != nil {
-			log.Warn("fanind: watchdog feed failed", "err", err)
+			warn(err)
 		}
 	}
 	s, err := sched.New(sd)

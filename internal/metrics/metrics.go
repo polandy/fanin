@@ -110,7 +110,7 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	}
 	loopGauge(w, "fanin_tasks_without_driver", "Open tasks the last reconciliation pass found without a driver.", int64(o.loop.NoDriver()))
 	loopGauge(w, "fanin_oldest_gate_episode_seconds", "Age of the oldest open gate episode.", o.age())
-	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because the budget was spent.\n"+
+	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	return nil
 }
