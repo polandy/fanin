@@ -168,7 +168,8 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `done`: finished. This is terminal.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
-  `fanin task resume <task>`.
+  `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
+  of that test merges.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
   and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is

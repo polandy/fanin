@@ -74,6 +74,8 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		return s.fixCancelled(ctx, p, ev.TaskID)
+	case model.EventMerged:
+		return s.resumeFixWaiters(ctx, ev)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
 	case model.EventGateRetried:

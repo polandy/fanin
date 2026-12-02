@@ -49,3 +49,61 @@ func scanSuspect(row scanner) (model.SuspectTest, error) {
 	s.TaskID, s.RunID, s.FixTask, s.At = model.TaskID(task), model.RunID(run), model.TaskID(fix), fromDB(at)
 	return s, nil
 }
+
+// AddSuspectWait records that task waits on the fix of test and appends suspect_wait with the test as detail
+// (SCENARIOS BR-6); a task that already waits on it keeps its row.
+func (t *Tx) AddSuspectWait(ctx context.Context, project, test string, task model.TaskID) error {
+	switch {
+	case project == "" || test == "":
+		return fmt.Errorf("%w: suspect wait of task %q needs a project and a test; set both", ErrInvalid, task)
+	case task == "":
+		return fmt.Errorf("%w: suspect wait on %q has no task; set the task", ErrInvalid, test)
+	}
+	res, err := t.tx.ExecContext(ctx, `INSERT OR IGNORE INTO suspect_waits (project, test, task_id, waited_at)
+		VALUES (?, ?, ?, ?)`, project, test, string(task), toDB(t.now))
+	if err != nil {
+		return fmt.Errorf("store: add suspect wait of task %q on %q: %w", task, test, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventSuspectWait, Project: project, TaskID: task, Detail: test})
+	return err
+}
+
+// SuspectWaiters reads the tasks that wait on the fix of test in project, oldest first.
+func (t *Tx) SuspectWaiters(ctx context.Context, project, test string) ([]model.TaskID, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT task_id FROM suspect_waits WHERE project = ? AND test = ?
+		ORDER BY waited_at, rowid`, project, test)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the waiters of suspect test %q of project %q: %w", test, project, err)
+	}
+	return scanAll(rows, func(row scanner) (model.TaskID, error) {
+		var id string
+		err := row.Scan(&id)
+		return model.TaskID(id), err
+	})
+}
+
+// DropSuspectWait forgets task's wait on test; a missing row is no error.
+func (t *Tx) DropSuspectWait(ctx context.Context, test string, task model.TaskID) error {
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM suspect_waits WHERE task_id = ? AND test = ?`, string(task),
+		test); err != nil {
+		return fmt.Errorf("store: drop suspect wait of task %q on %q: %w", task, test, err)
+	}
+	return nil
+}
+
+// FixedSuspects reads the tests whose fix task is task, oldest first, without repeats.
+func (t *Tx) FixedSuspects(ctx context.Context, project string, task model.TaskID) ([]string, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT DISTINCT test FROM suspect_tests WHERE project = ? AND fix_task = ?
+		ORDER BY test`, project, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the suspect tests fixed by task %q: %w", task, err)
+	}
+	return scanAll(rows, func(row scanner) (string, error) {
+		var s string
+		err := row.Scan(&s)
+		return s, err
+	})
+}

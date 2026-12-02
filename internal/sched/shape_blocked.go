@@ -21,6 +21,8 @@ const (
 	SuspectFixTitle = "fix(test): red outside the diff: "
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
+	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
+	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
 
 // blocked applies the policy of the result's reason class; no reason asks the owner (SCENARIOS BR-2 to BR-5).
@@ -69,7 +71,10 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, func(ctx context.Context, tx *store.Tx) (string, error) {
+			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
+		})
+		return err
 	}
 	run.State = model.RunWorking
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
