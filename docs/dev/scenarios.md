@@ -2239,7 +2239,7 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
 
 **DP-4**
-- `deploy-self.sh deploy` deploys nothing and succeeds when the recorded deployed commit differs from the merged
+- `deploy-self.sh deploy` deploys nothing, records no merged head and succeeds when the recorded deployed commit differs from the merged
   head in none of `FANIN_DEPLOY_PATHS` (default `cmd internal pkg web go.mod go.sum Makefile`). A failed upgrade
   (build, doctor, smoke check or health rollback) records no deployed commit. After a deploy, `FANIN_DEPLOY_EVENT_CMD`
   runs as `CMD deployed <commit>` to report the deployed commit; its failure is logged, not fatal.

@@ -129,8 +129,8 @@ func TestDeploySelfSkipsDocsOnlyMerge(t *testing.T) {
 	if err != nil || !strings.Contains(out, "nothing to deploy") {
 		t.Fatalf("deploy = %v, want a skip:\n%s", err, out)
 	}
-	if calls := e.log(t); strings.Contains(calls, "upgrade ") {
-		t.Errorf("a docs-only merge ran the upgrade:\n%s", calls)
+	if calls := e.log(t); strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deploy merged") {
+		t.Errorf("a docs-only merge ran the upgrade or recorded a merged head:\n%s", calls)
 	}
 }
 
