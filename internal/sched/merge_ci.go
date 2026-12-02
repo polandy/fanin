@@ -26,6 +26,12 @@ const (
 	CIHoldStaysLog = "sched: ci hold stays, the base branch is not green"
 	// CIUnreadLog is logged when a ci hold cannot re-read its base branch.
 	CIUnreadLog = "sched: CI of the base branch unreadable; the ci hold stays"
+	// CIHoldSkippedLog is logged when a red base head already had a ci hold that was lifted.
+	CIHoldSkippedLog = "sched: no ci hold, this red base head had one that was lifted"
+	// CIFixAdoptedLog is logged when a new ci hold takes an existing task as its fix task.
+	CIFixAdoptedLog = "sched: ci hold adopts an existing fix task"
+	// CIFixMergedNote is the cause of a lift by a fix PR merged outside fanind, ahead of the PR number.
+	CIFixMergedNote = "fix PR merged #"
 	// CIFixCancelledLog is logged when the fix task of a ci hold is cancelled while its base is not green.
 	CIFixCancelledLog = "sched: fix task cancelled while its ci hold stands; asking the owner"
 )
@@ -124,26 +130,32 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob) (mergeEnd, bool) {
 			return mergeEnd{err: err}, true
 		}
 	case !held && verdict == ciRed:
-		if err := s.setCIHold(ctx, j.p, red); err != nil {
-			return mergeEnd{err: err}, true
+		if end, stop := s.openCIHold(ctx, j, head.SHA, red); stop {
+			return end, true
 		}
 	}
 	return mergeEnd{}, false
 }
 
-// setCIHold creates the fix task of a red base branch and the ci hold it lifts, in one transaction.
-func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string) error {
+// setCIHold opens the ci hold of the red base head sha on fix, or on a new fix task when fix is empty, in one
+// transaction.
+func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, sha string,
+	fix model.TaskID) error {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		id, err := tx.NextTaskID(ctx, p.Name)
-		if err != nil {
-			return err
+		id := fix
+		if id == "" {
+			var err error
+			if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
+				return err
+			}
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
+				Prompt: title, OwnerTask: true}); err != nil {
+				return err
+			}
 		}
-		if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-			Prompt: title, OwnerTask: true}); err != nil {
-			return err
-		}
-		_, err = tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id})
+		_, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
+			BaseSHA: sha})
 		return err
 	})
 	if err != nil {
@@ -152,12 +164,20 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 	return nil
 }
 
-// liftGreen lifts ci hold h on the green base head sha, cancels its fix task when it has not started and nudges
-// every live worker; lifted is false when the hold was already gone (SCENARIOS MG-8).
+// liftGreen lifts ci hold h on the green base head sha (SCENARIOS MG-8).
 func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hold, sha string) (bool, error) {
-	why := p.Base + CIGreenNote + sha
+	return s.liftBecause(ctx, p, h, p.Base+CIGreenNote+sha)
+}
+
+// liftBecause lifts ci hold h for why, cancels its fix task and every other fix task of the project that has not
+// started, and nudges every live worker; lifted is false when the hold was already gone (SCENARIOS MG-8).
+func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error) {
+	dupes, err := s.openFixCandidates(ctx, p.Name)
+	if err != nil {
+		return false, err
+	}
 	lifted := false
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		holds, err := tx.Holds(ctx, p.Name)
 		if err != nil {
 			return err
@@ -172,17 +192,30 @@ func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hol
 		if err := tx.LiftHoldBecause(ctx, h.ID, why); err != nil {
 			return err
 		}
-		fix, err := tx.Task(ctx, h.FixTask)
-		if err != nil || fix.State != model.TaskQueued {
-			return err
-		}
 		detail := fmt.Sprintf("%s hold %s lifted: %s%s", h.Kind, h.ID, why, FixNotNeeded)
-		if err := tx.SetTaskState(ctx, fix.ID, model.TaskCanceled, detail); err != nil {
-			return err
+		ids := []model.TaskID{h.FixTask}
+		for _, t := range dupes {
+			if strings.HasPrefix(t.Title, CIFixTitle) && t.ID != h.FixTask {
+				ids = append(ids, t.ID)
+			}
 		}
-		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: p.Name, TaskID: fix.ID,
-			Detail: detail})
-		return err
+		for _, id := range ids {
+			fix, err := tx.Task(ctx, id)
+			if err != nil {
+				return err
+			}
+			if fix.State != model.TaskQueued {
+				continue
+			}
+			if err := tx.SetTaskState(ctx, id, model.TaskCanceled, detail); err != nil {
+				return err
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: p.Name, TaskID: id,
+				Detail: detail}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return false, fmt.Errorf("lift ci hold %s of %s: %w", h.ID, p.Name, err)
@@ -198,7 +231,7 @@ func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hol
 	for _, l := range lost {
 		log.WarnContext(ctx, "sched: "+l)
 	}
-	log.InfoContext(ctx, "sched: ci hold lifted", "hold", h.ID, "sha", sha, "nudged", sent)
+	log.InfoContext(ctx, "sched: ci hold lifted", "hold", h.ID, "why", why, "nudged", sent)
 	return true, nil
 }
 

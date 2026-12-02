@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ type forges struct {
 var (
 	_ sched.PRGates     = (*forges)(nil)
 	_ sched.BaseCI      = (*forges)(nil)
+	_ sched.CIFixes     = (*forges)(nil)
 	_ sched.FailLogs    = (*forges)(nil)
 	_ sched.Merger      = (*forges)(nil)
 	_ sched.ReviewTexts = (*forges)(nil)
@@ -129,6 +131,77 @@ func (f *forges) BaseChecks(ctx context.Context, p config.Project) (forge.Branch
 		return forge.BranchHead{}, err
 	}
 	return bc.BranchChecks(ctx, repo, p.Base)
+}
+
+// workflowDirs hold the CI job definitions; a diff in one touches every failing job (SCENARIOS MG-8).
+var workflowDirs = []string{".github/workflows/", ".gitea/workflows/"}
+
+// FixesRed reports whether open PR pr of p is green on every check and its diff touches a failing job of red: a
+// workflow file, or a file whose name is part of a failing check's name (SCENARIOS MG-8).
+func (f *forges) FixesRed(ctx context.Context, p config.Project, pr int, red []string) (bool, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return false, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return false, err
+	}
+	view, err := client.PR(ctx, repo, pr)
+	if err != nil {
+		return false, err
+	}
+	if view.State != forge.StateOpen || len(view.Checks) == 0 {
+		return false, nil
+	}
+	for _, c := range view.Checks {
+		if c.State != forge.CheckSuccess && c.State != forge.CheckSkipped {
+			return false, nil
+		}
+	}
+	files, err := client.Files(ctx, repo, pr)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range files {
+		if touchesJob(name, red) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// touchesJob reports whether the changed file touches one of the failing checks.
+func touchesJob(file string, red []string) bool {
+	for _, d := range workflowDirs {
+		if strings.HasPrefix(file, d) {
+			return true
+		}
+	}
+	base := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	for _, r := range red {
+		if base != "" && strings.Contains(strings.ToLower(r), strings.ToLower(base)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Merged reports whether PR pr of p is merged (SCENARIOS MG-8).
+func (f *forges) Merged(ctx context.Context, p config.Project, pr int) (bool, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return false, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return false, err
+	}
+	view, err := client.PR(ctx, repo, pr)
+	if err != nil {
+		return false, err
+	}
+	return view.State == forge.StateMerged, nil
 }
 
 // FailedLog reads the tail of the failed CI step's log on the head of PR pr of p (SCENARIOS GH-9).

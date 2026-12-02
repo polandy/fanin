@@ -87,6 +87,14 @@ func (s *Scheduler) fireCIHold(ctx context.Context, p config.Project, t store.Ti
 
 // recheck reads the base of hold h off the loop and lifts h when the head is green; readErr is an unreadable base.
 func (s *Scheduler) recheck(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error) {
+	merged, pr, readErr := s.fixMerged(ctx, h)
+	if readErr != nil {
+		return false, readErr, nil
+	}
+	if merged {
+		lifted, err = s.liftBecause(ctx, p, h, fmt.Sprintf("%s%d", CIFixMergedNote, pr))
+		return lifted, nil, err
+	}
 	head, readErr := s.d.BaseCI.BaseChecks(ctx, p)
 	if readErr != nil {
 		return false, readErr, nil
@@ -146,4 +154,27 @@ func (s *Scheduler) fixCancelled(ctx context.Context, p config.Project, id model
 		}
 	})
 	return nil
+}
+
+// fixMerged reports whether the PR of h's fix task is merged, whoever merged it; readErr is an unreadable PR.
+func (s *Scheduler) fixMerged(ctx context.Context, h model.Hold) (merged bool, pr int, readErr error) {
+	if s.d.CIFixes == nil {
+		return false, 0, nil
+	}
+	fix, err := s.d.Store.Task(ctx, h.FixTask)
+	if err != nil {
+		return false, 0, fmt.Errorf("read the fix task %s: %w", h.FixTask, err)
+	}
+	if pr, err = s.taskPR(ctx, fix); err != nil || pr == 0 {
+		return false, 0, err
+	}
+	p, ok := s.project(h.Project)
+	if !ok {
+		return false, 0, nil
+	}
+	merged, err = s.d.CIFixes.Merged(ctx, p, pr)
+	if err != nil {
+		return false, pr, fmt.Errorf("read PR #%d of the fix task %s: %w", pr, h.FixTask, err)
+	}
+	return merged, pr, nil
 }

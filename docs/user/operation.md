@@ -72,6 +72,7 @@ fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open qu
 fanin go t1                    # give the go for a task in its gates
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
+fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin wait --owner             # block until something needs the owner; prints one event

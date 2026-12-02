@@ -526,6 +526,14 @@ hold` lifts it now, see [owner](owner.md)).
 A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
 [owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
 
+A new hold adopts an existing fix: `adoptableFix` takes an unfinished task titled `fix red CI on …`, else the first
+unfinished task whose PR (`Task.PR`, or the PR of its last `done_pr`) `Deps.CIFixes.FixesRed` calls green with a
+diff that touches a failing job; without `Deps.CIFixes` only the title rule applies, and an unreadable PR goes to the
+owner like an unreadable base, with no hold. The hold stores the base head SHA it opened for (`Hold.BaseSHA`);
+`openCIHold` opens none while the newest ci hold of the project, lifted or not, has the head's SHA. The timer also
+asks `CIFixes.Merged` for the fix task's PR: a merged PR lifts the hold (`fix PR merged #<n>`) through the same
+`liftBecause`, which cancels every unstarted `fix red CI on …` task of the project and nudges the live workers.
+
 An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.

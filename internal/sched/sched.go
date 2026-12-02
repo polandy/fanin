@@ -101,6 +101,9 @@ type Deps struct {
 	PreGo PreGoCheck
 	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
 	BaseCI BaseCI
+	// CIFixes adopts an existing fix PR when a ci hold opens and sees a fix PR merged by someone else; nil does neither
+	// (SCENARIOS MG-8).
+	CIFixes CIFixes
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).

@@ -267,3 +267,92 @@ func TestAddCIHold(t *testing.T) {
 		}
 	})
 }
+
+func TestSetCIHoldFix(t *testing.T) {
+	ctx := context.Background()
+	newTask := func(t *testing.T, e *env, id model.TaskID, project string) {
+		t.Helper()
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: id, Project: project, Title: fixTitle, Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// holdOn opens a ci hold on fixTask and returns its ID.
+	holdOn := func(t *testing.T, e *env) string {
+		t.Helper()
+		newTask(t, e, fixTask, proj)
+		id, err := e.svc.AddCIHold(ctx, proj, fixTask, "red")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	t.Run("MG-8_points_the_hold_at_an_existing_task", func(t *testing.T) {
+		e := newEnv(t)
+		id := holdOn(t, e)
+		newTask(t, e, "fix2", proj)
+		if err := e.svc.SetCIHoldFix(ctx, id, "fix2"); err != nil {
+			t.Fatal(err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].ID != id || holds[0].FixTask != "fix2" {
+			t.Errorf("holds = %+v %v, want the hold on fix2", holds, err)
+		}
+	})
+	t.Run("MG-8_unknown_hold", func(t *testing.T) {
+		e := newEnv(t)
+		newTask(t, e, fixTask, proj)
+		if err := e.svc.SetCIHoldFix(ctx, "nope", fixTask); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("SetCIHoldFix = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("MG-8_unknown_task", func(t *testing.T) {
+		e := newEnv(t)
+		id := holdOn(t, e)
+		if err := e.svc.SetCIHoldFix(ctx, id, "nope"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("SetCIHoldFix = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("MG-8_task_of_another_project_or_finished", func(t *testing.T) {
+		e := newEnv(t)
+		id := holdOn(t, e)
+		newTask(t, e, "other1", otherProject)
+		newTask(t, e, "done1", proj)
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "done1", model.TaskCanceled, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range []model.TaskID{"other1", "done1"} {
+			if err := e.svc.SetCIHoldFix(ctx, id, task); !errors.Is(err, ErrBadFixTask) {
+				t.Errorf("SetCIHoldFix(%s) = %v, want ErrBadFixTask", task, err)
+			}
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || holds[0].FixTask != fixTask {
+			t.Errorf("holds = %+v %v, want the fix task kept", holds, err)
+		}
+	})
+	t.Run("MG-8_a_hold_that_is_no_ci_hold_or_a_task_another_hold_has", func(t *testing.T) {
+		e := newEnv(t)
+		id := holdOn(t, e)
+		var stop string
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			var err error
+			stop, err = tx.SetHold(ctx, model.Hold{Project: proj, Kind: model.HoldStop, Reason: "x"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		newTask(t, e, "fix2", proj)
+		if err := e.svc.SetCIHoldFix(ctx, stop, "fix2"); !errors.Is(err, ErrBadFixTask) {
+			t.Errorf("SetCIHoldFix on a stop hold = %v, want ErrBadFixTask", err)
+		}
+		if _, err := e.svc.AddCIHold(ctx, proj, "fix2", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.SetCIHoldFix(ctx, id, "fix2"); !errors.Is(err, ErrBadFixTask) {
+			t.Errorf("SetCIHoldFix on a task another hold has = %v, want ErrBadFixTask", err)
+		}
+	})
+}

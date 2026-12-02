@@ -57,6 +57,7 @@ none of the existing ones.
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
 | `POST /api/v1/tasks/{id}/release` | optional body `wire.ReleaseRequest` (`reason`, `drop_after`); `wire.Ack`; 409 `conflict` when the task is not queued, waits on no failed or canceled task, or `drop_after` is not one of them, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `POST /api/v1/holds/{id}/lift` | `wire.Ack`; 404 for no active hold |
+| `POST /api/v1/holds/{id}/fix` | body `wire.CIHoldRequest` (only `fix`); `wire.Ack`; 404 for an unknown hold or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md) |

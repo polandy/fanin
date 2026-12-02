@@ -99,6 +99,7 @@ type harness struct {
 	merger     Merger
 	cleaner    Cleaner
 	baseCI     BaseCI
+	ciFixes    CIFixes
 	failLog    FailLogs
 	reviewText ReviewTexts
 	preGo      PreGoCheck
@@ -171,7 +172,7 @@ func (h *harness) start() {
 		post = hook.New(h.st, runtime.Timed(h.hookRun, h.clk, slog.New(slog.DiscardHandler)))
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
-		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,
+		Unpushed: h.up, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Beat: h.beatFn, Stats: h.stats,
 		Log: slog.New(slog.NewTextHandler(h.logs, nil)), Waiting: func() {
 			h.cursor.Store(h.s.cursor)

@@ -23,7 +23,10 @@ func liftedAt(id, sha string) string {
 }
 
 // queuedFixHold sets a ci hold whose fix task f1 never starts: it waits on a canceled task.
-func (r *mergeRig) queuedFixHold() model.Hold {
+func (r *mergeRig) queuedFixHold() model.Hold { return r.queuedFixHoldPR(0) }
+
+// queuedFixHoldPR is queuedFixHold whose fix task f1 has PR pr, and with a second queued fix task d1.
+func (r *mergeRig) queuedFixHoldPR(pr int) model.Hold {
 	r.t.Helper()
 	var id string
 	r.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -36,9 +39,17 @@ func (r *mergeRig) queuedFixHold() model.Hold {
 			return err
 		}
 		fix := ownerTask("f1")
-		fix.Project, fix.Shape, fix.After = projAlpha, model.ShapePR, []model.TaskID{"a0"}
+		fix.Project, fix.Shape, fix.After, fix.PR = projAlpha, model.ShapePR, []model.TaskID{"a0"}, pr
 		if err := tx.CreateTask(ctx, fix); err != nil {
 			return err
+		}
+		if pr > 0 {
+			dupe := ownerTask("d1")
+			dupe.Project, dupe.Shape, dupe.After, dupe.Title = projAlpha, model.ShapePR, []model.TaskID{"a0"},
+				CIFixTitle+baseMain+": other"
+			if err := tx.CreateTask(ctx, dupe); err != nil {
+				return err
+			}
 		}
 		var err error
 		id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,

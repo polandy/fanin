@@ -94,19 +94,27 @@ func (s *Service) Resume(ctx context.Context, project string) error {
 	return nil
 }
 
+// checkFixTask reads fix inside tx and refuses a task that is not an unfinished task of project.
+func checkFixTask(ctx context.Context, tx *store.Tx, project string, fix model.TaskID) error {
+	task, err := tx.Task(ctx, fix)
+	if err != nil {
+		return err
+	}
+	if task.Project != project || task.State.Terminal() || task.State == model.TaskPostMerge {
+		return fmt.Errorf("%w: task %q is %s in project %q; name an unfinished task of project %q", ErrBadFixTask,
+			fix, task.State, task.Project, project)
+	}
+	return nil
+}
+
 // AddCIHold opens a ci hold by hand on project with fix as its fix task, for a red base no merge opened a hold for
 // (see SCENARIOS MG-8, CH-8). The fix task must be an unfinished task of the project; a project holds one ci hold
 // per fix task.
 func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error) {
 	var id string
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		task, err := tx.Task(ctx, fix)
-		if err != nil {
+		if err := checkFixTask(ctx, tx, project, fix); err != nil {
 			return err
-		}
-		if task.Project != project || task.State.Terminal() || task.State == model.TaskPostMerge {
-			return fmt.Errorf("%w: task %q is %s in project %q; name an unfinished task of project %q", ErrBadFixTask,
-				fix, task.State, task.Project, project)
 		}
 		holds, err := tx.Holds(ctx, project)
 		if err != nil {
@@ -125,4 +133,40 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
 	}
 	return id, nil
+}
+
+// SetCIHoldFix points the active ci hold id at fix, an existing unfinished task of the hold's project, instead of
+// the fix task it has; another ci hold of the project must not already name fix (see SCENARIOS MG-8).
+func (s *Service) SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error {
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		holds, err := tx.AllHolds(ctx)
+		if err != nil {
+			return err
+		}
+		var hold model.Hold
+		for _, h := range holds {
+			if h.ID == id {
+				hold = h
+			}
+		}
+		if hold.ID == "" {
+			return fmt.Errorf("%w: no active hold %q; list the holds with fanin status", store.ErrNotFound, id)
+		}
+		if hold.Kind != model.HoldCI {
+			return fmt.Errorf("%w: hold %s is a %s hold; only a ci hold has a fix task", ErrBadFixTask, id, hold.Kind)
+		}
+		if err := checkFixTask(ctx, tx, hold.Project, fix); err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.ID != id && h.Project == hold.Project && h.Kind == model.HoldCI && h.FixTask == fix {
+				return fmt.Errorf("%w: task %q is already the fix task of ci hold %s", ErrBadFixTask, fix, h.ID)
+			}
+		}
+		return tx.SetHoldFix(ctx, id, fix)
+	})
+	if err != nil {
+		return fmt.Errorf("owner: set the fix task of hold %q: %w", id, err)
+	}
+	return nil
 }

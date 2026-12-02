@@ -213,3 +213,22 @@ func TestHoldFailures(t *testing.T) {
 		t.Errorf("DispatchHold on a corrupt row: %v, want ErrCorrupt", err)
 	}
 }
+
+func TestLastCIBase(t *testing.T) {
+	t.Run("MG-8_the_newest_ci_hold_with_a_base_head_counts_even_when_lifted", func(t *testing.T) {
+		st, _ := newStore(t)
+		ctx := context.Background()
+		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != "" {
+			t.Fatalf("LastCIBase with no hold = %q %v, want empty", got, err)
+		}
+		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1", BaseSHA: "abc"})
+		setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t2"})
+		liftHold(t, st, id)
+		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != "abc" {
+			t.Errorf("LastCIBase = %q %v, want abc", got, err)
+		}
+		if got, err := st.LastCIBase(ctx, "beta"); err != nil || got != "" {
+			t.Errorf("LastCIBase of another project = %q %v, want empty", got, err)
+		}
+	})
+}

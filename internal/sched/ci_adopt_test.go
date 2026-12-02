@@ -1,0 +1,221 @@
+package sched
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// fakeCIFixes answers per PR number: fixes says a PR fixes the red base, merged that it is merged.
+type fakeCIFixes struct {
+	mu     sync.Mutex
+	fixes  map[int]bool
+	merged map[int]bool
+	err    error
+}
+
+func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, _ []string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fixes[pr], f.err
+}
+
+func (f *fakeCIFixes) Merged(_ context.Context, _ config.Project, pr int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.merged[pr], f.err
+}
+
+const redSHA2 = "ccc333"
+
+// taskIDs lists the open tasks of alpha.
+func (r *mergeRig) taskIDs() []model.TaskID {
+	r.t.Helper()
+	tasks, err := r.st.OpenTasks(r.t.Context())
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var ids []model.TaskID
+	for _, t := range tasks {
+		ids = append(ids, t.ID)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// ciHoldsSet counts the hold_set events of ci holds.
+func (r *mergeRig) ciHoldsSet() int {
+	r.t.Helper()
+	evs, err := r.st.EventsAfter(r.t.Context(), 0, 10_000)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == model.EventHoldSet && strings.HasPrefix(ev.Detail, string(model.HoldCI)+" hold ") {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCIHoldAdoptsAFix(t *testing.T) {
+	t.Run("MG-8_a_green_PR_touching_the_failing_job_becomes_the_fix_and_the_hold_is_not_duplicated", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.ciFixes = &fakeCIFixes{fixes: map[int]bool{prNumber: true}}
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a2")
+		r.until(r.hasEvent("a2", model.EventMergeHeld))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].FixTask != "a1" || hs[0].BaseSHA != redSHA {
+			t.Fatalf("holds = %+v, want one ci hold on a1 for %s", hs, redSHA)
+		}
+		if got := r.taskIDs(); !slices.Equal(got, []model.TaskID{"a1", "a2"}) {
+			t.Errorf("tasks = %v, want no new fix task", got)
+		}
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.until(r.taskIn("a2", model.TaskDone))
+		if got := r.holds(); len(got) != 0 {
+			t.Errorf("holds = %+v, want the hold lifted by the fix's merge", got)
+		}
+		if n := r.ciHoldsSet(); n != 1 {
+			t.Errorf("hold_set events = %d, want 1: the red head must not re-open a hold", n)
+		}
+	})
+
+	t.Run("MG-8_a_PR_that_does_not_fix_the_job_gets_a_new_fix_task", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.ciFixes = &fakeCIFixes{}
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a2")
+		r.until(r.hasEvent("a2", model.EventMergeHeld))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].FixTask == "a1" || hs[0].FixTask == "a2" {
+			t.Errorf("holds = %+v, want a hold on a new fix task", hs)
+		}
+	})
+
+	t.Run("MG-8_an_unfinished_fix_task_of_an_earlier_hold_is_adopted", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.start()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			gone := ownerTask("a0")
+			gone.Project, gone.Shape = projAlpha, model.ShapePR
+			if err := tx.CreateTask(ctx, gone); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "a0", model.TaskCanceled, "gone"); err != nil {
+				return err
+			}
+			fix := ownerTask("f1")
+			fix.Project, fix.Shape, fix.After, fix.Title = projAlpha, model.ShapePR, []model.TaskID{"a0"},
+				CIFixTitle+baseMain
+			return tx.CreateTask(ctx, fix)
+		})
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		if hs := r.holds(); len(hs) != 1 || hs[0].FixTask != "f1" {
+			t.Errorf("holds = %+v, want one ci hold on f1", hs)
+		}
+	})
+
+	t.Run("MG-8_an_unreadable_PR_goes_to_the_owner_and_opens_no_hold", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.ciFixes = &fakeCIFixes{err: errBaseCI}
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a2")
+		r.until(r.taskIn("a2", model.TaskNeedsOwner))
+		if got := r.lastDetail("a2"); !strings.Contains(got, errBaseCI.Error()) {
+			t.Errorf("task detail = %q, want the cause", got)
+		}
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none: an unreadable PR is no verdict", hs)
+		}
+	})
+}
+
+func TestCIHoldLiftedStaysLifted(t *testing.T) {
+	t.Run("MG-8_a_lifted_hold_does_not_re-open_for_the_same_red_head_but_for_a_new_one", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.baseCI = base
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		h := r.holds()[0]
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, h.ID) })
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.holds(); len(got) != 0 {
+			t.Fatalf("holds = %+v, want none for the same red head", got)
+		}
+		if n := r.ciHoldsSet(); n != 1 {
+			t.Errorf("hold_set events = %d, want 1", n)
+		}
+		red2 := redBase()
+		red2.SHA = redSHA2
+		base.set(red2)
+		r.goMerge("a2")
+		r.until(r.hasEvent("a2", model.EventMergeHeld))
+		if hs := r.holds(); len(hs) != 1 || hs[0].BaseSHA != redSHA2 {
+			t.Errorf("holds = %+v, want a new hold for %s", hs, redSHA2)
+		}
+	})
+}
+
+func TestCIHoldFixMergedElsewhere(t *testing.T) {
+	setup := func(t *testing.T, fixes *fakeCIFixes) (*mergeRig, model.Hold) {
+		t.Helper()
+		r := newMergeRig(t, mergeConfig())
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.ciFixes = fixes
+		r.start()
+		return r, r.queuedFixHoldPR(prNumber)
+	}
+	t.Run("MG-8_a_fix_PR_merged_by_someone_else_lifts_the_hold_and_ends_the_duplicates", func(t *testing.T) {
+		r, h := setup(t, &fakeCIFixes{merged: map[int]bool{prNumber: true}})
+		r.advance(CIHoldRecheck)
+		r.until(func() bool { return len(r.holds()) == 0 })
+		r.until(r.taskIn("f1", model.TaskCanceled))
+		r.until(r.taskIn("d1", model.TaskCanceled))
+		want := string(model.HoldCI) + " hold " + h.ID + " lifted: " + CIFixMergedNote + "42"
+		if got := r.events("f1", model.EventHoldLifted); len(got) != 1 || got[0] != want {
+			t.Errorf("hold_lifted = %q, want %q", got, want)
+		}
+	})
+	t.Run("MG-8_an_unreadable_fix_PR_keeps_the_hold", func(t *testing.T) {
+		r, _ := setup(t, &fakeCIFixes{err: errBaseCI})
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIUnreadLog, 1))
+		if hs := r.holds(); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+		if got := r.task("d1").State; got != model.TaskQueued {
+			t.Errorf("d1 = %s, want queued", got)
+		}
+	})
+	t.Run("MG-8_a_fix_PR_not_merged_keeps_the_hold", func(t *testing.T) {
+		r, _ := setup(t, &fakeCIFixes{})
+		r.advance(CIHoldRecheck)
+		r.until(r.loggedN(CIHoldStaysLog, 1))
+		if hs := r.holds(); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+	})
+}
