@@ -134,4 +134,5 @@ Every setting is a flag or an environment variable, never read from the repo:
 | `--timeout`, `--interval` | `FANIN_HEALTH_TIMEOUT`, `FANIN_HEALTH_INTERVAL` | 60 and 1 seconds |
 
 `make build` stamps the version from `git describe`. See it with `fanin version`, in the `version` field of
-`/api/v1/health` and `/api/v1/snapshot`, and as the metric `fanin_build_info{version="..."}`.
+`/api/v1/health` and `/api/v1/snapshot` (next to the `commit`), on the first line of `fanin status`, and as the
+metric `fanin_build_info{version="...",commit="..."}`.

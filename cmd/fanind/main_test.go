@@ -16,9 +16,11 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/watchdog"
 )
 
 const (
@@ -227,4 +229,22 @@ func TestNewScrubber(t *testing.T) {
 	if !errors.Is(err, forge.ErrInvalidRequest) || !strings.Contains(err.Error(), "fanin.yaml") {
 		t.Errorf("err = %v, want ErrInvalidRequest naming fanin.yaml", err)
 	}
+}
+
+// see SCENARIOS WD-12: with no loop: fanin project the watchdog is still fed.
+func TestStartSchedFeedsWithoutProjects(t *testing.T) {
+	sent := make(chan string, 4)
+	clk := clock.NewManual(t0)
+	env := map[string]string{watchdog.EnvSocket: "/run/notify", watchdog.EnvUsec: "180000000"}
+	d := deps{getenv: func(k string) string { return env[k] }, clock: clk,
+		notifySend: func(_, msg string) error { sent <- msg; return nil }}
+	ctx, cancelCause := context.WithCancelCause(t.Context())
+	stop, err := startSched(ctx, cancelCause, config.Config{}, nil, nil, nil, &metrics.Loop{}, slog.New(slog.DiscardHandler), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := <-sent; got != watchdog.Message {
+		t.Errorf("sent %q, want %q", got, watchdog.Message)
+	}
+	stop()
 }

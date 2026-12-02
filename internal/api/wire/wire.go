@@ -47,6 +47,8 @@ type Health struct {
 	Status string `json:"status"`
 	// Version is the build version of the running fanind.
 	Version string `json:"version"`
+	// Commit is the commit fanind was built from.
+	Commit string `json:"commit"`
 	// ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
 	ForgeTokens []ForgeToken `json:"forge_tokens,omitempty"`
 }
@@ -217,7 +219,9 @@ type Lock struct {
 // after=LastSeq to see only later changes.
 type Snapshot struct {
 	// Version is the build version of the running fanind.
-	Version   string     `json:"version"`
+	Version string `json:"version"`
+	// Commit is the commit fanind was built from.
+	Commit    string     `json:"commit"`
 	Projects  []string   `json:"projects"`
 	Tasks     []Task     `json:"tasks"`
 	Runs      []Run      `json:"runs"`

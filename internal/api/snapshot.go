@@ -69,6 +69,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	}
 	snap := wire.Snapshot{
 		Version: version.Version,
+		Commit:  version.CommitID(),
 		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,

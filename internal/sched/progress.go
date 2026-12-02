@@ -71,6 +71,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.expireLeases(ctx, pr.leases); err != nil {
 		return err
 	}
+	s.driverless = 0
 	open := map[model.TaskID]bool{}
 	asked := map[model.TaskID]bool{}
 	for _, q := range pr.questions {
@@ -99,8 +100,30 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
 		return err
 	}
+	s.d.Stats.SetNoDriver(s.driverless)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
+}
+
+// observeGates dates each gate episode when it is first seen and publishes the start of the oldest one (OB-11).
+func (s *Scheduler) observeGates() {
+	now := s.d.Clock.Now()
+	for id := range s.gates {
+		if _, ok := s.gateSince[id]; !ok {
+			s.gateSince[id] = now
+		}
+	}
+	var oldest time.Time
+	for id, at := range s.gateSince {
+		if _, ok := s.gates[id]; !ok {
+			delete(s.gateSince, id)
+			continue
+		}
+		if oldest.IsZero() || at.Before(oldest) {
+			oldest = at
+		}
+	}
+	s.d.Stats.SetOldestGate(oldest, !oldest.IsZero())
 }
 
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
@@ -194,6 +217,9 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)
+	if g.unwatched || g.noGate || len(g.missing) > 0 {
+		s.driverless++
+	}
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
 		return err
 	}

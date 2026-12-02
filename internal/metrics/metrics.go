@@ -39,19 +39,21 @@ var counters = []struct {
 }{
 	{"fanin_runs_started_total", "Runs started.", model.EventRunStarted, ""},
 	{"fanin_nudges_total", "Nudges sent to workers.", model.EventWorkerNudged, ""},
+	{"fanin_reconcile_repairs_total", "Repairs of the reconciliation pass.", model.EventReconciled, ""},
+	{"fanin_late_reports_total", "Results reported after their run was timed out or handed over.", model.EventLateResult, ""},
 	{"fanin_merges_total", "PRs merged.", model.EventMerged, ""},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventHookFailed, AdapterHook},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventNotifyFailed, AdapterNotify},
 }
 
 // Handler serves GET /metrics. A store that cannot be read is a 500 with the cause, never partial numbers.
-func Handler(src Source, log *slog.Logger) http.Handler {
+func Handler(src Source, log *slog.Logger, opts ...Option) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var buf bytes.Buffer
-		if err := Write(r.Context(), &buf, src); err != nil {
+		if err := Write(r.Context(), &buf, src, opts...); err != nil {
 			log.ErrorContext(r.Context(), "metrics: scrape failed", "err", err)
 			http.Error(w, "metrics: the store could not be read: "+err.Error(), http.StatusInternalServerError)
 			return
@@ -62,7 +64,11 @@ func Handler(src Source, log *slog.Logger) http.Handler {
 }
 
 // Write renders every metric to w.
-func Write(ctx context.Context, w *bytes.Buffer, src Source) error {
+func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) error {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	tasks, err := src.TaskCounts(ctx)
 	if err != nil {
 		return fmt.Errorf("metrics: tasks: %w", err)
@@ -75,8 +81,8 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source) error {
 	if err != nil {
 		return fmt.Errorf("metrics: events: %w", err)
 	}
-	fmt.Fprintf(w, "# HELP fanin_build_info Build version of the running fanind.\n# TYPE fanin_build_info gauge\n"+
-		"fanin_build_info{version=%q} 1\n", version.Version)
+	fmt.Fprintf(w, "# HELP fanin_build_info Build version and commit of the running fanind.\n# TYPE fanin_build_info gauge\n"+
+		"fanin_build_info{version=%q,commit=%q} 1\n", version.Version, version.CommitID())
 	projects := projectsOf(tasks, runs, events)
 	var states []string
 	for _, s := range model.AllTaskStates {
@@ -102,7 +108,15 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source) error {
 			fmt.Fprintf(w, "%s{%s} %d\n", c.name, label, lookup(events, p, string(c.event)))
 		}
 	}
+	loopGauge(w, "fanin_tasks_without_driver", "Open tasks the last reconciliation pass found without a driver.", int64(o.loop.NoDriver()))
+	loopGauge(w, "fanin_oldest_gate_episode_seconds", "Age of the oldest open gate episode.", o.age())
+	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
+		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	return nil
+}
+
+func loopGauge(w *bytes.Buffer, name, help string, n int64) {
+	fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, help, name, name, n)
 }
 
 func gauge(w *bytes.Buffer, name, help string, projects, states []string, counts []store.Count) {

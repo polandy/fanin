@@ -45,7 +45,8 @@ fanin --daemon-url http://127.0.0.1:7420 status          # every project, in con
 fanin --daemon-url http://127.0.0.1:7420 status alpha    # only alpha
 ```
 
-`--daemon-url` falls back to `$FANIN_URL`. Each line shows:
+`--daemon-url` falls back to `$FANIN_URL`. The first line is `fanind <version> (<commit>)`, the build of the
+running daemon. Each project line shows:
 
 - `loop=active|idle`: whether a task of the project is running, in its gates or in post-merge.
 - `worker=<n>`: the workers still running.
@@ -382,8 +383,14 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
-  `fanin_adapter_errors_total`. It needs no token: bind `listen` to a trusted interface. An unreadable store is a
-  500.
+  `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
+  `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
+  `fanin_oldest_gate_episode_seconds`;
+  `fanin_build_info` carries `version` and `commit`. It needs no token: bind `listen` to a trusted interface. An
+  unreadable store is a 500.
+- The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
+  loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
+  60 s.
 - `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
   number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the

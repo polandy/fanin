@@ -1,0 +1,92 @@
+package metrics
+
+import (
+	"sync/atomic"
+	"time"
+
+	"github.com/polandy/fanin/internal/clock"
+)
+
+// Loop holds the numbers only the scheduler loop knows. The loop sets them, a scrape reads them; every method
+// takes a nil receiver, so a daemon without a loop passes none.
+type Loop struct {
+	noDriver  atomic.Int64
+	avoided   atomic.Int64
+	gateSince atomic.Int64
+}
+
+// SetNoDriver records how many open tasks the last reconciliation pass found without a driver.
+func (l *Loop) SetNoDriver(n int) {
+	if l != nil {
+		l.noDriver.Store(int64(n))
+	}
+}
+
+// NoDriver is the count SetNoDriver recorded.
+func (l *Loop) NoDriver() int {
+	if l == nil {
+		return 0
+	}
+	return int(l.noDriver.Load())
+}
+
+// NudgeAvoided counts a nudge the loop withheld because the budget was spent.
+func (l *Loop) NudgeAvoided() {
+	if l != nil {
+		l.avoided.Add(1)
+	}
+}
+
+// NudgesAvoided is the number of withheld nudges since the process started.
+func (l *Loop) NudgesAvoided() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.avoided.Load()
+}
+
+// SetOldestGate records when the oldest open gate episode began; ok false says no episode is open.
+func (l *Loop) SetOldestGate(since time.Time, ok bool) {
+	if l == nil {
+		return
+	}
+	if !ok {
+		l.gateSince.Store(0)
+		return
+	}
+	l.gateSince.Store(since.UnixNano())
+}
+
+// OldestGate returns the start of the oldest open gate episode.
+func (l *Loop) OldestGate() (time.Time, bool) {
+	if l == nil {
+		return time.Time{}, false
+	}
+	n := l.gateSince.Load()
+	if n == 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(0, n).UTC(), true
+}
+
+// Option adds a source of numbers to a scrape.
+type Option func(*options)
+
+type options struct {
+	loop *Loop
+	clk  clock.Clock
+}
+
+// WithLoop adds the loop's numbers; clk dates the age of the oldest gate episode.
+func WithLoop(l *Loop, clk clock.Clock) Option {
+	return func(o *options) { o.loop, o.clk = l, clk }
+}
+
+// age is the seconds since the oldest gate episode began, 0 without one.
+func (o options) age() int64 {
+	since, ok := o.loop.OldestGate()
+	if !ok || o.clk == nil {
+		return 0
+	}
+	return max(0, int64(o.clk.Now().Sub(since)/time.Second))
+}
