@@ -15,9 +15,11 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/version"
 )
 
 const (
+	buildLinePrefix = "fanind "
 	statusToken = "owner-secret"
 	projAlpha   = "alpha"
 	projGamma   = "gamma"
@@ -101,7 +103,24 @@ func fillStatus(t *testing.T, st *store.Store) {
 func statusRun(t *testing.T, url string, args ...string) (int, []string, string) {
 	t.Helper()
 	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, append([]string{"status"}, args...)...)
-	return code, strings.Split(strings.TrimSuffix(out, "\n"), "\n"), errOut
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) > 0 && strings.HasPrefix(lines[0], buildLinePrefix) {
+		lines = lines[1:]
+	}
+	return code, lines, errOut
+}
+
+// see SCENARIOS BV-2: status leads with the daemon's version and commit.
+func TestStatusBuild(t *testing.T) {
+	_, _, url := startDaemon(t)
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "status")
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	want := "fanind " + version.Version + " (" + version.CommitID() + ")\n"
+	if !strings.HasPrefix(out, want) {
+		t.Errorf("status = %q, want it to start with %q", out, want)
+	}
 }
 
 func TestStatus(t *testing.T) {

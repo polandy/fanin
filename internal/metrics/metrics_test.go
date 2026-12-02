@@ -156,3 +156,7 @@ type brokenSource struct{}
 func (brokenSource) TaskCounts(context.Context) ([]store.Count, error)  { return nil, errBroken }
 func (brokenSource) RunCounts(context.Context) ([]store.Count, error)   { return nil, errBroken }
 func (brokenSource) EventCounts(context.Context) ([]store.Count, error) { return nil, errBroken }
+
+func newRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
+
+func newGet() *http.Request { return httptest.NewRequest(http.MethodGet, "/metrics", nil) }
