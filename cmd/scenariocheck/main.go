@@ -1,0 +1,61 @@
+// Command scenariocheck fails when a scenario ID of the acceptance list has no test, no exception and no open mark.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/polandy/fanin/internal/scenariocheck"
+)
+
+const (
+	exitFail  = 1
+	exitUsage = 2
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("scenariocheck", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	strict := fs.Bool("strict", false, "exit 1 when a scenario has no test, exception or open mark")
+	scenarios := fs.String("scenarios", "docs/dev/scenarios.md", "the acceptance list")
+	exceptions := fs.String("exceptions", "scripts/scenario-exceptions.txt", "retired or out-of-repo scenarios (ID<TAB>reason)")
+	open := fs.String("open", "scripts/scenario-open.txt", "scenarios without a test yet (ID<TAB>reason)")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	dirs := fs.Args()
+	if len(dirs) == 0 {
+		dirs = []string{"cmd", "internal", "pkg"}
+	}
+	res, err := scenariocheck.Check(scenariocheck.Options{Scenarios: *scenarios, Dirs: dirs, Exceptions: *exceptions, Open: *open})
+	switch {
+	case errors.Is(err, scenariocheck.ErrInput):
+		fmt.Fprintln(stderr, err)
+		return exitUsage
+	case err != nil:
+		fmt.Fprintln(stderr, err)
+		return exitFail
+	}
+	for _, l := range res.Report() {
+		fmt.Fprintln(stdout, l)
+	}
+	if len(res.Open) > 0 {
+		fmt.Fprintf(stdout, "open (no test yet): %d: %v\n", len(res.Open), res.Open)
+	}
+	if len(res.Unknown) > 0 {
+		fmt.Fprintf(stderr, "scenariocheck: tests cite IDs that %s does not define: %v; fix the ID in the test or add the scenario\n", *scenarios, res.Unknown)
+		return exitFail
+	}
+	if n := res.MissingSections(); *strict && n > 0 {
+		fmt.Fprintf(stderr, "scenariocheck: %d section(s) have scenarios without a test; add a test or an open mark in %s\n", n, *open)
+		return exitFail
+	}
+	return 0
+}

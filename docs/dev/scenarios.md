@@ -496,6 +496,21 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: two tasks blocked on a red CI outside their diff held both slots of `max_parallel: 2`, so the queued CI
   fix never started. Test: `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
 
+**AW-31**
+- Given: a worker that keeps sending `fanin_progress` heartbeats but makes no headway (the same step again and
+  again).
+- Then: every heartbeat restarts the `stall` and `worker_timeout` clocks, so neither fires and the run holds its
+  slot; the owner needs a progress-without-change signal to see it.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
+**AW-32**
+- Given: a worker blocked in `fanin_ask` that the owner does not answer.
+- Then: the stall is spared (AW-10) and the question stays open; the owner needs a reminder after a limit, or the
+  run a bound, so the slot is not held for ever.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.
