@@ -218,13 +218,13 @@ func TestLastCIBase(t *testing.T) {
 	t.Run("MG-8_the_newest_ci_hold_with_a_base_head_counts_even_when_lifted", func(t *testing.T) {
 		st, _ := newStore(t)
 		ctx := context.Background()
-		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != "" {
+		if got, err := st.LastCIBase(ctx, cursorAlpha); err != nil || got != "" {
 			t.Fatalf("LastCIBase with no hold = %q %v, want empty", got, err)
 		}
-		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1", BaseSHA: shaABC})
-		setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t2"})
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1", BaseSHA: shaABC})
+		setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t2"})
 		liftHold(t, st, id)
-		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != shaABC {
+		if got, err := st.LastCIBase(ctx, cursorAlpha); err != nil || got != shaABC {
 			t.Errorf("LastCIBase = %q %v, want abc", got, err)
 		}
 		if got, err := st.LastCIBase(ctx, "beta"); err != nil || got != "" {
@@ -236,9 +236,9 @@ func TestLastCIBase(t *testing.T) {
 func TestSetHoldFix(t *testing.T) {
 	t.Run("MG-8_re-points_an_active_ci_hold_and_appends_hold_set", func(t *testing.T) {
 		st, _ := newStore(t)
-		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1"})
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
 		mustTx(t, st, func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, id, "t2") })
-		hs, err := st.Holds(t.Context(), "alpha")
+		hs, err := st.Holds(t.Context(), cursorAlpha)
 		if err != nil || len(hs) != 1 || hs[0].FixTask != "t2" {
 			t.Fatalf("holds = %+v %v, want the fix task t2", hs, err)
 		}
@@ -254,8 +254,8 @@ func TestSetHoldFix(t *testing.T) {
 	})
 	t.Run("MG-8_refuses_a_lifted_hold_and_a_hold_of_another_kind", func(t *testing.T) {
 		st, _ := newStore(t)
-		ci := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1"})
-		stop := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldStop})
+		ci := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
+		stop := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldStop})
 		liftHold(t, st, ci)
 		err := st.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, ci, "t2") })
 		if !errors.Is(err, ErrNotFound) {
