@@ -1,0 +1,105 @@
+package sched
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const stallLimit = 30 * time.Minute
+
+// stalledRig is a project whose only ready task waits behind a task that holds PR heldPR open.
+func stalledRig(t *testing.T) *harness {
+	t.Helper()
+	cfg := testConfig()
+	cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+	h := newHarness(t, cfg)
+	h.withOwner()
+	h.seedOpenPR("a1", model.TaskNeedsOwner)
+	h.addTask(ownerTask("a2"))
+	h.start()
+	return h
+}
+
+func (h *harness) stallQuestions() []model.OwnerQuestion {
+	h.t.Helper()
+	var out []model.OwnerQuestion
+	for _, q := range h.openQuestions() {
+		if q.Kind == model.QuestionStalled {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// see SCENARIOS WD-13
+func TestStalledLoop(t *testing.T) {
+	t.Run("WD-13_ready_task_no_worker_and_no_event_for_the_limit_asks_once_with_the_cause", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		q := h.stallQuestions()[0]
+		if q.TaskID != "a2" || q.Project != projAlpha || !strings.Contains(q.Question, "a1") ||
+			!strings.Contains(q.Question, "#7") || q.Recommended < 1 || q.Recommended > len(q.Options) {
+			t.Errorf("question = %+v, want one for a2 naming the open PR #7 of a1 and a recommendation", q)
+		}
+		if got := h.task("a2").State; got != model.TaskNeedsOwner {
+			t.Errorf("a2 = %s, want needs_owner while the question is open", got)
+		}
+		if !strings.Contains(h.logs.String(), "sched: ready task skipped") || !strings.Contains(h.logs.String(), "task_id=a2") {
+			t.Errorf("log lacks the skip reason of a2:\n%s", h.logs.String())
+		}
+		if h.stats.Stalled() != 1 || h.stats.StallAlarms() != 1 {
+			t.Errorf("stalled = %d, alarms = %d, want 1 and 1", h.stats.Stalled(), h.stats.StallAlarms())
+		}
+		h.advance(2 * stallLimit)
+		if n := len(h.stallQuestions()); n != 1 {
+			t.Errorf("stall questions after more waiting = %d, want still one", n)
+		}
+	})
+
+	t.Run("WD-13_an_event_inside_the_limit_restarts_the_count", func(t *testing.T) {
+		h := stalledRig(t)
+		h.advance(stallLimit - time.Minute)
+		h.advance(stallLimit - time.Minute)
+		if n := len(h.stallQuestions()); n != 0 {
+			t.Fatalf("stall questions = %d, want none: an event came inside each window", n)
+		}
+		h.clk.Advance(time.Minute)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+	})
+
+	t.Run("WD-13_no_ready_task_asks_nothing", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.start()
+		h.advance(stallLimit)
+		h.advance(stallLimit)
+		if n := len(h.stallQuestions()); n != 0 {
+			t.Errorf("stall questions = %d, want none without a ready task", n)
+		}
+		if h.stats.Stalled() != 0 {
+			t.Errorf("stalled = %d, want 0", h.stats.Stalled())
+		}
+	})
+
+	t.Run("WD-13_without_an_owner_channel_it_logs_and_counts", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return h.stats.StallAlarms() == 1 })
+		if n := len(h.openQuestions()); n != 0 {
+			t.Errorf("open questions = %d, want none without an owner channel", n)
+		}
+	})
+}
