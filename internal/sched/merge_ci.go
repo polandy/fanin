@@ -126,9 +126,10 @@ func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, erro
 	return h.ID, nil
 }
 
-// baseCI reads the base branch before a merge, but not for the fix task of a hold (fixFor): a green head lifts a standing ci hold, a red one sets a hold with a
-// fix task, and an unreadable read goes to the owner. A head red on merge.head_only_checks alone opens no hold and
-// lets the merge through a standing one: only a merge can turn those checks green (SCENARIOS MG-8).
+// baseCI reads the base branch before a merge, not for the fix task of a hold (fixFor): a green head lifts a
+// standing ci hold, a red one sets a hold with a fix task, and an unreadable read goes to the owner. A head red
+// on merge.head_only_checks alone opens no hold and lets the merge through a standing one: only a merge can turn
+// those checks green (SCENARIOS MG-8).
 func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end mergeEnd, stop, through bool) {
 	if s.d.BaseCI == nil || fixFor != "" {
 		return mergeEnd{}, false, false
@@ -331,7 +332,8 @@ func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.T
 	return out, nil
 }
 
-// mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it or the holds are unreadable.
+// mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it
+// or the holds are unreadable.
 func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
 	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, ciThrough)
 	if err != nil {

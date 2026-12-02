@@ -172,7 +172,44 @@ func TestMergedOutsideLeavesGating(t *testing.T) {
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, MergedOutsideDetail) {
 			t.Errorf("task detail = %q, want %q...", got, MergedOutsideDetail)
 		}
+		if evs := r.events("a1", model.EventMerged); len(evs) != 1 || evs[0] != MergedOutsideDetail+"42" {
+			t.Errorf("merged events = %q, want one %q", evs, MergedOutsideDetail+"42")
+		}
+		if got := r.run(run.ID).State; got != model.RunSucceeded {
+			t.Errorf("run state = %s, want %s", got, model.RunSucceeded)
+		}
 		r.noMerge()
+	})
+
+	t.Run("MG-8_a_fix_task_merged_elsewhere_lifts_its_hold_and_cancels_the_unstarted_fixes", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), mergedPR())
+		r.ciFixes = &fakeCIFixes{merged: map[int]bool{prNumber: true}}
+		r.start()
+		run := r.startPR("f1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			dupe := ownerTask("d1")
+			dupe.Project, dupe.Shape, dupe.Title = projAlpha, model.ShapePR, CIFixTitle+baseMain+": other"
+			if err := tx.CreateTask(ctx, dupe); err != nil {
+				return err
+			}
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
+				FixTask: "f1", BaseSHA: redSHA})
+			return err
+		})
+		r.report(run, donePR)
+		r.until(r.taskIn("f1", model.TaskDone))
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want the hold lifted", hs)
+		}
+		r.until(r.taskIn("d1", model.TaskCanceled))
+	})
+
+	t.Run("MG-8_without_a_merge_reader_a_closed_PR_goes_to_the_owner", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), mergedPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	})
 
 	t.Run("MG-8_a_closed_unmerged_PR_goes_to_the_owner", func(t *testing.T) {

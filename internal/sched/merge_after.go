@@ -104,7 +104,8 @@ func hookFailedDetail(j mergeJob, why, stopped, hold string) string {
 }
 
 // closedPR settles a PR that is not open: one merged outside fanind ends the task merged, any other goes to the
-// owner. The merge state is read off the loop; an unreadable one is no verdict (SCENARIOS MG-8).
+// owner. The merge state is read off the loop, and so is the lift of the ci hold the task fixed; an unreadable
+// state is no verdict (SCENARIOS MG-8).
 func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	if s.d.CIFixes == nil {
 		return s.blockAnalysis(ctx, p, run, why)
@@ -112,6 +113,9 @@ func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Ru
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	safego.Go(ctx, log, func(ctx context.Context) {
 		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
+		if err == nil && merged {
+			err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
+		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
@@ -132,28 +136,25 @@ func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Ru
 	return nil
 }
 
-// mergedOutside records the merge of the run's PR that somebody else made, lifts the ci hold the task was fixing
-// and ends the task merged; the post-merge hook does not run.
+// liftFixed lifts the ci hold whose fix task is task, if one stands, like a fix PR merged elsewhere.
+func (s *Scheduler) liftFixed(ctx context.Context, p config.Project, task model.TaskID, why string) error {
+	h, ok, err := s.activeCIHold(ctx, p.Name, task)
+	if err != nil || !ok {
+		return err
+	}
+	_, err = s.liftBecause(ctx, p, h, why)
+	return err
+}
+
+// mergedOutside records the merge of the run's PR that somebody else made and ends the task merged; the post-merge
+// hook does not run.
 func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	j := mergeJob{p: p, run: run, pr: pr}
 	detail := MergedOutsideDetail + strconv.Itoa(pr)
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Detail: detail}); err != nil {
-			return err
-		}
-		holds, err := tx.Holds(ctx, p.Name)
-		if err != nil {
-			return err
-		}
-		for _, h := range holds {
-			if h.Kind == model.HoldCI && h.FixTask == run.TaskID {
-				if err := tx.LiftHoldBecause(ctx, h.ID, detail); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, Detail: detail})
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
