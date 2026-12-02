@@ -99,3 +99,50 @@ func TestDeploySelfRecord(t *testing.T) {
 		t.Errorf("calls:\n%s", calls)
 	}
 }
+
+// see SCENARIOS DP-4: a failed upgrade (build, doctor, smoke or rollback) records nothing as deployed.
+func TestDeploySelfFailedUpgradeRecordsNoDeploy(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "scripts", "upgrade.sh"), "#!/bin/sh\necho \"upgrade $*\" >> \"$CALLS\"\nexit 1\n")
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err == nil {
+		t.Fatalf("deploy succeeded on a failed upgrade:\n%s", out)
+	}
+	if calls := e.log(t); !strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deployed") {
+		t.Errorf("calls:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-4: a merge that touches neither the daemon nor the web UI deploys nothing.
+func TestDeploySelfSkipsDocsOnlyMerge(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	repo := e.environ[len(e.environ)-3][len("FANIN_REPO="):]
+	base, _ := run(t, e.dir, nil, "git", "-C", repo, "rev-parse", "HEAD")
+	e.environ = append(e.environ, "FANIN_DEPLOYED="+strings.TrimSpace(base))
+	write(t, filepath.Join(repo, "docs", "a.md"), "x\n")
+	for _, c := range [][]string{{"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "docs"}, {"push", "-q", "origin", "HEAD:refs/heads/main"}} {
+		if o, err := run(t, repo, nil, "git", c...); err != nil {
+			t.Fatalf("git %v: %v\n%s", c, err, o)
+		}
+	}
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err != nil || !strings.Contains(out, "nothing to deploy") {
+		t.Fatalf("deploy = %v, want a skip:\n%s", err, out)
+	}
+	if calls := e.log(t); strings.Contains(calls, "upgrade ") {
+		t.Errorf("a docs-only merge ran the upgrade:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-4: a deploy reports the deployed commit as an event through the configured command.
+func TestDeploySelfReportsEvent(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "event"), "#!/bin/sh\necho \"event $*\" >> \"$CALLS\"\n")
+	e.environ = append(e.environ, "FANIN_DEPLOY_EVENT_CMD="+filepath.Join(e.dir, "fakebin", "event"))
+	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
+		t.Fatalf("deploy: %v\n%s", err, out)
+	}
+	if calls := e.log(t); !strings.Contains(calls, "event deployed ") {
+		t.Errorf("no event:\n%s", calls)
+	}
+}
