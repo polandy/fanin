@@ -240,7 +240,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
-		h.sql(`UPDATE tasks SET state = 'canceled' WHERE id = 'a3'`)
+		h.cancelTask("a3")
 		h.sql(`UPDATE tasks SET updated_at = updated_at + 1 WHERE id = 'a2'`)
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: projAlpha, TaskID: "a3"})
