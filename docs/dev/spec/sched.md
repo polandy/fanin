@@ -274,7 +274,12 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks. A PR task with fewer than
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
-  an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>`.
+  an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records
+  that it waits on the key (`suspect_waits`, event `suspect_wait`, BR-6).
+  When a task merges that is the `fix_task` of a key, each task still waiting on the key and still `paused` is
+  queued again (`task_resumed` with `resumed: fix task <id> merged, <key> was red outside the diff`) and every wait
+  on the key is dropped, so a second merge resumes nothing. A waiter the owner moved on is only forgotten. fanind
+  does not read main's checks: the new run's own verify decides, and a still red key pauses it again (BR-5).
 
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 

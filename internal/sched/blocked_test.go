@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -237,6 +238,89 @@ func TestBlockedVerifyRed(t *testing.T) {
 		}
 		if got := r.fixTasks(); len(got) != 0 {
 			t.Errorf("fix tasks = %v, want none", got)
+		}
+	})
+
+	t.Run("BR-6_two_tasks_paused_on_the_same_red_test_resume_once_when_its_fix_merges", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		var runs []model.Run
+		for _, id := range []model.TaskID{"a1", "a2"} {
+			run := r.startPR(id, "")
+			r.report(run, verifyRed("12"))
+			r.nudgedWith(run, 1)
+			runs = append(runs, run)
+		}
+		for i, id := range []model.TaskID{"a1", "a2"} {
+			r.until(r.runIn(runs[i].ID, model.RunWorking))
+			r.report(runs[i], verifyRed("12"))
+			r.until(r.taskIn(id, model.TaskPaused))
+			if got := r.events(id, model.EventSuspectWait); !slices.Equal(got, []string{suspectPath}) {
+				t.Errorf("suspect_wait events of %s = %q, want the test", id, got)
+			}
+		}
+		fixes := r.fixTasks()
+		if len(fixes) != 1 {
+			t.Fatalf("fix tasks = %v, want one", fixes)
+		}
+		fix := fixes[0].ID
+		merge := func() {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: fix,
+					Detail: MergedDetail + "#9"})
+				return err
+			})
+		}
+		merge()
+		want := []string{fmt.Sprintf(FixMergedDetail, fix, suspectPath)}
+		for _, id := range []model.TaskID{"a1", "a2"} {
+			r.until(func() bool { return len(r.events(id, model.EventTaskResumed)) > 0 })
+			if got := r.events(id, model.EventTaskResumed); !slices.Equal(got, want) {
+				t.Errorf("task_resumed events of %s = %q, want %q", id, got, want)
+			}
+		}
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			got, err := tx.SuspectWaiters(ctx, projAlpha, suspectPath)
+			if err != nil || len(got) != 0 {
+				t.Errorf("waiters = %v, %v; want none", got, err)
+			}
+			return nil
+		})
+		merge()
+		r.quiet()
+		for _, id := range []model.TaskID{"a1", "a2"} {
+			if got := r.events(id, model.EventTaskResumed); len(got) != 1 {
+				t.Errorf("task_resumed events of %s = %q after a second merge, want still one", id, got)
+			}
+		}
+	})
+
+	t.Run("BR-6_a_task_the_owner_resumed_is_not_resumed_again", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startAnalysis("a1")
+		r.report(run, verifyRed("12"))
+		r.until(r.taskIn("a1", model.TaskPaused))
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "f1", Project: projAlpha, Shape: model.ShapePR,
+				State: model.TaskDone, Title: "fix"}); err != nil {
+				return err
+			}
+			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: suspectPath, TaskID: "a9",
+				FixTask: "f1"}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskQueued, "by hand")
+		})
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: "f1"})
+			return err
+		})
+		r.quiet()
+		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
+			t.Errorf("task_resumed events = %q, want none", got)
 		}
 	})
 }

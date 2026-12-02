@@ -50,6 +50,9 @@ const (
 	EventReconciled EventType = "reconciled"
 	// EventSuspectTest records a test a worker found red outside its diff; its detail is the test (SCENARIOS BR-2).
 	EventSuspectTest EventType = "suspect_test"
+	// EventSuspectWait records a task paused on a suspect test until its fix task merges; its detail is the test
+	// (SCENARIOS BR-6).
+	EventSuspectWait EventType = "suspect_wait"
 	// EventWorkerStopped records the stop signal of a worker's agent hooks; its detail is a StopDetail (AW-22).
 	EventWorkerStopped EventType = "worker_stopped"
 	// EventQuarantined records a store event the scheduler skipped after its handler failed too often; its detail
@@ -82,7 +85,7 @@ var AllEventTypes = []EventType{
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
-	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventWorkerStopped,
+	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 }
 

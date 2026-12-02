@@ -77,3 +77,56 @@ func TestSuspectTests(t *testing.T) {
 		})
 	}
 }
+
+func TestSuspectWaits(t *testing.T) {
+	t.Run("BR-6_a_wait_is_kept_once_per_task_and_test_and_dropped_on_its_own", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "a1", "a2", "f1")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, id := range []model.TaskID{"a1", "a2", "a1"} {
+				if err := tx.AddSuspectWait(ctx, project, suspectFile, id); err != nil {
+					return err
+				}
+			}
+			return tx.AddSuspectTest(ctx, model.SuspectTest{Project: project, Test: suspectFile, TaskID: "a2",
+				FixTask: "f1"})
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			got, err := tx.SuspectWaiters(ctx, project, suspectFile)
+			if err != nil {
+				return err
+			}
+			if diff := cmp.Diff([]model.TaskID{"a1", "a2"}, got); diff != "" {
+				t.Errorf("waiters (-want +got):\n%s", diff)
+			}
+			fixed, err := tx.FixedSuspects(ctx, project, "f1")
+			if diff := cmp.Diff([]string{suspectFile}, fixed); diff != "" || err != nil {
+				t.Errorf("fixed suspects (-want +got):\n%s err=%v", diff, err)
+			}
+			return tx.DropSuspectWait(ctx, suspectFile, "a1")
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			got, err := tx.SuspectWaiters(ctx, project, suspectFile)
+			if diff := cmp.Diff([]model.TaskID{"a2"}, got); diff != "" || err != nil {
+				t.Errorf("waiters after a drop (-want +got):\n%s err=%v", diff, err)
+			}
+			return nil
+		})
+		if diff := cmp.Diff([]model.EventType{model.EventTaskCreated, model.EventSuspectWait},
+			eventTypes(t, s, "a1")); diff != "" {
+			t.Errorf("events of a1 (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("BR-6_a_wait_without_project_test_or_task_is_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		for _, c := range [][3]string{{"", suspectFile, "a1"}, {project, "", "a1"}, {project, suspectFile, ""}} {
+			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+				return tx.AddSuspectWait(ctx, c[0], c[1], model.TaskID(c[2]))
+			})
+			if !errors.Is(err, ErrInvalid) {
+				t.Errorf("wait %q: err = %v, want ErrInvalid", c, err)
+			}
+		}
+	})
+}
