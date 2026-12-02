@@ -194,17 +194,17 @@ func TestGoHoldPauseCommands(t *testing.T) {
 	t.Run("MG-8_hold_add_ci_opens_a_ci_hold_for_a_queued_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "fix1", Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
-		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", "fix1",
+		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
 			flagReason, "job timeout")
 		if code != cli.ExitOK || !strings.HasPrefix(out, projAlpha+": ci hold ") {
 			t.Fatalf("hold add ci: exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
 		holds, err := st.AllHolds(context.Background())
-		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" {
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != fixOne {
 			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
 		}
 		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", "nope"); code == cli.ExitOK {
@@ -214,12 +214,12 @@ func TestGoHoldPauseCommands(t *testing.T) {
 	t.Run("MG-8_hold_fix_points_a_ci_hold_at_an_existing_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			for _, id := range []model.TaskID{"fix1", "fix2"} {
+			for _, id := range []model.TaskID{fixOne, "fix2"} {
 				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR}); err != nil {
 					return err
 				}
 			}
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, FixTask: "fix1"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, FixTask: fixOne})
 			return err
 		}); err != nil {
 			t.Fatal(err)
@@ -453,3 +453,6 @@ func TestWaitCommand(t *testing.T) {
 		}
 	})
 }
+
+// fixOne is the fix task ID the hold tests share.
+const fixOne = "fix1"

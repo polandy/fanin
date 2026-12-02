@@ -221,10 +221,10 @@ func TestLastCIBase(t *testing.T) {
 		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != "" {
 			t.Fatalf("LastCIBase with no hold = %q %v, want empty", got, err)
 		}
-		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1", BaseSHA: "abc"})
+		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1", BaseSHA: shaABC})
 		setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t2"})
 		liftHold(t, st, id)
-		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != "abc" {
+		if got, err := st.LastCIBase(ctx, "alpha"); err != nil || got != shaABC {
 			t.Errorf("LastCIBase = %q %v, want abc", got, err)
 		}
 		if got, err := st.LastCIBase(ctx, "beta"); err != nil || got != "" {
@@ -267,3 +267,6 @@ func TestSetHoldFix(t *testing.T) {
 		}
 	})
 }
+
+// shaABC is the commit SHA the hold and loop tests share.
+const shaABC = "abc"
