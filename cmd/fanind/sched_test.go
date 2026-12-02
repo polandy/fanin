@@ -210,11 +210,12 @@ const (
 	ghBadGateway = "HTTP 502"
 	gitOrigin    = "origin"
 	gitGetURL    = "get-url"
+	gitRemote    = "remote"
 	ghRepoFlag   = "--repo"
 )
 
 var (
-	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, "remote", gitGetURL, gitOrigin}
+	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, "--json", ghViewFields}
 	baseArgv   = []string{"gh", "api", "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}

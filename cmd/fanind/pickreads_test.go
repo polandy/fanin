@@ -29,7 +29,7 @@ func readsFor(t *testing.T, kind forge.Kind, f listForge) (pickReads, *testutil.
 		t.Fatal(err)
 	}
 	r := testutil.NewRecordingRunner(t)
-	r.Expect([]string{"git", "-C", readsDir, "remote", gitGetURL, gitOrigin}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
+	r.Expect([]string{"git", "-C", readsDir, gitRemote, gitGetURL, gitOrigin}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
 	return pickReads{forges: &forges{res: res, runner: r}, runner: r}, r
 }
 
