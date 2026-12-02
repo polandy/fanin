@@ -67,11 +67,15 @@ func TestStallMetrics(t *testing.T) {
 		loop.SetNoDriver(3)
 		loop.NudgeAvoided()
 		loop.NudgeAvoided()
+		loop.SetStalled(2)
+		loop.StallAlarm()
 		loop.SetOldestGate(t0.Add(-90*time.Second), true)
 		body := scrapeWith(t, openStore(t), metrics.WithLoop(loop, clk))
 		for _, want := range []string{
 			`fanin_tasks_without_driver 3`,
 			`fanin_nudges_avoided_total 2`,
+			`fanin_stalled_projects 2`,
+			`fanin_stall_alarms_total 1`,
 			`fanin_oldest_gate_episode_seconds 90`,
 		} {
 			if !hasLine(body, want) {
@@ -88,6 +92,8 @@ func TestStallMetrics(t *testing.T) {
 		var loop *metrics.Loop
 		loop.SetNoDriver(1)
 		loop.NudgeAvoided()
+		loop.SetStalled(1)
+		loop.StallAlarm()
 		loop.SetOldestGate(time.Now(), true)
 	})
 }

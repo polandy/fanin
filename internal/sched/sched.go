@@ -176,6 +176,9 @@ type Scheduler struct {
 	// reconciliation pass found without a driver.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
+	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
+	stalled   map[string]bool
+	stallWake time.Time
 	// applied counts the runtime events and stream ends the loop handled.
 	applied atomic.Int64
 }
@@ -196,7 +199,7 @@ func New(d Deps) (*Scheduler, error) {
 		reviewFails: map[model.TaskID]reviewFails{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
-		errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
+		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -298,6 +301,9 @@ func (s *Scheduler) step(ctx context.Context) {
 		err = s.dispatch(ctx)
 	}
 	if err == nil {
+		err = s.watchStalls(ctx)
+	}
+	if err == nil {
 		err = s.payOwed(ctx)
 	}
 	if err == nil {
@@ -365,6 +371,7 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
 		next = at
 	}
+	next = earliest(next, s.stallWake)
 	if next.IsZero() {
 		return nil, nil
 	}

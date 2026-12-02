@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -120,5 +121,23 @@ func TestProjectReads(t *testing.T) {
 	projects, err := s.Projects(ctx)
 	if err != nil || len(projects) != 2 || projects[0] != project || projects[1] != projectB {
 		t.Fatalf("Projects = %v, %v; want proj-a, proj-b", projects, err)
+	}
+}
+
+// see SCENARIOS WD-13
+func TestLastEventAtIsTheProjectsNewestEvent(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	if _, ok, err := s.LastEventAt(ctx, project); err != nil || ok {
+		t.Fatalf("LastEventAt on an empty log = ok %v, %v; want none", ok, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
+	clk.Advance(time.Hour)
+	other := task("t2")
+	other.Project = projectB
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, other) })
+	got, ok, err := s.LastEventAt(ctx, project)
+	if err != nil || !ok || !got.Equal(t0) {
+		t.Errorf("LastEventAt = %v, %v, %v; want %v from the project's own event", got, ok, err, t0)
 	}
 }

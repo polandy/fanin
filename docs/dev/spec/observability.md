@@ -23,6 +23,8 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate); 0 until the first pass (OB-11) |
 | `fanin_nudges_avoided_total` | counter | | nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent; counted in the process, so it restarts at 0 (OB-11) |
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
+| `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
+| `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` needs no token, like the snapshot;

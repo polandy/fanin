@@ -1198,6 +1198,18 @@ These scenarios cover how a hung loop is detected and killed.
   and retried.
 - Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
 
+**WD-13**
+- Given: a project with `loop: fanin` and `loop_stall_after` (default 30 min) that has a ready task, no
+  worker (no run, picker or planner in a slot) and no event for `loop_stall_after`, for example a pile-up deadlock.
+- Then: the loop logs `ready task skipped` with the reason for each ready task (open PR of one-PR-per-project, a
+  hold, or "no cause found"), logs `project loop stalled`, opens one `stalled` owner question on the oldest ready
+  task that names the project, the quiet time, the cause of each task and a recommended action, and counts it in
+  `fanin_stalled_projects` and `fanin_stall_alarms_total`. The question moves no task. An event inside the window
+  restarts the count; it asks nothing without a ready task; a paused or error-held project is skipped; while the
+  question is open it asks no second one; it closes the question once a worker runs or no task is ready. Without an
+  owner channel it only logs and counts.
+- Source: —. Test: `internal/sched/stalled_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.

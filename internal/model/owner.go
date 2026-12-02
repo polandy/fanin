@@ -51,10 +51,13 @@ const (
 	QuestionStuck QuestionKind = "stuck"
 	// QuestionTool is asked through the worker's fanin_ask tool; the answer is its tool result (see SCENARIOS AW-24).
 	QuestionTool QuestionKind = "tool"
+	// QuestionStalled asks the owner about a project whose loop sat idle with ready tasks; the answer only
+	// acknowledges it (see SCENARIOS WD-13).
+	QuestionStalled QuestionKind = "stalled"
 )
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionStalled}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

@@ -55,6 +55,7 @@
     "/settings/gate/github/watch_timeout": "default",
     "/settings/host": "projects/alpha.yaml:2",
     "/settings/loop": "default",
+    "/settings/loop_stall_after": "default",
     "/settings/max_parallel": "projects/alpha.yaml:7",
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
@@ -109,6 +110,7 @@
     },
     "host": "local",
     "loop": "bash",
+    "loop_stall_after": "30m0s",
     "max_parallel": 2,
     "merge": {
       "lock_lease": "10m0s",

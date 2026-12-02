@@ -395,7 +395,7 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
   `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
-  `fanin_oldest_gate_episode_seconds`;
+  `fanin_oldest_gate_episode_seconds`, `fanin_stalled_projects` and `fanin_stall_alarms_total`;
   `fanin_build_info` carries `version` and `commit`. It needs no token: bind `listen` to a trusted interface. An
   unreadable store is a 500.
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
