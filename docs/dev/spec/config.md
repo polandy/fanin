@@ -134,6 +134,7 @@ Settings, in a project file or under `defaults`:
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall (AW-4) |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run (WD-1) |
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
+| `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | |
