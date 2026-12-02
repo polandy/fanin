@@ -232,3 +232,38 @@ func TestLastCIBase(t *testing.T) {
 		}
 	})
 }
+
+func TestSetHoldFix(t *testing.T) {
+	t.Run("MG-8_re-points_an_active_ci_hold_and_appends_hold_set", func(t *testing.T) {
+		st, _ := newStore(t)
+		id := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1"})
+		mustTx(t, st, func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, id, "t2") })
+		hs, err := st.Holds(t.Context(), "alpha")
+		if err != nil || len(hs) != 1 || hs[0].FixTask != "t2" {
+			t.Fatalf("holds = %+v %v, want the fix task t2", hs, err)
+		}
+		var all []model.Hold
+		mustTx(t, st, func(ctx context.Context, tx *Tx) error {
+			var err error
+			all, err = tx.AllHolds(ctx)
+			return err
+		})
+		if len(all) != 1 || all[0].ID != id {
+			t.Errorf("Tx.AllHolds = %+v, want the one hold", all)
+		}
+	})
+	t.Run("MG-8_refuses_a_lifted_hold_and_a_hold_of_another_kind", func(t *testing.T) {
+		st, _ := newStore(t)
+		ci := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldCI, FixTask: "t1"})
+		stop := setHold(t, st, model.Hold{Project: "alpha", Kind: model.HoldStop})
+		liftHold(t, st, ci)
+		err := st.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, ci, "t2") })
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetHoldFix on a lifted hold = %v, want ErrNotFound", err)
+		}
+		err = st.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, stop, "t2") })
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHoldFix on a stop hold = %v, want ErrInvalid", err)
+		}
+	})
+}
