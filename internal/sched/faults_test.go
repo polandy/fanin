@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -29,16 +30,28 @@ func (h *harness) clearFault(table, op string) {
 
 func (h *harness) sql(stmt string) {
 	h.t.Helper()
-	db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+	if err := h.exec(h.t.Context(), stmt); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// sqlOnLoop runs stmt on the loop, so no step or progress check reads the store half-way through the change.
+func (h *harness) sqlOnLoop(stmt string) {
+	h.t.Helper()
+	var err error
+	h.onLoop(func(ctx context.Context) { err = h.exec(ctx, stmt) })
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if _, err := db.ExecContext(h.t.Context(), stmt); err != nil {
-		h.t.Fatal(err)
+}
+
+func (h *harness) exec(ctx context.Context, stmt string) error {
+	db, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
 	}
-	if err := db.Close(); err != nil {
-		h.t.Fatal(err)
-	}
+	_, err = db.ExecContext(ctx, stmt)
+	return errors.Join(err, db.Close())
 }
 
 func (h *harness) logged(line string) func() bool {

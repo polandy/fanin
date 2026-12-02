@@ -132,8 +132,14 @@ type harness struct {
 	seen      map[string]bool
 }
 
+// parallelTests holds the tests that already run in parallel; a test may build several harnesses.
+var parallelTests sync.Map
+
 func newHarness(t *testing.T, cfg config.Config) *harness {
 	t.Helper()
+	if _, again := parallelTests.LoadOrStore(t, true); !again {
+		t.Parallel()
+	}
 	clk := clock.NewManual(epoch)
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	raw, err := migrated()

@@ -11,6 +11,8 @@
 #   --unit NAME     $FANIN_UNIT         systemd unit (default fanind)
 #   --systemctl CMD $FANIN_SYSTEMCTL    systemctl command, e.g. "sudo systemctl" (default systemctl)
 #   --timeout SECS  $FANIN_HEALTH_TIMEOUT   wait for the new version (default 60)
+#   --smoke EXE     $FANIN_SMOKE        optional spawn smoke check (one executable), run with the new build's bin dir in
+#                                       FANIN_NEW_BIN_DIR before anything is installed; non-zero stops the upgrade
 #   --interval SECS $FANIN_HEALTH_INTERVAL  pause between health polls (default 1)
 set -euo pipefail
 
@@ -26,15 +28,16 @@ unit=${FANIN_UNIT:-fanind}
 systemctl_cmd=${FANIN_SYSTEMCTL:-systemctl}
 timeout=${FANIN_HEALTH_TIMEOUT:-60}
 interval=${FANIN_HEALTH_INTERVAL:-1}
+smoke=${FANIN_SMOKE:-}
 ref=
 
 while [ $# -gt 0 ]; do
   case $1 in
-    --repo | --bin-dir | --config | --url | --unit | --systemctl | --timeout | --interval)
+    --repo | --bin-dir | --config | --url | --unit | --systemctl | --timeout | --interval | --smoke)
       [ $# -ge 2 ] || die "$1 needs a value"
       case $1 in
         --repo) repo=$2 ;; --bin-dir) bin_dir=$2 ;; --config) config=$2 ;; --url) url=$2 ;;
-        --unit) unit=$2 ;; --systemctl) systemctl_cmd=$2 ;; --timeout) timeout=$2 ;; --interval) interval=$2 ;;
+        --unit) unit=$2 ;; --systemctl) systemctl_cmd=$2 ;; --timeout) timeout=$2 ;; --interval) interval=$2 ;; --smoke) smoke=$2 ;;
       esac
       shift 2 ;;
     -*) die "unknown flag $1; see the header of this script" ;;
@@ -64,6 +67,11 @@ done
 want=$("$wt/bin/fanin" version | awk '{print $2}')
 [ -n "$want" ] || die "the new fanin prints no version; nothing was installed"
 "$wt/bin/fanin" config validate "$config" || die "config $config is invalid for $ref; nothing was installed"
+
+"$wt/bin/fanin" --config "$config" doctor >&2 || die "doctor of $ref failed; nothing was installed"
+if [ -n "$smoke" ]; then
+  FANIN_NEW_BIN_DIR=$wt/bin "$smoke" >&2 || die "smoke check of $ref failed; nothing was installed"
+fi
 
 # stage next to the target so the rename stays on one filesystem, then rename
 for b in "${BINARIES[@]}"; do

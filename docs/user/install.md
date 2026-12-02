@@ -152,5 +152,13 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
    carries the same.
 
+Before the swap `upgrade.sh` builds the commit, validates the config, runs the new `fanin doctor` and, when
+`FANIN_SMOKE` names one executable (a script, no arguments), that spawn smoke check (it gets the new build in
+`FANIN_NEW_BIN_DIR`); any failure installs and restarts nothing. After the restart a missing health version restores
+the previous binaries. `deploy-self.sh` skips a merge, and does not record it as the merged head so `BEHIND` stays
+quiet, that changes none of `FANIN_DEPLOY_PATHS` (default `cmd internal pkg web go.mod go.sum Makefile`) since the
+deployed commit, and runs `FANIN_DEPLOY_EVENT_CMD deployed <commit>` after a deploy to report it.
+
 `deploy-self.sh` takes `FANIN_STATE_DIR` (required), `FANIN_REPO`, `FANIN_REF` (default `origin/main`),
-`FANIN_CLI` (default `fanin`), `FANIN_IDLE_TIMEOUT`, `FANIN_IDLE_INTERVAL` and the variables of `upgrade.sh`.
+`FANIN_CLI` (default `fanin`), `FANIN_DEPLOY_PATHS`, `FANIN_DEPLOY_EVENT_CMD`, `FANIN_IDLE_TIMEOUT`,
+`FANIN_IDLE_INTERVAL` and the variables of `upgrade.sh`.

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Usage: deploy-self.sh record | deploy
-# The self-deploy step after a merge to fanin's own repo (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
+# The self-deploy step after a merge to fanin's own repo
+# (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
 #   record  fetch the repo and record origin/main as the merged head; quick, safe as a post-merge hook.
 #   deploy  record the merged head, wait until no merge is in flight, run upgrade.sh on exactly that commit and
 #           record it as deployed. Prints one line per step.
 # Environment: FANIN_REPO (default: the repo holding this script), FANIN_STATE_DIR (the daemon's state directory,
 # required), FANIN_REF (default origin/main), FANIN_URL, FANIN_BIN_DIR and FANIN_CONFIG (as upgrade.sh),
+# FANIN_DEPLOY_PATHS (paths whose change needs a deploy; default the daemon, the web UI and the build files),
+# FANIN_DEPLOY_EVENT_CMD (run as `CMD deployed <commit>` after a deploy, to report it),
 # FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL in seconds (default 1800 and 5), FANIN_CLI (default fanin).
 set -euo pipefail
 
@@ -20,18 +23,27 @@ idle_interval=${FANIN_IDLE_INTERVAL:-5}
 
 [ $# -eq 1 ] || die "give one action: record or deploy"
 [ -n "$state_dir" ] || die "the state directory is not set; set FANIN_STATE_DIR to the daemon's state directory"
+read -ra deploy_paths <<<"${FANIN_DEPLOY_PATHS:-cmd internal pkg web go.mod go.sum Makefile}"
 case $idle_timeout$idle_interval in *[!0-9]*) die "FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL are whole seconds" ;; esac
+
+skip_status=10 # record_merged's status for a merge that needs no deploy
 
 record_merged() {
   git -C "$repo" fetch --quiet origin || die "cannot fetch origin of $repo; fix the remote"
   head=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "cannot resolve $ref in $repo; fix FANIN_REF"
+  deployed=$(sed -n 's/.*"deployed" *: *"\([0-9a-f]*\)".*/\1/p' "$state_dir/deploy.json" 2>/dev/null || true)
+  if [ -n "$deployed" ] && git -C "$repo" cat-file -e "$deployed^{commit}" 2>/dev/null &&
+    git -C "$repo" diff --quiet "$deployed" "$head" -- "${deploy_paths[@]}"; then
+    echo "deploy-self: nothing to deploy, $head changes none of ${deploy_paths[*]} since $deployed"
+    return "$skip_status"
+  fi
   "$cli" deploy merged "$state_dir" "$head"
 }
 
 case $1 in
-  record) record_merged ;;
+  record) record_merged || [ $? -eq "$skip_status" ] ;;
   deploy)
-    record_merged
+    record_merged || { [ $? -eq "$skip_status" ] && exit 0; exit 1; }
     waited=0
     echo "deploy-self: waiting for no merge in flight"
     until "$cli" deploy idle >/dev/null 2>&1; do
@@ -43,6 +55,8 @@ case $1 in
     echo "deploy-self: deploying $head"
     "$(dirname "$0")/upgrade.sh" "$head"
     "$cli" deploy deployed "$state_dir" "$head"
-    echo "deploy-self: deployed $head" ;;
+    echo "deploy-self: deployed $head"
+    [ -z "${FANIN_DEPLOY_EVENT_CMD:-}" ] || "$FANIN_DEPLOY_EVENT_CMD" deployed "$head" ||
+      echo "deploy-self: reporting the deploy through $FANIN_DEPLOY_EVENT_CMD failed" >&2 ;;
   *) die "unknown action $1; use record or deploy" ;;
 esac

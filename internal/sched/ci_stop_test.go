@@ -76,14 +76,14 @@ func TestCIFixNothing(t *testing.T) {
 }
 
 func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
-	cfgWith := func() *mergeRig {
+	cfgWith := func(t *testing.T) *mergeRig {
 		cfg := mergeConfig()
 		cfg.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer}
 		return prRig(t, cfg)
 	}
 
 	t.Run("MG-8_a_green_PR_merges_through_a_hold_whose_red_check_judges_only_the_head", func(t *testing.T) {
-		r := cfgWith()
+		r := cfgWith(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{trailerRed()}}
 		r.start()
 		run := r.startPR("a1", "")
@@ -96,7 +96,7 @@ func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
 	})
 
 	t.Run("MG-8_a_head_only_red_base_opens_no_hold", func(t *testing.T) {
-		r := cfgWith()
+		r := cfgWith(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{trailerRed()}}
 		r.start()
 		run := r.startPR("a1", "")
@@ -108,7 +108,7 @@ func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
 	})
 
 	t.Run("MG-8_another_red_check_keeps_the_merge_held", func(t *testing.T) {
-		r := cfgWith()
+		r := cfgWith(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{trailerRed(checkBuild)}}
 		r.start()
 		run := r.startPR("a1", "")
@@ -130,7 +130,7 @@ func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
 	})
 
 	t.Run("MG-8_a_merge_hold_still_holds_a_head_only_red_merge", func(t *testing.T) {
-		r := cfgWith()
+		r := cfgWith(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{trailerRed()}}
 		r.start()
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -144,7 +144,7 @@ func TestHeadOnlyCheckMergesThroughHold(t *testing.T) {
 	})
 
 	t.Run("MG-8_an_unreadable_base_still_goes_to_the_owner", func(t *testing.T) {
-		r := cfgWith()
+		r := cfgWith(t)
 		r.baseCI = &fakeBaseCI{err: errBaseCI}
 		r.start()
 		run := r.startPR("a1", "")

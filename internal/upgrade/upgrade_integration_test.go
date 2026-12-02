@@ -20,6 +20,7 @@ const fakeBinary = `#!/bin/sh
 case "$1" in
 version) echo "NAME VERSION" ;;
 config) [ -z "$FAKE_INVALID_CONFIG" ] || { echo "invalid config" >&2; exit 1; } ;;
+doctor|--config) echo "doctor $*" >> "$FAKE_STATE/calls"; [ -z "$FAKE_DOCTOR_FAIL" ] || { echo "doctor: herdr down" >&2; exit 1; } ;;
 esac
 `
 
@@ -93,7 +94,8 @@ func (e *env) upgrade(extra ...string) (string, error) {
 		e.t.Fatal(err)
 	}
 	return run(e.t, e.repo, []string{"PATH=" + e.fakeBin + ":" + os.Getenv("PATH"), "FAKE_STATE=" + e.state, "FAKE_BIN=" + e.bin,
-		"FAKE_INVALID_CONFIG=" + os.Getenv("FAKE_INVALID_CONFIG"), "FAKE_STUCK=" + os.Getenv("FAKE_STUCK")},
+		"FAKE_INVALID_CONFIG=" + os.Getenv("FAKE_INVALID_CONFIG"), "FAKE_STUCK=" + os.Getenv("FAKE_STUCK"),
+		"FAKE_DOCTOR_FAIL=" + os.Getenv("FAKE_DOCTOR_FAIL"), "FANIN_SMOKE=" + os.Getenv("FANIN_SMOKE")},
 		"bash", append([]string{script}, append(args, "HEAD")...)...)
 }
 
@@ -187,5 +189,53 @@ func TestUpgradeNeedsItsSettings(t *testing.T) {
 	out, err := run(t, e.repo, []string{"FANIN_BIN_DIR=", "FANIN_CONFIG=", "FANIN_URL="}, "bash", script, "HEAD")
 	if err == nil || !strings.Contains(out, "FANIN_BIN_DIR") {
 		t.Fatalf("upgrade = %v, want the missing setting named:\n%s", err, out)
+	}
+}
+
+// see SCENARIOS UP-6: the new fanin's doctor runs before the swap; a failing doctor installs nothing.
+func TestUpgradeFailedDoctorInstallsNothing(t *testing.T) {
+	t.Setenv("FAKE_DOCTOR_FAIL", "1")
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	if err == nil || !strings.Contains(out, "doctor") {
+		t.Fatalf("upgrade = %v, want a doctor failure:\n%s", err, out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 0 {
+		t.Errorf("restarts = %d, want 0", n)
+	}
+}
+
+// see SCENARIOS UP-6: the spawn smoke check runs with the new build; a failing one installs nothing.
+func TestUpgradeFailedSmokeInstallsNothing(t *testing.T) {
+	e := newEnv(t, false)
+	smoke := filepath.Join(e.fakeBin, "smoke-fail")
+	write(t, smoke, "#!/bin/sh\necho \"smoke $FANIN_NEW_BIN_DIR\" >> \"$FAKE_STATE/calls\"\necho spawn failed >&2\nexit 1\n")
+	t.Setenv("FANIN_SMOKE", smoke)
+	out, err := e.upgrade()
+	if err == nil || !strings.Contains(out, "smoke check") {
+		t.Fatalf("upgrade = %v, want a smoke failure:\n%s", err, out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 0 {
+		t.Errorf("restarts = %d, want 0", n)
+	}
+	b, _ := os.ReadFile(filepath.Join(e.state, "calls"))
+	if !strings.Contains(string(b), "smoke ") || !strings.Contains(string(b), "doctor ") {
+		t.Errorf("doctor and smoke should both have run:\n%s", b)
+	}
+}
+
+// see SCENARIOS UP-6: a passing smoke check lets the upgrade install.
+func TestUpgradePassingSmokeInstalls(t *testing.T) {
+	e := newEnv(t, false)
+	smoke := filepath.Join(e.fakeBin, "smoke-ok")
+	write(t, smoke, "#!/bin/sh\nexit 0\n")
+	t.Setenv("FANIN_SMOKE", smoke)
+	if out, err := e.upgrade(); err != nil {
+		t.Fatalf("upgrade: %v\n%s", err, out)
+	}
+	if got, want := e.installed("fanind"), "fanind "+newVersion; got != want {
+		t.Errorf("fanind = %q, want %q", got, want)
 	}
 }
