@@ -1,6 +1,8 @@
 package watchdog_test
 
 import (
+	"context"
+	"runtime"
 	"errors"
 	"testing"
 	"time"
@@ -94,4 +96,28 @@ func TestFeeder(t *testing.T) {
 			t.Fatalf("Feed after the fix = %v, sent %d, want 1", err, len(s.msgs))
 		}
 	})
+}
+
+// see SCENARIOS WD-12: a daemon without a scheduler loop still feeds, from a ticker.
+func TestRun(t *testing.T) {
+	sent := make(chan struct{}, 8)
+	send := func(string, string) error { sent <- struct{}{}; return nil }
+	clk := clock.NewManual(t0)
+	f, err := watchdog.New(env(map[string]string{watchdog.EnvSocket: "/s", watchdog.EnvUsec: "180000000"}), clk, send)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); f.Run(ctx, func(error) {}) }()
+	<-sent
+	for range 2 {
+		for clk.Pending() == 0 {
+			runtime.Gosched()
+		}
+		clk.Advance(f.Interval() / 4)
+		<-sent
+	}
+	cancel()
+	<-done
 }
