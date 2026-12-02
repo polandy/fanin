@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: deploy-self.sh record | deploy
-# The self-deploy step after a merge to fanin's own repo (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
+# The self-deploy step after a merge to fanin's own repo
+# (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
 #   record  fetch the repo and record origin/main as the merged head; quick, safe as a post-merge hook.
 #   deploy  record the merged head, wait until no merge is in flight, run upgrade.sh on exactly that commit and
 #           record it as deployed. Prints one line per step.
