@@ -245,6 +245,7 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.poll_interval` | duration | `60s` | |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
+| `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 

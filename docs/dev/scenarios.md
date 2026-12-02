@@ -651,6 +651,23 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-02 (workers spent turns fetching and reading full logs). Test:
   `internal/digest/digest_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (GH-9).
 
+**GH-22**
+- Given: a PR whose checks are pending, on GitHub or Gitea; and a project that lists `gate.required_checks`.
+- Then: the gate tells the pending checks apart. A check that waits for a runner (GitHub check run not
+  `IN_PROGRESS`, Gitea status `pending`) is queued; one that runs (GitHub `IN_PROGRESS`, Gitea `running`) is running.
+  The PENDING verdict counts both and reports the age of the oldest of each (`queued 2, oldest 12m0s; running 1,
+  oldest 3m0s`); a check without a time has no age. With nothing running the wait is `checks queued`, and a limit
+  reached then is `still checks queued after <n> waits|polls`. A required check that is not in the head's checks
+  (or is `EXPECTED`) is `never started`: the verdict is PENDING `required checks not started` naming it in
+  `Result.Unposted`, and the wait limit ends RED `unposted` (`required check <name> never posted after <n> waits`
+  on GitHub, `… polls` on Gitea) instead of waiting for ever.
+- `fanin doctor` warns (`job-timeouts`, status `warn`, no failure) about each workflow job of a local project's
+  `.github/workflows` and `.gitea/workflows` without `timeout-minutes`; a job calling a reusable workflow counts as
+  set; a workflow file that cannot be parsed fails the row.
+- Source: owner addition 2026-12-02 (a queued job with no runner looked like a running one). Test:
+  `internal/gate/phases_test.go`, `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.

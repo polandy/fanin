@@ -30,6 +30,8 @@ const (
 	OK   Status = "ok"
 	Fail Status = "FAIL"
 	Skip Status = "skip"
+	// Warn is a finding that does not fail the run.
+	Warn Status = "warn"
 )
 
 // The checks, by name.
@@ -48,6 +50,8 @@ const (
 	CheckHC = "hc"
 	// CheckDaemonPath checks that fanind's tools resolve on the PATH of the fanind unit, not the shell's (HC-18).
 	CheckDaemonPath = "daemon-path"
+	// CheckJobTimeouts warns about workflow jobs without a timeout-minutes (GH-22).
+	CheckJobTimeouts = "job-timeouts"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -126,6 +130,7 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.protection(ctx, p)
 		dr.models(ctx, p)
 		dr.hc(ctx, p)
+		dr.jobTimeouts(p)
 	}
 	dr.systemd(ctx)
 	return dr.res
@@ -138,6 +143,11 @@ func (d *doctor) add(check, subject string, err error, detail ...string) {
 		r.Status, r.Detail = Fail, d.scrub(err.Error())
 	}
 	d.res = append(d.res, r)
+}
+
+// warn records a row that passes the run but names something to fix.
+func (d *doctor) warn(check, subject, detail string) {
+	d.res = append(d.res, Result{Check: check, Subject: subject, Status: Warn, Detail: d.scrub(detail)})
 }
 
 func (d *doctor) skip(check, subject, why string) {

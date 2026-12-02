@@ -23,6 +23,7 @@ const (
 	typeCheckRun      = "CheckRun"
 	typeStatusContext = "StatusContext"
 	runCompleted      = "COMPLETED"
+	runInProgress     = "IN_PROGRESS"
 	// contextExpected is a required status nobody posted yet; it has no time.
 	contextExpected = "EXPECTED"
 )
@@ -217,7 +218,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		}
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
-			return forge.Check{Name: rc.Name, State: forge.CheckPending, UpdatedAt: started}, err
+			return forge.Check{Name: rc.Name, State: forge.CheckPending, UpdatedAt: started,
+				Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
 		if !ok {

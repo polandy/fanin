@@ -19,7 +19,7 @@ func readGitea(ctx context.Context, r Reader, t Target) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	res := Gitea(pr, t.Base)
+	res := Gitea(pr, t)
 	if res.Verdict != Green {
 		return res, nil
 	}
@@ -33,9 +33,10 @@ func readGitea(ctx context.Context, r Reader, t Target) (Result, error) {
 	return green(GreenCode, pr.Title, pr.HeadSHA), nil
 }
 
-// Gitea returns the verdict of a Gitea PR aimed at base, all RED reasons together (see SCENARIOS GT-3 to GT-5).
+// Gitea returns the verdict of a Gitea PR aimed at t.Base, all RED reasons together (see SCENARIOS GT-3 to GT-5).
 // GREEN here means checks passed; the caller sorts it into GREEN docs or GREEN code by the files.
-func Gitea(pr forge.PR, base string) Result {
+func Gitea(pr forge.PR, t Target) Result {
+	base := t.Base
 	var reasons []string
 	cause := CauseCI
 	if pr.Mergeable == forge.MergeableConflicted {
@@ -53,15 +54,20 @@ func Gitea(pr forge.PR, base string) Result {
 	if pr.Mergeable == forge.MergeableConflicted {
 		reasons = append(reasons, string(forge.MergeableConflicted))
 	}
-	bad, running := sortChecks(pr.Checks)
+	bad, queued, running := sortChecks(pr.Checks, t.Now)
+	missing := notStarted(pr.Checks, t.Required)
 	if len(bad) > 0 {
 		reasons = append(reasons, "failed: "+strings.Join(bad, ", "))
 	}
 	switch {
 	case len(reasons) > 0:
 		return red(cause, reasons...)
-	case len(running) > 0:
-		return pending(WaitChecks)
+	case queued.Count+running.Count > 0:
+		return waitFor(queued, running, missing)
+	case len(missing) > 0 && hasCI(pr.Checks):
+		res := pending(WaitRequired)
+		res.Unposted = missing
+		return res
 	case !hasCI(pr.Checks):
 		return pending(WaitNoChecks)
 	case pr.Mergeable != forge.MergeableYes:

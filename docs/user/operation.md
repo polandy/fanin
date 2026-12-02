@@ -404,6 +404,8 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
   (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
-  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
+  have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
+  a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
