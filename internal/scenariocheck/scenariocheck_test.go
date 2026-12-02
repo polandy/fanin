@@ -10,8 +10,15 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const (
+	scenariosFile = "testdata/scenarios.md"
+	testsDir      = "testdata/tests"
+	idAA2         = "AA-2"
+	idZZ9         = "ZZ-9"
+)
+
 func opts(dir string) Options {
-	return Options{Scenarios: "testdata/scenarios.md", Dirs: []string{filepath.Join("testdata", dir)}}
+	return Options{Scenarios: scenariosFile, Dirs: []string{filepath.Join("testdata", dir)}}
 }
 
 func writeList(t *testing.T, body string) string {
@@ -35,7 +42,7 @@ func TestCheckCoverage(t *testing.T) {
 			[]string{"1. Alpha: 1 of 2 covered, missing: AA-2", "2. Beta: 1 of 2 covered, missing: BB-10"}, 2, nil},
 		{"all IDs covered", "full", []string{"1. Alpha: 2 of 2 covered", "2. Beta: 2 of 2 covered"}, 0, nil},
 		{"an ID the file does not define", "unknown", []string{"1. Alpha: 0 of 2 covered, missing: AA-1 AA-2",
-			"2. Beta: 0 of 2 covered, missing: BB-1 BB-10"}, 2, []string{"ZZ-9"}},
+			"2. Beta: 0 of 2 covered, missing: BB-1 BB-10"}, 2, []string{idZZ9}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,15 +73,15 @@ func TestCheckExceptionsAndOpen(t *testing.T) {
 		wantOpen   []string
 	}{
 		{"an exception counts as covered", "# why\nAA-2\tretired\nBB-10\tout of repo\n", "", "", 0, nil},
-		{"an open mark is accepted and listed", "", "AA-2\tno test yet\nBB-10\tneeds the runtime\n", "", 0, []string{"AA-2", "BB-10"}},
+		{"an open mark is accepted and listed", "", "AA-2\tno test yet\nBB-10\tneeds the runtime\n", "", 0, []string{idAA2, "BB-10"}},
 		{"an exception for a tested ID", "AA-1\ttested\n", "", "AA-1", 0, nil},
 		{"an open mark for a tested ID", "", "AA-1\ttested\n", "AA-1", 0, nil},
-		{"an exception for an undefined ID", "ZZ-9\tnowhere\n", "", "ZZ-9", 0, nil},
-		{"an open mark for an undefined ID", "", "ZZ-9\tnowhere\n", "ZZ-9", 0, nil},
-		{"an open mark without a reason", "", "AA-2\n", "AA-2", 0, nil},
-		{"an open mark with a blank reason", "", "AA-2\t \n", "AA-2", 0, nil},
-		{"an ID both excepted and open", "AA-2\tretired\n", "AA-2\tlater\n", "AA-2", 0, nil},
-		{"a partial open list leaves the rest missing", "", "AA-2\tlater\n", "", 1, []string{"AA-2"}},
+		{"an exception for an undefined ID", "ZZ-9\tnowhere\n", "", idZZ9, 0, nil},
+		{"an open mark for an undefined ID", "", "ZZ-9\tnowhere\n", idZZ9, 0, nil},
+		{"an open mark without a reason", "", "AA-2\n", idAA2, 0, nil},
+		{"an open mark with a blank reason", "", "AA-2\t \n", idAA2, 0, nil},
+		{"an ID both excepted and open", "AA-2\tretired\n", "AA-2\tlater\n", idAA2, 0, nil},
+		{"a partial open list leaves the rest missing", "", "AA-2\tlater\n", "", 1, []string{idAA2}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,10 +117,10 @@ func TestCheckInputErrors(t *testing.T) {
 		name string
 		o    Options
 	}{
-		{"a missing scenarios file", Options{Scenarios: "testdata/nope.md", Dirs: []string{"testdata/tests"}}},
-		{"a missing directory", Options{Scenarios: "testdata/scenarios.md", Dirs: []string{"testdata/nope"}}},
-		{"a missing exceptions file", Options{Scenarios: "testdata/scenarios.md", Dirs: []string{"testdata/tests"}, Exceptions: "testdata/nope.txt"}},
-		{"a file without scenario IDs", Options{Scenarios: "testdata/tests/a_test.go", Dirs: []string{"testdata/tests"}}},
+		{"a missing scenarios file", Options{Scenarios: "testdata/nope.md", Dirs: []string{testsDir}}},
+		{"a missing directory", Options{Scenarios: scenariosFile, Dirs: []string{"testdata/nope"}}},
+		{"a missing exceptions file", Options{Scenarios: scenariosFile, Dirs: []string{testsDir}, Exceptions: "testdata/nope.txt"}},
+		{"a file without scenario IDs", Options{Scenarios: "testdata/tests/a_test.go", Dirs: []string{testsDir}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

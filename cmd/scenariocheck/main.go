@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,8 +22,20 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	var out, msg bytes.Buffer
+	code := check(args, &out, &msg, stderr)
+	_, outErr := stdout.Write(out.Bytes())
+	_, msgErr := stderr.Write(msg.Bytes())
+	if code == 0 && (outErr != nil || msgErr != nil) {
+		return exitFail
+	}
+	return code
+}
+
+// check runs the check, collecting its output in out and msg so a failed write cannot hide the verdict.
+func check(args []string, stdout, stderr *bytes.Buffer, flagOut io.Writer) int {
 	fs := flag.NewFlagSet("scenariocheck", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs.SetOutput(flagOut)
 	strict := fs.Bool("strict", false, "exit 1 when a scenario has no test, exception or open mark")
 	scenarios := fs.String("scenarios", "docs/dev/scenarios.md", "the acceptance list")
 	exceptions := fs.String("exceptions", "scripts/scenario-exceptions.txt", "retired or out-of-repo scenarios (ID<TAB>reason)")

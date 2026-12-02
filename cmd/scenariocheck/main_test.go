@@ -6,7 +6,11 @@ import (
 	"testing"
 )
 
-const fixtures = "../../internal/scenariocheck/testdata/"
+const (
+	fixtures     = "../../internal/scenariocheck/testdata/"
+	noExceptions = "-exceptions="
+	noOpen       = "-open="
+)
 
 func TestRun(t *testing.T) {
 	tests := []struct {
@@ -16,10 +20,10 @@ func TestRun(t *testing.T) {
 		wantErr string
 		wantOut string
 	}{
-		{"report mode passes with missing IDs", []string{"-exceptions=", "-open=", "-scenarios=" + fixtures + "scenarios.md", fixtures + "tests"}, 0, "", "missing: AA-2"},
-		{"strict fails with missing IDs", []string{"-strict", "-exceptions=", "-open=", "-scenarios=" + fixtures + "scenarios.md", fixtures + "tests"}, exitFail, "add a test or an open mark", ""},
-		{"strict passes when covered", []string{"-strict", "-exceptions=", "-open=", "-scenarios=" + fixtures + "scenarios.md", fixtures + "full"}, 0, "", "2 of 2 covered"},
-		{"an unknown ID fails in report mode", []string{"-exceptions=", "-open=", "-scenarios=" + fixtures + "scenarios.md", fixtures + "unknown"}, exitFail, "ZZ-9", ""},
+		{"report mode passes with missing IDs", []string{noExceptions, noOpen, "-scenarios=" + fixtures + "scenarios.md", fixtures + "tests"}, 0, "", "missing: AA-2"},
+		{"strict fails with missing IDs", []string{"-strict", noExceptions, noOpen, "-scenarios=" + fixtures + "scenarios.md", fixtures + "tests"}, exitFail, "add a test or an open mark", ""},
+		{"strict passes when covered", []string{"-strict", noExceptions, noOpen, "-scenarios=" + fixtures + "scenarios.md", fixtures + "full"}, 0, "", "2 of 2 covered"},
+		{"an unknown ID fails in report mode", []string{noExceptions, noOpen, "-scenarios=" + fixtures + "scenarios.md", fixtures + "unknown"}, exitFail, "ZZ-9", ""},
 		{"a missing directory is a usage error", []string{"-scenarios=" + fixtures + "scenarios.md", fixtures + "nope"}, exitUsage, "pass the Go source directories", ""},
 		{"a bad flag is a usage error", []string{"-nope"}, exitUsage, "", ""},
 	}

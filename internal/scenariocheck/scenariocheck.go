@@ -137,7 +137,7 @@ type rawSection struct {
 func parseScenarios(path string) ([]rawSection, map[string]bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read %s: %v; pass the scenarios file with -scenarios", ErrInput, path, err)
+		return nil, nil, fmt.Errorf("%w: cannot read %s: %w; pass the scenarios file with -scenarios", ErrInput, path, err)
 	}
 	defer f.Close()
 	var sections []rawSection
@@ -169,7 +169,7 @@ func parseScenarios(path string) ([]rawSection, map[string]bool, error) {
 		sections[len(sections)-1].ids = append(sections[len(sections)-1].ids, m[1])
 	}
 	if err := sc.Err(); err != nil {
-		return nil, nil, fmt.Errorf("%w: reading %s: %v", ErrInput, path, err)
+		return nil, nil, fmt.Errorf("%w: reading %s: %w", ErrInput, path, err)
 	}
 	if len(ids) == 0 {
 		return nil, nil, fmt.Errorf("%w: no scenario IDs (**XX-n**) found in %s", ErrInput, path)
@@ -208,7 +208,7 @@ func scanTests(dirs []string) (map[string]bool, error) {
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("%w: scanning %s: %v; pass the Go source directories to scan", ErrInput, dir, err)
+			return nil, fmt.Errorf("%w: scanning %s: %w; pass the Go source directories to scan", ErrInput, dir, err)
 		}
 	}
 	return cited, nil
@@ -222,7 +222,7 @@ func readMarks(path string, defined, cited map[string]bool) (map[string]bool, er
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w: cannot read %s: %v", ErrInput, path, err)
+		return nil, fmt.Errorf("%w: cannot read %s: %w", ErrInput, path, err)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
