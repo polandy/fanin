@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
@@ -99,4 +101,62 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 func hookFailedDetail(j mergeJob, why, stopped, hold string) string {
 	return fmt.Sprintf("%s%s: %s; %s held for all slots until 'fanin hold lift %s'", MergeErrorDetail, j.ref(), why,
 		stopped, hold)
+}
+
+// closedPR settles a PR that is not open: one merged outside fanind ends the task merged, any other goes to the
+// owner. The merge state is read off the loop; an unreadable one is no verdict (SCENARIOS MG-8).
+func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
+	if s.d.CIFixes == nil {
+		return s.blockAnalysis(ctx, p, run, why)
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	safego.Go(ctx, log, func(ctx context.Context) {
+		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+				return
+			}
+			switch {
+			case err != nil:
+				err = s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+			case merged:
+				err = s.mergedOutside(ctx, p, run, pr)
+			default:
+				err = s.blockAnalysis(ctx, p, run, why)
+			}
+			if err != nil {
+				s.fail(ctx, fmt.Errorf("sched: settle closed #%d of %s: %w", pr, run.TaskID, err))
+			}
+		})
+	})
+	return nil
+}
+
+// mergedOutside records the merge of the run's PR that somebody else made, lifts the ci hold the task was fixing
+// and ends the task merged; the post-merge hook does not run.
+func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	j := mergeJob{p: p, run: run, pr: pr}
+	detail := MergedOutsideDetail + strconv.Itoa(pr)
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, Detail: detail}); err != nil {
+			return err
+		}
+		holds, err := tx.Holds(ctx, p.Name)
+		if err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.Kind == model.HoldCI && h.FixTask == run.TaskID {
+				if err := tx.LiftHoldBecause(ctx, h.ID, detail); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
+	}
+	return s.mergeDone(ctx, j, detail)
 }

@@ -175,8 +175,17 @@ func (s *Store) AllHolds(ctx context.Context) ([]model.Hold, error) {
 // task is its fix task. ok is false when nothing stops the merge (see SCENARIOS MG-4, MG-8, MG-9).
 func (s *Store) MergeHold(ctx context.Context, project string, task model.TaskID) (hold model.Hold, ok bool,
 	err error) {
+	return s.MergeHoldThrough(ctx, project, task, false)
+}
+
+// MergeHoldThrough is MergeHold that ignores every ci hold when ciThrough is set (see SCENARIOS MG-8).
+func (s *Store) MergeHoldThrough(ctx context.Context, project string, task model.TaskID, ciThrough bool) (
+	hold model.Hold, ok bool, err error) {
 	return s.firstHold(ctx, project, func(h model.Hold) bool {
-		return h.Kind != model.HoldCI || h.FixTask != task
+		if h.Kind == model.HoldCI {
+			return !ciThrough && h.FixTask != task
+		}
+		return true
 	})
 }
 

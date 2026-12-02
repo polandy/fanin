@@ -76,7 +76,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultIssue:
 		return s.closeAnalysis(ctx, p, run, AnalysisIssueDetail+issueRef(res))
 	case model.ResultNothing:
-		return s.closeAnalysis(ctx, p, run, IdleDetail+res.Text)
+		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
 	case model.ResultPushed:
@@ -251,6 +251,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	}
 	paused := PausedDetail + run.Worker.Agent + ": " + why
 	switch res.Cause {
+	case gate.CauseClosed:
+		return s.closedPR(ctx, p, run, pr, why)
 	case gate.CauseReview, gate.CauseNoReview:
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			s.d.Stats.NudgeAvoided()
