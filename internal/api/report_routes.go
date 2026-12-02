@@ -140,7 +140,7 @@ func writeReportError(s *Server, w http.ResponseWriter, r *http.Request, err err
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter report", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, model.ErrInvalidResult), errors.Is(err, model.ErrUnknownValue),
-		errors.Is(err, model.ErrInvalidUsage):
+		errors.Is(err, model.ErrInvalidUsage), errors.Is(err, report.ErrCommitRefused):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, report.ErrToken):
 		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized, err.Error())

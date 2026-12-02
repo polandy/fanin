@@ -27,6 +27,7 @@ const (
 type reportEnv struct {
 	st  *store.Store
 	url string
+	svc *report.Service
 }
 
 // newReportEnv serves the API with the report service; task t1 of alpha has the rolled-over r1 and the working r2.
@@ -50,8 +51,10 @@ func newReportEnv(t *testing.T, withReports bool) *reportEnv {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg, Projects: configured}
+	var svc *report.Service
 	if withReports {
-		cfg.Reports = report.New(st, clock.NewManual(t0), nil)
+		svc = report.New(st, clock.NewManual(t0), nil)
+		cfg.Reports = svc
 	}
 	h, err := New(cfg)
 	if err != nil {
@@ -59,7 +62,7 @@ func newReportEnv(t *testing.T, withReports bool) *reportEnv {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &reportEnv{st: st, url: srv.URL}
+	return &reportEnv{st: st, url: srv.URL, svc: svc}
 }
 
 func (e *reportEnv) client(t *testing.T, run, token string) *faninmcp.Client {
@@ -131,6 +134,15 @@ func TestReportRoutes(t *testing.T) {
 			}
 		})
 	}
+	t.Run("OC-18_a_refused_committed_is_a_400_that_carries_the_hint", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		e.svc.RefuseCommits(func(model.Task) (string, bool) { return "claude", false })
+		err := e.client(t, "r2", runToken).Report(ctx, faninmcp.Report{Kind: faninmcp.KindCommitted, Branch: "feat/x"})
+		wantWorkerError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if err == nil || !strings.Contains(err.Error(), "report done_pr with its number") {
+			t.Errorf("error = %v, want the hint to report done_pr", err)
+		}
+	})
 	t.Run("GH-14_AW-1_current_run_reports_its_PR", func(t *testing.T) {
 		e := newReportEnv(t, true)
 		c := e.client(t, "r2", runToken)

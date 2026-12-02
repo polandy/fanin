@@ -32,6 +32,8 @@ const (
 	OCManualNote = "oc_merge manual, the owner's go merges"
 	// NoCINote ends the verdict of a Gitea PR without any check.
 	NoCINote = "no CI, the owner's go merges"
+	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the ERROR.
+	LatePRDetail = "PR reported after the question, gated: "
 	// PreGoFailedDetail leads the question of a PR whose pre_go_check failed or could not run.
 	PreGoFailedDetail = "pre-go check "
 )
@@ -50,7 +52,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	if task.Shape != model.ShapePR || task.State != model.TaskRunning {
+	if task.Shape != model.ShapePR || (task.State != model.TaskRunning && task.State != model.TaskNeedsOwner) {
 		return nil
 	}
 	run, err := s.d.Store.Run(ctx, ev.RunID)
@@ -59,6 +61,11 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil
+	}
+	if task.State == model.TaskNeedsOwner {
+		if ok, err := s.takeLatePR(ctx, p, task, run, ev); err != nil || !ok {
+			return err
+		}
 	}
 	res := *run.Result
 	switch res.Kind {

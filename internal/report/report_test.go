@@ -492,3 +492,47 @@ func TestCurrent(t *testing.T) {
 		t.Errorf("Current(r2) with r1's token = %v, want ErrToken", err)
 	}
 }
+
+// TestRefuseCommits covers SCENARIOS OC-18: a worker kind that opens its own PR cannot report committed.
+func TestRefuseCommits(t *testing.T) {
+	ctx := context.Background()
+	commit := model.Result{Kind: model.ResultCommitted, Branch: branchX}
+	byKind := func(allowed string) func(model.Task) (string, bool) {
+		return func(task model.Task) (string, bool) { return "claude", allowed == "claude" }
+	}
+	t.Run("OC-18_a_claude_worker_is_refused_with_a_hint_and_nothing_is_recorded", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.RefuseCommits(byKind("opencode"))
+		err := e.svc.Report(ctx, "r2", curToken, commit)
+		if !errors.Is(err, ErrCommitRefused) {
+			t.Fatalf("Report = %v, want ErrCommitRefused", err)
+		}
+		for _, want := range []string{"a claude worker does not commit without a PR", "keep working", "verify", "push",
+			"report done_pr with its number"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want it to say %q", err, want)
+			}
+		}
+		if r := e.result(t, "r2"); r != nil {
+			t.Errorf("result = %+v, want none", r)
+		}
+		if got := e.events(t, model.EventResultReported); len(got) != 0 {
+			t.Errorf("result_reported events = %v, want none", got)
+		}
+	})
+	t.Run("OC-18_other_results_of_a_claude_worker_are_taken", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.RefuseCommits(byKind("opencode"))
+		done := model.Result{Kind: model.ResultDonePR, PR: 42}
+		if err := e.svc.Report(ctx, "r2", curToken, done); err != nil {
+			t.Fatalf("Report = %v, want done_pr taken", err)
+		}
+	})
+	t.Run("OC-18_an_opencode_worker_commits", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.RefuseCommits(byKind("claude"))
+		if err := e.svc.Report(ctx, "r2", curToken, commit); err != nil {
+			t.Fatalf("Report = %v, want committed taken", err)
+		}
+	})
+}
