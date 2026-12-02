@@ -131,6 +131,7 @@ type Owner interface {
 	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)
 	Go(ctx context.Context, task model.TaskID) error
 	LiftHold(ctx context.Context, id string) error
+	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error

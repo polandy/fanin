@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -23,6 +24,7 @@ const (
 
 	openReady      = "ready"
 	openBlocked    = "blocked"
+	openCapped     = "capped"
 	openNeedsOwner = "needs-owner"
 	openStranded   = "stranded"
 )
@@ -70,16 +72,24 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 // statusLine renders one project; an unknown state in the snapshot is an error, never a guess.
 func statusLine(snap wire.Snapshot, project string) (string, error) {
 	var (
-		active                                          bool
-		ready, blocked, paused, owner, failed, stranded int
+		active                                                  bool
+		ready, blocked, capped, paused, owner, failed, stranded int
 	)
 	// A queued task the board lists as waiting is stranded behind a failed or canceled task (SCENARIOS ST-5).
 	strand := map[string]bool{}
+	// A queued task the board lists with a reason under Next waits behind the project's open PR (SCENARIOS CH-8).
+	capReason := map[string]string{}
 	for _, b := range snap.Board {
 		for _, t := range b.Waiting {
 			strand[t.ID] = t.State == string(model.TaskQueued)
 		}
+		for _, t := range b.Next {
+			if t.Blocked && t.Reason != "" {
+				capReason[t.ID] = t.Reason
+			}
+		}
 	}
+	capNote := ""
 	open := map[string]bool{}
 	tasks := map[string]bool{}
 	for _, t := range snap.Tasks {
@@ -105,6 +115,9 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 				stranded++
 			case slices.ContainsFunc(t.After, func(id string) bool { return open[id] }):
 				blocked++
+			case capReason[t.ID] != "":
+				capped++
+				capNote = cmp.Or(capNote, strings.TrimSuffix(capReason[t.ID], ": "+model.PileUpRule))
 			default:
 				ready++
 			}
@@ -130,8 +143,12 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 	if active {
 		loop = loopActive
 	}
-	items := counts([]string{openReady, openBlocked, string(model.TaskPaused), openNeedsOwner,
-		string(model.TaskFailed), openStranded}, []int{ready, blocked, paused, owner, failed, stranded})
+	items := counts([]string{openReady, openBlocked, openCapped, string(model.TaskPaused), openNeedsOwner,
+		string(model.TaskFailed), openStranded}, []int{ready, blocked, capped, paused, owner, failed, stranded})
+	if capped > 0 {
+		i := slices.IndexFunc(items, func(s string) bool { return strings.HasPrefix(s, openCapped+" ") })
+		items[i] += " (" + capNote + ")"
+	}
 	for _, h := range snap.Holds {
 		if h.Project != project {
 			continue

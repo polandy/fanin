@@ -93,3 +93,36 @@ func (s *Service) Resume(ctx context.Context, project string) error {
 	}
 	return nil
 }
+
+// AddCIHold opens a ci hold by hand on project with fix as its fix task, for a red base no merge opened a hold for
+// (see SCENARIOS MG-8, CH-8). The fix task must be an unfinished task of the project; a project holds one ci hold
+// per fix task.
+func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error) {
+	var id string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		task, err := tx.Task(ctx, fix)
+		if err != nil {
+			return err
+		}
+		if task.Project != project || task.State.Terminal() || task.State == model.TaskPostMerge {
+			return fmt.Errorf("%w: task %q is %s in project %q; name an unfinished task of project %q", ErrBadFixTask,
+				fix, task.State, task.Project, project)
+		}
+		holds, err := tx.Holds(ctx, project)
+		if err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.Kind == model.HoldCI && h.FixTask == fix {
+				return fmt.Errorf("%w: task %q is already the fix task of ci hold %s; lift it with fanin hold lift %s",
+					ErrBadFixTask, fix, h.ID, h.ID)
+			}
+		}
+		id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix})
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
+	}
+	return id, nil
+}

@@ -102,6 +102,29 @@ func TestPileUpCap(t *testing.T) {
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 	})
 
+	t.Run("CH-8_MG-8_a_hand_opened_ci_hold_frees_the_fix_task_while_the_pr_stays_open_and_the_cap_holds_for_others",
+		func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.seedOpenPR("a1", model.TaskFailed)
+			fix, other := ownerTask("a2"), ownerTask("a3")
+			fix.Priority = model.PriorityHigh
+			h.addTask(fix)
+			h.addTask(other)
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed,
+					FixTask: "a2"})
+				return err
+			})
+			h.start()
+			h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+			if st := h.task("a1").State; st != model.TaskFailed {
+				t.Errorf("a1 state = %s, want %s: its PR stays open", st, model.TaskFailed)
+			}
+			if runs := h.runs("a3"); len(runs) != 0 {
+				t.Errorf("a3 runs = %d, want none while a1 holds PR #%d open", len(runs), heldPR)
+			}
+		})
+
 	t.Run("CH-8_a_queued_task_with_an_open_pr_blocks_until_it_starts", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskQueued)

@@ -20,6 +20,7 @@ import (
 const (
 	detailGo            = "released"
 	detailLifted        = "lifted"
+	detailCIHold        = "ci hold "
 	detailPaused        = "paused before the next worker"
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
@@ -36,6 +37,7 @@ const (
 	shapeReason = `{"reason": "<text>"} or no body`
 
 	shapePriority = `{"priority": "high|normal"}`
+	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 )
 
 func init() { RegisterBuiltin(registerOwner) }
@@ -70,6 +72,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
+	cmd("POST /api/v1/projects/{p}/holds/ci", ciHold)
 	cmd("POST /api/v1/projects/{p}/pause", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
@@ -176,6 +179,20 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
 }
 
+// ciHold runs Owner.AddCIHold with the wire.CIHoldRequest body (SCENARIOS MG-8).
+func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
+	p, err := s.project(r)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	var req wire.CIHoldRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeCIHold, err: err}
+	}
+	id, err := s.cfg.Owner.AddCIHold(r.Context(), p, model.TaskID(req.Fix), req.Reason)
+	return wire.Ack{Detail: detailCIHold + id}, err
+}
+
 // bodyError is a request body that is no JSON of the expected shape.
 type bodyError struct {
 	shape string
@@ -199,7 +216,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority):
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrBadFixTask):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())

@@ -61,6 +61,14 @@ func (c *Client) LiftHold(ctx context.Context, id string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/holds/"+url.PathEscape(id)+"/lift")
 }
 
+// AddCIHold calls POST /api/v1/projects/{p}/holds/ci; the ack detail names the new hold (SCENARIOS MG-8).
+func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/ci",
+		wire.CIHoldRequest{Fix: fix, Reason: reason}, &ack)
+	return ack, err
+}
+
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")

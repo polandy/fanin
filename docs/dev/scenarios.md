@@ -875,9 +875,16 @@ These scenarios cover how merges are serialised and what happens after one.
   - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
     hold`, `lift ci hold`).
   - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
+  - A base that went red on its own (a CI job timeout, no fanind merge) has no hold. The owner opens one by hand:
+    `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
+    project and the project must have no ci hold for it yet; otherwise it is refused. The hold is an ordinary `ci`
+    hold, so the fix task skips the one-open-PR cap (CH-8) and takes the extra slot, and a green base lifts it. A
+    hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
+    the fix task, the slot, the lift on green and the recheck timer.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
   Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
-  `internal/sched/merge_ci_test.go`, `internal/owner/stuck_test.go`.
+  `internal/sched/merge_ci_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
+  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (C-STORE).
   The CI hold becomes a `holds` row of kind `ci` with `fix_task`.
 
@@ -1020,10 +1027,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Let through are the task itself (its resume, a fix nudge, a conflict run), a task that continues that PR (same
   `pr` or `branch`), a stack queued with `--after`, a plan task and the fix task of a ci hold. A done or canceled
   task frees the cap. The board, the snapshot and the overview list a capped task under Next with the reason
-  `waits on open PR #<n> of <task>: one open PR per project`. An unreadable task or run spawns nothing.
+  `waits on open PR #<n> of <task>: one open PR per project`; `fanin status` counts it as `capped <n> (waits on
+  open PR #<n> of <task>)` instead of `ready`, so an idle project with queued work says why. An unreadable task
+  or run spawns nothing. When a red base without a ci hold deadlocks the cap (the open PR's task failed on the red
+  base, the fix task waits), the owner opens a ci hold by hand (MG-8).
 - Source: owner decision 2026-12-01 (after three failed review runs a task went to the owner, its slot freed and
   the next task started from the base). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
-  `internal/api/board_pileup_test.go`. Mark: CHANGES.
+  `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
 
 ## 10. watch-agents, arm/park/check, Stop hook
 

@@ -205,3 +205,59 @@ func TestCancel(t *testing.T) {
 		}
 	})
 }
+
+func TestAddCIHold(t *testing.T) {
+	ctx := context.Background()
+	queue := func(t *testing.T, e *env, task model.Task) {
+		t.Helper()
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, task)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("MG-8_CH-8_opens_a_ci_hold_with_the_fix_task", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: "fix CI", Shape: model.ShapePR})
+		id, err := e.svc.AddCIHold(ctx, proj, "fix1", "job timeout")
+		if err != nil || id == "" {
+			t.Fatalf("AddCIHold = %q %v, want an ID", id, err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" ||
+			holds[0].Reason != "job timeout" {
+			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
+		}
+		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+			t.Errorf("second AddCIHold = %v, want ErrBadFixTask", err)
+		}
+	})
+	t.Run("MG-8_unknown_fix_task", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.AddCIHold(ctx, proj, "nope", ""); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("AddCIHold = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("MG-8_fix_task_of_another_project", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: "fix1", Project: "other", Title: "fix CI", Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
+		}
+	})
+	t.Run("MG-8_finished_fix_task", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: "fix1", Project: proj, Title: "fix CI", Shape: model.ShapePR})
+		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "fix1", model.TaskCanceled, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AddCIHold(ctx, proj, "fix1", ""); !errors.Is(err, ErrBadFixTask) {
+			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
+			t.Errorf("holds = %v %v, want none", holds, err)
+		}
+	})
+}

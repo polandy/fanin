@@ -53,7 +53,7 @@ running daemon. Each project line shows:
 - `merge=free`, `held by <holder>` or `stale (<holder>)`: the project lock. `stale` means the lease ran out or its
   holder is gone; the lock is free to take.
 - `last:` the newest event of the project.
-- `open:` ready, blocked, paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
+- `open:` ready, blocked, capped (queued behind the project's open PR, with its number and task), paused, needs-owner, failed and stranded tasks (queued behind a failed or canceled
   task), and the active holds; a `merge` or `stop` hold names its reason, the failed post-merge hook's last
   output line.
 
@@ -71,6 +71,7 @@ fanin answer t1 --text "use a table"   # types the text into the dialog's "Type 
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
 fanin go t1                    # give the go for a task in its gates
 fanin hold lift h1             # lift a hold after the cause is fixed
+fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin wait --owner             # block until something needs the owner; prints one event
@@ -93,7 +94,8 @@ fanin task priority t3 high                                         # let queued
   failed), fanind starts no other task there; the overview and the board list the others under Next with
   `waits on open PR #<n> of <task>`. That task itself, a task that continues its PR (`--branch`, `--pr`), a
   stack added with `--after`, a plan and the fix task of a ci hold still start. Merge or cancel the task to free
-  the project.
+  the project. If main's CI went red on its own (no ci hold exists) and the task holding the PR failed on it, the
+  fix task never starts: open a ci hold with `fanin hold add ci --project <p> --fix <task>`.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that

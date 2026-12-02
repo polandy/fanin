@@ -547,6 +547,36 @@ func TestHoldLiftRoute(t *testing.T) {
 	})
 }
 
+func TestCIHoldRoute(t *testing.T) {
+	ctx := context.Background()
+	e := newOwnerEnv(t)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: "fix1", Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+	})
+	t.Run("MG-8_opens_a_ci_hold_by_hand", func(t *testing.T) {
+		ack, err := e.c.AddCIHold(ctx, projAlpha, "fix1", "job timeout")
+		if err != nil || !strings.HasPrefix(ack.Detail, detailCIHold) {
+			t.Fatalf("AddCIHold = %+v %v, want a detail starting %q", ack, err, detailCIHold)
+		}
+		holds, err := e.st.AllHolds(ctx)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldCI || holds[0].FixTask != "fix1" {
+			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
+		}
+	})
+	t.Run("MG-8_a_second_hold_for_the_same_task_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddCIHold(ctx, projAlpha, "fix1", "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("MG-8_unknown_task_is_not_found", func(t *testing.T) {
+		_, err := e.c.AddCIHold(ctx, projAlpha, "nope", "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("MG-8_unknown_project_is_not_found", func(t *testing.T) {
+		_, err := e.c.AddCIHold(ctx, "nope", "fix1", "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+}
+
 func TestPauseRoutes(t *testing.T) {
 	ctx := context.Background()
 	// see SCENARIOS FP-2, CH-3
