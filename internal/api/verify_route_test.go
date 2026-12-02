@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -15,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/store/storetest"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -33,15 +33,7 @@ func (f *fakeVerifier) Run(_ context.Context, run model.RunID, token string) (fa
 
 func newVerifyServer(t *testing.T, v Verifier) string {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clock.NewManual(t0))
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,

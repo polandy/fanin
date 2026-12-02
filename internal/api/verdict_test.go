@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/store/storetest"
 )
 
 const verdictRepo = "o/r"
@@ -51,15 +51,7 @@ func testLinks(project, repo string, pr int) string {
 func newVerdictEnv(t *testing.T, links PRLinker) (*env, *syncBuf) {
 	t.Helper()
 	clk := clock.NewManual(t0)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	logs := &syncBuf{}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)

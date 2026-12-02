@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/store/storetest"
 )
 
 const (
@@ -45,15 +46,7 @@ func (f *flipFleet) set(hosts []wire.Host) {
 func newHostEnv(t *testing.T, fleet Fleet, placement []ProjectPlacement) *env {
 	t.Helper()
 	clk := clock.NewManual(t0)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured,

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -17,7 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
-	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/store/storetest"
 )
 
 const (
@@ -36,15 +35,7 @@ func (busyReleases) Submit(intake.ReleaseEvent) error { return intake.ErrBusy }
 
 func startWebhookAPI(t *testing.T, in *fakeIntake) *httptest.Server {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clock.NewManual(t0))
 	cfg := config.Config{Triggers: config.Triggers{Webhooks: map[string]config.Webhook{
 		hookName:  {Kind: config.WebhookForge, Project: projAlpha, SecretEnv: hookEnv, Label: "fanin"},
 		"release": {Kind: config.WebhookRelease, Project: projAlpha, SecretEnv: hookEnv},

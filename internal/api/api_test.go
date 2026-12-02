@@ -28,6 +28,7 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/store/storetest"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -94,15 +95,7 @@ func newEnvKinds(t *testing.T, kinds KindResolver, extra ...func(*Registry)) *en
 func newEnvConfig(t *testing.T, set func(*Config), extra ...func(*Registry)) *env {
 	t.Helper()
 	clk := clock.NewManual(t0)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	for _, f := range extra {
