@@ -176,8 +176,8 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   busy slot (runs, pickers and planners count) and no event for that long is raised once: `ready task skipped` is
   logged per task with the dispatcher's reason (`model.Admit`'s `Admission.Reason`, a dispatch hold, else
   "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
-  on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open question dedupes; it closes when
-  a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+  on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
+  question dedupes; it closes when a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
