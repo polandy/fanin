@@ -94,4 +94,40 @@ func TestUnknownStatusIsObservedAgain(t *testing.T) {
 			t.Errorf("stops = %d, want none", n)
 		}
 	})
+
+	t.Run("WD-11_stream_ends_asks_again_only_after_the_status_was_read_and_lost", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.closeFeed(run.Worker.Agent)
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Fatalf("open questions after the stream ended = %v, want one", qs)
+		}
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 1 {
+			t.Fatalf("open questions after more waiting = %v, want still one", qs)
+		}
+		h.rt.mu.Lock()
+		h.rt.feeds[run.Worker.Agent] = nil
+		h.rt.mu.Unlock()
+		seen := len(h.rt.observes())
+		for len(h.rt.observes()) == seen {
+			h.advance(ObserveBackoffMax)
+		}
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.closeFeed(run.Worker.Agent)
+		h.advance(unknownLimit)
+		if qs := h.openQuestions(); len(qs) != 2 {
+			t.Errorf("open questions after the status was read and lost again = %v, want two", qs)
+		}
+		if got := h.run(run.ID).State; got.Terminal() {
+			t.Errorf("run = %s, want it alive: no run ends on an unreadable status", got)
+		}
+		if n := len(h.rt.stops()); n != 0 {
+			t.Errorf("stops = %d, want none", n)
+		}
+	})
 }

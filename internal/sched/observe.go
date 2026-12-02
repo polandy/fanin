@@ -21,6 +21,9 @@ const (
 const (
 	unknownKeepWaiting = "Keep waiting"
 	unknownCheckPane   = "I check the pane myself"
+
+	unknownKeepWaitingHint = "the worker stays as it is and fanin keeps observing it"
+	unknownCheckPaneHint   = "look at the pane; end the task with fanin task cancel "
 )
 
 // observe starts watching w's worker; an observation that cannot start leaves the status unknown.
@@ -120,8 +123,8 @@ func (s *Scheduler) askUnknown(ctx context.Context, w *watch, now time.Time) {
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: w.run.TaskID, RunID: w.run.ID, Project: w.project,
 		Kind: model.QuestionTool, Question: text,
 		Options: []model.Option{
-			{Label: unknownKeepWaiting, Description: "the worker stays as it is and fanin keeps observing it"},
-			{Label: unknownCheckPane, Description: "look at the pane; end the task with fanin task cancel " + string(w.run.TaskID)},
+			{Label: unknownKeepWaiting, Description: unknownKeepWaitingHint},
+			{Label: unknownCheckPane, Description: unknownCheckPaneHint + string(w.run.TaskID)},
 		}}
 	if _, err := s.d.Owner.AskWith(ctx, q, nil); err != nil {
 		w.asked = false
