@@ -16,7 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
-	"github.com/polandy/fanin/internal/store/storetest"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (

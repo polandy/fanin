@@ -28,7 +28,7 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/store/storetest"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/internal/version"
 )
 

@@ -17,7 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/store/storetest"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 var errSend = errors.New("pane gone")

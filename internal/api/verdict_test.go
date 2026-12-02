@@ -17,7 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/store/storetest"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const verdictRepo = "o/r"
