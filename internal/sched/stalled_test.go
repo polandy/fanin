@@ -127,6 +127,16 @@ func TestStalledLoop(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-13_the_question_closes_once_a_worker_runs_again", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		h.sql(`UPDATE tasks SET state = 'done' WHERE id = 'a1'`)
+		h.advance(time.Minute)
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.until(func() bool { return len(h.stallQuestions()) == 0 && h.stats.Stalled() == 0 })
+	})
+
 	t.Run("WD-13_the_question_closes_once_nothing_is_ready", func(t *testing.T) {
 		h := stalledRig(t)
 		h.clk.Advance(stallLimit)
