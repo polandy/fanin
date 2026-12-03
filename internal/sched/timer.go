@@ -198,10 +198,15 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 	}
 	run := runs[len(runs)-1]
 	if t.Kind == TimerAwait {
+		w := s.watched[run.ID]
+		if w != nil && !w.seen {
+			// The status is not read yet after a restart: the wait looks again later (RS-2).
+			return s.rearm(ctx, t, s.d.Clock.Now().Add(FooterWait(p)), nil)
+		}
 		if err := s.rearm(ctx, t, time.Time{}, nil); err != nil {
 			return err
 		}
-		if w := s.watched[run.ID]; w != nil && w.last.Type == runtime.RunEventIdle {
+		if w != nil && w.last.Type == runtime.RunEventIdle {
 			return s.silentStop(ctx, p, w, w.last)
 		}
 		return nil

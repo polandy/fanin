@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -130,10 +131,18 @@ func FooterWait(p config.Project) time.Duration {
 	return p.StallAfter.Std() / (MaxFooterWaits + 1)
 }
 
-// awaitFooter counts one more wait for a live background footer and looks again one FooterWait later.
+// awaitFooter counts one more wait for a live background footer and looks again one FooterWait later; a wait
+// already armed looks again by itself, so the status read after a restart counts no second one (RS-2).
 func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run) error {
+	timers, err := s.taskTimers(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(timers, func(t store.Timer) bool { return t.Kind == TimerAwait }) {
+		return nil
+	}
 	now := s.d.Clock.Now()
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run.Budget.FooterWaits++
 		if err := tx.SetRunCounts(ctx, run.ID, run.Budget); err != nil {
 			return err
