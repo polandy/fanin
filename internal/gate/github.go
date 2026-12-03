@@ -2,6 +2,7 @@ package gate
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -30,17 +31,28 @@ func GitHub(pr forge.PR, t Target) Result {
 		}
 	}
 	verdict := reviewReason(review, pr.HeadSHA)
-	bad, queued, running := sortChecks(ci, t.Now)
+	adv := advisory(ci, t.Required)
+	held := ci
+	if len(adv) > 0 {
+		held = slices.DeleteFunc(slices.Clone(ci), func(c forge.Check) bool { return slices.Contains(adv, c.Name) && c.State == forge.CheckPending })
+	}
+	bad, queued, running := sortChecks(held, t.Now)
 	missing := notStarted(ci, t.Required)
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
 		return res
 	}
 	switch {
 	case queued.Count+running.Count > 0:
-		return waitFor(queued, running, missing)
+		res := waitFor(queued, running, missing, pendingNames(held))
+		res.Advisory = adv
+		return res
 	case len(missing) > 0 && hasCI(ci):
 		res := pending(WaitRequired)
-		res.Unposted = missing
+		res.Unposted, res.Pending, res.Advisory = missing, pendingNames(held), adv
+		return res
+	case len(adv) > 0 && !t.AdvisoryDone:
+		res := pending(WaitAdvisory)
+		res.Pending, res.Advisory = adv, adv
 		return res
 	case !hasCI(ci):
 		return pending(WaitNoChecks)
@@ -48,15 +60,15 @@ func GitHub(pr forge.PR, t Target) Result {
 		return pending(WaitMergeable)
 	case review == nil:
 		res := red(CauseNoReview, verdict)
-		res.Head = pr.HeadSHA
+		res.Head, res.Advisory = pr.HeadSHA, adv
 		return res
 	case verdict != "":
 		res := red(CauseReview, verdict)
-		res.Head = pr.HeadSHA
+		res.Head, res.Advisory = pr.HeadSHA, adv
 		return res
 	}
 	res := green(Green, pr.Title, pr.HeadSHA)
-	res.Reviewer = ReviewContext
+	res.Reviewer, res.Advisory = ReviewContext, adv
 	return res
 }
 

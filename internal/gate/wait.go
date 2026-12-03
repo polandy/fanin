@@ -50,6 +50,8 @@ type State struct {
 	WaitEnds time.Time
 	// WatchFailures counts the network failures while waiting; they use up no wait.
 	WatchFailures int
+	// AdvisorySince is when a pending check outside the required ones was first seen.
+	AdvisorySince time.Time
 	// Settled is set once the settle re-read is armed.
 	Settled bool
 	// NoCheckPolls counts the Gitea polls without any status.
@@ -91,6 +93,7 @@ func NewWatcher(r Reader, c clock.Clock, limits config.Gate, project string, tas
 func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, error) {
 	t := w.target
 	t.Now = w.clock.Now()
+	t.AdvisoryDone = !st.AdvisorySince.IsZero() && !t.Now.Before(st.AdvisorySince.Add(w.limits.GitHub.AdvisoryWait.Std()))
 	res, err := Read(ctx, w.reader, t)
 	step := w.next(st, res, err)
 	if step.Final {
@@ -150,6 +153,13 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 	}
 	st.Settled = false
 	now := w.clock.Now()
+	if len(res.Advisory) > 0 && st.AdvisorySince.IsZero() {
+		st.AdvisorySince = now
+	}
+	if res.Wait == WaitAdvisory {
+		left := st.AdvisorySince.Add(lim.AdvisoryWait.Std()).Sub(now)
+		return w.arm(st, TimerWait, max(time.Second, min(WatchInterval, left)))
+	}
 	if st.Waits == 0 || !now.Before(st.WaitEnds) {
 		if st.Waits >= lim.MaxWaits {
 			return Step{Final: true, State: st, Result: waitedOut(res, st.Waits, "waits")}

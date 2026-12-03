@@ -705,6 +705,19 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `internal/gate/phases_test.go`, `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`,
   `internal/doctor/doctor_test.go`. Mark: CHANGES.
 
+**GH-23**
+- Given: a GitHub PR whose required checks passed and a pending check that `gate.required_checks` does not list (such
+  as GitHub's `CodeQL` code-scanning results check, which can stay queued for hours); the project lists at least
+  one required check.
+- Then: the PENDING reason and the gate log name every pending check (`pending: build, lint`). A pending check
+  outside `gate.required_checks` holds the gate (`advisory checks pending`) for `gate.github.advisory_wait` (default
+  20 m, from its first sighting, using up no `max_waits`), then the gate goes on: the verdict is reached as if it
+  were absent and lists it as `Result.Advisory`, shown as `advisory, not waited for: <names>`. Required pending
+  checks keep waiting up to the wait limits, and a failed check is RED at once. Without `gate.required_checks`
+  every check counts as required.
+- Source: owner addition 2026-12-02 (a queued `CodeQL` check held the gate for 1.5 h). Test:
+  `internal/gate/advisory_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.

@@ -63,7 +63,7 @@ func Gitea(pr forge.PR, t Target) Result {
 	case len(reasons) > 0:
 		return red(cause, reasons...)
 	case queued.Count+running.Count > 0:
-		return waitFor(queued, running, missing)
+		return waitFor(queued, running, missing, pendingNames(pr.Checks))
 	case len(missing) > 0 && hasCI(pr.Checks):
 		res := pending(WaitRequired)
 		res.Unposted = missing

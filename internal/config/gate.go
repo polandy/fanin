@@ -25,8 +25,10 @@ type Gate struct {
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
 type GitHubGate struct {
-	WatchTimeout     Duration `yaml:"watch_timeout"`
-	Settle           Duration `yaml:"settle"`
+	WatchTimeout Duration `yaml:"watch_timeout"`
+	Settle       Duration `yaml:"settle"`
+	// AdvisoryWait bounds how long a pending check outside RequiredChecks holds the gate.
+	AdvisoryWait     Duration `yaml:"advisory_wait"`
 	MaxWaits         int      `yaml:"max_waits"`
 	MaxWatchFailures int      `yaml:"max_watch_failures"`
 }

@@ -196,7 +196,7 @@ func TestLoad(t *testing.T) {
 			beta.PostMergeHookTimeout != Duration(30*time.Minute) {
 			t.Errorf("beta defaults = %+v", beta)
 		}
-		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), MaxWaits: 12,
+		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), MaxWaits: 12,
 			MaxWatchFailures: 6}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
 		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt}, beta.Gate); diff != "" {

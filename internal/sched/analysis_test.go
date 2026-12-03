@@ -107,6 +107,8 @@ type fakeGates struct {
 	forge *fakeForge
 	kind  forge.Kind
 	err   error
+	// required are the gate's required check names.
+	required []string
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -117,7 +119,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 	if kind == "" {
 		kind = forge.KindGitHub
 	}
-	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain}, nil
+	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.

@@ -446,6 +446,24 @@ func TestMerge(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-23_a_re-gate_does_not_wait_again_on_an_advisory_check", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.gates = &fakeGates{forge: r.f, required: []string{"ci"}}
+		advisory := greenPR()
+		advisory.Checks = append(advisory.Checks, forge.Check{Name: "CodeQL", State: forge.CheckPending, Queued: true})
+		r.f.prs = []forge.PR{greenPR(), advisory}
+		r.start()
+		r.ready("a1", prNumber)
+		r.ghostLock()
+		r.goMerge("a1")
+		r.await(r.waits)
+		r.advance(lockLease)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("MG-2_a_lock_held_past_the_wait_goes_to_the_owner_naming_holder_and_duration", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Merge.LockLease = config.Duration(2 * lockWait)

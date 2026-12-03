@@ -58,7 +58,9 @@ func TestGiteaVerdicts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := answer(tc.pr)
 			f.files = tc.files
-			if diff := cmp.Diff(tc.want, mustRead(t, f, giteaTarget())); diff != "" {
+			got := mustRead(t, f, giteaTarget())
+			got.Pending = nil // the names are covered by TestPendingChecksAreNamed
+			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Read (-want +got):\n%s", diff)
 			}
 		})

@@ -303,20 +303,17 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 	if s.d.Gates == nil {
 		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
 	}
-	r, target, err := s.d.Gates.For(ctx, j.p, j.pr)
+	res, err := s.readGate(ctx, j)
 	if err == nil {
-		var res gate.Result
-		if res, err = gate.Read(ctx, r, target); err == nil {
-			switch {
-			case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
-				return mergeEnd{moved: true}, "", true
-			case res.Verdict.IsGreen():
-				return mergeEnd{}, res.Head, false
-			case res.Verdict == gate.Pending:
-				return mergeEnd{pending: true}, "", true
-			}
-			return mergeEnd{red: &res}, "", true
+		switch {
+		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
+			return mergeEnd{moved: true}, "", true
+		case res.Verdict.IsGreen():
+			return mergeEnd{}, res.Head, false
+		case res.Verdict == gate.Pending:
+			return mergeEnd{pending: true}, "", true
 		}
+		return mergeEnd{red: &res}, "", true
 	}
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }

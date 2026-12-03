@@ -49,6 +49,7 @@
     "/settings/gate/gitea/max_polls": "default",
     "/settings/gate/gitea/noci_after_polls": "default",
     "/settings/gate/gitea/poll_interval": "default",
+    "/settings/gate/github/advisory_wait": "default",
     "/settings/gate/github/max_waits": "default",
     "/settings/gate/github/max_watch_failures": "default",
     "/settings/gate/github/settle": "default",
@@ -105,6 +106,7 @@
         "poll_interval": "1m0s"
       },
       "github": {
+        "advisory_wait": "20m0s",
         "max_waits": 12,
         "max_watch_failures": 6,
         "settle": "20s",

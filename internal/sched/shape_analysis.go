@@ -273,9 +273,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		log := s.logFor(p.Name, run.TaskID, run.ID)
 		if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
 			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
-				"until", step.State.WaitEnds)
+				"until", step.State.WaitEnds, "pending", step.Result.Pending)
 		} else {
-			log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait,
+			log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait, "pending", step.Result.Pending,
 				"timer", step.Timer.Kind, "due", step.Timer.DueAt)
 		}
 		return nil

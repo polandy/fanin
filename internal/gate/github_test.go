@@ -86,7 +86,9 @@ func TestGitHubVerdicts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if diff := cmp.Diff(tc.want, mustRead(t, answer(tc.pr), githubTarget())); diff != "" {
+			got := mustRead(t, answer(tc.pr), githubTarget())
+			got.Pending = nil // the names are covered by TestPendingChecksAreNamed
+			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Read (-want +got):\n%s", diff)
 			}
 		})
