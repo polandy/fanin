@@ -56,7 +56,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   with cause `no_verify`, a red or pending one with cause `verify` (VF-10). The review does not wait for it.
 - **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
   broken: status failure `fail: see evidence in fanin`, the worker is nudged with the findings and the evidence path,
-  VF-11) or `skill_broken` (the skill itself failed, not the head: no status, no nudge, the owner is asked, VF-12). A
+  VF-11) or `skill_broken` (the skill itself failed, not the head: no nudge, the owner is asked, VF-12; the intended status is error, which the runner does not post yet). A
   run killed at `timeout` is `fail` with that reason. A run that ends with an unreadable `verify.json` or manifest is
   an error, never a verdict, and posts nothing.
 
