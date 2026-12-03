@@ -45,7 +45,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - No attribution lines in commits or PR bodies.
 - A branch is `<type>/<slug>` in its own worktree. Check `git branch --show-current` before every commit and push.
 - The local CI mirror is green before every push.
-- Run `/pr-review` on your own PR (docs-only PRs are exempt).
+- The review of a PR is done by a fresh agent, never by its author: fanind reviews each green head. The author may run `/pr-review local diff, no PR yet` before the first push; the skill runs forked.
 
 ### Docs
 
@@ -199,7 +199,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (
   `git branch --show-current` before each commit and push.
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never rebase, never force-push; to catch up, merge `origin/main` in.
-- `make ci` (inside `nix develop`) is green before every push. Then `/pr-review` on your own PR.
+- `make ci` (inside `nix develop`) is green before every push. The review is fanind's (a fresh forked agent); `/pr-review local diff, no PR yet` is optional before the first push.
 - Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
