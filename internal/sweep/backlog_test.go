@@ -38,7 +38,7 @@ func TestBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Entry{
-		{Project: "alpha", Path: "/srv/alpha-1", Branch: "feat/1", State: "done", Pushed: PushedYes},
+		{Project: "alpha", Path: "/srv/alpha-1", Branch: "feat/1", State: string(model.TaskDone), Pushed: PushedYes},
 		{Project: "alpha", Path: "/srv/alpha-2", Branch: "feat/2", State: StateOrphan, Pushed: PushedNo},
 		{Project: "alpha", Path: "/srv/alpha-3", Branch: "feat/3", State: StateOrphan, Pushed: PushedUnknown},
 	}
