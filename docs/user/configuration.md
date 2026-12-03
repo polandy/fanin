@@ -164,8 +164,7 @@ verify_run:
 `skill` is required; an unknown key under `verify_run` is an error. `host` must be `local`: a remote host fails the
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
-The key is separate from `verify`, the list of fast steps behind `fanin_verify`. Design:
-[verify spec](../dev/spec/verify.md).
+The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 
 ## worker-kinds.yaml
 
