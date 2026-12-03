@@ -239,6 +239,8 @@ type Project struct {
 	Verify []VerifyStep `yaml:"verify,omitempty"`
 	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).
 	VerifyTimeout Duration `yaml:"verify_timeout"`
+	// PushVerifyTimeout bounds the push guard hook, which runs the whole verify tier before a worker's git push (GD-1).
+	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
 	TodoFile string `yaml:"todo_file,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).

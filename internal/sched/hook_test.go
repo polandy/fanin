@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -119,14 +120,14 @@ func TestRunSettingsInstallHooks(t *testing.T) {
 	}
 	readJSONFile(t, paths.Settings, &got)
 	want := map[string]faninmcp.HookEvent{"PreToolUse": faninmcp.HookTool, "PostToolUse": faninmcp.HookTool,
-		"Stop": faninmcp.HookStop, "SessionEnd": faninmcp.HookEnd}
+		"Stop": faninmcp.HookStop, "SessionEnd": faninmcp.HookEnd, "SessionStart": faninmcp.HookStart}
 	if len(got.Hooks) != len(want) {
 		t.Errorf("hook events = %v, want %v", got.Hooks, want)
 	}
 	for event, signal := range want {
 		groups := got.Hooks[event]
-		if len(groups) != 1 || groups[0].Matcher != nil || len(groups[0].Hooks) != 1 {
-			t.Errorf("%s = %+v, want one hook for every tool", event, groups)
+		if len(groups) == 0 || groups[0].Matcher != nil || len(groups[0].Hooks) != 1 {
+			t.Errorf("%s = %+v, want one hook for every tool first", event, groups)
 			continue
 		}
 		hk := groups[0].Hooks[0]
@@ -137,5 +138,24 @@ func TestRunSettingsInstallHooks(t *testing.T) {
 		if strings.Contains(hk.Command, string(run.Token)) {
 			t.Errorf("%s hook carries the token: %q", event, hk.Command)
 		}
+	}
+}
+
+// TestGuardHookInstalled covers GD-1: PreToolUse also runs the guard on Bash, with the project's push timeout.
+func TestGuardHookInstalled(t *testing.T) {
+	run := model.Run{ID: "g1-run-1", Token: "run-secret"}
+	p := config.Project{PushVerifyTimeout: config.Duration(45 * time.Minute)}
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:9"}.Prepare(t.Context(), p, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readSettings(t, paths.Settings)
+	groups := got.Hooks["PreToolUse"]
+	if len(groups) != 2 || groups[1].Matcher != BashMatcher {
+		t.Fatalf("PreToolUse = %+v, want the heartbeat and a Bash guard", groups)
+	}
+	hk := groups[1].Hooks[0]
+	if want := "'fanin' worker-hook guard '" + paths.MCPConfig + "'"; hk.Command != want || hk.Timeout != 45*60 {
+		t.Errorf("guard hook = %+v, want %q with timeout %d", hk, want, 45*60)
 	}
 }

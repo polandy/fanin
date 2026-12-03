@@ -1,0 +1,87 @@
+package guard
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// remote is the git remote of a worker's clone.
+const remote = "origin"
+
+// Stop returns why the run may not stop yet, empty when it may: a run with an open PR needs a clean worktree,
+// nothing unpushed and a branch that is not behind its base. A git answer it cannot read counts as unmet.
+func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (string, error) {
+	run, task, err := s.d.Runs.Current(ctx, id, token)
+	if err != nil {
+		return "", err
+	}
+	pr := task.PR
+	if run.Result != nil && run.Result.Kind == model.ResultDonePR && run.Result.PR > 0 {
+		pr = run.Result.PR
+	}
+	if pr == 0 {
+		return "", nil
+	}
+	p, ok := s.d.Config.Project(task.Project)
+	if !ok {
+		return "", nil
+	}
+	tree, ok := s.d.Tree(p, task, run.Hint)
+	if !ok {
+		return "", nil
+	}
+	unmet := s.unmet(ctx, p, tree)
+	if len(unmet) == 0 {
+		return "", nil
+	}
+	s.d.Log.WarnContext(ctx, "guard: stop refused", "task_id", string(task.ID), "run_id", string(id),
+		"project", p.Name, "pr", pr, "unmet", len(unmet))
+	return fmt.Sprintf("fanin: PR #%d is open, you cannot stop yet:\n- %s\nFix this, push, then end with your status line again.",
+		pr, strings.Join(unmet, "\n- ")), nil
+}
+
+// unmet lists the stop conditions the worktree does not meet.
+func (s *Service) unmet(ctx context.Context, p config.Project, tree string) []string {
+	var out []string
+	switch dirty, err := s.git(ctx, tree, "status", "--porcelain"); {
+	case err != nil:
+		out = append(out, unreadable(err))
+	case strings.TrimSpace(dirty) != "":
+		out = append(out, "the worktree has uncommitted changes; commit them or delete them")
+	}
+	switch n, err := s.count(ctx, tree, "@{u}..HEAD"); {
+	case err != nil:
+		out = append(out, "the branch has no readable upstream ("+err.Error()+"); push it with git push -u")
+	case n > 0:
+		out = append(out, strconv.Itoa(n)+" commit(s) are not pushed; push them")
+	}
+	if _, err := s.git(ctx, tree, "fetch", remote, p.Base); err != nil {
+		out = append(out, unreadable(err))
+	} else if n, err := s.count(ctx, tree, "HEAD.."+remote+"/"+p.Base); err != nil {
+		out = append(out, unreadable(err))
+	} else if n > 0 {
+		out = append(out, fmt.Sprintf("the branch is %d commit(s) behind %s; git merge %s/%s, run the checks and push",
+			n, p.Base, remote, p.Base))
+	}
+	return out
+}
+
+// count is the number of commits in a git rev range.
+func (s *Service) count(ctx context.Context, tree, rng string) (int, error) {
+	out, err := s.git(ctx, tree, "rev-list", "--count", rng)
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return 0, fmt.Errorf("git rev-list --count %s printed %q: %w", rng, out, err)
+	}
+	return n, nil
+}
+
+func unreadable(err error) string { return "cannot read the git state (" + err.Error() + "); fix it" }

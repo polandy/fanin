@@ -1,1 +1,1 @@
-Never merge: fanin merges. Never rebase a feature branch and never force-push it. {{INCLUDE:no-herdr-no-ssh}}
+Never merge: fanin merges. Update your branch with `git merge`; hooks deny a rebase and a force-push. {{INCLUDE:no-herdr-no-ssh}}

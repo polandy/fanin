@@ -12,15 +12,18 @@ import (
 // HookEvent is the agent hook a worker-hook call comes from.
 type HookEvent string
 
-// The hook events: every tool call, the end of a turn and the end of the session (SCENARIOS AW-21, AW-22).
+// The hook events: every tool call, the end of a turn, the end of the session (SCENARIOS AW-21, AW-22), a Bash
+// call about to run (guard) and the start of the session (SCENARIOS GD-1 to GD-5).
 const (
-	HookTool HookEvent = "tool"
-	HookStop HookEvent = "stop"
-	HookEnd  HookEvent = "end"
+	HookTool  HookEvent = "tool"
+	HookStop  HookEvent = "stop"
+	HookEnd   HookEvent = "end"
+	HookGuard HookEvent = "guard"
+	HookStart HookEvent = "start"
 )
 
 // HookEvents lists every HookEvent.
-var HookEvents = []HookEvent{HookTool, HookStop, HookEnd}
+var HookEvents = []HookEvent{HookTool, HookStop, HookEnd, HookGuard, HookStart}
 
 // HookDecisionBlock is Claude Code's Stop-hook decision that keeps the session going.
 const HookDecisionBlock = "block"
@@ -42,12 +45,49 @@ type Hook struct {
 	Active bool `json:"active,omitempty"`
 	// Reason is why the session ended, as the agent names it.
 	Reason string `json:"reason,omitempty"`
+	// Command is the Bash command a guard event is about to run.
+	Command string `json:"command,omitempty"`
 }
 
-// HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason.
+// HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason, Deny refuses the guarded command
+// with Reason, and Context is what a start event adds to the session.
 type HookAnswer struct {
-	Block  bool   `json:"block"`
-	Reason string `json:"reason,omitempty"`
+	Block   bool   `json:"block"`
+	Deny    bool   `json:"deny,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Context string `json:"context,omitempty"`
+}
+
+// Hook event names and decision values of Claude Code's PreToolUse and SessionStart output.
+const (
+	HookNamePreTool      = "PreToolUse"
+	HookNameSessionStart = "SessionStart"
+	HookPermissionDeny   = "deny"
+)
+
+// HookSpecific is the hookSpecificOutput a guard or start event prints.
+type HookSpecific struct {
+	HookEventName            string `json:"hookEventName"`
+	PermissionDecision       string `json:"permissionDecision,omitempty"`
+	PermissionDecisionReason string `json:"permissionDecisionReason,omitempty"`
+	AdditionalContext        string `json:"additionalContext,omitempty"`
+}
+
+// HookSpecificOutput wraps HookSpecific as Claude Code reads it.
+type HookSpecificOutput struct {
+	Specific HookSpecific `json:"hookSpecificOutput"`
+}
+
+// Output is what the hook command prints for answer a of event, empty when the hook says nothing.
+func (a HookAnswer) Output(event HookEvent) HookSpecificOutput {
+	switch {
+	case event == HookGuard && a.Deny:
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny,
+			PermissionDecisionReason: a.Reason}}
+	case event == HookStart && a.Context != "":
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNameSessionStart, AdditionalContext: a.Context}}
+	}
+	return HookSpecificOutput{}
 }
 
 // HookDecision is what a Stop hook prints to keep the session going.
@@ -60,6 +100,9 @@ type HookDecision struct {
 type hookInput struct {
 	StopHookActive bool   `json:"stop_hook_active"`
 	Reason         string `json:"reason"`
+	ToolInput      struct {
+		Command string `json:"command"`
+	} `json:"tool_input"`
 }
 
 // ParseHookInput reads the JSON Claude Code gives a hook command into the Hook for event.
@@ -77,6 +120,8 @@ func ParseHookInput(event HookEvent, data []byte) (Hook, error) {
 		h.Active = in.StopHookActive
 	case HookEnd:
 		h.Reason = in.Reason
+	case HookGuard:
+		h.Command = in.ToolInput.Command
 	}
 	return h, nil
 }

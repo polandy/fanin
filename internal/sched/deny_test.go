@@ -48,6 +48,22 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 		}
 	})
 
+	t.Run("GD-3_claude_settings_deny_force_push_rebase_base_push_and_release_files", func(t *testing.T) {
+		var got struct {
+			Permissions struct {
+				Deny []string `json:"deny"`
+			} `json:"permissions"`
+		}
+		readJSONFile(t, paths.Settings, &got)
+		for _, want := range []string{"Bash(git push *--force*)", "Bash(git push *-f *)", "Bash(git rebase*)",
+			"Bash(git push * main)", "Bash(git push *:master)", "Edit(**/CHANGELOG*)",
+			"Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)"} {
+			if !slices.Contains(got.Permissions.Deny, want) {
+				t.Errorf("GD-3: settings deny = %q, want it to hold %q", got.Permissions.Deny, want)
+			}
+		}
+	})
+
 	t.Run("SP-13_opencode_config_denies_each_approval_command", func(t *testing.T) {
 		var got struct {
 			Permission struct {

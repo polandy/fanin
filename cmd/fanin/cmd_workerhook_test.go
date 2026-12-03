@@ -27,8 +27,10 @@ type hookDaemon struct {
 	url      string
 	status   int
 	reported bool
-	auth     []string
-	hooks    []faninmcp.Hook
+	// deny makes the daemon refuse a guarded command with this reason.
+	deny  string
+	auth  []string
+	hooks []faninmcp.Hook
 }
 
 func newHookDaemon(t *testing.T, status int) *hookDaemon {
@@ -47,6 +49,9 @@ func newHookDaemon(t *testing.T, status int) *hookDaemon {
 		ans := faninmcp.HookAnswer{}
 		if h.Event == faninmcp.HookStop && !d.reported && !h.Active {
 			ans = faninmcp.HookAnswer{Block: true, Reason: faninmcp.NoResultReason}
+		}
+		if h.Event == faninmcp.HookGuard && d.deny != "" {
+			ans = faninmcp.HookAnswer{Deny: true, Reason: d.deny}
 		}
 		if err := json.NewEncoder(w).Encode(ans); err != nil {
 			t.Errorf("encode the answer: %v", err)
@@ -158,5 +163,37 @@ func TestWorkerHookFailures(t *testing.T) {
 				t.Errorf("stderr carries the token: %q", stderr)
 			}
 		})
+	}
+}
+
+// GD-1: a denied push prints Claude Code's PreToolUse denial and the guard input carries the command.
+func TestWorkerHookGuardDenies(t *testing.T) {
+	d := newHookDaemon(t, http.StatusOK)
+	d.deny = "verify fail at step unit"
+	in := `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push"}}`
+	code, out, stderr := fakeAgent(t, d.mcpConfig(t), faninmcp.HookGuard, in)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	var got faninmcp.HookSpecificOutput
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("stdout %q is no decision: %v", out, err)
+	}
+	if got.Specific.PermissionDecision != faninmcp.HookPermissionDeny ||
+		got.Specific.PermissionDecisionReason != d.deny || got.Specific.HookEventName != faninmcp.HookNamePreTool {
+		t.Errorf("output = %+v, want a PreToolUse denial with the reason", got)
+	}
+	if diff := cmp.Diff([]faninmcp.Hook{{Event: faninmcp.HookGuard, Command: "git push"}}, d.hooks); diff != "" {
+		t.Errorf("hooks (-want +got):\n%s", diff)
+	}
+}
+
+// GD-1: a guard that cannot reach fanind denies the command, fail closed, and still exits 0.
+func TestWorkerHookGuardFailsClosed(t *testing.T) {
+	refused := newHookDaemon(t, http.StatusUnauthorized)
+	in := `{"tool_name":"Bash","tool_input":{"command":"git push"}}`
+	code, out, _ := fakeAgent(t, refused.mcpConfig(t), faninmcp.HookGuard, in)
+	if code != cli.ExitOK || !strings.Contains(out, faninmcp.HookPermissionDeny) {
+		t.Errorf("exit %d, stdout %q; want exit 0 and a denial", code, out)
 	}
 }

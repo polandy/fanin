@@ -32,6 +32,14 @@ var (
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
 const HookEvery = 30 * time.Second
 
+// Guard answers the hook events that need the worktree: a command about to run, a session start and a stop.
+type Guard interface {
+	Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error)
+	Start(ctx context.Context, id model.RunID, token string) (faninmcp.HookAnswer, error)
+	// Stop returns why the run may not stop yet, empty when it may.
+	Stop(ctx context.Context, id model.RunID, token string) (string, error)
+}
+
 // Service checks a report's run token and records it in the store.
 type Service struct {
 	st    *store.Store
@@ -40,6 +48,7 @@ type Service struct {
 	mu    sync.Mutex
 	// commits says whether a task's worker may report committed, and its kind; nil allows every worker.
 	commits func(task model.Task) (kind string, ok bool)
+	guard   Guard
 	// beats is when each run's last tool-call heartbeat was recorded.
 	beats map[model.RunID]time.Time
 }
@@ -57,6 +66,10 @@ func New(st *store.Store, clk clock.Clock, log *slog.Logger) *Service {
 func (s *Service) RefuseCommits(commits func(task model.Task) (kind string, ok bool)) {
 	s.commits = commits
 }
+
+// UseGuard sets the guard of the guard and start events and of a reported run's stop; without one they pass.
+// Call it before the service takes hooks.
+func (s *Service) UseGuard(g Guard) { s.guard = g }
 
 // FromWire turns a worker's report into a model.Result; an unknown kind wraps model.ErrUnknownValue.
 func FromWire(r faninmcp.Report) (model.Result, error) {
@@ -170,6 +183,22 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		return faninmcp.HookAnswer{}, fmt.Errorf("report: hook event %q of run %q: %w; send one of %v", h.Event, id,
 			model.ErrUnknownValue, faninmcp.HookEvents)
 	}
+	if s.guard != nil {
+		switch h.Event {
+		case faninmcp.HookGuard:
+			return s.guard.Command(ctx, id, token, h.Command)
+		case faninmcp.HookStart:
+			return s.guard.Start(ctx, id, token)
+		case faninmcp.HookStop:
+			if ans, ok, err := s.stopGuard(ctx, id, token, h); ok || err != nil {
+				return ans, err
+			}
+		}
+	}
+	if h.Event == faninmcp.HookGuard || h.Event == faninmcp.HookStart {
+		_, _, err := s.Current(ctx, id, token)
+		return faninmcp.HookAnswer{}, err
+	}
 	now := s.clock.Now()
 	if h.Event == faninmcp.HookTool && s.beatSince(id, now) {
 		_, _, err := s.Current(ctx, id, token)
@@ -210,6 +239,26 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		delete(s.beats, id)
 	}
 	return ans, nil
+}
+
+// stopGuard refuses the stop of a reported run the guard says is not done, once: a stop that follows a refused one
+// (h.Active) goes through. ok is false when the stop is not refused here.
+func (s *Service) stopGuard(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer,
+	bool, error) {
+	run, task, err := s.Current(ctx, id, token)
+	if err != nil || run.Result == nil || h.Active {
+		return faninmcp.HookAnswer{}, false, err
+	}
+	reason, err := s.guard.Stop(ctx, id, token)
+	if err != nil || reason == "" {
+		return faninmcp.HookAnswer{}, false, err
+	}
+	err = s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: task.Project, TaskID: task.ID,
+			RunID: id, Detail: model.ProgressStopRefused})
+		return err
+	})
+	return faninmcp.HookAnswer{Block: true, Reason: reason}, true, err
 }
 
 // beatSince reports whether run's last tool-call heartbeat was recorded less than HookEvery before now.
