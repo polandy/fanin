@@ -78,6 +78,16 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - **Vendoring.** Commit `vendor/` as skipper does (offline nix builds, `vendorHash = null`). `make vendor-check`
   fails on drift. Never edit vendor code or search in it.
 
+### Import layering
+
+`golangci-lint` enforces these import boundaries with depguard (`.golangci.yml`, test files exempt); a violation message names the allowed imports.
+
+- Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest` and `prompt` import no other fanin package.
+- `store` imports only `model` and `clock` (plus the SQLite driver).
+- `runtime` and its adapters (`runtime/...`) import only `clock`, `model`, `safego` and `atomicfile` (and each other): nothing else from fanin.
+- `sched` is the top of the stack: only code under `cmd/` imports it.
+- `pkg/faninmcp` imports nothing from `internal/`.
+
 ### Errors
 
 - Wrap with `fmt.Errorf("…: %w", err)`; `%v` never carries an error.
@@ -232,7 +242,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fmt-check vet check-no-sleeps check-file-size vendor-check test test-shuffle coverage lint vuln schema-check scenario-check
+ci: fmt-check vet check-no-sleeps check-file-size vendor-check test test-shuffle coverage lint check-ratchet vuln schema-check scenario-check
 
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
