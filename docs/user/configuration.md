@@ -216,8 +216,8 @@ The worker model is the owner's choice, else the project's `model`, else the pic
 A model under `opt_in_models` (it must also be listed under `models`) is selected only by an explicit model: `fanin task
 add --model fable` or a run override. No `default_model`, picker model, project `model` or `model_rules` entry may name
 it (config error), and a picked one is refused, so no task shape, label or path ever lands on it. A model outside
-`models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable (`claude-fable-5-2`) this
-way.
+`models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable under the alias `fable` this
+way; the `roles.*.model` keys refuse it too.
 
 ## projects/<name>.yaml
 

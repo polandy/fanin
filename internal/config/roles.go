@@ -44,6 +44,19 @@ func (c Config) RoleModels(p Project) (RoleModels, error) {
 
 // checkRoles checks the roles block of one project against the models of its kinds.
 func (c Config) checkRoles(path string, p Project, kind WorkerKind) error {
+	for _, r := range []struct {
+		ptr, model string
+		kind       WorkerKind
+	}{
+		{"/roles/worker/model", p.Roles.Worker.Model, kind},
+		{"/roles/picker/model", p.Roles.Picker.Model, c.WorkerKinds[c.Picker.Kind]},
+		{"/roles/planner/model", p.Roles.Planner.Model, kind},
+	} {
+		if r.model != "" && slices.Contains(r.kind.OptInModels, r.model) {
+			return refErr(path, r.ptr, r.model, ruleModelOptIn, "an opt-in model; only --model selects it",
+				"drop it from the role")
+		}
+	}
 	if m := p.Roles.Worker.Model; m != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, m) {
 		return refErr(path, "/roles/worker/model", m, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
