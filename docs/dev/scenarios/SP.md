@@ -116,7 +116,7 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
+  `ErrInUse` unless SP-21 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
   `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
@@ -136,3 +136,10 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
+
+**SP-21**
+- Given: a gating task whose runs name no `done_pr` PR, when its gate timer fires or fanind starts again.
+- Then: the result decides, never a silent no-op: `blocked` asks the owner with the worker's text; any other kind
+  blocks the task (`needs_owner`); no result reads the gate of the task's own PR, and a task without one asks
+  the owner. The gate state is dropped on every exit but the read.
+- Source: fanin-364. Test: `internal/sched/gate_noresult_test.go`. Mark: CHANGES.

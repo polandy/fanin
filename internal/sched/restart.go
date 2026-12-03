@@ -244,8 +244,15 @@ func (s *Scheduler) lastPR(ctx context.Context, p config.Project, t model.Task) 
 func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.Task, l store.LoopState,
 	armed []store.Timer) error {
 	j, ok, err := s.lastPR(ctx, p, t)
-	if err != nil || !ok {
+	if err != nil {
 		return err
+	}
+	if !ok {
+		runs, err := s.d.Store.Runs(ctx, t.ID)
+		if err != nil {
+			return fmt.Errorf("read the runs: %w", err)
+		}
+		return s.ungated(ctx, p, t, runs)
 	}
 	switch {
 	case l.Merging:
