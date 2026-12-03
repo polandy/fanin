@@ -1,0 +1,45 @@
+## 29. Blocked reasons
+
+A blocked result names one reason class; `fanind` applies its policy ([sched](spec/sched.md#blocked-reasons-br-1-to-br-5)).
+
+**BR-1**
+- Given: a `blocked` report through `fanin_report`, `fanin report`, the report route or `result.json`.
+- Then: it needs `reason`, one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken`; an
+  unknown or missing reason is refused (400, a tool error, a CLI error). `test` is required for
+  `verify_red_outside_diff` and refused on any other reason; `reason` and `test` are refused on other kinds.
+- Source: owner addition 2026-11-30. Test: `internal/model/result_test.go`, `cmd/fanin/cmd_report_test.go`,
+  `internal/api/report_routes_test.go`. Mark: CHANGES (new).
+
+**BR-2**
+- Given: a PR task reports `verify_red_outside_diff` with a test.
+- Then: the test is recorded in `suspect_tests` and the worker gets `nudge-verify-red` once: it opens the PR and
+  the forge CI decides; no owner question. The second naming of the same test (any task) since its last fix
+  task queues one high-priority fix task that names the reporting tasks; further namings queue none while it is
+  live.
+- Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
+  Mark: CHANGES (new).
+
+**BR-3**
+- Given: a task reports `needs_decision` or `needs_secret`.
+- Then: the task moves to `needs_owner` with `blocked <agent>: <text>` and the owner gets the question; no nudge.
+- Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-4**
+- Given: a task reports `env_broken`.
+- Then: the task is paused (`paused <agent>: env_broken: <text>`), its run ends canceled and the slot is free. It
+  gets only the OA-13 stuck question (resume, cancel).
+- Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-5**
+- Given: a task that already got `nudge-verify-red` reports `verify_red_outside_diff` again.
+- Then: the task is paused with the test in the detail, the fix task is queued (the second naming), no second
+  nudge is sent and only the OA-13 stuck question is open.
+- Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-6**
+- Given: tasks paused on the same test red outside their diff (BR-5), and the fix task queued for that test.
+- Then: the pause records a `suspect_wait` event per task. When the fix task merges, each of them that is still
+  paused is queued again once (`task_resumed`: `resumed: fix task <id> merged, <test> was red outside the diff`);
+  a merge seen again, or a task the owner already resumed, resumes nothing.
+- Source: owner addition 2026-12-02. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
+  Mark: CHANGES (new).

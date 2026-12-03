@@ -48,7 +48,7 @@ the owner server ([spec](spec/owner-mcp.md), `internal/ownermcp`) and the worker
 - [ ] The classification table in the server's test has a row for it (the test fails without one).
 - [ ] A destructive tool has `confirm`, refuses without it and sends nothing; an irreversible one has `dryRun`.
 - [ ] The golden schema is regenerated and the diff reviewed (`go test ./internal/ownermcp -update`).
-- [ ] Spec, user docs (`docs/user/operation.md`) and a scenario ID in `docs/dev/scenarios.md` are in the same PR.
+- [ ] Spec, user docs (`docs/user/operation.md`) and a scenario ID in `docs/dev/scenarios/` are in the same PR.
 
 ## Test form
 

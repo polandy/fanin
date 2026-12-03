@@ -1,0 +1,267 @@
+## 16. Owner answers, dialogs, loop-all `next:`
+
+These scenarios cover how owner answers reach workers and what the owner session runs next.
+
+**OA-1**
+- `answer.sh` on a blocked dialog: only an option number 1-9 is pressed as a key. Free text is refused, with the
+  dialog's options, and nothing is sent or recorded.
+- Source: `answer.sh`. Test: `answer.sh`. Mark: CHANGES (C-LOOP): `POST /tasks/{id}/answer` validates the option,
+  and fanind presses it as a key in the run's pane (`herdr agent send-keys`).
+
+**OA-2**
+- A question in the transcript (the worker is idle): the answer goes in as a prompt, and
+  `owner answer for <agent>: …` is logged.
+- Source: `answer.sh`. Test: `answer.sh`. Mark: PARITY (as an event).
+
+**OA-3**
+- Given: a gone agent, an ended run, herdr not answering, or a failed send.
+- Then: ERROR, and nothing is recorded; the question stays open.
+- Test: `answer.sh`. Mark: PARITY.
+
+**OA-4**
+- `loop-all.sh` runs every loop detached, collects `idle`/`done`, and returns at the first attention line with a
+  `next:` recipe:
+  - dialog or answer for `blocked`.
+  - `merge pr=… go: finish.sh` for `ready`, with no `then:` for an owner task.
+  - `restart:` for `paused`.
+  - `tell-owner`.
+- It ends `running: … | continue:` or "all loops ended".
+- Source: `loop-all.sh`. Test: `loop-all.sh#1-#6`. Mark: CHANGES (C-LOOP). Retired after step 3.
+
+**OA-5**
+- A loop started elsewhere is reported, not watched or restarted.
+- A result that arrived while nobody watched is reported first.
+- A loop that ended without a line (killed) needs the orchestrator.
+- Source: `loop-all.sh`. Test: `loop-all.sh#3,#4,#8`. Mark: CHANGES (C-LOOP).
+
+**OA-6**
+- The owner's go on a `ready` PR runs `finish.sh <p> <n> <agent>`.
+- Source: `loop.sh ready()`. Test: `loop.sh#5`. Mark: PARITY (`POST /tasks/{id}/go`).
+
+**OA-7**
+- Signal is a note to self only (`--to` must be the own number), prefixed `[<host>/orchestrator]`, at most 600
+  chars, and logged with `--project`.
+- Source: `signal.sh`. Test: `signal.sh`. Mark: PARITY (the push channel links to `/#/task/<id>`).
+
+**OA-8**
+- `fanin task cancel <task> [--replacement <id>] [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
+  for good: a queued task leaves the queue; a running, gating or needs_owner task has its open run canceled, its
+  slot and merge lock freed and its worker's pane closed, so the next queued task spawns. Nothing is merged and
+  nothing is written to the forge; the PR stays as it is. Its open question closes, and one `task_cancelled`
+  event with the reason (or `cancelled by the owner`) goes to the log and the board.
+- A done, merged (`post_merge`) or already canceled task is refused with 409 and nothing is logged; an unknown
+  task is 404, a missing token 401. A go that waits for the lock when the cancel lands drops its merge.
+- Source: —. Test: —. Mark: CHANGES (a task merged outside fanind blocked its slot in `gating`).
+
+**OA-9**
+- Every owner question carries its ID and the task revision it was asked at (`wire.Question.id`,
+  `task_revision`). An answer may name both (`question_id`, `revision`; `fanin answer --question --revision`, the
+  `fanin_answer` arguments, and always from the web UI).
+- An answer that names a closed question (answered in the pane, superseded by a newer dialog), a question that
+  is not the task's newest open one, an unknown question, or a revision the task has moved on from is refused
+  with 409 `stale` and a message that says to read the question again. Nothing is delivered or recorded; the UI
+  refreshes its inbox. An answer that names neither still takes the newest open question.
+- Source: watcher (an answer typed in the pane while the owner answered the old question). Test: —. Mark: CHANGES.
+
+**OA-10**
+- Every task row has a `revision`, 1 at creation and one more on every write. `Tx.SetTaskStateAt` writes only
+  at the revision the caller read; any other is `*store.StaleRevisionError` (`store.ErrStaleRevision`) naming
+  both revisions, and the transaction writes nothing.
+- Two writers that read the same revision: the first write lands, the second is refused. This complements the
+  project leases (C-LOCK), which serialise merges, not task rows.
+- An owner answer is such a writer: when the task moved on while the answer was delivered, the question closes
+  and the task stays as the other writer left it.
+- Source: —. Test: —. Mark: CHANGES.
+
+**OA-11**
+- `fanin task resume <task> [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/resume`, MCP
+  `fanin_resume`) queues a `paused`, `needs_owner` or `failed` task again. In one transaction its open run ends `canceled`
+  with the resume detail, its open questions close, the task moves to `queued`, and one `task_resumed` event
+  records `resumed by the owner: <reason>` (default `resumed by the owner`); the scheduler closes the pane of the
+  run it ended and frees a merge lock the task left.
+- The next spawn of a task with earlier runs skips the picker: it keeps the last run's hint and worktree and its
+  prompt carries the handover of the last run (branch, open PR, errors, tail). The resumed task gets one more run;
+  a spent budget on it pauses the task again.
+- Any other state is refused with 409 and nothing is logged; an unknown task is 404, a missing token 401.
+- Source: incident 2026-11-29 (no way to resume a paused task). Test: `internal/owner/stuck_test.go`,
+  `internal/sched/resume_task_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`,
+  `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES.
+
+**OA-12**
+- `fanin task release <task> [--drop-after <id>] [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/release`, MCP
+  `fanin_release`) drops a queued task's `after` waits on `failed` or `canceled` tasks, so a chain stranded
+  behind them runs on without cancel and re-add. Waits on other tasks stay. One `task_released` event records
+  `released by the owner: dropped <ids>: <reason>`. `--drop-after <id>` (`drop_after`) drops only that wait.
+- A task that is not queued, has no such wait, or whose `--drop-after` names a task that is not a failed or
+  canceled after-task, is refused with 409 and nothing is logged; an unknown task is 404, a missing token 401.
+- Source: incident 2026-11-29 (H6, a chain stranded behind a failed task). Test: `internal/owner/stuck_test.go`,
+  `internal/store/status_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`,
+  `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES.
+
+**OA-13**
+- Given: a task stops progressing without a result the scheduler acts on: paused (budget, wall time, review
+  nudges, conflicts), or failed (worker timeout after its last run, failed spawn, failed gate).
+- Then: its slot is free and the owner gets one question of kind `stuck` (no run, no free text) through the
+  questions list and the push channel: `<task> is <state>: <detail>` with the options `resume` (recommended: a
+  fresh run with the handover of the last run), `release dependents` (only when queued tasks wait on a failed
+  task) and `cancel`. A task with an open question gets no second one. On start the loop asks for every such task
+  that has none.
+- Source: owner addition 2026-11-29 (no silent stall). Test: `internal/sched/stuck_test.go`,
+  `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-14**
+- Given: a queued task waits (`after`) on a task that ended `failed` or `canceled`.
+- Then: the waiting task gets its own `stuck` question: `<task> waits on failed <id>` with the options `release`
+  (recommended) and `cancel`. A wait on a paused task is not stranded: the paused task has its own question. Once
+  the waiting task starts (the task it waited on got done), its open question closes with `task started`.
+- Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`, `internal/store/question_test.go`.
+  Mark: CHANGES.
+
+**OA-15**
+- Given: the owner answers a `stuck` question (`fanin answer`, the UI or `fanin_answer`).
+- Then: nothing goes to a worker; the picked option runs as the owner command: `resume` is `ResumeTask`,
+  `release` is `ReleaseTask`, `release dependents` releases each queued task that waits on this one, `cancel` is
+  `Cancel`, each with the reason `owner answered question <id>`. The commands close the question. A command that
+  is refused (the task moved on) is the answer's error and the question stays open.
+- Source: owner addition 2026-11-29. Test: `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-16**
+- Given: the scheduler moves a task to `needs_owner` (a worker blocked or silent, a stall after its nudge with the
+  runs spent, an unreadable gate, forge or review, a pre-go check that failed, a head that may not be gated, a
+  second `pushed` report).
+- Then: the same transaction stores one `stuck` question: `<task> is needs_owner: <detail>`, pushed as a note. A
+  task whose latest run reported `done_pr` gets `retry gate` (recommended), `resume`, `mark done` and `cancel`;
+  any other gets `resume` (recommended), `mark done` and `cancel`. A task that already has an open question (a
+  dialog, a plan) gets none. No `needs_owner` task is left without an open question; on start the loop asks for
+  every one that has none.
+- Source: owner addition 2026-11-30 (a block left only cancel). Test: `internal/sched/stuck_test.go`,
+  `internal/owner/stuck_test.go`. Mark: CHANGES.
+
+**OA-17**
+- Given: the owner answers a `needs_owner` task's `stuck` question with `retry gate` or `mark done`.
+- Then: `retry gate` moves the task back to `running`, logs `gate_retried` with the reported run, and the
+  scheduler gates the run's PR again from the head read. `mark done` ends the task `done` and its open run
+  `canceled` with `marked done by the owner`, logs `task_marked_done`, and the scheduler closes the worker's pane;
+  tasks that wait on it start. Either closes the question. `retry gate` without a reported `done_pr`, or either
+  option on a task that is not `needs_owner`, is refused and the question stays open.
+- Source: owner addition 2026-11-30. Test: `internal/owner/stuck_test.go`, `internal/sched/stuck_test.go`.
+  Mark: CHANGES.
+
+**OA-18**
+- Given: a task has an open `stuck` question and its condition no longer holds: the task left the state it was
+  asked about by another path (it ended `done`, went back to `running`), or a queued task's failed or canceled
+  wait was resumed.
+- Then: the question closes with `no longer stuck: <task> is <state>` and a `question_answered` event, so the
+  owner sees no stale question. A task that ends `done` or `canceled` closes every open question, of any kind;
+  on start the loop closes the stale questions left from before. An answer that still reaches a stale question
+  (the task moved on after the owner read it) closes it with the same `no longer stuck` note, returned as the
+  answer's detail, runs no command and gets no 409.
+- Source: owner addition 2026-11-30. Test: `internal/sched/stuck_test.go`, `internal/owner/owner_wait_test.go`,
+  `internal/owner/stuck_test.go`.
+  Mark: CHANGES.
+
+**OA-19**
+- Given: `notify.kind: webhook` with a URL, a body template and optionally a header whose value comes from a
+  named environment variable.
+- Then: each owner note is POSTed as JSON with the same message rules as Signal (prefix, at most 600 chars, link
+  to `/#/task/<id>`). A non-2xx answer, no answer or a timeout is `ErrSend` naming the status code or cause only;
+  the URL's credentials and the header value are in no log line, error or event. An empty header variable, a bad
+  URL or a template that renders no JSON stops `fanind` at start.
+- Source: owner addition 2026-11-30. Test: `internal/notify/webhook_test.go`, `internal/config/notify_test.go`.
+  Mark: CHANGES.
+
+**OA-20**
+- Given: a queued task.
+- Then: `fanin task priority <task> high|normal` (`POST /api/v1/tasks/{id}/priority`, MCP `fanin_priority`)
+  sets its priority and logs `task_prioritized` with `priority set by the owner: <old> -> <new>`. A task that
+  is not queued is refused with 409, an unknown priority with 400 and an unknown task with 404; nothing changes
+  and nothing is logged then.
+- Source: owner addition 2026-11-30. Test: `internal/owner/priority_test.go`, `internal/api/owner_routes_test.go`,
+  `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES.
+
+**OA-21**
+- Given: a dialog that offers `Type something.` (or `Chat about this`).
+- Then: `fanin answer <task> --text "..."` (`AnswerRequest.text`, MCP `fanin_answer` `text`) presses that option and
+  types the text into the dialog; the answer is logged as `<label>: <text>`. Text on a question without a
+  free-text option, text with a plain option number, or the free-text option without text is refused with
+  400 and a message naming the fix; nothing is sent or recorded.
+  The text is typed into the dialog's text field and submitted, never sent as a prompt: the worker is still
+  blocked in the dialog. A refused text records nothing and the question stays open.
+- Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
+  `internal/runtime/herdr/agent_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
+
+**OA-22**
+- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
+  queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
+  `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
+  `failed` or `canceled`, or that waits (directly or through others) on a task whose wait moves to it, so the
+  rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
+- Without a replacement the same transaction asks each queued dependent that has no open question its `stuck`
+  question at once (`<task> waits on canceled <id>`, `release` recommended, `cancel`) and pushes a note, before the
+  scheduler sees the cancel. The question closes when the owner answers it (OA-15), cancels the dependent, or the
+  wait no longer strands it (OA-18). No LLM is asked.
+- Source: owner addition 2026-12-01 (a canceled task stranded its chain until the next stuck sweep). Test:
+  `internal/owner/cancel_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.
+
+**OA-23**
+- Given: a project with `auto_answer: true` (the default) and a task paused or `needs_owner` whose open `stuck`
+  question recommends `resume`.
+- Then: while `auto_answer_grace` (default 5 min) has not passed since the question was asked it stays open. Once it
+  has, fanind answers it with the recommended option as its own answer (`answered_by` fanin), runs that option's
+  command and logs `auto_answered` with `auto-answered <task>: <option>`. A question closed meanwhile is left alone.
+- Source: owner addition 2026-12-02 (a human answered most of these with the recommendation). Test:
+  `internal/owner/auto_test.go`, `internal/sched/auto_answer_test.go`. Mark: CHANGES.
+
+**OA-24**
+- Given: a `needs_owner` task whose latest run reported a PR, so its `stuck` question recommends `retry gate`.
+- Then: after the grace period fanind answers `retry gate`, the task runs again, `gate_retried` is logged and so is
+  `auto-answered <task>: retry gate`.
+- Source: owner addition 2026-12-02. Test: `internal/owner/auto_test.go`. Mark: CHANGES.
+
+**OA-25**
+- Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
+  `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
+  `keep ci hold`); a stuck question of a `failed` task; a task with `priority: high` or a label `release`,
+  `high-impact`, `secrets`, `deletion` or `deploy`; or a task fanind already answered twice.
+- Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
+  scheduler does not offer it again; the refusal is logged.
+- Source: owner addition 2026-12-02. Test: `internal/owner/auto_test.go`, `internal/sched/auto_answer_test.go`.
+  Mark: CHANGES.
+
+**OA-26**
+- Given: a project with `auto_answer: false`.
+- Then: no question is answered by fanind, however long it waits.
+- Source: owner addition 2026-12-02. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
+
+**OA-27**
+- Given: any tool of the owner or the worker MCP server.
+- Then: it carries a title and `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`; a test lists
+  the tools and fails for one that is not classified, so a new tool cannot ship without them.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `pkg/faninmcp/toolkit_test.go`.
+  Mark: CHANGES.
+
+**OA-28**
+- Given: a tool call that names an argument the tool's input schema does not have.
+- Then: the call is answered with the JSON-RPC error -32602 naming the key and the known arguments; the handler
+  does not run and nothing reaches the daemon.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `pkg/faninmcp/toolkit_test.go`.
+  Mark: CHANGES.
+
+**OA-29**
+- Given: `fanin_go` or `fanin_cancel` called without `confirm: true`.
+- Then: a tool error asks the agent to ask the owner and call again with `confirm=true`; nothing is sent to the
+  daemon and the task stays as it was. Both tools are `destructiveHint`.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_mcp_test.go`.
+  Mark: CHANGES.
+
+**OA-30**
+- Given: the owner MCP server.
+- Then: `fanin_task_add` (`POST /api/v1/tasks`), `fanin_task_list` (`GET /api/v1/tasks`) and `fanin_cancel`
+  (`POST /api/v1/tasks/{id}/cancel`, with `replacement` and `reason`) call the same client methods as
+  `fanin task add|list|cancel`. `fanin_task_add` without a project and one of `task`, `analyze` or `plan` is
+  refused before any call.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_mcp_test.go`.
+  Mark: CHANGES.

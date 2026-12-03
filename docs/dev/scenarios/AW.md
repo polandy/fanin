@@ -1,0 +1,330 @@
+## 3. Await, stall, nudge budgets
+
+These scenarios cover waiting for a worker's result and nudging it when it stops.
+
+**SP-19**
+- Given: a task adopts a branch (SP-17) that the worktree of another task of the project still has checked out.
+- Then: a holder task that is `done` or `canceled` has its worktree released when it is clean and origin has its
+  `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
+  commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
+  and the fix. A holder that is live or `failed` (it may be requeued), and a tree no task has, are never released;
+  the spawn fails on `ErrInUse`.
+- Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
+  Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
+
+**SP-20**
+- Given: fanind restarts while a run is `starting` and has no stored pane (the spawn never finished: every `hc run`
+  failed, or the daemon stopped before the start was recorded).
+- Then: the run ends `failed` with `never started: <agent> had no terminal when fanind restarted`, its task goes
+  back to `queued` and gets a fresh run; if that spawn fails too, the task fails with `spawn failed` and the cause.
+  A `starting` run with a stored pane is observed as before. A cancel or resume of the task stops a spawn still
+  retrying at once (its start ctx is cancelled; the run stays `canceled`). `fanin task resume` also takes a running
+  task whose latest run is `starting` with no pane; any other running task is refused.
+- Source: a deploy where every `hc run` failed and fanind was restarted: two tasks stayed `running` for good.
+  Test: `internal/sched/resume_test.go`, `internal/sched/cancel_test.go`, `internal/owner/stuck_test.go`.
+  Mark: CHANGES. SP-11 keeps its slot for a run that did start but whose status is unknown.
+
+**AW-1**
+- Given: a worker prints a status line in its reply.
+- Then:
+  - The line is taken only when printed after the last nudge marker.
+  - Not as a status: lines inside the echoed prompt, a nudge text sitting in the input box, and a line cut at
+    the screen edge.
+  - A wrapped line is joined first.
+- Source: `lib.sh status_line`, `await.sh:116-126`. Test: `await.sh#6,#10,#11,#22`, plus the unnumbered
+  cut/wrap blocks. Mark: CHANGES (C-REPORT).
+  `fanin_report` replaces the scraping; a report counts only when it comes from the current run's token.
+
+**AW-2**
+- Given: a long BLOCKED question.
+- Then: it stays one line, cut to 400 chars.
+- Source: `await.sh:116-126`. Test: `await.sh` (unnumbered "long BLOCKED"). Mark: PARITY (field caps, ADDENDUM
+  §2.10.1-5).
+
+**AW-3**
+- Given: a background agent, subagent or shell footer is live.
+- Then: keep waiting (up to 50 waits, `MAX_BG_WAITS`) and pick up the later status. A stale footer far up the
+  scrollback does not count.
+- Source: `await.sh:149-167`. Test: `await.sh#1-#5,#7`. Mark: PARITY.
+
+**AW-4**
+- Given: a pane unchanged for 3 slices of 300 s (only timers or a spinner change).
+- Then: `NO-STATUS stalled:quiet`. Real output resets the count.
+- Source: `await.sh:95-114`. Test: `await.sh#13-#16`. Mark: CHANGES (C-REPORT).
+  A stall is a missing heartbeat for `stall_after`: the agent hooks' (AW-21) or `fanin_progress`. The pane
+  fingerprint stays as a fallback for runs without hooks (AW-23).
+
+**AW-5**
+- Given: a background shell whose tail stays the same for one 20 min window.
+- Then: `stalled:bg-shell`. A change restarts the window.
+- Source: `await.sh:149-167`. Test: `await.sh#17-#21`. Mark: CHANGES (C-REPORT), same as AW-4.
+
+**AW-6**
+- Given: a herdr read fails.
+- Then: retry 3× at 30 s, then `herdr unreachable`. The loop ends `ERROR` and never nudges or blocks the worker. A
+  hiccup between two samples is re-read and not taken as "settled".
+- Source: `await.sh:48-64`, `loop.sh:561`. Test: `await.sh#25`, `loop.sh#39`. Mark: PARITY.
+
+**AW-7**
+- Given: an idle worker whose pane reads empty once.
+- Then: read again, never NO-STATUS. A gone agent has no retry.
+- Source: `await.sh:48-64`. Test: `await.sh` (unnumbered). Mark: PARITY.
+
+**AW-8**
+- Given: `--resume` with a nudge left unsent in the input box.
+- Then: submit it with Enter (at most 2×) and wait at most `RESUME_GRACE_S=120` for "working".
+- Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`. Mark: PARITY (adapter detail).
+
+**AW-9**
+- Given: an approval dialog or an AskUserQuestion dialog.
+- Then:
+  - `blocked NO-STATUS dialog: <question + options>`, and the loop ends `blocked <agent>: dialog: …`.
+  - It says "unreadable" when no text can be read.
+  - A numbered list in a normal reply is no dialog.
+- Source: `await.sh:116-126`, `loop.sh:565-571`. Test: `await.sh#26`, `loop.sh#41b`. Mark: CHANGES (C-LOOP).
+  It becomes an `owner_questions` row (`needs_owner`), shown in the UI inbox, and one note to the owner. The same
+  dialog again asks nothing new; a changed dialog supersedes the open question. An unreadable dialog only notes the
+  owner (answer it in the pane).
+
+**AW-10**
+- Given: NO-STATUS with a stall mark.
+- Then: one stall nudge. A second stall gives `blocked …: no progress for 20 min after the stall nudge; tail: …`.
+- Source: `loop.sh:572-580`. Test: `loop.sh#29`. Mark: CHANGES (C-BUDGET).
+  The second stall may roll over to a fresh run while `runs < max_runs_per_task`, else `needs_owner`.
+  A run that waits on the owner has no stall mark: while its last event is a dialog with no later sign of work,
+  or its task has an open question of this run, the stall is spared (`stall spared: waits on the owner`). The
+  owner's answer restarts the `stall_after` clock.
+
+**AW-11**
+- Given: NO-STATUS without dialog or stall.
+- Then, in order:
+  - A live bg footer: wait again (at most 3×).
+  - Else one `NUDGE_CONTINUE`.
+  - Else one `NUDGE_SECURE` if there are unpushed commits.
+  - Else `blocked …: no status; unpushed: …; tail: …`.
+- Source: `loop.sh:581-600`. Test: `loop.sh#16,#16a` and "two silent stops block". Mark: CHANGES (C-REPORT).
+  A run that ends without `fanin_report` or `result.json` follows the same ladder.
+
+**AW-12**
+- Given: a silent stop.
+- Then: the worker's last words are logged (input box and footer dropped) and the full tail goes to
+  `state/<agent>.tail`. The unpushed scan covers only this lane's branches.
+- Source: `loop.sh last_said, unpushed_work`. Test: `loop.sh#16a,#16`. Mark: CHANGES (C-STORE, C-SLOTS).
+  The tail is stored per run; the scan is per run branch.
+
+**AW-13**
+- Given: any nudge that herdr cannot deliver.
+- Then: the loop ends `ERROR: nudge to <agent> failed` at once, and nothing is awaited after it.
+- Source: `lib.sh nudge`, `loop.sh prompt_worker`. Test: `loop.sh#30`. Mark: PARITY.
+
+**AW-14**
+- Given: a Claude worker's status line updates.
+- Then: `fanin worker-usage` posts the context tokens and the context share to `POST /api/v1/runs/{id}/usage`.
+  fanind adds each new response's tokens to the run's total and stores the share. A repeated update counts
+  nothing. A wrong token or an older run records nothing. `max_tokens_per_run` and `rollover_pct` then hand the
+  run over (C-BUDGET).
+- Source: —. Test: `internal/model/usage_test.go`, `internal/report/report_test.go`,
+  `internal/api/report_routes_test.go`, `pkg/faninmcp/statusline_test.go`, `pkg/faninmcp/mcpconfig_test.go`,
+  `cmd/fanin/cmd_workerusage_test.go`,
+  `internal/sched/resume_test.go`, `internal/runtime/herdr/start_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-15**
+- Given: a run has reported its result (run state `reported`), e.g. `done_pr #n`, and a `token_usage` update then
+  shows its budget spent.
+- Then: the budget check skips the run: its result goes through its shape's rules, so the PR is gated, never
+  paused or handed over. The budget counts again once a nudge sends the run back to working.
+- Source: incident 2026-11-29 (a reported `done_pr` paused by `token budget spent`). Test:
+  `internal/sched/budget_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-16**
+- Given: a task is paused (budget spent on its last run, wall time, review nudges or conflicts spent).
+- Then: in the same transaction its open run ends `canceled` with the `paused …` detail and its timers disarm;
+  its worker's pane closes (a pane that cannot be closed is logged `close it by hand`). The slot is free at once,
+  so the project's next queued task spawns.
+- Source: incident 2026-11-29 (a paused task's `reported` run kept the project's only slot). Test:
+  `internal/sched/budget_test.go`. Mark: CHANGES (C-SLOTS).
+
+**AW-17**
+- Given: a worker calls `fanin_verify` and its project has `verify` steps.
+- Then: fanind runs the steps in order in the run's worktree (`sh -c`, `FANIN_PROJECT`) and answers once: `pass`
+  with the steps, or `fail` at the first step that exits non-zero, with its exit code and the end of its stdout
+  then stderr (60 lines, 6000 bytes). Later steps do not run. A progress note goes out before each step. A step
+  that cannot be started is an error, never a verdict.
+- Source: workers polled a background verify shell turn by turn, each turn a full-context call and a false stall
+  signal. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
+  `pkg/faninmcp/verify_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**AW-18**
+- Given: a `verify` step runs past `verify_timeout` (default 15m).
+- Then: it is killed and the answer is `timeout` at that step, naming the limit; later steps do not run.
+- Source: as AW-17. Test: `internal/verify/verify_test.go`. Mark: CHANGES (new).
+
+**AW-19**
+- Given: a `verify` step marked `heavy` while another heavy step runs on the same host.
+- Then: it waits for that host's lease and runs once it is free; still taken after `verify_timeout`, the answer is
+  `busy` at that step and nothing ran. A canceled call stops waiting and takes no lease. Light steps and steps on
+  other hosts never wait.
+- Source: as AW-17; two full suites at once on one host slow both past their limits. Test:
+  `internal/verify/verify_test.go`. Mark: CHANGES (new).
+
+**AW-20**
+- Given: `fanin_verify` from an older run, with a wrong token, for a project without `verify` steps, or for a run
+  without a worktree (opencode).
+- Then: refused before any command runs: 401 or 409 as for reports, 409 for no steps or no worktree; the tool error
+  tells the worker to run its checks itself.
+- Source: as AW-17. Test: `internal/verify/verify_test.go`, `internal/api/verify_route_test.go`,
+  `internal/report/report_test.go`, `pkg/faninmcp/verify_test.go`. Mark: CHANGES (new).
+
+**AW-21**
+- Given: a Claude worker whose run settings install fanin's hooks, calling tools.
+- Then: every tool call runs `fanin worker-hook tool`, which posts a heartbeat with the run token and prints
+  nothing, so it costs no tokens. fanind records at most one `progress` event (`hook`) per 30 s per run; each one
+  resets the stall timer. From the first one on, the run's quiet pane is no stall; without heartbeats for
+  `stall_after` the run still stalls.
+- Source: issue #105; the heartbeat no longer depends on the model calling `fanin_progress`. Test:
+  `internal/report/hook_test.go`, `internal/api/hook_route_test.go`, `internal/sched/hook_test.go`,
+  `cmd/fanin/cmd_workerhook_test.go`. Mark: CHANGES (new).
+
+**AW-22**
+- Given: the worker ends its turn (Stop hook) or its session (SessionEnd hook).
+- Then: a stop before the run has a result is refused once: the hook prints Claude Code's `block` decision with a
+  reason that names `fanin_report`, and fanind records `progress` `hook: stop refused, no result`. The stop that
+  follows (`stop_hook_active`) is let through as `worker_stopped` `stop: no result`, so the session never loops; a
+  stop with a result is `stop: reported`. A session end is `worker_stopped` `session end: <reason>`. A hook that
+  cannot reach fanind or read its input exits 1, never 2, so it blocks nothing; a wrong token or older run records
+  nothing.
+- Source: issue #105. Test: as AW-21. Mark: CHANGES (new).
+
+**AW-23**
+- Given: a run without hooks (opencode, or a Claude worker that never sent one).
+- Then: the pane fingerprint stays the stall signal: a quiet pane stalls and nudges the run as in AW-4.
+- Source: issue #105. Test: `internal/sched/hook_test.go`. Mark: CHANGES (new).
+
+**AW-24**
+- Given: a worker calls `fanin_ask` with a question, 2 to 4 options and the number of its recommended option.
+- Then: fanind stores it as an owner question of kind `tool` of the run, moves the task to `needs_owner`, notifies
+  the owner and holds the call open. The owner's option answer closes the question, moves the task back to
+  `running` and is the tool result (`the owner picked option 2: wait`); nothing is typed or pressed in the pane.
+  The same question asked again while open waits on the open one; another question closes the open one
+  `superseded by a newer question`.
+- Source: workers asked in pane text that fanin read back and answered by typing digits. Test:
+  `internal/owner/tool_test.go`, `internal/ask/ask_test.go`, `internal/api/ask_route_test.go`,
+  `pkg/faninmcp/ask_test.go`, `internal/sched/owner_test.go`. Mark: CHANGES (new).
+
+**AW-25**
+- Given: a `fanin_ask` question with `allow_text`.
+- Then: the owner may answer with free text instead of an option number; the text is the tool result
+  (`the owner answered: <text>`). Without `allow_text`, free text is refused as for any question and the call
+  keeps waiting.
+- Source: as AW-24. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`, `pkg/faninmcp/ask_test.go`.
+  Mark: CHANGES (new).
+
+**AW-26**
+- Given: a `fanin_ask` question that fanin closes before the owner answers (answered in the pane, superseded, the
+  task ended).
+- Then: the call returns that close as no owner answer (`fanin closed the question without an owner answer: ...`),
+  and an owner answer to the closed question is refused as stale; nothing is recorded.
+- Source: as AW-24. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`,
+  `internal/store/question_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES (new).
+
+**AW-27**
+- Given: the run ends (fails, is canceled, succeeds) while its `fanin_ask` question is open.
+- Then: the run's open tool questions close in the same transition with `worker ended: run <id> is <state>`, so
+  the owner is never asked something no worker waits for; an owner answer to it is stale, and `fanin_ask` from the
+  ended run is refused with 409.
+- Source: as AW-24. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`,
+  `internal/store/question_test.go`, `internal/sched/owner_test.go`, `internal/api/ask_route_test.go`.
+  Mark: CHANGES (new).
+
+**AW-28**
+- Given: `fanin_ask` with a wrong token, from an unknown run, or with a question the owner could not answer by
+  picking an option (no or out-of-range recommendation, fewer than 2 or more than 4 options, an empty or repeated
+  label, an empty or over-long question or label).
+- Then: refused before anything is stored: 401, 404, or 400 naming the fix; the tool error shows it.
+- Source: as AW-24. Test: `internal/ask/ask_test.go`, `internal/api/ask_route_test.go`,
+  `pkg/faninmcp/ask_test.go`. Mark: CHANGES (new).
+
+**AW-29**
+- Given: an idle worker held by its own live background work (a background shell, task, agent or monitor in its
+  footer), such as long repeated test runs, past `stall_after` without a heartbeat.
+- Then: no stall, no nudge: the stall timer logs `stall spared: own background work` and looks again one
+  `stall_after` later, and the worker timeout spares it too. The spare ends `BGFooterMax` (180 min) after the hold
+  began, and the stall ladder climbs as usual. Once the worker works again or the footer is gone, the stall path
+  runs as before.
+- Source: workers blocked as stalled while their own `--repeat-each` runs went on. Test:
+  `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`,
+  `internal/runtime/screen/footer_test.go` (a monitor count in the footer is live work). Mark: CHANGES (new).
+
+**AW-30**
+- Given: a task waits on the owner (`needs_owner` or `paused`) while its run is live, e.g. after a reported
+  `blocked`.
+- Then: the run uses no slot of `max_parallel`; its pane stays open and keeps its slot number, so the next ready
+  task starts on the lowest number no live run has. Once the owner resumes the task, its run counts again, even
+  past `max_parallel`.
+- Source: two tasks blocked on a red CI outside their diff held both slots of `max_parallel: 2`, so the queued CI
+  fix never started. Test: `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
+
+**AW-31**
+- Given: a worker that keeps sending `fanin_progress` heartbeats but makes no headway (the same step again and
+  again).
+- Then: every heartbeat restarts the `stall` and `worker_timeout` clocks, so neither fires and the run holds its
+  slot; the owner needs a progress-without-change signal to see it.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
+**AW-32**
+- Given: a worker blocked in `fanin_ask` that the owner does not answer.
+- Then: the stall is spared (AW-10) and the question stays open; the owner needs a reminder after a limit, or the
+  run a bound, so the slot is not held for ever.
+- Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
+  `scripts/scenario-open.txt`.
+
+**AW-33**
+- Given: a working run with no heartbeat for `stall_after` whose task holds an unexpired background lease (a gate
+  read, review or other verification), or whose `Deps.Busy` probe reports a tool call in flight or a child
+  process of its session using CPU.
+- Then: no stall, no nudge, no handover: the stall timer logs `stall spared: <signal>` and looks again one
+  `stall_after` later; the worker timeout spares it too. A run whose signals are all silent is nudged as before.
+  An unreadable signal is an error, never a verdict.
+- Source: issue #106; every avoided nudge saves a full-context model turn. Test:
+  `internal/sched/busy_test.go`. Mark: CHANGES (new).
+
+**AW-34**
+- Given: a running fanind with a worker whose session has a tool call in flight or a child process using CPU.
+- Then: the real `BusyProbe` reports it, so AW-33 spares the run in production; today nothing wires `Deps.Busy`.
+- Source: issue #106; hook events do not tell PreToolUse from PostToolUse, so the probe needs its own seam. Test: —.
+  Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**AW-35**
+- Given: a run handed over for any reason (tokens, context, fix rounds, stall, wall time) on a branch with commits,
+  an open PR with checks, a red review and a failed verify step.
+- Then: fanind builds the handover note in Go from facts: the commits past the base and their diff stat, the PR
+  with its state, head and checks, the red review's findings and the last failing verify step (cleared by a later
+  pass). An unreadable fact says `Unreadable: <err>` in its section, never a guess. A task canceled while the
+  facts are read starts no fresh run.
+- Source: issue #107; a fresh run rebuilt this state at full price from the pane tail. Test:
+  `internal/sched/handover_facts_test.go`, `internal/sched/branchwork_test.go`, `internal/prompt/handover_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**AW-36**
+- Given: a run handed over with uncommitted work in its worktree.
+- Then: before the fresh run starts, fanind commits it (`chore(wip): ...`, hooks skipped) and pushes it to the
+  run's branch, and the handover's Open names the commit. A clean tree commits nothing; a failed save is noted
+  under Open and the handover goes on.
+- Source: issue #107; work in progress was lost to a handover. Test: `internal/sched/handover_facts_test.go`,
+  `internal/sched/branchwork_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-37**
+- Given: a Claude run whose context reaches `rollover_pct` while its tokens and fix rounds are within budget.
+- Then: fanind sends it `/compact` and the same session goes on, up to `CompactionsPerRun` (2) times per run; the
+  next full context hands over. An opencode run hands over at once.
+- Source: issue #107; a compaction keeps the session's context for far fewer tokens than a fresh run. Test:
+  `internal/sched/handover_facts_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-38**
+- Given: a Claude run whose responses read most of their context from the prompt cache.
+- Then: `max_tokens_per_run` is measured on billable-weighted tokens (input 1, cache creation 1.25, cache read
+  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early.
+- Source: issue #107; runs handed over on cached input they did not pay for. Test:
+  `internal/report/transcript_test.go`, `internal/model/usage_test.go`, `internal/sched/handover_facts_test.go`.
+  Mark: CHANGES (C-BUDGET).

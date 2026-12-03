@@ -1,0 +1,81 @@
+## 9. Chain
+
+These scenarios cover `chain.sh`, which runs a file of tasks in order.
+
+**CH-1**
+- One task per line (`model|task`), run as `loop.sh --task` in order with the line's model.
+- `#` and blank lines are skipped but still counted.
+- The file is re-read before every task.
+- Source: `chain.sh`. Test: `chain.sh#1,#4`. Mark: CHANGES.
+  A chain becomes queued tasks with `after:` dependencies in the store; edits to the file are re-imported.
+
+**CH-2**
+- Given: a non-done task.
+- Then: the chain stops and prints a resume command (`--start n --resume-first`). Nothing after it runs.
+- Source: `chain.sh`. Test: `chain.sh#2,#3`. Mark: CHANGES.
+  Dependent tasks stay queued; the rest of the queue runs.
+
+**CH-3**
+- The `.chain.stop` file ends the chain before the next task and is consumed.
+- Usage errors and a missing file die before any loop runs.
+- Source: `chain.sh`. Test: `chain.sh#5,#6`. Mark: CHANGES (`fanin pause`).
+
+**CH-4**
+- `--lane b`: every loop call carries the lane, and the log lines are tagged.
+- Source: `chain.sh`. Test: `chain.sh#7`. Mark: CHANGES (C-SLOTS).
+
+**CH-5**
+- The hc-chain templates (`docs/dev/lanes-hc-chain/`) add:
+  - Cross-lane `dep`s.
+  - Parking of blocked tasks.
+  - One fresh opus finisher for a paused PR.
+  - CI-red-outside-diff, which sets a CI hold and sends one Signal note.
+  - `lane.sh` waits on holds and stop files and restarts on a changed tasks file.
+  - A lint of the tasks file.
+- Source: `docs/dev/lanes-hc-chain/`. Test: `hc-chain.sh#1-#12`, `hc-lane.sh#1-#14`, `lint-tasks.sh#1-#4`.
+  Mark: CHANGES.
+  These are the reference for fanin's dependency, park and retry rules (`max_runs_per_task`), and its
+  CI-hold-on-foreign-red rule.
+
+**CH-6**
+- Given: a task has a priority, `high` or `normal` (the default): `fanin task add --priority high`, the
+  `priority` field of `POST /api/v1/tasks`. The tasks a plan queues take the plan task's priority.
+- Then: the scheduler starts the ready tasks of a project high first, then owner tasks, then the oldest. A task
+  with `--after` stays queued until its waits are done, whatever its priority. An unknown priority is refused
+  and queues nothing. `task list`, the overview, the board and the snapshot show the priority.
+- Source: owner addition 2026-11-30. Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`,
+  `internal/store/priority_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES.
+
+**CH-7**
+- Given: a ready task that continues an open PR (`pr` set, SP-17), and older ready tasks without one.
+- Then: the scheduler starts the open-PR task first, so the PR merges before new work lands on the base branch
+  and conflicts with it. Holds still block it (a ci hold lets only its fix task through) and a `high` task still
+  starts before it. A task added with `pr` and no priority is `high`; an explicit `--priority normal` stays normal.
+- Source: owner addition 2026-12-01 (two takeover PRs waited 19 hours behind new tasks and ended in merge
+  conflicts). Test: `internal/sched/priority_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
+
+**CH-8**
+- Given: a project with `max_active_prs` (default 1) and `max_parked_prs` (default 2), and tasks that hold an open
+  fanin PR that is not merged. The class of each PR is derived from its task, nothing is stored:
+  - active: the task is running, gating (merge not stopped by a hold) or queued for its own resume;
+  - parked: paused, `needs_owner`, failed, or gating with its merge stopped by a hold;
+  - free: done, canceled or in `post_merge`.
+- Then: the scheduler starts an ordinary task only while the project has fewer than `max_active_prs` active PRs and
+  fewer than `max_parked_prs` parked ones. Let through are the task itself (its resume, a fix nudge, a conflict
+  run), a task that continues a PR (same `pr` or `branch`), a plan task and the fix lane. A task added with
+  `--after` has no exemption: it counts like any other once its predecessors are done.
+  - The fix lane is the fix task of a ci hold, the suspect fix that `queueSuspectFix` creates and a task added with
+    `task add --fix-for <task|pr|hold>`. It passes both limits and `max_parallel` through the one extra slot, and
+    the project has at most one fix-lane task at a time. A `--fix-for` task pauses its target: when the fix merges
+    the target is queued again exactly once (BR-6).
+  - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
+    is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
+  - At `max_parked_prs` with a ready task refused for it, the owner gets one question that names each parked PR,
+    its reason and its trigger; no ordinary task starts meanwhile and the question closes once a PR is unparked. A
+    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+  - The board, the snapshot and the overview list a waiting task under Next with `waits (active PR #<n> of
+    <task>)`; `fanin status` counts it as `waits <n> (active PR #<n> of <task>)` instead of `ready`.
+  - An unreadable task, run, hold or suspect row spawns nothing.
+- Source: owner decision 2026-12-02 (stage 1 of the no-deadlock design, replaces the one-open-PR cap of 2026-12-01,
+  ADR-0004). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
+  `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.

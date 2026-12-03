@@ -18,6 +18,7 @@
             pkgs.shellcheck
             pkgs.actionlint
             pkgs.zizmor
+            pkgs.oasdiff
             pkgs.gnumake
             pkgs.git
           ];

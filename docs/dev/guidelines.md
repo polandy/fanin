@@ -191,7 +191,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 # fanin
 
 The Go daemon that replaces the bash orchestrator. It runs on a control host; each worker host runs a result
-watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (every ID has a test).
+watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (one file per area, index in
+`docs/dev/scenarios.md`; every ID has a test).
 
 ## Workflow
 
@@ -256,13 +257,14 @@ lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
 scenario-check:  ; go run ./cmd/scenariocheck -strict   # every ID has a test, an exception or an open mark; no unknown IDs
+api-breaking:    ; scripts/check-api-breaking.sh origin/main docs/dev/openapi.yaml   # oasdiff, pinned in the flake
 ```
 
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
-- **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios.md` and looks for
+- **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
   them in `*_test.go` files: test names (`TestX/GH-2_...`, `t.Run("GH-2_...")`) and `see SCENARIOS GH-2` comments.
   An ID with none of these fails, and so does a test that cites an ID the list does not define.
 - **Open scenarios.** A scenario that cannot have a test yet goes into `scripts/scenario-open.txt` as

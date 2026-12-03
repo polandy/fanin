@@ -209,7 +209,7 @@ Only the stream and attach need a terminal runtime.
 
 ## Tests
 
-Each PR adds its AG IDs to `scenarios.md` with tests: route tests with a fake `WorkerRuntime` and real SQLite (every
+Each PR adds its AG IDs to `scenarios/AG.md` (a new area file) with tests: route tests with a fake `WorkerRuntime` and real SQLite (every
 error code above, the token on screen and stream, the logged event per action), sched tests on the manual clock for
 the hold (no nudge, timers stand still and re-arm with the remaining time, expiry, a report during a hold), a client
 test that the web UI's and the CLI's prompt and answer requests log the same events, and the render check for

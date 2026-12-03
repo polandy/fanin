@@ -22,11 +22,12 @@ var (
 )
 
 const (
-	idPattern      = `[A-Z]+-[0-9]+`
-	skipVendor     = "vendor"
-	skipTestdata   = "testdata"
-	skipGit        = ".git"
-	testFileSuffix = "_test.go"
+	idPattern          = `[A-Z]+-[0-9]+`
+	skipVendor         = "vendor"
+	skipTestdata       = "testdata"
+	skipGit            = ".git"
+	testFileSuffix     = "_test.go"
+	scenarioFileSuffix = ".md"
 )
 
 var (
@@ -38,7 +39,7 @@ var (
 
 // Options names the inputs of a check. Exceptions and Open are optional list files of "ID<TAB>reason" lines.
 type Options struct {
-	Scenarios  string   // the acceptance list
+	Scenarios  string   // the acceptance list: one file or a directory of area files
 	Dirs       []string // Go source directories scanned for test citations
 	Exceptions string   // retired or out-of-repo behaviour; counts as covered
 	Open       string   // behaviour without a test yet; accepted and listed
@@ -134,10 +135,61 @@ type rawSection struct {
 	ids   []string
 }
 
+// parseScenarios reads path, a scenarios file or a directory of *.md area files read in name order. An ID defined
+// in two files is an error.
 func parseScenarios(path string) ([]rawSection, map[string]bool, error) {
+	files, err := scenarioFiles(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	var sections []rawSection
+	ids := map[string]bool{}
+	owner := map[string]string{}
+	for _, file := range files {
+		secs, fileIDs, err := parseScenarioFile(file)
+		if err != nil {
+			return nil, nil, err
+		}
+		for id := range fileIDs {
+			if prev, ok := owner[id]; ok {
+				return nil, nil, fmt.Errorf("%w: %s is defined in %s and %s; keep one definition", ErrInput, id, prev, file)
+			}
+			owner[id] = file
+			ids[id] = true
+		}
+		sections = append(sections, secs...)
+	}
+	if len(ids) == 0 {
+		return nil, nil, fmt.Errorf("%w: no scenario IDs (**XX-n**) found in %s", ErrInput, path)
+	}
+	return sections, ids, nil
+}
+
+func scenarioFiles(path string) ([]string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: cannot read %s: %w; pass the scenarios file or directory with -scenarios", ErrInput, path, err)
+	}
+	if !info.IsDir() {
+		return []string{path}, nil
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: cannot read %s: %w; pass the scenarios file or directory with -scenarios", ErrInput, path, err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), scenarioFileSuffix) {
+			files = append(files, filepath.Join(path, e.Name()))
+		}
+	}
+	return files, nil
+}
+
+func parseScenarioFile(path string) ([]rawSection, map[string]bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read %s: %w; pass the scenarios file with -scenarios", ErrInput, path, err)
+		return nil, nil, fmt.Errorf("%w: cannot read %s: %w; pass the scenarios file or directory with -scenarios", ErrInput, path, err)
 	}
 	defer f.Close()
 	var sections []rawSection
@@ -170,9 +222,6 @@ func parseScenarios(path string) ([]rawSection, map[string]bool, error) {
 	}
 	if err := sc.Err(); err != nil {
 		return nil, nil, fmt.Errorf("%w: reading %s: %w", ErrInput, path, err)
-	}
-	if len(ids) == 0 {
-		return nil, nil, fmt.Errorf("%w: no scenario IDs (**XX-n**) found in %s", ErrInput, path)
 	}
 	return sections, ids, nil
 }
