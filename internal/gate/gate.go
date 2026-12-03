@@ -51,6 +51,7 @@ const (
 	WaitChecks           Wait = "checks running"
 	WaitQueued           Wait = "checks queued"
 	WaitRequired         Wait = "required checks not started"
+	WaitAdvisory         Wait = "advisory checks pending"
 	WaitNoChecks         Wait = "no checks"
 	WaitMergeable        Wait = "mergeable UNKNOWN"
 	WaitChecksUnreadable Wait = "statuses unreadable"
@@ -101,6 +102,11 @@ type Result struct {
 	Unposted []string
 	// Queued and Running count the pending checks by phase, with the age of the oldest (SCENARIOS GH-22).
 	Queued, Running Jobs
+	// Pending names the pending checks of a PENDING verdict, in forge order.
+	Pending []string
+	// Advisory names the pending checks outside Target.Required: they hold the gate for the advisory wait only; a
+	// verdict reached after it lists them as a note.
+	Advisory []string
 }
 
 // Jobs counts the checks in one phase and says how long the oldest has been in it.
@@ -121,7 +127,11 @@ func (j Jobs) String() string {
 // String renders r as the loop shows it: "GREEN <title>", "PENDING: checks running", "RED: a; b".
 func (r Result) String() string {
 	if r.Verdict.IsGreen() {
-		return strings.TrimSpace(string(r.Verdict) + " " + r.Title)
+		out := strings.TrimSpace(string(r.Verdict) + " " + r.Title)
+		if len(r.Advisory) > 0 {
+			out += " (advisory, not waited for: " + strings.Join(r.Advisory, ", ") + ")"
+		}
+		return out
 	}
 	reasons := r.Reasons
 	if r.Verdict == Pending {
@@ -131,6 +141,12 @@ func (r Result) String() string {
 		if r.Running.Count > 0 {
 			reasons = append(slices.Clone(reasons), "running "+r.Running.String())
 		}
+	}
+	if r.Verdict == Pending && len(r.Pending) > 0 {
+		reasons = append(slices.Clone(reasons), "pending: "+strings.Join(r.Pending, ", "))
+	}
+	if len(r.Advisory) > 0 && r.Verdict != Pending {
+		reasons = append(slices.Clone(reasons), "advisory, not waited for: "+strings.Join(r.Advisory, ", "))
 	}
 	if len(reasons) == 0 {
 		return string(r.Verdict)
@@ -155,6 +171,8 @@ type Target struct {
 	Required []string
 	// Now is the time the ages of pending checks are measured against; zero reports no age.
 	Now time.Time
+	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
+	AdvisoryDone bool
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
@@ -257,13 +275,13 @@ func notStarted(checks []forge.Check, required []string) []string {
 }
 
 // waitFor is the pending result of checks that are not all done: queued only when no job runs, else running.
-func waitFor(queued, running Jobs, unposted []string) Result {
+func waitFor(queued, running Jobs, unposted, names []string) Result {
 	w := WaitChecks
 	if running.Count == 0 && queued.Count > 0 {
 		w = WaitQueued
 	}
 	res := pending(w)
-	res.Queued, res.Running, res.Unposted = queued, running, unposted
+	res.Queued, res.Running, res.Unposted, res.Pending = queued, running, unposted, names
 	return res
 }
 
@@ -271,4 +289,30 @@ func red(c Cause, reasons ...string) Result { return Result{Verdict: Red, Cause:
 func pending(w Wait) Result                 { return Result{Verdict: Pending, Wait: w, Reasons: []string{string(w)}} }
 func green(v Verdict, title, head string) Result {
 	return Result{Verdict: v, Title: title, Head: head}
+}
+
+// pendingNames lists the pending checks that are jobs, in forge order.
+func pendingNames(checks []forge.Check) []string {
+	var names []string
+	for _, c := range checks {
+		if c.State == forge.CheckPending && !c.Expected {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// advisory names the pending checks that branch protection does not need: with required checks configured, every
+// pending job outside them. Without any, every check counts as required (fail closed).
+func advisory(checks []forge.Check, required []string) []string {
+	if len(required) == 0 {
+		return nil
+	}
+	var names []string
+	for _, c := range checks {
+		if c.State == forge.CheckPending && !c.Expected && !slices.Contains(required, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	return names
 }

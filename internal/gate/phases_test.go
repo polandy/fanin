@@ -47,7 +47,7 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 		{"GH-22_a_required_check_that_never_started_is_named",
 			[]forge.Check{ci}, 3, []string{ciCheck, deployCheck}, requiredFor(deployCheck)},
 		{"GH-22_a_required_check_is_named_next_to_a_running_one",
-			[]forge.Check{ci, check("build", forge.CheckPending, 1)}, 3, []string{deployCheck},
+			[]forge.Check{ci, check("build", forge.CheckPending, 1)}, 3, []string{deployCheck, "build"},
 			phases(gate.WaitChecks, jobs(0, 0), jobs(1, 2*time.Minute), deployCheck)},
 		{"GH-22_required_checks_that_are_all_posted_change_nothing",
 			[]forge.Check{ci, check(deployCheck, forge.CheckSuccess, 1)}, 3, []string{ciCheck, deployCheck}, gate.Result{}},
@@ -71,6 +71,7 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 					}
 					return
 				}
+				got.Pending = nil // the names are covered by TestPendingChecksAreNamed
 				if diff := cmp.Diff(tc.want, got); diff != "" {
 					t.Errorf("Read (-want +got):\n%s", diff)
 				}

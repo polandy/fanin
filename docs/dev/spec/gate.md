@@ -21,7 +21,8 @@ its description carries the review's reasons. Every other check is CI. The first
 | PR not open | RED `PR is MERGED, not OPEN` |
 | `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
-| A check pending | PENDING `checks running` (review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet |
+| A check pending | PENDING `checks running` (review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
+| A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
 | No review on the head | RED `no review for head <sha>`, cause `no_review`, `Result.Head` the head |

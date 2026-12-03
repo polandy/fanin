@@ -253,6 +253,7 @@ Settings, in a project file or under `defaults`:
 | `merge.head_only_checks` | list of strings | none | checks that judge only the head commit, for example a commit-trailer check: when main is red on these alone, only the next merge can turn it green, so `fanind` opens no ci hold and lets a green PR merge through a standing one |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
+| `gate.github.advisory_wait` | duration | `20m` | longest wait on a pending check that `gate.required_checks` does not list (such as GitHub's `CodeQL` results check); then the gate goes on and notes it. Without `required_checks` every check is required |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
 | `gate.gitea.poll_interval` | duration | `60s` | |

@@ -124,6 +124,7 @@
               "properties": {
                 "watch_timeout": {"description": "longest wait on pending checks", "$ref": "#/$defs/duration", "default": "30m"},
                 "settle": {"description": "pause after the checks settle", "$ref": "#/$defs/duration", "default": "20s"},
+                "advisory_wait": {"description": "longest wait on a pending check that required_checks does not list", "$ref": "#/$defs/duration", "default": "20m"},
                 "max_waits": {"description": "pending waits before RED", "type": "integer", "minimum": 1, "default": 12},
                 "max_watch_failures": {"description": "failed waits that do not use up a wait", "type": "integer", "minimum": 0, "default": 6}
               }

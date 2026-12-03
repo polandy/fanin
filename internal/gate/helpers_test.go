@@ -128,7 +128,7 @@ func at(t gate.Target, minute int, required ...string) gate.Target {
 func limits() config.Gate {
 	return config.Gate{
 		GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-			Settle: config.Duration(20 * time.Second), MaxWaits: 12, MaxWatchFailures: 6},
+			Settle: config.Duration(20 * time.Second), AdvisoryWait: config.Duration(20 * time.Minute), MaxWaits: 12, MaxWatchFailures: 6},
 		Gitea: config.GiteaGate{PollInterval: config.Duration(60 * time.Second), NociAfterPolls: 5, MaxPolls: 40},
 	}
 }
