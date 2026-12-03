@@ -27,6 +27,8 @@ var (
 	ErrStaleRun = errors.New("report: not the current run")
 	// ErrCommitRefused is a committed report from a worker kind that opens its own PR.
 	ErrCommitRefused = errors.New("report: committed refused")
+	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
+	ErrResultStands = errors.New("report: the run already reported")
 )
 
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
@@ -92,10 +94,11 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 }
 
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
-// late result (late_result, SCENARIOS WD-10); pushed on a PR task whose PR is known is
-// stored as done_pr for that PR (SCENARIOS GH-18).
+// late result (WD-10); pushed on a PR task whose PR is known is stored as done_pr for that PR (GH-18). A further
+// result on a reported run is a late result only and fails with ErrResultStands (WD-15).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
-	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	var stands error
+	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {
 			if late, lerr := s.late(ctx, tx, id); lerr != nil || late {
@@ -107,6 +110,15 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		if err != nil {
 			return err
+		}
+		held, err := s.resultHeld(ctx, tx, run)
+		if err != nil {
+			return err
+		}
+		if held {
+			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
+				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
+			return s.lateOfReported(ctx, tx, run, res)
 		}
 		if res.Kind == model.ResultCommitted && s.commits != nil {
 			if err := s.refuseCommit(ctx, tx, run); err != nil {
@@ -120,6 +132,10 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+	if err != nil {
+		return err
+	}
+	return stands
 }
 
 // refuseCommit fails for a run whose worker kind opens its own PR; the worker sees the message.
@@ -136,15 +152,6 @@ func (s *Service) refuseCommit(ctx context.Context, tx *store.Tx, run model.Run)
 		"project", task.Project, "kind", kind)
 	return fmt.Errorf("%w: a %s worker does not commit without a PR; keep working, wait for your verify, push the "+
 		"branch, open the PR and report %s with its number", ErrCommitRefused, kind, model.ResultDonePR)
-}
-
-// late reports whether run id ended by a timeout or a handover; its worker may still report (SCENARIOS WD-10).
-func (s *Service) late(ctx context.Context, tx *store.Tx, id model.RunID) (bool, error) {
-	run, err := tx.Run(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	return run.State == model.RunTimedOut || run.State == model.RunRolledOver, nil
 }
 
 // pushedToPR turns pushed into done_pr for the PR the run reported before or its task continues; else res stays.

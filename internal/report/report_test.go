@@ -538,19 +538,30 @@ func TestRefuseCommits(t *testing.T) {
 	})
 }
 
-// TestSecondResultIsLate covers SCENARIOS WD-14: a further result on a reported run is a late result, never an overwrite.
+// TestSecondResultIsLate covers SCENARIOS WD-15: a further result on a reported run is a late result, never an overwrite.
 func TestSecondResultIsLate(t *testing.T) {
 	first := model.Result{Kind: model.ResultDonePR, PR: 42}
 	for _, second := range []model.Result{
-		{Kind: model.ResultBlocked, Text: "stuck", Reason: model.BlockedNeedsDecision},
+		{Kind: model.ResultBlocked, Text: "stuck", Reason: model.ReasonNeedsDecision},
 		{Kind: model.ResultPushed, Branch: branchX},
 		{Kind: model.ResultNothing, Text: "nothing to do"},
 	} {
-		t.Run(string(second.Kind), func(t *testing.T) {
+		t.Run("WD-15_"+string(second.Kind), func(t *testing.T) {
 			ctx := context.Background()
 			e := newEnv(t)
 			if err := e.svc.Report(ctx, "r2", curToken, first); err != nil {
 				t.Fatalf("first Report = %v", err)
+			}
+			if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+					return err
+				}
+				if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+					return err
+				}
+				return tx.SetRunState(ctx, "r2", model.RunReported, "")
+			}); err != nil {
+				t.Fatalf("SetTaskState: %v", err)
 			}
 			e.clk.Advance(2 * time.Second)
 			err := e.svc.Report(ctx, "r2", curToken, second)
