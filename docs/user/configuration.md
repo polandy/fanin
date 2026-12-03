@@ -184,7 +184,10 @@ quality:
 ```
 
 `mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
-with its defaults. This release only reads and checks the block; the behaviour behind it follows in later releases.
+with its defaults.
+
+With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
+`verify` steps, and the worker prompt names it. The rest of the block is only read and checked for now.
 
 ## worker-kinds.yaml
 

@@ -2800,8 +2800,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-4**
 - Given: a project with `quality.mirror`.
-- Then: the push hook and the gate run it; a red or unreadable run denies the push or blocks the gate.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: the push hook (the verify tier, also behind `fanin_verify`) runs it as one step `mirror` instead of the
+  `verify` steps; a red or unreadable run denies the push. The worker prompt names it. Without `quality` both stay
+  as before.
+- Source: issue Q-01, Q-02. Test: `internal/verify/verify_test.go`, `internal/prompt/worker_test.go`,
+  `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
 
 **QL-5**
 - Given: `quality.report` names a CI artifact.
@@ -2832,6 +2835,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 **QL-10**
 - Given: a quality requirement fanin proposes.
 - Then: it names the lowest ladder rung that can hold it.
+- Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-11**
+- Given: a project with `quality.mirror`.
+- Then: the gate runs it; a red or unreadable run blocks the gate.
 - Source: issue Q-01. Mark: CHANGES (new).
 
 ## Coverage gaps today

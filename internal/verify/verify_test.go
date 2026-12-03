@@ -326,3 +326,59 @@ func TestVerifyLease(t *testing.T) {
 		<-first
 	})
 }
+
+// TestVerifyMirror covers SCENARIOS QL-4 for the push hook and fanin_verify: a project with quality.mirror runs that
+// one command as its verify tier; red or unrunnable is never a pass.
+func TestVerifyMirror(t *testing.T) {
+	ctx := context.Background()
+	withMirror := func(steps ...config.VerifyStep) config.Project {
+		p := project(projAlpha, config.HostLocal, steps...)
+		p.Quality = &config.Quality{Mirror: "make ci"}
+		return p
+	}
+	t.Run("QL-4_mirror_is_the_verify_tier", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make ci"), testutil.Reply{})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			withMirror()).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{StepMirror}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("result (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("QL-4_mirror_wins_over_steps", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make ci"), testutil.Reply{})
+		if _, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			withMirror(lint)).Run(ctx, "r1", testToken); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if n := len(r.Calls()); n != 1 {
+			t.Errorf("%d commands ran, want only the mirror", n)
+		}
+	})
+	t.Run("QL-4_red_mirror_fails", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make ci"), testutil.Reply{Stderr: "boom\n", ExitCode: 1})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			withMirror()).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if got.Outcome != faninmcp.OutcomeFail || got.Step != StepMirror {
+			t.Errorf("result %+v, want fail at the mirror", got)
+		}
+	})
+	t.Run("QL-4_unrunnable_mirror_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make ci"), testutil.Reply{Err: errors.New("fork: resource unavailable")})
+		_, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			withMirror()).Run(ctx, "r1", testToken)
+		if err == nil || !strings.Contains(err.Error(), StepMirror) {
+			t.Errorf("Run = %v, want an error naming the mirror", err)
+		}
+	})
+}
