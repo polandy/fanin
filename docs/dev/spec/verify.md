@@ -1,7 +1,7 @@
 # Verify run
 
 An opt-in, per-project check that a PR head works when it runs: a fresh agent follows the project's verify skill
-against the head and leaves a verdict and evidence the gate and the owner read (SCENARIOS VF-1 to VF-14). The
+against the head and leaves a verdict and evidence the gate and the owner read (SCENARIOS VF-1 to VF-20). The
 `verify_run` block and the doctor rows are built; the run itself is specified here and tracked in
 `scripts/scenario-open.txt`. Decision: [ADR-0005](../adr/0005-verify-fresh-run.md).
 
@@ -78,3 +78,35 @@ absent from the manifest are not served. The sweep removes it with the run direc
 The verify agent starts dev servers and browsers. fanind records each child PID when the run starts and kills the
 recorded process groups when the run ends, whatever the verdict, and again at fanind start for a run it finds dead
 (VF-14). It never kills by name.
+
+## Skill provisioning
+
+fanin embeds `create-verification-skill` (`internal/skills/create-verification-skill/SKILL.md`, `go:embed`) and
+provisions it into a run's worktree with `skills.Provision(ctx, runner, worktree, names...)`. The setup run (the run
+that writes a project's verify skill) and the verify run call it before the agent starts.
+
+- **Mechanism, tested 2026-12-03 with `claude -p` 2.1.310.** Both ways work: a skill in the worktree under
+  `.claude/skills/<name>/SKILL.md` and a `--plugin-dir` plugin (`fanintest:verify-plug`); in both the `Skill` tool
+  found the skill and ran its text. fanin uses the worktree directory: it is where a project's own
+  `verify_run.skill` lives (`.claude/skills/<skill>/`), so one lookup path serves both, and no extra flag or plugin
+  manifest is needed.
+- **Never in a PR.** `Provision` adds `/.claude/skills/<name>/` to the repository's `info/exclude`
+  (`git rev-parse --git-path info/exclude`, which for a linked worktree is the shared main one), once, keeping the
+  lines already there. `git status` stays clean and the skill never lands in a PR (VF-19).
+- **Writes.** The skill file and the exclude file are written atomically (`internal/atomicfile`); git runs only
+  through `runtime.Runner`.
+- **Failure.** Any failure is an error matching `skills.ErrProvision`, naming the path and the cause, and the run
+  does not start (VF-20).
+
+### The skill
+
+The embedded skill tells the agent to generate `.claude/skills/verify-<app>/` with a `SKILL.md` of six sections,
+Launch, Doctor, Drive, Evidence, Cleanup and Helpers, and `features/<name>.md` files (frontmatter `name` and `paths`,
+read by `internal/verify/featuremap`). It bakes in these rules (VF-18):
+
+- Drive only the real user path: no internal setters or test endpoints; mocks only at a boundary that already exists
+  in production code.
+- Capture, per action, the action, the resulting state and the side effects.
+- "Ready" means usable from an empty data dir.
+- Cleanup kills only the PIDs the run started and never deletes evidence.
+- The skill proves itself: one real end-to-end run, its evidence attached to the PR that adds the skill.
