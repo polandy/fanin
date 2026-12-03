@@ -22,10 +22,10 @@ func advisoryChecks() []forge.Check {
 
 // see SCENARIOS GH-23
 func TestPendingChecksAreNamed(t *testing.T) {
-	f := answer(openPR(check(ciCheck, forge.CheckSuccess, 0), check("build", forge.CheckPending, 1),
+	f := answer(openPR(check(ciCheck, forge.CheckSuccess, 0), check(buildCheck, forge.CheckPending, 1),
 		queuedCheck("lint", 1), review(forge.CheckSuccess, 2, "")))
 	got := mustRead(t, f, at(githubTarget(), 3))
-	if diff := cmp.Diff([]string{"build", "lint"}, got.Pending); diff != "" {
+	if diff := cmp.Diff([]string{buildCheck, "lint"}, got.Pending); diff != "" {
 		t.Errorf("GH-23_pending_names (-want +got):\n%s", diff)
 	}
 	if s := got.String(); !strings.Contains(s, "pending: build, lint") {
@@ -92,11 +92,11 @@ func TestAdvisoryWaitIsBounded(t *testing.T) {
 		}
 	})
 	t.Run("GH-23_a_required_pending_check_still_ends_the_wait_RED", func(t *testing.T) {
-		checks := []forge.Check{check("build", forge.CheckPending, 0), queuedCheck(codeQL, 0),
+		checks := []forge.Check{check(buildCheck, forge.CheckPending, 0), queuedCheck(codeQL, 0),
 			review(forge.CheckSuccess, 1, "")}
 		lim := lim
 		lim.GitHub.MaxWaits = 1
-		step, _ := drive(t, answer(openPR(checks...)), lim, at(githubTarget(), 0, "build"))
+		step, _ := drive(t, answer(openPR(checks...)), lim, at(githubTarget(), 0, buildCheck))
 		if step.Result.Verdict != gate.Red || step.Result.Cause != gate.CauseTimeout {
 			t.Errorf("final %+v, want RED timeout of the required check", step.Result)
 		}

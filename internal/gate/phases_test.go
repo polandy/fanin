@@ -13,6 +13,7 @@ import (
 const (
 	ciCheck     = "ci"
 	deployCheck = "deploy"
+	buildCheck  = "build"
 )
 
 // see SCENARIOS GH-22
@@ -33,21 +34,21 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 		want   gate.Result
 	}{
 		{"GH-22_queued_only_waits_on_a_runner_with_its_age",
-			[]forge.Check{ci, queuedCheck("build", 2), queuedCheck("lint", 5)}, 12, nil,
+			[]forge.Check{ci, queuedCheck(buildCheck, 2), queuedCheck("lint", 5)}, 12, nil,
 			phases(gate.WaitQueued, jobs(2, 10*time.Minute), jobs(0, 0))},
 		{"GH-22_running_only_reports_the_oldest_running_job",
-			[]forge.Check{ci, check("build", forge.CheckPending, 4), check("lint", forge.CheckPending, 9)}, 12, nil,
+			[]forge.Check{ci, check(buildCheck, forge.CheckPending, 4), check("lint", forge.CheckPending, 9)}, 12, nil,
 			phases(gate.WaitChecks, jobs(0, 0), jobs(2, 8*time.Minute))},
 		{"GH-22_queued_next_to_running_reports_both",
-			[]forge.Check{ci, queuedCheck("build", 2), check("lint", forge.CheckPending, 9)}, 12, nil,
+			[]forge.Check{ci, queuedCheck(buildCheck, 2), check("lint", forge.CheckPending, 9)}, 12, nil,
 			phases(gate.WaitChecks, jobs(1, 10*time.Minute), jobs(1, 3*time.Minute))},
 		{"GH-22_a_queued_check_without_a_time_has_no_age",
-			[]forge.Check{ci, {Name: "build", State: forge.CheckPending, Queued: true}}, 12, nil,
+			[]forge.Check{ci, {Name: buildCheck, State: forge.CheckPending, Queued: true}}, 12, nil,
 			phases(gate.WaitQueued, jobs(1, 0), jobs(0, 0))},
 		{"GH-22_a_required_check_that_never_started_is_named",
 			[]forge.Check{ci}, 3, []string{ciCheck, deployCheck}, requiredFor(deployCheck)},
 		{"GH-22_a_required_check_is_named_next_to_a_running_one",
-			[]forge.Check{ci, check("build", forge.CheckPending, 1)}, 3, []string{deployCheck, "build"},
+			[]forge.Check{ci, check(buildCheck, forge.CheckPending, 1)}, 3, []string{deployCheck, buildCheck},
 			phases(gate.WaitChecks, jobs(0, 0), jobs(1, 2*time.Minute), deployCheck)},
 		{"GH-22_required_checks_that_are_all_posted_change_nothing",
 			[]forge.Check{ci, check(deployCheck, forge.CheckSuccess, 1)}, 3, []string{ciCheck, deployCheck}, gate.Result{}},
@@ -115,7 +116,7 @@ func TestRequiredCheckNeverStartsIsRed(t *testing.T) {
 		}
 	})
 	t.Run("GH-22_a_queued_job_that_never_gets_a_runner_is_a_timeout_that_says_queued", func(t *testing.T) {
-		pr := pendingPR(queuedCheck("build", 0))
+		pr := pendingPR(queuedCheck(buildCheck, 0))
 		step, _ := drive(t, answer(pr), limits(), giteaTarget())
 		want := redFor(gate.CauseTimeout, "still checks queued after 40 polls")
 		if diff := cmp.Diff(want, step.Result); diff != "" {
