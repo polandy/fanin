@@ -46,8 +46,17 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 		}
 		out = append(out, migration{version: v, name: e.Name(), sql: string(body)})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].version != out[j].version {
+			return out[i].version < out[j].version
+		}
+		return out[i].name < out[j].name
+	})
 	for i, m := range out {
+		if i > 0 && m.version == out[i-1].version {
+			return nil, fmt.Errorf("%w: %s and %s share number %04d; renumber the later one after merging origin/main",
+				ErrMigration, out[i-1].name, m.name, m.version)
+		}
 		if m.version != i+1 {
 			return nil, fmt.Errorf("%w: %s has version %d, want %d; number migrations without gaps",
 				ErrMigration, m.name, m.version, i+1)

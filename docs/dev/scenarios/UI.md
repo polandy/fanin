@@ -1,0 +1,160 @@
+## 27. Web UI render check
+
+**UI-1**
+- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280 and 390 px from fixture data served by a
+  fixture fanind (the real `api.Server` and embedded UI over an in-memory source), and uploads the pictures as the
+  artifact `fanin-render`.
+- Source: —. Test: `internal/api/renderfixture/fixture_test.go`, the `render` CI job. Mark: CHANGES (new).
+
+**UI-2**
+- The render fails on a page error, a request that answers 4xx or 5xx or fails, or a page wider than its viewport.
+  The script presses no answer, go, cancel or hold button.
+- Source: —. Test: `scripts/render/selfcheck.test.js` (Node, run by the `render` CI job). Mark: CHANGES (new).
+
+**UI-3**
+- `wire.Run` carries `host`, `agent`, `kind`, `runtime`, `model` and `context_pct`, read from the run's store
+  columns and the effective worker kind of its task. A run with an unknown host or kind, or of a project that left
+  the config, leaves those fields empty and the snapshot still answers.
+- Source: —. Test: `internal/api/api_test.go`, `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/runkinds_test.go`. Mark: CHANGES (new).
+
+**UI-4**
+- A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
+  `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
+  so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**UI-5**
+- A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
+  case fails config validation with the project file and `/color` named and the allowed names listed.
+- Source: —. Test: `internal/config/config_test.go`, `internal/palette/palette_test.go`. Mark: CHANGES (new).
+
+**UI-6**
+- The snapshot's `project_info` has one entry per name in `projects`, in that order: `name`, `host`, `forge`,
+  `worker_kind`, `runtime`, `max_parallel`, `paused` (a pause flag is set, requested or in force), `color` (the
+  effective palette name) and `color_source` (`derived` or `override`). A project whose config cannot be read,
+  or that left the config, keeps its entry with `error` set, the derived colour and its pause flag; the snapshot
+  still answers. `projects` stays as it is.
+- Source: ui-review-2026-11-28 "Proposed API additions" #2. Test: `internal/api/api_test.go`,
+  `internal/api/projectinfo_test.go`, `internal/api/renderfixture/fixture_test.go`, `internal/store/pause_test.go`,
+  `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+
+**UI-7**
+- Every open task is listed in exactly one board stage of its project: `next`, `waiting`, `decisions`, `running`
+  or `gating`. `running` gives the latest run's id, slot, host and start; `gating` gives the PR and the gate stage
+  (`checking`, `ready`, `merging`; `post_merge` is `merging`). A task that moves state moves stage in the next
+  snapshot; a blocked queued task stays in `next`; a task with a run but no PR has no `pr`. `ready` stays a subset of
+  `gating`, and the ST-2 sections keep their content.
+- Source: —. Test: `internal/api/board_test.go`, `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
+**UI-8**
+- The board's `failed` section counts the project's failed tasks and lists the newest four, last updated first,
+  each with its reason (the detail of its latest state change). Failed tasks stay under `waiting`.
+- Source: —. Test: `internal/api/board_test.go`. Mark: CHANGES (new).
+
+**UI-9**
+- Extends ST-3. Each `snapshot.hosts` entry carries `capacity` (the sum of `max_parallel` of the projects on the
+  host), `used` (unfinished runs whose worker lives there), `projects`, `reachable` and `last_seen`. A host
+  without projects has capacity 0 and the hosts view still renders. An unreachable host keeps its capacity, used
+  slots and projects, with `reachable` false and the time it was last read. A project moved to another host
+  counts toward the new host's capacity, while its still-running run keeps a slot on the old host.
+- Source: ui-review-2026-11-28 "Proposed API additions" #4. Test: `internal/api/hosts_test.go`,
+  `internal/api/renderfixture/fixture_test.go`, `cmd/fanind/placement_test.go`. Mark: CHANGES (new).
+
+**UI-10**
+- `GET /api/v1/tasks/{id}` answers one task, open or closed, with all its runs (each with its pane `tail`, capped at
+  `api.MaxTailBytes`), every question with its answer and who answered it (`owner`, `pane`, `fanin`), its gate
+  verdicts and its event log. A task without runs answers `runs: []`; a task closed before a restart still answers.
+  An unknown id is a 404 `not_found`, a malformed id a 400 `bad_request`, an unreadable store a 500 `internal` with
+  no part of the task. The snapshot never carries `tail`.
+- Source: —. Test: `internal/api/task_read_test.go`, `internal/store/task_questions_test.go`. Mark: CHANGES (new).
+
+**UI-11**
+- Every `gate_verdict` event the scheduler records carries a structured detail (`model.GateVerdict`: `gate`,
+  `state` green, pending or red, `ready`, `pr`, `repo`, `head`, `summary`, `reviewer`, `at`). The board's ready
+  entries and each open task of the snapshot and of `GET /api/v1/tasks` expose it as `gate_verdict`, with `pr_url`
+  built by fanind from the forge's base URL, the repo and the PR number; a forge without a base URL, or a verdict
+  without a repo, leaves `pr_url` empty.
+- An old event with the `ready #<n>: <line>` detail still parses, and `fanin overview` prints the same text as
+  before. A detail that parses as neither is marked `unparsed`: the snapshot still answers, the board lists the
+  task under waiting, not ready, and the error is logged once per event, never a crash.
+- Source: —. Test: `internal/model/verdict_test.go`, `internal/api/verdict_test.go`, `internal/api/board_test.go`,
+  `internal/api/board_stages_test.go`,
+  `internal/sched/verdict_test.go`, `internal/forge/prurl_test.go`, `cmd/fanind/prlinks_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
+
+**UI-12**
+- The pipeline view's layout is a pure function of the snapshot. Columns run Queued, Needs you (`needs_owner`,
+  `paused`, `failed` and open decision tasks), Running, Gating, Merging (`post_merge`) and Done; a task is one node
+  in one column. There is one lane per project in `projects` order, none for a project with nothing open and no
+  done task. Each lane holds its chains (connected over `after`), ordered by their earliest stage, then creation,
+  then id; inside a chain a task sits on the row of its lowest upstream and drops a row when the cell is taken, so
+  the same snapshot always gives the same layout. An edge runs from the waiting task to the task it waits for; it
+  is `hot` when that task is stuck, `dead` when it failed or was canceled, and absent when it is not in the
+  snapshot. A stuck task counts the open tasks that transitively wait on it. A lane's done tasks fold into one
+  "n done" toggle (`board.done.count`) and unfold on request. A dependency cycle still lays out.
+- Source: concept "Pipeline view". Test: `scripts/render/pipeline.test.js` (Node, run by the `render` CI job). Mark: CHANGES (new).
+
+**UI-13**
+- The web UI has a `#pipeline` view, read-only, drawn from the snapshot (`tasks`, `board`, `runs`, `locks`, `holds`,
+  `project_info`): stage columns with counts, a lane per project with slot use, host, worker kind, lock, hold and
+  pause chips, a node per task linking to its task page, edges and the "n done" toggle. The render check opens it
+  at 1280 px from the fixture and fails when a column, a lane's nodes, an edge or the toggle is missing.
+- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
+
+**UI-14**
+- Selecting a pipeline node opens a detail drawer: a fixed overlay on the right that never moves or rescales the
+  graph. Opening scrolls the selected node into the part of the viewport the drawer does not cover; closing (the
+  close button or Escape) restores the exact scroll from before it opened. The drawer's "Now" box explains the
+  node's state and offers the owner actions through the existing owner API: an open question's options and free
+  text (answer with `question_id` and `revision`), go on a ready PR, lift on the hold a task is the fix for or a
+  held merge, and resume on a failed or paused task, cancel on a failed one. Go, lift and cancel send nothing on the first click; the
+  second click confirms.
+- Source: concept "Detail panel". Test: `scripts/render/drawer.test.js` (a real browser against a stub daemon, the `render` CI job). Mark: CHANGES (new).
+
+**UI-15**
+- The web UI has a "Needs you (n)" header button, on every view, whose count is the length of the triage queue and
+  which stays at zero. It opens a full-screen review that walks the queue one item at a time in a fixed order:
+  open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
+  run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
+  owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
+  item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
+  until the end; the progress bar has one clickable segment per item (done, later, current, pending); the end state
+  is "Nothing needs you", "All done · n handled" or "Done for now · n handled · m left for later" with a button that
+  reopens the later items. An item that vanishes on a refresh is shown as "Resolved elsewhere", new items append,
+  and the position never changes by itself. Keys: `j` `→` `↓` `n` next, `k` `←` `↑` `p` previous, `1`-`9` the
+  numbered option or action, `g` go (second press confirms), `l` later, `o` show in the pipeline, `Esc` leave
+  (Enter too at the end); a horizontal swipe moves on touch. Leaving restores the view underneath unchanged.
+- Source: concept "Review mode". Test: `scripts/render/review.test.js` (a real browser against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
+**UI-16**
+- At a phone width (860 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
+  most urgent project first (needs you, then stuck, then moving), only the first card open. The card header is one
+  tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
+  stuck, moving, queued and done. An open card shows the hold, lock and pause banners with their actions, each chain
+  as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
+  "n done · show". A row carries the title, state pill and PR number; the reason, the "blocks n" count and the inline
+  action only when the task waits for the owner or is stuck. Tapping a row opens the detail as a bottom sheet over a
+  dimmed backdrop (tap closes it) whose actions are pinned full-width at the bottom. A fixed tab bar with Needs you
+  (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
+  least 44 px high. The review mode works at that width with big Previous, Later and Next buttons. Widening the
+  window switches back to the desktop graph.
+- Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
+**UI-17**
+- Phone hotfixes from the phone review. The gate verdict in the drawer and the review pass renders as text: gate,
+  state, the PR as a link when the forge has a base URL, the head cut to 7 characters, the reviewer. A task link works
+  as `#task/<id>` and as `#/task/<id>`, the form the notifications use (`internal/notify` `taskPath`; a Go test ties the
+  constant to `app.js`). Without a hash the phone opens the pipeline, a wider window the inbox. "Nothing waits for you"
+  shows only when the Needs you count (questions, go, failures, dead waits, holds, paused projects) is zero; otherwise
+  the empty inbox says how many items need the owner. Form fields are at least 16 px so iOS does not zoom on focus.
+  An open phone project card lists the tasks that move or need the owner and folds the queued ones into one row
+  "n queued · show".
+- Source: the owner-approved phone review of the web UI, 2026-12-02. Test: `scripts/render/drawer.test.js`,
+  `scripts/render/phone.test.js` (the `render` CI job), `internal/notify/link_internal_test.go`. Mark: CHANGES (new).
+
+**UI-R01**
+- Every web and API answer carries a `Content-Security-Policy` without `unsafe-inline` (`script-src 'self'`,
+  `manifest-src 'self'`, `frame-ancestors 'none'`) and `X-Content-Type-Options: nosniff`. The page has no inline
+  script or style; `el()` applies `style` through the CSSOM. The UI footer and `GET /api/v1/health` show the build id.
+- Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
+  Mark: CHANGES (new).

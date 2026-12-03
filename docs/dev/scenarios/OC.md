@@ -1,0 +1,148 @@
+## 12. Opencode path + review
+
+These scenarios cover sandboxed opencode workers and the PR review.
+
+**OC-1**
+- Given: `COMMITTED oc/<branch>` from an opencode worker.
+- Then:
+  - `oc-pr.sh` fetches from the sandbox remote and pushes fast-forward only (no force).
+  - It opens the PR once, with the commit subject, and the body names the reviewer.
+  - It reuses the open PR on fix commits.
+  - It refuses a non-`oc/` branch, a missing remote, a Gitea project, or a branch the clone lacks.
+- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `oc-pr.sh#1-#6`. Mark: PARITY.
+
+**OC-2**
+- `COMMITTED` from a Claude worker is an ERROR.
+- Source: `loop.sh:482`. Test: `loop.sh#9`. Mark: PARITY.
+
+**OC-3**
+- Claude review:
+  - Headless `/pr-review` in a detached worktree of the PR branch.
+  - Read-only tools plus `gh pr comment`, 1800 s timeout.
+  - The prompt tells the skill to skip its fix step, `make ci` and its CI and branch freshness sections.
+  - The comment must exist, and is printed cut to 1500 chars.
+  - The worktree is removed either way.
+  - fanind starts it once CI is green on a head without `fanin/review`: one run per head, outside the worker
+    slots; a failed run posts nothing and runs again on the next gate tick.
+  - A head that only merges the base into a head with a ready `fanin/review`, without conflicts or own changes,
+    gets `fanin/review` ready without a run; CI still gates it. A head with own changes is reviewed. The third failed run on one head
+    goes to the owner instead.
+- Source: `review.sh`. Test: `review.sh#1-#4`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
+
+**OC-4**
+- Opencode review:
+  - Runs in the sandbox with the cloud-fallback model (or `ORCH_REVIEW_MODEL`/the `review:` header).
+  - The diff is capped at 60000 bytes, with a note.
+  - The clone must be at the PR head and unchanged after the review, else nothing is posted.
+  - Posted with a model footer.
+- Source: `review.sh`. Test: `review.sh#5-#7`. Mark: PARITY.
+
+**OC-5**
+- A review without the header or verdict is retried once with a correction note.
+- Accepted: a preamble, fences and reworded verdicts.
+- Failures (no text, no mark, a sudo password prompt naming the sudoers line) give ERROR.
+- Source: `review.sh`. Test: `review.sh#8-#10`. Mark: PARITY.
+
+**OC-6**
+- A refused push or a failed review stops with ERROR before the gate.
+- Source: `loop.sh:484-488`. Test: `loop.sh#8`. Mark: PARITY.
+
+**OC-7**
+- Opencode GREEN with `oc-merge: auto`: merged via finish.sh `(opencode, auto)`. Without it: `ready`.
+- Source: `loop.sh:493-499`. Test: `loop.sh#9a`. Mark: CHANGES.
+  The owner decision "GitHub auto-merges on green" makes auto the default for every GitHub worker kind; the
+  per-project switch stays in YAML.
+
+**OC-8**
+- Opencode RED: `NUDGE_OC_FIX`. A review RED sends the reviewer's text with it, and the next commit is reviewed
+  again. The fix budget is 2.
+- Source: `loop.sh:500-505`. Test: `loop.sh#6,#7,#9b`. Mark: CHANGES (C-BUDGET).
+
+**OC-9**
+- The review prompt has two parts: evidence fanind read itself (the head's checks and, when one failed, the
+  failed-step logs, capped) and the worker's `fanin_report`, marked as unverified claims to check against the diff
+  and the evidence.
+- An unreadable log answer is an ERROR; nothing is posted.
+- Source: —. Test: `internal/review/evidence_test.go`. Mark: CHANGES (the bash review saw only the PR).
+
+**OC-10**
+- A project with a `render` review check: fanind downloads the head's CI screenshot artifact, checks names,
+  widths (default 1280 and 390), file count and bytes, hashes every file with SHA-256 and attaches them to the
+  review.
+- The review must list every attached file as inspected; one that misses a file is retried once, then ERROR.
+- No artifact, a file over a cap, a wrong name or a missing width is an ERROR; nothing is posted.
+- Source: —. Test: `internal/review/evidence_test.go`. Mark: CHANGES (new check).
+
+**OC-11**
+- Given: `review_kind: claude` (the default) and `COMMITTED oc/<branch>` from an opencode worker.
+- Then:
+  - fanind pushes the branch and opens or reuses its PR, whose body names the Claude review, its skill and model.
+  - No sandbox review runs. The PR's head gets the Claude review of OC-3 with `review_model` once CI is green,
+    with its retries and its cap; `oc_merge` applies to the verdict after it (OC-7).
+  - `review_kind: opencode` keeps the sandbox review of OC-4 right after the push.
+  - A project without the reviewer of its kind is an ERROR before the push. Another `review_kind` is a config
+    error.
+- Source: —. Test: `internal/sched/shape_oc_test.go`, `internal/sched/oc_push_test.go`. Mark: CHANGES (the bash
+  loop always reviewed opencode PRs with opencode).
+
+**OC-12**
+- fanind wires the opencode delivery and the sandbox review.
+- A checkout without the `aiagent` remote, an unreadable PR, or a verdict still unreadable after the retry is an
+  error, so the owner gets an ERROR (OC-6); nothing is posted.
+- Source: —. Test: `cmd/fanind/oc_test.go`. Mark: CHANGES (fanind left both unwired).
+
+**OC-13**
+- fanin's review of a head starts only once every check of that head is green: the run reads the PR itself and a
+  moved head or a pending check reviews nothing, counts no failed attempt, and the gate reads
+  the head again.
+- Source: the journal (reviews of a head whose checks were still running). Test: `internal/review/review_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-14**
+- A review run always ends with one log line and one event, `review_posted`, `review_failed` or
+  `review_timed_out`, each naming the PR and the head.
+- A run that posted no comment is retried once with a correction note before it counts as failed.
+- Source: the journal (review runs ending with `no review comment`). Test: `internal/review/review_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-15**
+- fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
+  PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
+  reviewed is never reviewed again, even while its status does not show yet.
+- The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
+- Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
+  anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+
+**OC-16**
+- Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
+- Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
+  review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier finding is fixed
+  and that the fix adds none. Any other new head gets a review of the whole PR.
+- An unreadable ancestry, diff or status answer is an error and posts nothing.
+- Source: the journal (a full review after a one-line fix). Test: `internal/review/incremental_test.go`,
+  `internal/sched/review_test.go`. Mark: CHANGES.
+
+**OC-17**
+- Given: a project with `review_skip_paths`.
+- Then: a PR whose changed files all match one of the patterns gets `fanin/review` success
+  `ready: only low-risk paths changed (review_skip_paths), no review run` and no run; CI still gates it. A PR with
+  one other file, or without files, is reviewed.
+- Unreadable files are an error and post nothing; a pattern Go cannot read is an invalid spec before anything runs.
+- Source: —. Test: `internal/review/incremental_test.go`. Mark: CHANGES.
+
+**OC-18**
+- Given: a worker that is not opencode (task or project `worker_kind`).
+- Then: its `committed` report is refused with a 400 the tool shows: a <kind> worker does not commit without a PR;
+  keep working, wait for your verify, push the branch, open the PR and report `done_pr` with its number. Nothing is
+  recorded, the task stays running. An opencode worker's `committed` is taken.
+- Source: —. Test: `internal/report/report_test.go`, `cmd/fanind/commitkinds_test.go`. Mark: CHANGES.
+
+**OC-19**
+- Given: a PR task in `needs_owner` whose last move to the owner was an ERROR (OC-2), whose live latest run reports `done_pr` afterwards. A `needs_owner` from any other cause is left to the owner.
+- Then: the task moves back to `running`, its stuck question closes and the PR goes to the gate; no fresh run.
+- Source: —. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
+
+**OC-20**
+- Given: a PR task whose owner answered a question (fanin_ask or pane) that waived a review finding, e.g. the test-first commit order.
+- Then: every fanin review of that task carries the answered questions in an `Owner decisions (waivers)` part of its prompt, and the review does not list what they waived as a blocker, so fanin/review no longer stays red on it and the task is not paused with the same question again. Open questions and questions fanin closed itself waive nothing; an unreadable question store fails the review run (retried, then the owner).
+- Source: fanin#163. Test: `internal/review/waiver_test.go`, `cmd/fanind/review_waiver_test.go`. Mark: CHANGES.
