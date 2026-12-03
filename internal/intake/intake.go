@@ -65,12 +65,13 @@ type TaskRequest struct {
 
 // Service queues requests in the store, checked against the config.
 type Service struct {
-	cfg config.Config
+	cfg config.Source
 	st  *store.Store
 }
 
-// New returns a Service over cfg and st.
-func New(cfg config.Config, st *store.Store) *Service { return &Service{cfg: cfg, st: st} }
+// New returns a Service over st that validates against cfg's current config on every call; a Config value is a
+// fixed one, a *config.Live follows the reloads.
+func New(cfg config.Source, st *store.Store) *Service { return &Service{cfg: cfg, st: st} }
 
 func invalidf(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
@@ -156,7 +157,7 @@ func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error
 	var id model.TaskID
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		id, err = Queue(ctx, tx, s.cfg, r)
+		id, err = Queue(ctx, tx, s.cfg.Current(), r)
 		return err
 	})
 	if err != nil {

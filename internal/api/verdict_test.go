@@ -55,7 +55,7 @@ func newVerdictEnv(t *testing.T, links PRLinker) (*env, *syncBuf) {
 	logs := &syncBuf{}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured,
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured),
 		Logger: slog.New(slog.NewTextHandler(logs, nil)), PRLinks: links})
 	if err != nil {
 		t.Fatalf("New: %v", err)

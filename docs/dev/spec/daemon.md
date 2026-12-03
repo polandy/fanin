@@ -30,8 +30,14 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    store (`Deps.StateDir`), which fanind creates at start; one it cannot create refuses the start. A scheduler
    that stops on an error (an unreadable store while it resumes) stops fanind with `fanind: scheduler stopped`
    and exit 1.
-4. Serves the API (`api.New`) with the configured project order.
-5. The root context comes from `signal.NotifyContext` (SIGINT, SIGTERM). On stop it cancels every open request,
+4. Serves the API (`api.New`) with the configured project order. Every consumer of a live or next-run key (the
+   API's project list, placement and prices, intake, verify, guard, permissions, the sweep) reads the current config
+   through `config.Source`, so a reload reaches it without a restart ([config](config.md#runtime-reload)).
+5. SIGHUP (`deps.hangups`) and `POST /api/v1/config/reload` run the same `reload.Service` over the config
+   directory: the result or the refusal is logged, and the `config_reloaded` event records what changed (CR-9).
+   Without a `loop: fanin` project there is no scheduler, and a reload that adds one is refused naming the restart
+   (CR-10).
+6. The root context comes from `signal.NotifyContext` (SIGINT, SIGTERM). On stop it cancels every open request,
    so event streams end, then waits up to `ShutdownGrace` (10 s, on the injected clock) for them, stops the
    scheduler and closes the store. A stop is a clean exit (0) and writes nothing to the store: no task or run changes state.
 

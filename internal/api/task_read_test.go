@@ -26,7 +26,7 @@ func serveSource(t *testing.T, src Source) *client.Client {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: src, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured})
+		Projects: fixed(configured)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

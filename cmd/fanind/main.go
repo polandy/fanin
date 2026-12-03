@@ -19,23 +19,15 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/ask"
-	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
-	"github.com/polandy/fanin/internal/pick"
-	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
-	"github.com/polandy/fanin/internal/runtime/hc"
-	"github.com/polandy/fanin/internal/runtime/headless"
-	"github.com/polandy/fanin/internal/runtime/herdr"
-	"github.com/polandy/fanin/internal/runtime/opencode"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
@@ -43,7 +35,6 @@ import (
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/internal/watchdog"
-	"github.com/polandy/fanin/internal/worktree"
 )
 
 // envConfig is the fallback of --config.
@@ -79,6 +70,8 @@ type deps struct {
 	runner runtime.Runner
 	// notifySend replaces the datagram to the service manager's notify socket when set.
 	notifySend watchdog.Send
+	// hangups delivers the SIGHUPs that reload the config; nil means none (CR-9).
+	hangups <-chan os.Signal
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -93,7 +86,10 @@ const OCShimDir = "oc-bin"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Args[1:], deps{getenv: os.Getenv, logOut: os.Stderr, clock: clock.Real{}, ready: func(string) {}})
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	err := run(ctx, os.Args[1:], deps{getenv: os.Getenv, logOut: os.Stderr, clock: clock.Real{}, ready: func(string) {}, hangups: hup})
+	signal.Stop(hup)
 	stop()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -129,6 +125,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return err
 	}
+	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
@@ -156,11 +153,13 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)
 	loop := &metrics.Loop{}
-	stopSched, err := startSched(ctx, cancel, cfg, st, notifier, svc, loop, log, d)
+	parts, stopSched, err := startSched(ctx, cancel, live, st, notifier, svc, loop, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the project files or forges.yaml of %s", err, *cfgPath)
 	}
 	defer stopSched()
+	reloader := newReloader(cfg.Dir, live, st, parts, log)
+	defer startHangups(ctx, d.hangups, reloader, log)()
 	if *shadowDir != "" {
 		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)
 		if err != nil {
@@ -168,7 +167,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		defer stop()
 	}
-	in := intake.New(cfg, st)
+	in := intake.New(live, st)
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
 	if err != nil {
 		return err
@@ -176,17 +175,17 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	vinit, err := newVerifyInit(cfg, st, d, in)
+	vinit, err := newVerifyInit(live, st, d, in)
 	if err != nil {
 		return err
 	}
 	reports := report.New(st, d.clock, log)
-	reports.RefuseCommits(commitKinds(cfg))
-	verifier, err := newVerifier(cfg, reports, log, d)
+	reports.RefuseCommits(commitKinds(live))
+	verifier, err := newVerifier(live, reports, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(cfg, reports, verifier, log, d), usePermissions(cfg, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
@@ -198,10 +197,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("fanind: %w", err)
 	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in, VerifyInit: vinit,
-		Webhooks: hooks, Reports: reports,
+		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
+		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(cfg), Prices: prices(cfg), TrustedProxy: proxy,
+		PRLinks: prLinks(live), Prices: pricesOf(live), TrustedProxy: proxy,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -214,7 +213,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
-func newVerifier(cfg config.Config, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
+func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
 }
@@ -228,99 +227,6 @@ func fanin(cfg config.Config) map[string]bool {
 		}
 	}
 	return out
-}
-
-// startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
-func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.Config, st *store.Store,
-	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (func(), error) {
-	feeder, warn, err := newFeeder(log, d)
-	if err != nil {
-		return nil, err
-	}
-	if len(fanin(cfg)) == 0 {
-		return tickWatchdog(ctx, feeder, warn, log), nil
-	}
-	sd, err := schedDeps(cfg, st, notifier, log, d)
-	if err != nil {
-		return nil, err
-	}
-	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
-	sd.Owner = svc
-	sd.Stats = loop
-	sd.Beat = func() {
-		if err := feeder.Feed(); err != nil {
-			warn(err)
-		}
-	}
-	s, err := sched.New(sd)
-	if err != nil {
-		return nil, err
-	}
-	loopCtx, stop := context.WithCancel(ctx)
-	done := make(chan struct{})
-	safego.Go(loopCtx, log, func(c context.Context) {
-		defer close(done)
-		if err := s.Run(c); err != nil {
-			cancel(fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err))
-		}
-	})
-	log.Info("fanind: scheduler running", "projects", s.Projects())
-	swept := startSweep(loopCtx, cfg, st, sd.Worktrees, log, d)
-	return func() {
-		stop()
-		<-done
-		<-swept
-	}, nil
-}
-
-// schedDeps are the scheduler's collaborators; the forges of the loop: fanin projects read the PR gates and the
-// base CI, and fanin's review posts fanin/review on a PR head with green CI.
-func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log *slog.Logger,
-	d deps) (sched.Deps, error) {
-	workers := d.workers
-	if workers == nil {
-		workers = func(cfg config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
-			return realWorkers(cfg, d.clock, log)
-		}
-	}
-	runner := d.runner
-	if runner == nil {
-		runner = exec.Runner{}
-	}
-	fg, err := newForges(cfg, runner, d.getenv, d.clock, log)
-	if err != nil {
-		return sched.Deps{}, err
-	}
-	state := filepath.Join(filepath.Dir(cfg.Store), StateDir)
-	if err := os.MkdirAll(state, 0o700); err != nil {
-		return sched.Deps{}, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
-	}
-	rt, pk := workers(cfg, log)
-	if d.workers == nil {
-		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
-	}
-	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
-		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
-		Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
-		Reviewer:  newReviews(fg, runner, d.clock, log, st),
-		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
-		OCReview:  ocReviews{forges: fg, runner: runner},
-		Scopes:    fg,
-		Hygiene:   fg,
-		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock}), 0),
-		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, nil
-}
-
-// realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless picker.
-func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
-	oc := opencode.DefaultConfig()
-	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
-	return runtime.Switch{
-			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
-			runtime.RuntimeHC:    hc.New(exec.Runner{}, exec.Streamer{Log: log}, clk, log, hc.DefaultConfig()),
-		},
-		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
 }
 
 // startShadow imports dir once, then keeps importing it until the returned stop, which waits for the loop; the

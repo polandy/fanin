@@ -39,7 +39,7 @@ func startTaskAPI(t *testing.T, in Intake) (*store.Store, *client.Client) {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured, Intake: in})
+		Projects: fixed(configured), Intake: in})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

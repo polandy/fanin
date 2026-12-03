@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+
+	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/reload"
+	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// reloadParts are the consumers a config reload hands the new config to besides the live source: the scheduler,
+// nil when fanind runs without one (CR-10), and the forge resolver of its projects.
+type reloadParts struct {
+	sched  *sched.Scheduler
+	forges *forges
+}
+
+// newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).
+func newReloader(dir string, live *config.Live, st *store.Store, parts reloadParts, log *slog.Logger) *reload.Service {
+	svc := &reload.Service{Dir: dir, Live: live, Store: st, Log: log}
+	if parts.sched != nil {
+		svc.Sched = parts.sched
+		svc.Hooks = []reload.Hook{parts.forges}
+	}
+	return svc
+}
+
+// reloadCommand answers the owner API's reload with the one-line detail (CR-1, CR-9).
+type reloadCommand struct {
+	svc *reload.Service
+}
+
+var _ api.Reloader = reloadCommand{}
+
+// Reload runs the reload and returns its detail; the error keeps the reload sentinels for the route's status.
+func (r reloadCommand) Reload(ctx context.Context) (string, error) {
+	res, err := r.svc.Reload(ctx)
+	return res.Detail(), err
+}
+
+// startHangups reloads the config on every signal of hangups until ctx ends; the returned stop waits for a reload
+// in flight (CR-9). A nil channel starts nothing.
+func startHangups(ctx context.Context, hangups <-chan os.Signal, svc *reload.Service, log *slog.Logger) func() {
+	done := make(chan struct{})
+	if hangups == nil {
+		close(done)
+		return func() { <-done }
+	}
+	safego.Go(ctx, log, func(c context.Context) {
+		defer close(done)
+		for {
+			select {
+			case <-c.Done():
+				return
+			case sig := <-hangups:
+				res, err := svc.Reload(c)
+				if err != nil {
+					log.ErrorContext(c, "fanind: config reload on signal failed", "signal", sig.String(), "err", err)
+					continue
+				}
+				log.InfoContext(c, "fanind: config reloaded on signal", "signal", sig.String(), "detail", res.Detail())
+			}
+		}
+	})
+	return func() { <-done }
+}
+
+// projectsOf lists the project names of the current config (CR-8).
+func projectsOf(src config.Source) func() []string {
+	return func() []string { return src.Current().ProjectNames() }
+}
+
+// placementOf lists the placement of the current config's projects (UI-9, CR-8).
+func placementOf(src config.Source) func() []api.ProjectPlacement {
+	return func() []api.ProjectPlacement { return placement(src.Current()) }
+}
+
+// pricesOf is the price table of the current config (OB-9).
+func pricesOf(src config.Source) func() map[string]model.Price {
+	return func() map[string]model.Price { return prices(src.Current()) }
+}

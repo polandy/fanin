@@ -15,6 +15,8 @@ It exits with 1 and a message naming the fix when the config is missing or inval
 webhook secret variable is empty, or the address is taken.
 
 SIGINT or SIGTERM stops it: open requests end, the store is closed and the exit code is 0. A stop changes no task.
+SIGHUP reloads the config directory without a stop, see
+[Change the config at runtime](configuration.md#change-the-config-at-runtime).
 
 ### Following the bash orchestrator
 
@@ -76,6 +78,7 @@ fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existin
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
+fanin config reload            # load the config directory again; prints what changed and when it takes effect
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question

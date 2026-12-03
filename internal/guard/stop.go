@@ -27,7 +27,7 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 	if pr == 0 {
 		return "", nil
 	}
-	p, ok := s.d.Config.Project(task.Project)
+	p, ok := s.d.Config.Current().Project(task.Project)
 	if !ok {
 		return "", nil
 	}

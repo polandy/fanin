@@ -49,8 +49,8 @@ func newHostEnv(t *testing.T, fleet Fleet, placement []ProjectPlacement) *env {
 	st := storetest.Open(t, clk)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured,
-		Fleet: fleet, Placement: placement})
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured),
+		Fleet: fleet, Placement: fixed(placement)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

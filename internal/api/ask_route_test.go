@@ -37,7 +37,7 @@ func newAskServer(t *testing.T, a Asker) string {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured, Ask: a})
+		Projects: fixed(configured), Ask: a})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

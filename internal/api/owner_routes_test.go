@@ -50,7 +50,7 @@ func newOwnerEnv(t *testing.T) *ownerEnv {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured, Owner: owner.New(st, del, nil)})
+		Projects: fixed(configured), Owner: owner.New(st, del, nil)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

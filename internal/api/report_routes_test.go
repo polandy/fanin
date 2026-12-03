@@ -50,7 +50,7 @@ func newReportEnv(t *testing.T, withReports bool) *reportEnv {
 	}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg, Projects: configured}
+	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg, Projects: fixed(configured)}
 	var svc *report.Service
 	if withReports {
 		svc = report.New(st, clock.NewManual(t0), nil)

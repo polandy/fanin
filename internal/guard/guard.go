@@ -36,7 +36,7 @@ type Verifier interface {
 
 // Deps are the Service's collaborators; all but Log are required.
 type Deps struct {
-	Config config.Config
+	Config config.Source
 	Runs   Runs
 	Verify Verifier
 	Runner runtime.Runner
@@ -86,7 +86,7 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	if !push && !commit {
 		return faninmcp.HookAnswer{}, nil
 	}
-	p, ok := s.d.Config.Project(task.Project)
+	p, ok := s.d.Config.Current().Project(task.Project)
 	if !ok {
 		return denyAnswer(fmt.Sprintf("fanin: project %q of this run is not configured; ask the owner", task.Project)), nil
 	}
@@ -174,7 +174,7 @@ func (s *Service) Start(ctx context.Context, id model.RunID, token string) (fani
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
-	p, _ := s.d.Config.Project(task.Project)
+	p, _ := s.d.Config.Current().Project(task.Project)
 	var b strings.Builder
 	fmt.Fprintf(&b, "fanin task %s of project %s; base branch %s", task.ID, task.Project, p.Base)
 	if task.Branch != "" {

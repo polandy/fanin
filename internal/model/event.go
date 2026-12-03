@@ -65,7 +65,13 @@ const (
 	EventPermissionApproved EventType = "permission_approved"
 	// EventPickFallback records a pick the model made because the todo file did not parse (SCENARIOS PK-11).
 	EventPickFallback EventType = "pick_fallback"
+	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
+	// changed keys by class (SCENARIOS CR-1).
+	EventConfigReloaded EventType = "config_reloaded"
 )
+
+// Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
+func (t EventType) Daemon() bool { return t == EventConfigReloaded }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
 const (
@@ -92,7 +98,7 @@ var AllEventTypes = []EventType{
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
-	EventPermissionApproved, EventReviewFinding,
+	EventPermissionApproved, EventReviewFinding, EventConfigReloaded,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

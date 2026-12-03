@@ -2,6 +2,9 @@ package main
 
 import (
 	"flag"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,4 +168,47 @@ func TestConfigEffective(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestConfigReload covers SCENARIOS CR-9: fanin config reload asks the running fanind and prints its answer; a
+// refusal is exit 1 with the reason.
+func TestConfigReload(t *testing.T) {
+	serve := func(t *testing.T, status int, body string) string {
+		t.Helper()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.Path != "/api/v1/config/reload" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, body)
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	run := func(url string, args ...string) (int, string, string) {
+		return runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken},
+			append([]string{cmdConfig, "reload"}, args...)...)
+	}
+	t.Run("CR-9_prints_the_detail", func(t *testing.T) {
+		url := serve(t, http.StatusOK, `{"status":"ok","detail":"live: projects.alpha.max_parallel"}`)
+		code, out, errOut := run(url)
+		if code != cli.ExitOK || !strings.Contains(out, "live: projects.alpha.max_parallel") {
+			t.Fatalf("exit %d out %q err %q", code, out, errOut)
+		}
+	})
+	t.Run("CR-9_a_refusal_is_exit_1_with_the_reason", func(t *testing.T) {
+		url := serve(t, http.StatusConflict, `{"error":{"code":"conflict","message":"project alpha has live tasks"}}`)
+		code, _, errOut := run(url)
+		if code != cli.ExitError || !strings.Contains(errOut, "live tasks") {
+			t.Fatalf("exit %d err %q, want 1 and the reason", code, errOut)
+		}
+	})
+	t.Run("CR-9_takes_no_argument", func(t *testing.T) {
+		code, _, errOut := run(serve(t, http.StatusOK, `{}`), "now")
+		if code != cli.ExitUsage || !strings.Contains(errOut, "reload") {
+			t.Fatalf("exit %d err %q, want a usage error", code, errOut)
+		}
+	})
 }

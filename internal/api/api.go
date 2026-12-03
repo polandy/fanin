@@ -92,8 +92,8 @@ type Config struct {
 	Clock      clock.Clock
 	Logger     *slog.Logger
 	Registry   *Registry
-	// Projects are the configured project names in config order.
-	Projects []string
+	// Projects answers the configured project names in config order, as of the last reload (SCENARIOS CR-8).
+	Projects func() []string
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
 	Kinds KindResolver
 	// ProjectInfo resolves the snapshot's project info; without it each entry has only name, pause and colour.
@@ -108,8 +108,8 @@ type Config struct {
 	Ask Asker
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
-	// Placement is every configured project's host and max_parallel, in config order; it feeds the host capacity.
-	Placement []ProjectPlacement
+	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
+	Placement func() []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
@@ -120,12 +120,14 @@ type Config struct {
 	Metrics http.Handler
 	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
 	ForgeTokens func() []wire.ForgeToken
-	// Prices are the model list prices by model name; a model without one has no USD-eq (SCENARIOS OB-9).
-	Prices map[string]model.Price
+	// Prices answers the model list prices by model name; a model without one has no USD-eq (SCENARIOS OB-9).
+	Prices func() map[string]model.Price
 	// StateDir holds the self-deploy record; without it the snapshot carries none.
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
+	// Reload runs the config reload; without it POST /api/v1/config/reload answers 500 and reloads nothing.
+	Reload Reloader
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 }
@@ -164,7 +166,28 @@ func (s *Server) Source() Source { return s.cfg.Source }
 func (s *Server) Clock() clock.Clock { return s.cfg.Clock }
 
 // Projects returns the configured project names in config order.
-func (s *Server) Projects() []string { return s.cfg.Projects }
+func (s *Server) Projects() []string {
+	if s.cfg.Projects == nil {
+		return nil
+	}
+	return s.cfg.Projects()
+}
+
+// placement is every configured project's host and max_parallel, none without the Placement function.
+func (s *Server) placement() []ProjectPlacement {
+	if s.cfg.Placement == nil {
+		return nil
+	}
+	return s.cfg.Placement()
+}
+
+// prices is the model list prices, none without the Prices function.
+func (s *Server) prices() map[string]model.Price {
+	if s.cfg.Prices == nil {
+		return nil
+	}
+	return s.cfg.Prices()
+}
 
 // Metrics returns the metrics handler, nil when none is configured.
 func (s *Server) Metrics() http.Handler { return s.cfg.Metrics }

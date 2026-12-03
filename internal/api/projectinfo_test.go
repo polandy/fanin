@@ -120,7 +120,7 @@ func TestUI6_UnreadablePauseFlagsFailTheSnapshot(t *testing.T) {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: pauseFailingSource{e.st}, OwnerToken: ownerToken, Clock: clock.NewManual(t0),
-		Registry: reg, Projects: configured})
+		Registry: reg, Projects: fixed(configured)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

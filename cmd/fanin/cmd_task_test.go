@@ -42,7 +42,7 @@ func startIntakeDaemon(t *testing.T) (*store.Store, string) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clock.NewManual(statusT0), Registry: reg,
-		Projects: cfg.ProjectNames(), Intake: intake.New(cfg, st)})
+		Projects: cfg.ProjectNames, Intake: intake.New(cfg, st)})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
 	}

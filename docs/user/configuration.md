@@ -390,6 +390,40 @@ the control host (never a public one) and make sure each worker host reaches tha
 `lanes` (use `max_parallel`), `machine` (use `host`), `oc-merge` (use `oc_merge`) and `review` (use
 `review_skill`) are refused with that hint.
 
+## Change the config at runtime
+
+Edit the files, then tell the running `fanind` to load them again:
+
+```sh
+fanin config reload          # through the owner API
+sudo systemctl reload fanind # SIGHUP does the same under systemd
+```
+
+The whole directory is checked like at start. If anything is wrong (a typo, a truncated file, a name that points
+nowhere) the reload is refused with the file, the key and the fix, and `fanind` keeps running with the config it
+had: a reload is all or nothing. The answer lists what changed and when it takes effect, and the same text is
+recorded as a `config_reloaded` event:
+
+```
+config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model; kept until restart: listen
+```
+
+| When | Keys |
+|---|---|
+| at once | `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+
+A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
+no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the
+answer names it under `kept until restart`; restart `fanind` when you want it applied.
+
+A project can leave the scheduler (its file removed or `loop` changed) only while none of its tasks is running,
+gating or waiting on you; otherwise the reload is refused and nothing changes. Its queued tasks stay in the store
+and are picked up when the project returns. A new `loop: fanin` project must use a forge that `fanind` already
+serves and run on the local host; a `fanind` started without any `loop: fanin` project needs a restart to drive
+one.
+
 ## Check the config
 
 `fanin config validate [DIR]` loads the directory (`DIR`, else `--config`, else `$FANIN_CONFIG`) and prints

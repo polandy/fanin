@@ -239,7 +239,7 @@ func TestStartSchedFeedsWithoutProjects(t *testing.T) {
 	d := deps{getenv: func(k string) string { return env[k] }, clock: clk,
 		notifySend: func(_, msg string) error { sent <- msg; return nil }}
 	ctx, cancelCause := context.WithCancelCause(t.Context())
-	stop, err := startSched(ctx, cancelCause, config.Config{}, nil, nil, nil, &metrics.Loop{}, slog.New(slog.DiscardHandler), d)
+	_, stop, err := startSched(ctx, cancelCause, config.NewLive(config.Config{}), nil, nil, nil, &metrics.Loop{}, slog.New(slog.DiscardHandler), d)
 	if err != nil {
 		t.Fatal(err)
 	}

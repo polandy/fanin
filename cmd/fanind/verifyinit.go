@@ -14,7 +14,7 @@ import (
 )
 
 // newVerifyInit builds the verify-init service on d's runner (VF-21).
-func newVerifyInit(cfg config.Config, st *store.Store, d deps, in *intake.Service) (*verifyinit.Service, error) {
+func newVerifyInit(cfg config.Source, st *store.Store, d deps, in *intake.Service) (*verifyinit.Service, error) {
 	v, err := verifyinit.New(verifyinit.Deps{Config: cfg, Store: st, Runner: runnerOf(d), Intake: in})
 	if err != nil {
 		return nil, fmt.Errorf("fanind: %w", err)

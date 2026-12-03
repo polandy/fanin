@@ -139,9 +139,10 @@ func (s Sweeper) logger() *slog.Logger {
 }
 
 // Run sweeps now and then every Interval until ctx ends; a failed sweep is logged and tried again next time.
-func (s Sweeper) Run(ctx context.Context, projects []config.Project) {
+// projects is read before every sweep, so a reloaded project set is swept from the next one on.
+func (s Sweeper) Run(ctx context.Context, projects func() []config.Project) {
 	for {
-		if err := s.Sweep(ctx, projects); err != nil && ctx.Err() == nil {
+		if err := s.Sweep(ctx, projects()); err != nil && ctx.Err() == nil {
 			s.logger().ErrorContext(ctx, "sweep: some finished tasks were not cleaned up", "error", err)
 		}
 		select {

@@ -54,7 +54,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if _, err := model.ParseEventType(string(ev.Type)); err != nil {
 		return 0, fmt.Errorf("%w: event: %w", ErrInvalid, err)
 	}
-	if ev.Project == "" {
+	if ev.Project == "" && !ev.Type.Daemon() {
 		return 0, fmt.Errorf("%w: event %q has no project; set Event.Project", ErrInvalid, ev.Type)
 	}
 	if err := checkEventStates(ev); err != nil {
