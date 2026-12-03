@@ -2,9 +2,13 @@
 name: pr-review
 description: Quality review of a fanin pull request (docs and spec sync, CLAUDE.md rules, implementation, tests against scenario IDs, local CI, branch freshness). Posts the verdict as a PR comment. Use when asked to review a PR by number or branch, or "local diff, no PR yet" to review git diff origin/main...HEAD without posting.
 argument-hint: <PR number or branch>
+context: fork
+agent: general-purpose
 ---
 
 # PR Quality Review
+
+This skill runs in a forked context: the agent sees `CLAUDE.md` and `$ARGUMENTS`, none of the author's conversation. It judges the pull request as it stands, not the session's intentions, and the caller gets the verdict back.
 
 You review a pull request for fanin. The PR is given in `$ARGUMENTS` (a number or branch; if omitted, use the PR of the current branch via `gh pr view`). If the argument says "local diff, no PR yet", review `git diff origin/main...HEAD`, post no comment and return the findings.
 
