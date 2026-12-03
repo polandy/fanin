@@ -30,7 +30,7 @@ func (h *harness) resumeTask(id model.TaskID) {
 // pauseOnBudget starts task id with one run allowed and spends it, so the task pauses.
 func (h *harness) pauseOnBudget(run model.Run) {
 	h.t.Helper()
-	h.spend(run.ID, model.Budget{TotalTokens: 3_000_001})
+	h.spend(run.ID, model.Budget{BillableTokens: 3_000_001})
 	h.until(h.taskIn(run.TaskID, model.TaskPaused))
 	h.until(h.stopped(run.Worker.Agent))
 }
@@ -81,7 +81,7 @@ func TestResumeTask(t *testing.T) {
 			!strings.Contains(got, "Run 1 of this task ended") {
 			t.Errorf("next prompt lacks the owner prompt or the handover:\n%s", got)
 		}
-		h.spend(next, model.Budget{TotalTokens: 3_000_001})
+		h.spend(next, model.Budget{BillableTokens: 3_000_001})
 		h.until(h.taskIn("a1", model.TaskPaused))
 		want := "paused a1-2: token budget spent: 3000001 of 3000000 tokens; 2 of 1 runs used"
 		if got := h.lastTaskDetail("a1"); got != want {

@@ -1,0 +1,311 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// fakeBranchWork records each save and answers the branch log it was given.
+type fakeBranchWork struct {
+	rt      *fakeRuntime
+	mu      sync.Mutex
+	saved   string
+	saveErr error
+	log     BranchLog
+	logErr  error
+	saves   []savedWork
+}
+
+// savedWork is one Save call and the workers stopped when it came.
+type savedWork struct {
+	tree, branch, message string
+	stopped               []string
+}
+
+func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch, message string) (string, error) {
+	stopped := f.rt.stops()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saves = append(f.saves, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
+	return f.saved, f.saveErr
+}
+
+func (f *fakeBranchWork) Log(context.Context, config.Project, string) (BranchLog, error) {
+	return f.log, f.logErr
+}
+
+func (f *fakeBranchWork) calls() []savedWork {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.saves)
+}
+
+// fakePRViews answers one PR view.
+type fakePRViews struct {
+	pr  forge.PR
+	err error
+}
+
+func (f *fakePRViews) PRView(context.Context, config.Project, int) (forge.PR, error) { return f.pr, f.err }
+
+// handoverTriggers spend run's budget in each way a handover starts; reason starts the run's end detail.
+var handoverTriggers = []struct {
+	name   string
+	reason string
+	spend  func(h *harness, run model.Run)
+}{
+	{"tokens", "token budget spent: 3000000 of 3000000 billable-weighted tokens", func(h *harness, run model.Run) {
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+	}},
+	{"context", "context 80% full, roll-over at 75%", func(h *harness, run model.Run) {
+		h.spend(run.ID, model.Budget{ContextPct: 80, Compactions: CompactionsPerRun})
+	}},
+	{"fix_rounds", "fix budget spent: fix round 3 of 2", func(h *harness, run model.Run) {
+		h.spend(run.ID, model.Budget{FixRounds: 3})
+	}},
+	{"stall", "no progress for 10m0s after the stall nudge", func(h *harness, run model.Run) {
+		h.send(run.Worker.Agent, quietStall(""))
+		h.nudged(run.Worker.Agent, 1)
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, quietStall("still hangs"))
+	}},
+	{"wall", "wall time spent", func(h *harness, run model.Run) {
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		for h.clk.Now().Before(epoch.Add(workerMaxWall)) {
+			h.advance(workerTimeout)
+		}
+	}},
+}
+
+// factsHarness is a harness whose task a1 has PR #7 with a red check and a red review, a branch with one commit
+// and uncommitted work, and a verify run that failed at step test.
+func factsHarness(t *testing.T) (*harness, *fakeBranchWork) {
+	t.Helper()
+	h := newHarness(t, testConfig())
+	bw := &fakeBranchWork{rt: h.rt, saved: "def5678",
+		log: BranchLog{Commits: []string{"abc1234 parse the header"}, Stat: " parse.go | 3 ++-"}}
+	h.branches = bw
+	h.prs = &fakePRViews{pr: forge.PR{Number: 7, State: forge.StateOpen, HeadSHA: "abc1234deadbeef",
+		Checks: []forge.Check{{Name: "ci", State: forge.CheckFailure},
+			{Name: gate.ReviewContext, State: forge.CheckFailure}}}}
+	h.reviewText = &fakeReviewText{text: "Blockers\n- parse.go:3 drops the error"}
+	return h, bw
+}
+
+func TestHandoverFacts(t *testing.T) {
+	for _, tc := range handoverTriggers {
+		t.Run("AW-35_AW-36_"+tc.name+"_handover_saves_the_work_and_lists_the_branch_facts", func(t *testing.T) {
+			h, bw := factsHarness(t)
+			h.start()
+			task := ownerTask("a1")
+			task.PR = 7
+			h.addTask(task)
+			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+			run := h.run(RunID("a1", 1))
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/a1") })
+			for _, d := range []string{"verify: lint", "verify: test", "verify: fail"} {
+				h.tx(func(ctx context.Context, tx *store.Tx) error {
+					_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
+						TaskID: "a1", RunID: run.ID, Detail: d})
+					return err
+				})
+			}
+			tc.spend(h, run)
+			h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+			tree, _ := WorktreeOf(h.cfg.Projects[0], h.task("a1"), run.Hint)
+			saves := bw.calls()
+			if len(saves) != 1 {
+				t.Fatalf("saves = %+v, want one", saves)
+			}
+			if s := saves[0]; s.tree != tree || s.branch != "feat/a1" || !slices.Contains(s.stopped, run.Worker.Agent) ||
+				!strings.Contains(s.message, "run 1") {
+				t.Errorf("save = %+v, want %s on feat/a1 after %s stopped, naming run 1", s, tree,
+					run.Worker.Agent)
+			}
+			got := h.startSpec(AgentName("a1", 2)).Prompt
+			for _, want := range []string{
+				"Run 1 of this task ended: " + tc.reason,
+				"- " + savedNote("def5678", "feat/a1"),
+				"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n```",
+				"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n- " + gate.ReviewContext + ": failure",
+				"### Review findings\n\n```text\nBlockers\n- parse.go:3 drops the error\n```",
+				"### Last failing step\n\nverify step `test`: fail",
+			} {
+				if !strings.Contains(got, want) {
+					t.Errorf("next prompt lacks %q:\n%s", want, got)
+				}
+			}
+		})
+	}
+
+	t.Run("AW-36_a_clean_tree_saves_nothing_and_says_nothing", func(t *testing.T) {
+		h, bw := factsHarness(t)
+		bw.saved = ""
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.startSpec(AgentName("a1", 2)).Prompt; strings.Contains(got, "fanind committed") {
+			t.Errorf("next prompt names a save of a clean tree:\n%s", got)
+		}
+	})
+
+	t.Run("AW-36_an_unsaved_tree_still_hands_over_and_says_where_the_work_is", func(t *testing.T) {
+		h, bw := factsHarness(t)
+		bw.saveErr = errors.New("git push: rejected")
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		got := h.startSpec(AgentName("a1", 2)).Prompt
+		if !strings.Contains(got, "fanind could not save the work") || !strings.Contains(got, "git push: rejected") {
+			t.Errorf("next prompt lacks the failed save:\n%s", got)
+		}
+		h.until(h.logged("cannot save the spent run's work"))
+	})
+
+	t.Run("AW-35_unreadable_facts_are_named_never_guessed", func(t *testing.T) {
+		h, bw := factsHarness(t)
+		bw.logErr = errors.New("git log: bad revision")
+		h.prs = &fakePRViews{err: forge.ErrNetwork}
+		h.start()
+		task := ownerTask("a1")
+		task.PR = 7
+		h.addTask(task)
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		h.spend(RunID("a1", 1), model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		got := h.startSpec(AgentName("a1", 2)).Prompt
+		for _, want := range []string{"### Commits\n\n- Unreadable: ", "bad revision",
+			"### Pull request\n\n- Unreadable: ", "### Review findings\n\n" + prompt.NoReview} {
+			if !strings.Contains(got, want) {
+				t.Errorf("next prompt lacks %q:\n%s", want, got)
+			}
+		}
+	})
+
+	t.Run("AW-35_a_passed_verify_clears_the_failing_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		for _, d := range []string{"verify: test", "verify: fail", "verify: test", "verify: pass"} {
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
+					TaskID: "a1", RunID: run.ID, Detail: d})
+				return err
+			})
+		}
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.startSpec(AgentName("a1", 2)).Prompt; !strings.Contains(got,
+			"### Last failing step\n\n"+prompt.NoFailedStep) {
+			t.Errorf("next prompt lists a step that passed since:\n%s", got)
+		}
+	})
+
+	t.Run("AW-35_a_task_canceled_during_the_save_starts_no_run", func(t *testing.T) {
+		h, bw := factsHarness(t)
+		h.start()
+		run := h.startOwner("a1")
+		bw.mu.Lock()
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(func() bool { return slices.Contains(h.rt.stops(), run.Worker.Agent) })
+		h.cancelTask("a1")
+		bw.mu.Unlock()
+		h.until(func() bool { return len(bw.calls()) == 1 })
+		h.quiet()
+		for _, s := range h.rt.starts() {
+			if s.Agent == AgentName("a1", 2) {
+				t.Errorf("run 2 started after its task was canceled")
+			}
+		}
+	})
+}
+
+func TestCompaction(t *testing.T) {
+	t.Run("AW-37_a_full_context_compacts_the_claude_session_instead_of_a_fresh_run", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{ContextPct: 80})
+		if got := h.nudged(run.Worker.Agent, 1); !cmp.Equal(got, []string{CompactCommand}) {
+			t.Fatalf("prompts = %q, want the compact command", got)
+		}
+		h.spend(run.ID, model.Budget{ContextPct: 85, Compactions: 1, Compacting: true})
+		h.quiet()
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 1 {
+			t.Errorf("prompts while compacting = %q, want the one compact command", got)
+		}
+		if got := len(h.runs("a1")); got != 1 {
+			t.Errorf("runs = %d, want the same session to continue", got)
+		}
+		h.spend(run.ID, model.Budget{ContextPct: 20, Compactions: 1, Compacting: true})
+		h.until(func() bool { return !h.run(run.ID).Budget.Compacting })
+		if got := h.events("a1", model.EventWorkerNudged); !slices.Contains(got, CompactDetail) {
+			t.Errorf("nudge events = %q, want %q", got, CompactDetail)
+		}
+	})
+
+	t.Run("AW-37_after_compactions_per_run_a_full_context_hands_over", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{ContextPct: 80, Compactions: CompactionsPerRun})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no compaction past the limit", got)
+		}
+	})
+
+	t.Run("AW-37_an_opencode_run_hands_over_at_once", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].WorkerKind = kindOC
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{ContextPct: 80})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no compaction for opencode", got)
+		}
+	})
+
+	t.Run("AW-37_an_undeliverable_compaction_fails_the_run", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.rt.promptErr = errors.New("herdr: pane gone")
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{ContextPct: 80})
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.run(run.ID).State; got != model.RunFailed {
+			t.Errorf("run = %s, want failed", got)
+		}
+	})
+}
+
+func TestBillableBudget(t *testing.T) {
+	t.Run("AW-38_cached_input_alone_does_not_spend_the_token_budget", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{TotalTokens: 30_000_000, BillableTokens: 2_999_999})
+		h.quiet()
+		if got := len(h.runs("a1")); got != 1 {
+			t.Errorf("runs = %d, want no handover below the billable limit", got)
+		}
+	})
+}
