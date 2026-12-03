@@ -49,9 +49,9 @@ func (h *harness) noRed(id model.TaskID) {
 	}
 }
 
-// see SCENARIOS RS-1..RS-7
+// see SCENARIOS RP-1..RP-7
 func TestRestartPhases(t *testing.T) {
-	t.Run("RS-1_a_working_run_is_adopted_with_its_timers", func(t *testing.T) {
+	t.Run("RP-1_a_working_run_is_adopted_with_its_timers", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -70,7 +70,7 @@ func TestRestartPhases(t *testing.T) {
 		h.nudged(run.Worker.Agent, 1)
 	})
 
-	t.Run("RS-2_an_idle_run_awaiting_its_footer_keeps_the_ladder_step", func(t *testing.T) {
+	t.Run("RP-2_an_idle_run_awaiting_its_footer_keeps_the_ladder_step", func(t *testing.T) {
 		t.Run("the status is read again before the wait ends", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.start()
@@ -132,7 +132,7 @@ func TestRestartPhases(t *testing.T) {
 		})
 	})
 
-	t.Run("RS-3_an_open_dialog_stays_open_and_is_not_asked_again", func(t *testing.T) {
+	t.Run("RP-3_an_open_dialog_stays_open_and_is_not_asked_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
@@ -166,7 +166,7 @@ func TestRestartPhases(t *testing.T) {
 		}
 	})
 
-	t.Run("RS-4_a_gate_waiting_on_pending_CI_resumes_and_merges_once", func(t *testing.T) {
+	t.Run("RP-4_a_gate_waiting_on_pending_CI_resumes_and_merges_once", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
 		r := prRig(t, cfg, pendingPR())
@@ -196,7 +196,7 @@ func TestRestartPhases(t *testing.T) {
 		}
 	})
 
-	t.Run("RS-5_a_review_in_flight_is_run_again_and_the_PR_merges_once", func(t *testing.T) {
+	t.Run("RP-5_a_review_in_flight_is_run_again_and_the_PR_merges_once", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, greenAt(headFirst))
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
 		defer close(rv.hold)
@@ -222,7 +222,7 @@ func TestRestartPhases(t *testing.T) {
 		}
 	})
 
-	t.Run("RS-6_a_merge_in_flight_is_finished_once_never_lost", func(t *testing.T) {
+	t.Run("RP-6_a_merge_in_flight_is_finished_once_never_lost", func(t *testing.T) {
 		cases := []struct {
 			name  string
 			after forge.PR
@@ -257,7 +257,7 @@ func TestRestartPhases(t *testing.T) {
 		}
 	})
 
-	t.Run("RS-7_events_committed_while_down_are_applied_once", func(t *testing.T) {
+	t.Run("RP-7_events_committed_while_down_are_applied_once", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
 		run := r.startPR("a1", "")

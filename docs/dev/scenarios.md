@@ -2409,7 +2409,7 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 **DP-5**
 - `fanin deploy ready` names only what is not restart-safe. A run in `starting` (its spawn is in flight; a restart
   fails it and queues the task again, SP-20) blocks the deploy as `run <id> of task <task> is starting`. A working,
-  idle, asking, gating or reviewing run does not: it survives the restart (RS-1 to RS-7), so a deploy no longer
+  idle, asking, gating or reviewing run does not: it survives the restart (RP-1 to RP-7), so a deploy no longer
   waits for live tasks to end.
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
 
@@ -2971,13 +2971,13 @@ fanind may be restarted at any time (spec/sched.md "Restart at any time"). The t
 each phase, with a fake hc and the manual clock, and checks that the run is adopted: its own terminal is observed
 again, no second worker is started, no second run exists.
 
-**RS-1**
+**RP-1**
 - Given: a worker working when fanind stops.
 - Then: after the start the run is observed on its stored pane, no worker is started, the run stays `working`, its
   stall and timeout timers keep their due times and the stall ladder fires on the old schedule.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-2**
+**RP-2**
 - Given: a worker idle with a live background footer, one footer wait counted and the await timer armed, when fanind
   stops.
 - Then: the footer wait count and the await timer survive. hc emits the idle status again once observed: it counts
@@ -2986,32 +2986,32 @@ again, no second worker is started, no second run exists.
   timer as without the restart, to exactly one continue nudge.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-3**
+**RP-3**
 - Given: a worker in a dialog with one open owner question when fanind stops.
 - Then: the question stays open with its ID; the dialog hc emits again is not asked again and sends no second
   note; the owner's answer is pressed into the pane exactly once and closes the question.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-4**
+**RP-4**
 - Given: a PR gating on pending CI, the gate's wait timer armed, when fanind stops.
 - Then: the wait timer, the waits used and the loop state are unchanged after the start; the restart adds no gate
   verdict and no RED. When the timer fires on green CI the PR merges once.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-5**
+**RP-5**
 - Given: fanin's review run in flight when fanind stops (its process dies with the daemon).
 - Then: the review is run once more on the same head; the cut-off review counts as no verdict and nudges no
   worker; the PR merges once.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-6**
+**RP-6**
 - Given: a merge in flight when fanind stops.
 - Then: the resumed merge reads the PR first: shown merged, it goes to post-merge with one hook run and no second
   merge; still open, it merges once more after a re-gate. Neither path marks the task RED, loses the merge or
   leaves the loop state merging.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
-**RS-7**
+**RP-7**
 - Given: a run whose progress and `done_pr` result were committed while fanind was down.
 - Then: after the start they are applied once: one gate verdict, one merge, one hook run, no second run or worker.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).

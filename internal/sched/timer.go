@@ -201,7 +201,7 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 	if t.Kind == TimerAwait {
 		w := s.watched[run.ID]
 		if w != nil && !w.seen {
-			// The status is not read yet after a restart: the wait looks again later (RS-2).
+			// The status is not read yet after a restart: the wait looks again later (RP-2).
 			return s.rearm(ctx, t, s.d.Clock.Now().Add(FooterWait(p)), nil)
 		}
 		if err := s.rearm(ctx, t, time.Time{}, nil); err != nil {
@@ -357,7 +357,7 @@ func FooterWait(p config.Project) time.Duration {
 }
 
 // awaitFooter counts one more wait for a live background footer and looks again one FooterWait later; a wait
-// already armed looks again by itself, so the status read after a restart counts no second one (RS-2).
+// already armed looks again by itself, so the status read after a restart counts no second one (RP-2).
 func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run) error {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {

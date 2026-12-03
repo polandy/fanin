@@ -67,7 +67,7 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 
 // notRestartSafe names every phase in flight that a restart would cut off or redo (SCENARIOS DP-3, DP-5): a task
 // in post-merge, a live project lock (a merge is in flight) and a run whose spawn is in flight. Working, idle,
-// asking, gating and reviewing runs survive a restart (RS-1 to RS-7) and are not named.
+// asking, gating and reviewing runs survive a restart (RP-1 to RP-7) and are not named.
 func notRestartSafe(snap wire.Snapshot) []string {
 	var why []string
 	for _, t := range snap.Tasks {

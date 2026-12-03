@@ -126,7 +126,7 @@ func TestDeployReadyLocks(t *testing.T) {
 	}
 }
 
-// see SCENARIOS DP-5: a run whose spawn is in flight blocks the deploy; a working run is restart-safe (RS-1).
+// see SCENARIOS DP-5: a run whose spawn is in flight blocks the deploy; a working run is restart-safe (RP-1).
 func TestDeployReadyStartingRun(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url}
