@@ -1,0 +1,15 @@
+package model
+
+import "testing"
+
+// TestEventTypeDaemonCR1 covers SCENARIOS CR-1: only config_reloaded is an event of fanind itself.
+func TestEventTypeDaemonCR1(t *testing.T) {
+	for _, typ := range AllEventTypes {
+		if got, want := typ.Daemon(), typ == EventConfigReloaded; got != want {
+			t.Errorf("%s.Daemon() = %v, want %v", typ, got, want)
+		}
+	}
+	if _, err := ParseEventType(string(EventConfigReloaded)); err != nil {
+		t.Errorf("ParseEventType(config_reloaded) = %v", err)
+	}
+}

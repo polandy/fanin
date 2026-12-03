@@ -1,0 +1,203 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+const projGamma = "gamma"
+
+// reconfigure hands cfg to the running scheduler and drives the loop until it answered.
+func (h *harness) reconfigure(cfg config.Config) error {
+	h.t.Helper()
+	res := make(chan error, 1)
+	go func() { res <- h.s.Reconfigure(h.t.Context(), cfg) }()
+	var err error
+	h.until(func() bool {
+		select {
+		case err = <-res:
+			return true
+		default:
+			return false
+		}
+	})
+	return err
+}
+
+// scheduled reports, on the loop, whether the scheduler drives project.
+func (h *harness) scheduled(project string) bool {
+	h.t.Helper()
+	var ok bool
+	h.onLoop(func(context.Context) { _, ok = h.s.project(project) })
+	return ok
+}
+
+func gammaProject(host string) config.Project {
+	p := testConfig().Projects[0]
+	p.Name, p.Path, p.Host, p.MaxParallel = projGamma, "/r/gamma", host, 1
+	return p
+}
+
+func TestReconfigure(t *testing.T) {
+	t.Run("CR-5_removing_a_project_with_a_live_task_is_refused", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.startOwner("a1")
+		cfg := testConfig()
+		cfg.Projects = cfg.Projects[1:]
+		err := h.reconfigure(cfg)
+		if !errors.Is(err, ErrLiveTasks) {
+			t.Fatalf("Reconfigure = %v, want ErrLiveTasks", err)
+		}
+		if !h.scheduled(projAlpha) {
+			t.Error("alpha left the scheduler although the reload was refused")
+		}
+		h.quiet()
+		if n := len(h.rt.stops()); n != 0 {
+			t.Errorf("stops = %d, want none", n)
+		}
+	})
+
+	t.Run("CR-5_removing_an_idle_project_drops_it_and_keeps_its_queued_tasks", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		cfg := testConfig()
+		cfg.Projects = cfg.Projects[1:]
+		if err := h.reconfigure(cfg); err != nil {
+			t.Fatal(err)
+		}
+		if h.scheduled(projAlpha) {
+			t.Error("alpha is still scheduled")
+		}
+		h.addTask(ownerTask("a1"))
+		h.quiet()
+		if got := h.task("a1").State; got != model.TaskQueued || len(h.rt.starts()) != 0 {
+			t.Errorf("task = %s, starts = %d; want queued and none", got, len(h.rt.starts()))
+		}
+	})
+
+	t.Run("CR-6_a_lowered_max_parallel_stops_no_worker_and_starts_none", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.startOwner("a1")
+		h.startOwner("a2")
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel = 1
+		if err := h.reconfigure(cfg); err != nil {
+			t.Fatal(err)
+		}
+		h.addTask(ownerTask("a3"))
+		h.quiet()
+		if n := len(h.rt.stops()); n != 0 {
+			t.Errorf("stops = %d, want none", n)
+		}
+		if got := h.task("a3").State; got != model.TaskQueued || len(h.rt.starts()) != 2 {
+			t.Errorf("task a3 = %s, starts = %d; want queued and the two old starts", got, len(h.rt.starts()))
+		}
+	})
+
+	t.Run("CR-7_a_raised_max_parallel_starts_the_queued_task_next_step", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel = 1
+		h := newHarness(t, cfg)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		if got := h.task("a2").State; got != model.TaskQueued {
+			t.Fatalf("task a2 = %s before the reload, want queued", got)
+		}
+		if err := h.reconfigure(testConfig()); err != nil {
+			t.Fatal(err)
+		}
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+	})
+
+	t.Run("CR-8_an_added_project_is_driven_from_the_next_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		g1 := ownerTask("g1")
+		g1.Project = projGamma
+		h.addTask(g1)
+		h.quiet()
+		cfg := testConfig()
+		cfg.Projects = append(cfg.Projects, gammaProject(config.HostLocal))
+		if err := h.reconfigure(cfg); err != nil {
+			t.Fatal(err)
+		}
+		h.until(h.runIn(RunID("g1", 1), model.RunWorking))
+		if !h.scheduled(projGamma) || !h.scheduled(projAlpha) {
+			t.Error("gamma or alpha is not scheduled")
+		}
+	})
+
+	t.Run("CR-8_an_added_project_on_a_remote_host_is_refused", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		cfg := testConfig()
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: "far.example"}}
+		cfg.Projects = append(cfg.Projects, gammaProject(hostFar))
+		if err := h.reconfigure(cfg); !errors.Is(err, ErrRemoteHost) {
+			t.Fatalf("Reconfigure = %v, want ErrRemoteHost", err)
+		}
+		if h.scheduled(projGamma) {
+			t.Error("gamma is scheduled although the reload was refused")
+		}
+	})
+
+	t.Run("CR-8_an_added_project_with_live_tasks_of_an_earlier_fanind_is_refused", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		g1 := ownerTask("g1")
+		g1.Project = projGamma
+		h.addTask(g1)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "g1", model.TaskRunning, "an earlier fanind")
+		})
+		cfg := testConfig()
+		cfg.Projects = append(cfg.Projects, gammaProject(config.HostLocal))
+		if err := h.reconfigure(cfg); !errors.Is(err, ErrLiveTasks) {
+			t.Fatalf("Reconfigure = %v, want ErrLiveTasks", err)
+		}
+		if h.scheduled(projGamma) {
+			t.Error("gamma is scheduled although the reload was refused")
+		}
+	})
+
+	t.Run("CR-5_a_closed_store_refuses_the_reload_and_keeps_the_projects", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		cfg := testConfig()
+		cfg.Projects = cfg.Projects[1:]
+		if err := h.reconfigure(cfg); err == nil || errors.Is(err, ErrLiveTasks) {
+			t.Fatalf("Reconfigure = %v, want the store error", err)
+		}
+		if !h.scheduled(projAlpha) {
+			t.Error("alpha left the scheduler although the store failed")
+		}
+		h.stop()
+		st, err := store.Open(t.Context(), h.path, h.clk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.st = st
+	})
+
+	t.Run("CR-9_a_cancelled_reload_returns_without_the_loop", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := h.s.Reconfigure(ctx, testConfig()); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Reconfigure = %v, want context.Canceled", err)
+		}
+	})
+}
