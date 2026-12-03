@@ -317,6 +317,9 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
+		if err := closeRunPermissions(ctx, tx, q); err != nil {
+			return err
+		}
 		err := resumeTaskAt(ctx, tx, q, seen.Revision)
 		if errors.Is(err, store.ErrStaleRevision) {
 			s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,

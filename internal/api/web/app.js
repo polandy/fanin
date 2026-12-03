@@ -39,10 +39,51 @@ function el(tag, attrs, ...children) {
   return node;
 }
 
-function notice(msg) {
+// noticeKind is 'snapshot' for a read error that the next good read clears, 'command' for one that stays until dismissed.
+let noticeKind = '';
+
+function notice(msg, kind) {
   const n = document.getElementById('notice');
-  n.textContent = msg || '';
+  noticeKind = msg ? (kind || 'snapshot') : '';
+  n.replaceChildren(msg || '');
+  if (msg && noticeKind === 'command') {
+    n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
+  }
   n.hidden = !msg;
+}
+
+// answerErrors holds the refusal of each question's answer, shown at the question until dismissed.
+const answerErrors = new Map();
+
+// newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
+function newestQuestion(taskId) {
+  let newest = null;
+  for (const q of snap.questions) {
+    if (q.task_id === taskId && (!newest || Date.parse(q.asked_at) >= Date.parse(newest.asked_at))) newest = q;
+  }
+  return newest;
+}
+
+// questionNote is the text under a question: the server's refusal of its answer, or that a newer question took over.
+function questionNote(q) {
+  const notes = [];
+  const err = answerErrors.get(q.id);
+  if (err) {
+    notes.push(el('p', { class: 'qerr', role: 'alert' }, 'Not done: ' + err + ' ',
+      el('button', { type: 'button', class: 'dismiss', onclick: () => { answerErrors.delete(q.id); render(); } }, 'Dismiss')));
+  }
+  return notes;
+}
+
+// superseded reports whether a newer open question of the task takes the answer instead of q.
+function superseded(q) {
+  const newest = newestQuestion(q.task_id);
+  return newest !== null && newest.id !== q.id;
+}
+
+// supersededNote replaces the answer controls of a question that is not the task's newest open one.
+function supersededNote() {
+  return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
 function ownerToken() {
@@ -73,11 +114,14 @@ async function proxyAuth() {
 }
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
-async function post(path, body) {
+async function post(path, body, errorKey) {
+  const fail = (msg, kind) => {
+    if (errorKey) { answerErrors.set(errorKey, msg); render(); } else notice(msg, kind || 'command');
+  };
   const headers = { 'Content-Type': 'application/json' };
   if (!(await proxyAuth())) {
     const token = ownerToken();
-    if (!token) { notice('No owner token: the command was not sent.'); return false; }
+    if (!token) { fail('No owner token: the command was not sent.'); return false; }
     headers.Authorization = 'Bearer ' + token;
   }
   const init = { method: 'POST', headers };
@@ -86,15 +130,15 @@ async function post(path, body) {
   try {
     resp = await fetch(API + path, init);
   } catch (e) {
-    notice('The daemon is unreachable: ' + e.message + '. Check that fanind runs, then retry.');
+    fail('The daemon is unreachable: ' + e.message + '. Check that fanind runs, then retry.');
     return false;
   }
-  if (resp.ok) { notice(''); await refresh(); return true; }
+  if (resp.ok) { notice(''); answerErrors.delete(errorKey); await refresh(); return true; }
   if (resp.status === 401) { forgetToken(); proxyUser = null; }
   let msg = resp.status + ' ' + resp.statusText;
   let code = '';
   try { ({ code, message: msg } = (await resp.json()).error); } catch (e) { /* keep the status line */ }
-  notice('Not done: ' + msg);
+  fail(errorKey ? msg : 'Not done: ' + msg);
   if (code === 'stale') await refresh();
   return false;
 }
@@ -102,7 +146,7 @@ async function post(path, body) {
 // answer sends the question and task revision the card shows, so the daemon refuses it once they are stale.
 function answer(q, text) {
   return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer',
-    { answer: text, question_id: q.id, revision: q.task_revision });
+    { answer: text, question_id: q.id, revision: q.task_revision }, q.id);
 }
 
 async function refresh() {
@@ -110,7 +154,13 @@ async function refresh() {
     const resp = await fetch(API + '/snapshot');
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
     snap = await resp.json();
-    notice('');
+    if (noticeKind === 'snapshot') notice('');
+    const open = new Set(snap.questions.map((q) => q.id));
+    for (const [id, msg] of answerErrors) {
+      if (open.has(id)) continue;
+      answerErrors.delete(id);
+      notice('Not done: ' + msg, 'command');
+    }
   } catch (e) {
     notice('Cannot read the snapshot: ' + e.message + '. The view shows the last data.');
     return;
@@ -191,6 +241,11 @@ function renderInbox() {
     return [el('p', { class: 'muted' }, 'No question waits, but ' + needs + ' item' + (needs === 1 ? '' : 's') + ' need you. Open Needs you to go through them.')];
   }
   return snap.questions.map((q) => {
+    if (superseded(q)) {
+      return el('section', { class: 'card' },
+        el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
+        el('pre', {}, q.question), supersededNote());
+    }
     const opts = q.options.map((o, i) => el('button', {
       class: i + 1 === q.recommended ? 'recommended' : '',
       onclick: (ev) => { ev.target.closest('.card').querySelectorAll('button').forEach((b) => { b.disabled = true; });
@@ -208,7 +263,7 @@ function renderInbox() {
     el('button', { type: 'submit' }, 'Send')) : null;
     return el('section', { class: 'card' },
       el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
-      el('pre', {}, q.question), el('div', { class: 'options' }, opts), free);
+      el('pre', {}, q.question), el('div', { class: 'options' }, opts), free, ...questionNote(q));
   });
 }
 
@@ -284,7 +339,7 @@ function renderTask(r) {
   const runs = snap.runs.filter((x) => x.task_id === t.id);
   const history = el('ul', { class: 'plain', id: 'task-events' });
   watchTask(t.id, history);
-  const q = snap.questions.find((x) => x.task_id === t.id);
+  const q = newestQuestion(t.id);
   return [el('section', { class: 'card' }, el('h2', {}, t.title || t.id),
     el('div', { class: 'row' }, el('strong', {}, t.project), el('span', { class: 'muted' }, t.id + ' · ' + t.shape + ' · ' + t.state)),
     el('pre', {}, t.prompt)),

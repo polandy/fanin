@@ -251,6 +251,35 @@ func TestAnswerRoute(t *testing.T) {
 			t.Errorf("sent %v; want nothing sent or recorded", e.del.got)
 		}
 	})
+	t.Run("OA-31_two_open_questions_only_the_newest_takes_an_answer", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			for _, q := range []model.OwnerQuestion{
+				{ID: "perm", Kind: model.QuestionPermission}, {ID: "dlg", Kind: model.QuestionDialog}} {
+				q.TaskID, q.RunID, q.Question = "t1", "r1", "alpha: ship now?"
+				q.Options = []model.Option{{Label: "merge now"}, {Label: "hold off"}}
+				if _, err := tx.AskQuestion(ctx, q); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		qs, err := e.c.Questions(ctx)
+		if err != nil || len(qs.Questions) != 2 {
+			t.Fatalf("Questions = %+v %v, want both open", qs, err)
+		}
+		_, err = e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "perm"})
+		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
+		if !strings.Contains(err.Error(), "newest open") || len(e.del.got) != 0 {
+			t.Errorf("error %q, deliveries %v; want the newest-open message and nothing sent", err, e.del.got)
+		}
+		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "dlg"}); err != nil {
+			t.Fatalf("answer to the newest question: %v", err)
+		}
+		if qs, err := e.c.Questions(ctx); err != nil || len(qs.Questions) != 0 {
+			t.Errorf("after the dialog Questions = %+v %v, want none left open", qs, err)
+		}
+	})
 	t.Run("needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.ask(t, model.QuestionDialog, false)

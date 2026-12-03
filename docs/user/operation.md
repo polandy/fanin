@@ -132,7 +132,9 @@ fanin task priority t3 high                                         # let queued
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
-  the answer cannot be delivered, nothing is recorded and the question stays open.
+  the answer cannot be delivered, nothing is recorded and the question stays open. A task with two open questions
+  (a permission prompt and the dialog it opened) takes the answer for the newest only; answering the dialog closes
+  the permission question too.
 - On a `loop: fanin` project a worker's dialog (a permission prompt, a question with numbered options) becomes an
   open question with a note to you; `fanin answer t1 2` presses key 2 in the worker's pane. A dialog fanind cannot
   read only sends a note: answer it in the pane. An answer typed in the pane, or a result the worker reports,
@@ -348,10 +350,11 @@ events are applied as usual.
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one
-click, the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
+click (only the newest open question of a task takes an answer; an older one is marked superseded and closes
+with it), the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
 the hosts view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
-page updates live. Commands ask for the owner token once per tab and keep it in that tab only.
+page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it. Commands ask for the owner token once per tab and keep it in that tab only.
 
 Reading needs no token: every `GET` (the UI, `/api/v1/snapshot`, `events`, `questions`, `tasks`, `wait`,
 `/metrics`) answers anyone who reaches `listen`, with every task, question, hold and event detail. Commands need
