@@ -71,11 +71,14 @@ func TestDeployRecord(t *testing.T) {
 	}
 }
 
+// readyLine is what fanin deploy ready prints when a restart is safe.
+const readyLine = "ready\n"
+
 // see SCENARIOS DP-3: the deploy waits while a task is in post-merge, and goes when nothing is mid-flight.
 func TestDeployReady(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != "ready\n" {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	ctx := context.Background()
@@ -107,7 +110,7 @@ func TestDeployReadyLocks(t *testing.T) {
 	if err := st.AcquireLock(ctx, store.LockRequest{Project: projGamma, Holder: "r0", Lease: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != "ready\n" {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("stale lock: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	st, _, url = startDaemon(t)
@@ -148,7 +151,7 @@ func TestDeployReadyStartingRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != "ready\n" {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("working run: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 }
@@ -157,7 +160,7 @@ func TestDeployReadyStartingRun(t *testing.T) {
 func TestDeployIdleAlias(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != "ready\n" {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	fillStatus(t, st)
