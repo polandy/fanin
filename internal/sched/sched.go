@@ -55,8 +55,6 @@ var (
 	ErrRemoteHost = errors.New("sched: loop: fanin on a remote host")
 	// ErrNoWorktrees is a Claude run spawned without Deps.Worktrees; it fails closed (SCENARIOS SP-12).
 	ErrNoWorktrees = errors.New("sched: no worktree maker")
-	// ErrNoSkills is a verify-init run spawned without Deps.Skills; it fails closed (SCENARIOS VF-24).
-	ErrNoSkills = errors.New("sched: no skill provisioner")
 )
 
 // Picker chooses a task for a non-owner task; *pick.Picker is the real one.
@@ -67,11 +65,6 @@ type Picker interface {
 // RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files.
 type RunFiles interface {
 	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
-}
-
-// Provisioner writes the named embedded skills into a run's worktree; skills.Provision is the real one.
-type Provisioner interface {
-	Provision(ctx context.Context, worktree string, names ...string) error
 }
 
 // Deps are the scheduler's collaborators.
@@ -137,8 +130,7 @@ type Deps struct {
 	Owner Questions
 	// Worktrees prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12).
 	Worktrees Worktrees
-	// Skills provisions create-verification-skill into the worktree of a verify-init run; nil fails such a spawn
-	// (SCENARIOS VF-24).
+	// Skills provisions the skill of a verify-init run; nil fails such a spawn (VF-24).
 	Skills Provisioner
 }
 

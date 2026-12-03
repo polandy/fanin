@@ -21,6 +21,14 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
+// ErrNoSkills is a verify-init run spawned without Deps.Skills; it fails closed (SCENARIOS VF-24).
+var ErrNoSkills = errors.New("sched: no skill provisioner")
+
+// Provisioner writes the named embedded skills into a run's worktree; skills.Provision is the real one.
+type Provisioner interface {
+	Provision(ctx context.Context, worktree string, names ...string) error
+}
+
 // What a handover carries over from the task's earlier runs (spec: docs/dev/spec/handover.md).
 const (
 	// HandoverErrors is how many of the latest errors a handover lists.

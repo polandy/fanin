@@ -42,10 +42,8 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
-	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
-	"github.com/polandy/fanin/internal/verifyinit"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/internal/watchdog"
 	"github.com/polandy/fanin/internal/worktree"
@@ -181,9 +179,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	vinit, err := verifyinit.New(verifyinit.Deps{Config: cfg, Store: st, Runner: runnerOf(d), Intake: in})
+	vinit, err := newVerifyInit(cfg, st, d, in)
 	if err != nil {
-		return fmt.Errorf("fanind: %w", err)
+		return err
 	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(cfg))
@@ -214,28 +212,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	return serve(ctx, ln, h, log, d)
 }
 
-// runnerOf is d's runner, the real one when none is set.
-func runnerOf(d deps) runtime.Runner {
-	if d.runner == nil {
-		return exec.Runner{}
-	}
-	return d.runner
-}
-
-// skillProvisioner provisions embedded skills into a run's worktree through its runner (VF-24).
-type skillProvisioner struct{ runner runtime.Runner }
-
-func (p skillProvisioner) Provision(ctx context.Context, worktree string, names ...string) error {
-	return skills.Provision(ctx, p.runner, worktree, names...)
-}
-
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Config, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
-	runner := d.runner
-	if runner == nil {
-		runner = exec.Runner{}
-	}
-	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runner, Clock: d.clock,
+	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
 }
 
