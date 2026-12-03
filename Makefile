@@ -4,10 +4,10 @@ COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
 .PHONY: ci build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
-	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check
+	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint
 
 # The local CI mirror: green before every push.
-ci: fmt-check shell-check script-test vet check-no-sleeps check-file-size docs-check skills-check vendor-check build test test-shuffle \
+ci: fmt-check shell-check workflow-lint script-test vet check-no-sleeps check-file-size docs-check skills-check vendor-check build test test-shuffle \
 	coverage lint vuln schema-check private-check private-check-history scenario-check
 
 vendor-check:
@@ -83,3 +83,8 @@ schema-check:
 # Every scenario has a test, an exception (scripts/scenario-exceptions.txt) or an open mark (scripts/scenario-open.txt).
 scenario-check:
 	go run ./cmd/scenariocheck -strict
+
+# Workflow lint: syntax and shell (actionlint), security and unpinned actions (zizmor, offline).
+workflow-lint:
+	actionlint
+	zizmor --offline --min-severity medium .github

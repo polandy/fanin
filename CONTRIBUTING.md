@@ -33,3 +33,10 @@ without publishing them.
 ## License
 
 By contributing you agree that your contribution is licensed under the Apache License 2.0.
+
+## Dependencies
+
+Dependabot opens one grouped weekly PR per ecosystem (Go modules, GitHub Actions) after a 7-day cooldown. A
+workflow enables auto-merge for patch and minor updates, so they merge once the checks are green. A major update
+is not auto-merged: it becomes its own narrow task. Actions are pinned by commit hash with the tag as a comment;
+`make workflow-lint` (actionlint, zizmor) enforces it.

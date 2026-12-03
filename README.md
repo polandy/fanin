@@ -83,10 +83,10 @@ The full plan is in [`docs/dev/concept.md`](docs/dev/concept.md#migration).
 
 ## Contributing
 
-You need Go (the version in `go.mod`), `make` and `shellcheck`.
+You need Go (the version in `go.mod`), `make`, `shellcheck`, `actionlint` and `zizmor` (all in `nix develop`).
 
 ```sh
-make ci    # gofmt, shellcheck, go vet, go build, go test, private-data checks
+make ci    # gofmt, shellcheck, workflow lint, go vet, go build, go test, private-data checks
 ```
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md).
