@@ -10,7 +10,7 @@ import (
 )
 
 // selfEnv is one deploy-self.sh run: the script next to a fake upgrade.sh, a git repo with an origin, and a fake
-// fanin that logs its calls and reports a merge in flight for the first FAKE_BUSY idle polls.
+// fanin that logs its calls and reports a merge in flight for the first FAKE_BUSY ready polls.
 type selfEnv struct {
 	dir, repo, script, calls string
 	environ                  []string
@@ -29,9 +29,9 @@ func newSelfEnv(t *testing.T, busy string) *selfEnv {
 	write(t, filepath.Join(root, "scripts", "upgrade.sh"), "#!/bin/sh\necho \"upgrade $*\" >> \"$CALLS\"\n")
 	write(t, filepath.Join(root, "fakebin", "fanin"), `#!/bin/sh
 echo "fanin $*" >> "$CALLS"
-if [ "$2" = idle ]; then
+if [ "$2" = ready ]; then
   n=$(cat "$BUSY_FILE" 2>/dev/null || echo "$FAKE_BUSY")
-  [ "$n" -gt 0 ] && { echo $((n - 1)) > "$BUSY_FILE"; exit 1; }
+  [ "$n" -gt 0 ] && { echo $((n - 1)) > "$BUSY_FILE"; echo "deploy ready: a merge is in flight" >&2; exit 1; }
 fi
 exit 0
 `)
@@ -55,18 +55,18 @@ func (e *selfEnv) log(t *testing.T) string {
 	return string(b)
 }
 
-// see SCENARIOS DP-3: the deploy records the merged head, waits for no merge in flight, upgrades that commit and
-// records it as deployed.
+// see SCENARIOS DP-3: the deploy records the merged head, waits until fanind is ready for a restart, upgrades that
+// commit and records it as deployed.
 func TestDeploySelfWaitsThenDeploys(t *testing.T) {
 	e := newSelfEnv(t, "2")
 	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
 		t.Fatalf("deploy: %v\n%s", err, out)
 	}
 	calls := e.log(t)
-	if strings.Count(calls, "fanin deploy idle") != 3 {
-		t.Errorf("want 3 idle polls (2 busy, 1 idle), calls:\n%s", calls)
+	if strings.Count(calls, "fanin deploy ready") != 3 {
+		t.Errorf("want 3 ready polls (2 busy, 1 ready), calls:\n%s", calls)
 	}
-	order := []string{"fanin deploy merged", "fanin deploy idle", "upgrade ", "fanin deploy deployed"}
+	order := []string{"fanin deploy merged", "fanin deploy ready", "upgrade ", "fanin deploy deployed"}
 	at := 0
 	for _, w := range order {
 		i := strings.Index(calls[at:], w)
@@ -77,11 +77,11 @@ func TestDeploySelfWaitsThenDeploys(t *testing.T) {
 	}
 }
 
-// see SCENARIOS DP-3: a merge still in flight at the timeout deploys nothing and fails.
+// see SCENARIOS DP-3: a merge still in flight at the timeout deploys nothing and fails, naming what blocked it.
 func TestDeploySelfTimesOutBusy(t *testing.T) {
 	e := newSelfEnv(t, "1000")
 	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
-	if err == nil || !strings.Contains(out, "still in flight") {
+	if err == nil || !strings.Contains(out, "still not ready") || !strings.Contains(out, "a merge is in flight") {
 		t.Fatalf("want a busy failure, got %v\n%s", err, out)
 	}
 	if calls := e.log(t); strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deployed") {

@@ -3,8 +3,9 @@
 # The self-deploy step after a merge to fanin's own repo
 # (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
 #   record  fetch the repo and record origin/main as the merged head; quick, safe as a post-merge hook.
-#   deploy  record the merged head, wait until no merge is in flight, run upgrade.sh on exactly that commit and
-#           record it as deployed. Prints one line per step.
+#   deploy  record the merged head, wait until `fanin deploy ready` names no phase a restart would cut off (a merge
+#           or post-merge hook in flight, a spawn in flight), run upgrade.sh on exactly that commit and record it as
+#           deployed. Live workers, timers, open questions and gates survive the restart. Prints one line per step.
 # Environment: FANIN_REPO (default: the repo holding this script), FANIN_STATE_DIR (the daemon's state directory,
 # required), FANIN_REF (default origin/main), FANIN_URL, FANIN_BIN_DIR and FANIN_CONFIG (as upgrade.sh),
 # FANIN_DEPLOY_PATHS (paths whose change needs a deploy; default the daemon, the web UI and the build files),
@@ -45,9 +46,9 @@ case $1 in
   deploy)
     record_merged || { [ $? -eq "$skip_status" ] && exit 0; exit 1; }
     waited=0
-    echo "deploy-self: waiting for no merge in flight"
-    until "$cli" deploy idle >/dev/null 2>&1; do
-      [ "$waited" -lt "$idle_timeout" ] || die "a merge was still in flight after ${idle_timeout}s; run again when it has landed"
+    echo "deploy-self: waiting until fanind is ready for a restart"
+    until why=$("$cli" deploy ready 2>&1); do
+      [ "$waited" -lt "$idle_timeout" ] || die "fanind was still not ready after ${idle_timeout}s: $why; run again when it is"
       sleep "$idle_interval"
       waited=$((waited + idle_interval))
       [ "$idle_interval" -gt 0 ] || waited=$((waited + 1))

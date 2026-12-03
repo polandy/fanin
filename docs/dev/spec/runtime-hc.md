@@ -25,7 +25,8 @@ One run is one hc terminal. hc has no workspace or tab: the terminal is the unit
 - **Host.** `RunSpec.Host` empty or `local` runs here; any other host runs with `--on <host>`. The hc machine name
   is the host's name in `hosts.yaml`; `fanin doctor` checks that `hc machine ls` lists it (see Config).
 - **Labels.** Every terminal carries `fanin.task=<task id>`, `fanin.run=<run id>` and `fanin.project=<project>`.
-  They let `fanind` find its own terminals after a restart and tell them from the owner's.
+  They let `fanind` find its own terminals after a restart and tell them from the owner's; what a restart keeps and
+  what it redoes is in [sched: Restart at any time](sched.md#restart-at-any-time-rs-1-to-rs-7-dp-5).
 - **Parent.** Workers start with `--no-parent --no-notify`. A child of a terminal ends with its parent; a worker
   must outlive a `fanind` restart, and its notes must not be typed into whatever terminal started `fanind`.
 

@@ -144,10 +144,19 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
 1. Set `post_merge_hook` of the fanin project to `scripts/deploy-self.sh record` with `FANIN_STATE_DIR` set to the
    daemon's state directory (the `state` directory next to the store). It fetches the repo and records `origin/main`
    as the merged head; it does not restart anything.
-2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, waits until no
-   merge is in flight (`fanin deploy idle`: no task in `post_merge`, no live project lock; `FANIN_IDLE_TIMEOUT`,
-   default 1800 s, then it fails and upgrades nothing), runs `upgrade.sh` on exactly that commit and records it as
-   deployed. The restart is safe at that point: tasks, leases and timers are in the store.
+2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, waits until
+   `fanin deploy ready` succeeds (`FANIN_IDLE_TIMEOUT`, default 1800 s, then it fails, names the blocker and
+   upgrades nothing), runs `upgrade.sh` on exactly that commit and records it as deployed.
+
+   fanind may be restarted at any time except in three short phases. `fanin deploy ready` names exactly those and
+   nothing else: a task in `post_merge` (its hook would be cut off), a live project lock (a merge is in flight) and
+   a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task again). Live workers keep
+   running in their own terminals and are adopted after the restart, with their stall and nudge timers, open
+   questions, gates and loop state; a review or a gate read in flight is run again, a merge in flight is checked
+   against the PR before anything merges again, and events recorded while fanind was down are applied once. A
+   deploy script of your own therefore waits only on `fanin deploy ready` (exit 0, prints `ready`; otherwise it
+   lists the blockers on stderr) and needs no check for live tasks or runs: such a check would wait for hours on
+   work the restart does not disturb. `fanin deploy idle` is the former name of the same check.
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
    older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
    carries the same.
