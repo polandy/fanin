@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -34,6 +36,7 @@ type fakeBranchWork struct {
 	log     BranchLog
 	logErr  error
 	saves   []savedWork
+	during  func() // runs inside Save, before it answers
 }
 
 // savedWork is one Save call and the workers stopped when it came.
@@ -44,6 +47,9 @@ type savedWork struct {
 
 func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch, message string) (string, error) {
 	stopped := f.rt.stops()
+	if f.during != nil {
+		f.during()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.saves = append(f.saves, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
@@ -227,15 +233,19 @@ func TestHandoverFacts(t *testing.T) {
 
 	t.Run("AW-35_a_task_canceled_during_the_save_starts_no_run", func(t *testing.T) {
 		h, bw := factsHarness(t)
+		var cancelErr error
+		bw.during = func() {
+			svc := owner.New(h.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
+			cancelErr = svc.Cancel(h.t.Context(), "a1", "", cancelReason)
+		}
 		h.start()
 		run := h.startOwner("a1")
-		bw.mu.Lock()
 		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
-		h.until(func() bool { return slices.Contains(h.rt.stops(), run.Worker.Agent) })
-		h.cancelTask("a1")
-		bw.mu.Unlock()
 		h.until(func() bool { return len(bw.calls()) == 1 })
 		h.quiet()
+		if cancelErr != nil {
+			t.Fatalf("cancel during the save: %v", cancelErr)
+		}
 		for _, s := range h.rt.starts() {
 			if s.Agent == AgentName("a1", 2) {
 				t.Errorf("run 2 started after its task was canceled")
