@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
@@ -11,26 +12,27 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// The deploy actions (see SCENARIOS DP-1 and DP-3).
+// The deploy actions (see SCENARIOS DP-1, DP-3 and DP-5); idle is the former name of ready.
 const (
 	deployMerged   = "merged"
 	deployDeployed = "deployed"
+	deployReady    = "ready"
 	deployIdle     = "idle"
 )
 
-// ErrNotIdle is `fanin deploy idle` with a merge in flight.
-var ErrNotIdle = errors.New("a merge is in flight")
+// ErrNotReady is `fanin deploy ready` while a phase that does not survive a restart is in flight.
+var ErrNotReady = errors.New("fanind is not ready for a restart")
 
 func init() {
 	register(Command{
 		Name:    "deploy",
-		Summary: "self-deploy record: deploy merged|deployed <state dir> <commit>, deploy idle",
+		Summary: "self-deploy record: deploy merged|deployed <state dir> <commit>, deploy ready",
 		Run:     runDeploy,
 	})
 }
 
 func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	const usage = "deploy needs an action: fanin deploy merged|deployed <state dir> <commit>, or fanin deploy idle"
+	const usage = "deploy needs an action: fanin deploy merged|deployed <state dir> <commit>, or fanin deploy ready"
 	if len(args) == 0 {
 		return cli.Usagef("%s", usage)
 	}
@@ -45,37 +47,45 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 		}
 		out.Println("recorded " + args[0] + " " + args[2])
 		return nil
-	case deployIdle:
+	case deployReady, deployIdle:
 		c, err := daemonClient(g, "deploy")
 		if err != nil {
 			return err
 		}
 		snap, err := c.Snapshot(ctx)
 		if err != nil {
-			return fmt.Errorf("deploy idle: read the snapshot: %w", err)
+			return fmt.Errorf("deploy ready: read the snapshot: %w", err)
 		}
-		if why := mergeInFlight(snap); why != "" {
-			return fmt.Errorf("deploy idle: %w: %s; retry when it has landed", ErrNotIdle, why)
+		if why := notRestartSafe(snap); len(why) > 0 {
+			return fmt.Errorf("deploy ready: %w: %s; retry when these have passed", ErrNotReady, strings.Join(why, "; "))
 		}
-		out.Println("idle")
+		out.Println(deployReady)
 		return nil
 	}
 	return cli.Usagef("unknown deploy action %q; %s", args[0], usage)
 }
 
-// mergeInFlight names what keeps a deploy waiting: a task in post-merge or a live project lock; "" when none.
-func mergeInFlight(snap wire.Snapshot) string {
+// notRestartSafe names every phase in flight that a restart would cut off or redo (SCENARIOS DP-3, DP-5): a task
+// in post-merge, a live project lock (a merge is in flight) and a run whose spawn is in flight. Working, idle,
+// asking, gating and reviewing runs survive a restart (RP-1 to RP-7) and are not named.
+func notRestartSafe(snap wire.Snapshot) []string {
+	var why []string
 	for _, t := range snap.Tasks {
 		if t.State == string(model.TaskPostMerge) {
-			return "task " + t.ID + " is in post-merge"
+			why = append(why, "task "+t.ID+" is in post-merge")
 		}
 	}
 	for _, l := range snap.Locks {
 		if !l.Stale {
-			return "project " + l.Project + " is locked by " + l.Holder
+			why = append(why, "project "+l.Project+" is locked by "+l.Holder)
 		}
 	}
-	return ""
+	for _, r := range snap.Runs {
+		if r.State == string(model.RunStarting) {
+			why = append(why, "run "+r.ID+" of task "+r.TaskID+" is starting")
+		}
+	}
+	return why
 }
 
 // deployLine renders the running commit next to the merged one; "" when the daemon keeps no record.

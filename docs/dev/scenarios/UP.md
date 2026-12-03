@@ -62,9 +62,12 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Source: —. Test: `internal/deploy/deploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
 
 **DP-3**
-- `scripts/deploy-self.sh deploy` records the merged head, waits until `fanin deploy idle` succeeds (no task in
-  `post_merge` and no live project lock), runs `upgrade.sh` on exactly the recorded commit and records it as
-  deployed. A merge still in flight at `FANIN_IDLE_TIMEOUT` fails the step and upgrades nothing.
+- `fanin deploy ready` prints `ready` and exits 0 when no phase is in flight that a restart would cut off; otherwise
+  it fails and names every such phase (`task <id> is in post-merge`, `project <p> is locked by <holder>`, DP-5's
+  starting run), never a stale lock. An unreadable snapshot is an error, never ready. `fanin deploy idle` is the
+  former name of the same check. `scripts/deploy-self.sh deploy` records the merged head, waits until `fanin deploy
+  ready` succeeds, runs `upgrade.sh` on exactly the recorded commit and records it as deployed. A blocker still
+  there at `FANIN_IDLE_TIMEOUT` fails the step, naming it, and upgrades nothing.
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
 
 **DP-4**
@@ -74,3 +77,10 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   does a failed write of the merged head: both fail the step. After a deploy, `FANIN_DEPLOY_EVENT_CMD` runs as
   `CMD deployed <commit>` to report the deployed commit; its failure is logged, not fatal.
 - Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-5**
+- `fanin deploy ready` names only what is not restart-safe. A run in `starting` (its spawn is in flight; a restart
+  fails it and queues the task again, SP-20) blocks the deploy as `run <id> of task <task> is starting`. A working,
+  idle, asking, gating or reviewing run does not: it survives the restart (RP-1 to RP-7), so a deploy no longer
+  waits for live tasks to end.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
