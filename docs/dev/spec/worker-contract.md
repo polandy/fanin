@@ -53,6 +53,7 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
+- The review nudge asks the worker to answer each blocker in the `text` of its `done_pr`, one line per blocker: `done in <sha>` or `disputed: <reason>`.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
 

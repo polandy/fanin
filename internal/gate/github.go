@@ -51,7 +51,9 @@ func GitHub(pr forge.PR, t Target) Result {
 		res.Head = pr.HeadSHA
 		return res
 	case verdict != "":
-		return red(CauseReview, verdict)
+		res := red(CauseReview, verdict)
+		res.Head = pr.HeadSHA
+		return res
 	}
 	res := green(Green, pr.Title, pr.HeadSHA)
 	res.Reviewer = ReviewContext

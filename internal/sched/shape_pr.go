@@ -262,7 +262,13 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			}
 			return s.toOwner(ctx, p, run, model.TaskPaused, detail)
 		}
-		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: s.reviewHint(ctx, p, run, pr, why)}, nil, func(b *model.Budget) { b.ReviewNudges++ })
+		hint := s.reviewHint(ctx, p, run, pr, why)
+		key := reviewKey(res.Head, hint)
+		if s.nudgedReview[run.ID].key == key {
+			return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")
+		}
+		s.nudgedReview[run.ID] = reviewNudged{key: key}
+		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 	case gate.CauseConflict, gate.CauseCI:
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
