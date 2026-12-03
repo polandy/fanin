@@ -215,7 +215,7 @@ func (a Attrs) Validate(t EventType) error {
 				slices.Sorted(maps.Keys(spec)))
 		}
 		if err := ks.check(a[k]); err != nil {
-			return fmt.Errorf("%w: %s event key %q: %s", ErrInvalidAttrs, t, k, err)
+			return fmt.Errorf("%w: %s event key %q: %w", ErrInvalidAttrs, t, k, err)
 		}
 	}
 	return nil

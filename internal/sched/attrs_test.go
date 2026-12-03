@@ -171,15 +171,14 @@ func TestRunStateAttrs(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name   string
 		budget model.Budget
 		reason model.RolloverReason
 	}{
-		{"tokens", model.Budget{BillableTokens: 3_000_000}, model.RolloverTokenBudget},
-		{"context", model.Budget{ContextPct: 80, Compactions: CompactionsPerRun}, model.RolloverContextFull},
-		{"fix_rounds", model.Budget{FixRounds: 3}, model.RolloverFixBudget},
+		{model.Budget{BillableTokens: 3_000_000}, model.RolloverTokenBudget},
+		{model.Budget{ContextPct: 80, Compactions: CompactionsPerRun}, model.RolloverContextFull},
+		{model.Budget{FixRounds: 3}, model.RolloverFixBudget},
 	} {
-		t.Run("EA-6_a_rollover_on_"+tc.name+"_carries_reason_"+string(tc.reason), func(t *testing.T) {
+		t.Run("EA-6_a_rollover_carries_reason_"+string(tc.reason), func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.start()
 			run := h.startOwner("a1")
