@@ -2758,6 +2758,24 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   changed while no feature file did.
 - Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
 
+**VF-18**
+- Given: the embedded `create-verification-skill`.
+- Then: its text holds the sections Launch, Doctor, Drive, Evidence, Cleanup and Helpers and each evidence rule (real
+  user path only, action/state/side effects, ready from an empty data dir, kill only own PIDs, never delete evidence,
+  self-proof attached to the PR).
+- Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-19**
+- Given: a run's worktree.
+- Then: `skills.Provision` writes the skill atomically under `.claude/skills/` and excludes it through
+  `info/exclude`, once and keeping existing lines; it never appears in `git status`.
+- Source: issue #176. Test: `internal/skills/skills_test.go`, `internal/skills/skills_integration_test.go`. Mark: CHANGES (new).
+
+**VF-20**
+- Given: git cannot name its exclude file, or the skill or exclude file cannot be written, or the skill is unknown.
+- Then: `Provision` returns an error matching `ErrProvision` that names the path and the cause.
+- Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:
