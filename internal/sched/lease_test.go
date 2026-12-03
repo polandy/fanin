@@ -56,7 +56,7 @@ type stuckReviewer struct {
 }
 
 func (r *stuckReviewer) Review(ctx context.Context, p config.Project, run model.Run, pr int, head,
-	since string) (string, []model.Finding, error) {
+	since string) (ReviewOutcome, error) {
 	r.mu.Lock()
 	r.n++
 	first := r.n == 1
@@ -64,7 +64,7 @@ func (r *stuckReviewer) Review(ctx context.Context, p config.Project, run model.
 	if first {
 		r.in <- struct{}{}
 		<-r.release
-		return head, nil, nil
+		return ReviewOutcome{Head: head, Verdict: model.ReviewReady}, nil
 	}
 	return r.next.Review(ctx, p, run, pr, head, since)
 }

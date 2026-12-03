@@ -195,7 +195,10 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		return err
 	}
 	if res.Verdict == gate.Red {
-		return s.redPR(ctx, p, run, v.PR, res)
+		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
+			return err
+		}
+		return s.redVerdict(ctx, p, run, v, res)
 	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
@@ -216,6 +219,22 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	v.Summary = res.String() + "; " + note
 	return s.ready(ctx, p, run, v)
+}
+
+// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason (SCENARIOS EA-3).
+func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result) error {
+	reason, err := gateReason(res.Cause)
+	if err != nil {
+		return err
+	}
+	v.State, v.Summary, v.At = model.VerdictRed, res.String(), s.d.Clock.Now()
+	detail, err := v.Detail()
+	if err != nil {
+		return fmt.Errorf("sched: %w", err)
+	}
+	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
+		model.AttrReason: string(reason)})
 }
 
 // mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for
@@ -295,7 +314,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	}
 	b := cur.Budget
 	b.FixRounds++
-	if reason := spent(b, p.Budgets); reason != "" {
+	if reason, why := spent(b, p.Budgets); reason != "" {
 		s.d.Stats.NudgeAvoided()
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunCounts(ctx, cur.ID, b)
@@ -303,7 +322,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if err != nil {
 			return fmt.Errorf("sched: count the fix round of %s: %w", cur.ID, err)
 		}
-		return s.handOver(ctx, p, cur, reason, model.TaskPaused)
+		return s.handOver(ctx, p, cur, reason, why, model.TaskPaused)
 	}
 	var logTail logReader
 	if (name == prompt.NudgeFix || slices.Contains(res.Also, gate.CauseCI)) && s.d.FailLog != nil {

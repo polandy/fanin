@@ -44,6 +44,7 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAsked, Project: task.Project, TaskID: q.TaskID, RunID: q.RunID, Detail: q.Question,
+		Attrs: model.Attrs{model.AttrKind: string(q.Kind.Class())},
 	})
 	return q.ID, err
 }
@@ -73,6 +74,7 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAnswered, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
 		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer),
+		Attrs:  model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())},
 	})
 	return err
 }

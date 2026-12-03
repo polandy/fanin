@@ -1,0 +1,201 @@
+package sched
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// attrs is the attrs of each event of type typ on task id, oldest first.
+func (h *harness) attrs(id model.TaskID, typ model.EventType) []model.Attrs {
+	h.t.Helper()
+	evs, err := h.st.Events(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var out []model.Attrs
+	for _, ev := range evs {
+		if ev.Type == typ {
+			out = append(out, ev.Attrs)
+		}
+	}
+	return out
+}
+
+// attrsWith waits until task id has an event of type typ whose attrs carry key=value and returns all its attrs.
+func (h *harness) attrsWith(id model.TaskID, typ model.EventType, key, value string) []model.Attrs {
+	h.t.Helper()
+	h.until(func() bool {
+		for _, a := range h.attrs(id, typ) {
+			if a[key] == value {
+				return true
+			}
+		}
+		return false
+	})
+	return h.attrs(id, typ)
+}
+
+func TestGateVerdictAttrs(t *testing.T) {
+	green := model.Attrs{model.AttrVerdict: string(model.VerdictGreen)}
+	for _, tc := range []struct {
+		name   string
+		pr     forge.PR
+		reason model.GateReason
+		nudge  model.NudgeKind
+	}{
+		{"EA-3_red_CI_is_a_red_verdict_with_reason_ci_red_and_a_fix_nudge", redPR(), model.ReasonCIRed,
+			model.NudgeKindFix},
+		{"EA-3_a_conflict_is_a_red_verdict_with_reason_conflict_and_a_conflict_nudge", conflictPR(),
+			model.ReasonConflict, model.NudgeKindConflict},
+		{"EA-3_a_red_review_is_a_red_verdict_with_reason_review_not_ready_and_a_review_nudge", reviewRedPR(),
+			model.ReasonReviewNotReady, model.NudgeKindReview},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := prRig(t, mergeConfig(), tc.pr)
+			r.start()
+			run := r.startPR("a1", "")
+			r.redRound(run, 1)
+			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason)}
+			if diff := cmp.Diff([]model.Attrs{want}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
+				t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
+			}
+			wantNudge := []model.Attrs{{model.AttrKind: string(tc.nudge)}}
+			if diff := cmp.Diff(wantNudge, r.attrs("a1", model.EventWorkerNudged)); diff != "" {
+				t.Errorf("worker_nudged attrs (-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("EA-3_a_green_PR_is_a_green_verdict_without_a_reason", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]model.Attrs{green}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
+			t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestReviewResultAttrs(t *testing.T) {
+	t.Run("EA-4_a_posted_review_is_a_review_result_with_verdict_round_and_head", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), noReviewPR(headPushed), greenAt(headPushed))
+		rv.verdict = model.ReviewNotReady
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		want := []model.Attrs{
+			{model.AttrVerdict: string(model.ReviewNotReady), model.AttrRound: "1", model.AttrHead: headFirst},
+			{model.AttrVerdict: string(model.ReviewNotReady), model.AttrRound: "2", model.AttrHead: headPushed},
+		}
+		if diff := cmp.Diff(want, r.attrs("a1", model.EventReviewResult)); diff != "" {
+			t.Errorf("review_result attrs (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("EA-4_a_failed_review_is_a_review_result_failed", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, greenAt(headFirst))
+		rv.errs = []error{errReview}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		failures := r.failures()
+		r.until(func() bool { return failures() == 1 })
+		wantFailed := model.Attrs{model.AttrVerdict: string(model.ReviewFailed), model.AttrRound: "1",
+			model.AttrHead: headFirst}
+		if diff := cmp.Diff([]model.Attrs{wantFailed}, r.attrs("a1", model.EventReviewResult)); diff != "" {
+			t.Errorf("review_result attrs after the failed run (-want +got):\n%s", diff)
+		}
+		r.advance(gate.RetryInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		wantReady := model.Attrs{model.AttrVerdict: string(model.ReviewReady), model.AttrRound: "2",
+			model.AttrHead: headFirst}
+		if diff := cmp.Diff([]model.Attrs{wantFailed, wantReady}, r.attrs("a1", model.EventReviewResult)); diff != "" {
+			t.Errorf("review_result attrs (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestNudgeKinds(t *testing.T) {
+	t.Run("EA-6_every_shipped_nudge_has_a_kind", func(t *testing.T) {
+		for _, name := range prompt.Nudges {
+			if _, err := nudgeKind(name); err != nil {
+				t.Errorf("nudge %s: %v", name, err)
+			}
+		}
+		if _, err := nudgeKind("nudge-unknown"); err == nil {
+			t.Error("an unknown nudge has a kind, want an error")
+		}
+	})
+
+	t.Run("EA-6_a_stall_nudge_carries_kind_stall", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, quietStall("hangs"))
+		h.nudged(run.Worker.Agent, 1)
+		want := []model.Attrs{{model.AttrKind: string(model.NudgeKindStall)}}
+		if diff := cmp.Diff(want, h.attrsWith("a1", model.EventWorkerNudged, model.AttrKind, "stall")); diff != "" {
+			t.Errorf("worker_nudged attrs (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestRunStateAttrs(t *testing.T) {
+	t.Run("EA-6_a_quiet_stall_and_a_missing_heartbeat_carry_their_stall_reason", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, quietStall("hangs"))
+		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.StallQuiet))
+	})
+
+	t.Run("EA-6_the_stall_timer_carries_reason_no_heartbeat", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.advance(stallAfter)
+		h.nudged(run.Worker.Agent, 1)
+		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.StallNoHeartbeat))
+	})
+
+	for _, tc := range []struct {
+		budget model.Budget
+		reason model.RolloverReason
+	}{
+		{model.Budget{BillableTokens: 3_000_000}, model.RolloverTokenBudget},
+		{model.Budget{ContextPct: 80, Compactions: CompactionsPerRun}, model.RolloverContextFull},
+		{model.Budget{FixRounds: 3}, model.RolloverFixBudget},
+	} {
+		t.Run("EA-6_a_rollover_carries_reason_"+string(tc.reason), func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.start()
+			run := h.startOwner("a1")
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
+			h.spend(run.ID, tc.budget)
+			h.attrsWith("a1", model.EventRunState, model.AttrReason, string(tc.reason))
+		})
+	}
+
+	t.Run("EA-6_a_stall_rollover_carries_reason_stall", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, quietStall("hangs"))
+		h.nudged(run.Worker.Agent, 1)
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, quietStall("still hangs"))
+		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.RolloverStall))
+	})
+}

@@ -108,12 +108,15 @@ func scanEvent(sc scanner) (model.Event, error) {
 		typ, task, run string
 		at             int64
 	)
-	var from, to string
-	if err := sc.Scan(&ev.Seq, &typ, &ev.Project, &task, &run, &at, &ev.Detail, &from, &to, &ev.Actor); err != nil {
+	var from, to, attrs string
+	if err := sc.Scan(&ev.Seq, &typ, &ev.Project, &task, &run, &at, &ev.Detail, &from, &to, &ev.Actor, &attrs); err != nil {
 		return model.Event{}, err
 	}
 	var err error
 	if ev.Type, err = model.ParseEventType(typ); err != nil {
+		return model.Event{}, corrupt("event", fmt.Sprint(ev.Seq), err)
+	}
+	if ev.Attrs, err = model.ParseAttrs(ev.Type, attrs); err != nil {
 		return model.Event{}, corrupt("event", fmt.Sprint(ev.Seq), err)
 	}
 	for _, st := range []struct {
@@ -170,7 +173,7 @@ func (s *Store) Runs(ctx context.Context, task model.TaskID) ([]model.Run, error
 // Events returns the event log of a task in append order.
 func (s *Store) Events(ctx context.Context, task model.TaskID) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor FROM events WHERE task_id = ? ORDER BY seq`,
+		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE task_id = ? ORDER BY seq`,
 		string(task))
 	if err != nil {
 		return nil, fmt.Errorf("store: read events of task %q: %w", task, err)
@@ -198,7 +201,7 @@ func (s *Store) OpenTasks(ctx context.Context) ([]model.Task, error) {
 // EventsAfter returns up to limit events with a sequence number above seq, in append order.
 func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor FROM events WHERE seq > ? ORDER BY seq LIMIT ?`,
+		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE seq > ? ORDER BY seq LIMIT ?`,
 		seq, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: read events after %d: %w", seq, err)

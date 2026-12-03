@@ -41,15 +41,17 @@ type fakeReviewer struct {
 	posts []forge.PR
 	// findings are what every review returns.
 	findings []model.Finding
-	hold     chan struct{}
-	held     chan struct{}
+	// verdict is what every review that posts returns; empty is ready.
+	verdict model.ReviewVerdict
+	hold    chan struct{}
+	held    chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
-	gated, since string) (string, []model.Finding, error) {
+	gated, since string) (ReviewOutcome, error) {
 	head, err := r.f.PR(ctx, repoAlpha, pr)
 	if err != nil {
-		return "", nil, err
+		return ReviewOutcome{}, err
 	}
 	r.mu.Lock()
 	i := len(r.heads)
@@ -62,16 +64,20 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		select {
 		case <-r.hold:
 		case <-ctx.Done():
-			return "", nil, ctx.Err()
+			return ReviewOutcome{}, ctx.Err()
 		}
 	}
 	if i < len(r.errs) && r.errs[i] != nil {
-		return "", nil, r.errs[i]
+		return ReviewOutcome{}, r.errs[i]
 	}
 	if i < len(r.posts) {
 		r.f.answer(r.posts[i])
 	}
-	return head.HeadSHA, r.findings, nil
+	verdict := r.verdict
+	if verdict == "" {
+		verdict = model.ReviewReady
+	}
+	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings}, nil
 }
 
 func (r *fakeReviewer) askedFor() []string {

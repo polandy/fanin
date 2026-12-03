@@ -1,0 +1,252 @@
+package model
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+)
+
+// ErrInvalidAttrs is an attrs map with a key its event type does not allow or a value its key does not allow.
+var ErrInvalidAttrs = errors.New("model: invalid event attrs")
+
+// Attrs are the typed attributes of an event: the machine-readable reasons the metrics layer reads, where Detail
+// stays the text for people (SCENARIOS EA-1). Numbers are decimal strings.
+type Attrs map[string]string
+
+// The attrs keys.
+const (
+	// AttrVerdict is the verdict of a gate_verdict (green or red) or a review_result.
+	AttrVerdict = "verdict"
+	// AttrReason is the reason of a red gate_verdict, a stall or a rollover.
+	AttrReason = "reason"
+	// AttrRound is the review round of a review_result, counted from 1.
+	AttrRound = "round"
+	// AttrHead is the PR head commit a review_result is for.
+	AttrHead = "head"
+	// AttrKind is the kind of a nudge or the class of a question.
+	AttrKind = "kind"
+	// AttrAnsweredBy is who answered a question.
+	AttrAnsweredBy = "answered_by"
+)
+
+// GateReason says why a gate_verdict is red.
+type GateReason string
+
+// The reasons of a red gate_verdict.
+const (
+	ReasonCIRed          GateReason = "ci_red"
+	ReasonReviewNotReady GateReason = "review_not_ready"
+	ReasonBehind         GateReason = "behind"
+	ReasonConflict       GateReason = "conflict"
+	ReasonChecksPending  GateReason = "checks_pending"
+	// ReasonClosed is a PR that is not open or aims at the wrong base.
+	ReasonClosed GateReason = "closed"
+)
+
+// AllGateReasons lists every GateReason.
+var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
+	ReasonChecksPending, ReasonClosed}
+
+// ReviewFailed is the verdict of a review_result whose review run failed or timed out.
+const ReviewFailed ReviewVerdict = "failed"
+
+// AllReviewResults lists every verdict of a review_result.
+var AllReviewResults = []ReviewVerdict{ReviewReady, ReviewNotReady, ReviewFailed}
+
+// NudgeKind is the kind of a worker_nudged event.
+type NudgeKind string
+
+// The nudge kinds.
+const (
+	NudgeKindFix       NudgeKind = "fix"
+	NudgeKindReview    NudgeKind = "review"
+	NudgeKindStall     NudgeKind = "stall"
+	NudgeKindContinue  NudgeKind = "continue"
+	NudgeKindVerifyRed NudgeKind = "verify_red"
+	NudgeKindConflict  NudgeKind = "conflict"
+	NudgeKindSecure    NudgeKind = "secure"
+	NudgeKindRegate    NudgeKind = "regate"
+	NudgeKindCIFixed   NudgeKind = "ci_fixed"
+	NudgeKindPushed    NudgeKind = "pushed"
+	NudgeKindLate      NudgeKind = "late"
+	NudgeKindCompact   NudgeKind = "compact"
+	NudgeKindDiagnosis NudgeKind = "diagnosis"
+)
+
+// AllNudgeKinds lists every NudgeKind.
+var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
+	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis}
+
+// StallReason says why a run moved to stalled.
+type StallReason string
+
+// The stall reasons.
+const (
+	// StallQuiet is a worker whose pane went quiet.
+	StallQuiet StallReason = "quiet"
+	// StallBGShell is a worker waiting on a background shell.
+	StallBGShell StallReason = "bg_shell"
+	// StallNoHeartbeat is a run the stall timer found without a heartbeat.
+	StallNoHeartbeat StallReason = "no_heartbeat"
+)
+
+// AllStallReasons lists every StallReason.
+var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat}
+
+// RolloverReason says why a run was handed over to a fresh run.
+type RolloverReason string
+
+// The rollover reasons.
+const (
+	RolloverTokenBudget RolloverReason = "token_budget"
+	RolloverContextFull RolloverReason = "context_full"
+	RolloverFixBudget   RolloverReason = "fix_budget"
+	RolloverWallTime    RolloverReason = "wall_time"
+	RolloverStall       RolloverReason = "stall"
+	RolloverTimeout     RolloverReason = "timeout"
+	RolloverDiagnosis   RolloverReason = "diagnosis"
+)
+
+// AllRolloverReasons lists every RolloverReason.
+var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis}
+
+// QuestionClass says whether a question needed the owner's decision.
+type QuestionClass string
+
+// The question classes.
+const (
+	// QuestionReal is a question whose answer decides something.
+	QuestionReal QuestionClass = "real"
+	// QuestionArtefact is a question that only reports a state and takes an acknowledgement.
+	QuestionArtefact QuestionClass = "artefact"
+)
+
+// Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
+func (k QuestionKind) Class() QuestionClass {
+	if k == QuestionStalled || k == QuestionParked {
+		return QuestionArtefact
+	}
+	return QuestionReal
+}
+
+// Answerer is who answered a question, in the attrs vocabulary.
+type Answerer string
+
+// The answerers.
+const (
+	AnswererOwner        Answerer = "owner"
+	AnswererOrchestrator Answerer = "orchestrator"
+	AnswererAuto         Answerer = "auto"
+)
+
+// Answerer maps who closed a question onto the attrs vocabulary: an answer typed in the worker's pane is the
+// orchestrator's, fanin's own close is automatic.
+func (b AnsweredBy) Answerer() Answerer {
+	switch b {
+	case AnsweredByOwner:
+		return AnswererOwner
+	case AnsweredByPane:
+		return AnswererOrchestrator
+	}
+	return AnswererAuto
+}
+
+// attrSpec is what one attrs key accepts: a fixed list of values, or any positive integer, or any non-empty text.
+type attrSpec struct {
+	values  []string
+	integer bool
+}
+
+func valueSet[T ~string](all []T) attrSpec {
+	out := make([]string, len(all))
+	for i, v := range all {
+		out[i] = string(v)
+	}
+	return attrSpec{values: out}
+}
+
+func (s attrSpec) check(v string) error {
+	switch {
+	case s.integer:
+		if n, err := strconv.Atoi(v); err != nil || n < 1 {
+			return fmt.Errorf("value %q; use a whole number of 1 or more", v)
+		}
+	case s.values != nil:
+		if !slices.Contains(s.values, v) {
+			return fmt.Errorf("value %q; use one of %v", v, s.values)
+		}
+	case v == "":
+		return errors.New("empty value; give a non-empty one")
+	}
+	return nil
+}
+
+var (
+	verdictSpec     = valueSet([]Verdict{VerdictGreen, VerdictRed})
+	reviewSpec      = valueSet(AllReviewResults)
+	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
+)
+
+// attrSchema lists the attrs keys of every event type that carries any.
+var attrSchema = map[EventType]map[string]attrSpec{
+	EventGateVerdict:   {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons)},
+	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventWorkerNudged:  {AttrKind: valueSet(AllNudgeKinds)},
+	EventRunState:      {AttrReason: {values: runReasonValues}},
+	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
+	EventQuestionAnswered: {
+		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
+		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+	},
+}
+
+// Validate checks every key and value of a against the schema of event type t; a type without attrs takes none.
+func (a Attrs) Validate(t EventType) error {
+	spec := attrSchema[t]
+	for _, k := range slices.Sorted(maps.Keys(a)) {
+		ks, ok := spec[k]
+		if !ok {
+			return fmt.Errorf("%w: %s event has no key %q; use one of %v", ErrInvalidAttrs, t, k,
+				slices.Sorted(maps.Keys(spec)))
+		}
+		if err := ks.check(a[k]); err != nil {
+			return fmt.Errorf("%w: %s event key %q: %w", ErrInvalidAttrs, t, k, err)
+		}
+	}
+	return nil
+}
+
+// Encode validates a for event type t and returns it as JSON with sorted keys; no attrs encode as "".
+func (a Attrs) Encode(t EventType) (string, error) {
+	if err := a.Validate(t); err != nil {
+		return "", err
+	}
+	if len(a) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(map[string]string(a))
+	if err != nil {
+		return "", fmt.Errorf("model: encode %s attrs: %w", t, err)
+	}
+	return string(b), nil
+}
+
+// ParseAttrs reads stored attrs of event type t; "" is nil, and unreadable or disallowed attrs are ErrInvalidAttrs.
+func ParseAttrs(t EventType, raw string) (Attrs, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var a Attrs
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
+		return nil, fmt.Errorf("%w: %s event attrs %q: %w", ErrInvalidAttrs, t, raw, err)
+	}
+	if err := a.Validate(t); err != nil {
+		return nil, err
+	}
+	return a, nil
+}

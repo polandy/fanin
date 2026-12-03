@@ -147,7 +147,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane:
 		w.found()
 		w.activity, w.bgSince = now, time.Time{}
-		err = s.moveRun(ctx, w.run.ID, model.RunStalled, model.RunWorking, string(ev.Type))
+		err = s.moveRun(ctx, w.run.ID, model.RunStalled, model.RunWorking, string(ev.Type), nil)
 		if ev.Type == runtime.RunEventAnsweredInPane {
 			w.owed = &ev
 			err = errors.Join(err, s.payOwner(ctx, w))
@@ -167,7 +167,8 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			if w.bgSince.IsZero() {
 				w.bgSince = now
 			}
-			err = s.moveRun(ctx, w.run.ID, model.RunWorking, model.RunStalled, StalledDetail+string(ev.Reason))
+			err = s.moveRun(ctx, w.run.ID, model.RunWorking, model.RunStalled, StalledDetail+string(ev.Reason),
+				model.Attrs{model.AttrReason: string(model.StallBGShell)})
 			break
 		}
 		w.bgSince = time.Time{}
@@ -177,7 +178,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			break
 		}
 		if p, ok := s.project(w.project); ok {
-			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), ev.Tail)
+			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), model.StallQuiet, ev.Tail)
 		}
 	case runtime.RunEventIdle:
 		w.found()
@@ -219,13 +220,14 @@ func (s *Scheduler) observeEnded(w *watch) {
 }
 
 // moveRun moves the run from one state to another; a run in any other state is left alone.
-func (s *Scheduler) moveRun(ctx context.Context, id model.RunID, from, to model.RunState, detail string) error {
+func (s *Scheduler) moveRun(ctx context.Context, id model.RunID, from, to model.RunState, detail string,
+	attrs model.Attrs) error {
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, err := tx.Run(ctx, id)
 		if err != nil || run.State != from {
 			return err
 		}
-		return tx.SetRunState(ctx, id, to, detail)
+		return tx.SetRunStateAttrs(ctx, id, to, detail, attrs)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: move run %s to %s: %w", id, to, err)

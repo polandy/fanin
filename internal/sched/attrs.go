@@ -1,0 +1,59 @@
+package sched
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+)
+
+// ErrNoNudgeKind is a nudge template that has no kind for its worker_nudged event; add it to nudgeKinds.
+var ErrNoNudgeKind = errors.New("sched: nudge without an event kind")
+
+// nudgeKinds is the kind each shipped nudge carries in the attrs of its worker_nudged event (SCENARIOS EA-6).
+var nudgeKinds = map[prompt.Name]model.NudgeKind{
+	prompt.NudgeContinue:  model.NudgeKindContinue,
+	prompt.NudgeSecure:    model.NudgeKindSecure,
+	prompt.NudgeSecurePR:  model.NudgeKindSecure,
+	prompt.NudgeSecured:   model.NudgeKindSecure,
+	prompt.NudgeStall:     model.NudgeKindStall,
+	prompt.NudgeRegate:    model.NudgeKindRegate,
+	prompt.NudgeCIFixed:   model.NudgeKindCIFixed,
+	prompt.NudgeFix:       model.NudgeKindFix,
+	prompt.NudgeReview:    model.NudgeKindReview,
+	prompt.NudgeConflict:  model.NudgeKindConflict,
+	prompt.NudgePushed:    model.NudgeKindPushed,
+	prompt.NudgeLate:      model.NudgeKindLate,
+	prompt.NudgeVerifyRed: model.NudgeKindVerifyRed,
+}
+
+// nudgeKind is the kind of nudge name.
+func nudgeKind(name prompt.Name) (model.NudgeKind, error) {
+	kind, ok := nudgeKinds[name]
+	if !ok {
+		return "", fmt.Errorf("%w: %q; add it to nudgeKinds", ErrNoNudgeKind, name)
+	}
+	return kind, nil
+}
+
+// ErrNoGateReason is a red gate cause that has no reason for its gate_verdict event; add it to gateReason.
+var ErrNoGateReason = errors.New("sched: gate cause without an event reason")
+
+// gateReason is the reason attr of a red gate result with cause c (SCENARIOS EA-3).
+func gateReason(c gate.Cause) (model.GateReason, error) {
+	switch c {
+	case gate.CauseCI:
+		return model.ReasonCIRed, nil
+	case gate.CauseConflict:
+		return model.ReasonConflict, nil
+	case gate.CauseClosed:
+		return model.ReasonClosed, nil
+	case gate.CauseTimeout, gate.CauseUnposted:
+		return model.ReasonChecksPending, nil
+	case gate.CauseReview, gate.CauseNoReview:
+		return model.ReasonReviewNotReady, nil
+	}
+	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
+}

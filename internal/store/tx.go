@@ -66,10 +66,14 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ev.Actor == "" {
 		ev.Actor = t.actor
 	}
+	attrs, err := ev.Attrs.Encode(ev.Type)
+	if err != nil {
+		return 0, fmt.Errorf("%w: event of task %q: %w", ErrInvalid, ev.TaskID, err)
+	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
-		to_state, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
+		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
 		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
-		model.CapField(ev.Actor))
+		model.CapField(ev.Actor), attrs)
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
@@ -183,8 +187,8 @@ func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, er
 
 // LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
 func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor
-		FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
+	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor,
+		attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
 	}
@@ -232,6 +236,12 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 
 // SetRunState moves a run to state to, if the model allows it, and appends run_state; a terminal state ends it.
 func (t *Tx) SetRunState(ctx context.Context, id model.RunID, to model.RunState, detail string) error {
+	return t.SetRunStateAttrs(ctx, id, to, detail, nil)
+}
+
+// SetRunStateAttrs is SetRunState whose run_state event carries attrs, such as the reason of a stall or rollover.
+func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunState, detail string,
+	attrs model.Attrs) error {
 	run, project, err := t.runWithProject(ctx, id)
 	if err != nil {
 		return err
@@ -256,7 +266,7 @@ func (t *Tx) SetRunState(ctx context.Context, id model.RunID, to model.RunState,
 		detail = fmt.Sprintf("%s -> %s", run.State, to)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
-		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail,
+		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail, Attrs: attrs,
 	})
 	return err
 }
