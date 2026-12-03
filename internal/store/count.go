@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -30,6 +32,54 @@ func (s *Store) RunCounts(ctx context.Context) ([]Count, error) {
 func (s *Store) EventCounts(ctx context.Context) ([]Count, error) {
 	return s.counts(ctx, "events per type", `SELECT project, type, COUNT(*) FROM events
 		GROUP BY project, type ORDER BY project, type`)
+}
+
+// FindingCount is the review findings of one project with one rule and layer.
+type FindingCount struct {
+	Project string
+	Rule    string
+	Layer   string
+	N       int
+}
+
+// FindingCounts returns the review_finding events per project, rule and layer, read from each event's JSON detail
+// (SCENARIOS QL-15); a detail that is no finding is an error.
+func (s *Store) FindingCounts(ctx context.Context) ([]FindingCount, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project, detail FROM events WHERE type = ? ORDER BY seq`,
+		string(model.EventReviewFinding))
+	if err != nil {
+		return nil, fmt.Errorf("store: count review findings: %w", err)
+	}
+	type row struct{ project, detail string }
+	found, err := scanAll(rows, func(sc scanner) (row, error) {
+		var r row
+		return r, sc.Scan(&r.project, &r.detail)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: count review findings: %w", err)
+	}
+	var out []FindingCount
+	index := map[FindingCount]int{}
+	for _, r := range found {
+		var f model.Finding
+		if err := json.Unmarshal([]byte(r.detail), &f); err != nil {
+			return nil, fmt.Errorf("store: a %s event of project %q has detail %q, want a finding as JSON: %w",
+				model.EventReviewFinding, r.project, r.detail, err)
+		}
+		key := FindingCount{Project: r.project, Rule: f.Rule, Layer: string(f.Layer)}
+		i, ok := index[key]
+		if !ok {
+			i = len(out)
+			index[key] = i
+			out = append(out, key)
+		}
+		out[i].N++
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.Project+"\x00"+a.Rule+"\x00"+a.Layer < b.Project+"\x00"+b.Rule+"\x00"+b.Layer
+	})
+	return out, nil
 }
 
 // NudgeCounts returns the worker_nudged events of each run of task, counted by nudge template (SCENARIOS OB-5).

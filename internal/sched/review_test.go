@@ -1,8 +1,8 @@
 package sched
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -41,8 +41,8 @@ type fakeReviewer struct {
 	posts []forge.PR
 	// findings are what every review returns.
 	findings []model.Finding
-	hold  chan struct{}
-	held  chan struct{}
+	hold     chan struct{}
+	held     chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,

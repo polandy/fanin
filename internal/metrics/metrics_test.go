@@ -201,7 +201,9 @@ func (brokenSource) FindingCounts(context.Context) ([]store.FindingCount, error)
 // findingBroken reads everything but the findings.
 type findingBroken struct{ metrics.Source }
 
-func (findingBroken) FindingCounts(context.Context) ([]store.FindingCount, error) { return nil, errBroken }
+func (findingBroken) FindingCounts(context.Context) ([]store.FindingCount, error) {
+	return nil, errBroken
+}
 
 func newRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
 

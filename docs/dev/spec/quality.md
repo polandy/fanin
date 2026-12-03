@@ -10,8 +10,18 @@ Every quality requirement of a project moves as far down the ladder as it can go
 
 A finding that recurs moves one rung down: a review remark seen `promote_after` times becomes a check. The checks
 live in the project's repo and run without fanin. fanin never runs a linter itself: it knows the mirror command, reads
-the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-11). The `quality` block and its load
+the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-15). The `quality` block and its load
 checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
+
+## Review findings
+
+The pr-review comment ends with one fenced `fanin-findings` block before the verdict line: a JSON array of
+`{rule, layer, path, severity}`. `layer` is a ladder rung (`compiler`, `check`, `verify`, `review`, `human`),
+`severity` is `blocker`, `major` or `minor`, `rule` a catalogue id or a new key. `review.ParseFindings` reads it; a
+missing, repeated, unclosed or malformed block is `ErrUnreadable`, so the run retries once and then fails: a review
+never turns into a verdict without findings. fanind stores each finding as a `review_finding` event (detail: the
+finding as JSON) in the transaction of `review_posted` and `/metrics` counts them as
+`fanin_review_findings_total{project,rule,layer}` (QL-12 to QL-15).
 
 ## Ratchet
 
