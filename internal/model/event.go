@@ -58,6 +58,9 @@ const (
 	// EventQuarantined records a store event the scheduler skipped after its handler failed too often; its detail
 	// names the event and the last error (SCENARIOS FP-11).
 	EventQuarantined EventType = "event_quarantined"
+	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
+	// its command or path (SCENARIOS PM-3).
+	EventPermissionApproved EventType = "permission_approved"
 	// EventPickFallback records a pick the model made because the todo file did not parse (SCENARIOS PK-11).
 	EventPickFallback EventType = "pick_fallback"
 )
@@ -87,6 +90,7 @@ var AllEventTypes = []EventType{
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
+	EventPermissionApproved,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

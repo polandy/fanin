@@ -40,6 +40,11 @@ type Guard interface {
 	Stop(ctx context.Context, id model.RunID, token string) (string, error)
 }
 
+// Permissions decides a worker's permission prompt: the allowlist approves it or the owner answers (internal/permission).
+type Permissions interface {
+	Decide(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer, error)
+}
+
 // Service checks a report's run token and records it in the store.
 type Service struct {
 	st    *store.Store
@@ -47,8 +52,9 @@ type Service struct {
 	log   *slog.Logger
 	mu    sync.Mutex
 	// commits says whether a task's worker may report committed, and its kind; nil allows every worker.
-	commits func(task model.Task) (kind string, ok bool)
-	guard   Guard
+	commits     func(task model.Task) (kind string, ok bool)
+	guard       Guard
+	permissions Permissions
 	// beats is when each run's last tool-call heartbeat was recorded.
 	beats map[model.RunID]time.Time
 }
@@ -70,6 +76,10 @@ func (s *Service) RefuseCommits(commits func(task model.Task) (kind string, ok b
 // UseGuard sets the guard of the guard and start events and of a reported run's stop; without one they pass.
 // Call it before the service takes hooks.
 func (s *Service) UseGuard(g Guard) { s.guard = g }
+
+// UsePermissions sets the service that decides permission events; without one they leave the prompt to the worker's
+// dialog. Call it before the service takes hooks.
+func (s *Service) UsePermissions(p Permissions) { s.permissions = p }
 
 // FromWire turns a worker's report into a model.Result; an unknown kind wraps model.ErrUnknownValue.
 func FromWire(r faninmcp.Report) (model.Result, error) {
@@ -182,6 +192,13 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 	if !slices.Contains(faninmcp.HookEvents, h.Event) {
 		return faninmcp.HookAnswer{}, fmt.Errorf("report: hook event %q of run %q: %w; send one of %v", h.Event, id,
 			model.ErrUnknownValue, faninmcp.HookEvents)
+	}
+	if h.Event == faninmcp.HookPermission {
+		if s.permissions == nil {
+			_, _, err := s.Current(ctx, id, token)
+			return faninmcp.HookAnswer{}, err
+		}
+		return s.permissions.Decide(ctx, id, token, h)
 	}
 	if s.guard != nil {
 		switch h.Event {

@@ -224,7 +224,11 @@ func TestFilesPrepare(t *testing.T) {
 		t.Errorf("MCP config (-want +got):\n%s", diff)
 	}
 	group := func(matcher string, signal faninmcp.HookEvent) hookGroup {
-		return hookGroup{Matcher: matcher, Hooks: []hookCommand{{Type: HookType, Timeout: HookTimeoutSec,
+		timeout := HookTimeoutSec
+		if signal == faninmcp.HookPermission {
+			timeout = PermissionWait
+		}
+		return hookGroup{Matcher: matcher, Hooks: []hookCommand{{Type: HookType, Timeout: timeout,
 			Command: "'fanin' " + WorkerHookArg + " " + string(signal) + " '" + paths.MCPConfig + "'"}}}
 	}
 	hook := func(signal faninmcp.HookEvent) []hookGroup { return []hookGroup{group("", signal)} }
@@ -232,7 +236,8 @@ func TestFilesPrepare(t *testing.T) {
 		Command: "'fanin' " + WorkerUsageArg + " '" + paths.MCPConfig + "'"},
 		Hooks: map[string][]hookGroup{"PreToolUse": {group("", faninmcp.HookTool),
 			group(BashMatcher, faninmcp.HookGuard)}, "PostToolUse": hook(faninmcp.HookTool),
-			"Stop": hook(faninmcp.HookStop), "SessionEnd": hook(faninmcp.HookEnd), "SessionStart": hook(faninmcp.HookStart)},
+			"Stop": hook(faninmcp.HookStop), "SessionEnd": hook(faninmcp.HookEnd), "SessionStart": hook(faninmcp.HookStart),
+			"PermissionRequest": hook(faninmcp.HookPermission)},
 		Permissions: permissions{Deny: deniedClaude}}
 	if diff := cmp.Diff(wantSettings, readSettings(t, paths.Settings)); diff != "" {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)

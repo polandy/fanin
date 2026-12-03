@@ -66,7 +66,7 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		return fmt.Errorf("%w: run %s of question %q is %s; cancel the task or answer a newer question",
 			ErrNoWorker, run.ID, q.ID, run.State)
 	}
-	if q.Kind == model.QuestionTool {
+	if q.Kind.AnswerInResult() {
 		return nil
 	}
 	h := handle(q.Project, run)

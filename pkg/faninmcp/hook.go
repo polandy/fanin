@@ -1,6 +1,7 @@
 package faninmcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,17 +14,19 @@ import (
 type HookEvent string
 
 // The hook events: every tool call, the end of a turn, the end of the session (SCENARIOS AW-21, AW-22), a Bash
-// call about to run (guard) and the start of the session (SCENARIOS GD-1 to GD-5).
+// call about to run (guard), the start of the session (SCENARIOS GD-1 to GD-5) and a permission prompt (PM-4).
 const (
 	HookTool  HookEvent = "tool"
 	HookStop  HookEvent = "stop"
 	HookEnd   HookEvent = "end"
 	HookGuard HookEvent = "guard"
 	HookStart HookEvent = "start"
+	// HookPermission is a permission prompt the worker is about to show.
+	HookPermission HookEvent = "permission"
 )
 
 // HookEvents lists every HookEvent.
-var HookEvents = []HookEvent{HookTool, HookStop, HookEnd, HookGuard, HookStart}
+var HookEvents = []HookEvent{HookTool, HookStop, HookEnd, HookGuard, HookStart, HookPermission}
 
 // HookDecisionBlock is Claude Code's Stop-hook decision that keeps the session going.
 const HookDecisionBlock = "block"
@@ -47,12 +50,18 @@ type Hook struct {
 	Reason string `json:"reason,omitempty"`
 	// Command is the Bash command a guard event is about to run.
 	Command string `json:"command,omitempty"`
+	// Tool is the tool a permission event asks about; Input is its command, file path or directory, empty for a tool
+	// without one.
+	Tool  string `json:"tool,omitempty"`
+	Input string `json:"input,omitempty"`
 }
 
-// HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason, Deny refuses the guarded command
-// with Reason, and Context is what a start event adds to the session.
+// HookAnswer is the daemon's answer to a Hook; Block refuses a stop with Reason, Deny refuses the guarded command or
+// the permission with Reason, Allow approves the permission, and Context is what a start event adds to the session.
+// A permission answer with neither Allow nor Deny leaves the prompt to the worker's dialog.
 type HookAnswer struct {
 	Block   bool   `json:"block"`
+	Allow   bool   `json:"allow,omitempty"`
 	Deny    bool   `json:"deny,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Context string `json:"context,omitempty"`
@@ -62,15 +71,26 @@ type HookAnswer struct {
 const (
 	HookNamePreTool      = "PreToolUse"
 	HookNameSessionStart = "SessionStart"
+	HookNamePermission   = "PermissionRequest"
 	HookPermissionDeny   = "deny"
+	// HookBehaviorAllow and HookBehaviorDeny are the behaviors of a PermissionRequest decision.
+	HookBehaviorAllow = "allow"
+	HookBehaviorDeny  = "deny"
 )
+
+// HookDecisionOut is the decision a PermissionRequest hook prints.
+type HookDecisionOut struct {
+	Behavior string `json:"behavior"`
+	Message  string `json:"message,omitempty"`
+}
 
 // HookSpecific is the hookSpecificOutput a guard or start event prints.
 type HookSpecific struct {
-	HookEventName            string `json:"hookEventName"`
-	PermissionDecision       string `json:"permissionDecision,omitempty"`
-	PermissionDecisionReason string `json:"permissionDecisionReason,omitempty"`
-	AdditionalContext        string `json:"additionalContext,omitempty"`
+	HookEventName            string           `json:"hookEventName"`
+	PermissionDecision       string           `json:"permissionDecision,omitempty"`
+	PermissionDecisionReason string           `json:"permissionDecisionReason,omitempty"`
+	AdditionalContext        string           `json:"additionalContext,omitempty"`
+	Decision                 *HookDecisionOut `json:"decision,omitempty"`
 }
 
 // HookSpecificOutput wraps HookSpecific as Claude Code reads it.
@@ -84,6 +104,12 @@ func (a HookAnswer) Output(event HookEvent) HookSpecificOutput {
 	case event == HookGuard && a.Deny:
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny,
 			PermissionDecisionReason: a.Reason}}
+	case event == HookPermission && a.Allow:
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePermission,
+			Decision: &HookDecisionOut{Behavior: HookBehaviorAllow}}}
+	case event == HookPermission && a.Deny:
+		return HookSpecificOutput{HookSpecific{HookEventName: HookNamePermission,
+			Decision: &HookDecisionOut{Behavior: HookBehaviorDeny, Message: a.Reason}}}
 	case event == HookStart && a.Context != "":
 		return HookSpecificOutput{HookSpecific{HookEventName: HookNameSessionStart, AdditionalContext: a.Context}}
 	}
@@ -100,8 +126,11 @@ type HookDecision struct {
 type hookInput struct {
 	StopHookActive bool   `json:"stop_hook_active"`
 	Reason         string `json:"reason"`
+	ToolName       string `json:"tool_name"`
 	ToolInput      struct {
-		Command string `json:"command"`
+		Command  string `json:"command"`
+		FilePath string `json:"file_path"`
+		Path     string `json:"path"`
 	} `json:"tool_input"`
 }
 
@@ -122,6 +151,9 @@ func ParseHookInput(event HookEvent, data []byte) (Hook, error) {
 		h.Reason = in.Reason
 	case HookGuard:
 		h.Command = in.ToolInput.Command
+	case HookPermission:
+		h.Tool = in.ToolName
+		h.Input = cmp.Or(in.ToolInput.Command, in.ToolInput.FilePath, in.ToolInput.Path)
 	}
 	return h, nil
 }

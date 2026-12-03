@@ -162,7 +162,7 @@ func (t *Tx) closeRunToolQuestions(ctx context.Context, run model.RunID, state m
 		return err
 	}
 	for _, q := range open {
-		if q.Kind != model.QuestionTool {
+		if !q.Kind.AnswerInResult() {
 			continue
 		}
 		if err := t.AnswerQuestion(ctx, q.ID, fmt.Sprintf("%srun %s is %s", RunEndedAnswer, run, state),

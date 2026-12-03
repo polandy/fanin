@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,14 +102,21 @@ var hookSignals = []struct {
 	matcher string
 	signal  faninmcp.HookEvent
 	guard   bool
+	// owner marks the hook that may wait for the owner and gets PermissionWait.
+	owner bool
 }{
-	{"PreToolUse", "", faninmcp.HookTool, false}, {"PreToolUse", BashMatcher, faninmcp.HookGuard, true},
-	{"PostToolUse", "", faninmcp.HookTool, false}, {"Stop", "", faninmcp.HookStop, false},
-	{"SessionStart", "", faninmcp.HookStart, false}, {"SessionEnd", "", faninmcp.HookEnd, false},
+	{"PreToolUse", "", faninmcp.HookTool, false, false}, {"PreToolUse", BashMatcher, faninmcp.HookGuard, true, false},
+	{"PostToolUse", "", faninmcp.HookTool, false, false}, {"Stop", "", faninmcp.HookStop, false, false},
+	{"SessionStart", "", faninmcp.HookStart, false, false}, {"SessionEnd", "", faninmcp.HookEnd, false, false},
+	{"PermissionRequest", "", faninmcp.HookPermission, false, true},
 }
 
+// PermissionWait is the timeout of the permission hook in Claude Code, in seconds: it lasts while the owner decides.
+const PermissionWait = 24 * 60 * 60
+
 type permissions struct {
-	Deny []string `json:"deny"`
+	Allow []string `json:"allow"`
+	Deny  []string `json:"deny"`
 }
 
 type claudeSettings struct {
@@ -146,12 +154,15 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunP
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
-		Hooks: map[string][]hookGroup{}, Permissions: permissions{Deny: deniedClaude}}
+		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deniedClaude}}
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
 		timeout := HookTimeoutSec
 		if h.guard {
 			timeout = max(timeout, int(time.Duration(p.PushVerifyTimeout).Seconds()))
+		}
+		if h.owner {
+			timeout = PermissionWait
 		}
 		settings.Hooks[h.event] = append(settings.Hooks[h.event], hookGroup{Matcher: h.matcher,
 			Hooks: []hookCommand{{Type: HookType, Command: hook, Timeout: timeout}}})

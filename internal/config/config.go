@@ -260,8 +260,16 @@ type Project struct {
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
+	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
+	Permissions Permissions `yaml:"permissions"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
+}
+
+// Permissions are a project's rules for the permission prompts of its workers.
+type Permissions struct {
+	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
+	Allow []string `yaml:"allow"`
 }
 
 // VerifyRun is a project's verify_run block with the schema defaults applied.

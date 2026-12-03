@@ -66,6 +66,7 @@
     "/settings/model": "projects/alpha.yaml:6",
     "/settings/oc_merge": "default",
     "/settings/path": "projects/alpha.yaml:1",
+    "/settings/permissions/allow": "default",
     "/settings/post_merge_fail": "default",
     "/settings/post_merge_hook": "projects/alpha.yaml:10",
     "/settings/post_merge_hook_timeout": "default",
@@ -127,6 +128,19 @@
     "model": "sonnet",
     "oc_merge": "auto",
     "path": "/path/to/repo",
+    "permissions": {
+      "allow": [
+        "Read",
+        "Glob",
+        "Grep",
+        "Bash(git status*)",
+        "Bash(git diff*)",
+        "Bash(git log*)",
+        "Bash(git show*)",
+        "Bash(ls*)",
+        "mcp__fanin"
+      ]
+    },
     "post_merge_fail": "hold_merges",
     "post_merge_hook": "/path/to/repo/scripts/deploy.sh",
     "post_merge_hook_timeout": "30m0s",

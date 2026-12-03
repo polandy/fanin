@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
-	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
@@ -60,8 +59,7 @@ func newEnv(t *testing.T, allow ...string) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	o := owner.New(st, noDelivery{}, nil)
-	cfg := config.Config{Projects: []config.Project{{Name: proj, Permissions: config.Permissions{Allow: allow}}}}
-	svc, err := New(Deps{Config: cfg, Runs: report.New(st, clk, nil), Questions: o, Store: st})
+	svc, err := New(Deps{Allow: func(p string) ([]string, bool) { return allow, p == proj }, Runs: report.New(st, clk, nil), Questions: o, Store: st})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +114,7 @@ func TestDecide(t *testing.T) {
 		if len(evs) != 1 || evs[0].Detail != "Bash: git status -s" || evs[0].TaskID != taskID || evs[0].RunID != runID {
 			t.Errorf("permission_approved events = %+v, want one for %q", evs, "Bash: git status -s")
 		}
-		open, err := e.st.OpenRunQuestions(ctx, runID)
+		open, err := e.st.OpenQuestions(ctx)
 		if err != nil || len(open) != 0 {
 			t.Errorf("open questions = %+v, %v; want none", open, err)
 		}
@@ -178,7 +176,7 @@ func TestDecide(t *testing.T) {
 	})
 	t.Run("PM-4_project_without_config_asks_the_owner", func(t *testing.T) {
 		e := newEnv(t)
-		e.svc.d.Config = config.Config{}
+		e.svc.d.Allow = func(string) ([]string, bool) { return nil, false }
 		ch := e.decideAsync(t, bash("git status"))
 		q := e.waitQuestion(t)
 		if q.Kind != model.QuestionPermission {

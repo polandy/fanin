@@ -60,6 +60,8 @@ const (
 	ruleGlob        = "glob-valid"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
+	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
+	ruleAllowRule = "allow-rule"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
