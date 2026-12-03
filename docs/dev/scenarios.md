@@ -2740,6 +2740,24 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   at fanind start; never by name.
 - Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
 
+**VF-15**
+- Given: a skill's `features/` directory of Markdown files with YAML frontmatter (`name`, `paths`) and a body.
+- Then: each parses into a feature; an unreadable directory, missing or unknown frontmatter, an empty name or paths, a
+  bad glob or a repeated name is an error naming the file and the key.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-16**
+- Given: a PR's changed files and the feature map.
+- Then: a diff only under `.claude/skills/verify-*/` is exempt; a docs-only diff is skipped; otherwise the features
+  whose paths match run, and a code file that matches none selects every feature.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-17**
+- Given: changed files and the feature map.
+- Then: `Unmapped` lists the code files no feature covers; `TouchedWithoutUpdate` lists the features whose paths
+  changed while no feature file did.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:

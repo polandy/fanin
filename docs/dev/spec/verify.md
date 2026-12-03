@@ -45,6 +45,10 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 - **Which PRs.** A PR needs a run when a changed file matches `required_for`. A diff that only touches docs
   (`docs/`, `*.md`) is skipped and gets `fanin/verify` success with the description `docs only`. When the diff
   cannot be read or the skill cannot map it to features, the agent runs every feature (VF-8).
+  `internal/verify/featuremap` parses the skill's `features/*.md` (frontmatter `name` and `paths`, unknown keys are
+  an error, VF-15) and selects by the `internal/scope` globs: docs-only skips, a skill-only diff is exempt, a code
+  file no feature covers selects all (VF-16). `Unmapped` and `TouchedWithoutUpdate` serve the maintenance check
+  (VF-17).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
   skill it changes is the one that would verify it. The status is success with the description `bootstrap` (VF-9).
 - **Status.** The status context is `fanin/verify`, set `pending` when the run starts, then by the verdict.
