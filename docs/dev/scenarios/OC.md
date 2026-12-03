@@ -146,3 +146,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a PR task whose owner answered a question (fanin_ask or pane) that waived a review finding, e.g. the test-first commit order.
 - Then: every fanin review of that task carries the answered questions in an `Owner decisions (waivers)` part of its prompt, and the review does not list what they waived as a blocker, so fanin/review no longer stays red on it and the task is not paused with the same question again. Open questions and questions fanin closed itself waive nothing; an unreadable question store fails the review run (retried, then the owner).
 - Source: fanin#163. Test: `internal/review/waiver_test.go`, `cmd/fanind/review_waiver_test.go`. Mark: CHANGES.
+
+**OC-21**
+- Given: a reviewable head (green CI, no `fanin/review`) of a PR task whose branch is behind `origin/<base>` and has a
+  worktree.
+- Then: before the review starts, fanind merges the base into the branch and pushes (PR hygiene, PH-2). The old head
+  gets no review; the gate reads again, waits for CI on the merged head (OC-13) and the review runs once on it. A
+  head that is not behind is reviewed at once. A conflicting base starts no review and the gate reads again after
+  `gate.WatchInterval` (PH-3, CF-1); a failed catch-up asks the owner once (PH-4). Source: the owner-reviewed project-potential
+  report of 2026-12-02 (42 'not ready' verdicts: 23 'CI still running', 19 'branch behind main'). Test:
+  `internal/sched/review_catchup_test.go`. Mark: CHANGES.
