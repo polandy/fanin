@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"fmt"
 	"context"
 	"errors"
 	"strings"
@@ -503,11 +504,30 @@ func TestParse(t *testing.T) {
 
 func TestLatestText(t *testing.T) {
 	c := func(body string) forge.Comment { return forge.Comment{Body: body} }
-	t.Run("GH-10_the_newest_review_comment_wins_cut_to_the_limit", func(t *testing.T) {
-		long := "## PR quality review\n" + strings.Repeat("word ", review.TextLimit) + "\n\nMerge readiness: Not ready"
+	t.Run("GH-10_the_nudge_carries_every_blocker_of_a_long_review", func(t *testing.T) {
+		var blockers []string
+		for i := 0; i < 5; i++ {
+			blockers = append(blockers, fmt.Sprintf("- BLOCKER-%d must change", i))
+		}
+		long := "## PR quality review\n\n### Summary\n" + strings.Repeat("word ", 760) + "\n\n### Findings\n- FINDING-A minor\n\n" +
+			"### Blockers\n" + strings.Join(blockers, "\n") + "\n\nMerge readiness: Not ready"
 		got, err := review.LatestText([]forge.Comment{c(readyBody), c("thanks"), c(long), c("lgtm")})
-		if err != nil || len([]rune(got)) != review.TextLimit || !strings.HasPrefix(got, "## PR quality review") {
-			t.Errorf("LatestText = %d runes, %v; want %d runes of the long review", len(got), err, review.TextLimit)
+		if err != nil || !strings.HasPrefix(got, "## PR quality review") {
+			t.Fatalf("LatestText = %q, %v; want the long review", got, err)
+		}
+		for i := range blockers {
+			if !strings.Contains(got, fmt.Sprintf("BLOCKER-%d", i)) {
+				t.Errorf("nudge lacks BLOCKER-%d", i)
+			}
+		}
+		if bi, fi, si := strings.Index(got, "BLOCKER-0"), strings.Index(got, "FINDING-A"), strings.Index(got, "word word"); !(bi < fi && fi < si) {
+			t.Errorf("order blockers %d, findings %d, summary %d; want blockers, findings, rest", bi, fi, si)
+		}
+		if !strings.HasSuffix(got, "Merge readiness: Not ready") {
+			t.Errorf("nudge %q does not end with the verdict", got[len(got)-40:])
+		}
+		if ob := review.OpenBlockers(got); strings.Contains(ob, "FINDING-A") || !strings.Contains(ob, "BLOCKER-4") {
+			t.Errorf("OpenBlockers = %q; want the blockers only", ob)
 		}
 	})
 	t.Run("GH-10_no_review_comment_is_unreadable", func(t *testing.T) {
