@@ -75,6 +75,7 @@ fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is 
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
+fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
@@ -204,6 +205,26 @@ task's question (for example `retry gate`).
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
+
+## Verify init
+
+`fanin verify init <project> [--app NAME]` sets up the verify skill of a project that has a `verify_run` block
+([configuration](configuration.md)). It queues one normal PR task for a worker. The worker runs the
+`create-verification-skill` that fanind provisions into its worktree, writes `.claude/skills/verify-<app>/`, proves
+it with one real end-to-end run and attaches the evidence summary to the PR body. The task's `allowed_paths` are
+`.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`.
+`--app` defaults to the `verify_run.skill` name without `verify-`; when given, `verify-<app>` must equal
+`verify_run.skill`.
+
+It refuses, queueing nothing, and names the fix when:
+
+- the project has no `verify_run` block: add one with `skill: verify-<app>`;
+- `--app` does not match `verify_run.skill`: set `verify_run.skill: verify-<app>` or drop `--app`;
+- the skill dir is already on `origin/<base>`: edit it in a normal PR or delete it there, then run init again;
+- the project is paused: `fanin resume <project>`;
+- git cannot read `origin/<base>`: fix the checkout (`git fetch origin`) and retry.
+
+Review and merge the PR like any other; the skill dir is exempt from the verify run itself (bootstrap).
 
 ## Opencode PRs
 

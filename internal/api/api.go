@@ -112,6 +112,8 @@ type Config struct {
 	Placement []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
+	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
+	VerifyInit VerifyInit
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.

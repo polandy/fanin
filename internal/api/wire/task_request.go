@@ -23,3 +23,9 @@ type TaskRequest struct {
 	// FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor string `json:"fix_for,omitempty"`
 }
+
+// VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.
+type VerifyInitRequest struct {
+	// App names the app whose verify skill to write; empty takes it from verify_run.skill.
+	App string `json:"app,omitempty"`
+}

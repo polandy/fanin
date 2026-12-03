@@ -2776,6 +2776,34 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: `Provision` returns an error matching `ErrProvision` that names the path and the cause.
 - Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
 
+**VF-21**
+- Given: `fanin verify init <project> [--app NAME]` for a project with `verify_run`, its skill dir not on `origin/<base>`
+  and no pause.
+- Then: a normal queued PR-shape owner task is created through intake with label `verify-init`, `allowed_paths`
+  `.claude/skills/verify-*/**` and a generated prompt: run the provisioned `create-verification-skill`, write
+  `.claude/skills/verify-<app>/`, prove it with one real end-to-end run, attach the evidence summary to the PR body, and
+  never touch app code. `--app` defaults to the skill name without `verify-`.
+- Source: issue #176. Test: `internal/verifyinit/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-22**
+- Given: `verify init` for a project without `verify_run`, with `--app` naming another dir than `verify_run.skill`,
+  whose skill dir is already on `origin/<base>`, that is paused, or whose git cannot answer.
+- Then: it is refused, nothing is queued, and the error names the fix (add the block, set `verify_run.skill`, edit or
+  delete the existing skill dir, `fanin resume`, fix git). An unreadable git is never "the dir is absent".
+- Source: issue #176. Test: `internal/verifyinit/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-23**
+- Given: `POST /api/v1/projects/{p}/verify/init` and the CLI `fanin verify init`.
+- Then: the route answers 201 with the task, 409 `conflict` for a refusal of VF-22, 404 for an unknown project; the CLI
+  prints the task ID and wraps the daemon's answer.
+- Source: issue #176. Test: `internal/api/verifyinit_route_test.go`, `cmd/fanin/cmd_verify_test.go`. Mark: CHANGES (new).
+
+**VF-24**
+- Given: a run of a task labelled `verify-init`.
+- Then: after its worktree is prepared, the scheduler provisions `create-verification-skill` into it before the worker
+  starts; a failed provision fails the spawn closed, and a daemon without a provisioner fails it too.
+- Source: issue #176. Test: `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
+
 ## 37. Quality ladder
 
 Every quality requirement moves as far down as it can: compiler, deterministic checks, verification, review skills,

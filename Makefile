@@ -3,12 +3,12 @@ GO_PKGS := $(patsubst %,./%/...,$(GO_DIRS))
 COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
+.PHONY: ci check-ratchet build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
 	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint
 
 # The local CI mirror: green before every push.
 ci: fmt-check shell-check workflow-lint script-test vet check-no-sleeps check-file-size docs-check skills-check vendor-check build test test-shuffle \
-	coverage lint vuln schema-check private-check private-check-history scenario-check
+	coverage lint check-ratchet vuln schema-check private-check private-check-history scenario-check
 
 vendor-check:
 	go mod tidy
@@ -63,6 +63,10 @@ check-no-sleeps:
 
 check-file-size:
 	scripts/check-file-size.sh 400 scripts/file-size-exceptions.txt $(GO_DIRS)
+
+# No quality number gets worse; a better one lowers quality/baseline.json in the same PR.
+check-ratchet:
+	scripts/check-ratchet.sh quality/baseline.json
 
 docs-check:
 	scripts/check-docs-links.sh

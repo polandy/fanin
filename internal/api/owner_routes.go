@@ -39,6 +39,8 @@ const (
 
 	shapePriority = `{"priority": "high|normal"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
+
+	shapeVerifyInit = `{"app": "<name>"} or no body`
 )
 
 func init() { RegisterBuiltin(registerOwner) }

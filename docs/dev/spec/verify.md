@@ -129,6 +129,17 @@ that writes a project's verify skill) and the verify run call it before the agen
 - **Failure.** Any failure is an error matching `skills.ErrProvision`, naming the path and the cause, and the run
   does not start (VF-20).
 
+### Setup run
+
+`fanin verify init <project> [--app NAME]` (`internal/verifyinit`, route `POST /api/v1/projects/{p}/verify/init`)
+queues the setup task through intake: a PR-shape owner task labelled `verify-init` (`model.LabelVerifyInit`) with
+`allowed_paths` `.claude/skills/verify-*/**` and a generated prompt that tells the worker to run the provisioned
+skill, write `.claude/skills/verify-<app>/`, prove it with one real end-to-end run, attach the evidence summary to the
+PR body and leave app code alone (VF-21). It refuses, naming the fix, a project without `verify_run`, an `--app` that
+differs from `verify_run.skill`, a skill dir already on `origin/<base>`, a paused project and an unreadable git
+(VF-22). The scheduler provisions `create-verification-skill` into the worktree of each run of a `verify-init` task
+after the worktree is prepared (`sched.Deps.Skills`); a failed or missing provisioner fails the spawn (VF-24).
+
 ### The skill
 
 The embedded skill tells the agent to generate `.claude/skills/verify-<app>/` with a `SKILL.md` of six sections,
