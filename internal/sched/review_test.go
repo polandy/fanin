@@ -282,11 +282,16 @@ func TestFaninReview(t *testing.T) {
 	})
 }
 
-// failures counts the failed review runs the scheduler logged.
+// failures counts the failed review runs of a1 whose end is committed, retry timer included.
 func (r *mergeRig) failures() func() int {
 	return func() int {
-		logs := r.logs.String()
-		return strings.Count(logs, ReviewFailed) + strings.Count(logs, ReviewTimedOut)
+		n := 0
+		for _, a := range r.attrs("a1", model.EventReviewResult) {
+			if a[model.AttrVerdict] == string(model.ReviewFailed) {
+				n++
+			}
+		}
+		return n
 	}
 }
 
