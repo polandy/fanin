@@ -12,7 +12,7 @@ import (
 func TestSettingsAllowlist(t *testing.T) {
 	run := model.Run{ID: "d1-run-1", Token: testToken}
 	p := config.Project{Permissions: config.Permissions{Allow: []string{"Read", "Bash(git status*)"}}}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:7"}.Prepare(t.Context(), p, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), p, run)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestSettingsAllowlist(t *testing.T) {
 		}
 	})
 	t.Run("PM-2_no_allowlist_writes_an_empty_list", func(t *testing.T) {
-		paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:7"}.Prepare(t.Context(), config.Project{}, run)
+		paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,3 +66,6 @@ func TestSettingsAllowlist(t *testing.T) {
 		}
 	})
 }
+
+// testDaemonURL is a daemon address no test dials.
+const testDaemonURL = "http://127.0.0.1:7"

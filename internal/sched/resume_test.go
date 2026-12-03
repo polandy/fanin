@@ -190,7 +190,7 @@ func readSettings(t *testing.T, path string) claudeSettings {
 
 func TestFilesPrepare(t *testing.T) {
 	dir := t.TempDir()
-	f := Files{Dir: dir, DaemonURL: "http://127.0.0.1:7"}
+	f := Files{Dir: dir, DaemonURL: testDaemonURL}
 	run := model.Run{ID: "a1-run-1", Token: "secret"}
 	paths, err := f.Prepare(t.Context(), config.Project{}, run)
 	if err != nil {

@@ -26,7 +26,7 @@ func readJSONFile(t *testing.T, path string, v any) {
 // TestWorkerCannotApproveItself covers SP-13.
 func TestWorkerCannotApproveItself(t *testing.T) {
 	run := model.Run{ID: "d1-run-1", Token: testToken}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:7"}.Prepare(t.Context(), config.Project{}, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run)
 	if err != nil {
 		t.Fatal(err)
 	}
