@@ -160,8 +160,7 @@ type Scheduler struct {
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
-	// reviewed is the head each task's last review posted on and reviewFails the failed runs on the head reviewed
-	// last.
+	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
