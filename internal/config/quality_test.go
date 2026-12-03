@@ -44,7 +44,7 @@ func TestLoadQualityRefusedQL2(t *testing.T) {
 			name, yaml string
 			want       []string
 		}{
-			{"unknown_key", qualityMirrorYAML + "  colour: blue\n", []string{"/quality", unknownKey}},
+			{"unknown_quality_key", qualityMirrorYAML + "  colour: blue\n", []string{"/quality", unknownKey}},
 			{"no_mirror", "quality:\n  report: r\n", []string{"/quality", "mirror"}},
 			{"empty_mirror", "quality:\n  mirror: \"\"\n", []string{"/quality/mirror"}},
 			{"unknown_preset", qualityMirrorYAML + "  preset: [cobol]\n", []string{"/quality/preset/0"}},
