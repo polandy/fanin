@@ -139,6 +139,43 @@ func TestMetrics(t *testing.T) {
 		}
 	})
 
+	t.Run("QL-15_findings_are_counted_by_rule_and_layer", func(t *testing.T) {
+		st := openStore(t)
+		transition(t, st, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			for _, d := range []string{
+				`{"rule":"wrap-errors","layer":"check","path":"a.go","severity":"major"}`,
+				`{"rule":"wrap-errors","layer":"check","path":"b.go","severity":"minor"}`,
+				`{"rule":"new-key","layer":"human","path":"c.go","severity":"minor"}`,
+			} {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewFinding, Project: projAlpha,
+					TaskID: "a1", Detail: d}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		_, _, body := scrape(t, st)
+		for _, want := range []string{
+			"# TYPE fanin_review_findings_total counter",
+			`fanin_review_findings_total{project="alpha",rule="wrap-errors",layer="check"} 2`,
+			`fanin_review_findings_total{project="alpha",rule="new-key",layer="human"} 1`,
+		} {
+			if !hasLine(body, want) {
+				t.Errorf("metrics lack %q:\n%s", want, body)
+			}
+		}
+	})
+
+	t.Run("QL-15_unreadable_findings_are_a_500_never_partial_numbers", func(t *testing.T) {
+		code, _, body := scrape(t, findingBroken{openStore(t)})
+		if code != http.StatusInternalServerError || !strings.Contains(body, errBroken.Error()) {
+			t.Errorf("GET /metrics = %d %q, want 500 with the error", code, body)
+		}
+	})
+
 	t.Run("OB-1_unreadable_store_is_a_500_never_partial_numbers", func(t *testing.T) {
 		code, _, body := scrape(t, brokenSource{})
 		if code != http.StatusInternalServerError {
@@ -157,6 +194,16 @@ type brokenSource struct{}
 func (brokenSource) TaskCounts(context.Context) ([]store.Count, error)  { return nil, errBroken }
 func (brokenSource) RunCounts(context.Context) ([]store.Count, error)   { return nil, errBroken }
 func (brokenSource) EventCounts(context.Context) ([]store.Count, error) { return nil, errBroken }
+func (brokenSource) FindingCounts(context.Context) ([]store.FindingCount, error) {
+	return nil, errBroken
+}
+
+// findingBroken reads everything but the findings.
+type findingBroken struct{ metrics.Source }
+
+func (findingBroken) FindingCounts(context.Context) ([]store.FindingCount, error) {
+	return nil, errBroken
+}
 
 func newRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
 

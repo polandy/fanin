@@ -35,35 +35,35 @@ func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Log
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
 func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (string,
-	error) {
+	[]model.Finding, error) {
 	client, kind, err := r.forges.res.For(p.Name)
 	if err != nil {
-		return "", fmt.Errorf("fanind: forge of project %s for the review of PR #%d: %w", p.Name, pr, err)
+		return "", nil, fmt.Errorf("fanind: forge of project %s for the review of PR #%d: %w", p.Name, pr, err)
 	}
 	f, ok := client.(review.Forge)
 	if kind != forge.KindGitHub || !ok {
-		return "", fmt.Errorf("%w: project %s is on a %s forge; fanin reviews GitHub projects only, review its PR "+
+		return "", nil, fmt.Errorf("%w: project %s is on a %s forge; fanin reviews GitHub projects only, review its PR "+
 			"#%d by hand", forge.ErrInvalidRequest, p.Name, kind, pr)
 	}
 	repo, err := r.forges.repo(ctx, p)
 	if err != nil {
-		return "", fmt.Errorf("fanind: repo of project %s for the review of PR #%d: %w", p.Name, pr, err)
+		return "", nil, fmt.Errorf("fanind: repo of project %s for the review of PR #%d: %w", p.Name, pr, err)
 	}
 	cfg, err := reviewConfig(p)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	waivers, err := taskWaivers(ctx, r.st, run.TaskID)
 	if err != nil {
-		return "", fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+		return "", nil, fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
 	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
 		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
 		Waivers: waivers})
 	if err != nil {
-		return "", fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
+		return "", nil, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
-	return res.HeadSHA, nil
+	return res.HeadSHA, res.Findings, nil
 }
 
 // reviewConfig maps the project's review settings and review_checks to the review's config.

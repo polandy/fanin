@@ -188,7 +188,7 @@ func (r *renderSetup) review() (review.Result, error) {
 }
 
 const inspectedBody = "## PR quality review\n\n- Layout fine at both widths.\n\n**Inspected:** `" + shotWide +
-	"`, `" + shotNarrow + "`\n\nMerge readiness: Ready"
+	"`, `" + shotNarrow + "`\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
 
 func TestReviewRenderOC10(t *testing.T) {
 	t.Run("OC-10_screenshots_are_hashed_attached_and_listed_as_inspected", func(t *testing.T) {
@@ -227,7 +227,7 @@ func TestReviewRenderOC10(t *testing.T) {
 		}
 	})
 	t.Run("OC-10_a_review_that_misses_a_file_is_retried_naming_it", func(t *testing.T) {
-		partial := "## PR quality review\n\nInspected: " + shotWide + "\n\nMerge readiness: Ready"
+		partial := "## PR quality review\n\nInspected: " + shotWide + "\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
 		r := newRenderSetup(t, nil, []forge.Comment{comment(9, partial)}, []forge.Comment{comment(9, inspectedBody)})
 		r.script(testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		if _, err := r.review(); err != nil {
