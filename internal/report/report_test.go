@@ -537,3 +537,39 @@ func TestRefuseCommits(t *testing.T) {
 		}
 	})
 }
+
+// TestSecondResultIsLate covers SCENARIOS WD-14: a further result on a reported run is a late result, never an overwrite.
+func TestSecondResultIsLate(t *testing.T) {
+	first := model.Result{Kind: model.ResultDonePR, PR: 42}
+	for _, second := range []model.Result{
+		{Kind: model.ResultBlocked, Text: "stuck", Reason: model.BlockedNeedsDecision},
+		{Kind: model.ResultPushed, Branch: branchX},
+		{Kind: model.ResultNothing, Text: "nothing to do"},
+	} {
+		t.Run(string(second.Kind), func(t *testing.T) {
+			ctx := context.Background()
+			e := newEnv(t)
+			if err := e.svc.Report(ctx, "r2", curToken, first); err != nil {
+				t.Fatalf("first Report = %v", err)
+			}
+			e.clk.Advance(2 * time.Second)
+			err := e.svc.Report(ctx, "r2", curToken, second)
+			if !errors.Is(err, ErrResultStands) {
+				t.Fatalf("second Report = %v, want ErrResultStands", err)
+			}
+			if !strings.Contains(err.Error(), "first result stands") {
+				t.Errorf("error %q does not say the first result stands", err)
+			}
+			if diff := cmp.Diff(&first, e.result(t, "r2")); diff != "" {
+				t.Errorf("run result (-want +got):\n%s", diff)
+			}
+			got := e.events(t, model.EventLateResult)
+			if len(got) != 1 || got[0].RunID != "r2" || got[0].Detail != string(second.Kind) {
+				t.Errorf("late_result events = %v, want one of r2 (%s)", got, second.Kind)
+			}
+			if got := e.events(t, model.EventResultReported); len(got) != 1 {
+				t.Errorf("result_reported events = %d, want 1", len(got))
+			}
+		})
+	}
+}
