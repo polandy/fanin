@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -37,6 +38,19 @@ func reviewRedPR() forge.PR {
 	pr := greenPR()
 	pr.Checks[1].State, pr.Checks[1].Description = forge.CheckFailure, reviewNote
 	return pr
+}
+
+// headed is pr at the head commit sha.
+func headed(pr forge.PR, sha string) forge.PR {
+	pr.HeadSHA = sha
+	return pr
+}
+
+// reviewRound answers a review red on a new head and runs redRound.
+func (r *mergeRig) reviewRound(run model.Run, n int) string {
+	r.t.Helper()
+	r.f.answer(headed(reviewRedPR(), fmt.Sprintf("head%d", n)))
+	return r.redRound(run, n)
 }
 
 // noChecksPR is a Gitea PR without any status.
@@ -465,6 +479,46 @@ func TestPRRedReviewText(t *testing.T) {
 	})
 }
 
+func TestPRReviewNudgeOnce(t *testing.T) {
+	// see SCENARIOS GH-10
+	t.Run("GH-10_a_review_already_nudged_on_the_same_head_is_not_sent_again_nor_counted", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), headed(reviewRedPR(), "head1"))
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.report(run, donePR)
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
+			t.Errorf("nudges sent = %d, want the one", got)
+		}
+		if got := r.run(run.ID).Budget.ReviewNudges; got != 1 {
+			t.Errorf("review nudges counted = %d, want 1", got)
+		}
+		r.f.answer(headed(reviewRedPR(), "head2"))
+		r.advance(ReviewRepoll)
+		r.nudgedWith(run, 2)
+		if got := r.run(run.ID).Budget.ReviewNudges; got != 2 {
+			t.Errorf("review nudges counted = %d, want 2", got)
+		}
+	})
+
+	t.Run("GH-10_a_review_that_never_changes_pauses_after_the_repolls", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), headed(reviewRedPR(), "head1"))
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.report(run, donePR)
+		for i := 0; i < ReviewRepolls && !r.taskIn("a1", model.TaskPaused)(); i++ {
+			r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+			r.advance(ReviewRepoll)
+		}
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
+			t.Errorf("nudges sent = %d, want the one", got)
+		}
+	})
+}
+
 func TestPRPausedReviewBlockers(t *testing.T) {
 	long := "## PR quality review\n### Blockers\n" + strings.Repeat("blocker ", 400) + "\n\nMerge readiness: Not ready"
 	for _, tc := range []struct {
@@ -491,7 +545,7 @@ func TestPRPausedReviewBlockers(t *testing.T) {
 			r.start()
 			run := r.startPR("a1", "")
 			for i := 1; i <= ReviewNudges; i++ {
-				r.redRound(run, i)
+				r.reviewRound(run, i)
 			}
 			r.report(run, donePR)
 			r.until(r.taskIn("a1", model.TaskPaused))
@@ -666,7 +720,7 @@ func TestPRRed(t *testing.T) {
 			r.start()
 			run := r.startPR("a1", tc.kind)
 			for i := 1; i <= ReviewNudges; i++ {
-				if text := r.redRound(run, i); !strings.Contains(text, "review: not ready: "+reviewNote) {
+				if text := r.reviewRound(run, i); !strings.Contains(text, "review: not ready: "+reviewNote) {
 					t.Errorf("review nudge %d = %q, want the reviewer's text", i, text)
 				}
 			}
