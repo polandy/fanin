@@ -24,6 +24,8 @@ const (
 const (
 	EvidenceHeader = "Evidence collected by fanind (verified)"
 	ClaimsHeader   = "Worker's report (unverified claims)"
+	// WaiversHeader heads the owner's answered questions of the task.
+	WaiversHeader = "Owner decisions (waivers)"
 )
 
 // ErrEvidence is evidence fanind cannot attach as configured; match it with errors.Is.
@@ -63,6 +65,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeFiles(&b, files)
+	writeWaivers(&b, req.Waivers)
 	writeClaim(&b, req.Claim)
 	return evidence{text: b.String(), files: files}, nil
 }
@@ -90,6 +93,18 @@ func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Reques
 		b.WriteString("- none: the forge lists no failed run on this head\n")
 	}
 	return nil
+}
+
+func writeWaivers(b *strings.Builder, ws []Waiver) {
+	if len(ws) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n## %s\n\nThe owner answered these questions on this task. A finding the owner's answer "+
+		"waived is not a blocker: do not list it under Blockers and do not make it the reason for not ready; "+
+		"you may name it once as an accepted deviation.\n\n", WaiversHeader)
+	for _, w := range ws {
+		fmt.Fprintf(b, "- question: %s\n  answer: %s\n", oneLine(w.Question, TextLimit), oneLine(w.Answer, TextLimit))
+	}
 }
 
 func writeClaim(b *strings.Builder, c *model.Result) {
