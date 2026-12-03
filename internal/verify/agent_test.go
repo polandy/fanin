@@ -42,6 +42,7 @@ const (
 	claudeBin    = "claude"
 	killBin      = "kill"
 	vFeature     = "login"
+	vShot        = "login/shot.png"
 	vPassJSON    = `{"verdict":"pass","reasons":["x"]}`
 	sigTerm      = "-TERM"
 	vFeatureFile = "---\nname: login\npaths: [\"web/**\"]\n---\nLog in.\n"
@@ -184,7 +185,7 @@ func newRig(t *testing.T) *rig {
 		Dir: filepath.Join(dir, "repo"), Evidence: filepath.Join(dir, "runs", string(vRun), "evidence"),
 		EvidenceURL: "https://fanin.example/runs/r-9/evidence"}
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
+		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{vShot, "screenshot", vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	r.v = verify.NewVerifier(headless.New(r.runner), r.runner, r.forge, r.events, r.locks,
@@ -423,7 +424,7 @@ func TestVerifySkillBrokenPostsNoStatus(t *testing.T) {
 }
 
 func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
-	good := func(r *rig) string { return r.manifest(entry{"login/shot.png", "screenshot", vFeature}) }
+	good := func(r *rig) string { return r.manifest(entry{vShot, "screenshot", vFeature}) }
 	cases := []struct {
 		name    string
 		verdict string
@@ -449,22 +450,22 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 			return r.manifest(entry{"a.png", "screenshot", "checkout"})
 		}},
 		{"traversal", vPassJSON, false, func(r *rig) string {
-			return strings.Replace(good(r), "login/shot.png", "../shot.png", 1)
+			return strings.Replace(good(r), vShot, "../shot.png", 1)
 		}},
 		{"hash mismatch", vPassJSON, false, func(r *rig) string {
 			m := good(r)
-			r.write("login/shot.png", "tampered!!!!!!!!!!!!!!!!!!!")
+			r.write(vShot, "tampered!!!!!!!!!!!!!!!!!!!")
 			return m
 		}},
 		{"listed file absent", vPassJSON, false, func(r *rig) string {
 			m := good(r)
-			if err := os.Remove(filepath.Join(r.req.Evidence, "login/shot.png")); err != nil {
+			if err := os.Remove(filepath.Join(r.req.Evidence, vShot)); err != nil {
 				t.Fatal(err)
 			}
 			return m
 		}},
 		{"manifest names itself", vPassJSON, false, func(r *rig) string {
-			return strings.Replace(good(r), "login/shot.png", "verify.json", 1)
+			return strings.Replace(good(r), vShot, "verify.json", 1)
 		}},
 	}
 	for _, c := range cases {
@@ -573,7 +574,7 @@ func TestVerifyEvidenceSurvivesAFailedRun(t *testing.T) {
 	if _, err := r.verify(); err == nil {
 		t.Fatal("want the post error")
 	}
-	for _, name := range []string{"login/shot.png", "verify.json", "evidence.json"} {
+	for _, name := range []string{vShot, "verify.json", "evidence.json"} {
 		if _, err := os.Stat(filepath.Join(r.req.Evidence, name)); err != nil {
 			t.Errorf("evidence %s gone after a failed run: %v", name, err)
 		}
@@ -581,14 +582,14 @@ func TestVerifyEvidenceSurvivesAFailedRun(t *testing.T) {
 	// and when the manifest was unreadable
 	r = newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(vPassJSON, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
+		r.writeRun(vPassJSON, r.manifest(entry{vShot, "screenshot", vFeature}))
 		r.write("evidence.json", "{")
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	if _, err := r.verify(); !errors.Is(err, verify.ErrUnreadable) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(r.req.Evidence, "login/shot.png")); err != nil {
+	if _, err := os.Stat(filepath.Join(r.req.Evidence, vShot)); err != nil {
 		t.Errorf("screenshot gone: %v", err)
 	}
 }
@@ -643,7 +644,7 @@ func TestVerifyKillsOnlyReportedPids(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)
 			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-				r.writeRun(vPassJSON, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
+				r.writeRun(vPassJSON, r.manifest(entry{vShot, "screenshot", vFeature}))
 				r.write("pids.txt", c.pids)
 				return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 			}
