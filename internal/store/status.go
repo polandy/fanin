@@ -29,7 +29,7 @@ func (s *Store) Locks(ctx context.Context) ([]model.Lock, error) {
 
 // LatestEvents returns the newest event of each project, by project.
 func (s *Store) LatestEvents(ctx context.Context) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state FROM events
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor FROM events
 		WHERE seq IN (SELECT MAX(seq) FROM events GROUP BY project) ORDER BY project`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the latest events: %w", err)

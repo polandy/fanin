@@ -149,7 +149,7 @@ test('UI-14 the detail drawer', async (t) => {
       await pick(page, 'ask');
       await page.locator('#drawer .now').waitFor();
       assert.match(await page.locator('#drawer .now').innerText(), /Which store\?/);
-      await page.locator('#drawer .now button', { hasText: 'postgres' }).click();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .now button', { hasText: 'postgres' }).click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', auth: 'Bearer ' + TOKEN,
         body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
@@ -182,7 +182,7 @@ test('UI-14 the detail drawer', async (t) => {
       await go.click();
       assert.match(await go.innerText(), /Confirm/);
       assert.deepStrictEqual(daemon.posts, [], 'the first click sends nothing');
-      await go.click();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), go.click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts.map((p) => [p.url, p.auth]), [['/api/v1/tasks/rdy/go', 'Bearer ' + TOKEN]]);
     } finally { await context.close(); }
@@ -199,7 +199,7 @@ test('UI-14 the detail drawer', async (t) => {
       await lift.click();
       assert.match(await lift.innerText(), /Confirm/);
       assert.deepStrictEqual(daemon.posts, [], 'the first click sends nothing');
-      await lift.click();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), lift.click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/holds/h1/lift']);
     } finally { await context.close(); }
@@ -210,7 +210,7 @@ test('UI-14 the detail drawer', async (t) => {
     try {
       daemon.posts.length = 0;
       await pick(page, 'bad');
-      await page.locator('#drawer .now button.resume').click();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .now button.resume').click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/bad/resume']);
     } finally { await context.close(); }
@@ -225,7 +225,7 @@ test('UI-14 the detail drawer', async (t) => {
       await cancel.click();
       assert.match(await cancel.innerText(), /Confirm/);
       assert.deepStrictEqual(daemon.posts, [], 'the first click sends nothing');
-      await cancel.click();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), cancel.click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/bad/cancel']);
     } finally { await context.close(); }

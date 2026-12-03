@@ -158,7 +158,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.ok(go.h >= TOUCH_MIN);
       await page.locator('#drawer .go').tap();
       assert.deepStrictEqual(daemon.posts, [], 'the first tap only arms go');
-      await page.locator('#drawer .go').tap();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .go').tap()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/rdy/go', body: {} }]);
     } finally { await context.close(); }
@@ -168,7 +168,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mrow[data-id="ask"]').tap();
-      await page.locator('#drawer button', { hasText: 'postgres' }).tap();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer button', { hasText: 'postgres' }).tap()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
     } finally { await context.close(); }
@@ -222,7 +222,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       await page.locator('#review .rprev').tap();
       assert.strictEqual(await page.locator('#review .rcard').getAttribute('data-key'), 'go:rdy');
       await page.locator('#review .now button', { hasText: 'Go' }).first().tap();
-      await page.locator('#review .now button', { hasText: 'Confirm go' }).tap();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#review .now button', { hasText: 'Confirm go' }).tap()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/rdy/go', body: {} }]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the review does not scroll sideways');
