@@ -39,6 +39,11 @@ const (
 	vTimeout = 30 * time.Minute
 	vOKJSON  = `{"is_error":false,"result":"done","usage":` +
 		`{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":3,"cache_read_input_tokens":7}}`
+	claudeBin    = "claude"
+	killBin      = "kill"
+	vFeature     = "login"
+	vPassJSON    = `{"verdict":"pass","reasons":["x"]}`
+	sigTerm      = "-TERM"
 	vFeatureFile = "---\nname: login\npaths: [\"web/**\"]\n---\nLog in.\n"
 )
 
@@ -72,7 +77,7 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 		return runtime.Result{}, err
 	}
 	switch {
-	case cmd.Argv[0] == "claude":
+	case cmd.Argv[0] == claudeBin:
 		return f.claude(cmd)
 	case key == "rev-parse":
 		return runtime.Result{Stdout: []byte(filepath.Join(f.dir, "exclude") + "\n")}, nil
@@ -179,7 +184,7 @@ func newRig(t *testing.T) *rig {
 		Dir: filepath.Join(dir, "repo"), Evidence: filepath.Join(dir, "runs", string(vRun), "evidence"),
 		EvidenceURL: "https://fanin.example/runs/r-9/evidence"}
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{"login/shot.png", "screenshot", "login"}))
+		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	r.v = verify.NewVerifier(headless.New(r.runner), r.runner, r.forge, r.events, r.locks,
@@ -243,7 +248,7 @@ func (r *rig) write(name, text string) {
 	}
 }
 
-func (r *rig) wt() string { return verify.VerifyWorktree(r.req.Dir, vNumber) }
+func (r *rig) wt() string { return verify.Worktree(r.req.Dir, vNumber) }
 
 func (r *rig) assertWorktreeGone() {
 	r.t.Helper()
@@ -294,11 +299,11 @@ func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) {
 	argv := r.runner.argvs()
 	var claude []string
 	for _, a := range argv {
-		if a[0] == "claude" {
+		if a[0] == claudeBin {
 			claude = a
 		}
 	}
-	wantClaude := []string{"claude", "-p", "--output-format", "json", "--model", vModel, "--allowedTools",
+	wantClaude := []string{claudeBin, "-p", "--output-format", "json", "--model", vModel, "--allowedTools",
 		strings.Join(verify.AllowedTools, ",")}
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
 		t.Errorf("claude argv (-want +got):\n%s", diff)
@@ -334,7 +339,7 @@ func TestVerifyPromptNamesSkillFeaturesAndEvidence(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"/" + vSkill, vHead, "login", r.req.Evidence, "verify.json", "evidence.json", "pids.txt"} {
+	for _, want := range []string{"/" + vSkill, vHead, vFeature, r.req.Evidence, "verify.json", "evidence.json", "pids.txt"} {
 		if !strings.Contains(stdin, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, stdin)
 		}
@@ -355,7 +360,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 		r.forge.statuses[0].Description != "docs only" || r.forge.statuses[0].Context != gate.VerifyContext {
 		t.Errorf("statuses = %+v", r.forge.statuses)
 	}
-	if r.runner.has("claude") {
+	if r.runner.has(claudeBin) {
 		t.Error("claude ran for a docs-only diff")
 	}
 	r.assertWorktreeGone()
@@ -375,7 +380,7 @@ func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) {
 		r.forge.statuses[0].State != forge.StatusSuccess {
 		t.Errorf("statuses = %+v", r.forge.statuses)
 	}
-	if r.runner.has("claude") {
+	if r.runner.has(claudeBin) {
 		t.Error("claude ran for a bootstrap diff")
 	}
 }
@@ -384,7 +389,7 @@ func TestVerifyFailPostsGenericFailure(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["login button dead at /home/andy/x token=abc123"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", "login"}))
+			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	res, err := r.verify()
@@ -418,7 +423,7 @@ func TestVerifySkillBrokenPostsNoStatus(t *testing.T) {
 }
 
 func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
-	good := func(r *rig) string { return r.manifest(entry{"login/shot.png", "screenshot", "login"}) }
+	good := func(r *rig) string { return r.manifest(entry{"login/shot.png", "screenshot", vFeature}) }
 	cases := []struct {
 		name    string
 		verdict string
@@ -431,34 +436,34 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 		{"unknown verdict", `{"verdict":"maybe","reasons":["x"]}`, false, good},
 		{"fail without reasons", `{"verdict":"fail","reasons":[]}`, false, good},
 		{"trailing data", `{"verdict":"pass","reasons":["x"]} {}`, false, good},
-		{"missing manifest", `{"verdict":"pass","reasons":["x"]}`, true, good},
-		{"pass without evidence", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string { return r.manifest() }},
-		{"manifest not json", `{"verdict":"pass","reasons":["x"]}`, false, func(*rig) string { return "{" }},
-		{"manifest other head", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"missing manifest", vPassJSON, true, good},
+		{"pass without evidence", vPassJSON, false, func(r *rig) string { return r.manifest() }},
+		{"manifest not json", vPassJSON, false, func(*rig) string { return "{" }},
+		{"manifest other head", vPassJSON, false, func(r *rig) string {
 			return strings.Replace(good(r), vHead, "0000000", 1)
 		}},
-		{"unknown kind", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
-			return r.manifest(entry{"a.png", "video", "login"})
+		{"unknown kind", vPassJSON, false, func(r *rig) string {
+			return r.manifest(entry{"a.png", "video", vFeature})
 		}},
-		{"unselected feature", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"unselected feature", vPassJSON, false, func(r *rig) string {
 			return r.manifest(entry{"a.png", "screenshot", "checkout"})
 		}},
-		{"traversal", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"traversal", vPassJSON, false, func(r *rig) string {
 			return strings.Replace(good(r), "login/shot.png", "../shot.png", 1)
 		}},
-		{"hash mismatch", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"hash mismatch", vPassJSON, false, func(r *rig) string {
 			m := good(r)
 			r.write("login/shot.png", "tampered!!!!!!!!!!!!!!!!!!!")
 			return m
 		}},
-		{"listed file absent", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"listed file absent", vPassJSON, false, func(r *rig) string {
 			m := good(r)
 			if err := os.Remove(filepath.Join(r.req.Evidence, "login/shot.png")); err != nil {
 				t.Fatal(err)
 			}
 			return m
 		}},
-		{"manifest names itself", `{"verdict":"pass","reasons":["x"]}`, false, func(r *rig) string {
+		{"manifest names itself", vPassJSON, false, func(r *rig) string {
 			return strings.Replace(good(r), "login/shot.png", "verify.json", 1)
 		}},
 	}
@@ -494,14 +499,14 @@ func TestVerifyStaleVerdictFromAnEarlierTryIsRefused(t *testing.T) {
 	if !errors.Is(err, verify.ErrStale) {
 		t.Fatalf("err = %v, want ErrStale", err)
 	}
-	if r.runner.has("claude") {
+	if r.runner.has(claudeBin) {
 		t.Error("claude ran over stale files")
 	}
 	r.assertNoStatus()
 	r.assertLockFreed()
 }
 
-func TestVerifyWorktreeRemovedWhenContextIsCancelled(t *testing.T) {
+func TestWorktreeRemovedWhenContextIsCancelled(t *testing.T) {
 	r := newRig(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
@@ -519,7 +524,7 @@ func TestVerifyWorktreeRemovedWhenContextIsCancelled(t *testing.T) {
 	r.assertLockFreed()
 }
 
-func TestVerifyWorktreeRemovedOnEveryError(t *testing.T) {
+func TestWorktreeRemovedOnEveryError(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(r *rig)
@@ -576,7 +581,7 @@ func TestVerifyEvidenceSurvivesAFailedRun(t *testing.T) {
 	// and when the manifest was unreadable
 	r = newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(`{"verdict":"pass","reasons":["x"]}`, r.manifest(entry{"login/shot.png", "screenshot", "login"}))
+		r.writeRun(vPassJSON, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
 		r.write("evidence.json", "{")
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
@@ -604,7 +609,7 @@ func TestVerifyTimeoutIsAFailWithReason(t *testing.T) {
 	if len(r.forge.statuses) != 1 || r.forge.statuses[0].State != forge.StatusFailure {
 		t.Errorf("statuses = %+v", r.forge.statuses)
 	}
-	if !r.runner.has("kill", "-TERM", "--", "-4242") {
+	if !r.runner.has(killBin, sigTerm, "--", "-4242") {
 		t.Errorf("reported pid group not killed: %q", r.runner.argvs())
 	}
 	r.assertWorktreeGone()
@@ -624,21 +629,21 @@ func TestVerifyKillsOnlyReportedPids(t *testing.T) {
 		want [][]string
 		bad  bool
 	}{
-		{"two pids", "4242\n4343\n", [][]string{{"kill", "-TERM", "--", "-4242"}, {"kill", "-TERM", "--", "-4343"}}, false},
-		{"duplicates once", "4242\n4242\n", [][]string{{"kill", "-TERM", "--", "-4242"}}, false},
+		{"two pids", "4242\n4343\n", [][]string{{killBin, sigTerm, "--", "-4242"}, {killBin, sigTerm, "--", "-4343"}}, false},
+		{"duplicates once", "4242\n4242\n", [][]string{{killBin, sigTerm, "--", "-4242"}}, false},
 		{"init refused", "1\n", nil, true},
 		{"zero refused", "0\n", nil, true},
 		{"negative refused", "-5\n", nil, true},
 		{"name refused", "node\n", nil, true},
 		{"own pid refused", fmt.Sprintf("%d\n", os.Getpid()), nil, true},
-		{"valid kept next to a bad line", "4242\nnode\n", [][]string{{"kill", "-TERM", "--", "-4242"}}, true},
+		{"valid kept next to a bad line", "4242\nnode\n", [][]string{{killBin, sigTerm, "--", "-4242"}}, true},
 		{"none", "", nil, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)
 			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-				r.writeRun(`{"verdict":"pass","reasons":["x"]}`, r.manifest(entry{"login/shot.png", "screenshot", "login"}))
+				r.writeRun(vPassJSON, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
 				r.write("pids.txt", c.pids)
 				return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 			}
@@ -648,7 +653,7 @@ func TestVerifyKillsOnlyReportedPids(t *testing.T) {
 			}
 			var kills [][]string
 			for _, a := range r.runner.argvs() {
-				if a[0] == "kill" || a[0] == "pkill" || a[0] == "killall" {
+				if a[0] == killBin || a[0] == "pkill" || a[0] == "killall" {
 					kills = append(kills, a)
 				}
 			}
@@ -662,7 +667,7 @@ func TestVerifyKillsOnlyReportedPids(t *testing.T) {
 
 func TestVerifyGonePidIsNoError(t *testing.T) {
 	r := newRig(t)
-	r.runner.failOn["kill"] = &runtime.ExitError{Argv: []string{"kill"}, Code: 1}
+	r.runner.failOn[killBin] = &runtime.ExitError{Argv: []string{killBin}, Code: 1}
 	inner := r.runner.claude
 	r.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
 		res, err := inner(c)
@@ -766,7 +771,7 @@ func TestVerifyPostedTextPassesTheRedactionFilter(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["token=ghp_aaaaaaaaaaaaaaaaaaaaaaaa at /home/andy/secret"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", "login"}))
+			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	if _, err := r.verify(); err != nil {

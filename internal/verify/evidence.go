@@ -107,7 +107,7 @@ func readVerdict(dir string) (verdictDoc, error) {
 
 // readManifest parses evidence.json and checks every listed file against its size and hash. The manifest must be for
 // head, name only features in allowed (when it has any), and a passing run must list evidence.
-func readManifest(dir, head string, allowed []string, verdict Verdict) ([]EvidenceFile, error) {
+func readManifest(dir, head string, allowed []string, verdict Verdict) (files []EvidenceFile, err error) {
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "the skill must write it last")
@@ -127,7 +127,7 @@ func readManifest(dir, head string, allowed []string, verdict Verdict) ([]Eviden
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "check the evidence directory")
 	}
-	defer root.Close()
+	defer func() { err = errors.Join(err, root.Close()) }()
 	seen := map[string]bool{}
 	for _, f := range m.Files {
 		if err := checkFile(root, f, allowed); err != nil {

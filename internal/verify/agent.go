@@ -148,8 +148,8 @@ func NewVerifier(rt *headless.Runtime, runner runtime.Runner, f Forge, ev Events
 	return &Verifier{rt: rt, runner: runner, forge: f, events: ev, locks: l, cfg: cfg}
 }
 
-// VerifyWorktree is the path of the detached worktree a verify run of PR number runs in.
-func VerifyWorktree(dir string, number int) string {
+// Worktree is the path of the detached worktree a verify run of PR number runs in.
+func Worktree(dir string, number int) string {
 	return filepath.Join(dir, worktreeDir, worktreePrefix+strconv.Itoa(number))
 }
 
@@ -225,7 +225,7 @@ func (v *Verifier) inWorktree(ctx context.Context, req Request, pr forge.PR) (Re
 	if err := v.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
 		return Result{}, err
 	}
-	wt := VerifyWorktree(req.Dir, req.Number)
+	wt := Worktree(req.Dir, req.Number)
 	if err := v.git(ctx, req.Dir, []string{LFSSkipEnv}, "worktree", "add", "-q", "--detach", wt, pr.HeadSHA); err != nil {
 		return Result{}, fmt.Errorf("%w; a stale worktree goes with git -C %s worktree remove --force %s", err, req.Dir, wt)
 	}
