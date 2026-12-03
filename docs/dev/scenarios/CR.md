@@ -1,0 +1,63 @@
+## 40. Config reload
+
+A config change takes effect without a restart: `fanin config reload` (owner API) or SIGHUP loads the directory
+with the same validator, swaps the config atomically and records what changed ([spec](spec/config.md#runtime-reload)).
+
+**CR-1**
+- Given: a running fanind and a changed config directory that loads.
+- Then: the reload applies every live key at once and every next-run key to the runs started after it, and appends a
+  `config_reloaded` event (no project) whose detail lists the changed keys by class; the ack carries the same text.
+- Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`, `internal/config/live_test.go`,
+  `internal/config/diff_test.go`, `internal/store/daemon_event_test.go`. Mark: CHANGES (new).
+
+**CR-2**
+- Given: a reload of a directory that breaks the schema or a reference.
+- Then: the reload is refused with the validator's error (`config.ErrInvalid`, 400), nothing is applied and no event
+  is written; fanind keeps running with the old config.
+- Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`, `internal/api/config_route_test.go`. Mark: CHANGES (new).
+
+**CR-3**
+- Given: a reload while a file is half written (truncated YAML) or `fanin.yaml` is missing.
+- Then: the reload is refused like CR-2 (`config.ErrInvalid` or `config.ErrRead`); the old config stays.
+- Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-4**
+- Given: a reload that changes a restart-only key (`listen`, `store`, `forges`, a project's `path`, ...) next to live keys.
+- Then: the live keys are applied, the restart-only keys keep their old value, and the ack and the event name them as
+  kept until the next start.
+- Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`, `internal/config/diff_test.go`. Mark: CHANGES (new).
+
+**CR-5**
+- Given: a reload that drops a `loop: fanin` project.
+- Then: with a task of it running, gating or waiting on the owner (or a picker in flight) the reload is refused
+  (`sched.ErrLiveTasks`, 409) and nothing changes; without, the project leaves the scheduler and its queued tasks stay
+  queued in the store.
+- Source: owner order 2026-12-03. Test: `internal/sched/reconfigure_test.go`, `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-6**
+- Given: a reload that lowers `max_parallel` under running workers.
+- Then: no running worker is stopped; no new worker starts until the live runs are below the new limit.
+- Source: owner order 2026-12-03. Test: `internal/sched/reconfigure_test.go`. Mark: CHANGES (new).
+
+**CR-7**
+- Given: a reload that raises `max_parallel` while a task is queued.
+- Then: the scheduler starts the queued task in its next step.
+- Source: owner order 2026-12-03. Test: `internal/sched/reconfigure_test.go`. Mark: CHANGES (new).
+
+**CR-8**
+- Given: a reload that adds a `loop: fanin` project.
+- Then: the scheduler drives it from the next step (cursor at the last event, its ci holds armed) and the intake accepts
+  its tasks; a project on a remote host, or one with live tasks from an earlier fanind, is refused with the reason.
+- Source: owner order 2026-12-03. Test: `internal/sched/reconfigure_test.go`, `cmd/fanind/reload_test.go`. Mark: CHANGES (new).
+
+**CR-9**
+- Given: `fanin config reload` against a running fanind, or a SIGHUP to it.
+- Then: both run the same reload; the CLI prints the ack's detail, a refusal exits 1 with the reason, and SIGHUP logs the
+  result.
+- Source: owner order 2026-12-03. Test: `cmd/fanin/cmd_config_test.go`, `cmd/fanind/reload_test.go`,
+  `internal/api/config_route_test.go`. Mark: CHANGES (new).
+
+**CR-10**
+- Given: a fanind started without a `loop: fanin` project (no scheduler) and a reload that adds one.
+- Then: the reload is refused and names the restart; the rest of the config stays as it was.
+- Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`. Mark: CHANGES (new).

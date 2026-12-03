@@ -807,6 +807,25 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/config/reload:
+    post:
+      summary: Load the config directory again and apply it
+      operationId: post_config_reload
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok; detail lists the changed keys by class
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/webhooks/{name}:
     post:
       summary: Receive a forge webhook delivery
