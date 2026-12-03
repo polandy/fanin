@@ -81,7 +81,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
    not selected, a pass without evidence are all `ErrUnreadable`).
 7. Post `fanin/verify` (`gate.VerifyContext`) on the head with `Request.EvidenceURL` as the link. The description is
    generic and goes through `forge.Redact` and the default scrubber. A post failure is an error.
-8. Book the tokens as a `verify` token usage.
+8. Book the tokens as a `verify` token usage (phase constant `verify.PhaseVerify`).
 
 The evidence directory must be fresh: a `verify.json` or `evidence.json` already there is `ErrStale`.
 

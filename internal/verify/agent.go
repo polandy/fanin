@@ -39,6 +39,9 @@ const (
 	LockGrace = 10 * time.Minute
 )
 
+// PhaseVerify is the token usage phase of a verify run.
+const PhaseVerify model.Phase = "verify"
+
 // The descriptions of the fanin/verify status. They are generic: the findings stay in fanin's evidence.
 const (
 	DescriptionPass       = "pass"
@@ -350,7 +353,7 @@ func (v *Verifier) recordUsage(ctx context.Context, req Request, u headless.Usag
 		return nil
 	}
 	rec := model.TokenUsage{Project: req.Project, TaskID: req.TaskID, RunID: req.RunID, Model: v.cfg.Model,
-		Phase: model.PhaseVerify, Label: fmt.Sprintf("verify of %s#%d", req.Repo, req.Number),
+		Phase: PhaseVerify, Label: fmt.Sprintf("verify of %s#%d", req.Repo, req.Number),
 		TokenCount: model.TokenCount{Input: int64(u.Input), CacheCreation: int64(u.CacheCreation),
 			CacheRead: int64(u.CacheRead), Output: int64(u.Output)}}
 	if u.Missing {

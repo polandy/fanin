@@ -2705,7 +2705,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 **VF-7**
 - Given: a PR head with green checks in a project with `verify_run`.
 - Then: a fresh agent runs the skill against that head and sets `fanin/verify`; a new head discards the old verdict.
-- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
 
 **VF-8**
 - Feature selection: a PR needs a run when a changed file matches `required_for`; a docs-only diff is skipped with
@@ -2715,7 +2715,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 **VF-9**
 - Given: a PR whose changed files all lie under `.claude/skills/verify-*/`.
 - Then: it is exempt (bootstrap): `fanin/verify` success without a run.
-- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
 
 **VF-10**
 - Gate order: no `fanin/verify` status holds the gate with cause `no_verify`; a pending or red one with cause `verify`;

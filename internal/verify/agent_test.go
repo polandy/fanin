@@ -272,7 +272,7 @@ func (r *rig) assertLockFreed() {
 	}
 }
 
-func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) { // see SCENARIOS VF-7
+func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) {
 	r := newRig(t)
 	res, err := r.verify()
 	if err != nil {
@@ -361,7 +361,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 	r.assertWorktreeGone()
 }
 
-func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) { // see SCENARIOS VF-9
+func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{".claude/skills/verify-web/SKILL.md"}
 	res, err := r.verify()
@@ -755,7 +755,7 @@ func TestVerifyBooksTokenUsage(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	want := []model.TokenUsage{{Project: vProject, TaskID: "t-1", RunID: vRun, Model: vModel, Phase: model.PhaseVerify,
+	want := []model.TokenUsage{{Project: vProject, TaskID: "t-1", RunID: vRun, Model: vModel, Phase: verify.PhaseVerify,
 		Label: "verify of acme/widget#42", TokenCount: model.TokenCount{Input: 100, CacheCreation: 3, CacheRead: 7, Output: 20}}}
 	if diff := cmp.Diff(want, r.events.got); diff != "" {
 		t.Errorf("usage (-want +got):\n%s", diff)
