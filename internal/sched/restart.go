@@ -233,12 +233,11 @@ func (s *Scheduler) lastPR(ctx context.Context, p config.Project, t model.Task) 
 	if err != nil {
 		return mergeJob{}, false, fmt.Errorf("read the runs: %w", err)
 	}
-	n := len(runs)
-	if n == 0 || runs[n-1].Result == nil || runs[n-1].Result.Kind != model.ResultDonePR {
+	run, pr, ok := gatedPR(runs)
+	if !ok {
 		return mergeJob{}, false, nil
 	}
-	run := runs[n-1]
-	return mergeJob{p: p, run: run, pr: run.Result.PR, shape: t.Shape, regate: true}, true, nil
+	return mergeJob{p: p, run: run, pr: pr, shape: t.Shape, regate: true}, true, nil
 }
 
 // resumeGating starts again the merge, the held merge or the gate read a stop cut off.

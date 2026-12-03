@@ -236,6 +236,13 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 		})
 	}
 	if g.noGate {
+		if run, pr, ok := gatedPR(runs); ok {
+			err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
+			if err != nil {
+				return err
+			}
+			return s.gateTurn(ctx, p, run, pr)
+		}
 		due := s.d.Clock.Now()
 		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
