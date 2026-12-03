@@ -520,7 +520,7 @@ func TestLatestText(t *testing.T) {
 				t.Errorf("nudge lacks BLOCKER-%d", i)
 			}
 		}
-		if bi, fi, si := strings.Index(got, "BLOCKER-0"), strings.Index(got, "FINDING-A"), strings.Index(got, "word word"); !(bi < fi && fi < si) {
+		if bi, fi, si := strings.Index(got, "BLOCKER-0"), strings.Index(got, "FINDING-A"), strings.Index(got, "word word"); bi >= fi || fi >= si {
 			t.Errorf("order blockers %d, findings %d, summary %d; want blockers, findings, rest", bi, fi, si)
 		}
 		if !strings.HasSuffix(got, "Merge readiness: Not ready") {
