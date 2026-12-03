@@ -534,13 +534,19 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 
 **AW-33**
 - Given: a working run with no heartbeat for `stall_after` whose task holds an unexpired background lease (a gate
-  read, review or other verification), or a tool call in flight, or a child process of its session still using
-  CPU.
+  read, review or other verification), or whose `Deps.Busy` probe reports a tool call in flight or a child
+  process of its session using CPU.
 - Then: no stall, no nudge, no handover: the stall timer logs `stall spared: <signal>` and looks again one
   `stall_after` later; the worker timeout spares it too. A run whose signals are all silent is nudged as before.
   An unreadable signal is an error, never a verdict.
 - Source: issue #106; every avoided nudge saves a full-context model turn. Test:
   `internal/sched/busy_test.go`. Mark: CHANGES (new).
+
+**AW-34**
+- Given: a running fanind with a worker whose session has a tool call in flight or a child process using CPU.
+- Then: the real `BusyProbe` reports it, so AW-33 spares the run in production; today nothing wires `Deps.Busy`.
+- Source: issue #106; hook events do not tell PreToolUse from PostToolUse, so the probe needs its own seam. Test: —.
+  Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
 
 ## 4. GitHub gate
 
