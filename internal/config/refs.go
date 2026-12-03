@@ -19,6 +19,9 @@ func (t tree) checkRefs(c Config) error {
 				"not a regular expression ("+err.Error()+")", "fix the expression")
 		}
 	}
+	if err := t.checkTrustedProxy(c.TrustedProxy); err != nil {
+		return err
+	}
 	kindsPath := t.path(fileWorkerKinds)
 	for _, name := range slices.Sorted(maps.Keys(c.WorkerKinds)) {
 		k := c.WorkerKinds[name]

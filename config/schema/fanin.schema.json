@@ -39,6 +39,22 @@
          "then": {"required": ["webhook_url", "ui_url"]}}
       ]
     },
+    "trusted_proxy": {
+      "description": "an authenticating reverse proxy in front of the API: a command from a TCP peer in cidrs with a non-empty user_header needs no owner token and acts for that user; off when absent",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cidrs", "user_header"],
+      "properties": {
+        "cidrs": {
+          "description": "the proxy's own addresses with prefix length, such as 192.0.2.10/32; a /0 is refused",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "user_header": {"description": "the request header the proxy sets to the authenticated user, such as Remote-User", "type": "string", "pattern": "^[A-Za-z0-9-]+$"}
+      }
+    },
     "redaction": {
       "description": "added to the built-in filter of PR texts, comments and review texts posted to a forge: absolute paths, ~/ paths, file:// URLs and private IPv4 addresses are always replaced",
       "type": "object",

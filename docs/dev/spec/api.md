@@ -30,6 +30,24 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   cap applies.
 - GET endpoints need no token: the API is meant for a loopback or tailnet listener.
 
+## Trusted proxy (SCENARIOS PA-1..PA-5)
+
+`api.Config.TrustedProxy` (from `trusted_proxy` in `fanin.yaml`, off without it) lets a reverse proxy that
+authenticates the user stand in for the owner token on owner routes. A command without an `Authorization` header is
+accepted when both hold:
+
+- the TCP peer (`RemoteAddr`) lies in one of the prefixes; `X-Forwarded-For` and `X-Real-IP` are never read;
+- the configured user header is non-empty after trimming.
+
+The rest stays: a wrong bearer token is a 401 even with the header, a browser call whose `Sec-Fetch-Site` is present
+and not `same-origin` is a 403 `forbidden` (no other site can ride the proxy's login), and webhook headers are a 403.
+Run-token and webhook routes ignore the proxy. `New` refuses a block without prefixes or header, or with a prefix of
+length 0 (`ErrBadTrustedProxy`).
+
+The command's actor is the user from the header; with the owner token it is `owner` (`model.ActorOwner`). The guard
+puts it into the request context (`model.WithActor`), and every event the command's transaction appends carries it
+in `actor` ([store](store.md#transactions)).
+
 ## Route registry
 
 A file adds its endpoints with `api.RegisterBuiltin(fn)` from `init`; `fn` calls `Registry.Add(api.Route{Pattern,
@@ -46,6 +64,7 @@ none of the existing ones.
 | `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
+| `GET /api/v1/whoami` | `wire.WhoAmI`: `{"proxy_user"}` when the request came through the trusted proxy with the user header, `{}` otherwise; the UI asks it before a command (PA-5) |
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
@@ -193,3 +212,7 @@ SSE after a store write, waiting on a channel; resume by cursor; keep-alive from
 a bad signature 401 with nothing queued, no token needed, a signed call on a command endpoint refused, and each
 outcome's and error's status. `task_read_test.go` (UI-10): the whole task with runs, tail, question history and
 verdicts; the tail cap; a closed task after a restart; a task without runs; 404, 400 and a 500 for each failed read.
+`proxy_auth_test.go` (PA-1..PA-5): a trusted peer with the header accepted and recorded as the actor; refused without
+or with a blank header, from an untrusted peer, through `X-Forwarded-For`, with the block off, with a wrong token,
+cross-site and with webhook headers, each leaving the store unchanged; run and webhook routes unchanged; `whoami`;
+`New` refusing a bad block.

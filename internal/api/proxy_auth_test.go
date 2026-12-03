@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/storetest"
@@ -97,6 +98,7 @@ func TestProxyAuthAcceptsATrustedPeerWithTheUserHeader(t *testing.T) {
 	})
 }
 
+// TestProxyAuthRefusals: a command that is not vouched for changes nothing, see SCENARIOS PA-3, PA-4.
 func TestProxyAuthRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -128,7 +130,7 @@ func TestProxyAuthRefusals(t *testing.T) {
 			map[string]string{proxyUserHeader: proxyUser, secFetchSite: "same-site"}, "", http.StatusForbidden,
 			wire.CodeForbidden},
 		{"PA-4_webhook_headers_stay_refused_on_a_command", trusting(loopback),
-			map[string]string{proxyUserHeader: proxyUser, "X-GitHub-Event": "push"}, "", http.StatusForbidden,
+			map[string]string{proxyUserHeader: proxyUser, intake.HeaderGitHubEvent: "push"}, "", http.StatusForbidden,
 			wire.CodeForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

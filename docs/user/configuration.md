@@ -358,6 +358,28 @@ Under systemd the variables come from the unit's `EnvironmentFile` (`/etc/fanin/
 [Install](install.md#secrets). `fanind` reads nothing else from the environment but `FANIN_CONFIG` as the
 fallback of `--config`.
 
+## Reverse proxy login
+
+Behind a reverse proxy that logs the user in (forward auth), the web UI can run commands without the owner token:
+
+```yaml
+trusted_proxy:
+  cidrs: [192.0.2.10/32]     # the address the proxy connects to fanind from
+  user_header: Remote-User   # the header the proxy sets to the logged-in user
+```
+
+A command is then accepted without a token when it comes straight from an address in `cidrs` and carries a
+non-empty `user_header`; the event log records that user as the actor. The UI asks the daemon and skips the token
+prompt. The owner token keeps working everywhere; worker and webhook calls are unchanged.
+
+Anything that can connect from those addresses acts as the owner, so:
+
+- list only the proxy's own address; `0.0.0.0/0` and `::/0` are refused;
+- make the proxy set or overwrite `user_header` on every request and drop a client's own copy of it;
+- keep `listen` unreachable for other hosts on that address.
+
+Without the block, commands need the token.
+
 ## Listening
 
 Worker hosts report results to the API at `listen`. For workers on other hosts set it to a private address of

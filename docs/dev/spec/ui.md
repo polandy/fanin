@@ -68,6 +68,11 @@ Command buttons send `Authorization: Bearer <owner token>`. The page asks for th
 in `sessionStorage` only; a 401 forgets it. A refused or failed command shows the API's error message in the notice
 bar; nothing is retried silently.
 
+Before its first command the page asks `GET /api/v1/whoami` and keeps the answer for the tab. When it names a
+`proxy_user`, the daemon trusts the reverse proxy in front of it ([api](api.md#trusted-proxy-scenarios-pa-1pa-5)):
+commands go without a token and the prompt never shows. A failed read is not kept, and a 401 also forgets the
+answer, so the next command asks again (SCENARIOS PA-5).
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)

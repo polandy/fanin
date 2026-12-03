@@ -1,0 +1,20 @@
+package model
+
+import "context"
+
+// ActorOwner is the actor of a command authenticated with the owner token.
+const ActorOwner = "owner"
+
+type actorKey struct{}
+
+// WithActor returns ctx carrying actor, the caller a command acts for; the store stamps it on the events the
+// command appends (SCENARIOS PA-2).
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+// ActorFrom returns the actor ctx carries, empty when it carries none.
+func ActorFrom(ctx context.Context) string {
+	a, _ := ctx.Value(actorKey{}).(string)
+	return a
+}

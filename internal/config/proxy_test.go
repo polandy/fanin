@@ -8,6 +8,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const proxyPtr = "/trusted_proxy"
+
 func TestTrustedProxy(t *testing.T) {
 	t.Run("PA-1_off_without_the_block", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
@@ -28,12 +30,12 @@ func TestTrustedProxy(t *testing.T) {
 		want       []string
 	}{
 		{"PA-1_empty_cidr_list", "  cidrs: []\n  user_header: Remote-User\n", []string{"/trusted_proxy/cidrs"}},
-		{"PA-1_missing_cidrs", "  user_header: Remote-User\n", []string{"/trusted_proxy", "cidrs"}},
-		{"PA-1_missing_user_header", "  cidrs: [192.0.2.10/32]\n", []string{"/trusted_proxy", "user_header"}},
+		{"PA-1_missing_cidrs", "  user_header: Remote-User\n", []string{proxyPtr, "cidrs"}},
+		{"PA-1_missing_user_header", "  cidrs: [192.0.2.10/32]\n", []string{proxyPtr, "user_header"}},
 		{"PA-1_bad_user_header", "  cidrs: [192.0.2.10/32]\n  user_header: \"Remote User\"\n",
 			[]string{"/trusted_proxy/user_header"}},
 		{"PA-1_unknown_key", "  cidrs: [192.0.2.10/32]\n  user_header: Remote-User\n  trust_xff: true\n",
-			[]string{"/trusted_proxy", "trust_xff"}},
+			[]string{proxyPtr, "trust_xff"}},
 		{"PA-1_ipv4_any_is_refused", "  cidrs: [192.0.2.10/32, 0.0.0.0/0]\n  user_header: Remote-User\n",
 			[]string{"/trusted_proxy/cidrs/1", "0.0.0.0/0", ruleProxyCIDR}},
 		{"PA-1_ipv6_any_is_refused", "  cidrs: [\"::/0\"]\n  user_header: Remote-User\n",

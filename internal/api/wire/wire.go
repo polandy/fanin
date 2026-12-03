@@ -42,6 +42,12 @@ type WebhookResult struct {
 	Task string `json:"task,omitempty"`
 }
 
+// WhoAmI is the answer of GET /api/v1/whoami: the user a trusted proxy vouches for on this request, empty when the
+// request goes through no trusted proxy and commands need the owner token (SCENARIOS PA-5).
+type WhoAmI struct {
+	ProxyUser string `json:"proxy_user,omitempty"`
+}
+
 // Health is the answer of GET /api/v1/health.
 type Health struct {
 	Status string `json:"status"`
@@ -314,6 +320,8 @@ type Event struct {
 	RunID   string    `json:"run_id"`
 	At      time.Time `json:"at"`
 	Detail  string    `json:"detail"`
+	// Actor is who the command behind the event acted for: owner or a proxy user; empty for fanin's own events.
+	Actor string `json:"actor,omitempty"`
 }
 
 // Questions is the answer of GET /api/v1/questions: the open owner questions, oldest first.
