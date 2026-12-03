@@ -2,8 +2,8 @@
 
 An opt-in, per-project check that a PR head works when it runs: a fresh agent follows the project's verify skill
 against the head and leaves a verdict and evidence the gate and the owner read (SCENARIOS VF-1 to VF-20). The
-`verify_run` block and the doctor rows are built; the run itself is specified here and tracked in
-`scripts/scenario-open.txt`. Decision: [ADR-0005](../adr/0005-verify-fresh-run.md).
+`verify_run` block, the doctor rows and the runner (`internal/verify`, `Verifier`) are built; what is left is
+tracked in `scripts/scenario-open.txt`. Decision: [ADR-0005](../adr/0005-verify-fresh-run.md).
 
 Not to be confused with `verify`, the project's list of fast shell steps a worker runs with `fanin_verify`
 ([worker contract](worker-contract.md#verify), AW-17). `verify_run` never reads or changes that list.
@@ -51,13 +51,39 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   (VF-17).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
   skill it changes is the one that would verify it. The status is success with the description `bootstrap` (VF-9).
-- **Status.** The status context is `fanin/verify`, set `pending` when the run starts, then by the verdict.
+- **Status.** The status context is `fanin/verify`, set by the verdict. A `pending` status at run start is not built yet (VF-10).
 - **Gate.** `fanin/verify` is a required context for a project with `verify_run`. A missing status holds the gate
   with cause `no_verify`, a red or pending one with cause `verify` (VF-10). The review does not wait for it.
-- **Result.** The agent reports `result.json` with a verdict: `pass` (status success), `fail` (the head is broken:
-  status failure, the worker is nudged with the findings and the evidence path, VF-11) or `skill_broken` (the skill
-  itself failed, not the head: status error, no nudge, the owner is asked, VF-12). A run killed at `timeout` or that
-  ends without a result is `fail` with that reason, never a pass.
+- **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
+  broken: status failure `fail: see evidence in fanin`, the worker is nudged with the findings and the evidence path,
+  VF-11) or `skill_broken` (the skill itself failed, not the head: no nudge, the owner is asked, VF-12; the intended status is error, which the runner does not post yet). A
+  run killed at `timeout` is `fail` with that reason. A run that ends with an unreadable `verify.json` or manifest is
+  an error, never a verdict, and posts nothing.
+
+## Runner
+
+`verify.Verifier.Verify(ctx, Request)` is shaped like `internal/review`:
+
+1. Validate the request and the config (skill, model, a positive timeout), read the PR and refuse an unreadable
+   head, a closed PR or a head other than `Request.Head`.
+2. Take the store lock `verify:<project>` (lease: timeout plus `LockGrace`). A held lock is `ErrRunBusy` (also
+   `store.ErrLockHeld`) and nothing runs.
+3. `git fetch`, a detached worktree `<dir>/.claude/worktrees/fanin-verify-<n>` at the head, removed on every exit path
+   including a cancelled context. Git runs only through `runtime.Runner`.
+4. Provision `create-verification-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
+   and call `featuremap.Select`. `Skip` and `Exempt` post success with the description `docs only` or `bootstrap`
+   and start no agent (VF-9).
+5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout` and
+   `verify.AllowedTools` (reads, `Write`, the git read commands and the build and drive tools; no `gh`, no sudo, no
+   kill). A sudo password prompt is `ErrSudoPassword`. Never the implementing run.
+6. Parse `verify.json` and `evidence.json` strictly (unknown fields, trailing data, an unknown verdict or kind, a
+   manifest for another head, a path that leaves the directory, a size or sha256 that differs, a feature that was
+   not selected, a pass without evidence are all `ErrUnreadable`).
+7. Post `fanin/verify` (`gate.VerifyContext`) on the head with `Request.EvidenceURL` as the link. The description is
+   generic and goes through `forge.Redact` and the default scrubber. A post failure is an error.
+8. Book the tokens as a `verify` token usage (phase constant `verify.PhaseVerify`).
+
+The evidence directory must be fresh: a `verify.json` or `evidence.json` already there is `ErrStale`.
 
 ## Evidence
 
@@ -65,7 +91,10 @@ The run writes below `runs/<run>/evidence/`:
 
 ```
 runs/<run>/evidence/
-  evidence.json      manifest: verdict, head sha, features run, one entry per file (name, kind, bytes, sha256)
+  verify.json        {"verdict": "pass|fail|skill_broken", "reasons": [...]}
+  evidence.json      manifest: {"head", "files": [one entry per file: name, kind screenshot|terminal|side-effect,
+                     feature, bytes, sha256]}
+  pids.txt           the PIDs the run started, one per line
   <feature>/…        screenshots, logs, transcripts the skill saves
 ```
 
@@ -75,9 +104,11 @@ absent from the manifest are not served. The sweep removes it with the run direc
 
 ## Cleanup
 
-The verify agent starts dev servers and browsers. fanind records each child PID when the run starts and kills the
-recorded process groups when the run ends, whatever the verdict, and again at fanind start for a run it finds dead
-(VF-14). It never kills by name.
+The verify agent starts dev servers and browsers and appends each PID to `pids.txt`. When the run ends, whatever the
+outcome (verdict, timeout, error or cancelled context), the runner kills the process group of each reported PID with
+`kill -TERM -- -<pid>`; a group already gone is fine. A line that is no PID above 1, or is fanind's own, is
+`ErrBadPID`: the other PIDs are still killed and nothing is killed by name. Killing again at fanind start for a dead
+run (VF-14) is not built yet. The runner never deletes evidence.
 
 ## Skill provisioning
 
