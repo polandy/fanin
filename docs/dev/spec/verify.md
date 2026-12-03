@@ -51,7 +51,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   (VF-17).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
   skill it changes is the one that would verify it. The status is success with the description `bootstrap` (VF-9).
-- **Status.** The status context is `fanin/verify`, set `pending` when the run starts, then by the verdict.
+- **Status.** The status context is `fanin/verify`, set by the verdict. A `pending` status at run start is not built yet (VF-10).
 - **Gate.** `fanin/verify` is a required context for a project with `verify_run`. A missing status holds the gate
   with cause `no_verify`, a red or pending one with cause `verify` (VF-10). The review does not wait for it.
 - **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
