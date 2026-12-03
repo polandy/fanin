@@ -130,6 +130,8 @@ type Deps struct {
 	Owner Questions
 	// Worktrees prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12).
 	Worktrees Worktrees
+	// Skills provisions the skill of a verify-init run; nil fails such a spawn (VF-24).
+	Skills Provisioner
 }
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.

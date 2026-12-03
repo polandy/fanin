@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/verifyinit"
 )
 
 func init() { RegisterBuiltin(registerTasks) }
@@ -18,7 +20,43 @@ type Intake interface {
 	Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error)
 }
 
+// VerifyInit queues the verify setup task of a project (internal/verifyinit).
+type VerifyInit interface {
+	Init(ctx context.Context, project, app string) (model.Task, error)
+}
+
 func registerTasks(r *Registry) {
+	r.Add(Route{Pattern: "POST /api/v1/projects/{p}/verify/init", Handler: func(s *Server) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.cfg.VerifyInit == nil {
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"fanind runs without verify init; build api.Config with VerifyInit")
+				return
+			}
+			p, err := s.project(r)
+			if err != nil {
+				WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
+				return
+			}
+			var req wire.VerifyInitRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest,
+					"the body is no verify init JSON, expected "+shapeVerifyInit+": "+err.Error())
+				return
+			}
+			t, err := s.cfg.VerifyInit.Init(r.Context(), p, req.App)
+			if errors.Is(err, verifyinit.ErrNoVerifyRun) || errors.Is(err, verifyinit.ErrSkillMismatch) ||
+				errors.Is(err, verifyinit.ErrSkillExists) || errors.Is(err, verifyinit.ErrPaused) {
+				WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
+				return
+			}
+			if err != nil {
+				writeTaskError(s, w, r, err)
+				return
+			}
+			WriteJSON(w, http.StatusCreated, taskDTO(t))
+		})
+	}})
 	r.Add(Route{Pattern: "POST /api/v1/tasks", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.Intake == nil {

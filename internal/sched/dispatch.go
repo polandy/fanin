@@ -277,7 +277,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
-	s.launch(ctx, p, run, spec)
+	s.launch(ctx, p, task, run, spec)
 	return nil
 }
 

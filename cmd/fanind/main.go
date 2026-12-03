@@ -179,6 +179,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
+	vinit, err := newVerifyInit(cfg, st, d, in)
+	if err != nil {
+		return err
+	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(cfg))
 	verifier, err := newVerifier(cfg, reports, log, d)
@@ -193,7 +197,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("fanind: %w", err)
 	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in,
+		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in, VerifyInit: vinit,
 		Webhooks: hooks, Reports: reports,
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(cfg), Prices: prices(cfg),
@@ -210,11 +214,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Config, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
-	runner := d.runner
-	if runner == nil {
-		runner = exec.Runner{}
-	}
-	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runner, Clock: d.clock,
+	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
 }
 
@@ -301,7 +301,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
-		Worktrees: worktree.New(runner), Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
+		Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},

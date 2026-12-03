@@ -91,7 +91,7 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 		s.spawnFailed(ctx, p, next, err)
 		return
 	}
-	s.launch(ctx, p, next, spec)
+	s.launch(ctx, p, task, next, spec)
 }
 
 // verifyStep folds one verify progress note into the running step and the last failed one: a pass clears the
