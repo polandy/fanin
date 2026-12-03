@@ -150,3 +150,9 @@ func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task
 	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/verify/init", wire.VerifyInitRequest{App: app}, &t)
 	return t, err
 }
+
+// ConfigReload calls POST /api/v1/config/reload: fanind loads its config directory again and applies it
+// (SCENARIOS CR-9). The ack's detail lists the changed keys by class.
+func (c *Client) ConfigReload(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/config/reload")
+}

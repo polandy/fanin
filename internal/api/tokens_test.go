@@ -25,7 +25,7 @@ var haikuPrice = map[string]model.Price{modelHaiku: {Input: 1, CacheWrite: 1.25,
 
 func TestSnapshotTaskTokens(t *testing.T) {
 	t.Run("OB-9_per_task_tokens_priced_by_model_and_unpriced_flagged", func(t *testing.T) {
-		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, haikuPrice })
+		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, fixed(haikuPrice) })
 		fill(t, e)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.NoteFirstReview(ctx, "t1", model.ReviewNotReady); err != nil {
@@ -61,7 +61,7 @@ func TestSnapshotTaskTokens(t *testing.T) {
 
 	t.Run("OB-9_a_fully_priced_task_has_its_usd_sum", func(t *testing.T) {
 		prices := map[string]model.Price{modelHaiku: haikuPrice[modelHaiku], modelOpus: {Input: 1, Output: 1}}
-		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, prices })
+		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, fixed(prices) })
 		fill(t, e)
 		got := snapshot(t, e).TaskTokens[0]
 		if got.USDEq == nil || math.Abs(*got.USDEq-(47.5e-6+44e-6)) > 1e-12 || len(got.Unpriced) != 0 {

@@ -7,8 +7,9 @@ import (
 )
 
 // prLinks links a project's PR on its forge; a project or forge that left the config links nothing (UI-11).
-func prLinks(cfg config.Config) api.PRLinker {
+func prLinks(src config.Source) api.PRLinker {
 	return func(project, repo string, pr int) string {
+		cfg := src.Current()
 		p, ok := cfg.Project(project)
 		if !ok {
 			return ""

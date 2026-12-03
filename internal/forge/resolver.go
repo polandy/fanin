@@ -59,7 +59,7 @@ func NewResolver(forges map[string]Named, projects map[string]string) (*Resolver
 
 // For returns the client and kind of project's forge.
 func (r *Resolver) For(project string) (Forge, Kind, error) {
-	name, ok := r.projects[project]
+	name, ok := r.forgeOf(project)
 	if !ok {
 		return nil, "", fmt.Errorf("%w: %q; add the project to the config", ErrUnknownProject, project)
 	}
@@ -75,8 +75,9 @@ func (r *Resolver) Require(project string, want Kind) (Forge, error) {
 		return nil, err
 	}
 	if kind != want {
+		name, _ := r.forgeOf(project)
 		return nil, fmt.Errorf("%w: %s is not a %s project (its forge %q is %s)", ErrWrongForge, project, want,
-			r.projects[project], kind)
+			name, kind)
 	}
 	return client, nil
 }

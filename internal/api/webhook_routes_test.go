@@ -47,7 +47,7 @@ func startWebhookAPI(t *testing.T, in *fakeIntake) *httptest.Server {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured, Intake: in, Webhooks: hooks})
+		Projects: fixed(configured), Intake: in, Webhooks: hooks})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

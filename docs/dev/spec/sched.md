@@ -681,6 +681,21 @@ error is still logged. A worker that starts after its run was cancelled has its 
 one whose start fails leaves the run `canceled`. The cancel (and a resume) also cancels the context of a start still
 in flight, so a runtime that retries the spawn stops at once (SP-20).
 
+## Reconfigure (CR-5 to CR-8)
+
+`Reconfigure(ctx, cfg)` posts the new config onto the loop and answers once the loop took or refused it, so the
+scheduler's state is still touched by `Run`'s goroutine only. On the loop:
+
+- every project that leaves or enters must be idle: no task past `queued`, no slot taken and no picker in flight.
+  One with a live task refuses the whole config as `ErrLiveTasks`, and nothing changes (CR-5, CR-8). A new
+  `loop: fanin` project on a remote host is `ErrRemoteHost`.
+- a project that leaves drops its cursor, error hold and stall state; its queued tasks stay queued in the store and
+  are picked up again when the project returns. A project that enters gets its stored event cursor (or the newest
+  event) and its CI holds armed, so the next step drives it.
+- the config and the project list are swapped whole; the next step reads every limit from the new config. A lowered
+  `max_parallel` or PR limit stops no worker and starts none until the live runs are below it (CR-6); a raised one
+  spawns queued tasks on the next step (CR-7). Running runs keep the worker, model and timers they started with.
+
 ## Restart (SP-10, SP-11, SP-18, SP-20)
 
 `Run` first resumes every non-ended latest run of a scheduled project:

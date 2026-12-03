@@ -101,7 +101,7 @@ func newEnvConfig(t *testing.T, set func(*Config), extra ...func(*Registry)) *en
 	for _, f := range extra {
 		f(reg)
 	}
-	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured}
+	cfg := Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured)}
 	set(&cfg)
 	h, err := New(cfg)
 	if err != nil {

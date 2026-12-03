@@ -15,7 +15,7 @@ func (s *Server) hostLoad(hosts []wire.Host, used map[string]int, now time.Time)
 		h := &hosts[i]
 		h.Projects = []string{}
 		h.Capacity = 0
-		for _, p := range s.cfg.Placement {
+		for _, p := range s.placement() {
 			if p.Host == h.Name {
 				h.Projects = append(h.Projects, p.Project)
 				h.Capacity += p.MaxParallel

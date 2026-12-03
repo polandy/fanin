@@ -1,0 +1,132 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/polandy/fanin/internal/cleanup"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hook"
+	"github.com/polandy/fanin/internal/metrics"
+	"github.com/polandy/fanin/internal/notify"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/pick"
+	"github.com/polandy/fanin/internal/plan"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/runtime/hc"
+	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/runtime/herdr"
+	"github.com/polandy/fanin/internal/runtime/opencode"
+	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/worktree"
+)
+
+// startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
+// The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
+// no scheduler and parts.sched is nil (CR-10).
+func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *config.Live, st *store.Store,
+	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (reloadParts, func(), error) {
+	cfg := live.Current()
+	feeder, warn, err := newFeeder(log, d)
+	if err != nil {
+		return reloadParts{}, nil, err
+	}
+	if len(fanin(cfg)) == 0 {
+		return reloadParts{}, tickWatchdog(ctx, feeder, warn, log), nil
+	}
+	sd, fg, err := schedDepsForges(cfg, st, notifier, log, d)
+	if err != nil {
+		return reloadParts{}, nil, err
+	}
+	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
+	sd.Owner = svc
+	sd.Stats = loop
+	sd.Beat = func() {
+		if err := feeder.Feed(); err != nil {
+			warn(err)
+		}
+	}
+	s, err := sched.New(sd)
+	if err != nil {
+		return reloadParts{}, nil, err
+	}
+	loopCtx, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	safego.Go(loopCtx, log, func(c context.Context) {
+		defer close(done)
+		if err := s.Run(c); err != nil {
+			cancel(fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err))
+		}
+	})
+	log.Info("fanind: scheduler running", "projects", s.Projects())
+	swept := startSweep(loopCtx, live, st, sd.Worktrees, log, d)
+	return reloadParts{sched: s, forges: fg}, func() {
+		stop()
+		<-done
+		<-swept
+	}, nil
+}
+
+// schedDeps are the scheduler's collaborators; the forges of the loop: fanin projects read the PR gates and the
+// base CI, and fanin's review posts fanin/review on a PR head with green CI.
+func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log *slog.Logger,
+	d deps) (sched.Deps, error) {
+	sd, _, err := schedDepsForges(cfg, st, notifier, log, d)
+	return sd, err
+}
+
+// schedDepsForges is schedDeps with the forges a reload hands the new project set to.
+func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifier, log *slog.Logger,
+	d deps) (sched.Deps, *forges, error) {
+	workers := d.workers
+	if workers == nil {
+		workers = func(cfg config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+			return realWorkers(cfg, d.clock, log)
+		}
+	}
+	runner := d.runner
+	if runner == nil {
+		runner = exec.Runner{}
+	}
+	fg, err := newForges(cfg, runner, d.getenv, d.clock, log)
+	if err != nil {
+		return sched.Deps{}, nil, err
+	}
+	state := filepath.Join(filepath.Dir(cfg.Store), StateDir)
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
+	}
+	rt, pk := workers(cfg, log)
+	if d.workers == nil {
+		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
+	}
+	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
+		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
+		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
+		Reviewer:  newReviews(fg, runner, d.clock, log, st),
+		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
+		OCReview:  ocReviews{forges: fg, runner: runner},
+		Scopes:    fg,
+		Hygiene:   fg,
+		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock}), 0),
+		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil
+}
+
+// realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless picker.
+func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+	oc := opencode.DefaultConfig()
+	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
+	return runtime.Switch{
+			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
+			runtime.RuntimeHC:    hc.New(exec.Runner{}, exec.Streamer{Log: log}, clk, log, hc.DefaultConfig()),
+		},
+		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
+}

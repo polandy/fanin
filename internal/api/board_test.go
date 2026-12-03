@@ -33,7 +33,7 @@ func newFleetEnv(t *testing.T, fleet Fleet) *env {
 	st := storetest.Open(t, clk)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: configured, Fleet: fleet,
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured), Fleet: fleet,
 		PRLinks: testLinks})
 	if err != nil {
 		t.Fatalf("New: %v", err)

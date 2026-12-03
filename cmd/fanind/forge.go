@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path"
 	"strings"
@@ -32,6 +33,9 @@ type forges struct {
 	res    *forge.Resolver
 	runner runtime.Runner
 	clock  clock.Clock
+	log    *slog.Logger
+	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
+	projects map[string]string
 }
 
 var (
@@ -86,7 +90,35 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 	if err != nil {
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
-	return &forges{res: res, runner: runner, clock: clk}, nil
+	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects}, nil
+}
+
+// faninForges is the forge name of each loop: fanin project of cfg.
+func faninForges(cfg config.Config) map[string]string {
+	out := map[string]string{}
+	for _, p := range cfg.Projects {
+		if p.Loop == config.LoopFanin {
+			out[p.Name] = p.Forge
+		}
+	}
+	return out
+}
+
+// Check refuses a config whose loop: fanin project names a forge without a client (clients are built at start,
+// CR-8). It already lets the resolver serve the added projects next to the old ones, so the scheduler never asks
+// for a project the resolver does not know; Apply drops the removed ones.
+func (f *forges) Check(next config.Config) error {
+	union := maps.Clone(f.projects)
+	maps.Copy(union, faninForges(next))
+	return f.res.SetProjects(union)
+}
+
+// Apply narrows the resolver to the projects of next; Check made every forge of it known.
+func (f *forges) Apply(next config.Config) {
+	f.projects = faninForges(next)
+	if err := f.res.SetProjects(f.projects); err != nil {
+		f.log.Error("forges: project set after the reload", "err", err)
+	}
 }
 
 // newScrubber builds the filter of every forge post from the redaction config.

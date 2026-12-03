@@ -1,0 +1,142 @@
+package config
+
+import (
+	"reflect"
+	"strings"
+)
+
+// Class says when a changed key takes effect (spec: docs/dev/spec/config.md, Runtime reload).
+type Class string
+
+// The key classes.
+const (
+	// ClassLive keys take effect at the reload.
+	ClassLive Class = "live"
+	// ClassNextRun keys take effect for the runs started after the reload; live runs keep their values.
+	ClassNextRun Class = "next run"
+	// ClassRestart keys are kept at their old value until the next fanind start.
+	ClassRestart Class = "restart"
+)
+
+// Change is one changed config key and its class.
+type Change struct {
+	Key   string
+	Class Class
+}
+
+// topLevel are the top-level keys in report order, each with its class; the project list is diffed by project.
+var topLevel = []struct {
+	key   string
+	class Class
+	field func(Config) any
+}{
+	{"listen", ClassRestart, func(c Config) any { return c.Listen }},
+	{"store", ClassRestart, func(c Config) any { return c.Store }},
+	{"log", ClassRestart, func(c Config) any { return c.Log }},
+	{"owner_token_env", ClassRestart, func(c Config) any { return c.OwnerTokenEnv }},
+	{"notify", ClassRestart, func(c Config) any { return c.Notify }},
+	{"redaction", ClassRestart, func(c Config) any { return c.Redaction }},
+	{"prices", ClassLive, func(c Config) any { return c.Prices }},
+	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
+	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
+	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},
+	{"picker", ClassRestart, func(c Config) any { return c.Picker }},
+	{"triggers", ClassRestart, func(c Config) any { return c.Triggers }},
+}
+
+// projectClasses classifies every yaml key of Project. Path, host, forge, base and loop shape the worktree,
+// the forge client and the scheduler's project set and are restart-only; keys the scheduler reads on each step
+// are live; keys copied into a run at its start are next-run.
+var projectClasses = map[string]Class{
+	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
+
+	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "budgets": ClassLive,
+	"merge": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "auto_answer_grace": ClassLive,
+	"gate": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
+
+	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
+	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun,
+	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
+	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
+	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
+	"pre_go_check": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
+	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "todo_file": ClassNextRun,
+	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
+	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun,
+}
+
+// Diff lists every key whose value differs between old and next, top-level keys first in file order, then the
+// projects by name: a project only in next is "projects.<name> added", one only in old "projects.<name> removed",
+// a changed field "projects.<name>.<key>" (SCENARIOS CR-1, CR-4).
+func Diff(old, next Config) []Change {
+	var out []Change
+	for _, k := range topLevel {
+		if !reflect.DeepEqual(k.field(old), k.field(next)) {
+			out = append(out, Change{Key: k.key, Class: k.class})
+		}
+	}
+	for _, p := range old.Projects {
+		if _, ok := next.Project(p.Name); !ok {
+			out = append(out, Change{Key: "projects." + p.Name + " removed", Class: ClassLive})
+		}
+	}
+	for _, p := range next.Projects {
+		o, ok := old.Project(p.Name)
+		if !ok {
+			out = append(out, Change{Key: "projects." + p.Name + " added", Class: ClassLive})
+			continue
+		}
+		out = append(out, diffProject(o, p)...)
+	}
+	return out
+}
+
+// diffProject lists the changed fields of one project in struct order.
+func diffProject(old, next Project) []Change {
+	var out []Change
+	typ := reflect.TypeFor[Project]()
+	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
+	for i := range typ.NumField() {
+		key := yamlKey(typ.Field(i))
+		if key == "-" || reflect.DeepEqual(ov.Field(i).Interface(), nv.Field(i).Interface()) {
+			continue
+		}
+		class, ok := projectClasses[key]
+		if !ok {
+			class = ClassRestart
+		}
+		out = append(out, Change{Key: "projects." + next.Name + "." + key, Class: class})
+	}
+	return out
+}
+
+// yamlKey is the yaml key of a struct field, without its options.
+func yamlKey(f reflect.StructField) string {
+	key, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+	return key
+}
+
+// KeepRestartOnly returns next with every restart-only value taken from old: the restart-only top-level keys,
+// and the restart-only fields of each project in both (SCENARIOS CR-4). Projects only in next keep their values.
+func KeepRestartOnly(next, old Config) Config {
+	out := next
+	out.Listen, out.Store, out.Log, out.OwnerTokenEnv = old.Listen, old.Store, old.Log, old.OwnerTokenEnv
+	out.Notify, out.Redaction, out.Forges, out.Picker, out.Triggers = old.Notify, old.Redaction, old.Forges, old.Picker, old.Triggers
+	out.Projects = make([]Project, len(next.Projects))
+	typ := reflect.TypeFor[Project]()
+	for i, p := range next.Projects {
+		o, ok := old.Project(p.Name)
+		if !ok {
+			out.Projects[i] = p
+			continue
+		}
+		pv, ov := reflect.ValueOf(&p).Elem(), reflect.ValueOf(o)
+		for j := range typ.NumField() {
+			if projectClasses[yamlKey(typ.Field(j))] == ClassRestart {
+				pv.Field(j).Set(ov.Field(j))
+			}
+		}
+		out.Projects[i] = p
+	}
+	return out
+}

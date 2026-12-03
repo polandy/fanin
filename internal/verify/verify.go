@@ -43,7 +43,7 @@ type Runs interface {
 
 // Deps are the Service's collaborators; all are required.
 type Deps struct {
-	Config config.Config
+	Config config.Source
 	Runs   Runs
 	Runner runtime.Runner
 	Clock  clock.Clock
@@ -75,7 +75,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
-	p, ok := s.d.Config.Project(task.Project)
+	p, ok := s.d.Config.Current().Project(task.Project)
 	steps := tierOf(p)
 	if !ok || len(steps) == 0 {
 		return faninmcp.VerifyResult{}, fmt.Errorf("%w: project %q; add verify steps to projects/%s.yaml or run the "+

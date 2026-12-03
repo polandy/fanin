@@ -191,6 +191,38 @@ A duration is a Go duration string with a non-zero leading number (`90s`, `15m`,
 A `release` webhook needs the `release` section (`release-known`). Every named project must exist
 (`project-known`) and every model, defaults included, must be one of its kind's `models` (`model-known`).
 
+## Runtime reload
+
+`fanind` holds its config in a `config.Live` (`internal/config/live.go`): an atomic pointer every consumer reads
+through the `config.Source` interface (`Current() Config`). A `Config` value is itself a fixed `Source`, so tests and
+one-shot commands pass the value. A reload (`internal/reload`, SCENARIOS CR-1 to CR-10) is triggered by
+`POST /api/v1/config/reload` ([api](api.md)) or SIGHUP ([daemon](daemon.md)) and runs one at a time:
+
+1. `config.Load(dir)` on the same directory, with the same validator as the start. Any error (`ErrRead`, `ErrInvalid`,
+   a truncated file, a missing `fanin.yaml`) is `reload.ErrConfig`: nothing is applied, no event is written (CR-2, CR-3).
+2. `config.Diff(old, next)` lists every changed key with its class (table below). Restart-only keys are copied back
+   from the old config (`config.KeepRestartOnly`) and reported as kept (CR-4); the reload never half-applies.
+3. The consumers check the config before anyone takes it: without a scheduler a `loop: fanin` project is refused
+   naming the restart (CR-10); the forge resolver refuses a project whose forge has no client (clients are built at
+   start). Then the scheduler takes it on its loop (`Scheduler.Reconfigure`, [sched](sched.md#reconfigure-cr-5-to-cr-8))
+   or refuses it as `sched.ErrLiveTasks`. Every refusal is `reload.ErrRefused` and leaves the old config everywhere.
+4. The live source is swapped whole, the forge resolver gets the new project set, and a `config_reloaded` event
+   without a project is appended; its detail is the one-line summary, also the command's answer:
+   `live: projects.beta.max_parallel; next run: projects.beta.model; kept until restart: listen` or `no changes`.
+   A reload applied but not recorded is `reload.ErrUnrecorded` (500).
+
+Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keeps every project key classified):
+
+| Class | Keys | Why |
+|---|---|---|
+| live: in effect at the reload | `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `forges`, `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+
+A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
+`loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host
+cannot get `loop: fanin` by a reload either.
+
 ## Retired keys
 
 | Key | Hint |

@@ -54,7 +54,7 @@ func startOwnerDaemon(t *testing.T) (*store.Store, *cliDeliverer, string) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
-		Projects: []string{projAlpha}, Owner: svc})
+		Projects: fixed([]string{projAlpha}), Owner: svc})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
 	}

@@ -49,7 +49,7 @@ func startDaemonIn(t *testing.T, stateDir string) (*store.Store, *clock.Manual, 
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
-		Projects: []string{"beta", projAlpha, projGamma}, StateDir: stateDir})
+		Projects: fixed([]string{"beta", projAlpha, projGamma}), StateDir: stateDir})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
 	}

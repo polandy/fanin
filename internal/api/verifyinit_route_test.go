@@ -33,7 +33,7 @@ func verifyInitClient(t *testing.T, vi VerifyInit) *client.Client {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: storetest.Open(t, clock.NewManual(t0)), OwnerToken: ownerToken, Clock: clock.NewManual(t0),
-		Registry: reg, Projects: configured, VerifyInit: vi})
+		Registry: reg, Projects: fixed(configured), VerifyInit: vi})
 	if err != nil {
 		t.Fatal(err)
 	}

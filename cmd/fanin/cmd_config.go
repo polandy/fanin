@@ -16,7 +16,7 @@ const flagJSON = "--json"
 func init() {
 	register(Command{
 		Name:    "config",
-		Summary: "validate the config directory or print the effective config of a project (validate, effective)",
+		Summary: "validate the config directory, print the effective config of a project or reload the daemon's config (validate, effective, reload)",
 		Run:     runConfig,
 	})
 }
@@ -26,17 +26,19 @@ type envSecrets struct{}
 
 func (envSecrets) Lookup(name string) (string, bool) { return os.LookupEnv(name) }
 
-func runConfig(_ context.Context, g Globals, out cli.Output, args []string) error {
+func runConfig(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("config needs a subcommand: validate [DIR] or effective [%s] PROJECT", flagJSON)
+		return cli.Usagef("config needs a subcommand: validate [DIR], effective [%s] PROJECT or reload", flagJSON)
 	}
 	switch args[0] {
 	case "validate":
 		return configValidate(g, out, args[1:])
 	case "effective":
 		return configEffective(g, out, args[1:])
+	case "reload":
+		return configReload(ctx, g, out, args[1:])
 	}
-	return cli.Usagef("unknown config subcommand %q; use validate or effective", args[0])
+	return cli.Usagef("unknown config subcommand %q; use validate, effective or reload", args[0])
 }
 
 // configValidate loads the directory and prints one ok line; an invalid config is an error naming file, key
@@ -99,4 +101,21 @@ func configEffective(g Globals, out cli.Output, args []string) error {
 		return x.WriteJSON(out.Out)
 	}
 	return x.WriteYAML(out.Out)
+}
+
+// configReload asks the daemon to load its config directory again and prints what changed (SCENARIOS CR-9).
+func configReload(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	if len(args) != 0 {
+		return cli.Usagef("config reload takes no argument, got %s", strings.Join(args, " "))
+	}
+	c, err := daemonClient(g, "config reload")
+	if err != nil {
+		return err
+	}
+	ack, err := c.ConfigReload(ctx)
+	if err != nil {
+		return fmt.Errorf("config reload: %w", err)
+	}
+	out.Println("config reloaded: " + ack.Detail)
+	return nil
 }

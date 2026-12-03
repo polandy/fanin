@@ -43,7 +43,7 @@ type Intake interface {
 
 // Deps are the Service's collaborators.
 type Deps struct {
-	Config config.Config
+	Config config.Source
 	Store  *store.Store
 	Runner runtime.Runner
 	Intake Intake
@@ -63,10 +63,11 @@ func New(d Deps) (*Service, error) {
 // Init queues the setup task of project for app; an empty app is the verify_run.skill without "verify-". A refusal
 // queues nothing (SCENARIOS VF-21, VF-22).
 func (s *Service) Init(ctx context.Context, project, app string) (model.Task, error) {
-	p, ok := s.d.Config.Project(project)
+	cfg := s.d.Config.Current()
+	p, ok := cfg.Project(project)
 	if !ok {
 		return model.Task{}, fmt.Errorf("%w: %q; configured: %s", intake.ErrUnknownProject, project,
-			strings.Join(s.d.Config.ProjectNames(), ", "))
+			strings.Join(cfg.ProjectNames(), ", "))
 	}
 	if p.VerifyRun == nil {
 		return model.Task{}, fmt.Errorf("%w %s; add a verify_run block with skill: verify-<app> to its project file", ErrNoVerifyRun, p.Name)

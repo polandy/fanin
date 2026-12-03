@@ -46,7 +46,7 @@ func startVerifyInitDaemon(t *testing.T, rr *rtest.RecordingRunner) (*store.Stor
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clock.NewManual(statusT0), Registry: reg,
-		Projects: cfg.ProjectNames(), VerifyInit: vi})
+		Projects: cfg.ProjectNames, VerifyInit: vi})
 	if err != nil {
 		t.Fatal(err)
 	}

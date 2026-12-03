@@ -10,23 +10,20 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const projGamma = "gamma"
-
-// reconfigure hands cfg to the running scheduler and drives the loop until it answered.
+// reconfigure hands cfg to the running scheduler and waits for its answer, letting the loop step meanwhile.
 func (h *harness) reconfigure(cfg config.Config) error {
 	h.t.Helper()
 	res := make(chan error, 1)
 	go func() { res <- h.s.Reconfigure(h.t.Context(), cfg) }()
-	var err error
-	h.until(func() bool {
+	for {
 		select {
-		case err = <-res:
-			return true
-		default:
-			return false
+		case err := <-res:
+			return err
+		case <-h.waiting:
+		case err := <-h.done:
+			h.t.Fatalf("Run returned early: %v", err)
 		}
-	})
-	return err
+	}
 }
 
 // scheduled reports, on the loop, whether the scheduler drives project.

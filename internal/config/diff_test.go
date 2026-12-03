@@ -40,7 +40,7 @@ func TestDiffCR1(t *testing.T) {
 					delete(files, k)
 				}
 			}
-			next, _ := mustLoad(t, files)
+			next := sameDir(t, old, files)
 			if diff := cmp.Diff(tc.want, Diff(old, next)); diff != "" {
 				t.Error(diff)
 			}
@@ -75,12 +75,13 @@ func TestDiffClassifiesEveryProjectKey(t *testing.T) {
 // TestKeepRestartOnlyCR4 covers SCENARIOS CR-4: the restart-only keys keep their old value, everything else is new.
 func TestKeepRestartOnlyCR4(t *testing.T) {
 	old, _ := mustLoad(t, baseTree())
-	next, _ := mustLoad(t, with(map[string]string{
+	files := with(map[string]string{
 		fileFanin:             strings.Replace(faninYAML, "127.0.0.1:7420", "127.0.0.1:7421", 1),
 		fileAlpha:             strings.Replace(strings.Replace(alphaYAML, "max_parallel: 2", "max_parallel: 3", 1), "trunk", "main", 1),
-		fileBeta:              "",
 		"projects/gamma.yaml": alphaYAML,
-	}))
+	})
+	delete(files, fileBeta)
+	next := sameDir(t, old, files)
 	got := KeepRestartOnly(next, old)
 	if got.Listen != old.Listen || got.Store != old.Store {
 		t.Errorf("listen/store = %s/%s, want the old %s/%s", got.Listen, got.Store, old.Listen, old.Store)
@@ -98,6 +99,15 @@ func TestKeepRestartOnlyCR4(t *testing.T) {
 	if left := Diff(old, got); len(left) == 0 || hasClass(left, ClassRestart) {
 		t.Errorf("Diff(old, kept) = %v, want only live and next-run changes", left)
 	}
+}
+
+// sameDir loads files as if they were old's directory: the fixture lives elsewhere, so Dir and the absolute Store
+// would differ for that reason alone.
+func sameDir(t *testing.T, old Config, files map[string]string) Config {
+	t.Helper()
+	next, _ := mustLoad(t, files)
+	next.Dir, next.Store = old.Dir, old.Store
+	return next
 }
 
 func hasClass(changes []Change, c Class) bool {

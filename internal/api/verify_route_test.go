@@ -37,7 +37,7 @@ func newVerifyServer(t *testing.T, v Verifier) string {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: configured, Verify: v})
+		Projects: fixed(configured), Verify: v})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

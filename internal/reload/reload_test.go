@@ -178,6 +178,7 @@ func TestReload(t *testing.T) {
 		}
 	})
 
+	// see SCENARIOS CR-2, CR-3: a config the validator refuses, a truncated file or a missing fanin.yaml is kept out.
 	for _, tc := range []struct {
 		name  string
 		files map[string]string
