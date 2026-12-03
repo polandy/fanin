@@ -113,7 +113,7 @@ func LatestText(comments []forge.Comment) (string, error) {
 		ErrUnreadable, len(comments), CommentMark)
 }
 
-// OpenBlockers returns the Blockers section of a review text on one line, or "" when it has none.
+// OpenBlockers returns the Blockers section of a review text on one line, cut to TextLimit characters, or "" when it has none.
 func OpenBlockers(text string) string {
 	_, secs := sections(text)
 	for _, s := range secs {
@@ -121,7 +121,7 @@ func OpenBlockers(text string) string {
 			continue
 		}
 		head := sectionHead.FindString(s.lines[0])
-		body := oneLine(strings.Join(append([]string{s.lines[0][len(head):]}, s.lines[1:]...), "\n"), 0)
+		body := oneLine(strings.Join(append([]string{s.lines[0][len(head):]}, s.lines[1:]...), "\n"), TextLimit)
 		body = strings.TrimLeft(body, ":*_ \t-")
 		if strings.EqualFold(strings.Trim(body, "*_. "), "none") {
 			return ""

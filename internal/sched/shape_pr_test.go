@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -462,6 +463,43 @@ func TestPRRedReviewText(t *testing.T) {
 			t.Errorf("review nudge = %q, want the gate reasons without the read error", text)
 		}
 	})
+}
+
+func TestPRPausedReviewBlockers(t *testing.T) {
+	long := "## PR quality review\n### Blockers\n" + strings.Repeat("blocker ", 400) + "\n\nMerge readiness: Not ready"
+	for _, tc := range []struct {
+		name string
+		rt   ReviewTexts
+		want func(detail string) bool
+	}{
+		{"the_open_blockers_are_listed", &fakeReviewText{text: "## PR quality review\n### Findings\n- f\n### Blockers\n- BLOCKER-X\n\nMerge readiness: Not ready"},
+			func(d string) bool { return strings.HasSuffix(d, "open blockers: BLOCKER-X") }},
+		{"a_long_blockers_section_is_cut", &fakeReviewText{text: long},
+			func(d string) bool {
+				return len([]rune(d)) < 2*review.TextLimit && strings.Contains(d, "open blockers: blocker")
+			}},
+		{"an_unreadable_review_still_pauses_without_blockers", &fakeReviewText{err: errors.New("gh down")},
+			func(d string) bool { return !strings.Contains(d, "open blockers") && !strings.Contains(d, "gh down") }},
+		{"no_review_text_source_still_pauses", nil,
+			func(d string) bool { return !strings.Contains(d, "open blockers") }},
+	} {
+		t.Run("GH-10_pause_for_spent_review_nudges_"+tc.name, func(t *testing.T) {
+			r := prRig(t, mergeConfig(), reviewRedPR())
+			if tc.rt != nil {
+				r.reviewText = tc.rt
+			}
+			r.start()
+			run := r.startPR("a1", "")
+			for i := 1; i <= ReviewNudges; i++ {
+				r.redRound(run, i)
+			}
+			r.report(run, donePR)
+			r.until(r.taskIn("a1", model.TaskPaused))
+			if got := r.lastDetail("a1"); !tc.want(got) {
+				t.Errorf("task detail = %q", got)
+			}
+		})
+	}
 }
 
 func TestPRRedFailLog(t *testing.T) {
