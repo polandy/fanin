@@ -43,6 +43,8 @@ const (
 	killBin      = "kill"
 	vFeature     = "login"
 	vShot        = "login/shot.png"
+	vKindShot    = "screenshot"
+	gitBin       = "git"
 	vPassJSON    = `{"verdict":"pass","reasons":["x"]}`
 	sigTerm      = "-TERM"
 	vFeatureFile = "---\nname: login\npaths: [\"web/**\"]\n---\nLog in.\n"
@@ -68,7 +70,7 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	f.calls = append(f.calls, cmd)
 	f.mu.Unlock()
 	key := cmd.Argv[0]
-	if key == "git" {
+	if key == gitBin {
 		key = cmd.Argv[1]
 		if key == "-C" {
 			key = cmd.Argv[3]
@@ -185,7 +187,7 @@ func newRig(t *testing.T) *rig {
 		Dir: filepath.Join(dir, "repo"), Evidence: filepath.Join(dir, "runs", string(vRun), "evidence"),
 		EvidenceURL: "https://fanin.example/runs/r-9/evidence"}
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{vShot, "screenshot", vFeature}))
+		r.writeRun(`{"verdict":"pass","reasons":["login works"]}`, r.manifest(entry{vShot, vKindShot, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	r.v = verify.NewVerifier(headless.New(r.runner), r.runner, r.forge, r.events, r.locks,
@@ -253,10 +255,10 @@ func (r *rig) wt() string { return verify.Worktree(r.req.Dir, vNumber) }
 
 func (r *rig) assertWorktreeGone() {
 	r.t.Helper()
-	if !r.runner.has("git", "-C", r.req.Dir, "worktree", "add") {
+	if !r.runner.has(gitBin, "-C", r.req.Dir, "worktree", "add") {
 		r.t.Fatalf("no worktree was added: %q", r.runner.argvs())
 	}
-	if !r.runner.has("git", "-C", r.req.Dir, "worktree", "remove", "--force", r.wt()) {
+	if !r.runner.has(gitBin, "-C", r.req.Dir, "worktree", "remove", "--force", r.wt()) {
 		r.t.Errorf("worktree %s not removed: %q", r.wt(), r.runner.argvs())
 	}
 	if _, err := os.Stat(r.wt()); !errors.Is(err, os.ErrNotExist) {
@@ -309,8 +311,8 @@ func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) {
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
 		t.Errorf("claude argv (-want +got):\n%s", diff)
 	}
-	if !r.runner.has("git", "-C", r.req.Dir, "fetch", "-q", "origin", vBranch) ||
-		!r.runner.has("git", "-C", r.req.Dir, "worktree", "add", "-q", "--detach", r.wt(), vHead) {
+	if !r.runner.has(gitBin, "-C", r.req.Dir, "fetch", "-q", "origin", vBranch) ||
+		!r.runner.has(gitBin, "-C", r.req.Dir, "worktree", "add", "-q", "--detach", r.wt(), vHead) {
 		t.Errorf("fetch and detached add missing: %q", argv)
 	}
 	if _, err := os.Stat(filepath.Join(r.wt(), ".claude")); err == nil {
@@ -424,7 +426,7 @@ func TestVerifySkillBrokenPostsNoStatus(t *testing.T) {
 }
 
 func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
-	good := func(r *rig) string { return r.manifest(entry{vShot, "screenshot", vFeature}) }
+	good := func(r *rig) string { return r.manifest(entry{vShot, vKindShot, vFeature}) }
 	cases := []struct {
 		name    string
 		verdict string
@@ -447,7 +449,7 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 			return r.manifest(entry{"a.png", "video", vFeature})
 		}},
 		{"unselected feature", vPassJSON, false, func(r *rig) string {
-			return r.manifest(entry{"a.png", "screenshot", "checkout"})
+			return r.manifest(entry{"a.png", vKindShot, "checkout"})
 		}},
 		{"traversal", vPassJSON, false, func(r *rig) string {
 			return strings.Replace(good(r), vShot, "../shot.png", 1)
@@ -582,7 +584,7 @@ func TestVerifyEvidenceSurvivesAFailedRun(t *testing.T) {
 	// and when the manifest was unreadable
 	r = newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		r.writeRun(vPassJSON, r.manifest(entry{vShot, "screenshot", vFeature}))
+		r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
 		r.write("evidence.json", "{")
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
@@ -644,7 +646,7 @@ func TestVerifyKillsOnlyReportedPids(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)
 			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-				r.writeRun(vPassJSON, r.manifest(entry{vShot, "screenshot", vFeature}))
+				r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
 				r.write("pids.txt", c.pids)
 				return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 			}
