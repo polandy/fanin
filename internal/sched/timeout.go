@@ -121,6 +121,9 @@ func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Tas
 	case w.heldInBackground(now):
 		return spareBG, minTime(next, w.bgSince.Add(BGFooterMax)), nil
 	}
+	if busy, err := s.busyReason(ctx, task.ID, run); err != nil || busy != "" {
+		return busy, next, err
+	}
 	locks, err := s.d.Store.Locks(ctx)
 	if err != nil {
 		return "", time.Time{}, err

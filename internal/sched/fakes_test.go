@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/runtime"
 )

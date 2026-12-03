@@ -532,6 +532,16 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: stall analysis of the pipeline runs; no fix yet. Test: —. Mark: CHANGES (new), open in
   `scripts/scenario-open.txt`.
 
+**AW-33**
+- Given: a working run with no heartbeat for `stall_after` whose task holds an unexpired background lease (a gate
+  read, review or other verification), or a tool call in flight, or a child process of its session still using
+  CPU.
+- Then: no stall, no nudge, no handover: the stall timer logs `stall spared: <signal>` and looks again one
+  `stall_after` later; the worker timeout spares it too. A run whose signals are all silent is nudged as before.
+  An unreadable signal is an error, never a verdict.
+- Source: issue #106; every avoided nudge saves a full-context model turn. Test:
+  `internal/sched/busy_test.go`. Mark: CHANGES (new).
+
 ## 4. GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.

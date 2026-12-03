@@ -22,6 +22,7 @@ const (
 	spareDialog  = "blocked on a dialog"
 	spareBG      = "own background work"
 	spareLock    = "holds the merge lock"
+	spareLease   = "holds a background lease"
 )
 
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
@@ -222,6 +223,15 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		}
 		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
 			return err
+		}
+		busy, err := s.busyReason(ctx, task.ID, run)
+		if err != nil {
+			return err
+		}
+		if busy != "" {
+			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+busy,
+				"agent", run.Worker.Agent)
+			return nil
 		}
 		waits, err := s.waitsOnOwner(ctx, run, act)
 		if err != nil {

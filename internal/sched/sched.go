@@ -78,15 +78,15 @@ type Deps struct {
 	Files   RunFiles
 	Clock   clock.Clock
 	Log     *slog.Logger
+	Busy    BusyProbe // busy signals of a silent worker; nil reads none (AW-33)
 	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
 	Unpushed Unpushed
 	// Notify tells the owner about a blocked task; nil only logs the note.
 	Notify notify.Notifier
 	// Gates reads the gate of an analysis PR; nil leaves the PR unread for the owner's go.
-	Gates PRGates
-	// Waiting, when set, is called each time the loop is about to block.
-	Waiting func()
-	// Beat, when set, is called after each completed loop iteration and feeds the service manager's watchdog (WD-12).
+	Gates   PRGates
+	Waiting func() // when set, called each time the loop is about to block
+	// Beat, when set, is called after each loop iteration and feeds the service manager's watchdog (WD-12).
 	Beat func()
 	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
 	Stats *metrics.Loop
