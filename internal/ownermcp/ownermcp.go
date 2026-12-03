@@ -14,6 +14,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // Tool names of the owner server.
@@ -25,14 +26,50 @@ const (
 	ToolResume    = "fanin_resume"
 	ToolRelease   = "fanin_release"
 	ToolPriority  = "fanin_priority"
+	ToolTaskAdd   = "fanin_task_add"
+	ToolTaskList  = "fanin_task_list"
+	ToolCancel    = "fanin_cancel"
 )
 
 // ServerName is the implementation name the server announces.
 const ServerName = "fanin-owner"
 
-// TaskInput is the input of the tools that act on one task.
-type TaskInput struct {
-	Task string `json:"task" jsonschema:"task id, e.g. the task_id of a question"`
+// ConfirmedTaskInput is the input of a destructive tool that acts on one task.
+type ConfirmedTaskInput struct {
+	Task    string `json:"task" jsonschema:"task id"`
+	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true: pass it only after the owner agreed"`
+}
+
+// CancelInput is the input of fanin_cancel.
+type CancelInput struct {
+	Task        string `json:"task" jsonschema:"task id"`
+	Replacement string `json:"replacement,omitempty" jsonschema:"id of the task that takes over; empty for none"`
+	Reason      string `json:"reason,omitempty" jsonschema:"why, for the log"`
+	Confirm     bool   `json:"confirm,omitempty" jsonschema:"must be true: pass it only after the owner agreed"`
+}
+
+// TaskAddInput is the input of fanin_task_add; it mirrors the body of POST /api/v1/tasks.
+type TaskAddInput struct {
+	ID           string   `json:"id,omitempty" jsonschema:"task id; empty lets the daemon pick one"`
+	Project      string   `json:"project" jsonschema:"project name from the config"`
+	Task         string   `json:"task,omitempty" jsonschema:"the task text; one of task, analyze or plan is required"`
+	Analyze      string   `json:"analyze,omitempty" jsonschema:"a question to analyze instead of a change"`
+	Plan         string   `json:"plan,omitempty" jsonschema:"a goal to split into tasks instead of a change"`
+	Model        string   `json:"model,omitempty" jsonschema:"model override"`
+	Worker       string   `json:"worker,omitempty" jsonschema:"worker kind override"`
+	After        []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first"`
+	AllowedPaths []string `json:"allowed_paths,omitempty" jsonschema:"file scope of the task"`
+	Branch       string   `json:"branch,omitempty" jsonschema:"a pushed branch to continue; needs pr"`
+	PR           int      `json:"pr,omitempty" jsonschema:"the open PR of that branch"`
+	Priority     string   `json:"priority,omitempty" jsonschema:"high or normal; default normal"`
+	Labels       []string `json:"labels,omitempty" jsonschema:"labels for the project's model rules"`
+	Upgrade      bool     `json:"upgrade,omitempty" jsonschema:"ask for the next stronger model"`
+	FixFor       string   `json:"fix_for,omitempty" jsonschema:"task, PR or hold this task fixes; joins the fix lane"`
+}
+
+// TaskListInput is the input of fanin_task_list.
+type TaskListInput struct {
+	Project string `json:"project,omitempty" jsonschema:"limit the answer to one project; default all projects"`
 }
 
 // ReasonInput is the input of the tools that act on one task with the owner's reason.
@@ -82,35 +119,92 @@ type server struct {
 func New(c *client.Client, baseURL, version string) *mcp.Server {
 	s := &server{c: c, baseURL: baseURL}
 	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, nil)
-	mcp.AddTool(srv, &mcp.Tool{
+	faninmcp.RejectUnknownArguments(srv)
+	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
 		Name:        ToolQuestions,
 		Description: "List the open owner questions, oldest first, with their options and the recommended one.",
-	}, s.questions)
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "Open questions"), s.questions)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolAnswer,
 		Description: "Answer the open question of a task. An option number must name one of the question's options; text is typed into a dialog's free-text option (Type something.); an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
-	}, s.answer)
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "Answer a question", false, false), s.answer)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolGo,
-		Description: "Release a ready task (state gating) for merge.",
-	}, s.goTask)
-	mcp.AddTool(srv, &mcp.Tool{
+		Description: "Release a ready task (state gating) for merge. Destructive: ask the owner, then pass confirm=true.",
+	}, "Release a task for merge", true, false), s.goTask)
+	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
 		Name:        ToolStatus,
 		Description: "Read what is open: tasks, runs, questions, holds, project locks and the newest event per project.",
-	}, s.status)
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "Status"), s.status)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolResume,
 		Description: "Queue a paused, needs_owner or failed task for a fresh run; its open run ends and its questions close.",
-	}, s.withReason(ToolResume, (*client.Client).ResumeTask))
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "Resume a task", false, false), s.withReason(ToolResume, (*client.Client).ResumeTask))
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolRelease,
 		Description: "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
-	}, s.release)
-	mcp.AddTool(srv, &mcp.Tool{
+	}, "Release a task's waits", false, true), s.release)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolPriority,
 		Description: "Set the priority of a queued task to high or normal; a high task starts before normal ones.",
-	}, s.priority)
+	}, "Set a task's priority", false, true), s.priority)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
+		Name:        ToolTaskAdd,
+		Description: "Queue a new task in a project: project plus one of task, analyze or plan. Answers with the queued task.",
+	}, "Queue a task", false, false), s.taskAdd)
+	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
+		Name:        ToolTaskList,
+		Description: "List the open tasks, of one project or of all, as JSON.",
+	}, "Open tasks"), s.taskList)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
+		Name:        ToolCancel,
+		Description: "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
+	}, "Cancel a task", true, false), s.cancel)
 	return srv
+}
+
+// confirmed refuses a destructive call the owner has not agreed to: the agent asks the owner, then passes
+// confirm=true. It returns nil when confirmed, else the tool error to answer with; nothing is sent then.
+func confirmed(tool, what string, confirm bool) *mcp.CallToolResult {
+	if confirm {
+		return nil
+	}
+	return failText("%s: %s is destructive; ask the owner, then call again with confirm=true; nothing was done", tool, what)
+}
+
+func (s *server) taskAdd(ctx context.Context, _ *mcp.CallToolRequest, in TaskAddInput) (*mcp.CallToolResult, any, error) {
+	if in.Project == "" || (in.Task == "" && in.Analyze == "" && in.Plan == "") {
+		return failText("%s needs project and one of task, analyze or plan; pass them", ToolTaskAdd), nil, nil
+	}
+	t, err := s.c.AddTask(ctx, wire.TaskRequest{ID: in.ID, Project: in.Project, Task: in.Task, Analyze: in.Analyze,
+		Plan: in.Plan, Model: in.Model, Worker: in.Worker, After: in.After, AllowedPaths: in.AllowedPaths,
+		Branch: in.Branch, PR: in.PR, Priority: in.Priority, Labels: in.Labels, Upgrade: in.Upgrade, FixFor: in.FixFor})
+	if err != nil {
+		return s.fail(ToolTaskAdd, err), nil, nil
+	}
+	return jsonResult(ToolTaskAdd, t)
+}
+
+func (s *server) taskList(ctx context.Context, _ *mcp.CallToolRequest, in TaskListInput) (*mcp.CallToolResult, any, error) {
+	ts, err := s.c.Tasks(ctx, in.Project)
+	if err != nil {
+		return s.fail(ToolTaskList, err), nil, nil
+	}
+	return jsonResult(ToolTaskList, ts)
+}
+
+func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelInput) (*mcp.CallToolResult, any, error) {
+	if in.Task == "" {
+		return failText("%s needs a task; pass its id", ToolCancel), nil, nil
+	}
+	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
+		return res, nil, nil
+	}
+	ack, err := s.c.Cancel(ctx, in.Task, in.Replacement, in.Reason)
+	if err != nil {
+		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
+	}
+	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }
 
 func (s *server) questions(ctx context.Context, _ *mcp.CallToolRequest, _ QuestionsInput) (*mcp.CallToolResult, any, error) {
@@ -160,9 +254,12 @@ func (s *server) release(ctx context.Context, _ *mcp.CallToolRequest, in Release
 	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }
 
-func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in TaskInput) (*mcp.CallToolResult, any, error) {
+func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in ConfirmedTaskInput) (*mcp.CallToolResult, any, error) {
 	if in.Task == "" {
 		return failText("%s needs a task; pass its id", ToolGo), nil, nil
+	}
+	if res := confirmed(ToolGo, "release task "+in.Task+" for merge", in.Confirm); res != nil {
+		return res, nil, nil
 	}
 	ack, err := s.c.Go(ctx, in.Task)
 	if err != nil {

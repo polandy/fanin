@@ -32,50 +32,51 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		return nil, err
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: ServerName, Version: version}, nil)
-	mcp.AddTool(srv, &mcp.Tool{
+	RejectUnknownArguments(srv)
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolReport,
 		Description: "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one " +
 			"field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and " +
 			"blocked a text. Report again after a fix round; the newest report counts.",
 		InputSchema: reportSchema,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Report) (*mcp.CallToolResult, any, error) {
+	}, "Report the run result", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Report) (*mcp.CallToolResult, any, error) {
 		if err := c.Report(ctx, in); err != nil {
 			return fail(ToolReport, c.BaseURL(), err), nil, nil
 		}
 		return text("reported " + string(in.Kind)), nil, nil
 	})
-	mcp.AddTool(srv, &mcp.Tool{
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolProgress,
 		Description: "Tell fanin the run is still working, with a short note. Call it only while you wait on a long " +
 			"background job (a build, a CI run, a review); a run with no heartbeat or result counts as stalled. Do not " +
 			"call it while you are working in the foreground.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Progress) (*mcp.CallToolResult, any, error) {
+	}, "Report progress", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Progress) (*mcp.CallToolResult, any, error) {
 		if err := c.Progress(ctx, in); err != nil {
 			return fail(ToolProgress, c.BaseURL(), err), nil, nil
 		}
 		return text("progress noted"), nil, nil
 	})
-	mcp.AddTool(srv, &mcp.Tool{
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolVerify,
 		Description: "Run the project's fast verification steps (lint, unit tests) in this run's worktree through " +
 			"fanin and wait for the answer: pass, or the failing step with the end of its log. Use it instead of " +
 			"starting the checks in a background shell; it may take minutes. It checks the worktree " +
 			"as it is, committed or not. The full end-to-end suite stays with the forge CI. When it answers " +
 			"that the project has no verify steps, run the repo's local CI yourself.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ Verify) (*mcp.CallToolResult, any, error) {
+	}, "Run the project checks", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, _ Verify) (*mcp.CallToolResult, any, error) {
 		res, err := c.Verify(ctx)
 		if err != nil {
 			return fail(ToolVerify, c.BaseURL(), err), nil, nil
 		}
 		return text(res.Text()), nil, nil
 	})
-	mcp.AddTool(srv, &mcp.Tool{
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolAsk,
 		Description: "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. " +
 			"Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply " +
 			"text. The answer is the picked option, the owner's free text when allow_text is true, or a note " +
 			"that fanin closed the question; then decide yourself or report blocked.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in Ask) (*mcp.CallToolResult, any, error) {
+	}, "Ask the owner a decision", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Ask) (*mcp.CallToolResult, any, error) {
 		res, err := c.Ask(ctx, in)
 		if err != nil {
 			return fail(ToolAsk, c.BaseURL(), err), nil, nil
