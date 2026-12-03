@@ -112,19 +112,19 @@ func (s Sweeper) release(ctx context.Context, p config.Project, t model.Task, ru
 	err := s.Worktrees.Release(ctx, p, path, run.Branch)
 	switch {
 	case errors.Is(err, worktree.ErrDirty), errors.Is(err, worktree.ErrUnpushed):
-		s.warn(ctx, p, t, "sweep: a finished task's worktree stays, push or discard its changes",
+		s.warn(ctx, p, t, run, "sweep: a finished task's worktree stays, push or discard its changes",
 			slog.String("worktree", path), slog.Any("error", err))
 		return nil
 	case err != nil:
 		return fmt.Errorf("sweep: release %s of %s task %s: %w", path, t.State, t.ID, err)
 	}
 	s.logger().InfoContext(ctx, "sweep: removed a finished task's worktree", "project", p.Name, "task_id", t.ID,
-		"worktree", path)
+		"run_id", run.ID, "worktree", path)
 	return nil
 }
 
-func (s Sweeper) warn(ctx context.Context, p config.Project, t model.Task, msg string, attrs ...slog.Attr) {
-	args := []any{"project", p.Name, "task_id", t.ID}
+func (s Sweeper) warn(ctx context.Context, p config.Project, t model.Task, run model.Run, msg string, attrs ...slog.Attr) {
+	args := []any{"project", p.Name, "task_id", t.ID, "run_id", run.ID}
 	for _, a := range attrs {
 		args = append(args, a)
 	}

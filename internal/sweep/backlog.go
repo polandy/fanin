@@ -29,7 +29,11 @@ const (
 	keyWorktree = "worktree "
 	keyBranch   = "branch "
 	notAncestor = 1
+	keyDetached = "detached"
 )
+
+// DetachedBranch is the Branch of a worktree on a detached HEAD.
+const DetachedBranch = "(detached)"
 
 // Entry is one linked worktree of a project.
 type Entry struct {
@@ -62,8 +66,11 @@ func (b Backlog) List(ctx context.Context, p config.Project) ([]Entry, error) {
 		switch {
 		case strings.HasPrefix(line, keyWorktree):
 			path = filepath.Clean(strings.TrimPrefix(line, keyWorktree))
-		case strings.HasPrefix(line, keyBranch) && path != "":
-			branch := strings.TrimPrefix(strings.TrimPrefix(line, keyBranch), headsRef)
+		case (strings.HasPrefix(line, keyBranch) || line == keyDetached) && path != "":
+			branch := DetachedBranch
+			if line != keyDetached {
+				branch = strings.TrimPrefix(strings.TrimPrefix(line, keyBranch), headsRef)
+			}
 			if path != filepath.Clean(p.Path) {
 				e, err := b.entry(ctx, p, path, branch)
 				if err != nil {
@@ -85,6 +92,9 @@ func (b Backlog) entry(ctx context.Context, p config.Project, path, branch strin
 	e := Entry{Project: p.Name, Path: path, Branch: branch, State: StateOrphan, Pushed: PushedUnknown}
 	if owned {
 		e.State = string(state)
+	}
+	if branch == DetachedBranch {
+		return e, nil
 	}
 	_, err = b.git(ctx, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
 	var exit *runtime.ExitError

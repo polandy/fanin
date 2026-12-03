@@ -18,7 +18,8 @@ func TestBacklog(t *testing.T) {
 	list := "worktree " + repo + "\nHEAD a\nbranch refs/heads/main\n\n" +
 		"worktree /srv/alpha-1\nHEAD b\nbranch refs/heads/feat/1\n\n" +
 		"worktree /srv/alpha-2\nHEAD c\nbranch refs/heads/feat/2\n\n" +
-		"worktree /srv/alpha-3\nHEAD d\nbranch refs/heads/feat/3\n\n"
+		"worktree /srv/alpha-3\nHEAD d\nbranch refs/heads/feat/3\n\n" +
+		"worktree /srv/alpha-4\nHEAD e\ndetached\n\n"
 	r := testutil.NewRecordingRunner(t)
 	r.Expect(git(repo, "worktree", "list", "--porcelain"), testutil.Reply{Stdout: list})
 	r.Expect(git("/srv/alpha-1", "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/feat/1"), testutil.Reply{})
@@ -41,6 +42,7 @@ func TestBacklog(t *testing.T) {
 		{Project: testProject, Path: "/srv/alpha-1", Branch: "feat/1", State: string(model.TaskDone), Pushed: PushedYes},
 		{Project: testProject, Path: "/srv/alpha-2", Branch: "feat/2", State: StateOrphan, Pushed: PushedNo},
 		{Project: testProject, Path: "/srv/alpha-3", Branch: "feat/3", State: StateOrphan, Pushed: PushedUnknown},
+		{Project: testProject, Path: "/srv/alpha-4", Branch: DetachedBranch, State: StateOrphan, Pushed: PushedUnknown},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("SW-5 entries (-want +got):\n%s", diff)
