@@ -3,24 +3,35 @@ package ownermcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
 	argTask   = "task"
 	argAnswer = "answer"
+
+	argConfirm = "confirm"
+	argProject = "project"
+	argBogus   = "bogus"
+	fixIt      = "fix it"
+
+	projectAlpha = "alpha"
 
 	argPriority  = "priority"
 	priorityHigh = "high"
@@ -80,7 +91,10 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 	for name, args := range map[string]map[string]any{
 		ToolQuestions: {},
 		ToolAnswer:    {argTask: "a1", argAnswer: "1"},
-		ToolGo:        {argTask: "a1"},
+		ToolGo:        {argTask: "a1", argConfirm: true},
+		ToolCancel:    {argTask: "a1", argConfirm: true},
+		ToolTaskAdd:   {argProject: projectAlpha, argTask: fixIt},
+		ToolTaskList:  {},
 		ToolStatus:    {},
 		ToolResume:    {argTask: "a1"},
 		ToolRelease:   {argTask: "a2"},
@@ -224,6 +238,194 @@ func TestOA20PriorityPassesTheTaskAndPriority(t *testing.T) {
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task and priority") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
 			}
+		}
+	})
+}
+
+// hints is the expected classification of a tool: read-only, destructive, idempotent.
+type hints struct{ readOnly, destructive, idempotent bool }
+
+// OA-27: every owner tool carries a title and the four hints.
+func TestOA27OwnerToolsAreClassified(t *testing.T) {
+	t.Run("OA-27_every_tool_is_classified", func(t *testing.T) {
+		want := map[string]hints{
+			ToolQuestions: {true, false, true},
+			ToolStatus:    {true, false, true},
+			ToolTaskList:  {true, false, true},
+			ToolAnswer:    {false, false, false},
+			ToolGo:        {false, true, false},
+			ToolCancel:    {false, true, false},
+			ToolResume:    {false, false, false},
+			ToolRelease:   {false, false, true},
+			ToolPriority:  {false, false, true},
+			ToolTaskAdd:   {false, false, false},
+		}
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		res, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("ListTools: %v", err)
+		}
+		if bad := faninmcp.Unclassified(res.Tools); len(bad) > 0 {
+			t.Errorf("tools without a title or the four hints: %v", bad)
+		}
+		got := map[string]hints{}
+		for _, tool := range res.Tools {
+			a := tool.Annotations
+			got[tool.Name] = hints{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}
+			if *a.OpenWorldHint {
+				t.Errorf("%s: openWorldHint true; fanin tools act on the closed fanin world", tool.Name)
+			}
+		}
+		if d := cmp.Diff(want, got, cmp.AllowUnexported(hints{})); d != "" {
+			t.Errorf("classification (-want +got); classify a new tool here:\n%s", d)
+		}
+	})
+}
+
+// recorder is a daemon that counts requests and answers each with body.
+type recorder struct {
+	paths []string
+	body  string
+}
+
+func (r *recorder) start(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.paths = append(r.paths, req.Method+" "+req.URL.RequestURI())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(r.body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// OA-28: an unknown argument is -32602 and has no side effect.
+func TestOA28UnknownArgumentIsInvalidParamsWithoutSideEffects(t *testing.T) {
+	t.Run("OA-28_unknown_argument_is_invalid_params", func(t *testing.T) {
+		rec := &recorder{body: `{"status":"ok","detail":"done"}`}
+		url := rec.start(t)
+		cs := connect(t, client.New(url, "tok", nil), url)
+		for _, tool := range []string{ToolQuestions, ToolAnswer, ToolGo, ToolStatus, ToolResume, ToolRelease, ToolPriority,
+			ToolTaskAdd, ToolTaskList, ToolCancel} {
+			t.Run(tool, func(t *testing.T) {
+				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
+					Arguments: map[string]any{argTask: "a1", argBogus: 1, argConfirm: true}})
+				var rpcErr *jsonrpc.Error
+				if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, `"`+argBogus+`"`) {
+					t.Errorf("err = %v; want -32602 naming bogus", err)
+				}
+			})
+		}
+		if len(rec.paths) != 0 {
+			t.Errorf("daemon got %v; an unknown argument must have no side effect", rec.paths)
+		}
+	})
+}
+
+func TestOA30TaskAddPassesTheRequestAndAnswersTheTask(t *testing.T) {
+	var got wire.TaskRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/tasks" {
+			http.Error(w, r.Method+" "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.Task{ID: "t9", Project: got.Project})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: map[string]any{
+		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1"}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	want := wire.TaskRequest{Project: projectAlpha, Task: fixIt, Priority: priorityHigh, After: []string{"t1"}, FixFor: "t1"}
+	if d := cmp.Diff(want, got); d != "" || !strings.Contains(resultText(res), `"t9"`) {
+		t.Errorf("request (-want +got):\n%s\ntext %q; want the queued task t9", d, resultText(res))
+	}
+	t.Run("missing_arguments_call_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		for _, args := range []map[string]any{{argProject: projectAlpha}, {argProject: "", argTask: "x"}} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: args})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and one of") {
+				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
+			}
+		}
+	})
+}
+
+func TestOA30TaskListPassesTheProject(t *testing.T) {
+	rec := &recorder{body: `{"tasks":[{"id":"t1","project":"alpha"}]}`}
+	url := rec.start(t)
+	cs := connect(t, client.New(url, "tok", nil), url)
+	for args, want := range map[string]string{projectAlpha: "GET /api/v1/tasks?project=alpha", "": "GET /api/v1/tasks"} {
+		rec.paths = nil
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskList,
+			Arguments: map[string]any{argProject: args}})
+		if err != nil || res.IsError || !strings.Contains(resultText(res), `"t1"`) {
+			t.Fatalf("CallTool = %v %q", err, resultText(res))
+		}
+		if d := cmp.Diff([]string{want}, rec.paths); d != "" {
+			t.Errorf("daemon requests (-want +got):\n%s", d)
+		}
+	}
+}
+
+func TestOA29DestructiveToolsAskForConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		tool, path string
+	}{
+		{ToolGo, "POST /api/v1/tasks/a1/go"},
+		{ToolCancel, "POST /api/v1/tasks/a1/cancel"},
+	} {
+		t.Run(tc.tool+"/needs_confirm", func(t *testing.T) {
+			rec := &recorder{body: `{"status":"ok","detail":"done"}`}
+			url := rec.start(t)
+			cs := connect(t, client.New(url, "tok", nil), url)
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
+				Arguments: map[string]any{argTask: "a1"}})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "confirm=true") || len(rec.paths) != 0 {
+				t.Errorf("%v %q sent %v; want a tool error asking for confirm=true and no call", err, resultText(res), rec.paths)
+			}
+			res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
+				Arguments: map[string]any{argTask: "a1", argConfirm: true}})
+			if err != nil || res.IsError || resultText(res) != "a1: done" || !slices.Equal(rec.paths, []string{tc.path}) {
+				t.Errorf("%v %q sent %v; want the call %s", err, resultText(res), rec.paths, tc.path)
+			}
+		})
+	}
+}
+
+func TestOA30CancelPassesTheReplacementAndReason(t *testing.T) {
+	var got wire.CancelRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "stopped"})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolCancel, Arguments: map[string]any{
+		argTask: "a1", "replacement": "a2", "reason": "obsolete", argConfirm: true}})
+	if err != nil || res.IsError || resultText(res) != "a1: stopped" {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	if got.Replacement != "a2" || got.Reason != "obsolete" {
+		t.Errorf("body %+v; want replacement a2 and reason obsolete", got)
+	}
+	t.Run("a_missing_task_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolCancel,
+			Arguments: map[string]any{argTask: "", argConfirm: true}})
+		if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs a task") {
+			t.Errorf("%v %q; want the missing-argument error", err, resultText(res))
 		}
 	})
 }

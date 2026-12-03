@@ -1775,6 +1775,36 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: no question is answered by fanind, however long it waits.
 - Source: owner addition 2026-12-02. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
 
+**OA-27**
+- Given: any tool of the owner or the worker MCP server.
+- Then: it carries a title and `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`; a test lists
+  the tools and fails for one that is not classified, so a new tool cannot ship without them.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `pkg/faninmcp/toolkit_test.go`.
+  Mark: CHANGES.
+
+**OA-28**
+- Given: a tool call that names an argument the tool's input schema does not have.
+- Then: the call is answered with the JSON-RPC error -32602 naming the key and the known arguments; the handler
+  does not run and nothing reaches the daemon.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `pkg/faninmcp/toolkit_test.go`.
+  Mark: CHANGES.
+
+**OA-29**
+- Given: `fanin_go` or `fanin_cancel` called without `confirm: true`.
+- Then: a tool error asks the agent to ask the owner and call again with `confirm=true`; nothing is sent to the
+  daemon and the task stays as it was. Both tools are `destructiveHint`.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_mcp_test.go`.
+  Mark: CHANGES.
+
+**OA-30**
+- Given: the owner MCP server.
+- Then: `fanin_task_add` (`POST /api/v1/tasks`), `fanin_task_list` (`GET /api/v1/tasks`) and `fanin_cancel`
+  (`POST /api/v1/tasks/{id}/cancel`, with `replacement` and `reason`) call the same client methods as
+  `fanin task add|list|cancel`. `fanin_task_add` without a project and one of `task`, `analyze` or `plan` is
+  refused before any call.
+- Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_mcp_test.go`.
+  Mark: CHANGES.
+
 ## 17. Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.

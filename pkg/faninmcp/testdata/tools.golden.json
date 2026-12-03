@@ -1,5 +1,12 @@
 [
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Ask the owner a decision"
+    },
     "description": "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply text. The answer is the picked option, the owner's free text when allow_text is true, or a note that fanin closed the question; then decide yourself or report blocked.",
     "inputSchema": {
       "additionalProperties": false,
@@ -48,9 +55,17 @@
       ],
       "type": "object"
     },
-    "name": "fanin_ask"
+    "name": "fanin_ask",
+    "title": "Ask the owner a decision"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Report progress"
+    },
     "description": "Tell fanin the run is still working, with a short note. Call it only while you wait on a long background job (a build, a CI run, a review); a run with no heartbeat or result counts as stalled. Do not call it while you are working in the foreground.",
     "inputSchema": {
       "additionalProperties": false,
@@ -62,9 +77,17 @@
       },
       "type": "object"
     },
-    "name": "fanin_progress"
+    "name": "fanin_progress",
+    "title": "Report progress"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Report the run result"
+    },
     "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text. Report again after a fix round; the newest report counts.",
     "inputSchema": {
       "additionalProperties": false,
@@ -121,14 +144,23 @@
       ],
       "type": "object"
     },
-    "name": "fanin_report"
+    "name": "fanin_report",
+    "title": "Report the run result"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Run the project checks"
+    },
     "description": "Run the project's fast verification steps (lint, unit tests) in this run's worktree through fanin and wait for the answer: pass, or the failing step with the end of its log. Use it instead of starting the checks in a background shell; it may take minutes. It checks the worktree as it is, committed or not. The full end-to-end suite stays with the forge CI. When it answers that the project has no verify steps, run the repo's local CI yourself.",
     "inputSchema": {
       "additionalProperties": false,
       "type": "object"
     },
-    "name": "fanin_verify"
+    "name": "fanin_verify",
+    "title": "Run the project checks"
   }
 ]

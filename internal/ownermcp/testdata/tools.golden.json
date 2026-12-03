@@ -1,5 +1,12 @@
 [
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Answer a question"
+    },
     "description": "Answer the open question of a task. An option number must name one of the question's options; text is typed into a dialog's free-text option (Type something.); an invalid answer is refused with the options and nothing is sent. Pass question_id and revision (task_revision) from fanin_questions: an answer to a question that was answered in the pane, replaced or left behind by the task is refused as stale.",
     "inputSchema": {
       "additionalProperties": false,
@@ -30,15 +37,35 @@
       ],
       "type": "object"
     },
-    "name": "fanin_answer"
+    "name": "fanin_answer",
+    "title": "Answer a question"
   },
   {
-    "description": "Release a ready task (state gating) for merge.",
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Cancel a task"
+    },
+    "description": "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "confirm": {
+          "description": "must be true: pass it only after the owner agreed",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "why, for the log",
+          "type": "string"
+        },
+        "replacement": {
+          "description": "id of the task that takes over; empty for none",
+          "type": "string"
+        },
         "task": {
-          "description": "task id, e.g. the task_id of a question",
+          "description": "task id",
           "type": "string"
         }
       },
@@ -47,9 +74,46 @@
       ],
       "type": "object"
     },
-    "name": "fanin_go"
+    "name": "fanin_cancel",
+    "title": "Cancel a task"
   },
   {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Release a task for merge"
+    },
+    "description": "Release a ready task (state gating) for merge. Destructive: ask the owner, then pass confirm=true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "description": "must be true: pass it only after the owner agreed",
+          "type": "boolean"
+        },
+        "task": {
+          "description": "task id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_go",
+    "title": "Release a task for merge"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Set a task's priority"
+    },
     "description": "Set the priority of a queued task to high or normal; a high task starts before normal ones.",
     "inputSchema": {
       "additionalProperties": false,
@@ -69,17 +133,33 @@
       ],
       "type": "object"
     },
-    "name": "fanin_priority"
+    "name": "fanin_priority",
+    "title": "Set a task's priority"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Open questions"
+    },
     "description": "List the open owner questions, oldest first, with their options and the recommended one.",
     "inputSchema": {
       "additionalProperties": false,
       "type": "object"
     },
-    "name": "fanin_questions"
+    "name": "fanin_questions",
+    "title": "Open questions"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Release a task's waits"
+    },
     "description": "Drop the waits of a queued task on failed or canceled tasks, so it can start.",
     "inputSchema": {
       "additionalProperties": false,
@@ -102,9 +182,17 @@
       ],
       "type": "object"
     },
-    "name": "fanin_release"
+    "name": "fanin_release",
+    "title": "Release a task's waits"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Resume a task"
+    },
     "description": "Queue a paused, needs_owner or failed task for a fresh run; its open run ends and its questions close.",
     "inputSchema": {
       "additionalProperties": false,
@@ -123,9 +211,17 @@
       ],
       "type": "object"
     },
-    "name": "fanin_resume"
+    "name": "fanin_resume",
+    "title": "Resume a task"
   },
   {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Status"
+    },
     "description": "Read what is open: tasks, runs, questions, holds, project locks and the newest event per project.",
     "inputSchema": {
       "additionalProperties": false,
@@ -137,6 +233,128 @@
       },
       "type": "object"
     },
-    "name": "fanin_status"
+    "name": "fanin_status",
+    "title": "Status"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Queue a task"
+    },
+    "description": "Queue a new task in a project: project plus one of task, analyze or plan. Answers with the queued task.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "ids of tasks that must finish first",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "allowed_paths": {
+          "description": "file scope of the task",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "analyze": {
+          "description": "a question to analyze instead of a change",
+          "type": "string"
+        },
+        "branch": {
+          "description": "a pushed branch to continue; needs pr",
+          "type": "string"
+        },
+        "fix_for": {
+          "description": "task, PR or hold this task fixes; joins the fix lane",
+          "type": "string"
+        },
+        "id": {
+          "description": "task id; empty lets the daemon pick one",
+          "type": "string"
+        },
+        "labels": {
+          "description": "labels for the project's model rules",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "model": {
+          "description": "model override",
+          "type": "string"
+        },
+        "plan": {
+          "description": "a goal to split into tasks instead of a change",
+          "type": "string"
+        },
+        "pr": {
+          "description": "the open PR of that branch",
+          "type": "integer"
+        },
+        "priority": {
+          "description": "high or normal; default normal",
+          "type": "string"
+        },
+        "project": {
+          "description": "project name from the config",
+          "type": "string"
+        },
+        "task": {
+          "description": "the task text; one of task, analyze or plan is required",
+          "type": "string"
+        },
+        "upgrade": {
+          "description": "ask for the next stronger model",
+          "type": "boolean"
+        },
+        "worker": {
+          "description": "worker kind override",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_task_add",
+    "title": "Queue a task"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Open tasks"
+    },
+    "description": "List the open tasks, of one project or of all, as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "description": "limit the answer to one project; default all projects",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "fanin_task_list",
+    "title": "Open tasks"
   }
 ]

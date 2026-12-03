@@ -9,12 +9,16 @@ import (
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
 )
 
 const (
 	argTask   = "task"
 	argAnswer = "answer"
+
+	argConfirm = "confirm"
+	argProject = "project"
 )
 
 // mcpCall serves the owner server against url and calls one tool; it returns the text and the tool-error flag.
@@ -91,19 +95,61 @@ func TestOwnerMCP(t *testing.T) {
 	})
 	t.Run("status_filters_by_project", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
-		text, isErr := mcpCall(t, url, ownermcp.ToolStatus, map[string]any{"project": projAlpha})
+		text, isErr := mcpCall(t, url, ownermcp.ToolStatus, map[string]any{argProject: projAlpha})
 		if isErr || !strings.Contains(text, `"a1"`) {
 			t.Errorf("isError %v, text %q; want task a1", isErr, text)
 		}
-		text, isErr = mcpCall(t, url, ownermcp.ToolStatus, map[string]any{"project": "nope"})
+		text, isErr = mcpCall(t, url, ownermcp.ToolStatus, map[string]any{argProject: "nope"})
 		if !isErr || !strings.Contains(text, "known: "+projAlpha) {
 			t.Errorf("isError %v, text %q; want an unknown-project error listing %s", isErr, text, projAlpha)
 		}
 	})
 	t.Run("go_on_a_task_that_is_not_ready_is_a_tool_error", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
-		if text, isErr := mcpCall(t, url, ownermcp.ToolGo, map[string]any{argTask: "a1"}); !isErr {
-			t.Errorf("text %q, want a tool error", text)
+		if text, isErr := mcpCall(t, url, ownermcp.ToolGo, map[string]any{argTask: "a1", argConfirm: true}); !isErr ||
+			strings.Contains(text, "confirm=true") {
+			t.Errorf("text %q, want the daemon's refusal, not the confirmation prompt", text)
+		}
+	})
+	t.Run("OA-29_go_and_cancel_are_refused_without_confirm_and_leave_the_task", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		for _, tool := range []string{ownermcp.ToolGo, ownermcp.ToolCancel} {
+			if text, isErr := mcpCall(t, url, tool, map[string]any{argTask: "a1"}); !isErr || !strings.Contains(text, "confirm=true") {
+				t.Errorf("%s: isError %v, text %q; want the confirmation prompt", tool, isErr, text)
+			}
+		}
+		if ts := queued(t, st); len(ts) != 1 || ts[0].State != model.TaskNeedsOwner {
+			t.Errorf("open tasks %+v; want a1 untouched in needs_owner", ts)
+		}
+	})
+	t.Run("OA-30_cancel_with_confirm_cancels_the_task", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		text, isErr := mcpCall(t, url, ownermcp.ToolCancel, map[string]any{argTask: "a1", argConfirm: true, "reason": "obsolete"})
+		if isErr || !strings.HasPrefix(text, "a1: ") {
+			t.Errorf("isError %v, text %q; want an ack for a1", isErr, text)
+		}
+		if ts := queued(t, st); len(ts) != 0 {
+			t.Errorf("open tasks %+v; want none after the cancel", ts)
+		}
+	})
+	t.Run("OA-30_task_add_and_task_list_match_the_cli", func(t *testing.T) {
+		st, url := startIntakeDaemon(t)
+		text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: "fix it"})
+		if isErr || !strings.Contains(text, projAlpha) {
+			t.Fatalf("task_add: isError %v, text %q; want the queued task", isErr, text)
+		}
+		if ts := queued(t, st); len(ts) != 1 || ts[0].Project != projAlpha {
+			t.Fatalf("open tasks %+v; want one alpha task", ts)
+		}
+		list, isErr := mcpCall(t, url, ownermcp.ToolTaskList, map[string]any{argProject: projAlpha})
+		if isErr || !strings.Contains(list, string(queued(t, st)[0].ID)) {
+			t.Errorf("task_list: isError %v, text %q; want the queued task", isErr, list)
+		}
+		if code, out, errOut := taskRun(t, url, "task", "list", "--project", projAlpha); code != cli.ExitOK || !strings.Contains(out, string(queued(t, st)[0].ID)) {
+			t.Errorf("fanin task list: exit %d, stdout %q, stderr %q; want the same task", code, out, errOut)
+		}
+		if text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha}); !isErr || !strings.Contains(text, "needs project and one of") {
+			t.Errorf("task_add without text: isError %v, text %q; want a refusal", isErr, text)
 		}
 	})
 }

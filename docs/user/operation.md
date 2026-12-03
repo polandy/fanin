@@ -374,13 +374,19 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 
 - `fanin_questions`: the open questions with their options.
 - `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
-- `fanin_go` (`task`): same as `fanin go`.
+- `fanin_go` (`task`, `confirm`): same as `fanin go`. Destructive: it refuses without `confirm: true`, which the agent passes after you agreed.
+- `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; destructive like `fanin_go`.
+- `fanin_task_add` (`project` and one of `task`, `analyze`, `plan`, plus the optional fields of `fanin task add`): queues a task and answers with it.
+- `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
+Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
+client can ask before a destructive call. An argument a tool does not know is refused with the JSON-RPC error -32602
+naming it; nothing is done.
+
 A daemon that cannot be reached, or a refused call, is a tool error that names the cause, never a success message.
-`fanin_task_add` follows once the daemon has a task-creation endpoint.
 
 ## Worker MCP server
 
