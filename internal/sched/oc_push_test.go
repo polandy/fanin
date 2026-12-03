@@ -38,7 +38,7 @@ func ocProject() config.Project {
 	return config.Project{Name: projAlpha, Path: pathAlpha, Forge: "gh", Base: baseMain}
 }
 
-func git(args ...string) []string { return append([]string{"git", "-C", pathAlpha}, args...) }
+func git(args ...string) []string { return append([]string{gitBin, "-C", pathAlpha}, args...) }
 
 var (
 	remoteArgv = git("remote", "get-url", OCRemote)

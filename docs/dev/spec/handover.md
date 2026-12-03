@@ -1,7 +1,7 @@
 # Handover spec
 
 Status: implemented in `internal/prompt` (`Handover.Markdown`) and `internal/sched` (`handOver`).
-Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, the C-BUDGET row.
+Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, the C-BUDGET row.
 
 A run that has spent a budget is not nudged on and on. The scheduler ends it `rolled_over` and starts a fresh run
 of the same task. The fresh run's prompt is the task's worker prompt with the same hint, followed by the handover
@@ -11,7 +11,7 @@ document below.
 
 | Trigger | Reason in the handover | Fallback after `max_runs_per_task` |
 |---|---|---|
-| `total_tokens >= max_tokens_per_run` | `token budget spent: <n> of <limit> tokens` | `paused` |
+| `billable_tokens >= max_tokens_per_run` (AW-38) | `token budget spent: <n> of <limit> billable-weighted tokens` | `paused` |
 | `context_pct >= rollover_pct` | `context <n>% full, roll-over at <limit>%` | `paused` |
 | `fix_rounds > fix_rounds_per_run` | `fix budget spent: fix round <n> of <limit>` | `paused` |
 | a working run past `worker_max_wall` (WD-5) | `wall time spent: running for <d>, limit <max>` | `paused` |
@@ -20,6 +20,22 @@ document below.
 The budgets are read from `token_usage` events, which `Tx.SetRunBudget` appends when a Claude worker's status line
 sends its usage ([worker contract](worker-contract.md#usage), AW-14). All limits come from the
 project's `budgets` in the config.
+
+The token budget counts billable-weighted tokens (AW-38), not tokens processed: uncached input weighs 1, cache
+creation 1.25, cache reads 0.1 and output 5 (`model.TokenCount.Billable`). A reading with a transcript adds the
+billable figure of what the transcript booked; a reading without one takes the part of the context the last
+response already had as cache reads and the rest as uncached input (`model.Budget.Add`). `total_tokens` still
+counts every processed token for the report.
+
+## Compaction instead of a handover
+
+A full context alone (`context_pct >= rollover_pct`, tokens and fix rounds within their budgets) does not hand a
+Claude run over at once (AW-37). fanind sends the worker `CompactCommand` (`/compact Keep the task, the branch, the
+PR, the open steps and the last failures.`), counts it in the run's `compactions`, marks the run `compacting` and
+appends a `worker_nudged` event with the detail `compact`. Usage readings while it compacts check nothing; the
+first reading below `rollover_pct` ends the compaction. A run that has compacted `CompactionsPerRun` (2) times, an
+opencode run, or a run that spent tokens or fix rounds as well, hands over as before. A lost compact prompt fails
+the run like a lost nudge.
 
 When the task already has `max_runs_per_task` runs, no new run starts. The task moves to the fallback state with
 the detail `paused <agent>: <reason>; <n> of <m> runs used` (or `blocked …` for `needs_owner`). A `needs_owner`
@@ -53,6 +69,29 @@ not start over.
 
 `<branch>`
 
+### Commits
+
+- <hash> <subject>
+
+```text
+<diff stat against origin/<base>>
+```
+
+### Pull request
+
+- PR #<n>: <state>, head <sha>
+- <check>: <state>
+
+### Review findings
+
+```text
+<the red review's findings>
+```
+
+### Last failing step
+
+verify step `<step>`: <fail|timeout>
+
 ### Worktree
 
 `<path>`
@@ -74,6 +113,13 @@ not start over.
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
   prepared worktree's branch. Without one,
   the section tells the worker to find it with `git branch` and `git worktree list`.
+- **Commits** are the branch's commits past the base, newest first, then their diff stat. Without a commit it says
+  `No commit past the base branch.`; a run without a worktree (opencode) has none.
+- **Pull request** is the task's PR with its state, short head and every check. Without a PR it says `No pull
+  request recorded.`
+- **Review findings** is the text of the review when its check is red, else `No open review findings.`
+- **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
+  cleared by a later `verify: pass`. Without one it says `No failed verify step since the last green one.`
 - **Worktree** is the path fanind prepared for the task (SP-12), the follow-up run's too. Without one, the section
   tells the worker to find it with `git worktree list`.
 - **Last errors** are the newest `HandoverErrors` (5) `run_state` details of the task that start with `stalled: `,
@@ -84,11 +130,30 @@ not start over.
 The fresh run takes over the slot, the hint and the branch, and gets a new number, agent, token and budget. The
 spent worker is stopped. A failed stop is logged, and its pane stays open.
 
+## Saving the work and reading the facts
+
+After the stop and before the fresh run starts, in the background (`safego.Go`), fanind does two things:
+
+1. **Save the work** (AW-36). In a run with a prepared worktree, `BranchWork.Save` runs `git status --porcelain`.
+   If anything is uncommitted, it runs `git add -A`, `git commit --no-verify -m "chore(wip): save the work of run
+   <n> at its handover"` and `git push --no-verify origin HEAD:refs/heads/<branch>`. Open then says `fanind
+   committed the uncommitted work as <hash> and pushed <branch>.` A clean tree adds nothing. A failed save is
+   logged and noted under Open (`fanind could not save the work: <err>; it stays uncommitted in the worktree.`);
+   it never holds the handover. The commit skips hooks on purpose: it saves work, and the next run makes it green.
+2. **Read the facts** (AW-35). `BranchWork.Log` reads the branch's commits past `origin/<base>` (at most
+   `MaxHandoverCommits`, 30) and their diff stat. `PRViews.PRView` reads the task's PR (the task's, else the one
+   of a `done_pr` report) with its checks. If the review check (`gate.ReviewContext`) is red, `ReviewText` reads
+   the review findings. A fact that cannot be read is named in its section as `Unreadable: <err>`, never guessed
+   or left out.
+
+The fresh run starts once the facts are in, unless the task moved on meanwhile (a newer run, or the run is no
+longer `starting`, e.g. the owner canceled it).
+
 ## Open questions
 
 - The handover template of the private ADDENDUM §2.10 is not in this repo. This format is fanin's own, and its
   sections may need to follow that template once it is published.
 - A run's branch is unknown until its first report names one. A run that stalls before that hands over without a
   branch.
-- Gate verdicts (red checks, review findings) are not listed under Last errors yet. They will be once the gate
-  records them per run.
+- Claude Code compacts on `/compact` only between turns. A worker in a long turn compacts late, and its context may
+  go on filling meanwhile; the next full context after `CompactionsPerRun` compactions hands it over.

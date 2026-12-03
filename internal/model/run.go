@@ -70,6 +70,11 @@ type Budget struct {
 	FooterWaits    int
 	ContinueNudges int
 	SecureNudges   int
+	// BillableTokens is the run's billable-weighted token count; the token budget is measured on it (SCENARIOS AW-38).
+	BillableTokens int64
+	// Compactions counts the run's context compactions; Compacting says one is under way (SCENARIOS AW-37).
+	Compactions int
+	Compacting  bool
 }
 
 // Run is one worker session on a task; a spent run is replaced by a fresh one with a higher Number.

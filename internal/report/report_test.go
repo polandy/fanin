@@ -425,8 +425,9 @@ func TestUsage(t *testing.T) {
 				t.Fatalf("Usage(%+v): %v", u, err)
 			}
 		}
-		want := model.Budget{InputTokens: 4000, OutputTokens: 300, TotalTokens: 4300, ContextPct: 15,
-			SeenInput: 3000, SeenOutput: 200}
+		// AW-38: the second context reads its first 1000 tokens from the cache.
+		want := model.Budget{InputTokens: 4000, OutputTokens: 300, TotalTokens: 4300, BillableTokens: 4600,
+			ContextPct: 15, SeenInput: 3000, SeenOutput: 200}
 		if d := cmp.Diff(want, e.budget(t, "r2")); d != "" {
 			t.Errorf("budget (-want +got):\n%s", d)
 		}

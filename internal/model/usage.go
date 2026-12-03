@@ -38,7 +38,8 @@ func (u Usage) Validate() error {
 }
 
 // Add counts u into b: a new response's tokens add to the totals, while a repeat of the last counted one or an
-// empty context only moves the share. It reports whether b changed.
+// empty context only moves the share. Without a cache split, the billable figure takes the last context as read
+// from the cache and the rest as uncached input. It reports whether b changed.
 func (b Budget) Add(u Usage) (Budget, bool) {
 	next := b
 	next.ContextPct = u.ContextPct
@@ -47,6 +48,9 @@ func (b Budget) Add(u Usage) (Budget, bool) {
 		next.InputTokens += u.InputTokens
 		next.OutputTokens += u.OutputTokens
 		next.TotalTokens = next.InputTokens + next.OutputTokens
+		cached := min(b.SeenInput, u.InputTokens)
+		next.BillableTokens += TokenCount{Input: u.InputTokens - cached, CacheRead: cached,
+			Output: u.OutputTokens}.Billable()
 		next.SeenInput, next.SeenOutput = u.InputTokens, u.OutputTokens
 	}
 	return next, next != b

@@ -16,7 +16,7 @@ func transcript(groups ...model.TranscriptGroup) model.Transcript {
 
 func addTranscript(t *testing.T, s *Store, tr model.Transcript) {
 	t.Helper()
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AddTranscript(ctx, "r1", tr) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { _, err := tx.AddTranscript(ctx, "r1", tr); return err })
 }
 
 func TestTranscriptUsage(t *testing.T) {
@@ -84,13 +84,15 @@ func TestTranscriptUsage(t *testing.T) {
 		s := usageRig(t)
 		addTranscript(t, s, transcript(opus(2, 0, 10, 100)))
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.AddTranscript(ctx, "r1", transcript(opus(1, 0, 10, 100)))
+			_, err := tx.AddTranscript(ctx, "r1", transcript(opus(1, 0, 10, 100)))
+			return err
 		})
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("shrunk transcript = %v, want ErrInvalid", err)
 		}
 		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.AddTranscript(ctx, usageUnknown, transcript(opus(1, 0, 1, 1)))
+			_, err := tx.AddTranscript(ctx, usageUnknown, transcript(opus(1, 0, 1, 1)))
+			return err
 		})
 		if err == nil {
 			t.Error("AddTranscript(unknown run) = nil, want an error")
@@ -116,7 +118,7 @@ func TestTaskTokens(t *testing.T) {
 			if err := tx.SetRunCounts(ctx, "r1", model.Budget{FixRounds: 2}); err != nil {
 				return err
 			}
-			if err := tx.AddTranscript(ctx, "r1", transcript(model.TranscriptGroup{Model: usageModelB, Calls: 4,
+			if _, err := tx.AddTranscript(ctx, "r1", transcript(model.TranscriptGroup{Model: usageModelB, Calls: 4,
 				LateCalls: 1, TokenCount: model.TokenCount{Input: 10, CacheRead: 90}})); err != nil {
 				return err
 			}

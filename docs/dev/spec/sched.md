@@ -254,13 +254,14 @@ Each `token_usage` event checks the run's budget against the project's `budgets`
 sends the tokens and the context share through `report.Service.Usage` ([worker contract](worker-contract.md#usage),
 AW-14):
 
-- `max_tokens_per_run`;
+- `max_tokens_per_run`, on billable-weighted tokens (AW-38);
 - `rollover_pct` of the context;
 - `fix_rounds_per_run`.
 
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
-used` instead. The format and the fallbacks are in the [handover spec](handover.md).
+used` instead. A full context alone first compacts a Claude run in place (AW-37). The format, the saved work and
+the fallbacks are in the [handover spec](handover.md).
 
 A run that has reported (`reported`) is not checked: its result is in and goes through its shape's rules, so a
 `done_pr` is gated, never paused or handed over. Its budget counts again once a nudge sends it back to working

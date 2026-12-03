@@ -145,7 +145,7 @@ Settings, in a project file or under `defaults`:
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
-| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | |
+| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |

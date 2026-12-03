@@ -10,30 +10,32 @@ import (
 )
 
 // AddTranscript books what a cumulative transcript reading of run id added since the last reading of its session
-// on the run's current phase, one row per model and thread (SCENARIOS OB-8). A reading below the last is refused.
-func (t *Tx) AddTranscript(ctx context.Context, id model.RunID, tr model.Transcript) error {
+// on the run's current phase, one row per model and thread (SCENARIOS OB-8), and returns the tokens it booked. A
+// reading below the last is refused.
+func (t *Tx) AddTranscript(ctx context.Context, id model.RunID, tr model.Transcript) (model.TokenCount, error) {
 	if err := tr.Validate(); err != nil {
-		return fmt.Errorf("%w: transcript of run %q: %w", ErrInvalid, id, err)
+		return model.TokenCount{}, fmt.Errorf("%w: transcript of run %q: %w", ErrInvalid, id, err)
 	}
 	run, project, err := t.runWithProject(ctx, id)
 	if err != nil {
-		return err
+		return model.TokenCount{}, err
 	}
 	cur, err := t.currentPhase(ctx, id)
 	if err != nil {
-		return err
+		return model.TokenCount{}, err
 	}
+	var sum model.TokenCount
 	booked := false
 	for _, g := range tr.Groups {
 		last, err := t.lastTranscript(ctx, id, tr.Session, g)
 		if err != nil {
-			return err
+			return model.TokenCount{}, err
 		}
 		d := model.TranscriptGroup{Calls: g.Calls - last.Calls, LateCalls: g.LateCalls - last.LateCalls,
 			TokenCount: model.TokenCount{Input: g.Input - last.Input, CacheCreation: g.CacheCreation - last.CacheCreation,
 				CacheRead: g.CacheRead - last.CacheRead, Output: g.Output - last.Output}}
 		if d.Calls < 0 || d.LateCalls < 0 || d.Input < 0 || d.CacheCreation < 0 || d.CacheRead < 0 || d.Output < 0 {
-			return fmt.Errorf("%w: transcript %q of run %q shrank for model %q (subagent %t); send the cumulative "+
+			return model.TokenCount{}, fmt.Errorf("%w: transcript %q of run %q shrank for model %q (subagent %t); send the cumulative "+
 				"reading", ErrInvalid, tr.Session, id, g.Model, g.Subagent)
 		}
 		if d == (model.TranscriptGroup{}) {
@@ -43,18 +45,19 @@ func (t *Tx) AddTranscript(ctx context.Context, id model.RunID, tr model.Transcr
 			Phase: cur.phase, Label: cur.label, TokenCount: d.TokenCount, ModelCalls: d.Calls, LateCalls: d.LateCalls,
 			Subagent: g.Subagent})
 		if err != nil {
-			return err
+			return model.TokenCount{}, err
 		}
 		if err := t.setTranscript(ctx, id, tr.Session, g); err != nil {
-			return err
+			return model.TokenCount{}, err
 		}
+		sum = sum.Add(d.TokenCount)
 		booked = true
 	}
 	if !booked {
-		return nil
+		return sum, nil
 	}
 	cur.read = true
-	return t.setPhase(ctx, id, cur)
+	return sum, t.setPhase(ctx, id, cur)
 }
 
 // AddUnreadTranscript books one missing reading on the run's current phase when the worker could not read its

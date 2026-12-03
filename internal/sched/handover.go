@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -34,7 +35,23 @@ const (
 	openPR       = "PR #%d is open; carry it on instead of opening a new one."
 	openBlocked  = "The run was blocked: %s"
 	openUnpushed = "The run was asked to push its commits and did not report; check for unpushed commits first."
+	openSaved    = "fanind committed the uncommitted work as `%s` and pushed `%s`."
+	openUnsaved  = "fanind could not save the work: %v; it stays uncommitted in the worktree."
+	// unreadFact fills a section whose fact could not be read; the handover goes on without it.
+	unreadFact = "Unreadable: %v"
+	// wipMessage is the commit message of a spent run's saved work.
+	wipMessage = "chore(wip): save the work of run %d at its handover"
+	// prLine and checkLine render the task's PR and each of its checks.
+	prLine    = "PR #%d: %s, head %s"
+	checkLine = "%s: %s"
+	// failedStep renders the verify step that failed last.
+	failedStep = "verify step `%s`: %s"
+	// shortSHA is how many characters of a head the PR section shows.
+	shortSHA = 7
 )
+
+// savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
+func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
 
 // errorDetails lead the run_state details a handover lists as errors.
 var errorDetails = []string{StalledDetail, SpawnFailedDetail, TimeoutDetail, RolledOverDetail, NudgeFailedDetail}
@@ -63,11 +80,11 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	if err != nil {
 		return err
 	}
-	if tree, ok := treeOf(p, task, run.Hint); ok {
+	tree, hasTree := treeOf(p, task, run.Hint)
+	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
-	spec, _, err := s.spec(p, task, run.Hint, "", ho.Markdown())
-	if err != nil {
+	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -107,13 +124,21 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 		"reason", reason)
 	s.unwatch(run.ID)
 	old := handle(p.Name, run)
+	pr := task.PR
+	if res := run.Result; pr == 0 && res != nil && res.Kind == model.ResultDonePR {
+		pr = res.PR
+	}
 	safego.Go(ctx, log, func(ctx context.Context) {
 		if err := s.d.Runtime.Stop(ctx, old); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "sched: cannot stop the spent worker; its pane stays open", "agent", old.Agent,
 				"err", err)
 		}
+		if hasTree {
+			s.saveWork(ctx, p, run, tree.Path, &ho)
+		}
+		s.branchFacts(ctx, p, hasTree, pr, &ho)
+		s.post(ctx, func(ctx context.Context) { s.launchHandedOver(ctx, p, task, next, ho) })
 	})
-	s.launch(ctx, p, next, spec)
 	return nil
 }
 
@@ -125,8 +150,15 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 	}
 	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch,
 		Tail: lastLines(run.Tail, HandoverTailLines)}
+	var step string
 	for _, ev := range evs {
+		note, isVerify := strings.CutPrefix(ev.Detail, verify.ProgressPrefix)
 		switch {
+		case ev.Type == model.EventProgress && isVerify:
+			step, h.FailedStep = verifyStep(note, step, h.FailedStep)
+			if ev.RunID == run.ID {
+				h.State = ev.Detail
+			}
 		case ev.RunID == run.ID && ev.Type == model.EventProgress:
 			h.State = ev.Detail
 		case ev.Type == model.EventRunState && hasAnyPrefix(ev.Detail, errorDetails):

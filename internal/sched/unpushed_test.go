@@ -12,12 +12,12 @@ import (
 
 func TestGitUnpushed(t *testing.T) {
 	p := testConfig().Projects[0]
-	argv := []string{"git", "-C", p.Path, "log", "--format=%h %s", "refs/heads/feat/a1", "--not", "--remotes", "--"}
+	argv := []string{gitBin, "-C", p.Path, "log", "--format=%h %s", "refs/heads/" + branchA1, "--not", "--remotes", "--"}
 
 	t.Run("AW-12_lists_the_commits_of_the_run_branch_only", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(argv, testutil.Reply{Stdout: "abc123 add the parser\ndef456 fix the test\n\n"})
-		got, err := GitUnpushed{Runner: r}.Unpushed(t.Context(), p, "feat/a1")
+		got, err := GitUnpushed{Runner: r}.Unpushed(t.Context(), p, branchA1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestGitUnpushed(t *testing.T) {
 	t.Run("AW-12_pushed_branch_has_none", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(argv, testutil.Reply{})
-		got, err := GitUnpushed{Runner: r}.Unpushed(t.Context(), p, "feat/a1")
+		got, err := GitUnpushed{Runner: r}.Unpushed(t.Context(), p, branchA1)
 		if err != nil || len(got) != 0 {
 			t.Errorf("Unpushed = %q, %v; want none", got, err)
 		}
@@ -39,7 +39,7 @@ func TestGitUnpushed(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(argv, testutil.Reply{ExitCode: 128, Stderr: "fatal: bad revision"})
 		var exit *runtime.ExitError
-		if _, err := (GitUnpushed{Runner: r}).Unpushed(t.Context(), p, "feat/a1"); !errors.As(err, &exit) {
+		if _, err := (GitUnpushed{Runner: r}).Unpushed(t.Context(), p, branchA1); !errors.As(err, &exit) {
 			t.Errorf("Unpushed = %v, want the exit error", err)
 		}
 	})
