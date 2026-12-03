@@ -8,6 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const branchA1 = "feat/a1"
+
 // see SCENARIOS CH-12
 func TestSnapshotSlotsApartFromPRLane(t *testing.T) {
 	t.Run("CH-12_project_info_counts_slots_and_the_PR_lane_apart", func(t *testing.T) {
@@ -34,7 +36,7 @@ func TestSnapshotSlotsApartFromPRLane(t *testing.T) {
 					return err
 				}
 			}
-			return tx.SetRunResult(ctx, "a1-1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: "feat/a1"})
+			return tx.SetRunResult(ctx, "a1-1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: branchA1})
 		})
 		got := projectInfoOf(t, snapshot(t, e), projAlpha)
 		if got.SlotsUsed != 1 || got.ActivePRs != 1 || got.ParkedPRs != 0 {
