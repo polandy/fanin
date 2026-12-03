@@ -477,6 +477,18 @@ func TestDispatchStops(t *testing.T) {
 		}
 	})
 
+	t.Run("QL-4_worker_prompt_names_the_mirror", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Quality = &config.Quality{Mirror: "make ci"}
+		h := newHarness(t, cfg)
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := h.rt.starts()[0].Prompt; !strings.Contains(got, "`make ci`") {
+			t.Errorf("prompt does not name the mirror:\n%s", got)
+		}
+	})
+
 	t.Run("WI-3_missing_instructions_file_fails_the_task", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Path = t.TempDir()
