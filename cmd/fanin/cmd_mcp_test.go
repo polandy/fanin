@@ -18,6 +18,7 @@ const (
 	argAnswer = "answer"
 
 	argConfirm = "confirm"
+	argProject = "project"
 )
 
 // mcpCall serves the owner server against url and calls one tool; it returns the text and the tool-error flag.
@@ -94,11 +95,11 @@ func TestOwnerMCP(t *testing.T) {
 	})
 	t.Run("status_filters_by_project", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
-		text, isErr := mcpCall(t, url, ownermcp.ToolStatus, map[string]any{"project": projAlpha})
+		text, isErr := mcpCall(t, url, ownermcp.ToolStatus, map[string]any{argProject: projAlpha})
 		if isErr || !strings.Contains(text, `"a1"`) {
 			t.Errorf("isError %v, text %q; want task a1", isErr, text)
 		}
-		text, isErr = mcpCall(t, url, ownermcp.ToolStatus, map[string]any{"project": "nope"})
+		text, isErr = mcpCall(t, url, ownermcp.ToolStatus, map[string]any{argProject: "nope"})
 		if !isErr || !strings.Contains(text, "known: "+projAlpha) {
 			t.Errorf("isError %v, text %q; want an unknown-project error listing %s", isErr, text, projAlpha)
 		}
@@ -133,21 +134,21 @@ func TestOwnerMCP(t *testing.T) {
 	})
 	t.Run("OA-30_task_add_and_task_list_match_the_cli", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
-		text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{"project": projAlpha, "task": "fix it"})
+		text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: "fix it"})
 		if isErr || !strings.Contains(text, projAlpha) {
 			t.Fatalf("task_add: isError %v, text %q; want the queued task", isErr, text)
 		}
 		if ts := queued(t, st); len(ts) != 1 || ts[0].Project != projAlpha {
 			t.Fatalf("open tasks %+v; want one alpha task", ts)
 		}
-		list, isErr := mcpCall(t, url, ownermcp.ToolTaskList, map[string]any{"project": projAlpha})
+		list, isErr := mcpCall(t, url, ownermcp.ToolTaskList, map[string]any{argProject: projAlpha})
 		if isErr || !strings.Contains(list, string(queued(t, st)[0].ID)) {
 			t.Errorf("task_list: isError %v, text %q; want the queued task", isErr, list)
 		}
 		if code, out, errOut := taskRun(t, url, "task", "list", "--project", projAlpha); code != cli.ExitOK || !strings.Contains(out, string(queued(t, st)[0].ID)) {
 			t.Errorf("fanin task list: exit %d, stdout %q, stderr %q; want the same task", code, out, errOut)
 		}
-		if text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{"project": projAlpha}); !isErr || !strings.Contains(text, "needs project and one of") {
+		if text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha}); !isErr || !strings.Contains(text, "needs project and one of") {
 			t.Errorf("task_add without text: isError %v, text %q; want a refusal", isErr, text)
 		}
 	})

@@ -13,6 +13,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// Argument names shared by the tests.
+const (
+	argText  = "text"
+	argBogus = "bogus"
+	argX     = "x"
+)
+
 // hints is the expected classification of a tool: read-only, destructive, idempotent.
 type hints struct{ readOnly, destructive, idempotent bool }
 
@@ -72,14 +79,14 @@ func TestOA28UnknownArgumentIsInvalidParams(t *testing.T) {
 		t.Cleanup(srv.Close)
 		cs := connect(t, newClient(t, srv.URL))
 		for tool, args := range map[string]map[string]any{
-			ToolProgress: {"text": "x", "bogus": 1},
-			ToolVerify:   {"bogus": true},
-			ToolReport:   {"kind": "nothing", "text": "t", "bogus": "x"},
+			ToolProgress: {argText: argX, argBogus: 1},
+			ToolVerify:   {argBogus: true},
+			ToolReport:   {"kind": "nothing", argText: "t", argBogus: argX},
 		} {
 			t.Run(tool, func(t *testing.T) {
 				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
 				var rpcErr *jsonrpc.Error
-				if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, `"bogus"`) {
+				if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, `"`+argBogus+`"`) {
 					t.Fatalf("err = %v; want -32602 naming bogus", err)
 				}
 			})
@@ -88,7 +95,7 @@ func TestOA28UnknownArgumentIsInvalidParams(t *testing.T) {
 			t.Errorf("daemon got %d requests; an unknown argument must have no side effect", hit)
 		}
 		t.Run("a_known_argument_still_works", func(t *testing.T) {
-			if text, isErr := call(t, cs, ToolProgress, map[string]any{"text": "x"}); isErr {
+			if text, isErr := call(t, cs, ToolProgress, map[string]any{argText: argX}); isErr {
 				t.Errorf("text %q, want success", text)
 			}
 			if hit != 1 {

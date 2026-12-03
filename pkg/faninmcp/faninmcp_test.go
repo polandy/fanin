@@ -145,7 +145,7 @@ func TestToolsForwardToTheDaemon(t *testing.T) {
 	if isErr || text != "reported done_pr" {
 		t.Errorf("%s = %q (error %v), want reported done_pr", ToolReport, text, isErr)
 	}
-	text, isErr = call(t, cs, ToolProgress, map[string]any{"text": "tests running"})
+	text, isErr = call(t, cs, ToolProgress, map[string]any{argText: "tests running"})
 	if isErr || text != "progress noted" {
 		t.Errorf("%s = %q (error %v), want progress noted", ToolProgress, text, isErr)
 	}
@@ -165,7 +165,7 @@ func TestToolErrors(t *testing.T) {
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
 		text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolReport,
-			map[string]any{kindProperty: "nothing", "text": "x"})
+			map[string]any{kindProperty: "nothing", argText: "x"})
 		if !isErr || !strings.Contains(text, "409 conflict: not the current run") {
 			t.Errorf("text = %q (error %v), want the daemon's refusal", text, isErr)
 		}

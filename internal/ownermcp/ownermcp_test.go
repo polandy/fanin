@@ -27,6 +27,11 @@ const (
 	argAnswer = "answer"
 
 	argConfirm = "confirm"
+	argProject = "project"
+	argBogus   = "bogus"
+	fixIt      = "fix it"
+
+	projectAlpha = "alpha"
 
 	argPriority  = "priority"
 	priorityHigh = "high"
@@ -88,7 +93,7 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolAnswer:    {argTask: "a1", argAnswer: "1"},
 		ToolGo:        {argTask: "a1", argConfirm: true},
 		ToolCancel:    {argTask: "a1", argConfirm: true},
-		ToolTaskAdd:   {"project": "alpha", "task": "fix it"},
+		ToolTaskAdd:   {argProject: projectAlpha, argTask: fixIt},
 		ToolTaskList:  {},
 		ToolStatus:    {},
 		ToolResume:    {argTask: "a1"},
@@ -304,9 +309,9 @@ func TestOA28UnknownArgumentIsInvalidParamsWithoutSideEffects(t *testing.T) {
 			ToolTaskAdd, ToolTaskList, ToolCancel} {
 			t.Run(tool, func(t *testing.T) {
 				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
-					Arguments: map[string]any{argTask: "a1", "bogus": 1, argConfirm: true}})
+					Arguments: map[string]any{argTask: "a1", argBogus: 1, argConfirm: true}})
 				var rpcErr *jsonrpc.Error
-				if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, `"bogus"`) {
+				if !errors.As(err, &rpcErr) || rpcErr.Code != jsonrpc.CodeInvalidParams || !strings.Contains(rpcErr.Message, `"`+argBogus+`"`) {
 					t.Errorf("err = %v; want -32602 naming bogus", err)
 				}
 			})
@@ -334,17 +339,17 @@ func TestOA30TaskAddPassesTheRequestAndAnswersTheTask(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: map[string]any{
-		"project": "alpha", "task": "fix it", "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1"}})
+		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1"}})
 	if err != nil || res.IsError {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
-	want := wire.TaskRequest{Project: "alpha", Task: "fix it", Priority: priorityHigh, After: []string{"t1"}, FixFor: "t1"}
+	want := wire.TaskRequest{Project: projectAlpha, Task: fixIt, Priority: priorityHigh, After: []string{"t1"}, FixFor: "t1"}
 	if d := cmp.Diff(want, got); d != "" || !strings.Contains(resultText(res), `"t9"`) {
 		t.Errorf("request (-want +got):\n%s\ntext %q; want the queued task t9", d, resultText(res))
 	}
 	t.Run("missing_arguments_call_no_daemon", func(t *testing.T) {
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
-		for _, args := range []map[string]any{{"project": "alpha"}, {"project": "", "task": "x"}} {
+		for _, args := range []map[string]any{{argProject: projectAlpha}, {argProject: "", argTask: "x"}} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: args})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and one of") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
@@ -357,10 +362,10 @@ func TestOA30TaskListPassesTheProject(t *testing.T) {
 	rec := &recorder{body: `{"tasks":[{"id":"t1","project":"alpha"}]}`}
 	url := rec.start(t)
 	cs := connect(t, client.New(url, "tok", nil), url)
-	for args, want := range map[string]string{"alpha": "GET /api/v1/tasks?project=alpha", "": "GET /api/v1/tasks"} {
+	for args, want := range map[string]string{projectAlpha: "GET /api/v1/tasks?project=alpha", "": "GET /api/v1/tasks"} {
 		rec.paths = nil
 		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskList,
-			Arguments: map[string]any{"project": args}})
+			Arguments: map[string]any{argProject: args}})
 		if err != nil || res.IsError || !strings.Contains(resultText(res), `"t1"`) {
 			t.Fatalf("CallTool = %v %q", err, resultText(res))
 		}

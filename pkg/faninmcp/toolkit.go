@@ -67,7 +67,11 @@ func RejectUnknownArguments(srv *mcp.Server) {
 			if !ok || cr.Params == nil || len(cr.Params.Arguments) == 0 {
 				return next(ctx, method, req)
 			}
-			if err := checkArguments(ctx, next, cr); err != nil {
+			var args map[string]json.RawMessage
+			if err := json.Unmarshal(cr.Params.Arguments, &args); err != nil {
+				return next(ctx, method, req) // not an object: the SDK's own validation names it
+			}
+			if err := checkArguments(ctx, next, cr, args); err != nil {
 				return nil, err
 			}
 			return next(ctx, method, req)
@@ -75,11 +79,7 @@ func RejectUnknownArguments(srv *mcp.Server) {
 	})
 }
 
-func checkArguments(ctx context.Context, next mcp.MethodHandler, cr *mcp.CallToolRequest) error {
-	var args map[string]json.RawMessage
-	if err := json.Unmarshal(cr.Params.Arguments, &args); err != nil {
-		return nil // not an object: the SDK's own validation names it
-	}
+func checkArguments(ctx context.Context, next mcp.MethodHandler, cr *mcp.CallToolRequest, args map[string]json.RawMessage) error {
 	known, found, err := toolProperties(ctx, next, cr, cr.Params.Name)
 	if err != nil {
 		return err
