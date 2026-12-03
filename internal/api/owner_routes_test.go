@@ -257,7 +257,7 @@ func TestAnswerRoute(t *testing.T) {
 			for _, q := range []model.OwnerQuestion{
 				{ID: "perm", Kind: model.QuestionPermission}, {ID: "dlg", Kind: model.QuestionDialog}} {
 				q.TaskID, q.RunID, q.Question = "t1", "r1", "alpha: ship now?"
-				q.Options = []model.Option{{Label: "yes"}, {Label: "no"}}
+				q.Options = []model.Option{{Label: "merge now"}, {Label: "hold off"}}
 				if _, err := tx.AskQuestion(ctx, q); err != nil {
 					return err
 				}
