@@ -280,6 +280,7 @@ func (r *rig) assertLockFreed() {
 	}
 }
 
+// see SCENARIOS VF-7: a fresh run posts pass on the head.
 func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 	r := newRig(t)
 	res, err := r.verify()
@@ -369,6 +370,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 	r.assertWorktreeGone()
 }
 
+// see SCENARIOS VF-9: a bootstrap diff is exempt without a run.
 func TestVF9BootstrapDiffIsExemptWithoutARun(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{".claude/skills/verify-web/SKILL.md"}
