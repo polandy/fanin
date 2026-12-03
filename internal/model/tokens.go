@@ -11,6 +11,7 @@ const (
 	PhasePick           Phase = "pick"
 	PhasePlan           Phase = "plan"
 	PhaseReview         Phase = "review"
+	PhaseVerify         Phase = "verify"
 )
 
 // Billing weights per thousand tokens, relative to one uncached input token (1000).

@@ -1,0 +1,202 @@
+package verify
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The files the run writes in its evidence directory next to the evidence itself.
+const (
+	// VerdictFile holds the run's verdict and reasons.
+	VerdictFile = "verify.json"
+	// ManifestFile lists the evidence files with their size and hash; the run writes it last.
+	ManifestFile = "evidence.json"
+	// PidsFile lists the process IDs the run started, one per line.
+	PidsFile = "pids.txt"
+)
+
+// Verdict is the outcome of a verify run.
+type Verdict string
+
+// The verdicts a run reports.
+const (
+	// VerdictPass is a head that works.
+	VerdictPass Verdict = "pass"
+	// VerdictFail is a head that is broken, or a run that timed out.
+	VerdictFail Verdict = "fail"
+	// VerdictSkillBroken is a skill that failed, not the head.
+	VerdictSkillBroken Verdict = "skill_broken"
+)
+
+// Kind is what an evidence file shows.
+type Kind string
+
+// The kinds of evidence.
+const (
+	KindScreenshot Kind = "screenshot"
+	KindTerminal   Kind = "terminal"
+	KindSideEffect Kind = "side-effect"
+)
+
+// EvidenceFile is one manifest entry.
+type EvidenceFile struct {
+	Name    string `json:"name"`
+	Kind    Kind   `json:"kind"`
+	Feature string `json:"feature"`
+	Bytes   int64  `json:"bytes"`
+	SHA256  string `json:"sha256"`
+}
+
+type verdictDoc struct {
+	Verdict Verdict  `json:"verdict"`
+	Reasons []string `json:"reasons"`
+}
+
+type manifestDoc struct {
+	Head  string         `json:"head"`
+	Files []EvidenceFile `json:"files"`
+}
+
+// decodeStrict reads one JSON value into v; unknown fields and trailing data are errors.
+func decodeStrict(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("data after the JSON value")
+	}
+	return nil
+}
+
+func unreadable(dir, name string, cause error, fix string) error {
+	return fmt.Errorf("%w: %s: %w; %s", ErrUnreadable, filepath.Join(dir, name), cause, fix)
+}
+
+// readVerdict parses verify.json; a verdict other than pass needs at least one reason.
+func readVerdict(dir string) (verdictDoc, error) {
+	data, err := os.ReadFile(filepath.Join(dir, VerdictFile))
+	if err != nil {
+		return verdictDoc{}, unreadable(dir, VerdictFile, err, "the skill must write it before it ends")
+	}
+	var d verdictDoc
+	if err := decodeStrict(data, &d); err != nil {
+		return verdictDoc{}, unreadable(dir, VerdictFile, err, `write {"verdict":"pass|fail|skill_broken","reasons":[...]}`)
+	}
+	switch {
+	case d.Verdict != VerdictPass && d.Verdict != VerdictFail && d.Verdict != VerdictSkillBroken:
+		return verdictDoc{}, unreadable(dir, VerdictFile, fmt.Errorf("verdict %q", d.Verdict),
+			"use pass, fail or skill_broken")
+	case d.Verdict != VerdictPass && len(d.Reasons) == 0:
+		return verdictDoc{}, unreadable(dir, VerdictFile, fmt.Errorf("verdict %q has no reasons", d.Verdict),
+			"name why the head failed or the skill broke")
+	}
+	return d, nil
+}
+
+// readManifest parses evidence.json and checks every listed file against its size and hash. The manifest must be for
+// head, name only features in allowed (when it has any), and a passing run must list evidence.
+func readManifest(dir, head string, allowed []string, verdict Verdict) ([]EvidenceFile, error) {
+	data, err := os.ReadFile(filepath.Join(dir, ManifestFile))
+	if err != nil {
+		return nil, unreadable(dir, ManifestFile, err, "the skill must write it last")
+	}
+	var m manifestDoc
+	if err := decodeStrict(data, &m); err != nil {
+		return nil, unreadable(dir, ManifestFile, err, `write {"head":"<sha>","files":[{"name","kind","feature","bytes","sha256"}]}`)
+	}
+	if m.Head != head {
+		return nil, unreadable(dir, ManifestFile, fmt.Errorf("head %q, run is for %q", m.Head, head),
+			"write the head the run was given")
+	}
+	if verdict == VerdictPass && len(m.Files) == 0 {
+		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, unreadable(dir, ManifestFile, err, "check the evidence directory")
+	}
+	defer root.Close()
+	seen := map[string]bool{}
+	for _, f := range m.Files {
+		if err := checkFile(root, f, allowed); err != nil {
+			return nil, unreadable(dir, ManifestFile, err, "list only files the run saved, with their real size and hash")
+		}
+		if seen[f.Name] {
+			return nil, unreadable(dir, ManifestFile, fmt.Errorf("file %q listed twice", f.Name), "list each file once")
+		}
+		seen[f.Name] = true
+	}
+	return m.Files, nil
+}
+
+func checkFile(root *os.Root, f EvidenceFile, allowed []string) error {
+	switch {
+	case !filepath.IsLocal(f.Name) || slices.Contains([]string{VerdictFile, ManifestFile, PidsFile}, f.Name):
+		return fmt.Errorf("file name %q is not a path inside the evidence directory", f.Name)
+	case f.Kind != KindScreenshot && f.Kind != KindTerminal && f.Kind != KindSideEffect:
+		return fmt.Errorf("file %q has kind %q, want screenshot, terminal or side-effect", f.Name, f.Kind)
+	case f.Feature == "" || (len(allowed) > 0 && !slices.Contains(allowed, f.Feature)):
+		return fmt.Errorf("file %q has feature %q, want one of %v", f.Name, f.Feature, allowed)
+	}
+	h, err := root.Open(f.Name)
+	if err != nil {
+		return fmt.Errorf("file %q: %w", f.Name, err)
+	}
+	defer h.Close()
+	st, err := h.Stat()
+	if err != nil {
+		return fmt.Errorf("file %q: %w", f.Name, err)
+	}
+	if !st.Mode().IsRegular() || st.Size() != f.Bytes {
+		return fmt.Errorf("file %q is %d bytes (regular=%t), manifest says %d", f.Name, st.Size(), st.Mode().IsRegular(), f.Bytes)
+	}
+	sum := sha256.New()
+	if _, err := io.Copy(sum, h); err != nil {
+		return fmt.Errorf("file %q: %w", f.Name, err)
+	}
+	if got := hex.EncodeToString(sum.Sum(nil)); got != f.SHA256 {
+		return fmt.Errorf("file %q has sha256 %s, manifest says %q", f.Name, got, f.SHA256)
+	}
+	return nil
+}
+
+// readPids parses pids.txt: one positive PID per line, never 1 or fanind's own. Valid PIDs come back with the error
+// of the bad lines, so cleanup kills what is certain. A missing file is no PIDs.
+func readPids(dir string, self int) ([]int, error) {
+	data, err := os.ReadFile(filepath.Join(dir, PidsFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrBadPID, filepath.Join(dir, PidsFile), err)
+	}
+	var pids []int
+	var bad []error
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		pid, err := strconv.Atoi(line)
+		if err != nil || pid <= 1 || pid == self {
+			bad = append(bad, fmt.Errorf("%w: %q in %s is no run PID; write one PID above 1 per line", ErrBadPID, line, PidsFile))
+			continue
+		}
+		if !slices.Contains(pids, pid) {
+			pids = append(pids, pid)
+		}
+	}
+	return pids, errors.Join(bad...)
+}

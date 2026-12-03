@@ -63,7 +63,10 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	f.mu.Unlock()
 	key := cmd.Argv[0]
 	if key == "git" {
-		key = cmd.Argv[3]
+		key = cmd.Argv[1]
+		if key == "-C" {
+			key = cmd.Argv[3]
+		}
 	}
 	if err := f.failOn[key]; err != nil {
 		return runtime.Result{}, err
@@ -269,7 +272,7 @@ func (r *rig) assertLockFreed() {
 	}
 }
 
-func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) { // VF-7
+func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) { // see SCENARIOS VF-7
 	r := newRig(t)
 	res, err := r.verify()
 	if err != nil {
@@ -338,7 +341,7 @@ func TestVerifyPromptNamesSkillFeaturesAndEvidence(t *testing.T) {
 	}
 }
 
-func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) { // VF-8
+func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{"docs/a.md", "README.md"}
 	res, err := r.verify()
@@ -358,7 +361,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) { // VF-8
 	r.assertWorktreeGone()
 }
 
-func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) { // VF-9
+func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) { // see SCENARIOS VF-9
 	r := newRig(t)
 	r.forge.files = []string{".claude/skills/verify-web/SKILL.md"}
 	res, err := r.verify()
@@ -549,12 +552,7 @@ func TestVerifyWorktreeRemovedOnEveryError(t *testing.T) {
 
 func TestVerifyFeatureMapUnreadableIsAnError(t *testing.T) {
 	r := newRig(t)
-	r.runner.failOn["rev-parse"] = nil
-	r.forge.files = []string{"web/app.js"}
-	inner := r.runner
-	_ = inner
-	r.req.Dir = filepath.Join(t.TempDir(), "repo")
-	// the skill dir is absent: use a config naming another skill
+	// the skill dir is absent in the worktree: name another skill
 	r.v = verify.NewVerifier(headless.New(r.runner), r.runner, r.forge, r.events, r.locks,
 		verify.Config{Skill: "verify-missing", Model: vModel, Timeout: vTimeout})
 	if _, err := r.verify(); !errors.Is(err, featuremap.ErrUnreadable) {
@@ -703,8 +701,8 @@ func TestVerifyLockBusyRunsNothing(t *testing.T) {
 	r := newRig(t)
 	r.locks.held = &store.LockHeldError{Project: "verify:" + vProject, Holder: "verify-r-1"}
 	_, err := r.verify()
-	if !errors.Is(err, verify.ErrBusy) || !errors.Is(err, store.ErrLockHeld) {
-		t.Fatalf("err = %v, want ErrBusy and ErrLockHeld", err)
+	if !errors.Is(err, verify.ErrRunBusy) || !errors.Is(err, store.ErrLockHeld) {
+		t.Fatalf("err = %v, want ErrRunBusy and ErrLockHeld", err)
 	}
 	if len(r.runner.argvs()) != 0 {
 		t.Errorf("commands ran with the lock held: %q", r.runner.argvs())
