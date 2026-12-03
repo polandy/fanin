@@ -11,10 +11,10 @@ import (
 // project that names a forge without a client is refused and the old set stays.
 func TestResolverSetProjectsCR8(t *testing.T) {
 	r, gh, gt := newResolver(t)
-	if err := r.SetProjects(map[string]string{"gamma": "tea", alpha: hub}); err != nil {
+	if err := r.SetProjects(map[string]string{gamma: tea, alpha: hub}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, err := r.For("gamma"); err != nil || got != gt {
+	if got, _, err := r.For(gamma); err != nil || got != gt {
 		t.Errorf("For(gamma) = %v, %v; want the gitea client", got, err)
 	}
 	if _, _, err := r.For("beta"); !errors.Is(err, forge.ErrUnknownProject) {

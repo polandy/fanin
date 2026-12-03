@@ -36,7 +36,7 @@ func (h *harness) scheduled(project string) bool {
 
 func gammaProject(host string) config.Project {
 	p := testConfig().Projects[0]
-	p.Name, p.Path, p.Host, p.MaxParallel = projGamma, "/r/gamma", host, 1
+	p.Name, p.Path, p.Host, p.MaxParallel = projGamma, pathGamma, host, 1
 	return p
 }
 

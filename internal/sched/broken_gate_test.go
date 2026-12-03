@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const projGamma = "gamma"
+const projGamma, pathGamma = "gamma", "/r/gamma"
 
 // unpostedCheck is the required check nobody posts.
 const unpostedCheck = "deploy"
@@ -22,7 +22,7 @@ func brokenGateConfig() config.Config {
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
 		MaxWaits: 1, MaxWatchFailures: 1}}
 	gamma := cfg.Projects[0]
-	gamma.Name, gamma.Path = projGamma, "/r/gamma"
+	gamma.Name, gamma.Path = projGamma, pathGamma
 	cfg.Projects = append(cfg.Projects, gamma)
 	return cfg
 }

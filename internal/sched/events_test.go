@@ -19,7 +19,7 @@ const ghostRun model.RunID = "ghost-1"
 func gammaConfig() config.Config {
 	cfg := testConfig()
 	gamma := cfg.Projects[0]
-	gamma.Name, gamma.Path = projGamma, "/r/gamma"
+	gamma.Name, gamma.Path = projGamma, pathGamma
 	cfg.Projects = append(cfg.Projects, gamma)
 	return cfg
 }

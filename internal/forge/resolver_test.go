@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
-const hub, alpha = "hub", "alpha"
+const hub, tea, alpha, gamma = "hub", "tea", "alpha", "gamma"
 
 // stubForge is a Forge that is never called; the resolver only hands it out.
 type stubForge struct {
@@ -20,8 +20,8 @@ func newResolver(t *testing.T) (*forge.Resolver, *stubForge, *stubForge) {
 	t.Helper()
 	gh, gt := &stubForge{name: "github"}, &stubForge{name: "gitea"}
 	r, err := forge.NewResolver(
-		map[string]forge.Named{hub: {Kind: forge.KindGitHub, Client: gh}, "tea": {Kind: forge.KindGitea, Client: gt}},
-		map[string]string{alpha: hub, "beta": "tea"})
+		map[string]forge.Named{hub: {Kind: forge.KindGitHub, Client: gh}, tea: {Kind: forge.KindGitea, Client: gt}},
+		map[string]string{alpha: hub, "beta": tea})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,10 +59,10 @@ func TestResolver(t *testing.T) {
 
 	t.Run("unknown_project_is_an_error", func(t *testing.T) {
 		r, _, _ := newResolver(t)
-		if _, _, err := r.For("gamma"); !errors.Is(err, forge.ErrUnknownProject) {
+		if _, _, err := r.For(gamma); !errors.Is(err, forge.ErrUnknownProject) {
 			t.Fatalf("For(gamma) err = %v, want ErrUnknownProject", err)
 		}
-		if _, err := r.Require("gamma", forge.KindGitHub); !errors.Is(err, forge.ErrUnknownProject) {
+		if _, err := r.Require(gamma, forge.KindGitHub); !errors.Is(err, forge.ErrUnknownProject) {
 			t.Fatalf("Require(gamma) err = %v, want ErrUnknownProject", err)
 		}
 	})
