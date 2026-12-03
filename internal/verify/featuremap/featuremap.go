@@ -57,7 +57,7 @@ type header struct {
 func Load(fsys fs.FS, dir string) ([]Feature, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
-		return nil, fmt.Errorf("%w: feature dir %s: %v; check that the skill has a features/ directory", ErrUnreadable, dir, err)
+		return nil, fmt.Errorf("%w: feature dir %s: %w; check that the skill has a features/ directory", ErrUnreadable, dir, err)
 	}
 	var out []Feature
 	seen := map[string]string{}
@@ -68,7 +68,7 @@ func Load(fsys fs.FS, dir string) ([]Feature, error) {
 		file := path.Join(dir, e.Name())
 		raw, err := fs.ReadFile(fsys, e.Name())
 		if err != nil {
-			return nil, fmt.Errorf("%w: feature file %s: %v; check its permissions", ErrUnreadable, file, err)
+			return nil, fmt.Errorf("%w: feature file %s: %w; check its permissions", ErrUnreadable, file, err)
 		}
 		f, err := parse(file, raw)
 		if err != nil {
@@ -92,7 +92,7 @@ func parse(file string, raw []byte) (Feature, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(head))
 	dec.KnownFields(true)
 	if err := dec.Decode(&h); err != nil {
-		return Feature{}, fmt.Errorf("%w: %s %s: %v; allowed keys are name and paths", ErrInvalid, file, frontmatter, err)
+		return Feature{}, fmt.Errorf("%w: %s %s: %w; allowed keys are name and paths", ErrInvalid, file, frontmatter, err)
 	}
 	if strings.TrimSpace(h.Name) == "" {
 		return Feature{}, fmt.Errorf("%w: %s key name is empty; set the feature's name", ErrInvalid, file)
