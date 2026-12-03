@@ -90,4 +90,7 @@ worker_kind:
     - haiku
     - sonnet
     - opus
-  default_model: sonnet # worker-kinds.yaml:5
+    - fable
+  default_model: sonnet # worker-kinds.yaml:6
+  opt_in_models: # worker-kinds.yaml:5
+    - fable

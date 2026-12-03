@@ -102,3 +102,30 @@ func TestPlannerRole(t *testing.T) {
 		})
 	}
 }
+
+// TestOptInModelRun covers SCENARIOS MC-7: an explicit owner model that the kind marks opt-in reaches the run, and the
+// run command line carries it.
+func TestOptInModelRun(t *testing.T) {
+	const modelFable = "fable"
+	optIn := func() config.Config {
+		cfg := testConfig()
+		k := cfg.WorkerKinds[kindCC]
+		k.Models = append(k.Models, modelFable)
+		k.OptInModels = []string{modelFable}
+		cfg.WorkerKinds[kindCC] = k
+		return cfg
+	}
+	t.Run("MC-7_owner_model_reaches_the_run", func(t *testing.T) {
+		h := newHarness(t, optIn())
+		h.pk.res = pick.Result{Task: flakyTask, Model: modelHaiku}
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop, OwnerModel: modelFable})
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		if got := h.rt.starts()[0].Model; got != modelFable {
+			t.Errorf("run model = %q, want %q", got, modelFable)
+		}
+		if got := h.task("a1"); got.ModelRule != config.RuleOwner {
+			t.Errorf("model rule = %q, want %q", got.ModelRule, config.RuleOwner)
+		}
+	})
+}

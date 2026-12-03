@@ -79,4 +79,4 @@ forge:
     env: GITEA_TOKEN # forges.yaml:9
     set: false # environment
 worker_kind:
-  runtime: herdr # worker-kinds.yaml:7
+  runtime: herdr # worker-kinds.yaml:8

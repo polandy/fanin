@@ -84,7 +84,7 @@
     "/settings/worker_max_wall": "default",
     "/settings/worker_runtime": "default",
     "/settings/worker_timeout": "default",
-    "/worker_kind/runtime": "worker-kinds.yaml:7"
+    "/worker_kind/runtime": "worker-kinds.yaml:8"
   },
   "project": "beta",
   "settings": {

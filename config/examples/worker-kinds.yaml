@@ -1,7 +1,8 @@
 kinds:
   claude:
     runtime: herdr
-    models: [haiku, sonnet, opus]
+    models: [haiku, sonnet, opus, fable]
+    opt_in_models: [fable]
     default_model: sonnet
   opencode:
     runtime: herdr

@@ -195,7 +195,8 @@ With `mirror`, a worker's `fanin_verify` and the push guard hook run that one co
 kinds:
   claude:
     runtime: herdr
-    models: [opus, sonnet]
+    models: [opus, sonnet, fable]
+    opt_in_models: [fable]          # only an explicit --model fable selects it
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
@@ -211,6 +212,12 @@ model instead, and counts that in `fanin_pick_fallbacks_total`.
 
 The worker model is the owner's choice, else the project's `model`, else the picker's, else the kind's
 `default_model`.
+
+A model under `opt_in_models` (it must also be listed under `models`) is selected only by an explicit model: `fanin task
+add --model fable` or a run override. No `default_model`, picker model, project `model` or `model_rules` entry may name
+it (config error), and a picked one is refused, so no task shape, label or path ever lands on it. A model outside
+`models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable under the alias `fable` this
+way; the `roles.*.model` keys refuse it too.
 
 ## projects/<name>.yaml
 

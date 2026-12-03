@@ -19,9 +19,14 @@
             "type": "array", "minItems": 1, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
           },
+          "opt_in_models": {
+            "description": "models of the kind chosen only by an explicit --model, never by a default, rule or picker",
+            "type": "array", "minItems": 1, "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
           "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1}
         },
-        "dependentRequired": {"default_model": ["models"]}
+        "dependentRequired": {"default_model": ["models"], "opt_in_models": ["models"]}
       }
     },
     "picker": {

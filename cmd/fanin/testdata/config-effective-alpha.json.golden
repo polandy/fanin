@@ -83,8 +83,9 @@
     "/settings/worker_max_wall": "default",
     "/settings/worker_runtime": "default",
     "/settings/worker_timeout": "default",
-    "/worker_kind/default_model": "worker-kinds.yaml:5",
+    "/worker_kind/default_model": "worker-kinds.yaml:6",
     "/worker_kind/models": "worker-kinds.yaml:4",
+    "/worker_kind/opt_in_models": "worker-kinds.yaml:5",
     "/worker_kind/runtime": "worker-kinds.yaml:3"
   },
   "project": "alpha",
@@ -173,7 +174,11 @@
     "models": [
       "haiku",
       "sonnet",
-      "opus"
+      "opus",
+      "fable"
+    ],
+    "opt_in_models": [
+      "fable"
     ],
     "runtime": "herdr"
   }

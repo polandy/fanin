@@ -22,6 +22,16 @@ func (t tree) checkRefs(c Config) error {
 	kindsPath := t.path(fileWorkerKinds)
 	for _, name := range slices.Sorted(maps.Keys(c.WorkerKinds)) {
 		k := c.WorkerKinds[name]
+		for i, m := range k.OptInModels {
+			if !slices.Contains(k.Models, m) {
+				return refErr(kindsPath, pointer("/kinds", name, "opt_in_models", fmt.Sprint(i)), m, ruleModelKnown,
+					"not one of the kind's models", "list it under models")
+			}
+		}
+		if slices.Contains(k.OptInModels, k.DefaultModel) {
+			return refErr(kindsPath, pointer("/kinds", name, "default_model"), k.DefaultModel, ruleModelOptIn,
+				"an opt-in model", "pick a default that is not in opt_in_models")
+		}
 		if k.DefaultModel != "" && !slices.Contains(k.Models, k.DefaultModel) {
 			return refErr(kindsPath, pointer("/kinds", name, "default_model"), k.DefaultModel, ruleModelKnown,
 				"not one of the kind's models", "list it under models")
@@ -32,6 +42,10 @@ func (t tree) checkRefs(c Config) error {
 		if !ok {
 			return refErr(kindsPath, "/picker/kind", c.Picker.Kind, ruleKindKnown, "not a kind of "+fileWorkerKinds,
 				"add the kind under kinds")
+		}
+		if slices.Contains(k.OptInModels, c.Picker.Model) {
+			return refErr(kindsPath, "/picker/model", c.Picker.Model, ruleModelOptIn, "an opt-in model of kind "+
+				c.Picker.Kind, "use a model that is not in opt_in_models")
 		}
 		if !slices.Contains(k.Models, c.Picker.Model) {
 			return refErr(kindsPath, "/picker/model", c.Picker.Model, ruleModelKnown, "not a model of kind "+
@@ -96,6 +110,10 @@ func (c Config) checkProject(path string, p Project) error {
 	}
 	if err := checkPermissions(path, p); err != nil {
 		return err
+	}
+	if slices.Contains(kind.OptInModels, p.Model) {
+		return refErr(path, "/model", p.Model, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,
+			"drop it; only --model selects it")
 	}
 	if p.Model != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelKnown, "not a model of kind "+p.WorkerKind,

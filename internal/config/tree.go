@@ -55,6 +55,7 @@ const (
 	// ruleRuntimeKind is an opencode worker kind or fallback of a project on hc.
 	ruleRuntimeKind = "runtime-kind"
 	ruleModelKnown  = "model-known"
+	ruleModelOptIn  = "model-opt-in"
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
 	ruleGlob        = "glob-valid"
