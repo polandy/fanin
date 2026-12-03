@@ -62,6 +62,7 @@ settings:
       run: make test
       heavy: true
   verify_timeout: 15m0s # default
+  push_verify_timeout: 45m0s # default
 host:
   name: local # built-in
   local: true # built-in

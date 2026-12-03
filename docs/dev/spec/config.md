@@ -121,6 +121,7 @@ Settings, in a project file or under `defaults`:
 | `review_model` | string | `sonnet` | model of the review run; under `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run (OC-3) |
 | `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step for its host (AW-18, AW-19) |
+| `push_verify_timeout` | duration | `45m` | longest push guard hook: the verify tier it runs before a worker's `git push` (GD-1) |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |

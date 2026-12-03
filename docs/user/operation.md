@@ -403,6 +403,14 @@ counts as a stall. A worker that tries to stop without a result is told once to 
 stop and session end show as `worker_stopped` events. A hook that cannot reach fanind blocks nothing: the stall
 timer and, for runs without hooks such as opencode, the pane fingerprint still catch a stuck worker.
 
+The same settings enforce the worker rules instead of only asking for them. Before a `git push` fanind runs the
+project's `verify` steps in the worktree and denies the push, with the failing tail, unless they pass; a head that
+passed once is not verified again. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
+suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
+unpushed commits or a branch behind its base; it is told once and then ends. The settings also deny force pushes,
+`git rebase`, pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please
+manifest. A new session is told its branch, base and open PR.
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per

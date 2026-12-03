@@ -114,3 +114,91 @@ func TestHook(t *testing.T) {
 		}
 	})
 }
+
+// fakeGuard answers the guard events with fixed answers and counts its stop checks.
+type fakeGuard struct {
+	cmd   faninmcp.HookAnswer
+	stop  string
+	stops int
+	got   string
+}
+
+func (f *fakeGuard) Command(_ context.Context, _ model.RunID, _, command string) (faninmcp.HookAnswer, error) {
+	f.got = command
+	return f.cmd, nil
+}
+
+func (f *fakeGuard) Start(context.Context, model.RunID, string) (faninmcp.HookAnswer, error) {
+	return faninmcp.HookAnswer{Context: "ctx"}, nil
+}
+
+func (f *fakeGuard) Stop(context.Context, model.RunID, string) (string, error) {
+	f.stops++
+	return f.stop, nil
+}
+
+func TestHookGuard(t *testing.T) {
+	t.Run("GD-1_guard_event_goes_to_the_guard", func(t *testing.T) {
+		e := newEnv(t)
+		g := &fakeGuard{cmd: faninmcp.HookAnswer{Deny: true, Reason: "red"}}
+		e.svc.UseGuard(g)
+		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: pushCmd})
+		if !ans.Deny || ans.Reason != "red" || g.got != pushCmd {
+			t.Errorf("answer = %+v for command %q, want the guard's denial", ans, g.got)
+		}
+	})
+
+	t.Run("GD-1_guard_event_without_a_guard_passes_but_checks_the_token", func(t *testing.T) {
+		e := newEnv(t)
+		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: pushCmd}); ans.Deny {
+			t.Errorf("answer = %+v, want no denial", ans)
+		}
+		if _, err := e.svc.Hook(context.Background(), "r2", "wrong", faninmcp.Hook{Event: faninmcp.HookStart}); !errors.Is(err, ErrToken) {
+			t.Errorf("start with a wrong token = %v, want ErrToken", err)
+		}
+	})
+
+	t.Run("GD-5_start_event_carries_the_guard_context", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.UseGuard(&fakeGuard{})
+		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookStart}); ans.Context != "ctx" {
+			t.Errorf("answer = %+v, want the guard's context", ans)
+		}
+	})
+
+	t.Run("GD-2_reported_run_with_unmet_stop_conditions_is_blocked_once", func(t *testing.T) {
+		e := newEnv(t)
+		g := &fakeGuard{stop: "dirty tree"}
+		e.svc.UseGuard(g)
+		if err := e.svc.Report(context.Background(), "r2", curToken, model.Result{Kind: model.ResultDonePR, PR: 3}); err != nil {
+			t.Fatal(err)
+		}
+		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookStop})
+		if !ans.Block || ans.Reason != "dirty tree" {
+			t.Fatalf("first stop = %+v, want a block with the guard's reason", ans)
+		}
+		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookStop, Active: true}); ans.Block || g.stops != 1 {
+			t.Errorf("stop after the refusal = %+v after %d checks, want it let through unchecked", ans, g.stops)
+		}
+		if diff := cmp.Diff([]string{model.ProgressStopRefused}, e.details(t, model.EventProgress)); diff != "" {
+			t.Errorf("progress (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("GD-2_reported_run_with_met_conditions_stops", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.UseGuard(&fakeGuard{})
+		if err := e.svc.Report(context.Background(), "r2", curToken, model.Result{Kind: model.ResultDonePR, PR: 3}); err != nil {
+			t.Fatal(err)
+		}
+		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookStop}); ans.Block {
+			t.Errorf("answer = %+v, want the stop let through", ans)
+		}
+		if diff := cmp.Diff([]string{model.StopReported}, e.details(t, model.EventWorkerStopped)); diff != "" {
+			t.Errorf("stopped (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// pushCmd is the command the guard tests send.
+const pushCmd = "git push"

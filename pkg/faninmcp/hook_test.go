@@ -36,3 +36,30 @@ func TestParseHookInput(t *testing.T) {
 		})
 	}
 }
+
+func TestHookAnswerOutput(t *testing.T) {
+	t.Run("GD-1_denied_guard_prints_a_pretooluse_denial", func(t *testing.T) {
+		got := HookAnswer{Deny: true, Reason: "red"}.Output(HookGuard).Specific
+		want := HookSpecific{HookEventName: HookNamePreTool, PermissionDecision: HookPermissionDeny, PermissionDecisionReason: "red"}
+		if got != want {
+			t.Errorf("output = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("GD-5_start_context_prints_additional_context", func(t *testing.T) {
+		got := HookAnswer{Context: "c"}.Output(HookStart).Specific
+		if got.HookEventName != HookNameSessionStart || got.AdditionalContext != "c" {
+			t.Errorf("output = %+v, want the session-start context", got)
+		}
+	})
+	t.Run("GD-1_allowed_guard_prints_nothing", func(t *testing.T) {
+		if got := (HookAnswer{}).Output(HookGuard); got != (HookSpecificOutput{}) {
+			t.Errorf("output = %+v, want none", got)
+		}
+	})
+	t.Run("GD-1_guard_input_carries_the_bash_command", func(t *testing.T) {
+		h, err := ParseHookInput(HookGuard, []byte(`{"tool_name":"Bash","tool_input":{"command":"git push"}}`))
+		if err != nil || h.Command != "git push" {
+			t.Errorf("ParseHookInput = %+v, %v, want the command", h, err)
+		}
+	})
+}

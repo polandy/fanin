@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/config"
@@ -48,10 +49,16 @@ type RunPaths struct {
 	OpencodeConfig string
 }
 
-// deniedClaude are the permission rules that keep a Claude worker from approving its own work.
+// deniedClaude are the permission rules that keep a Claude worker from approving its own work, rewriting history,
+// pushing to the base branch or touching release files (SCENARIOS GD-3).
 var deniedClaude = []string{
 	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
 	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
+	"Bash(git push *--force*)", "Bash(git push *-f)", "Bash(git push *-f *)", "Bash(git rebase*)",
+	"Bash(git push * main)", "Bash(git push * master)", "Bash(git push *:main)", "Bash(git push *:master)",
+	"Edit(**/CHANGELOG*)", "Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)",
+	"Edit(**/pnpm-lock.yaml)", "Edit(**/yarn.lock)", "Edit(**/Cargo.lock)", "Edit(**/flake.lock)",
+	"Edit(**/poetry.lock)", "Edit(**/uv.lock)", "Edit(**/Gemfile.lock)",
 }
 
 // deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
@@ -80,16 +87,24 @@ type hookCommand struct {
 
 // hookGroup is the hooks of one Claude hook event; without a matcher it matches every tool.
 type hookGroup struct {
-	Hooks []hookCommand `json:"hooks"`
+	Matcher string        `json:"matcher,omitempty"`
+	Hooks   []hookCommand `json:"hooks"`
 }
 
-// hookSignals maps each Claude hook event to the signal fanin worker-hook sends for it.
+// BashMatcher limits a hook to Claude's Bash tool.
+const BashMatcher = "Bash"
+
+// hookSignals maps each Claude hook event to the signal fanin worker-hook sends for it; guard marks the hook that
+// may run the verify tier and gets the project's push_verify_timeout.
 var hookSignals = []struct {
-	event  string
-	signal faninmcp.HookEvent
+	event   string
+	matcher string
+	signal  faninmcp.HookEvent
+	guard   bool
 }{
-	{"PreToolUse", faninmcp.HookTool}, {"PostToolUse", faninmcp.HookTool}, {"Stop", faninmcp.HookStop},
-	{"SessionEnd", faninmcp.HookEnd},
+	{"PreToolUse", "", faninmcp.HookTool, false}, {"PreToolUse", BashMatcher, faninmcp.HookGuard, true},
+	{"PostToolUse", "", faninmcp.HookTool, false}, {"Stop", "", faninmcp.HookStop, false},
+	{"SessionStart", "", faninmcp.HookStart, false}, {"SessionEnd", "", faninmcp.HookEnd, false},
 }
 
 type permissions struct {
@@ -134,8 +149,12 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunP
 		Hooks: map[string][]hookGroup{}, Permissions: permissions{Deny: deniedClaude}}
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
-		settings.Hooks[h.event] = []hookGroup{{Hooks: []hookCommand{{Type: HookType, Command: hook,
-			Timeout: HookTimeoutSec}}}}
+		timeout := HookTimeoutSec
+		if h.guard {
+			timeout = max(timeout, int(time.Duration(p.PushVerifyTimeout).Seconds()))
+		}
+		settings.Hooks[h.event] = append(settings.Hooks[h.event], hookGroup{Matcher: h.matcher,
+			Hooks: []hookCommand{{Type: HookType, Command: hook, Timeout: timeout}}})
 	}
 	if err := writeJSON(paths.Settings, "settings", run.ID, settings); err != nil {
 		return RunPaths{}, err

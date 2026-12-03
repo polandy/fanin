@@ -218,6 +218,7 @@ Settings, in a project file or under `defaults`:
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
 | `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step while another holds the host; keep it below `stall_after` |
+| `push_verify_timeout` | duration | `45m` | longest push guard hook: the `verify` steps it runs before a worker's `git push`; set it above the whole suite |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: `claude` runs `review_skill` with `review_model` once CI is green (`review_model: opus` gives an Opus review), `opencode` reviews it in the sandbox right after the push |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |

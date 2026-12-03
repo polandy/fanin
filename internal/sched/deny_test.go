@@ -25,7 +25,7 @@ func readJSONFile(t *testing.T, path string, v any) {
 
 // TestWorkerCannotApproveItself covers SP-13.
 func TestWorkerCannotApproveItself(t *testing.T) {
-	run := model.Run{ID: "d1-run-1", Token: "run-secret"}
+	run := model.Run{ID: "d1-run-1", Token: testToken}
 	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:7"}.Prepare(t.Context(), config.Project{}, run)
 	if err != nil {
 		t.Fatal(err)
@@ -44,6 +44,22 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 		} {
 			if !slices.Contains(got.Permissions.Deny, want) {
 				t.Errorf("SP-13: settings deny = %q, want it to hold %q", got.Permissions.Deny, want)
+			}
+		}
+	})
+
+	t.Run("GD-3_claude_settings_deny_force_push_rebase_base_push_and_release_files", func(t *testing.T) {
+		var got struct {
+			Permissions struct {
+				Deny []string `json:"deny"`
+			} `json:"permissions"`
+		}
+		readJSONFile(t, paths.Settings, &got)
+		for _, want := range []string{"Bash(git push *--force*)", "Bash(git push *-f *)", "Bash(git rebase*)",
+			"Bash(git push * main)", "Bash(git push *:master)", "Edit(**/CHANGELOG*)",
+			"Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)"} {
+			if !slices.Contains(got.Permissions.Deny, want) {
+				t.Errorf("GD-3: settings deny = %q, want it to hold %q", got.Permissions.Deny, want)
 			}
 		}
 	})

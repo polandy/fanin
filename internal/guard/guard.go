@@ -1,0 +1,200 @@
+// Package guard enforces the worker rules that Claude Code's hooks can check before a command runs and when a
+// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-5).
+package guard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+// gitTimeout bounds each git command the guard runs in a worktree.
+const gitTimeout = 30 * time.Second
+
+// ErrDeps is a Service built without one of its collaborators.
+var ErrDeps = errors.New("guard: incomplete deps")
+
+// Runs checks a run's token and returns the run and its task.
+type Runs interface {
+	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
+}
+
+// Verifier runs the project's verify tier in the run's worktree (internal/verify).
+type Verifier interface {
+	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
+}
+
+// Deps are the Service's collaborators; all but Log are required.
+type Deps struct {
+	Config config.Config
+	Runs   Runs
+	Verify Verifier
+	Runner runtime.Runner
+	// Tree returns the worktree path of a run of task with hint, false when the run has none.
+	Tree func(p config.Project, task model.Task, hint string) (string, bool)
+	// Log defaults to slog.Default.
+	Log *slog.Logger
+}
+
+// mark is the state of a worktree whose verify tier passed.
+type mark struct{ head, dirty string }
+
+// Service answers the guard and start hook events.
+type Service struct {
+	d     Deps
+	mu    sync.Mutex
+	marks map[model.RunID]mark
+}
+
+// New returns the service; a missing collaborator is ErrDeps.
+func New(d Deps) (*Service, error) {
+	if d.Runs == nil || d.Verify == nil || d.Runner == nil || d.Tree == nil {
+		return nil, fmt.Errorf("%w: set Runs, Verify, Runner and Tree on guard.Deps", ErrDeps)
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	return &Service{d: d, marks: map[model.RunID]mark{}}, nil
+}
+
+// Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
+// when it is not green, a git commit on the base branch is denied, anything else passes.
+func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
+	run, task, err := s.d.Runs.Current(ctx, id, token)
+	if err != nil {
+		return faninmcp.HookAnswer{}, err
+	}
+	var push, commit bool
+	for _, c := range gitCalls(command) {
+		switch {
+		case c.sub == subPush && !c.has("--dry-run", "-n"):
+			push = true
+		case c.sub == subCommit:
+			commit = true
+		}
+	}
+	if !push && !commit {
+		return faninmcp.HookAnswer{}, nil
+	}
+	p, ok := s.d.Config.Project(task.Project)
+	if !ok {
+		return denyAnswer(fmt.Sprintf("fanin: project %q of this run is not configured; ask the owner", task.Project)), nil
+	}
+	tree, ok := s.d.Tree(p, task, run.Hint)
+	if !ok {
+		return faninmcp.HookAnswer{}, nil
+	}
+	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
+	if commit {
+		if ans, deny := s.checkCommit(ctx, p, tree, log); deny {
+			return ans, nil
+		}
+	}
+	if push {
+		return s.checkPush(ctx, id, token, p, tree, log)
+	}
+	return faninmcp.HookAnswer{}, nil
+}
+
+// checkCommit denies a commit while the worktree is on the base branch; a branch it cannot read is a denial too.
+func (s *Service) checkCommit(ctx context.Context, p config.Project, tree string, log *slog.Logger) (faninmcp.HookAnswer,
+	bool) {
+	out, err := s.git(ctx, tree, "branch", "--show-current")
+	if err != nil {
+		log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and commit again", err)), true
+	}
+	if branch := strings.TrimSpace(out); branch == p.Base {
+		log.WarnContext(ctx, "guard: commit on the base branch denied", "branch", branch)
+		return denyAnswer(fmt.Sprintf("fanin: never commit on %s; create a branch (git switch -c <type>/<slug>) "+
+			"and commit there", p.Base)), true
+	}
+	return faninmcp.HookAnswer{}, false
+}
+
+// checkPush runs the verify tier unless this very head and tree already passed it.
+func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p config.Project, tree string,
+	log *slog.Logger) (faninmcp.HookAnswer, error) {
+	now, err := s.state(ctx, tree)
+	if err != nil {
+		log.WarnContext(ctx, "guard: cannot read the head", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: cannot read the head of the worktree (%v); fix it and push again", err)), nil
+	}
+	s.mu.Lock()
+	done := s.marks[id] == now
+	s.mu.Unlock()
+	if done {
+		return faninmcp.HookAnswer{}, nil
+	}
+	res, err := s.d.Verify.Run(ctx, id, token)
+	switch {
+	case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
+		return faninmcp.HookAnswer{}, nil
+	case err != nil:
+		log.WarnContext(ctx, "guard: verify could not run, push denied", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: the verify tier could not run (%v); fix that, then push again", err)), nil
+	case res.Outcome != faninmcp.OutcomePass:
+		log.WarnContext(ctx, "guard: push denied, verify not green", "outcome", string(res.Outcome), "step", res.Step)
+		return denyAnswer("fanin: push denied, " + res.Text() + "\nFix it and push again."), nil
+	}
+	if after, err := s.state(ctx, tree); err == nil && after == now {
+		s.mu.Lock()
+		s.marks[id] = now
+		s.mu.Unlock()
+	}
+	return faninmcp.HookAnswer{}, nil
+}
+
+// state is the head commit and the uncommitted changes of the worktree.
+func (s *Service) state(ctx context.Context, tree string) (mark, error) {
+	head, err := s.git(ctx, tree, "rev-parse", "HEAD")
+	if err != nil {
+		return mark{}, err
+	}
+	dirty, err := s.git(ctx, tree, "status", "--porcelain")
+	if err != nil {
+		return mark{}, err
+	}
+	return mark{head: strings.TrimSpace(head), dirty: dirty}, nil
+}
+
+// Start answers the start of a session with the run's branch, base and open PR.
+func (s *Service) Start(ctx context.Context, id model.RunID, token string) (faninmcp.HookAnswer, error) {
+	_, task, err := s.d.Runs.Current(ctx, id, token)
+	if err != nil {
+		return faninmcp.HookAnswer{}, err
+	}
+	p, _ := s.d.Config.Project(task.Project)
+	var b strings.Builder
+	fmt.Fprintf(&b, "fanin task %s of project %s; base branch %s", task.ID, task.Project, p.Base)
+	if task.Branch != "" {
+		fmt.Fprintf(&b, "; branch %s", task.Branch)
+	}
+	if task.PR > 0 {
+		fmt.Fprintf(&b, "; open PR #%d", task.PR)
+	}
+	b.WriteString(". Hooks check pushes, commits and stops.")
+	return faninmcp.HookAnswer{Context: b.String()}, nil
+}
+
+func (s *Service) git(ctx context.Context, dir string, args ...string) (string, error) {
+	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitBin}, args...), Dir: dir, Timeout: gitTimeout})
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return string(res.Stdout), nil
+}
+
+func denyAnswer(reason string) faninmcp.HookAnswer {
+	return faninmcp.HookAnswer{Deny: true, Reason: reason}
+}

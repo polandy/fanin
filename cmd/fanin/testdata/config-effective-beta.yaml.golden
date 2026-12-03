@@ -54,6 +54,7 @@ settings:
   post_merge_hook_timeout: 30m0s # default
   pre_go_check: /path/to/repo/scripts/dry-activate.sh # projects/beta.yaml:7
   verify_timeout: 15m0s # default
+  push_verify_timeout: 45m0s # default
 host:
   name: host-a # hosts.yaml:3
   address: host-a.example.com # hosts.yaml:4

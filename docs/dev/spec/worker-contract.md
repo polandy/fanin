@@ -185,19 +185,30 @@ status line is replaced by fanin's.
 
 ## Hooks
 
-The run's `settings.json` installs four Claude Code command hooks, each `fanin worker-hook <signal>
-<run directory>/mcp.json` with a 10 s timeout and no matcher (SCENARIOS AW-21 to AW-23):
+The run's `settings.json` installs Claude Code command hooks, each `fanin worker-hook <signal>
+<run directory>/mcp.json` with a 10 s timeout and no matcher, except the guard (SCENARIOS AW-21 to AW-23, GD-1 to
+GD-5):
 
 | Claude hook | Signal | fanind records |
 |---|---|---|
 | `PreToolUse`, `PostToolUse` | `tool` | `progress` `hook`, at most once per 30 s per run (`report.HookEvery`, in memory) |
 | `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
+| `PreToolUse` on `Bash` | `guard` | nothing for a command that passes; a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) and for a `git commit` on the base branch |
+| `SessionStart` | `start` | nothing; the answer is additional context: task, base branch, branch, open PR |
 | `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |
 
 - `fanin worker-hook` reads the hook JSON from stdin (at most 1 MiB) and posts it with a 5 s timeout. It prints
   nothing except a refused stop's `{"decision":"block","reason":...}`, so a heartbeat costs no tokens.
 - Every failure (fanind unreachable, a refused token, unreadable input, wrong arguments) exits 1, never 2: Claude
   Code treats exit 2 as a block of the tool call or the stop. A failure is no verdict; the stall timer decides.
+- The guard prints `hookSpecificOutput` with `permissionDecision: deny` and the reason; a fanind it cannot reach is a
+  denial, not exit 1 (fail closed). It reads words, not shell syntax: it finds `git push` and `git commit` in
+  `&&`, `;` and `|` chains, with global options such as `-C`, and is a guard rail, not a sandbox. The verified head
+  (HEAD plus `git status --porcelain`) is kept per run in memory; a daemon restart verifies once more.
+- A stop with a result and an open PR is refused once, before the `stop: reported` record, when the worktree is
+  dirty, has unpushed commits or no upstream, is behind `origin/<base>` or a git answer cannot be read; the refusal
+  records `progress` `hook: stop refused, no result`. The review of fanind is not a
+  condition: it runs after the worker ends.
 - A stop is refused only once: the stop after a block carries `stop_hook_active` and is let through, so a worker
   that cannot report still ends.
 - A hook heartbeat marks the run as hooked in the scheduler: its quiet pane is no longer a stall. Idle detection,
