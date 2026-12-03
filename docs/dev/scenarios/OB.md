@@ -1,0 +1,92 @@
+## 20. Observability
+
+Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
+
+**OB-1**
+- `GET /metrics` (no token) serves the Prometheus text format: tasks and runs per project and state, and the
+  counters of runs started, nudges, merges and adapter errors. A store that cannot be read is a 500, never partial
+  numbers.
+- Source: —. Test: `internal/metrics/metrics_test.go`, `internal/api/metrics_route_test.go`. Mark: CHANGES (C-STORE).
+
+**OB-2**
+- Every number is counted from the store, so a store transition raises its counter in the same commit and a
+  restart loses nothing.
+- Source: —. Test: `internal/metrics/metrics_test.go`. Mark: CHANGES (C-STORE).
+
+**OB-3**
+- `fanin doctor` prints one row per check: config, store, herdr, forge auth and branch protection per project
+  (`fanin/review` required), systemd. A component that does not answer is a FAIL row and exit 1, never ok. A check
+  that cannot run here (a project on a remote host) is a `skip` with its reason. No token is printed.
+- Source: —. Test: `internal/doctor/doctor_test.go`, `cmd/fanin/cmd_doctor_test.go`. Mark: CHANGES (C-CONFIG).
+
+**OB-4**
+- Every task-bound log line of the scheduler carries `project`, `task_id` and `run_id`.
+- Source: —. Test: `internal/sched/logids_test.go`. Mark: CHANGES (C-LOG).
+
+**OB-5**
+- The snapshot's runs carry their nudges counted by kind (the template name), from the run's `worker_nudged`
+  events.
+- Source: —. Test: `internal/api/api_test.go`. Mark: CHANGES.
+
+**OB-6**
+- Given: LLM calls fanind causes: a worker run, a headless pick, plan or review.
+- Then: every call books its tokens in the store's token ledger as input, cache creation, cache read and output,
+  never merged. A worker run's usage updates are split by phase: `implementation`, each fix round (`fix-N`) and each
+  other nudge (`nudge-<template>`); a nudge opens its phase, so the reading before it closes the phase before.
+  The snapshot's `tokens` and `fanin overview` give totals per project, task shape, model and phase, with the
+  billing-weighted figure (cache creation 1.25, cache read 0.1, output 5, against uncached input 1).
+- A headless answer without a usage object, or a worker phase left without any usage update, is booked as a
+  missing reading and shown as `MISSING`; it is never counted as zero tokens. A failed call books nothing.
+- Source: —. Test: `internal/model/tokens_test.go`, `internal/store/usage_test.go`,
+  `internal/runtime/headless/headless_test.go`, `internal/sched/tokens_test.go`, `internal/api/api_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (C-BUDGET).
+
+**OB-7**
+- Given: a task changes state.
+- Then: its `task_state` event names the state the task left and the one it entered (`from`, `to`) next to the
+  free-text detail. A `task_state` without both known states, or another event type with one, is refused; rows
+  written before read with both empty.
+- Source: —. Test: `internal/store/tx_test.go`, `internal/store/status_test.go`. Mark: CHANGES (C-STORE).
+
+**OB-8**
+- Given: a worker run whose status line names its Claude Code transcript.
+- Then: each status-line update reads the transcript (the main file and every `subagents/*.jsonl` next to it) and
+  sends, with the budget, the cumulative calls and tokens per model and main/subagent: input, cache write, cache
+  read and output, one call per message id with its last usage, `<synthetic>` and a half-written last line skipped.
+  A main-thread call whose context (input, cache write, cache read) reaches `rollover_pct` of the window is late.
+  fanind books what grew since the run's last reading of that session into the run's current phase, per model and
+  main/subagent, as it books headless calls. Worker behaviour does not change.
+- An unreadable transcript still sends the budget and books one missing reading; a shrinking reading or a negative
+  count is refused. A status line without a transcript path keeps the old uncached booking.
+- Source: —. Test: `pkg/faninmcp/transcript_test.go`, `pkg/faninmcp/statusline_test.go`,
+  `pkg/faninmcp/mcpconfig_test.go`, `cmd/fanin/cmd_workerusage_test.go`, `internal/model/transcript_test.go`,
+  `internal/store/transcript_test.go`, `internal/report/transcript_test.go`, `internal/sched/resume_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**OB-9**
+- Given: a `prices` table in `fanin.yaml` (USD per million tokens of input, cache write, cache read, output per
+  model).
+- Then: the snapshot's `task_tokens` lists the newest 50 tasks with tokens: per model the totals, model calls, late
+  calls, subagent tokens and USD-eq, and per task the PR, the USD-eq sum and the unpriced models. A model without a
+  price has USD-eq `null` and is named in `unpriced`, never counted as 0. `fanin overview` prints one line per task
+  of the project: tokens, USD-eq, cache-read share, late calls, subagent share and the quality record.
+- A price table with a negative price, a missing kind or an unknown key stops fanind at start; an unreadable ledger
+  fails the snapshot.
+- Source: —. Test: `internal/config/prices_test.go`, `internal/store/transcript_test.go`,
+  `internal/api/tokens_test.go`, `cmd/fanin/cmd_overview_test.go`, `cmd/fanind/prices_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**OB-10**
+- Given: a task of shape pr.
+- Then: the store keeps its quality record: the first review verdict (`ready` or `not_ready`, later ones do not
+  change it), its fix rounds (CI, conflict and review nudges over all runs) and its red CI gate verdicts. An unknown
+  verdict or task is an error.
+- Source: —. Test: `internal/store/transcript_test.go`, `internal/sched/tokens_test.go`. Mark: CHANGES (C-BUDGET).
+
+**OB-11**
+- Given: a running scheduler.
+- Then: `/metrics` lists `fanin_reconcile_repairs_total` (`reconciled` events), `fanin_late_reports_total`
+  (`late_result` events), `fanin_tasks_without_driver` (the last reconciliation pass), `fanin_nudges_avoided_total`
+  (a review, conflict or fix nudge withheld for a spent budget) and `fanin_oldest_gate_episode_seconds` (age at
+  scrape time). Each is 0 without a loop or without the condition.
+- Source: —. Test: `internal/metrics/loop_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).

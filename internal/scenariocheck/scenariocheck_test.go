@@ -151,7 +151,7 @@ func TestCheckScenariosDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"1. Alpha: 0 of 1 covered, missing: AA-1", "2. Beta: 0 of 1 covered, missing: BB-1"}
+	want := []string{"1. Alpha: 1 of 1 covered", "2. Beta: 1 of 1 covered"}
 	if diff := cmp.Diff(want, res.Report()); diff != "" {
 		t.Errorf("report mismatch (-want +got):\n%s", diff)
 	}

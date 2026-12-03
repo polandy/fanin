@@ -1,0 +1,139 @@
+## 36. Verify run
+
+An opt-in fresh agent run per PR head ([spec](spec/verify.md), [ADR-0005](adr/0005-verify-fresh-run.md)). The block
+is `verify_run`; the `verify` step list of AW-17 is separate.
+
+**VF-1**
+- Given: a project with and without `verify_run`.
+- Then: without it the project is unchanged (no `VerifyRun`); with it, `required_for` defaults to `["**"]`, `host` to
+  `local` and `timeout` to 30m, from the embedded schema.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-2**
+- Given: an unknown key, a missing `skill`, a bad skill name, timeout or glob, an empty `required_for`, or
+  `verify_run` under `defaults`.
+- Then: the load fails with the file, the pointer and the rule.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-3**
+- Given: `verify_run.host` names a remote host or an unknown one.
+- Then: the load fails naming the key, the value and the fix (`host: local`).
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-4**
+- `fanin config effective` prints `verify_run` with its defaults for a project that sets it, and nothing for one that
+  does not.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-5**
+- `fanin doctor` row `verify-skill`: ok when `.claude/skills/<skill>` is on `origin/<base>`; FAIL when it is not or
+  git cannot say. No row without `verify_run`.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-6**
+- `fanin doctor` row `verify-host`: ok when the host is `local` and the checkout is a directory; FAIL otherwise.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-7**
+- Given: a PR head with green checks in a project with `verify_run`.
+- Then: a fresh agent runs the skill against that head and sets `fanin/verify`; a new head discards the old verdict.
+- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new). The `pending` status at run start is
+  not posted yet (VF-10).
+
+**VF-8**
+- Feature selection: a PR needs a run when a changed file matches `required_for`; a docs-only diff is skipped with
+  status success; an unclear diff runs every feature.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-9**
+- Given: a PR whose changed files all lie under `.claude/skills/verify-*/`.
+- Then: it is exempt (bootstrap): `fanin/verify` success without a run.
+- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+
+**VF-10**
+- Gate order: no `fanin/verify` status holds the gate with cause `no_verify`; a pending or red one with cause `verify`;
+  the review does not wait for it.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-11**
+- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-12**
+- Verdict `skill_broken`: no nudge to the worker, the owner is asked. Status error is open: the runner posts no status
+  yet, so the gate holds with `no_verify`.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-13**
+- Evidence: `runs/<run>/evidence/` holds `evidence.json` (written last, atomically) and the files it lists; fanind
+  serves exactly those, read-only.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-14**
+- Cleanup: the PIDs the run started are recorded and their process groups killed when it ends and, for a dead run,
+  at fanind start; never by name.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-15**
+- Given: a skill's `features/` directory of Markdown files with YAML frontmatter (`name`, `paths`) and a body.
+- Then: each parses into a feature; an unreadable directory, missing or unknown frontmatter, an empty name or paths, a
+  bad glob or a repeated name is an error naming the file and the key.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-16**
+- Given: a PR's changed files and the feature map.
+- Then: a diff only under `.claude/skills/verify-*/` is exempt; a docs-only diff is skipped; otherwise the features
+  whose paths match run, and a code file that matches none selects every feature.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-17**
+- Given: changed files and the feature map.
+- Then: `Unmapped` lists the code files no feature covers; `TouchedWithoutUpdate` lists the features whose paths
+  changed while no feature file did.
+- Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-18**
+- Given: the embedded `create-verification-skill`.
+- Then: its text holds the sections Launch, Doctor, Drive, Evidence, Cleanup and Helpers and each evidence rule (real
+  user path only, action/state/side effects, ready from an empty data dir, kill only own PIDs, never delete evidence,
+  self-proof attached to the PR).
+- Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-19**
+- Given: a run's worktree.
+- Then: `skills.Provision` writes the skill atomically under `.claude/skills/` and excludes it through
+  `info/exclude`, once and keeping existing lines; it never appears in `git status`.
+- Source: issue #176. Test: `internal/skills/skills_test.go`, `internal/skills/skills_integration_test.go`. Mark: CHANGES (new).
+
+**VF-20**
+- Given: git cannot name its exclude file, or the skill or exclude file cannot be written, or the skill is unknown.
+- Then: `Provision` returns an error matching `ErrProvision` that names the path and the cause.
+- Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-21**
+- Given: `fanin verify init <project> [--app NAME]` for a project with `verify_run`, its skill dir not on `origin/<base>`
+  and no pause.
+- Then: a normal queued PR-shape owner task is created through intake with label `verify-init`, `allowed_paths`
+  `.claude/skills/verify-*/**` and a generated prompt: run the provisioned `create-verification-skill`, write
+  `.claude/skills/verify-<app>/`, prove it with one real end-to-end run, attach the evidence summary to the PR body, and
+  never touch app code. `--app` defaults to the skill name without `verify-`.
+- Source: issue #176. Test: `internal/verifyinit/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-22**
+- Given: `verify init` for a project without `verify_run`, with `--app` naming another dir than `verify_run.skill`,
+  whose skill dir is already on `origin/<base>`, that is paused, or whose git cannot answer.
+- Then: it is refused, nothing is queued, and the error names the fix (add the block, set `verify_run.skill`, edit or
+  delete the existing skill dir, `fanin resume`, fix git). An unreadable git is never "the dir is absent".
+- Source: issue #176. Test: `internal/verifyinit/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-23**
+- Given: `POST /api/v1/projects/{p}/verify/init` and the CLI `fanin verify init`.
+- Then: the route answers 201 with the task, 409 `conflict` for a refusal of VF-22, 404 for an unknown project; the CLI
+  prints the task ID and wraps the daemon's answer.
+- Source: issue #176. Test: `internal/api/verifyinit_route_test.go`, `cmd/fanin/cmd_verify_test.go`. Mark: CHANGES (new).
+
+**VF-24**
+- Given: a run of a task labelled `verify-init`.
+- Then: after its worktree is prepared, the scheduler provisions `create-verification-skill` into it before the worker
+  starts; a failed provision fails the spawn closed, and a daemon without a provisioner fails it too.
+- Source: issue #176. Test: `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
