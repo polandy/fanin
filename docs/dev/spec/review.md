@@ -105,6 +105,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   with its state. When a check failed or was cancelled, the failed-step logs of the head's CI runs
   (`forge.CILogs`, `gh run view <id> --log-failed`): at most `review.MaxLogs` runs, each cut to its last
   `review.LogMax` bytes on a character boundary. Then the render files (below).
+- **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
+  task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
+  A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
 - **Worker's report (unverified claims)**: the kind, PR or branch and text of the run's last `fanin_report`
   (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
   name a claim the evidence contradicts as a finding.

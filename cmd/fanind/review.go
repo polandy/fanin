@@ -23,13 +23,14 @@ type reviews struct {
 	rt     *headless.Runtime
 	runner runtime.Runner
 	events review.Events
+	st     *store.Store
 }
 
 var _ sched.PRReviewer = (*reviews)(nil)
 
 // newReviews returns the reviewer; st records each review's token usage.
 func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store) *reviews {
-	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st}}
+	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st}, st: st}
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
@@ -52,8 +53,13 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return "", err
 	}
+	waivers, err := taskWaivers(ctx, r.st, run.TaskID)
+	if err != nil {
+		return "", fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
-		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result})
+		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
+		Waivers: waivers})
 	if err != nil {
 		return "", fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -82,4 +88,23 @@ func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error 
 	return e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.AddTokenUsage(ctx, u)
 	})
+}
+
+// taskWaivers are the questions the owner answered on a task, oldest first; a question fanin closed itself and an
+// open one waive nothing. A nil store has none.
+func taskWaivers(ctx context.Context, st *store.Store, id model.TaskID) ([]review.Waiver, error) {
+	if st == nil {
+		return nil, nil
+	}
+	qs, err := st.TaskQuestions(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read the questions of task %s: %w", id, err)
+	}
+	var ws []review.Waiver
+	for _, q := range qs {
+		if q.Answer != "" && (q.AnsweredBy == model.AnsweredByOwner || q.AnsweredBy == model.AnsweredByPane) {
+			ws = append(ws, review.Waiver{Question: q.Question, Answer: q.Answer})
+		}
+	}
+	return ws, nil
 }

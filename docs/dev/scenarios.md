@@ -1398,6 +1398,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: the task moves back to `running`, its stuck question closes and the PR goes to the gate; no fresh run.
 - Source: —. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
 
+**OC-20**
+- Given: a PR task whose owner answered a question (fanin_ask or pane) that waived a review finding, e.g. the test-first commit order.
+- Then: every fanin review of that task carries the answered questions in an `Owner decisions (waivers)` part of its prompt, and the review does not list what they waived as a blocker, so fanin/review no longer stays red on it and the task is not paused with the same question again. Open questions and questions fanin closed itself waive nothing; an unreadable question store fails the review run (retried, then the owner).
+- Source: fanin#163. Test: `internal/review/waiver_test.go`, `cmd/fanind/review_waiver_test.go`. Mark: CHANGES.
+
 ## 13. deploy-release
 
 **DR-1**

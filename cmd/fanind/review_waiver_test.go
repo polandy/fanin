@@ -35,7 +35,7 @@ func TestReviewWaivers(t *testing.T) {
 		t.Helper()
 		err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			id, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "t1", Kind: model.QuestionTool, AllowText: true,
-				Question: q})
+				Question: q, Options: []model.Option{{Label: "Waive it"}, {Label: "Fix it"}}})
 			if err != nil || answer == "" {
 				return err
 			}

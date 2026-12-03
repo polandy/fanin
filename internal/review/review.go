@@ -107,6 +107,14 @@ type Request struct {
 	Dir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
 	Claim *model.Result
+	// Waivers are the owner's answered questions of the task; the review does not report what they waived as a blocker.
+	Waivers []Waiver
+}
+
+// Waiver is one owner decision on the task: a question and the owner's answer.
+type Waiver struct {
+	Question string
+	Answer   string
 }
 
 // Result is a posted verdict.
