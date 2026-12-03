@@ -1,18 +1,34 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/store"
 )
 
-// spent names the run budget b has used up under lim, or "" while every one is left (concept C-BUDGET).
+// The context compaction of a Claude run that would otherwise hand over on a full context (SCENARIOS AW-37).
+const (
+	// CompactionsPerRun is how often one run compacts its context; the next full context hands it over.
+	CompactionsPerRun = 2
+	// CompactCommand is the prompt that compacts a Claude session in place.
+	CompactCommand = "/compact Keep the task, the branch, the PR, the open steps and the last failures."
+	// CompactDetail is the detail of the worker_nudged event a compaction appends.
+	CompactDetail = "compact"
+)
+
+// spent names the run budget b has used up under lim, or "" while every one is left (concept C-BUDGET). The token
+// budget counts billable-weighted tokens, not cached input (SCENARIOS AW-38).
 func spent(b model.Budget, lim config.Budgets) string {
 	switch {
-	case b.TotalTokens >= lim.MaxTokensPerRun:
-		return fmt.Sprintf("token budget spent: %d of %d tokens", b.TotalTokens, lim.MaxTokensPerRun)
+	case b.BillableTokens >= lim.MaxTokensPerRun:
+		return fmt.Sprintf("token budget spent: %d of %d billable-weighted tokens", b.BillableTokens,
+			lim.MaxTokensPerRun)
 	case b.ContextPct >= lim.RolloverPct:
 		return fmt.Sprintf("context %d%% full, roll-over at %d%%", b.ContextPct, lim.RolloverPct)
 	case b.FixRounds > lim.FixRoundsPerRun:
@@ -28,8 +44,87 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
-	if reason := spent(run.Budget, p.Budgets); reason != "" {
-		return s.handOver(ctx, p, run, reason, model.TaskPaused)
+	b, lim := run.Budget, p.Budgets
+	if b.Compacting && b.ContextPct < lim.RolloverPct {
+		return s.compacted(ctx, run)
+	}
+	reason := spent(b, lim)
+	if reason == "" {
+		return nil
+	}
+	if b.BillableTokens < lim.MaxTokensPerRun && b.FixRounds <= lim.FixRoundsPerRun {
+		if b.Compacting {
+			return nil
+		}
+		ok, err := s.compactable(ctx, p, run)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return s.compact(ctx, p, run)
+		}
+	}
+	return s.handOver(ctx, p, run, reason, model.TaskPaused)
+}
+
+// compactable says whether run may compact its full context in place: a Claude run with compactions left.
+func (s *Scheduler) compactable(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if run.Budget.Compactions >= CompactionsPerRun {
+		return false, nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	return cmp.Or(task.WorkerKind, p.WorkerKind) != intake.KindOpencode, nil
+}
+
+// compact counts a compaction and sends the worker the compact command; a lost prompt fails the run (AW-37).
+func (s *Scheduler) compact(ctx context.Context, p config.Project, run model.Run) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		cur.Budget.Compactions++
+		cur.Budget.Compacting = true
+		if err := tx.SetRunCounts(ctx, run.ID, cur.Budget); err != nil {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, Detail: CompactDetail})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record the compaction of run %s: %w", run.ID, err)
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	log.InfoContext(ctx, "sched: compacting the context", "agent", run.Worker.Agent,
+		"context_pct", run.Budget.ContextPct)
+	h := handle(p.Name, run)
+	safego.Go(ctx, log, func(ctx context.Context) {
+		err := s.d.Runtime.Prompt(ctx, h, CompactCommand)
+		s.post(ctx, func(ctx context.Context) {
+			if err != nil && ctx.Err() == nil {
+				s.nudgeFailed(ctx, p, run, err)
+			}
+		})
+	})
+	return nil
+}
+
+// compacted ends the run's compaction once its context is below rollover_pct again.
+func (s *Scheduler) compacted(ctx context.Context, run model.Run) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil {
+			return err
+		}
+		cur.Budget.Compacting = false
+		return tx.SetRunCounts(ctx, run.ID, cur.Budget)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: end the compaction of run %s: %w", run.ID, err)
 	}
 	return nil
 }

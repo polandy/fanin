@@ -204,6 +204,19 @@ func (f *forges) Merged(ctx context.Context, p config.Project, pr int) (bool, er
 	return view.State == forge.StateMerged, nil
 }
 
+// PRView reads PR pr of p with its checks for a handover (SCENARIOS AW-35).
+func (f *forges) PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return forge.PR{}, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return forge.PR{}, err
+	}
+	return client.PR(ctx, repo, pr)
+}
+
 // FailedLog reads the tail of the failed CI step's log on the head of PR pr of p (SCENARIOS GH-9).
 func (f *forges) FailedLog(ctx context.Context, p config.Project, pr int) (string, error) {
 	client, _, err := f.res.For(p.Name)

@@ -43,8 +43,20 @@ func TestUsageTranscript(t *testing.T) {
 		if d := cmp.Diff(want, e.totals(t)); d != "" {
 			t.Errorf("totals (-want +got):\n%s", d)
 		}
-		if b := e.budget(t, "r2"); b.TotalTokens != 1017 || b.ContextPct != 40 {
-			t.Errorf("budget = %+v, want 1017 tokens and 40 %% as before", b)
+		if b := e.budget(t, "r2"); b.TotalTokens != 1017 || b.ContextPct != 40 || b.BillableTokens != 145 {
+			t.Errorf("budget = %+v, want 1017 tokens, 145 billable-weighted and 40 %% as before", b)
+		}
+	})
+
+	t.Run("AW-38_the_billable_budget_weighs_the_transcript_delta_not_the_cached_input", func(t *testing.T) {
+		e := newEnv(t)
+		for _, u := range []model.Usage{withTranscript(10, 1000), withTranscript(20, 3000)} {
+			if err := e.svc.Usage(ctx, "r2", curToken, u); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if b := e.budget(t, "r2"); b.TotalTokens != 4044 || b.BillableTokens != 355 {
+			t.Errorf("budget = %+v, want 4044 tokens and 145 + 210 billable-weighted", b)
 		}
 	})
 
@@ -60,8 +72,8 @@ func TestUsageTranscript(t *testing.T) {
 		if len(got) != 1 || got[0].Missing != 1 || got[0].Total() != 0 {
 			t.Errorf("totals = %+v, want one missing reading and no guessed tokens", got)
 		}
-		if b := e.budget(t, "r2"); b.TotalTokens != 55 {
-			t.Errorf("budget = %+v, want 55 tokens", b)
+		if b := e.budget(t, "r2"); b.TotalTokens != 55 || b.BillableTokens != 75 {
+			t.Errorf("budget = %+v, want 55 tokens and 75 billable-weighted", b)
 		}
 	})
 

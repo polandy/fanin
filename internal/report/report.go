@@ -296,24 +296,37 @@ func (s *Service) Usage(ctx context.Context, id model.RunID, token string, u mod
 		if err != nil {
 			return err
 		}
-		b, changed := run.Budget.Add(u)
-		if changed {
-			if err := tx.SetRunBudget(ctx, id, b); err != nil {
-				return err
-			}
+		b, _ := run.Budget.Add(u)
+		if err := s.book(ctx, tx, id, u, run.Budget, &b); err != nil {
+			return err
 		}
-		switch {
-		case u.Transcript != nil:
-			return tx.AddTranscript(ctx, id, *u.Transcript)
-		case u.TranscriptUnread:
-			return tx.AddUnreadTranscript(ctx, id)
-		}
-		in, out := b.InputTokens-run.Budget.InputTokens, b.OutputTokens-run.Budget.OutputTokens
-		if in == 0 && out == 0 {
+		if b == run.Budget {
 			return nil
 		}
-		return tx.AddWorkerTokens(ctx, id, in, out)
+		return tx.SetRunBudget(ctx, id, b)
 	})
+}
+
+// book books the tokens of u on the ledger; a transcript's cache split replaces the estimated billable figure in b
+// (SCENARIOS AW-38).
+func (s *Service) book(ctx context.Context, tx *store.Tx, id model.RunID, u model.Usage, was model.Budget,
+	b *model.Budget) error {
+	switch {
+	case u.Transcript != nil:
+		booked, err := tx.AddTranscript(ctx, id, *u.Transcript)
+		if err != nil {
+			return err
+		}
+		b.BillableTokens = was.BillableTokens + booked.Billable()
+		return nil
+	case u.TranscriptUnread:
+		return tx.AddUnreadTranscript(ctx, id)
+	}
+	in, out := b.InputTokens-was.InputTokens, b.OutputTokens-was.OutputTokens
+	if in == 0 && out == 0 {
+		return nil
+	}
+	return tx.AddWorkerTokens(ctx, id, in, out)
 }
 
 // Current returns run id and its task when token is the run's and the run is its task's current one.

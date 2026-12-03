@@ -128,7 +128,7 @@ func TestLadderEdges(t *testing.T) {
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 2)
 		b := h.run(run.ID).Budget
-		b.TotalTokens = 3_000_000
+		b.BillableTokens = 3_000_000
 		h.spend(run.ID, b)
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 		if got := h.startSpec(AgentName("a1", 2)).Prompt; !strings.Contains(got, "- "+openUnpushed) {
@@ -141,7 +141,7 @@ func TestLadderEdges(t *testing.T) {
 		h.rt.stopErr = errors.New("herdr: pane gone")
 		h.start()
 		run := h.startOwner("a1")
-		h.spend(run.ID, model.Budget{TotalTokens: 3_000_000})
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 		h.until(h.logged("cannot stop the spent worker"))
 		if got := h.run(run.ID).State; got != model.RunRolledOver {
@@ -153,9 +153,9 @@ func TestLadderEdges(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		h.spend(run.ID, model.Budget{TotalTokens: 3_000_000})
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
-		h.spend(run.ID, model.Budget{TotalTokens: 4_000_000})
+		h.spend(run.ID, model.Budget{BillableTokens: 4_000_000})
 		h.quiet()
 		if got := len(h.runs("a1")); got != 2 {
 			t.Errorf("runs = %d, want 2", got)

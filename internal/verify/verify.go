@@ -19,8 +19,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// progressPrefix starts the progress note verify sends before each step and with the outcome.
-const progressPrefix = "verify: "
+// ProgressPrefix starts the progress note verify sends before each step and with the outcome.
+const ProgressPrefix = "verify: "
 
 // Refusals of a verify call; no command ran.
 var (
@@ -86,7 +86,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	for _, step := range p.Verify {
-		if err := s.d.Runs.Progress(ctx, id, token, progressPrefix+step.Name); err != nil {
+		if err := s.d.Runs.Progress(ctx, id, token, ProgressPrefix+step.Name); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
 		out, err := s.step(ctx, p, step, tree, limit)
@@ -101,7 +101,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		res.Passed = append(res.Passed, step.Name)
 	}
 	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
-	return res, s.d.Runs.Progress(ctx, id, token, progressPrefix+string(res.Outcome))
+	return res, s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
 }
 
 // step runs one step, under the host lease when it is heavy.

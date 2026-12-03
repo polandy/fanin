@@ -57,16 +57,23 @@ func TestNudges(t *testing.T) {
 }
 
 func TestHandover(t *testing.T) {
-	t.Run("C-BUDGET_full_handover_in_the_fixed_format", func(t *testing.T) {
-		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 tokens", State: "tests green",
+	t.Run("C-BUDGET_AW-35_full_handover_in_the_fixed_format", func(t *testing.T) {
+		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 billable-weighted tokens", State: "tests green",
 			Open: []string{"PR #7 is open; carry it on instead of opening a new one."}, Branch: "feat/parser",
-			Worktree: "/r/repo-7-parser", Errors: []string{"run t1-run-1: stalled: quiet"}, Tail: "$ make test\nok\n"}
+			Worktree: "/r/repo-7-parser", Errors: []string{"run t1-run-1: stalled: quiet"}, Tail: "$ make test\nok\n",
+			Commits: []string{"abc1234 parse the header"}, DiffStat: " parse.go | 3 ++-\n 1 file changed",
+			PR: []string{"PR #7: OPEN, head abc1234", "ci: failure"}, Review: "Blockers\n- parse.go:3 drops the error",
+			FailedStep: "verify step `test`: fail"}
 		want := "## Handover from run 2\n\n" +
-			"Run 2 of this task ended: token budget spent: 3000000 of 3000000 tokens. You are its fresh run: carry " +
+			"Run 2 of this task ended: token budget spent: 3000000 of 3000000 billable-weighted tokens. You are its fresh run: carry " +
 			"on from this state on the same branch and do not start over.\n\n" +
 			"### State\n\ntests green\n\n" +
 			"### Open\n\n- PR #7 is open; carry it on instead of opening a new one.\n\n" +
 			"### Branch\n\n`feat/parser`\n\n" +
+			"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n 1 file changed\n```\n\n" +
+			"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n\n" +
+			"### Review findings\n\n```text\nBlockers\n- parse.go:3 drops the error\n```\n\n" +
+			"### Last failing step\n\nverify step `test`: fail\n\n" +
 			"### Worktree\n\n`/r/repo-7-parser`\n\n" +
 			"### Last errors\n\n- run t1-run-1: stalled: quiet\n\n" +
 			"### Tail\n\n```text\n$ make test\nok\n```\n"
@@ -77,7 +84,9 @@ func TestHandover(t *testing.T) {
 
 	t.Run("C-BUDGET_empty_sections_say_so", func(t *testing.T) {
 		out := Handover{FromRun: 1, Reason: "context 80% full"}.Markdown()
-		for _, want := range []string{NoState, "- " + NoneOpen, NoBranch, NoWorktree, "- " + NoErrors, "### Tail\n\n" + NoTail} {
+		for _, want := range []string{NoState, "- " + NoneOpen, NoBranch, NoWorktree, "- " + NoErrors, "### Tail\n\n" + NoTail,
+			"### Commits\n\n- " + NoCommits, "### Pull request\n\n- " + NoPR, "### Review findings\n\n" + NoReview,
+			"### Last failing step\n\n" + NoFailedStep} {
 			if !strings.Contains(out, want) {
 				t.Errorf("handover lacks %q:\n%s", want, out)
 			}

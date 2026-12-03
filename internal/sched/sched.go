@@ -110,6 +110,11 @@ type Deps struct {
 	FailLog FailLogs
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
+	// Branches saves a spent run's work and reads its branch for the handover; nil saves nothing and leaves the
+	// branch unread (SCENARIOS AW-35, AW-36).
+	Branches BranchWork
+	// PRs reads the task's PR for the handover; nil leaves the PR unread (SCENARIOS AW-35).
+	PRs PRViews
 	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
 	OCDeliver OCDelivery
 	OCReview  OCReviewer
