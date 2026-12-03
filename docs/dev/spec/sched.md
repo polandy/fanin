@@ -178,6 +178,13 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
   on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
   question dedupes; it closes when a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+- **Liveness invariant (WD-14)**: right after dispatch, `model.Evaluate` (a pure function of the project's ready
+  tasks, busy count, open PRs, holds, tasks, armed ci-hold timers and whether an owner question is open) gives each
+  skipped ready task a `model.Skip`: kind (`active_pr`, `parked_ceiling`, `hold`), class (`self` or `owner`), the
+  event that clears it and whether it is live. Ready tasks, nothing busy, no startable task and no live reason is a
+  deadlock; `checkLiveness` then logs the skips and raises the `stalled` question at once, without waiting for
+  `loop_stall_after`. The vocabulary (`self`/`owner`, the event text) is the one the UI shows as a waiting reason;
+  the board puts the class in `reason_class`.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is

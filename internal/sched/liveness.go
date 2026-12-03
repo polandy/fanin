@@ -1,0 +1,135 @@
+package sched
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// checkLiveness runs the liveness invariant for every project right after dispatch (SCENARIOS WD-14).
+func (s *Scheduler) checkLiveness(ctx context.Context) error {
+	for _, p := range s.projects {
+		if s.stopped[p.Name] || s.errHeld(p.Name) {
+			continue
+		}
+		if err := s.liveness(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
+	in, open, err := s.livenessInput(ctx, p)
+	if err != nil {
+		return err
+	}
+	v := model.Evaluate(in)
+	if !v.Deadlock {
+		if len(in.Ready) == 0 || in.Busy > 0 {
+			delete(s.stalled, p.Name)
+			return s.closeStalls(ctx, p, open)
+		}
+		return nil
+	}
+	if len(open) > 0 {
+		s.stalled[p.Name] = true
+		return nil
+	}
+	for _, sk := range v.Skips {
+		s.logFor(p.Name, sk.Task, "").WarnContext(ctx, "sched: ready task skipped", "reason", sk.Detail,
+			"reason_class", string(sk.Class), "event", sk.Event, "live", sk.Live)
+	}
+	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project deadlocked", "ready", len(v.Skips))
+	if s.d.Owner != nil {
+		q := model.OwnerQuestion{ID: rand.Text(), TaskID: v.Skips[0].Task, Project: p.Name, Kind: model.QuestionStalled,
+			Question: deadlockText(p.Name, v.Skips),
+			Options: []model.Option{{Label: stalledAct, Description: v.Skips[0].Action},
+				{Label: stalledKeep, Description: stalledKeepHint}},
+			Recommended: 1}
+		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+			return fmt.Errorf("sched: ask the owner about the deadlocked project %s: %w", p.Name, err)
+		}
+	}
+	s.stalled[p.Name] = true
+	s.d.Stats.StallAlarm()
+	return nil
+}
+
+// livenessInput reads what the invariant needs; an unreadable store is an error, never a verdict.
+// It also returns the project's open stalled-loop questions.
+func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
+	stalled []model.OwnerQuestion, err error) {
+	in.Limits = limits(p)
+	load, err := s.load(ctx, p)
+	if err != nil {
+		return in, nil, err
+	}
+	in.Busy = load.busy
+	ready, err := s.d.Store.Ready(ctx, p.Name)
+	if err != nil {
+		return in, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	for _, t := range ready {
+		if _, ok := s.picking[t.ID]; !ok {
+			in.Ready = append(in.Ready, t)
+		}
+	}
+	if in.Open, err = s.openPRs(ctx, p); err != nil {
+		return in, nil, err
+	}
+	if in.FixLane, err = s.fixLane(ctx, p); err != nil {
+		return in, nil, err
+	}
+	if in.Holds, err = s.d.Store.Holds(ctx, p.Name); err != nil {
+		return in, nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	if in.Tasks, err = s.d.Store.ProjectTasks(ctx, p.Name); err != nil {
+		return in, nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+	}
+	timers, err := s.d.Store.ArmedTimers(ctx)
+	if err != nil {
+		return in, nil, fmt.Errorf("sched: read the armed timers: %w", err)
+	}
+	in.CITimers = map[model.TaskID]bool{}
+	for _, t := range timers {
+		if t.Project == p.Name && t.Kind == TimerCIHold {
+			in.CITimers[t.TaskID] = true
+		}
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return in, nil, fmt.Errorf("sched: read the open questions of %s: %w", p.Name, err)
+	}
+	for _, q := range qs {
+		switch {
+		case q.Project != p.Name:
+		case q.Kind == model.QuestionStalled:
+			stalled = append(stalled, q)
+		default:
+			in.Asked = true
+		}
+	}
+	return in, stalled, nil
+}
+
+// deadlockText names the project, each skipped task with its reason class and event, and the recommended action.
+func deadlockText(project string, skips []model.Skip) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Project %s is deadlocked: %d ready task(s), nothing runs and no reason clears by itself. ",
+		project, len(skips))
+	for i, sk := range skips {
+		if i == stalledListMax {
+			fmt.Fprintf(&b, "And %d more. ", len(skips)-i)
+			break
+		}
+		fmt.Fprintf(&b, "%s is skipped: %s; %s reason, clears on %s, which nothing drives. ", sk.Task, sk.Detail,
+			sk.Class, sk.Event)
+	}
+	fmt.Fprintf(&b, "Recommended: %s.", skips[0].Action)
+	return b.String()
+}

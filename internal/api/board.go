@@ -20,7 +20,7 @@ const boardFailedShown = 4
 // unparsed holds the waiting reason of each task whose gate verdict could not be read, capped that of each queued
 // task behind its project's open PR (SCENARIOS CH-8).
 func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
-	unparsed, capped map[string]string) ([]wire.BoardProject, error) {
+	unparsed map[string]string, capped map[string]model.Skip) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
@@ -102,8 +102,8 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 				b.Waiting = append(b.Waiting, bt)
 				continue
 			}
-			if reason, ok := capped[t.ID]; ok {
-				bt.Blocked, bt.Reason = true, reason
+			if sk, ok := capped[t.ID]; ok {
+				bt.Blocked, bt.Reason, bt.ReasonClass = true, sk.Detail, string(sk.Class)
 			}
 			b.Next = append(b.Next, bt)
 		case t.State == string(model.TaskRunning):

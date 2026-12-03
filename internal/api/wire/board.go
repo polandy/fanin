@@ -16,6 +16,8 @@ type BoardTask struct {
 	// Reason says why a waiting task without a question stopped (its last state detail or its dead wait), or why a
 	// queued task waits behind its project's open PR (SCENARIOS CH-8).
 	Reason string `json:"reason,omitempty"`
+	// ReasonClass says who clears a queued task's wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).
+	ReasonClass string `json:"reason_class,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
 }
@@ -69,6 +71,8 @@ type BoardRun struct {
 	Title     string    `json:"title"`
 	Shape     string    `json:"shape"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// ReasonClass says who clears a queued task's wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).
+	ReasonClass string `json:"reason_class,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
 	// PR is the PR the task continues; 0 when it has none.
@@ -96,6 +100,8 @@ type BoardGate struct {
 	State     string    `json:"state"`
 	Shape     string    `json:"shape"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// ReasonClass says who clears a queued task's wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).
+	ReasonClass string `json:"reason_class,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
 	// PR is from the latest verdict, else the task, else the latest run's result; 0 when none names one.

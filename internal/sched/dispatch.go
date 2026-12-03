@@ -32,7 +32,7 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 			s.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
 		}
 	}
-	return nil
+	return s.checkLiveness(ctx)
 }
 
 // fill starts the project's ready tasks, owner tasks first, until no slot or no task is left.

@@ -1222,6 +1222,24 @@ These scenarios cover how a hung loop is detected and killed.
   owner channel it only logs and counts.
 - Source: —. Test: `internal/sched/stalled_test.go`. Mark: NEW.
 
+**WD-14**
+- Given: a project the owner has not stopped, with ready tasks and no busy slot (no run, picker or planner works)
+  right after a dispatch pass (stage 2 of the no-deadlock design, owner decision 2026-12-02).
+- Then: every skipped ready task has a reason of class `self` (an event inside fanin clears it: the merge of a PR,
+  a ci hold lifted by its timer or its fix task, an unpark) or `owner` (only the owner clears it), and the event
+  it waits for. A self reason is live when something drives that event: its PR's task is active, the hold's re-read
+  timer is armed or its fix task runs, a parked PR's fix runs. An owner reason is live when the project has an open
+  owner question. When no ready task is startable and no reason is live, the project is deadlocked: in the same
+  step it logs each skip with `reason_class`, `event` and `live`, logs `project deadlocked`, opens one `stalled`
+  owner question on the oldest ready task naming each reason, its class and event, and a recommended action, and
+  counts it in `fanin_stall_alarms_total`. The open question dedupes and closes once a worker runs or no task is
+  ready. `loop_stall_after` (WD-13) stays as the backstop. An unreadable store, timer table or question table is an
+  error, never a verdict. The board's queued tasks carry `reason_class` (`self` or `owner`) beside `reason`. A
+  fixed-seed property test applies random legal events (PRs in every parked state, stop and ci holds, lifts,
+  closed PRs, new tasks) and asserts after every settle that a deadlock has its question.
+- Source: owner decision 2026-12-02. Test: `internal/model/liveness_test.go`, `internal/sched/liveness_test.go`,
+  `internal/api/board_pileup_test.go`. Mark: NEW.
+
 ## 12. Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.

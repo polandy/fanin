@@ -34,7 +34,7 @@ One `wire.BoardProject` per project in `snapshot.projects`:
 | Field | Section | Content |
 |---|---|---|
 | `done` | Done | `count` of tasks done in the project's current batch and the newest four (`newest`, newest first). The batch starts when the project's oldest open task was created: a task counts when it was last updated at or after that time. A project without an open task has an empty batch. |
-| `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open, or with a `reason` (`waits (active PR #<n> of <task>)`) when the project's active PR limit holds it (SCENARIOS CH-8). Decision tasks are listed under `decisions`. |
+| `next` | Next | queued tasks, oldest first; `blocked` is set when a dependency is still open, or with a `reason` (`waits (active PR #<n> of <task>)`) when the project's active PR limit holds it (SCENARIOS CH-8); `reason_class` (`self` or `owner`) says who clears that reason (WD-14). Decision tasks are listed under `decisions`. |
 | `waiting` | Waiting on you | tasks in `needs_owner`, `paused` or `failed`; `question_id` names the open question |
 | `ready` | Ready for go | gating tasks whose latest `gate_verdict` ([gate](gate.md#verdict-record-scenarios-ui-11)) is ready for the owner's go; `pr` and `verdict` are its PR number and summary, `gate_verdict` the structured verdict and `pr_url` the PR link (UI-11). A gating task whose latest verdict is `unparsed` is not ready: it is listed under `waiting` with the reason `gate verdict unparsed: <error>` |
 | `holds` | CI and merge holds | the project's active holds, each with a Lift button (`POST /api/v1/holds/{id}/lift`) and its fix task |
