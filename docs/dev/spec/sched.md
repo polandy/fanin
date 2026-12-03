@@ -401,6 +401,11 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 [`review.md`](review.md)) in the background:
 
 - One run per task at a time; a gate read while it runs starts none. The run takes no worker slot.
+- Before the run starts, fanind catches the branch up (OC-21): with `Deps.Hygiene` set it merges `origin/<base>` into a
+  behind branch and pushes it, in the background. A merge is a new head, so no review starts for the old one
+  (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
+  conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
+  the owner like PH-4. A head that is not behind is reviewed at once.
 - The run checks on its own read that the PR still has that head and that no check on it is pending (OC-13). If
   not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
   `gate.WatchInterval`; the gate reads the head again and the review starts once its checks are green.
