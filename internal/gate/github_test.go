@@ -13,6 +13,7 @@ import (
 )
 
 // see SCENARIOS GH-1, GH-2, GH-3, GH-4, GH-17, FP-6, UI-11
+// TestGitHubVerdicts also covers the newest run per check (see SCENARIOS GH-24).
 func TestGitHubVerdicts(t *testing.T) {
 	ci := check("ci", forge.CheckSuccess, 0)
 	ready := review(forge.CheckSuccess, 5, "")
