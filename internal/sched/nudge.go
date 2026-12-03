@@ -42,7 +42,8 @@ func markStalled(ctx context.Context, tx *store.Tx, id model.RunID, detail strin
 	if err != nil || run.State != model.RunWorking {
 		return run, false, err
 	}
-	if err := tx.SetRunStateAttrs(ctx, id, model.RunStalled, detail, model.Attrs{model.AttrReason: string(why)}); err != nil {
+	attrs := model.Attrs{model.AttrReason: string(why)}
+	if err := tx.SetRunStateAttrs(ctx, id, model.RunStalled, detail, attrs); err != nil {
 		return run, false, err
 	}
 	run.State = model.RunStalled

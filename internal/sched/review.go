@@ -143,7 +143,8 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 	}
 	log.ErrorContext(ctx, ReviewCapped, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 	delete(s.reviewFails, run.TaskID)
-	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}, reviewResult{verdict: model.ReviewFailed, head: head}); err != nil {
+	failed := reviewResult{verdict: model.ReviewFailed, head: head}
+	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}, failed); err != nil {
 		return err
 	}
 	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin review of head %s failed %d of %d times; review it "+

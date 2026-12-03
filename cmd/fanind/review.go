@@ -34,8 +34,8 @@ func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Log
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
-func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (sched.ReviewOutcome,
-	error) {
+func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int,
+	head, since string) (sched.ReviewOutcome, error) {
 	client, kind, err := r.forges.res.For(p.Name)
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: forge of project %s for the review of PR #%d: %w", p.Name, pr, err)
