@@ -138,3 +138,36 @@ tpcheck() { SKILLS_ALLOWLIST=$allow SKILLS_THIRD_PARTY=$1 scripts/check-skills.s
 expect pass "skills intake accepts a vendored original at a full sha with a licence" tpcheck "$tmp/tp-good"
 expect fail "skills intake rejects a vendored original without a licence" tpcheck "$tmp/tp-nolic"
 expect fail "skills intake rejects a vendored original under a short sha" tpcheck "$tmp/tp-short"
+# check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
+root=$PWD
+api="$tmp/api"
+spec_with() { # spec_with <extra path block> <response property>
+  printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/a:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                in: {type: string}\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                type: object\n                properties:\n                  %s: {type: string}\n%b' "$2" "$1"
+}
+mkdir -p "$api"
+git -C "$api" init -q
+spec_with "" out > "$api/openapi.yaml"
+git -C "$api" add openapi.yaml
+git -C "$api" -c user.name=t -c user.email=t@t commit -qm base
+api_check() { (cd "$api" && "$root/scripts/check-api-breaking.sh" "$@"); }
+expect pass "api-breaking accepts an unchanged spec" api_check HEAD openapi.yaml
+spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$api/openapi.yaml"
+expect pass "api-breaking accepts an added route" api_check HEAD openapi.yaml
+spec_with "" renamed > "$api/openapi.yaml"
+expect fail "api-breaking rejects a renamed response property" api_check HEAD openapi.yaml
+printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$api/openapi.yaml"
+expect fail "api-breaking rejects a removed route" api_check HEAD openapi.yaml
+sed 's/in: {type: string}/renamed: {type: string}/' < <(spec_with "" out) > "$api/openapi.yaml"
+expect fail "api-breaking rejects a removed request property" api_check HEAD openapi.yaml
+expect error "api-breaking rejects a missing base ref" api_check no-such-ref openapi.yaml
+rm "$api/openapi.yaml"
+expect fail "api-breaking rejects a missing spec" api_check HEAD openapi.yaml
+spec_with "" out > "$api/openapi.yaml"
+mkdir -p "$tmp/api2"
+git -C "$tmp/api2" init -q
+git -C "$tmp/api2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+cp "$api/openapi.yaml" "$tmp/api2/openapi.yaml"
+expect pass "api-breaking passes when the base has no spec yet" bash -c "cd '$tmp/api2' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
+expect error "api-breaking fails without oasdiff" env OASDIFF=no-such-oasdiff bash -c "cd '$api' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
+
+[ "$failures" -eq 0 ]
