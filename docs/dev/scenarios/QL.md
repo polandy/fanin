@@ -63,3 +63,29 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: a project with `quality.mirror`.
 - Then: the gate runs it; a red or unreadable run blocks the gate.
 - Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-12**
+- Given: a review comment with one fenced `fanin-findings` block, a JSON list of findings with `rule`, `layer`
+  (`compiler`, `check`, `verify`, `review`, `human`), `path` and `severity` (`blocker`, `major`, `minor`).
+- Then: `review.ParseFindings` returns the findings in order; `[]` is a review without findings; the review's
+  `Result` carries them.
+- Source: issue Q-06. Test: `internal/review/findings_test.go`, `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**QL-13**
+- Given: a review comment with no block, an unclosed or a second block, JSON that does not parse, an unknown key, or
+  a finding without `rule` or `path` or with an unknown `layer` or `severity`.
+- Then: the comment is unreadable (`ErrUnreadable`), never a verdict with no findings; the review run retries once
+  with a correction note and then fails.
+- Source: issue Q-06. Test: `internal/review/findings_test.go`, `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**QL-14**
+- Given: a posted review with findings.
+- Then: fanind records each as a `review_finding` event whose detail is the finding as JSON, in the transaction of
+  `review_posted`; a review without findings records none.
+- Source: issue Q-06. Test: `internal/sched/review_test.go`. Mark: CHANGES (new).
+
+**QL-15**
+- Given: `review_finding` events.
+- Then: `/metrics` serves `fanin_review_findings_total{project,rule,layer}` counted from the store; an event detail
+  that is not a finding fails the scrape with the cause.
+- Source: issue Q-06. Test: `internal/metrics/metrics_test.go`, `internal/store/count_test.go`. Mark: CHANGES (new).

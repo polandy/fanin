@@ -184,6 +184,11 @@ func TestReviewFailures(t *testing.T) {
 		{"OC-5_no_header_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}},
 			[][]forge.Comment{{}, {comment(9, "Looks fine.\nMerge readiness: Ready")},
 				{comment(9, "Still fine.\nMerge readiness: Ready")}}, review.ErrUnreadable},
+		{"QL-13_no_findings_block_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}},
+			[][]forge.Comment{{}, {comment(9, noBlockBody)}}, review.ErrUnreadable},
+		{"QL-13_malformed_findings_block_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}},
+			[][]forge.Comment{{}, {comment(9, "## PR quality review\n"+block("[{")+"\nMerge readiness: Ready")}},
+			review.ErrUnreadable},
 		{"OC-5_no_verdict_twice_is_an_error", []testutil.Reply{{Stdout: okJSON}, {Stdout: okJSON}},
 			[][]forge.Comment{{}, {comment(9, "## PR quality review\n- fine")}}, review.ErrUnreadable},
 	}
@@ -352,6 +357,36 @@ func TestReviewUnreadableForge(t *testing.T) {
 }
 
 func TestReviewRetry(t *testing.T) {
+	t.Run("QL-12_the_result_carries_the_findings", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON})
+		f := newForge(nil, []forge.Comment{comment(9, commentWith(oneFinding))})
+		got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		want := []model.Finding{{Rule: "test-names", Layer: model.LayerCheck, Path: "internal/x.go",
+			Severity: model.SeverityMajor}}
+		if diff := cmp.Diff(want, got.Findings); diff != "" {
+			t.Errorf("findings (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("QL-13_a_missing_findings_block_is_retried_once_with_a_correction_note", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
+		f := newForge(nil, []forge.Comment{comment(9, noBlockBody)}, []forge.Comment{comment(9, readyBody)})
+		got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
+		if err != nil || got.Verdict != review.Ready {
+			t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
+		}
+		rr.Done()
+		second := string(rr.Calls()[4].Stdin)
+		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, review.FindingsFence) {
+			t.Errorf("retry prompt does not name the findings block: %q", second)
+		}
+	})
+
 	t.Run("OC-5_missing_verdict_is_retried_once_with_a_correction_note", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
