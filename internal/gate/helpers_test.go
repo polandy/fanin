@@ -156,6 +156,11 @@ func queuedCheck(name string, minute int) forge.Check {
 	return c
 }
 
+// queuedZeroTime is a queued check run the forge gave no time.
+func queuedZeroTime(name string) forge.Check {
+	return forge.Check{Name: name, State: forge.CheckPending, Queued: true}
+}
+
 // pendingFor is the PENDING result of wait w.
 func pendingFor(w gate.Wait) gate.Result {
 	return gate.Result{Verdict: gate.Pending, Wait: w, Reasons: []string{string(w)}}
