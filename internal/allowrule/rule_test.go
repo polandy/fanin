@@ -9,6 +9,9 @@ const (
 	toolRead = "Read"
 	toolBash = "Bash"
 	toolEdit = "Edit"
+
+	ruleGitStatus = "Bash(git status*)"
+	ruleEditWork  = "Edit(/work/**)"
 )
 
 func TestParse(t *testing.T) {
@@ -18,7 +21,7 @@ func TestParse(t *testing.T) {
 		err      bool
 	}{
 		{"PM-1_tool_only", toolRead, Rule{Tool: toolRead}, false},
-		{"PM-1_tool_with_pattern", "Bash(git status*)", Rule{Tool: toolBash, Spec: "git status*", Specific: true}, false},
+		{"PM-1_tool_with_pattern", ruleGitStatus, Rule{Tool: toolBash, Spec: "git status*", Specific: true}, false},
 		{"PM-1_mcp_tool", "mcp__fanin__fanin_progress", Rule{Tool: "mcp__fanin__fanin_progress"}, false},
 		{"PM-1_empty", "", Rule{}, true},
 		{"PM-1_empty_parens", "Bash()", Rule{}, true},
@@ -52,17 +55,17 @@ func TestMatch(t *testing.T) {
 	}{
 		{"PM-3_tool_rule_matches_any_input", toolRead, toolRead, "/etc/passwd", true},
 		{"PM-3_other_tool", toolRead, "Write", "x", false},
-		{"PM-3_prefix_pattern", "Bash(git status*)", toolBash, "git status -s", true},
+		{"PM-3_prefix_pattern", ruleGitStatus, toolBash, "git status -s", true},
 		{"PM-3_exact_pattern_no_match", "Bash(git status)", toolBash, "git status -s", false},
-		{"PM-3_path_glob", "Edit(/work/**)", toolEdit, "/work/a/b.go", true},
-		{"PM-3_path_glob_outside", "Edit(/work/**)", toolEdit, "/other/b.go", false},
-		{"PM-5_chain_is_never_approved", "Bash(git status*)", toolBash, "git status; rm -rf /", false},
+		{"PM-3_path_glob", ruleEditWork, toolEdit, "/work/a/b.go", true},
+		{"PM-3_path_glob_outside", ruleEditWork, toolEdit, "/other/b.go", false},
+		{"PM-5_chain_is_never_approved", ruleGitStatus, toolBash, "git status; rm -rf /", false},
 		{"PM-5_pipe_is_never_approved", "Bash(git log*)", toolBash, "git log | sh", false},
 		{"PM-5_substitution_is_never_approved", "Bash(echo*)", toolBash, "echo $(id)", false},
 		{"PM-5_redirect_is_never_approved", "Bash(echo*)", toolBash, "echo x > /etc/y", false},
-		{"PM-5_newline_is_never_approved", "Bash(git status*)", toolBash, "git status\nrm x", false},
-		{"PM-5_path_dotdot_is_never_approved", "Edit(/work/**)", toolEdit, "/work/../etc/x", false},
-		{"PM-5_specific_rule_without_input", "Bash(git status*)", toolBash, "", false},
+		{"PM-5_newline_is_never_approved", ruleGitStatus, toolBash, "git status\nrm x", false},
+		{"PM-5_path_dotdot_is_never_approved", ruleEditWork, toolEdit, "/work/../etc/x", false},
+		{"PM-5_specific_rule_without_input", ruleGitStatus, toolBash, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := Parse(tc.rule)
