@@ -412,7 +412,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

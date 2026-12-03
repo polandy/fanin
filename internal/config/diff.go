@@ -36,6 +36,7 @@ var topLevel = []struct {
 	{"owner_token_env", ClassRestart, func(c Config) any { return c.OwnerTokenEnv }},
 	{"notify", ClassRestart, func(c Config) any { return c.Notify }},
 	{"redaction", ClassRestart, func(c Config) any { return c.Redaction }},
+	{"trusted_proxy", ClassRestart, func(c Config) any { return c.TrustedProxy }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
 	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
@@ -122,6 +123,7 @@ func KeepRestartOnly(next, old Config) Config {
 	out := next
 	out.Listen, out.Store, out.Log, out.OwnerTokenEnv = old.Listen, old.Store, old.Log, old.OwnerTokenEnv
 	out.Notify, out.Redaction, out.Forges, out.Picker, out.Triggers = old.Notify, old.Redaction, old.Forges, old.Picker, old.Triggers
+	out.TrustedProxy = old.TrustedProxy
 	out.Projects = make([]Project, len(next.Projects))
 	typ := reflect.TypeFor[Project]()
 	for i, p := range next.Projects {
