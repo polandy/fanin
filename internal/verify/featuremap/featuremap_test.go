@@ -3,6 +3,9 @@ package featuremap
 import (
 	"errors"
 	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -15,7 +18,7 @@ func feat(name, file string, paths ...string) Feature {
 	return Feature{Name: name, File: file, Paths: paths}
 }
 
-// TestLoadVF15 covers SCENARIOS VF-15: one Markdown file per feature, strict frontmatter, errors matched by sentinel.
+// TestLoadVF15 (see SCENARIOS VF-15): one Markdown file per feature, strict frontmatter, errors matched by sentinel.
 func TestLoadVF15(t *testing.T) {
 	good := "---\nname: login\npaths:\n  - web/login/**\n  - api/auth.go\n---\n# Login\nDrive it.\n"
 	tests := []struct {
@@ -34,7 +37,7 @@ func TestLoadVF15(t *testing.T) {
 		},
 		{
 			name:    "VF-15 unreadable dir",
-			fsys:    fstest.MapFS{},
+			fsys:    os.DirFS(filepath.Join(t.TempDir(), "missing")),
 			dir:     featDir,
 			wantErr: ErrUnreadable,
 		},
@@ -97,7 +100,7 @@ func TestLoadVF15(t *testing.T) {
 	}
 }
 
-// TestLoadNamesFileAndKeyVF15 covers VF-15: the error names the file and the key.
+// TestLoadNamesFileAndKeyVF15 (see SCENARIOS VF-15): the error names the file and the key.
 func TestLoadNamesFileAndKeyVF15(t *testing.T) {
 	fsys := fstest.MapFS{"a.md": {Data: []byte("---\nname: a\npaths: [x/]\nowner: me\n---\n")}}
 	_, err := Load(fsys, featDir)
@@ -105,22 +108,13 @@ func TestLoadNamesFileAndKeyVF15(t *testing.T) {
 		t.Fatal("want an error")
 	}
 	for _, s := range []string{featDir + "/a.md", "owner"} {
-		if !contains(err.Error(), s) {
+		if !strings.Contains(err.Error(), s) {
 			t.Errorf("error %q lacks %q", err, s)
 		}
 	}
 }
 
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
-// TestSelectVF16 covers SCENARIOS VF-16: docs-only skips, unclear selects all, skill-only is exempt.
+// TestSelectVF16 (see SCENARIOS VF-16): docs-only skips, unclear selects all, skill-only is exempt.
 func TestSelectVF16(t *testing.T) {
 	login := feat("login", featDir+"/login.md", "web/login/**")
 	pay := feat("pay", featDir+"/pay.md", "api/pay/", "web/pay/*.ts")
@@ -158,7 +152,7 @@ func TestSelectVF16(t *testing.T) {
 	}
 }
 
-// TestMaintenanceVF17 covers SCENARIOS VF-17: unmapped code and features touched without a map update.
+// TestMaintenanceVF17 (see SCENARIOS VF-17): unmapped code and features touched without a map update.
 func TestMaintenanceVF17(t *testing.T) {
 	login := feat("login", featDir+"/login.md", "web/login/**")
 	pay := feat("pay", featDir+"/pay.md", "api/pay/")
