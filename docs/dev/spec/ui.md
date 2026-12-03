@@ -2,6 +2,7 @@
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
 Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-15 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
+Planned: the start splash ([web-splash](web-splash.md)); the terminal client is [tui](tui.md).
 
 ## Delivery
 

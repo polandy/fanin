@@ -83,6 +83,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`PA`](scenarios/PA.md): 40. Proxy auth
 - [`RP`](scenarios/RP.md): 41. Restart safety
 - [`CR`](scenarios/CR.md): 42. Config reload
+- [`TU`](scenarios/TU.md): 43. TUI
 
 ## Adding a scenario
 
