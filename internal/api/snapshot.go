@@ -208,7 +208,7 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		}
 		in := model.LivenessInput{Ready: []model.Task{t}, Open: classified[t.Project], Limits: lim, FixLane: fixes,
 			Tasks: tasks, Asked: true}
-		if sk := model.Evaluate(in).Skips; len(sk) > 0 && sk[0].Kind != model.SkipHold {
+		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
 			out[string(t.ID)] = sk[0]
 		}
 	}

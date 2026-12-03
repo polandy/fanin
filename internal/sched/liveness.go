@@ -49,7 +49,7 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 		q := model.OwnerQuestion{ID: rand.Text(), TaskID: v.Skips[0].Task, Project: p.Name, Kind: model.QuestionStalled,
 			Question: deadlockText(p.Name, v.Skips),
 			Options: []model.Option{{Label: stalledAct, Description: v.Skips[0].Action},
-				{Label: stalledKeep, Description: stalledKeepHint}},
+				{Label: stalledKeep, Description: deadlockKeepHint}},
 			Recommended: 1}
 		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 			return fmt.Errorf("sched: ask the owner about the deadlocked project %s: %w", p.Name, err)
