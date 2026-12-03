@@ -115,3 +115,13 @@ func (s *Scheduler) closeAllStale(ctx context.Context) {
 		s.closeStale(ctx, task)
 	}
 }
+
+// post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
+func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
+	select {
+	case s.done <- fn:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}

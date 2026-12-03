@@ -156,13 +156,13 @@ type Scheduler struct {
 	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
 	reconcileAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
-	gates map[model.TaskID]gate.State
-	busy  map[model.TaskID]turnState
+	// slotWaits are the gate returns waiting for a slot (CH-10).
+	gates     map[model.TaskID]gate.State
+	busy      map[model.TaskID]turnState
+	slotWaits map[model.TaskID]*slotWait
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
-	// slotWaits are the gate returns that wait for a free slot (SCENARIOS CH-10).
-	slotWaits map[model.TaskID]*slotWait
 	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
 	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
@@ -389,14 +389,4 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 		return nil, nil
 	}
 	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
-}
-
-// post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
-func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
-	select {
-	case s.done <- fn:
-		return true
-	case <-ctx.Done():
-		return false
-	}
 }
