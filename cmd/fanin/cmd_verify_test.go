@@ -17,6 +17,11 @@ import (
 	"github.com/polandy/fanin/internal/verifyinit"
 )
 
+const (
+	kindClaude = "claude"
+	verbBogus  = "nope"
+)
+
 func startVerifyInitDaemon(t *testing.T, rr *rtest.RecordingRunner) (*store.Store, string) {
 	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(statusT0))
@@ -30,8 +35,8 @@ func startVerifyInitDaemon(t *testing.T, rr *rtest.RecordingRunner) (*store.Stor
 	})
 	cfg := config.Config{
 		Forges:      map[string]config.Forge{"gh": {Kind: config.ForgeGitHub}},
-		WorkerKinds: map[string]config.WorkerKind{"claude": {Models: []string{modelOpus}}},
-		Projects: []config.Project{{Name: projAlpha, Forge: "gh", WorkerKind: "claude", Base: "main", Path: "/srv/alpha",
+		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Models: []string{modelOpus}}},
+		Projects: []config.Project{{Name: projAlpha, Forge: "gh", WorkerKind: kindClaude, Base: "main", Path: "/srv/alpha",
 			VerifyRun: &config.VerifyRun{Skill: "verify-web"}}},
 	}
 	vi, err := verifyinit.New(verifyinit.Deps{Config: cfg, Store: st, Runner: rr, Intake: intake.New(cfg, st)})
@@ -74,7 +79,7 @@ func TestVF23VerifyInitCommand(t *testing.T) {
 		}
 	})
 	t.Run("usage", func(t *testing.T) {
-		for _, args := range [][]string{{"verify"}, {"verify", "init"}, {"verify", "nope", projAlpha}, {"verify", "init", "a", "b"}} {
+		for _, args := range [][]string{{"verify"}, {"verify", "init"}, {"verify", verbBogus, projAlpha}, {"verify", "init", "a", "b"}} {
 			if code, _, _ := taskRun(t, "http://127.0.0.1:1", args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want usage", args, code)
 			}

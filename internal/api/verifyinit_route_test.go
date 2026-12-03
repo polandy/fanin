@@ -14,6 +14,8 @@ import (
 	"github.com/polandy/fanin/internal/verifyinit"
 )
 
+const verifyInitTaskID = "alpha-1"
+
 // fakeVerifyInit records its calls and answers with task or err.
 type fakeVerifyInit struct {
 	project, app string
@@ -43,9 +45,9 @@ func verifyInitClient(t *testing.T, vi VerifyInit) *client.Client {
 // see SCENARIOS VF-23: the route answers 201 with the task and maps each refusal to its status.
 func TestVF23VerifyInitRoute(t *testing.T) {
 	t.Run("created", func(t *testing.T) {
-		f := &fakeVerifyInit{task: model.Task{ID: "alpha-1", Project: projAlpha, State: model.TaskQueued}}
+		f := &fakeVerifyInit{task: model.Task{ID: verifyInitTaskID, Project: projAlpha, State: model.TaskQueued}}
 		got, err := verifyInitClient(t, f).VerifyInit(context.Background(), projAlpha, "web")
-		if err != nil || got.ID != "alpha-1" || f.project != projAlpha || f.app != "web" {
+		if err != nil || got.ID != verifyInitTaskID || f.project != projAlpha || f.app != "web" {
 			t.Fatalf("got %+v, %v; service saw %q/%q", got, err, f.project, f.app)
 		}
 	})
