@@ -171,3 +171,10 @@ func alsoFor(res gate.Result, also ...gate.Cause) gate.Result {
 func redFor(cause gate.Cause, reasons ...string) gate.Result {
 	return gate.Result{Verdict: gate.Red, Cause: cause, Reasons: reasons}
 }
+
+// redAt is redFor with the PR head the verdict is for.
+func redAt(cause gate.Cause, reasons ...string) gate.Result {
+	res := redFor(cause, reasons...)
+	res.Head = headSHA
+	return res
+}

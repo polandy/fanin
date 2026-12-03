@@ -597,6 +597,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-10**
 - Given: a review-only RED.
 - Then: the review nudge carries the review comment's whole text, Blockers first, then Findings (the gate's reasons if it is unreadable), does not use the fix budget, up to 3, then `paused`, the detail listing the open blockers.
+- And: a review text already nudged on the same PR head is not nudged again and not counted; the gate reads the PR again every 30 s (20 times, then `paused`) until a new head or a new review text arrives. Exactly one nudge goes out per review text and head.
 - Source: `loop.sh:237-266`. Test: `loop.sh#2,#4`. Mark: CHANGES (C-BUDGET), same as GH-9.
 
 **GH-11**

@@ -70,7 +70,7 @@ func TestLoopStats(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		for i := 1; i <= ReviewNudges; i++ {
-			r.redRound(run, i)
+			r.reviewRound(run, i)
 		}
 		if got := r.stats.NudgesAvoided(); got != 0 {
 			t.Fatalf("avoided = %d before the budget is spent, want 0", got)

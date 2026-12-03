@@ -373,6 +373,10 @@ The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run b
 are used (see Budgets). A paused review or conflict reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3` or `…; still conflicting after 1 nudge; merge origin/<base> by hand`.
 
+A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
+again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
+memory is the loop's, so a restart may send one extra nudge.
+
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.

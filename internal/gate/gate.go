@@ -93,7 +93,7 @@ type Result struct {
 	// Also lists the further causes of a RED whose reasons name more than one (SCENARIOS GH-17).
 	Also    []Cause
 	Reasons []string
-	// Head is the PR head a green verdict or a CauseNoReview RED is for.
+	// Head is the PR head a green verdict or a CauseReview or CauseNoReview RED is for.
 	Head string
 	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
 	Reviewer string
