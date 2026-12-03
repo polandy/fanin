@@ -306,7 +306,12 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 	r, target, err := s.d.Gates.For(ctx, j.p, j.pr)
 	if err == nil {
 		var res gate.Result
-		if res, err = gate.Read(ctx, r, target); err == nil {
+		if res, err = gate.Read(ctx, r, target); err == nil && res.Wait == gate.WaitAdvisory {
+			// The gate was green before, so its advisory wait is used up (GH-23).
+			target.AdvisoryDone = true
+			res, err = gate.Read(ctx, r, target)
+		}
+		if err == nil {
 			switch {
 			case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
 				return mergeEnd{moved: true}, "", true
