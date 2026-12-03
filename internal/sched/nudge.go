@@ -36,12 +36,13 @@ const (
 )
 
 // markStalled moves a working run to stalled and counts the stall; it reports whether the run moved.
-func markStalled(ctx context.Context, tx *store.Tx, id model.RunID, detail string) (model.Run, bool, error) {
+func markStalled(ctx context.Context, tx *store.Tx, id model.RunID, detail string,
+	why model.StallReason) (model.Run, bool, error) {
 	run, err := tx.Run(ctx, id)
 	if err != nil || run.State != model.RunWorking {
 		return run, false, err
 	}
-	if err := tx.SetRunState(ctx, id, model.RunStalled, detail); err != nil {
+	if err := tx.SetRunStateAttrs(ctx, id, model.RunStalled, detail, model.Attrs{model.AttrReason: string(why)}); err != nil {
 		return run, false, err
 	}
 	run.State = model.RunStalled
@@ -50,12 +51,13 @@ func markStalled(ctx context.Context, tx *store.Tx, id model.RunID, detail strin
 }
 
 // stall marks the run stalled with the worker's tail and climbs the stall ladder when it moved (AW-10).
-func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID, detail, tail string) error {
+func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID, detail string,
+	why model.StallReason, tail string) error {
 	var run model.Run
 	moved := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		if run, moved, err = markStalled(ctx, tx, id, detail); err != nil || tail == "" {
+		if run, moved, err = markStalled(ctx, tx, id, detail, why); err != nil || tail == "" {
 			return err
 		}
 		return tx.SetRunTail(ctx, id, tail)
@@ -81,7 +83,7 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 	}
 	reason := fmt.Sprintf("no progress for %s after the stall nudge; tail: %s", p.StallAfter.Std(),
 		s.lastWords(run))
-	return s.handOver(ctx, p, run, reason, model.TaskNeedsOwner)
+	return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
 }
 
 // silentStop climbs the ladder of a worker that stopped without a result: a live footer is awaited again, then
@@ -174,6 +176,10 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 	if err != nil {
 		return fmt.Errorf("sched: nudge run %s: %w", run.ID, err)
 	}
+	kind, err := nudgeKind(name)
+	if err != nil {
+		return fmt.Errorf("sched: nudge run %s: %w", run.ID, err)
+	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		cur, err := tx.Run(ctx, run.ID)
 		if err != nil {
@@ -191,7 +197,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 			return err
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Detail: string(name)})
+			RunID: run.ID, Detail: string(name), Attrs: model.Attrs{model.AttrKind: string(kind)}})
 		return err
 	})
 	if err != nil {

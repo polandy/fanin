@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -34,10 +35,16 @@ const (
 
 // PRReviewer runs the project's review skill on head, the head of PR pr the gate read, and posts fanin/review from
 // its verdict; since is the head fanin reviewed last on the task, "" for none (OC-16). It returns the head it
-// reviewed and the findings of its comment (SCENARIOS OC-3, QL-14) or review.ErrNotSettled (OC-13).
+// reviewed, its verdict and the findings of its comment (SCENARIOS OC-3, QL-14) or review.ErrNotSettled (OC-13).
 type PRReviewer interface {
-	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (string,
-		[]model.Finding, error)
+	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (ReviewOutcome, error)
+}
+
+// ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
+type ReviewOutcome struct {
+	Head     string
+	Verdict  model.ReviewVerdict
+	Findings []model.Finding
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -80,7 +87,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	safego.Go(actx, log, func(ctx context.Context) {
-		posted, findings, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
@@ -89,10 +96,10 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 				err = s.reviewFailed(ctx, p, run, pr, head, err)
 			} else {
 				delete(s.reviewFails, run.TaskID)
-				s.reviewed[run.TaskID] = posted
-				log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", posted)
-				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, posted, nil), s.d.Clock.Now(),
-					findings...)
+				s.reviewed[run.TaskID] = out.Head
+				log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", out.Head)
+				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, out.Head, nil),
+					s.d.Clock.Now(), reviewResult{verdict: out.Verdict, head: out.Head}, out.Findings...)
 			}
 			if err != nil {
 				s.fail(ctx, err)
@@ -111,7 +118,8 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 	detail := reviewDetail(pr, head, cause)
 	if errors.Is(cause, review.ErrNotSettled) {
 		log.InfoContext(ctx, ReviewWaits, "pr", pr, "head", head, "err", cause)
-		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval))
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
+			reviewResult{})
 	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {
@@ -125,11 +133,12 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 	if f.n < ReviewAttempts {
 		log.ErrorContext(ctx, msg, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.reviewFails[run.TaskID] = f
-		return s.reviewEnd(ctx, p, run, typ, detail, s.d.Clock.Now().Add(gate.RetryInterval))
+		return s.reviewEnd(ctx, p, run, typ, detail, s.d.Clock.Now().Add(gate.RetryInterval),
+			reviewResult{verdict: model.ReviewFailed, head: head})
 	}
 	log.ErrorContext(ctx, ReviewCapped, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 	delete(s.reviewFails, run.TaskID)
-	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}); err != nil {
+	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}, reviewResult{verdict: model.ReviewFailed, head: head}); err != nil {
 		return err
 	}
 	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin review of head %s failed %d of %d times; review it "+
@@ -144,14 +153,40 @@ func reviewDetail(pr int, head string, err error) string {
 	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
 }
 
-// reviewEnd records how a review run ended and its findings, each as a review_finding event, and, unless due is
-// zero, arms the gate read at due, in one transaction.
+// reviewResult is the outcome a review end records as a review_result event; an empty verdict records none, as
+// for a head that was not settled.
+type reviewResult struct {
+	verdict model.ReviewVerdict
+	head    string
+}
+
+// reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
+// and, unless due is zero, arms the gate read at due, in one transaction. The round is the review_result count
+// of the task plus one.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
-	detail string, due time.Time, findings ...model.Finding) error {
-	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	detail string, due time.Time, res reviewResult, findings ...model.Finding) error {
+	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+	}
+	round := 1
+	for _, ev := range evs {
+		if ev.Type == model.EventReviewResult {
+			round++
+		}
+	}
+	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
 			return err
+		}
+		if res.verdict != "" {
+			attrs := model.Attrs{model.AttrVerdict: string(res.verdict), model.AttrRound: strconv.Itoa(round),
+				model.AttrHead: res.head}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: p.Name,
+				TaskID: run.TaskID, RunID: run.ID, Detail: detail, Attrs: attrs}); err != nil {
+				return err
+			}
 		}
 		for _, f := range findings {
 			d, err := json.Marshal(f)

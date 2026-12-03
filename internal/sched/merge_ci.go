@@ -300,7 +300,8 @@ func (s *Scheduler) nudgeCIFixed(ctx context.Context, p config.Project, except m
 		sent = append(sent, r.Worker.Agent)
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name,
-				TaskID: r.TaskID, RunID: r.ID, Detail: string(prompt.NudgeCIFixed)})
+				TaskID: r.TaskID, RunID: r.ID, Detail: string(prompt.NudgeCIFixed),
+				Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindCIFixed)}})
 			return err
 		})
 		if err != nil {

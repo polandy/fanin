@@ -73,7 +73,7 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 		return err
 	}
 	if len(runs) < p.Budgets.MaxRunsPerTask {
-		return s.handOver(ctx, p, run, detail, model.TaskFailed)
+		return s.handOver(ctx, p, run, detail, model.RolloverTimeout, model.TaskFailed)
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunTimedOut, detail); err != nil {
@@ -101,7 +101,7 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 // wallOver hands run over to a fresh run because it has been running for worker_max_wall.
 func (s *Scheduler) wallOver(ctx context.Context, p config.Project, run model.Run, now time.Time) error {
 	reason := fmt.Sprintf(wallFormat, now.Sub(run.StartedAt), p.WorkerMaxWall.Std())
-	return s.handOver(ctx, p, run, reason, model.TaskPaused)
+	return s.handOver(ctx, p, run, reason, model.RolloverWallTime, model.TaskPaused)
 }
 
 // spared says why the timeout leaves the run alone and when it looks again; "" ends the run. An unknown status

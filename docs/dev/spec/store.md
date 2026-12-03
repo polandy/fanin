@@ -35,7 +35,7 @@ tags C-STORE and C-LOCK.
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
 | `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38) |
-| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself |
+| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
@@ -61,7 +61,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `CreateTask` | `task_created` |
 | `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` with `From`, `To` and the detail |
 | `CreateRun` | `run_started` |
-| `SetRunState` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`) | `run_state` |
+| `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
 | `SetRunBudget` | `token_usage` |
 | `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
@@ -69,7 +69,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
 | `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
-| `AppendEvent` | any other event type, such as `notified` and `notify_failed`; a `task_state` needs both known states, any other type none (`ErrInvalid`) |
+| `AppendEvent` | any other event type, such as `notified` and `notify_failed`; a `task_state` needs both known states, any other type none; attrs must pass `model.Attrs.Validate` for the type (`ErrInvalid`) |
 
 Every task write bumps `tasks.revision`. `Tx.SetTaskStateAt(ctx, id, rev, to, detail)` writes only when the task
 is still at `rev`; otherwise it returns `*store.StaleRevisionError` (task, expected and actual revision), matching

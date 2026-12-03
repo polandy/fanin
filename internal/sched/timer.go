@@ -40,7 +40,7 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		if w := s.watched[ev.RunID]; w != nil && fromHooks(ev.Detail) {
 			w.hooked = true
 		}
-		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, "progress")
+		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, "progress", nil)
 	case model.EventResultReported:
 		if err := s.reported(ctx, ev); err != nil {
 			return err
@@ -248,7 +248,8 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 				"agent", run.Worker.Agent)
 			return nil
 		}
-		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit), "")
+		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit),
+			model.StallNoHeartbeat, "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
 }
