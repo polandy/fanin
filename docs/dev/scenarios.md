@@ -2631,6 +2631,12 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   reviewer keep `roles.picker.model` and `roles.reviewer.model` (RL-1).
 - Source: —. Test: `internal/sched/modelrules_test.go`, `internal/config/modelrules_test.go`. Mark: CHANGES (new key).
 
+**MC-7**
+- A model listed under a worker kind's `opt_in_models` (Fable) is chosen only by an explicit owner model (`--model`
+  or a run override). A default, picker, rule, label, path, shape or upgrade never yields it: a config that names it
+  there is an error naming the key, and a picked one is `ErrModel`. An unknown model is `ErrModel`.
+- Source: —. Test: `internal/config/optin_test.go`, `internal/sched/modelrules_test.go`. Mark: CHANGES (new key).
+
 ## 34. Worker hooks
 
 **GD-1**

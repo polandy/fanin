@@ -16,9 +16,12 @@ func (c Config) WorkerModel(p Project, owner, picked string) (string, error) {
 	if len(kind.Models) == 0 {
 		return "", nil
 	}
-	for _, m := range []string{owner, p.Model, picked, kind.DefaultModel} {
+	for i, m := range []string{owner, p.Model, picked, kind.DefaultModel} {
 		if m == "" {
 			continue
+		}
+		if i > 0 && slices.Contains(kind.OptInModels, m) {
+			return "", errOptIn(p, m, p.WorkerKind)
 		}
 		if !slices.Contains(kind.Models, m) {
 			return "", fmt.Errorf("%w: project %s: model %q is not one of kind %s's models %v; pick one of them",
@@ -28,4 +31,10 @@ func (c Config) WorkerModel(p Project, owner, picked string) (string, error) {
 	}
 	return "", fmt.Errorf("%w: project %s: no model for kind %s; set default_model in %s", ErrModel, p.Name,
 		p.WorkerKind, fileWorkerKinds)
+}
+
+// errOptIn refuses an opt-in model that a rule, default or picker chose instead of the owner.
+func errOptIn(p Project, model, kind string) error {
+	return fmt.Errorf("%w: project %s: model %q of kind %s is opt-in; name it with --model, not a rule, default or picker",
+		ErrModel, p.Name, model, kind)
 }

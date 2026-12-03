@@ -186,6 +186,8 @@ type WorkerKind struct {
 	Runtime      string   `yaml:"runtime"`
 	Models       []string `yaml:"models,omitempty"`
 	DefaultModel string   `yaml:"default_model,omitempty"`
+	// OptInModels are models of Models that only an explicit owner model may select (MC-7).
+	OptInModels []string `yaml:"opt_in_models,omitempty"`
 }
 
 // Picker is the worker kind and model of the picker run.

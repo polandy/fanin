@@ -90,6 +90,9 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 		return ModelChoice{}, fmt.Errorf("%w: project %s: no model for kind %s; set default_model in %s", ErrModel,
 			p.Name, p.WorkerKind, fileWorkerKinds)
 	}
+	if got.Rule != RuleOwner && slices.Contains(kind.OptInModels, got.Model) {
+		return ModelChoice{}, errOptIn(p, got.Model, p.WorkerKind)
+	}
 	if !slices.Contains(kind.Models, got.Model) {
 		return ModelChoice{}, fmt.Errorf("%w: project %s: model %q (rule %s) is not one of kind %s's models %v; "+
 			"pick one of them", ErrModel, p.Name, got.Model, got.Rule, p.WorkerKind, kind.Models)
@@ -124,6 +127,10 @@ func (r ModelRules) choose(f ModelFacts) ModelChoice {
 // checkModelRules checks every model and glob of p's model_rules against the models of its worker kind.
 func checkModelRules(path string, p Project, kind WorkerKind) error {
 	known := func(ptr, m string) error {
+		if slices.Contains(kind.OptInModels, m) {
+			return refErr(path, ptr, m, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,
+				"drop it from model_rules; only --model selects it")
+		}
 		if m == "" || len(kind.Models) == 0 || slices.Contains(kind.Models, m) {
 			return nil
 		}
