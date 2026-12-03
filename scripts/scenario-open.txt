@@ -2,14 +2,12 @@
 AW-31	no signal yet for a worker that heartbeats without progress; needs an owner decision on the limit
 AW-32	no reminder or bound yet for an unanswered fanin_ask; needs an owner decision on the limit
 AW-34	no real BusyProbe adapter yet: nothing wires Deps.Busy, so only the lease signal spares a run
-VF-7	no verify agent run yet: only the config block and doctor rows exist
-VF-8	no feature selection yet
-VF-9	no bootstrap exemption yet
+VF-8	the run skips a docs-only diff (tested); the unclear-diff run-all case has no test yet
 VF-10	the gate does not know fanin/verify yet
-VF-11	no fail nudge yet
-VF-12	no skill_broken handling yet
-VF-13	no evidence directory or serving yet
-VF-14	no PID cleanup yet
+VF-11	the verdict fail posts failure; the worker nudge with findings and evidence path is not built yet
+VF-12	skill_broken posts no status; the owner question is not built yet
+VF-13	evidence.json is read and checked; serving the directory is not built yet
+VF-14	reported PIDs are killed at run end; the fanind-start sweep for dead runs is not built yet
 QL-5	no quality report reader yet
 QL-6	no guard of quality.guard_paths yet
 QL-7	no promotion of recurring findings yet
