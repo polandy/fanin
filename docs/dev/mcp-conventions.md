@@ -25,11 +25,13 @@ the owner server ([spec](spec/owner-mcp.md), `internal/ownermcp`) and the worker
    argument is -32602 naming the key, and nothing runs.
 6. **Read first.** A server ships its read tools and resources before any write tool. A write tool needs its
    read counterpart, so an agent can look before it acts (`fanin_task_list` before `fanin_cancel`).
-7. **Writes sit behind a scope or a flag, and a confirmation.** A write tool is available only with a token whose
+7. **Writes sit behind a scope or a flag, and a confirmation.** (Target: the owner server today has the
+   confirmation only, see [ADR-0006](adr/0006-mcp-confirm-parameter.md); scope and flag come with a later slice.) A write tool is available only with a token whose
    scope allows it, or with an explicit flag at server start. A destructive tool also refuses without
    `confirm: true`, which the agent passes only after the human agreed (elicitation may replace the parameter
    where every supported client and protocol version serves it).
-8. **Irreversible operations never without `dryRun`.** A tool that deletes, merges or overwrites takes `dryRun`
+8. **Irreversible operations never without `dryRun`.** (Target for new tools: `fanin_go` and `fanin_cancel` have
+   no `dryRun` yet.) A tool that deletes, merges or overwrites takes `dryRun`
    and answers what it would do; the real call comes second.
 9. **Transport.** stdio as a sidecar command (`fanin mcp`, `fanin worker-mcp`) or Streamable HTTP inside the
    server process, authenticated with the bearer token the API already uses. No second credential, no
