@@ -68,7 +68,7 @@ func (e *env) finish(t *testing.T, id model.TaskID, state model.TaskState) strin
 			Branch: "feat/" + string(id), Token: "t"}); err != nil {
 			return err
 		}
-		if state == model.TaskDone {
+		if state != model.TaskCanceled {
 			if err := tx.SetTaskState(ctx, id, model.TaskRunning, ""); err != nil {
 				return err
 			}
@@ -107,15 +107,15 @@ func TestSweep(t *testing.T) {
 	t.Run("SW-2_a_young_or_live_task_keeps_its_worktree_and_logs", func(t *testing.T) {
 		e := newEnv(t)
 		e.finish(t, "alpha-1", model.TaskDone)
-		e.clk.Advance(week - time.Second)
-		e.finish(t, "alpha-2", model.TaskFailed)
 		e.clk.Advance(week)
-		// alpha-1 is now due; alpha-2 is failed and may be requeued.
+		e.finish(t, "alpha-2", model.TaskFailed)
+		e.finish(t, "alpha-3", model.TaskDone)
+		e.clk.Advance(24 * time.Hour)
 		if err := e.sw.Sweep(t.Context(), []config.Project{e.project}); err != nil {
 			t.Fatal(err)
 		}
-		if got := len(e.rel.released); got != 1 {
-			t.Errorf("released = %v, want only alpha-1", e.rel.released)
+		if want := []string{filepath.Join(e.trees, "alpha-1")}; !slices.Equal(e.rel.released, want) {
+			t.Errorf("released = %v, want %v, the old done task", e.rel.released, want)
 		}
 		if !exists(filepath.Join(e.runs, "alpha-2-r1")) {
 			t.Error("SW-2: the run directory of a failed task was removed")

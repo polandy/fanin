@@ -43,6 +43,7 @@ import (
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/sweep"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/internal/watchdog"
@@ -229,6 +230,17 @@ func fanin(cfg config.Config) map[string]bool {
 	return out
 }
 
+// faninProjects are the projects with loop: fanin.
+func faninProjects(cfg config.Config) []config.Project {
+	var out []config.Project
+	for _, p := range cfg.Projects {
+		if p.Loop == config.LoopFanin {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.Config, st *store.Store,
 	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (func(), error) {
@@ -264,9 +276,16 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.
 		}
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
+	swept := make(chan struct{})
+	safego.Go(loopCtx, log, func(c context.Context) {
+		defer close(swept)
+		sweep.Sweeper{Store: st, Worktrees: sd.Worktrees, Clock: d.clock, Log: log,
+			RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), Retain: sweep.RetainFor, WorktreeOf: sched.WorktreeOf}.Run(c, faninProjects(cfg))
+	})
 	return func() {
 		stop()
 		<-done
+		<-swept
 	}, nil
 }
 
