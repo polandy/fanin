@@ -26,6 +26,7 @@ tags C-STORE and C-LOCK.
   `store.ErrMigration`.
 - A database with a higher version than the build knows is refused (`ErrMigration`): an older `fanind` never
   writes to a newer schema.
+- Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
 
 ## Tables
@@ -34,7 +35,7 @@ tags C-STORE and C-LOCK.
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
 | `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38) |
-| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before |
+| `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
@@ -52,7 +53,8 @@ JSON that does not decode, is `store.ErrCorrupt`, never a state.
 ## Transactions
 
 `Store.Transition(ctx, fn)` runs `fn` with a `*store.Tx` in one write transaction: it commits when `fn` returns
-nil and rolls back every row and event otherwise. Each `Tx` write appends its event in the same transaction:
+nil and rolls back every row and event otherwise. An actor in `ctx` (`model.WithActor`) goes onto every event the
+transaction appends. Each `Tx` write appends its event in the same transaction:
 
 | `Tx` method | Event |
 |---|---|

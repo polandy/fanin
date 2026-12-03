@@ -109,6 +109,8 @@ type Event struct {
 	Detail string
 	// From and To are the states a task_state event moves its task between; empty on other events.
 	From, To TaskState
+	// Actor is who the command that appended the event acted for: ActorOwner or a proxy user; empty for fanin's own.
+	Actor string
 }
 
 // ReadyVerdictPrefix leads the detail of a gate_verdict that says a PR waits for the owner's go; the PR reference

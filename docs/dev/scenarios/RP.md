@@ -1,0 +1,51 @@
+## 41. Restart safety
+
+fanind may be restarted at any time (spec/sched.md "Restart at any time"). The test restarts the daemon mid-run in
+each phase, with a fake hc and the manual clock, and checks that the run is adopted: its own terminal is observed
+again, no second worker is started, no second run exists.
+
+**RP-1**
+- Given: a worker working when fanind stops.
+- Then: after the start the run is observed on its stored pane, no worker is started, the run stays `working`, its
+  stall and timeout timers keep their due times and the stall ladder fires on the old schedule.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-2**
+- Given: a worker idle with a live background footer, one footer wait counted and the await timer armed, when fanind
+  stops.
+- Then: the footer wait count and the await timer survive. hc emits the idle status again once observed: it counts
+  no second wait and arms no second timer while one is armed. An await timer due before the status is known arms
+  itself once more one footer wait later instead of ending the ladder step. The ladder then climbs one step per due
+  timer as without the restart, to exactly one continue nudge.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-3**
+- Given: a worker in a dialog with one open owner question when fanind stops.
+- Then: the question stays open with its ID; the dialog hc emits again is not asked again and sends no second
+  note; the owner's answer is pressed into the pane exactly once and closes the question.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-4**
+- Given: a PR gating on pending CI, the gate's wait timer armed, when fanind stops.
+- Then: the wait timer, the waits used and the loop state are unchanged after the start; the restart adds no gate
+  verdict and no RED. When the timer fires on green CI the PR merges once.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-5**
+- Given: fanin's review run in flight when fanind stops (its process dies with the daemon).
+- Then: the review is run once more on the same head; the cut-off review counts as no verdict and nudges no
+  worker; the PR merges once.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-6**
+- Given: a merge in flight when fanind stops.
+- Then: the resumed merge reads the PR first: shown merged, it goes to post-merge with one hook run and no second
+  merge; still open, it merges once more after a re-gate. Neither path marks the task RED, loses the merge or
+  leaves the loop state merging.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+
+**RP-7**
+- Given: a run whose progress and `done_pr` result were committed while fanind was down.
+- Then: after the start they are applied once: one gate verdict, one merge, one hook run, no second run or worker.
+- Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
+

@@ -1,0 +1,70 @@
+## 5. Gitea gate + dry-activate (NixOS config repo)
+
+These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
+
+**GT-1**
+- Given: a `PUSHED <branch>` on a Gitea project.
+- Then:
+  - Odd or base branches are refused; an open PR for the branch is reused.
+  - Otherwise a PR is opened against the base: titled by the oldest commit, the body lists every commit, plus
+    the "Opened by the orchestrator" footer.
+  - If the open PRs cannot be listed: an error, never a second PR.
+- Source: `gitea-pr.sh`. Test: `gitea-pr.sh#1-#6`. Mark: PARITY (fanin's footer reads "Opened by fanin.").
+
+**GT-2**
+- Given: PUSHED on a GitHub project.
+- Then: `ERROR … is not a gitea project`.
+- Source: `loop.sh:506`. Test: `gitea-pr.sh#6`. Mark: PARITY.
+
+**GT-3**
+- The verdicts:
+  - Open, mergeable, checks green, docs-only: `GREEN docs`.
+  - Any non-docs file (CLAUDE.md included): `GREEN code`.
+- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#1,#2`. Mark: PARITY.
+
+**GT-4**
+- No status yet: PENDING "no checks", which becomes `NOCI` after 5 polls at 60 s.
+- Running checks: polled until settled, RED after 40 polls.
+- Source: `loop.sh:223-234`. Test: `gitea-gate.sh#3,#4`, `loop.sh#31-#33`. Mark: PARITY (limits become config).
+
+**GT-5**
+- Then RED for each of these, all reasons together:
+  - A failed check.
+  - A conflict (it wins over running checks).
+  - The PR is closed or merged, or aimed at another base.
+- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#5-#7`. Mark: PARITY.
+
+**GT-6**
+- Given: an MCP failure.
+- Then:
+  - PR unreadable: the gate dies.
+  - Status or files unreadable: PENDING, never GREEN.
+  - A non-numeric PR dies before any call.
+- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#8,#9`. Mark: PARITY.
+
+**GT-7**
+- Given: `GREEN docs`.
+- Then: auto-merge under the merge lock and post-merge hook, as `(docs-only, auto)`.
+- Source: `loop.sh:513-516`. Test: `loop.sh#25`. Mark: PARITY (owner decision).
+
+**GT-8**
+- Given: `GREEN code` or `NOCI`.
+- Then:
+  - `dry-activate.sh` fetches the base and the branch, prints the firewall-diff line, and runs
+    `nixos-rebuild dry-activate` in a throwaway worktree.
+  - The loop ends `ready #n (ci; dry-activate: firewall: …; would: …)`. The owner's go merges it.
+- Source: `loop.sh:520-524`, `dry-activate.sh`. Test: `loop.sh#32` (NOCI path), `firewall-diff.sh`; dry-activate
+  itself: —. Mark: PARITY.
+- fanin: generic `pre_go_check` (`hook.PreGo`), tests `TestPreGo/GT-8_*` in `internal/sched` and `internal/hook`.
+  A failing or missing check asks the owner and never merges (FP-6). The NixOS `dry-activate` stays outside the repo.
+
+**GT-9**
+- `firewall-diff`: changes to firewall, openFirewall, iptables/nft, compose ports or `network_mode: host` are
+  summarised; otherwise "no port or firewall rule changes".
+- Source: `firewall-diff.sh`. Test: `firewall-diff.sh`. Mark: PARITY.
+- fanin: not ported; the script stays outside the repo and runs as a project's `pre_go_check`.
+
+**GT-10**
+- Gitea calls go through the MCP (`python3 -I gitea_mcp.py`); the token stays in gitea-mcp.
+- Source: `lib.sh gitea()`. Test: `gitea-gate.sh`. Mark: CHANGES.
+  The Go `forge/gitea` client must keep the token out of fanin's logs and config dumps.

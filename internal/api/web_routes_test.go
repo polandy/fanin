@@ -156,3 +156,22 @@ func TestUI13_PipelineViewIsServed(t *testing.T) {
 		t.Errorf("index.html has no nav link to #pipeline")
 	}
 }
+
+// TestPA5WebUIAsksForProxyAuthBeforeTheToken keeps app.js reading the whoami route before it would prompt for the
+// owner token; scripts/render/auth.test.js drives both paths in a browser (see SCENARIOS PA-5).
+func TestPA5WebUIAsksForProxyAuthBeforeTheToken(t *testing.T) {
+	raw, err := fs.ReadFile(webFS, "web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, want := range []string{"'/whoami'", "proxy_user"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app.js lacks %s; the UI would prompt for a token behind the proxy", want)
+		}
+	}
+	ask, prompt := strings.Index(src, "await proxyAuth()"), strings.Index(src, "ownerToken();")
+	if ask < 0 || prompt < 0 || ask > prompt {
+		t.Errorf("app.js checks proxy auth at %d and asks for the token at %d; want the check first", ask, prompt)
+	}
+}

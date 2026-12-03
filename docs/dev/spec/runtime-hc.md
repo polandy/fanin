@@ -1,6 +1,6 @@
 # hc runtime spec
 
-Status: spec of record. Its scenarios are HC-1 to HC-18 in [`scenarios.md`](../scenarios.md).
+Status: spec of record. Its scenarios are HC-1 to HC-18 in [`scenarios/HC.md`](../scenarios/HC.md).
 
 `internal/runtime/hc` is a second `WorkerRuntime` adapter (concept D2) beside
 [`runtime-herdr.md`](runtime-herdr.md). It drives `hc` (herdr-core, 0.1.22 or newer) instead of `herdr`. The spike
@@ -246,7 +246,7 @@ loader refuses would be wrong.
 
 ## Scenarios
 
-In [`scenarios.md`](../scenarios.md), section 31, with their tests:
+In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 
 | ID | Scenario |
 |---|---|
