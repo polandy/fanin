@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -177,3 +180,44 @@ func TestClosedDatabaseIsAnError(t *testing.T) {
 func second[T any](_ T, err error) error { return err }
 
 func third[A, B any](_ A, _ B, err error) error { return err }
+
+func TestMigrationsAreSequential(t *testing.T) {
+	entries, err := fs.ReadDir(migrationFS, migrationDir)
+	if err != nil {
+		t.Fatalf("read embedded migrations: %v", err)
+	}
+	byNumber := map[int]string{}
+	for _, e := range entries {
+		m := migrationName.FindStringSubmatch(e.Name())
+		if m == nil {
+			t.Fatalf("migration %q: name it NNNN_slug.sql", e.Name())
+		}
+		n, _ := strconv.Atoi(m[1])
+		if other, dup := byNumber[n]; dup {
+			t.Fatalf("migrations %s and %s share number %04d; renumber the later one after merging origin/main", other, e.Name(), n)
+		}
+		byNumber[n] = e.Name()
+	}
+	for n := 1; n <= len(byNumber); n++ {
+		if _, ok := byNumber[n]; !ok {
+			t.Fatalf("no migration numbered %04d among %d files; number migrations without gaps, renumber after merging origin/main", n, len(byNumber))
+		}
+	}
+}
+
+func TestLoadMigrationsRejectsDuplicateNumber(t *testing.T) {
+	fsys := fstest.MapFS{
+		"migrations/0001_init.sql":  {Data: []byte("SELECT 1;")},
+		"migrations/0002_alpha.sql": {Data: []byte("SELECT 1;")},
+		"migrations/0002_beta.sql":  {Data: []byte("SELECT 1;")},
+	}
+	_, err := loadMigrations(fsys)
+	if !errors.Is(err, ErrMigration) {
+		t.Fatalf("loadMigrations: %v, want ErrMigration", err)
+	}
+	for _, want := range []string{"0002_alpha.sql", "0002_beta.sql", "renumber the later one after merging origin/main"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+}
