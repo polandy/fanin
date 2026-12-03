@@ -328,3 +328,13 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: issue #107; runs handed over on cached input they did not pay for. Test:
   `internal/report/transcript_test.go`, `internal/model/usage_test.go`, `internal/sched/handover_facts_test.go`.
   Mark: CHANGES (C-BUDGET).
+
+**AW-39**
+- Given: a PR run that used two fix rounds and goes red again, a project with `model_rules.upgrade`, and a task that
+  has not had a diagnosis run and has a run left under `max_runs_per_task`.
+- Then: instead of the third fix nudge the run is handed over to one fresh diagnosis run on the upgrade model; its
+  handover asks for the root cause first. The use is recorded as a `worker_nudged` event with the detail `diagnosis`,
+  so a task gets at most one. Later runs use the task's stored model again. Without an upgrade model (or for an
+  opencode task) the third red is a fix nudge as before.
+- Source: project-potential report 2026-12-02, measure 8: 17 tasks with four or more fix rounds used 57% of the
+  measured tokens. Test: `internal/sched/diagnosis_test.go`. Mark: CHANGES (C-BUDGET).

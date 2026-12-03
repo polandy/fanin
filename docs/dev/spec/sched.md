@@ -382,6 +382,12 @@ A review nudge is at most one per review text and PR head of a run (`ReviewRepol
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
 memory is the loop's, so a restart may send one extra nudge.
 
+A run that used `DiagnosisAfterFixRounds` (2) fix rounds and goes red again with a CI or conflict cause is not nudged
+a third time: it is handed over once to a diagnosis run on the project's `model_rules.upgrade` model (AW-39), whose
+handover asks for the root cause first. It needs an upgrade model that differs from the task's model, a Claude
+worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
+task's one use; later runs take the task's stored model again.
+
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.

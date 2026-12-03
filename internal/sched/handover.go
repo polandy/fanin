@@ -70,6 +70,12 @@ var errorDetails = []string{StalledDetail, SpawnFailedDetail, TimeoutDetail, Rol
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
 func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Run, reason string,
 	fallback model.TaskState) error {
+	return s.handOverAs(ctx, p, run, reason, fallback, false)
+}
+
+// handOverAs is handOver; a diagnosis run starts on the upgrade model and records its single use (AW-39).
+func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.Run, reason string,
+	fallback model.TaskState, diagnosis bool) error {
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -93,6 +99,9 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	tree, hasTree := treeOf(p, task, run.Hint)
 	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
+	}
+	if diagnosis {
+		task, ho.Open = diagnosisTask(task), append(ho.Open, DiagnosisNote)
 	}
 	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
@@ -124,6 +133,13 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 			return err
 		}
 		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, model.Worker{Agent: AgentName(task.ID, n)}
+		if diagnosis {
+			ev := model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: task.ID, RunID: run.ID,
+				Detail: DiagnosisDetail}
+			if _, err := tx.AppendEvent(ctx, ev); err != nil {
+				return err
+			}
+		}
 		return tx.CreateRun(ctx, next)
 	})
 	if err != nil {
