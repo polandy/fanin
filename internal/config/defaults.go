@@ -68,6 +68,27 @@ func withVerifyRunDefaults(m map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// qualityDefaults returns the schema defaults of a project's quality block.
+var qualityDefaults = sync.OnceValues(func() (map[string]any, error) {
+	return schemaDefaults(schemaProject, qualityPointer)
+})
+
+// withQualityDefaults fills the defaults into the quality block of the project mapping m; a project without the
+// block stays without it.
+func withQualityDefaults(m map[string]any) (map[string]any, error) {
+	block, ok := m[keyQuality].(map[string]any)
+	if !ok {
+		return m, nil
+	}
+	defaults, err := qualityDefaults()
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(m)
+	out[keyQuality] = merge(merge(map[string]any{}, defaults), block)
+	return out, nil
+}
+
 // schemaDefaults returns the defaults of the object schema at ptr in the embedded schema file.
 func schemaDefaults(file, ptr string) (map[string]any, error) {
 	raw, err := schema.FS.ReadFile(file)

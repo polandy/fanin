@@ -166,6 +166,26 @@ load with the key, the value and the fix. `fanin config effective <project>` sho
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 
+## Quality
+
+`quality` is opt-in. Without it nothing changes. The checks live in your repo and run without fanin; fanin knows the
+mirror command, reads the report and guards the files that hold the checks.
+
+```yaml
+quality:
+  preset: [go, shell]       # go, web-ts, php, nix, shell
+  mirror: make ci           # required: the one CI mirror command
+  report: quality-report    # CI artifact that holds quality-report.json
+  api_paths: ["pkg/**"]     # the API surface
+  guard_paths: [Makefile, "quality/**"]  # loosening these needs your go
+  promote_after: 2          # default 2
+  nightly: [mutation]       # mutation, bombadil, formal
+  auto_task_limit: 3        # default 3
+```
+
+`mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
+with its defaults. This release only reads and checks the block; the behaviour behind it follows in later releases.
+
 ## worker-kinds.yaml
 
 ```yaml
@@ -223,6 +243,7 @@ Project-only keys (not allowed under `defaults`):
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
+| `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
 
 Settings, in a project file or under `defaults`:
