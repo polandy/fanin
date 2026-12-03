@@ -26,6 +26,7 @@ tags C-STORE and C-LOCK.
   `store.ErrMigration`.
 - A database with a higher version than the build knows is refused (`ErrMigration`): an older `fanind` never
   writes to a newer schema.
+- Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
 
 ## Tables
