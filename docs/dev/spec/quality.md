@@ -1,0 +1,56 @@
+# Quality ladder
+
+Every quality requirement of a project moves as far down the ladder as it can go (owner-approved concept):
+
+1. **Compiler and types**: what the language refuses to build.
+2. **Deterministic checks** in the CI mirror: linters, architecture rules, tests, size and doc checks.
+3. **Verification**: a fresh agent runs the head ([verify spec](verify.md)).
+4. **Review skills**: the review agent reads the diff against the rules a check cannot hold.
+5. **The human**: only what nothing below can decide.
+
+A finding that recurs moves one rung down: a review remark seen `promote_after` times becomes a check. The checks
+live in the project's repo and run without fanin. fanin never runs a linter itself: it knows the mirror command, reads
+the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-10). The `quality` block and its load
+checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
+
+## Config
+
+```yaml
+quality:
+  preset: [go, shell]
+  mirror: make ci
+  report: quality-report
+  api_paths: ["pkg/**"]
+  guard_paths: [Makefile, ".golangci.yml", "quality/**", ".github/workflows/**"]
+  promote_after: 2
+  nightly: [mutation]
+  auto_task_limit: 3
+```
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `preset` | list of `go`, `web-ts`, `php`, `nix`, `shell` | none | the check presets the project's setup is built from |
+| `mirror` | command | required | the one CI mirror command; the push hook and the gate run it with `sh -c` in the worktree |
+| `report` | artifact name | none | the CI artifact on a head that holds `quality-report.json` |
+| `api_paths` | list of globs | none | the files that make up the project's API surface |
+| `guard_paths` | list of globs | none | files whose loosening needs the owner's go: lint config, Makefile, `quality/**`, exception lists, workflows |
+| `promote_after` | integer, at least 1 | `2` | how often a finding recurs before it moves one rung down |
+| `nightly` | list of `mutation`, `bombadil`, `formal` | none | the nightly checks the project's CI runs |
+| `auto_task_limit` | integer, at least 1 | `3` | most tasks fanin opens by itself from quality findings at once |
+
+An absent `quality` changes nothing. The block is a project key only, never under `defaults`; an unknown key inside
+it is an error (QL-2). `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
+(`*config.Quality`), next to `ReviewChecks`; the defaults come from `project.schema.json`.
+
+## Behaviour (later tasks)
+
+- **Mirror** (QL-4): the push hook and the gate run `mirror`; a red or unreadable run denies the push or blocks the
+  gate, never passes it (fail closed).
+- **Report** (QL-5): fanin reads `quality-report.json` from the head's artifact `report`; a missing or unparsable
+  report is an error, not a pass.
+- **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
+  added) is not mergeable on a green gate alone; it needs the owner's go.
+- **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down.
+- **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.
+- **Auto tasks** (QL-9): fanin opens at most `auto_task_limit` tasks from findings at once; the rest wait.
+- **Placement** (QL-10): a requirement fanin proposes names the lowest rung that can hold it.
