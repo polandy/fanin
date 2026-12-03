@@ -117,9 +117,16 @@ func LatestText(comments []forge.Comment) (string, error) {
 func OpenBlockers(text string) string {
 	_, secs := sections(text)
 	for _, s := range secs {
-		if s.kind == blockersKind {
-			return oneLine(strings.Join(s.lines, "\n"), 0)
+		if s.kind != blockersKind {
+			continue
 		}
+		head := sectionHead.FindString(s.lines[0])
+		body := oneLine(strings.Join(append([]string{s.lines[0][len(head):]}, s.lines[1:]...), "\n"), 0)
+		body = strings.TrimLeft(body, ":*_ \t-")
+		if strings.EqualFold(strings.Trim(body, "*_. "), "none") {
+			return ""
+		}
+		return body
 	}
 	return ""
 }
@@ -149,6 +156,10 @@ func sections(text string) ([]string, []section) {
 			secs = append(secs, section{kind: strings.ToLower(m[1]), lines: []string{l}})
 			continue
 		}
+		if n := len(secs); n > 0 && secs[n-1].kind != "" && depth(l) > depth(secs[n-1].lines[0]) {
+			secs[n-1].lines = append(secs[n-1].lines, l)
+			continue
+		}
 		switch {
 		case len(secs) == 0 && !anyHead.MatchString(l) || len(pre) == 0 && len(secs) == 0:
 			pre = append(pre, l)
@@ -160,6 +171,12 @@ func sections(text string) ([]string, []section) {
 		}
 	}
 	return pre, secs
+}
+
+// depth is the number of leading # of a markdown heading line, 0 for any other line.
+func depth(l string) int {
+	t := strings.TrimSpace(l)
+	return len(t) - len(strings.TrimLeft(t, "#"))
 }
 
 // blockersFirst moves the Blockers section, then the Findings, ahead of the other sections; the title stays first.

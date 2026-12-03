@@ -502,6 +502,24 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestOpenBlockersAndSubheadings(t *testing.T) {
+	t.Run("GH-10_none_is_no_blocker_and_the_heading_is_dropped", func(t *testing.T) {
+		if got := review.OpenBlockers("## R\n### Blockers\nNone\n\nMerge readiness: Ready"); got != "" {
+			t.Errorf("OpenBlockers = %q, want empty", got)
+		}
+		if got := review.OpenBlockers("## R\n### Blockers\n- fix X\n\nMerge readiness: Not ready"); got != "fix X" {
+			t.Errorf("OpenBlockers = %q, want %q", got, "fix X")
+		}
+	})
+	t.Run("GH-10_findings_keep_their_subheadings", func(t *testing.T) {
+		c := forge.Comment{Body: "## PR quality review\n### Summary\nS\n### Findings\n#### Docs\nD-1\n### Blockers\n- B-1\n\nMerge readiness: Not ready"}
+		got, err := review.LatestText([]forge.Comment{c})
+		if err != nil || !strings.Contains(got, "### Findings\n#### Docs\nD-1") || strings.Index(got, "B-1") > strings.Index(got, "D-1") {
+			t.Errorf("LatestText = %q, %v", got, err)
+		}
+	})
+}
+
 func TestLatestText(t *testing.T) {
 	c := func(body string) forge.Comment { return forge.Comment{Body: body} }
 	t.Run("GH-10_the_nudge_carries_every_blocker_of_a_long_review", func(t *testing.T) {

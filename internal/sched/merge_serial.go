@@ -79,7 +79,7 @@ type FailLogs interface {
 	FailedLog(ctx context.Context, p config.Project, pr int) (string, error)
 }
 
-// ReviewTexts reads the text of the latest review comment of PR pr of a project, cut to review.TextLimit.
+// ReviewTexts reads the text of the latest review comment of PR pr of a project, whole, Blockers first.
 type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
 }

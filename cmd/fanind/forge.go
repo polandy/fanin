@@ -225,7 +225,7 @@ func (f *forges) FailedLog(ctx context.Context, p config.Project, pr int) (strin
 	return fl.FailedLog(ctx, repo, head.HeadSHA, forge.FailLogMax)
 }
 
-// ReviewText reads the latest review comment of PR pr of p, cut to review.TextLimit (SCENARIOS GH-10).
+// ReviewText reads the latest review comment of PR pr of p, whole, Blockers first (SCENARIOS GH-10).
 func (f *forges) ReviewText(ctx context.Context, p config.Project, pr int) (string, error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
