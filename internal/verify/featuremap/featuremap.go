@@ -101,7 +101,7 @@ func parse(file string, raw []byte) (Feature, error) {
 		return Feature{}, fmt.Errorf("%w: %s key paths is empty; list the globs the feature covers", ErrInvalid, file)
 	}
 	if err := scope.Validate(h.Paths); err != nil {
-		return Feature{}, fmt.Errorf("%w: %s key paths: %v", ErrInvalid, file, err)
+		return Feature{}, fmt.Errorf("%w: %s key paths: %w", ErrInvalid, file, err)
 	}
 	return Feature{Name: h.Name, File: file, Paths: h.Paths, Body: body}, nil
 }
