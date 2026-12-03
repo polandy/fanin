@@ -142,15 +142,15 @@ func TestHookGuard(t *testing.T) {
 		e := newEnv(t)
 		g := &fakeGuard{cmd: faninmcp.HookAnswer{Deny: true, Reason: "red"}}
 		e.svc.UseGuard(g)
-		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: "git push"})
-		if !ans.Deny || ans.Reason != "red" || g.got != "git push" {
+		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: pushCmd})
+		if !ans.Deny || ans.Reason != "red" || g.got != pushCmd {
 			t.Errorf("answer = %+v for command %q, want the guard's denial", ans, g.got)
 		}
 	})
 
 	t.Run("GD-1_guard_event_without_a_guard_passes_but_checks_the_token", func(t *testing.T) {
 		e := newEnv(t)
-		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: "git push"}); ans.Deny {
+		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookGuard, Command: pushCmd}); ans.Deny {
 			t.Errorf("answer = %+v, want no denial", ans)
 		}
 		if _, err := e.svc.Hook(context.Background(), "r2", "wrong", faninmcp.Hook{Event: faninmcp.HookStart}); !errors.Is(err, ErrToken) {
@@ -199,3 +199,6 @@ func TestHookGuard(t *testing.T) {
 		}
 	})
 }
+
+// pushCmd is the command the guard tests send.
+const pushCmd = "git push"

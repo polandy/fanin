@@ -70,10 +70,16 @@ func (f *fakeGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	return runtime.Result{Stdout: []byte(out)}, nil
 }
 
+const (
+	keyUnpushed = "rev-list --count @{u}..HEAD"
+	dirtyOut    = " M a.go\n"
+	stepUnit    = "unit"
+)
+
 func cleanGit() *fakeGit {
 	return &fakeGit{out: map[string]string{
 		"branch --show-current": "feat/x\n", "rev-parse HEAD": "abc\n", "status --porcelain": "",
-		"rev-list --count @{u}..HEAD": "0\n", "fetch origin main": "", "rev-list --count HEAD..origin/main": "0\n",
+		keyUnpushed: "0\n", "fetch origin main": "", "rev-list --count HEAD..origin/main": "0\n",
 	}, errs: map[string]error{}}
 }
 
@@ -117,7 +123,7 @@ func TestNewRefusesMissingDeps(t *testing.T) {
 func TestPushGuard(t *testing.T) {
 	t.Run("GD-1_red_verify_denies_the_push_with_the_failing_tail", func(t *testing.T) {
 		r := newRig(t)
-		r.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: "unit", Detail: "exit 1",
+		r.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: stepUnit, Detail: "exit 1",
 			Log: "FAIL TestX"}
 		ans := r.command(t, "git push -u origin feat/x")
 		if !ans.Deny || !strings.Contains(ans.Reason, "verify fail at step unit") ||
@@ -129,7 +135,7 @@ func TestPushGuard(t *testing.T) {
 	t.Run("GD-1_timeout_and_busy_deny_too", func(t *testing.T) {
 		for _, o := range []faninmcp.Outcome{faninmcp.OutcomeTimeout, faninmcp.OutcomeBusy} {
 			r := newRig(t)
-			r.verify.res = faninmcp.VerifyResult{Outcome: o, Step: "unit", Detail: "d"}
+			r.verify.res = faninmcp.VerifyResult{Outcome: o, Step: stepUnit, Detail: "d"}
 			if ans := r.command(t, "git push"); !ans.Deny {
 				t.Errorf("%s: answer = %+v, want a denial", o, ans)
 			}
@@ -168,7 +174,7 @@ func TestPushGuard(t *testing.T) {
 		if r.verify.calls != 2 {
 			t.Errorf("verify ran %d times after the head moved, want 2", r.verify.calls)
 		}
-		r.git.out["status --porcelain"] = " M a.go\n"
+		r.git.out["status --porcelain"] = dirtyOut
 		r.command(t, "git push")
 		if r.verify.calls != 3 {
 			t.Errorf("verify ran %d times after the tree got dirty, want 3", r.verify.calls)
@@ -177,7 +183,7 @@ func TestPushGuard(t *testing.T) {
 
 	t.Run("GD-1_red_verify_leaves_no_marker", func(t *testing.T) {
 		r := newRig(t)
-		r.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: "unit"}
+		r.verify.res = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: stepUnit}
 		r.command(t, "git push")
 		r.command(t, "git push")
 		if r.verify.calls != 2 {
@@ -262,7 +268,7 @@ func TestStop(t *testing.T) {
 
 	t.Run("GD-2_run_without_an_open_pr_may_stop", func(t *testing.T) {
 		r := newRig(t)
-		r.git.out["status --porcelain"] = " M a.go\n"
+		r.git.out["status --porcelain"] = dirtyOut
 		reason, err := r.svc.Stop(t.Context(), testRun, testToken)
 		if err != nil || reason != "" {
 			t.Errorf("Stop = %q, %v, want it allowed", reason, err)
@@ -283,9 +289,9 @@ func TestStop(t *testing.T) {
 		err      error
 		want     string
 	}{
-		"dirty":    {key: "status --porcelain", out: " M a.go\n", want: "uncommitted changes"},
-		"unpushed": {key: "rev-list --count @{u}..HEAD", out: "2\n", want: "2 commit(s) are not pushed"},
-		"no_upstream": {key: "rev-list --count @{u}..HEAD", err: errors.New("no upstream"),
+		"dirty":    {key: "status --porcelain", out: dirtyOut, want: "uncommitted changes"},
+		"unpushed": {key: keyUnpushed, out: "2\n", want: "2 commit(s) are not pushed"},
+		"no_upstream": {key: keyUnpushed, err: errors.New("no upstream"),
 			want: "no readable upstream"},
 		"behind":       {key: "rev-list --count HEAD..origin/main", out: "3\n", want: "3 commit(s) behind main"},
 		"fetch_failed": {key: "fetch origin main", err: errors.New("offline"), want: "offline"},
@@ -308,8 +314,8 @@ func TestStop(t *testing.T) {
 	t.Run("GD-2_all_unmet_conditions_are_named_at_once", func(t *testing.T) {
 		r := newRig(t)
 		prOpen(r)
-		r.git.out["status --porcelain"] = " M a.go\n"
-		r.git.out["rev-list --count @{u}..HEAD"] = "1\n"
+		r.git.out["status --porcelain"] = dirtyOut
+		r.git.out[keyUnpushed] = "1\n"
 		reason, _ := r.svc.Stop(t.Context(), testRun, testToken)
 		if n := strings.Count(reason, "\n- "); n != 2 {
 			t.Errorf("reason = %q, want 2 unmet conditions", reason)
@@ -319,7 +325,7 @@ func TestStop(t *testing.T) {
 	t.Run("GD-2_task_pr_counts_as_open", func(t *testing.T) {
 		r := newRig(t)
 		r.runs.task.PR = 9
-		r.git.out["status --porcelain"] = " M a.go\n"
+		r.git.out["status --porcelain"] = dirtyOut
 		if reason, _ := r.svc.Stop(t.Context(), testRun, testToken); !strings.Contains(reason, "PR #9") {
 			t.Errorf("reason = %q, want a refusal for PR #9", reason)
 		}
