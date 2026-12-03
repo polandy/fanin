@@ -44,7 +44,7 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 
 Several runs of one check name on the head are reduced to one first (GH-24): a cancelled run is dropped when
 another run of that check exists (a superseded run is cancelled after its successor started), and of the others
-the newest by time counts. A check whose only run is cancelled stays failed.
+an unfinished run (a queued one has no time) beats a finished one, then the newest by time counts. A check whose only run is cancelled stays failed.
 
 ## Queued, running and required checks (SCENARIOS GH-22)
 

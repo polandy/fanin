@@ -774,7 +774,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the gate judges the newest run per check name. A cancelled run is not red when another run of the check
   exists on the head; of the other runs the newest counts, so a red newest run stays red over a green older one and a
   green newest run beats a red older one. A check whose only run is cancelled is still RED (`ci cancelled`).
-- Source: owner addition 2026-12-03 (stella-20 #639: a green head kept RED for 15 fix rounds because of a cancelled
+- Source: owner addition 2026-12-03 (a green head kept RED for 15 fix rounds because of a cancelled
   superseded run). Test: `internal/gate/github_test.go`. Mark: CHANGES.
 
 ## 5. Gitea gate + dry-activate (NixOS config repo)

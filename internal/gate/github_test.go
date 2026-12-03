@@ -65,7 +65,7 @@ func TestGitHubVerdicts(t *testing.T) {
 		{"GH-24_a_queued_rerun_without_a_time_beside_an_older_green_run_is_pending", openPR(check("ci", forge.CheckSuccess, 1),
 			queuedZeroTime("ci"), ready), func() gate.Result {
 			res := pendingFor(gate.WaitQueued)
-			res.Queued, res.Pending = gate.Jobs{Count: 1}, []string{"ci"}
+			res.Queued = gate.Jobs{Count: 1}
 			return res
 		}()},
 		{"GH-24_only_a_cancelled_run_is_red", openPR(check("ci", forge.CheckCancelled, 2), ready),
