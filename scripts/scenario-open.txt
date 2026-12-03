@@ -17,7 +17,7 @@ QL-10	no ladder placement in proposals yet
 QL-11	the gate does not run quality.mirror yet
 TU-1	no fanin tui yet (TUI PR 1)
 TU-2	no fanin tui yet (TUI PR 1)
-TU-3	no fanin tui yet (TUI PR 6)
+TU-3	no fanin tui yet (TUI PR 5)
 TU-4	no fanin tui yet (TUI PR 1)
 TU-5	no fanin tui yet (TUI PR 2)
 TU-6	no fanin tui yet (TUI PR 2)

@@ -19,13 +19,13 @@ measurement, so it is cheap to test and robust on slow links, errors and reduced
 |---|---|
 | Never delays the UI | The splash is a `position: fixed` overlay. The app renders below it into its final layout as soon as the snapshot is there; in settle the overlay is `pointer-events: none`, so a click already reaches the app. |
 | Only until the first snapshot | Fast path: a snapshot within `SPLASH_SHOW_MS` (120 ms) shows no splash at all, so nothing flashes on a fast link. The outro after the data takes at most `SPLASH_OUTRO_MAX_MS` (1200 ms; P1 needs 620 ms); the controller ends it then even without `animationend`. |
-| Never longer than needed | A hanging snapshot hands over after `SPLASH_WAIT_MAX_MS` (3000 ms) to the normal loading state: `main[aria-busy]` with "Loading the snapshot…". A snapshot error ends the splash at once so the notice and `offline` are visible; an error is never hidden behind the brand. |
+| Never longer than needed | A hanging snapshot hands over after `SPLASH_WAIT_MAX_MS` (3000 ms) to a plain loading state, new with the splash: the controller sets `main[aria-busy]` and `main` shows "Loading the snapshot…" until the data or an error replaces it. A snapshot error ends the splash at once so the notice and `offline` are visible; an error is never hidden behind the brand. |
 | Skippable | Any click, tap or key ends the splash in the same event tick (`data-phase="done"`). |
 | Reduced motion | Under `prefers-reduced-motion: reduce` the splash is a static logo with the dot and the caption: no animation, no outro; it disappears on the snapshot. |
 | Light and dark | Tokens only: `--bg` as the overlay surface (the same as the app, so no colour jump), `--mark` (Ink `#12141A` light, Mist `#ECEEF2` dark) and `--brand-amber` (`#E8930C` light, `#FFB020` dark). |
 | No layout shift | The overlay is out of flow. Header, tab bar and `main` stand in place from the start; the app only fills `main`. CLS = 0. |
 | No external requests | Mark and wordmark are inline SVG in the markup, the font is the system UI font. The splash makes no request of its own; it listens to `refresh()` and the event stream. |
-| Missing or broken JS | A CSS fuse hides `#splash` after 4 s (`animation: splash-fuse 0s 4s forwards`). Without a running `app.js` the empty app with `offline` shows, as today. |
+| Missing or broken JS | A CSS fuse hides `#splash` after 4 s (`animation: splash-fuse 0s 4s forwards`). Without a running `app.js` the empty app with its static `offline` badge shows. |
 | First load only | Later `refresh()` calls (event waves) never show a splash; it exists once per page load. |
 
 ## Markup and wiring
@@ -34,7 +34,7 @@ The CSP forbids inline script and style, so markup goes in `index.html`, rules i
 in its own `splash.js`. States change only through `data-phase`.
 
 ```html
-<!-- index.html, first child of body; aria-hidden because main[aria-busy] carries the loading state -->
+<!-- index.html, first child of body; aria-hidden because main[aria-busy] carries the loading state for assistive tech -->
 <div id="splash" class="splash" data-phase="wait" aria-hidden="true">
   <svg class="mk" viewBox="0 0 64 64"> … three wedges, mask, merge dot … </svg>
   <svg class="wm" viewBox="80 10 142 48"> … wordmark as one path … </svg>
@@ -53,6 +53,8 @@ refresh().then(() => { snap ? splash.snapshot() : splash.error(); if (snap) conn
   outlined path, never set in a font.
 - New CSS tokens: `--mark` and `--brand-amber` (light and dark), `--ease: cubic-bezier(.2,.7,.2,1)`, and
   `--z-splash: 70` above the reviewing notice (`z-index: 60`).
+- New loading state: `main[aria-busy="true"]` with the text "Loading the snapshot…", set by the controller on
+  hand-over and cleared by `refresh()` when it renders data or the error notice; a CSS rule shows the text.
 - New controller constants: `SPLASH_SHOW_MS = 120`, `SPLASH_OUTRO_MAX_MS = 1200`, `SPLASH_WAIT_MAX_MS = 3000`.
 - Recommended with it: the mark (18 px) next to the wordmark in the header, so splash and header show the same
   brand.

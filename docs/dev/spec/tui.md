@@ -60,8 +60,9 @@ them.
   profile, focus as `▶` without background (the golden profile). 16 colours: the ANSI column, focus as reverse.
   256 colours and TrueColor: the hex values. Each variant reaches at least 4.5:1 contrast on its background
   (`#0a0a0c` dark, `#fbfbf8` light).
-- **Test (TU-24).** Goldens are colour-free. One test renders the Inbox in the ANSI profile and checks that exactly
-  the six colour codes occur and that every coloured span contains an icon or a palette word.
+- **Test (TU-24).** Goldens are colour-free. One test renders a screen (from PR 3 the Inbox) in the ANSI
+  profile and checks that exactly the six colour codes occur and that every coloured span contains an icon or a
+  palette word.
 
 State icons: `◌` queued, `▶` running, `◆` gating, `?` asks you, `✓` ready or done, `‖` paused, `⊘` blocked or hold,
 `✕` failed, `»` merging; always with the word.
@@ -595,7 +596,7 @@ One snapshot, one stream, everything through `internal/api/client`; no new endpo
                                                                    └ GET /snapshot
   GET /tasks/{id} ───────────────▶  feed: TaskMsg{detail}    ─▶ task view, tail diffed
      (on open; on every EventMsg with the open task_id, same 200 ms wave)
-  GET /whoami (once, 404 ok) ────▶  LinkMsg{proxy_user}
+  GET /whoami (once) ────────────▶  LinkMsg{proxy_user}
   POST /tasks/{id}/… ────────────▶  ResultMsg{cmd, ack|err}  ─▶ message line, error log
   stream error / EOF ────────────▶  LinkMsg{reconnecting, attempt n}
      backoff 1 2 4 8 16 30 s (clock.After); offline after the 3rd failure or 30 s
@@ -615,7 +616,7 @@ One snapshot, one stream, everything through `internal/api/client`; no new endpo
   answers them (UI-10).
 - **Watchdog**: the client does not surface keepalives, so `internal/tui` wraps the stream request's body in a
   watchdog `RoundTripper`: 75 s without a byte (three missed keepalives) aborts the request and the loop reconnects
-  (TU-8). The client stays unchanged.
+  (TU-8). The watchdog needs no client change.
 
 | Endpoint | When | Client method |
 |---|---|---|
@@ -631,9 +632,10 @@ the run screen route of agent-ui; that is a later convenience, not a blocker.
 
 ## Owner token
 
-Reading needs no token. `GET /api/v1/whoami` once at start: 404 means no proxy, 200 puts the proxy user in the
-header. The first command without a token opens the owner token sheet (hidden input, kept in memory only);
-`--token-file` is the alternative. The token is never rendered and never logged (TU-16). A 401 forgets it and says
+Reading needs no token. `GET /api/v1/whoami` once at start: an empty `proxy_user` means no proxy, a name goes in
+the header; a failed or unreadable answer is an error in the error log, never read as "no proxy". The first command
+without a token opens the owner token sheet (hidden input, kept in memory only); `--token-file` is the
+alternative. The token is never rendered and never logged (TU-16). A 401 forgets it and says
 so; the next command asks again (TU-17).
 
 ## Start animation
@@ -734,7 +736,8 @@ string a golden. v1.3 rather than the v2 beta keeps the pin stable.
 - Files under 400 lines: one file per view, one per sheet, plus `feed.go`, `keys.go`, `render.go`, `palette.go`,
   `frame.go`, `stage.go`, `anim.go`.
 - The TUI PRs touch only `internal/tui`, `cmd/fanin/cmd_tui.go`, `go.mod`/`vendor` (once, PR 1), `docs/user`,
-  `docs/dev/scenarios/TU.md`, and two single lines elsewhere: `cmd/fanin/testdata/cli-surface.golden` (the new
+  `docs/dev/scenarios/TU.md`, their own lines in `scripts/scenario-open.txt`, one `Whoami` method in
+  `internal/api/client` (PR 5), and two single lines elsewhere: `cmd/fanin/testdata/cli-surface.golden` (the new
   subcommand, AC-2) and, if it changes, the TU index line in `docs/dev/scenarios.md`.
 - `fanin overview` and `fanin wait` stay CLI commands; the TUI does not replace them.
 
@@ -748,8 +751,8 @@ Eleven PRs, each with its own tests and goldens at all three sizes, each usable 
 | 2 | `feat(tui): feed with coalescing and reconnect` | `Source` interface, feed goroutine, 200 ms wave, backoff, watchdog, offline header, `r` | TU-5, TU-6, TU-7, TU-8 |
 | 3 | `feat(tui): inbox and answering` | inbox in review order, expanded question, `1`-`9`, `t`, sending/answered, 409 stale, error log (data model) | TU-9, TU-10, TU-11, TU-12 |
 | 4 | `feat(tui): action and confirm sheets` | `m` sheet for task, project, hold; `g`; confirm sheet with `y`, reason, self-invalidation | TU-13, TU-14, TU-15 |
-| 5 | `feat(tui): owner token and whoami` | token sheet on the first command, `--token-file`, 401 forgets, `whoami` in the client and header | TU-16, TU-17 |
-| 6 | `feat(tui): board` | list grouped by stage, folding, project filter, auto-open by room | TU-18, TU-3 |
+| 5 | `feat(tui): owner token and whoami` | token sheet on the first command, `--token-file`, 401 forgets, `whoami` in the client and header, the header states complete | TU-16, TU-17, TU-3 |
+| 6 | `feat(tui): board` | list grouped by stage, folding, project filter, auto-open by room | TU-18 |
 | 7 | `feat(tui): pipeline` | the same list by project with the project line, `f` next project, project actions | TU-19 |
 | 8 | `feat(tui): hosts` | host cards, bars, stale warning, folding workers, Enter opens the task | TU-20 |
 | 9 | `feat(tui): task detail with live log` | now lines, sections, log following/paused, reload on `task_id`, tail diff | TU-22, TU-23 |

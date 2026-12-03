@@ -15,10 +15,12 @@ it.
 - Source: spec/tui.md, PR 1. Mark: CHANGES (new).
 
 **TU-3**
-- Given: the feed live, reconnecting and offline, with and without a proxy user from `whoami`.
+- Given: the feed live, reconnecting and offline, with and without a proxy user from `whoami`, and a failed
+  `whoami`.
 - Then: the header shows `● live`, `◌ reconnecting` with the attempt, `✕ offline` with the time of the last data;
-  data older than 30 s is marked stale.
-- Source: spec/tui.md, PR 6. Mark: CHANGES (new).
+  data older than 30 s is marked stale; a proxy user is named; a failed `whoami` is an
+  error, never "no proxy".
+- Source: spec/tui.md, PR 5. Mark: CHANGES (new).
 
 **TU-4**
 - Given: the snapshot fixture and the clock at 12:04:31, at 44x30, 80x24 and 120x40, and at 43 columns.
@@ -113,7 +115,7 @@ it.
 - Source: spec/tui.md, PR 8. Mark: CHANGES (new).
 
 **TU-21**
-- Given: every view and sheet.
+- Given: every view and sheet built so far (PR 1: header, help, views sheet; each later PR adds its own).
 - Then: every action is reachable by a lowercase letter, a digit or Enter; Esc and the arrow keys work as silent
   aliases and are never shown; a key that is no sheet entry says `not in this sheet · b closes`.
 - Source: spec/tui.md, PR 1. Mark: CHANGES (new).
@@ -129,7 +131,8 @@ it.
 - Source: spec/tui.md, PR 9. Mark: CHANGES (new).
 
 **TU-24**
-- Given: the Inbox in the ANSI profile, and with `NO_COLOR`, `TERM=dumb` or no UTF-8 locale.
+- Given: a screen in the ANSI profile (from PR 3 the Inbox), and with `NO_COLOR`, `TERM=dumb` or no UTF-8
+  locale.
 - Then: exactly the six palette colours occur and every coloured span holds an icon or a palette word; without
   colour the view is the colour-free golden, with ASCII glyphs where the locale needs them.
 - Source: spec/tui.md, PR 1. Mark: CHANGES (new).
