@@ -280,7 +280,7 @@ func (r *rig) assertLockFreed() {
 	}
 }
 
-func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) {
+func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 	r := newRig(t)
 	res, err := r.verify()
 	if err != nil {
@@ -369,7 +369,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 	r.assertWorktreeGone()
 }
 
-func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) {
+func TestVF9BootstrapDiffIsExemptWithoutARun(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{".claude/skills/verify-web/SKILL.md"}
 	res, err := r.verify()
