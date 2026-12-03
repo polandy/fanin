@@ -20,6 +20,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/v1/whoami:
+    get:
+      summary: The user a trusted proxy vouches for
+      operationId: get_whoami
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoAmI'
   /api/v1/snapshot:
     get:
       summary: Everything open right now
@@ -861,7 +872,7 @@ components:
     ownerToken:
       type: http
       scheme: bearer
-      description: The owner token of fanind.
+      description: The owner token of fanind; behind a configured trusted proxy the user header replaces it.
     runToken:
       type: http
       scheme: bearer
@@ -1234,6 +1245,9 @@ components:
           format: date-time
         detail:
           type: string
+        actor:
+          type: string
+          description: 'Actor is who ran the command that appended the event, empty for the daemon.'
     ForgeToken:
       type: object
       description: >-
@@ -1880,6 +1894,13 @@ components:
         task:
           type: string
           description: 'Task is the queued or already queued task.'
+    WhoAmI:
+      type: object
+      description: >-
+        WhoAmI is the answer of GET /api/v1/whoami: the user a trusted proxy vouches for, empty without one.
+      properties:
+        proxy_user:
+          type: string
     Worker:
       type: object
       description: >-

@@ -15,6 +15,8 @@ import (
 type Tx struct {
 	tx  *sql.Tx
 	now time.Time
+	// actor is the context actor of the transition, stamped on each event that names none.
+	actor string
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -24,7 +26,7 @@ func (t *Tx) Now() time.Time { return t.now }
 // otherwise. fn reads and writes only through tx: a Store method called inside fn blocks on the one connection.
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		return fn(ctx, &Tx{tx: tx, now: s.clock.Now()})
+		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx)})
 	})
 	if err == nil {
 		s.signalChanged()
@@ -61,9 +63,13 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ev.At.IsZero() {
 		ev.At = t.now
 	}
+	if ev.Actor == "" {
+		ev.Actor = t.actor
+	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
-		to_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID), string(ev.RunID),
-		toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To))
+		to_state, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
+		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
+		model.CapField(ev.Actor))
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
@@ -119,22 +125,6 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	})
 	return err
 }
-
-// StaleRevisionError is a task write at Expected while the row is at Actual; it matches ErrStaleRevision.
-type StaleRevisionError struct {
-	Task     model.TaskID
-	Expected int64
-	Actual   int64
-}
-
-// Error names the task, both revisions and the fix.
-func (e *StaleRevisionError) Error() string {
-	return fmt.Sprintf("%v: task %q is at revision %d, the write expected %d; read the task again and retry",
-		ErrStaleRevision, e.Task, e.Actual, e.Expected)
-}
-
-// Is matches ErrStaleRevision.
-func (e *StaleRevisionError) Is(target error) bool { return target == ErrStaleRevision }
 
 // SetTaskState moves a task to state to, if the model allows it, and appends task_state with both states and
 // detail.
@@ -193,7 +183,7 @@ func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, er
 
 // LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
 func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state
+	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor
 		FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))

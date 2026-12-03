@@ -80,7 +80,8 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`QL`](scenarios/QL.md): 37. Quality ladder
 - [`PM`](scenarios/PM.md): 38. Permission allowlist
 - [`AC`](scenarios/AC.md): 39. API contract
-- [`CR`](scenarios/CR.md): 40. Config reload
+- [`PA`](scenarios/PA.md): 40. Proxy auth
+- [`CR`](scenarios/CR.md): 41. Config reload
 
 ## Adding a scenario
 

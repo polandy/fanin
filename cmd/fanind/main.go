@@ -9,18 +9,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"syscall"
 	"time"
 
 	"github.com/polandy/fanin/internal/api"
-	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -195,11 +192,15 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	proxy, err := trustedProxy(cfg)
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(live), Prices: pricesOf(live),
+		PRLinks: prLinks(live), Prices: pricesOf(live), TrustedProxy: proxy,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -290,16 +291,4 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logge
 		return fmt.Errorf("fanind: serve: %w", err)
 	}
 	return nil
-}
-
-// forgeTokens reports, by forge name, whether each token_env is set; the values are never read out.
-func forgeTokens(cfg config.Config, getenv func(string) string) func() []wire.ForgeToken {
-	return func() []wire.ForgeToken {
-		out := make([]wire.ForgeToken, 0, len(cfg.Forges))
-		for _, name := range slices.Sorted(maps.Keys(cfg.Forges)) {
-			env := cfg.Forges[name].TokenEnv
-			out = append(out, wire.ForgeToken{Forge: name, Env: env, Set: getenv(env) != ""})
-		}
-		return out
-	}
 }

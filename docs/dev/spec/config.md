@@ -59,6 +59,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `redaction.hosts` | list of strings | none | host names replaced by `<host>` in forge posts, see [forge](forge.md#redaction-of-posted-text-scenarios-fg-1) |
 | `redaction.patterns` | list of `{match, replace}` | none | regular expressions run after the built-in filter; one that does not compile is a `regexp-compiles` error |
 | `prices` | map of model to `{input, cache_write, cache_read, output}` | none | USD per million tokens for the USD-eq of the snapshot and `fanin overview`; all four kinds required, each ≥ 0; an unpriced model shows no USD-eq, see [observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9) |
+| `trusted_proxy.cidrs` | list of CIDRs, ≥ 1 | none | addresses of a reverse proxy that authenticates the user; a prefix of length 0 is refused (`proxy-cidr`), see [api](api.md#trusted-proxy-scenarios-pa-1pa-5) |
+| `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml

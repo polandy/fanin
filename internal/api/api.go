@@ -128,6 +128,8 @@ type Config struct {
 	PRLinks PRLinker
 	// Reload runs the config reload; without it POST /api/v1/config/reload answers 500 and reloads nothing.
 	Reload Reloader
+	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
+	TrustedProxy *TrustedProxy
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -199,6 +201,11 @@ func New(cfg Config) (http.Handler, error) {
 		return nil, fmt.Errorf("%w: set the owner token in the config; command endpoints stay shut without it",
 			ErrNoOwnerToken)
 	}
+	if cfg.TrustedProxy != nil {
+		if err := cfg.TrustedProxy.check(); err != nil {
+			return nil, err
+		}
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
@@ -245,12 +252,11 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				return
 			}
 		default:
-			sum := sha256.Sum256([]byte(got))
-			if !ok || subtle.ConstantTimeCompare(sum[:], s.tokenHash[:]) != 1 {
-				WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
-					"command endpoints need the owner token; send it as 'Authorization: Bearer <token>'")
+			actor := s.ownerActor(w, r, got, ok)
+			if actor == "" {
 				return
 			}
+			r = r.WithContext(model.WithActor(r.Context(), actor))
 		}
 		if hasWebhookHeader(r.Header) {
 			WriteError(w, http.StatusForbidden, wire.CodeForbidden,
@@ -260,6 +266,32 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ownerActor returns who a command acts for: the owner for the owner token, else the user a trusted proxy vouches
+// for. It writes the refusal and returns empty otherwise; a wrong token is never rescued by the proxy.
+func (s *Server) ownerActor(w http.ResponseWriter, r *http.Request, token string, hasToken bool) string {
+	if hasToken {
+		sum := sha256.Sum256([]byte(token))
+		if subtle.ConstantTimeCompare(sum[:], s.tokenHash[:]) == 1 {
+			return model.ActorOwner
+		}
+		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
+			"the owner token is wrong; send the configured one as 'Authorization: Bearer <token>'")
+		return ""
+	}
+	user := s.proxyUser(r)
+	if user == "" {
+		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
+			"command endpoints need the owner token; send it as 'Authorization: Bearer <token>'")
+		return ""
+	}
+	if crossOrigin(r) {
+		WriteError(w, http.StatusForbidden, wire.CodeForbidden, "a proxy-authenticated command must come from the "+
+			"web UI's own origin; send it from the UI or use the owner token")
+		return ""
+	}
+	return user
 }
 
 func hasWebhookHeader(h http.Header) bool {
