@@ -142,3 +142,11 @@ func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) 
 	err := c.do(ctx, http.MethodGet, path, nil, &ts)
 	return ts, err
 }
+
+// VerifyInit calls POST /api/v1/projects/{p}/verify/init: the verify setup task of project, for app or, when it is
+// empty, the app of verify_run.skill (SCENARIOS VF-21).
+func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task, error) {
+	var t wire.Task
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/verify/init", wire.VerifyInitRequest{App: app}, &t)
+	return t, err
+}

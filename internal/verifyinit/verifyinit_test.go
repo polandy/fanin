@@ -121,7 +121,7 @@ func TestVF22InitRefusals(t *testing.T) {
 		{name: "app names another dir", vr: webRun(), app: "api", want: verifyinit.ErrSkillMismatch, fix: "verify_run.skill: verify-api"},
 		{name: "skill dir exists", vr: webRun(), git: &rtest.Reply{Stdout: ".claude/skills/verify-web\n"},
 			want: verifyinit.ErrSkillExists, fix: "edit it"},
-		{name: "paused", vr: webRun(), pause: true, want: verifyinit.ErrPaused, fix: "fanin resume alpha"},
+		{name: "project on pause", vr: webRun(), pause: true, want: verifyinit.ErrPaused, fix: "fanin resume alpha"},
 		{name: "git unreadable", vr: webRun(), git: &rtest.Reply{Err: errGit}, want: errGit, fix: "origin/main"},
 		{name: "unknown project", vr: webRun(), project: "nope", want: intake.ErrUnknownProject},
 	}

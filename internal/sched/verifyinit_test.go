@@ -17,9 +17,9 @@ var errProvision = errors.New("read-only file system")
 
 // fakeSkills records each provision as "<worktree> <names>"; err fails it.
 type fakeSkills struct {
-	mu   sync.Mutex
-	got  []string
-	err  error
+	mu  sync.Mutex
+	got []string
+	err error
 }
 
 func (f *fakeSkills) Provision(_ context.Context, worktree string, names ...string) error {

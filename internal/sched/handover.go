@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -14,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/worktree"
@@ -184,7 +186,7 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 }
 
 // launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8).
-func (s *Scheduler) launch(ctx context.Context, p config.Project, run model.Run, spec runtime.RunSpec) {
+func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
 	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
 	paths, err := s.d.Files.Prepare(ctx, p, run)
 	if err != nil {
@@ -199,13 +201,32 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, run model.Run,
 	s.spawning[run.ID] = cancel
 	safego.Go(ctx, log, func(ctx context.Context) {
 		defer cancel()
-		if err := s.prepareTree(sctx, p, spec); err != nil {
+		err := s.prepareTree(sctx, p, spec)
+		if err == nil {
+			err = s.provisionSkills(sctx, task, spec)
+		}
+		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
 			return
 		}
 		h, err := s.d.Runtime.Start(sctx, spec)
 		s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, h, err) })
 	})
+}
+
+// provisionSkills puts create-verification-skill into the worktree of a verify-init run (SCENARIOS VF-24).
+func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) error {
+	if !slices.Contains(task.Labels, model.LabelVerifyInit) {
+		return nil
+	}
+	if s.d.Skills == nil {
+		return fmt.Errorf("%w: task %s needs %s in %s; wire Deps.Skills", ErrNoSkills, task.ID, skills.CreateVerification,
+			spec.Worktree)
+	}
+	if err := s.d.Skills.Provision(ctx, spec.Worktree, skills.CreateVerification); err != nil {
+		return fmt.Errorf("sched: provision %s for task %s: %w", skills.CreateVerification, task.ID, err)
+	}
+	return nil
 }
 
 // prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12).

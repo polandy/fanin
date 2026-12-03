@@ -42,8 +42,10 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
+	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/internal/verifyinit"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/internal/watchdog"
 	"github.com/polandy/fanin/internal/worktree"
@@ -179,6 +181,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer stopIntake()
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
+	vinit, err := verifyinit.New(verifyinit.Deps{Config: cfg, Store: st, Runner: runnerOf(d), Intake: in})
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(cfg))
 	verifier, err := newVerifier(cfg, reports, log, d)
@@ -193,7 +199,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("fanind: %w", err)
 	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in,
+		Projects: cfg.ProjectNames(), Kinds: runKinds(cfg), ProjectInfo: projectInfo(cfg), Placement: placement(cfg), Owner: svc, Intake: in, VerifyInit: vinit,
 		Webhooks: hooks, Reports: reports,
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(cfg), Prices: prices(cfg),
@@ -206,6 +212,21 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("%w: listen %q: %w; set listen in fanin.yaml of %s to a free host:port", errListen, cfg.Listen, err, *cfgPath)
 	}
 	return serve(ctx, ln, h, log, d)
+}
+
+// runnerOf is d's runner, the real one when none is set.
+func runnerOf(d deps) runtime.Runner {
+	if d.runner == nil {
+		return exec.Runner{}
+	}
+	return d.runner
+}
+
+// skillProvisioner provisions embedded skills into a run's worktree through its runner (VF-24).
+type skillProvisioner struct{ runner runtime.Runner }
+
+func (p skillProvisioner) Provision(ctx context.Context, worktree string, names ...string) error {
+	return skills.Provision(ctx, p.runner, worktree, names...)
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
@@ -301,7 +322,7 @@ func schedDeps(cfg config.Config, st *store.Store, notifier notify.Notifier, log
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
-		Worktrees: worktree.New(runner), Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
+		Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
