@@ -1,0 +1,1 @@
+Before every push (the first and every fix push), run the project's CI mirror `{{MIRROR}}` with the `fanin_verify` tool until it answers pass: fanind runs that command in your worktree and answers once with pass or the failing step and its log, so don't start it in a background shell and poll it. Then commit, push and open the PR.

@@ -9,11 +9,70 @@ linters:
     - nilerr
     - bodyclose
     - goconst
+    - depguard
   settings:
     errcheck:
       exclude-functions:
         - (*os.File).Close
         - os.Remove
+    depguard:
+      rules:
+        leaf:
+          list-mode: lax
+          files:
+            - "**/internal/model/**"
+            - "**/internal/clock/**"
+            - "**/internal/safego/**"
+            - "**/internal/atomicfile/**"
+            - "**/internal/palette/**"
+            - "**/internal/forge/*.go"
+            - "**/internal/version/**"
+            - "**/internal/digest/**"
+            - "**/internal/prompt/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/polandy/fanin/
+              desc: "foundation packages (model, clock, safego, atomicfile, palette, forge, version, digest, prompt) import no other fanin package; move the shared type into model, or inject it from the caller (docs/dev/guidelines.md, Import layering)"
+        store:
+          list-mode: strict
+          files:
+            - "**/internal/store/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/polandy/fanin/internal/model
+            - github.com/polandy/fanin/internal/clock
+            - modernc.org/sqlite
+        adapters:
+          list-mode: strict
+          files:
+            - "**/internal/runtime/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/polandy/fanin/internal/runtime
+            - github.com/polandy/fanin/internal/model
+            - github.com/polandy/fanin/internal/clock
+            - github.com/polandy/fanin/internal/safego
+            - github.com/polandy/fanin/internal/atomicfile
+        sched-is-top:
+          list-mode: lax
+          files:
+            - "**/internal/**"
+            - "**/pkg/**"
+            - "!**/internal/sched/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/polandy/fanin/internal/sched
+              desc: "internal/sched is the top of the stack: only cmd/fanind imports it; share code through a lower package (docs/dev/guidelines.md, Import layering)"
+        pkg-contract:
+          list-mode: lax
+          files:
+            - "**/pkg/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/polandy/fanin/internal
+              desc: "pkg/faninmcp is the public worker contract and imports nothing from internal/ (docs/dev/guidelines.md, Import layering)"
     revive:
       rules:
         - name: exported

@@ -30,6 +30,8 @@ const (
 	keyReviewChecks = "review_checks"
 	// keyVerifyRun holds a project's opt-in verify run, whose block gets its defaults from the schema.
 	keyVerifyRun = "verify_run"
+	// keyQuality holds a project's quality block, which gets its defaults from the schema.
+	keyQuality = "quality"
 )
 
 // rootSchemas maps each root file to its schema; only fanin.yaml is required.
@@ -272,6 +274,9 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		if m, err = withVerifyRunDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withQualityDefaults(m); err != nil {
 			return Config{}, err
 		}
 		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)

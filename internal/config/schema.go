@@ -33,6 +33,8 @@ const (
 	reviewChecksPointer = "/properties/review_checks/items"
 	// verifyRunPointer locates the verify_run block inside schemaProject.
 	verifyRunPointer = "/properties/verify_run"
+	// qualityPointer locates the quality block inside schemaProject.
+	qualityPointer = "/properties/quality"
 	// schemaBase makes schema locations absolute so they never resolve against the working directory.
 	schemaBase = "https://fanin.invalid/schema/"
 )

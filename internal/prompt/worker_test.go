@@ -132,3 +132,31 @@ func TestWorkerVariants(t *testing.T) {
 		}
 	})
 }
+
+// TestWorkerMirror covers SCENARIOS QL-4 for the worker prompt: a project with quality.mirror names it, one without
+// keeps the guessing text.
+func TestWorkerMirror(t *testing.T) {
+	const guess = "or what CLAUDE.md names"
+	t.Run("QL-4_prompt_names_the_mirror", func(t *testing.T) {
+		v := vars
+		v.Mirror = "make ci"
+		for _, w := range workerVariants {
+			out, err := RenderWorker(w.facts, v)
+			if err != nil {
+				t.Fatalf("RenderWorker(%s): %v", w.name, err)
+			}
+			if !strings.Contains(out, "`make ci`") || !strings.Contains(out, "`fanin_verify`") || strings.Contains(out, guess) {
+				t.Errorf("%s: want the configured mirror and fanin_verify and no guessing, got %q", w.name, out)
+			}
+		}
+	})
+	t.Run("QL-4_no_mirror_keeps_the_text", func(t *testing.T) {
+		out, err := RenderWorker(Facts{}, vars)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, guess) {
+			t.Errorf("prompt without a mirror lost its text: %q", out)
+		}
+	})
+}
