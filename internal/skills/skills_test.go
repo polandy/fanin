@@ -56,8 +56,10 @@ func TestTextUnknownSkill(t *testing.T) {
 	}
 }
 
+var excludeArgv = []string{"git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"}
+
 func excludeCall(rr *rtest.RecordingRunner, wt, out string) {
-	rr.Expect([]string{"git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"}, rtest.Reply{Stdout: out + "\n"})
+	rr.Expect(excludeArgv, rtest.Reply{Stdout: out + "\n"})
 	_ = wt
 }
 
@@ -107,7 +109,7 @@ func TestVF20ProvisionFailures(t *testing.T) {
 		wt := t.TempDir()
 		cause := errors.New("not a git repository")
 		rr := rtest.NewRecordingRunner(t)
-		rr.Expect([]string{"git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"}, rtest.Reply{Err: cause})
+		rr.Expect(excludeArgv, rtest.Reply{Err: cause})
 		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerification)
 		if !errors.Is(err, skills.ErrProvision) || !errors.Is(err, cause) || !strings.Contains(err.Error(), wt) {
 			t.Fatalf("err = %v", err)
@@ -116,7 +118,7 @@ func TestVF20ProvisionFailures(t *testing.T) {
 	t.Run("git answers nothing", func(t *testing.T) {
 		wt := t.TempDir()
 		rr := rtest.NewRecordingRunner(t)
-		rr.Expect([]string{"git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"}, rtest.Reply{})
+		rr.Expect(excludeArgv, rtest.Reply{})
 		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerification)
 		if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), wt) {
 			t.Fatalf("err = %v", err)
