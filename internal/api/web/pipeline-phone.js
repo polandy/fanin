@@ -47,7 +47,7 @@ function phoneAction(t, ps) {
 }
 
 function phoneReason(t, ps, byId, blocks) {
-  const q = snap.questions.find((x) => x.task_id === t.id);
+  const q = newestQuestion(t.id);
   return q ? q.question : pipeSub(t, ps, byId, blocks);
 }
 

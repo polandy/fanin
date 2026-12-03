@@ -18,7 +18,7 @@ const task = (id, state, extra = {}) => ({
 });
 
 // snapshotOf has 14 queued tasks, so the lower chains sit below the first screen.
-function snapshotOf() {
+function snapshotOf(two) {
   const tasks = [];
   for (let i = 0; i < 14; i++) tasks.push({ ...task('q' + i, 'queued'), created_at: new Date(T0 + i * 1000).toISOString() });
   const later = (n) => new Date(T0 + 100000 + n * 1000).toISOString();
@@ -26,13 +26,16 @@ function snapshotOf() {
   tasks.push({ ...task('bad', 'failed'), created_at: later(2) });
   tasks.push({ ...task('fix', 'running'), created_at: later(3) });
   tasks.push({ ...task('rdy', 'gating', { pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234def5678', reviewer: 'claude', summary: 'CI green, review passed' }, pr_url: 'https://forge.test/p/pulls/7' }), created_at: later(4) });
-  return {
+  const snap = {
     version: 'test', last_seq: 1, projects: ['p'], tasks, runs: [], holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'fix', created_at: later(0) }],
     locks: [], hosts: [], project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue' }],
     questions: [{ id: 'qq1', task_id: 'ask', project: 'p', kind: 'choice', allow_text: true, question: 'Which store?', recommended: 1,
       options: [{ label: 'sqlite', description: 'one file' }, { label: 'postgres', description: 'a server' }], task_revision: 3, asked_at: later(1) }],
     board: [{ project: 'p', done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] }],
   };
+  if (two) snap.questions.unshift({ id: 'qq0', task_id: 'ask', project: 'p', kind: 'permission', allow_text: false, question: 'Allow AskUserQuestion?', recommended: 1,
+    options: [{ label: 'Allow' }, { label: 'Deny' }], task_revision: 3, asked_at: new Date(T0 + 50000).toISOString() });
+  return snap;
 }
 
 async function stubDaemon() {
@@ -42,7 +45,7 @@ async function stubDaemon() {
   const server = http.createServer((req, res) => {
     if (req.url === '/api/v1/snapshot') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(snapshotOf()));
+      res.end(JSON.stringify(snapshotOf(state.two)));
     } else if (req.url.startsWith('/api/v1/events')) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(': open\n\n');
@@ -52,7 +55,7 @@ async function stubDaemon() {
       req.on('end', () => {
         posts.push({ url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : null });
         res.writeHead(state.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(state.status === 200 ? { status: 'ok' } : { error: 'stale' }));
+        res.end(JSON.stringify(state.status === 200 ? { status: 'ok' } : { error: { code: 'stale', message: 'stale: question qq0 is not its newest open one qq1; answer that one' } }));
       });
     } else {
       const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
@@ -164,11 +167,46 @@ test('UI-14 the detail drawer', async (t) => {
       await pick(page, 'ask');
       const opt = page.locator('#drawer .now button', { hasText: 'postgres' });
       await opt.click();
-      await page.waitForFunction(() => !document.getElementById('notice').hidden);
+      await page.locator('#drawer .now .qerr').waitFor();
       await page.waitForFunction(() => !document.querySelector('#drawer .now button.opt').disabled);
       assert.strictEqual(daemon.posts.length, 1);
       assert.ok(await opt.isEnabled(), 'the option can be clicked again');
     } finally { daemon.state.status = 200; await context.close(); }
+  });
+
+  await t.test('OA-31 a refused answer stays readable at the question until dismissed', async () => {
+    daemon.state.two = true;
+    const { context, page } = await open(browser, daemon.base);
+    try {
+      daemon.posts.length = 0;
+      daemon.state.status = 409;
+      await page.goto(daemon.base + '/#inbox');
+      await page.locator('section.card', { hasText: 'Which store?' }).waitFor();
+      const old = page.locator('section.card', { hasText: 'Allow AskUserQuestion?' });
+      assert.strictEqual(await old.locator('button').count(), 0, 'the older question offers no answer');
+      assert.match(await old.innerText(), /Superseded/);
+      daemon.state.two = false;
+      const card = page.locator('section.card', { hasText: 'Which store?' });
+      const refreshed = page.waitForResponse((r) => r.url().endsWith('/snapshot'));
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), card.locator('button', { hasText: 'postgres' }).click()]);
+      await refreshed;
+      const err = card.locator('.qerr');
+      await err.waitFor();
+      assert.match(await err.innerText(), /not its newest open one/);
+      assert.ok(await err.isVisible(), 'the refusal survives the refresh that follows');
+      await err.locator('.dismiss').click();
+      await err.waitFor({ state: 'detached' });
+    } finally { daemon.state.status = 200; daemon.state.two = false; await context.close(); }
+  });
+
+  await t.test('OA-31 the drawer answers the newest open question of a task', async () => {
+    daemon.state.two = true;
+    const { context, page } = await open(browser, daemon.base);
+    try {
+      await pick(page, 'ask');
+      await page.locator('#drawer .now').waitFor();
+      assert.match(await page.locator('#drawer .now').innerText(), /Which store\?/);
+    } finally { daemon.state.two = false; await context.close(); }
   });
 
   await t.test('go needs a second click', async () => {

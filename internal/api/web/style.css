@@ -255,3 +255,6 @@ body.reviewing #notice { position: fixed; top: 8px; left: 8px; right: 8px; z-ind
 input, textarea, select { font-size: max(16px, 1rem); }
 
 .build-id { display: block; padding: .5rem 1rem; font-size: .7rem; color: var(--muted, #888); }
+
+.qerr { margin: .6rem 0 0; padding: .4rem .6rem; border: 1px solid var(--warn); border-radius: 6px; color: var(--warn); }
+.dismiss { margin-left: .5rem; }

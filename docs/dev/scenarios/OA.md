@@ -265,3 +265,17 @@ These scenarios cover how owner answers reach workers and what the owner session
   refused before any call.
 - Source: owner decision 2026-12-03. Test: `internal/ownermcp/ownermcp_test.go`, `cmd/fanin/cmd_mcp_test.go`.
   Mark: CHANGES.
+
+**OA-31**
+- Given: a task with two open questions at once, an older permission question and the dialog the permitted call
+  opened (same task revision).
+- Then: the API takes an answer only for the newest open question; one that names the older question is refused
+  with 409 `stale` ("not its newest open one") and nothing is sent. The web UI shows the older question as
+  superseded without answer buttons (the API stays strict, so a stale click can never reach the worker). When the
+  dialog is answered, the run's open permission questions close with it (`answered_by` fanin, "superseded by a newer
+  question"), so no question is left at an old revision.
+- A refusal of an answer from the web UI (409 or any other error) is shown at the question with the server message
+  until the owner dismisses it; the snapshot refresh that follows a `stale` answer does not clear it. A command
+  error that has no question (lift, go, cancel) stays in the banner with a Dismiss button.
+- Source: owner, seen live 2026-12-03. Test: `internal/owner/owner_test.go` (`TestOA31...`),
+  `internal/api/owner_routes_test.go`, `scripts/render/drawer.test.js`. Mark: CHANGES.

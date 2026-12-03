@@ -89,6 +89,7 @@ async function pipeDo(label, fn) {
 }
 
 function pipeQuestion(q) {
+  if (superseded(q)) return [el('p', { class: 'qtext' }, q.question), supersededNote()];
   const opts = q.options.map((o, i) => el('button', {
     class: 'opt' + (i + 1 === q.recommended ? ' recommended' : ''),
     onclick: async (ev) => {
@@ -102,7 +103,7 @@ function pipeQuestion(q) {
     const text = ev.target.elements.text.value.trim();
     if (text) pipeDo('answered', () => answer(q, text));
   } }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit' }, 'Send')) : null;
-  return [el('p', { class: 'qtext' }, q.question), el('div', { class: 'options' }, opts), free];
+  return [el('p', { class: 'qtext' }, q.question), el('div', { class: 'options' }, opts), free, ...questionNote(q)];
 }
 
 // HEAD_CHARS is the length a commit id is cut to.
@@ -119,7 +120,7 @@ function pipeVerdict(t) {
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
 function pipeNow(t, ps) {
   const byId = pipeTasks;
-  const q = snap.questions.find((x) => x.task_id === t.id);
+  const q = newestQuestion(t.id);
   const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
   const parts = [];
   const acts = [];
