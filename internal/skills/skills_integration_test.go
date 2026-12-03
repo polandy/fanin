@@ -24,8 +24,8 @@ func git(t *testing.T, dir string, args ...string) string {
 	return string(res.Stdout)
 }
 
-// VF-19: in a real linked worktree the provisioned skill never shows in git status.
-func TestProvisionedSkillNeverInGitStatus(t *testing.T) {
+// see SCENARIOS VF-19: in a real linked worktree the provisioned skill never shows in git status.
+func TestVF19ProvisionedSkillNeverInGitStatus(t *testing.T) {
 	root := t.TempDir()
 	main := filepath.Join(root, "main")
 	if err := os.Mkdir(main, 0o755); err != nil {

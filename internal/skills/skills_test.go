@@ -13,8 +13,8 @@ import (
 	"github.com/polandy/fanin/internal/skills"
 )
 
-// VF-18: the embedded text holds the six sections and every evidence rule.
-func TestCreateVerificationTextHoldsSectionsAndRules(t *testing.T) {
+// see SCENARIOS VF-18: the embedded text holds the six sections and every evidence rule.
+func TestVF18CreateVerificationTextHoldsSectionsAndRules(t *testing.T) {
 	b, err := skills.Text(skills.CreateVerification)
 	if err != nil {
 		t.Fatal(err)
@@ -61,8 +61,8 @@ func excludeCall(rr *rtest.RecordingRunner, wt, out string) {
 	_ = wt
 }
 
-// VF-19: Provision writes the skill and excludes it once, however often it runs.
-func TestProvisionWritesSkillAndExcludesIt(t *testing.T) {
+// see SCENARIOS VF-19: Provision writes the skill and excludes it once, however often it runs.
+func TestVF19ProvisionWritesSkillAndExcludesIt(t *testing.T) {
 	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "info", "exclude")
 	rr := rtest.NewRecordingRunner(t)
 	excludeCall(rr, wt, excl)
@@ -84,8 +84,8 @@ func TestProvisionWritesSkillAndExcludesIt(t *testing.T) {
 	}
 }
 
-// VF-19: an existing exclude file keeps its lines.
-func TestProvisionKeepsExistingExcludeLines(t *testing.T) {
+// see SCENARIOS VF-19: an existing exclude file keeps its lines.
+func TestVF19ProvisionKeepsExistingExcludeLines(t *testing.T) {
 	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
 	if err := os.WriteFile(excl, []byte("*.log"), 0o644); err != nil {
 		t.Fatal(err)
@@ -101,8 +101,8 @@ func TestProvisionKeepsExistingExcludeLines(t *testing.T) {
 	}
 }
 
-// VF-20: every provision failure is an error naming the path and the cause.
-func TestProvisionFailures(t *testing.T) {
+// see SCENARIOS VF-20: every provision failure is an error naming the path and the cause.
+func TestVF20ProvisionFailures(t *testing.T) {
 	t.Run("git cannot name the exclude file", func(t *testing.T) {
 		wt := t.TempDir()
 		cause := errors.New("not a git repository")
