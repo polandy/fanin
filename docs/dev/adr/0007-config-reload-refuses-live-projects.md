@@ -4,8 +4,8 @@ Status: accepted (owner order 2026-12-03, "das muss möglich werden")
 
 ## Context
 
-Config changes needed a fanind restart, and a restart waits until no task is live. The reload
-([spec](../spec/config.md#runtime-reload)) swaps the config whole. Most keys are read on every step and simply
+Config changes needed a fanind restart, and at the time a restart waited until no task was live (#197 since lets it
+happen at any time). The reload ([spec](../spec/config.md#runtime-reload)) swaps the config whole. Most keys are read on every step and simply
 take effect. A project that leaves the scheduler is different: its runs hold slots, timers, worktrees and PRs the
 scheduler drives, and dropping the project mid-run leaves them to nobody.
 
