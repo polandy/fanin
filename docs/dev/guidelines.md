@@ -242,7 +242,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fmt-check vet check-no-sleeps check-file-size vendor-check test test-shuffle coverage lint vuln schema-check scenario-check
+ci: fmt-check vet check-no-sleeps check-file-size vendor-check test test-shuffle coverage lint check-ratchet vuln schema-check scenario-check
 
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)

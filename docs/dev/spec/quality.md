@@ -13,6 +13,15 @@ live in the project's repo and run without fanin. fanin never runs a linter itse
 the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-11). The `quality` block and its load
 checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
 
+## Ratchet
+
+`quality/baseline.json` holds one number per check: lint findings per rule, `//nolint` comments, skipped tests
+(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt` and `scripts/scenario-exceptions.txt`.
+`make check-ratchet` (part of `make ci`) measures them with `scripts/ratchet-measure.sh` and
+`scripts/check-ratchet.sh` fails when a number is worse than the baseline, and also when it is better: the same PR
+must lower the baseline, so a gain cannot slip back. Regenerate with `scripts/ratchet-measure.sh > quality/baseline.json`.
+Both failure paths and the pass path are tested in `scripts/test-checks.sh`.
+
 ## Config
 
 ```yaml
