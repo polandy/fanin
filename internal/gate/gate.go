@@ -82,6 +82,9 @@ const (
 // ReviewContext is the commit status the review run posts on the PR head (concept D5).
 const ReviewContext = "fanin/review"
 
+// VerifyContext is the commit status the verify run posts on the PR head (docs/dev/spec/verify.md).
+const VerifyContext = "fanin/verify"
+
 // Result is one gate answer.
 type Result struct {
 	Verdict Verdict
