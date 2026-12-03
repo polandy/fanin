@@ -16,6 +16,8 @@ const (
 	stalledAct      = "Act on the cause"
 	stalledKeep     = "Keep waiting"
 	stalledKeepHint = "no change; fanin asks again after another loop_stall_after without an event"
+	// deadlockKeepHint is the keep option of a deadlock question, which stays open until a task starts.
+	deadlockKeepHint = "no change; the question stays open and closes when a task starts or nothing is ready"
 )
 
 // stalledListMax is how many skipped tasks the question names.

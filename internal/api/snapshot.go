@@ -172,7 +172,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 
 // pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8).
 func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
-	info []wire.ProjectInfo) map[string]string {
+	info []wire.ProjectInfo) map[string]model.Skip {
 	fixes := map[model.TaskID]bool{}
 	for _, h := range holds {
 		if h.Kind == model.HoldCI {
@@ -197,7 +197,7 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 			classified[project] = append(classified[project], o)
 		}
 	}
-	out := map[string]string{}
+	out := map[string]model.Skip{}
 	for _, t := range tasks {
 		if t.State != model.TaskQueued {
 			continue
@@ -206,8 +206,10 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		if !ok {
 			lim = model.Limits{Active: model.DefaultMaxActivePRs, Parked: model.DefaultMaxParkedPRs}
 		}
-		if adm := model.Admit(t, classified[t.Project], lim, fixes[t.ID]); !adm.Admit {
-			out[string(t.ID)] = adm.Reason()
+		in := model.LivenessInput{Ready: []model.Task{t}, Open: classified[t.Project], Limits: lim, FixLane: fixes,
+			Tasks: tasks, Asked: true}
+		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
+			out[string(t.ID)] = sk[0]
 		}
 	}
 	return out

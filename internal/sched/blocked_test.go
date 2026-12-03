@@ -204,7 +204,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		}
 	})
 
-	for _, table := range []string{"suspect_tests", "timers"} {
+	for _, table := range []string{"suspect_tests", tableTimers} {
 		t.Run("BR-2_an_unwritable_"+table+"_neither_nudges_nor_pauses", func(t *testing.T) {
 			r := prRig(t, mergeConfig())
 			r.withOwner()
@@ -305,7 +305,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskPaused))
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: "f1", Project: projAlpha, Shape: model.ShapePR,
-				State: model.TaskDone, Title: "fix"}); err != nil {
+				State: model.TaskDone, Title: fixTitle}); err != nil {
 				return err
 			}
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: suspectPath, TaskID: "a9",

@@ -16,6 +16,8 @@ type BoardTask struct {
 	// Reason says why a waiting task without a question stopped (its last state detail or its dead wait), or why a
 	// queued task waits behind its project's open PR (SCENARIOS CH-8).
 	Reason string `json:"reason,omitempty"`
+	// ReasonClass says who clears a queued task's wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).
+	ReasonClass string `json:"reason_class,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
 }

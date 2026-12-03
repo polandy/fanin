@@ -79,7 +79,7 @@ func TestAdmit(t *testing.T) {
 			}
 		})
 	}
-	if got, want := act.WaitReason(), "waits (active PR #7 of a1)"; got != want {
+	if got, want := act.WaitReason(), waitsA1; got != want {
 		t.Errorf("WaitReason = %q, want %q", got, want)
 	}
 }
