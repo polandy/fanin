@@ -102,6 +102,7 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host ([worker contract](worker-contract.md#verify), AW-17, AW-19) |
+| `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model` ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |

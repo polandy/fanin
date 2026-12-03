@@ -48,6 +48,19 @@
         }
       }
     },
+    "verify_run": {
+      "description": "opt-in verify run: a fresh agent runs the project's verify skill against each PR head and the gate waits for its verdict (SCENARIOS VF-1)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill"],
+      "properties": {
+        "skill": {"description": "directory name under .claude/skills/ on the base branch", "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "not": {"enum": [".", ".."]}},
+        "required_for": {"description": "a PR whose changed files match one of these globs needs a verify run; default every file", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "default": ["**"]},
+        "host": {"description": "host the verify run starts on; must be local (VF-3)", "$ref": "settings.schema.json#/$defs/name", "default": "local"},
+        "timeout": {"description": "a verify run past this is killed and counts as failed", "$ref": "settings.schema.json#/$defs/duration", "default": "30m"},
+        "model": {"description": "model of the verify agent; empty means the worker's", "type": "string", "minLength": 1}
+      }
+    },
     "color": {"description": "the project's colour in every view; default derived from the project name (SCENARIOS UI-4, UI-5)", "enum": ["blue", "amber", "violet", "teal", "rose", "green", "orange", "cyan"]},
     "todo_file": {"description": "checklist the picker reads, relative to the checkout; default TODO.md", "type": "string", "minLength": 1, "pattern": "^[^/]"},
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}

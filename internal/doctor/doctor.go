@@ -52,6 +52,10 @@ const (
 	CheckDaemonPath = "daemon-path"
 	// CheckJobTimeouts warns about workflow jobs without a timeout-minutes (GH-22).
 	CheckJobTimeouts = "job-timeouts"
+	// CheckVerifySkill checks that a project's verify skill dir is on the base branch (VF-5).
+	CheckVerifySkill = "verify-skill"
+	// CheckVerifyHost checks that a project's verify host is local with a checkout (VF-6).
+	CheckVerifyHost = "verify-host"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -131,6 +135,7 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.models(ctx, p)
 		dr.hc(ctx, p)
 		dr.jobTimeouts(p)
+		dr.verifyRun(ctx, p)
 	}
 	dr.systemd(ctx)
 	return dr.res

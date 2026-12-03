@@ -2632,6 +2632,80 @@ fanind removes what a finished task leaves behind a week later ([spec](spec/swee
   task owns it) and whether HEAD is pushed (`yes`, `no`, or `unknown` when git cannot tell). It deletes nothing.
 - Source: as SW-1. Test: `internal/sweep/backlog_test.go`, `cmd/fanin/cmd_worktrees_test.go`. Mark: CHANGES (new).
 
+## 36. Verify run
+
+An opt-in fresh agent run per PR head ([spec](spec/verify.md), [ADR-0005](adr/0005-verify-fresh-run.md)). The block
+is `verify_run`; the `verify` step list of AW-17 is separate.
+
+**VF-1**
+- Given: a project with and without `verify_run`.
+- Then: without it the project is unchanged (no `VerifyRun`); with it, `required_for` defaults to `["**"]`, `host` to
+  `local` and `timeout` to 30m, from the embedded schema.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-2**
+- Given: an unknown key, a missing `skill`, a bad skill name, timeout or glob, an empty `required_for`, or
+  `verify_run` under `defaults`.
+- Then: the load fails with the file, the pointer and the rule.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-3**
+- Given: `verify_run.host` names a remote host or an unknown one.
+- Then: the load fails naming the key, the value and the fix (`host: local`).
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-4**
+- `fanin config effective` prints `verify_run` with its defaults for a project that sets it, and nothing for one that
+  does not.
+- Source: issue #176. Test: `internal/config/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-5**
+- `fanin doctor` row `verify-skill`: ok when `.claude/skills/<skill>` is on `origin/<base>`; FAIL when it is not or
+  git cannot say. No row without `verify_run`.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-6**
+- `fanin doctor` row `verify-host`: ok when the host is `local` and the checkout is a directory; FAIL otherwise.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-7**
+- Given: a PR head with green checks in a project with `verify_run`.
+- Then: a fresh agent runs the skill against that head and sets `fanin/verify`; a new head discards the old verdict.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-8**
+- Feature selection: a PR needs a run when a changed file matches `required_for`; a docs-only diff is skipped with
+  status success; an unclear diff runs every feature.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-9**
+- Given: a PR whose changed files all lie under `.claude/skills/verify-*/`.
+- Then: it is exempt (bootstrap): `fanin/verify` success without a run.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-10**
+- Gate order: no `fanin/verify` status holds the gate with cause `no_verify`; a pending or red one with cause `verify`;
+  the review does not wait for it.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-11**
+- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-12**
+- Verdict `skill_broken`: status error, no nudge to the worker, the owner is asked.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-13**
+- Evidence: `runs/<run>/evidence/` holds `evidence.json` (written last, atomically) and the files it lists; fanind
+  serves exactly those, read-only.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-14**
+- Cleanup: the PIDs the run started are recorded and their process groups killed when it ends and, for a dead run,
+  at fanind start; never by name.
+- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
 ## Coverage gaps today
 
 These have no test and need one in fanin:

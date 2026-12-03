@@ -31,6 +31,8 @@ const (
 	settingsPointer = "/$defs/settings"
 	// reviewChecksPointer locates one review_checks entry inside schemaProject.
 	reviewChecksPointer = "/properties/review_checks/items"
+	// verifyRunPointer locates the verify_run block inside schemaProject.
+	verifyRunPointer = "/properties/verify_run"
 	// schemaBase makes schema locations absolute so they never resolve against the working directory.
 	schemaBase = "https://fanin.invalid/schema/"
 )
