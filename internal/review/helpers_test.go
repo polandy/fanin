@@ -41,7 +41,7 @@ const (
 	noBlockBody  = "## PR quality review\n\n- No findings.\n\nMerge readiness: Ready"
 	readyBody    = "## PR quality review\n\nHead " + headSHA + ".\n\n- No findings.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
 	notReadyBody = "## PR quality review\n\n- internal/x.go:3 lacks a test.\n\n```fanin-findings\n" +
-		`[{"rule":"test-names","layer":"check","path":"internal/x.go","severity":"major"}]` + "\n```\n\n**Merge readiness**: not ready"
+		`[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"}]` + "\n```\n\n**Merge readiness**: not ready"
 )
 
 const (

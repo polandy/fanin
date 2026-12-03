@@ -17,25 +17,30 @@ func commentWith(json string) string {
 	return "## PR quality review\n\n- x.go:3 lacks a test.\n\n" + block(json) + "\n\nMerge readiness: Not ready"
 }
 
-const oneFinding = `[{"rule":"test-names","layer":"check","path":"internal/x.go","severity":"major"}]`
+// findingPath is the path of the sample finding.
+const findingPath = "internal/x.go"
+
+// wantFinding is what oneFinding parses to.
+var wantFinding = model.Finding{Rule: "test-names", Layer: model.LayerCheck, Path: findingPath,
+	Severity: model.SeverityMajor}
+
+const oneFinding = `[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"}]`
 
 // see SCENARIOS QL-12
 func TestParseFindings(t *testing.T) {
-	two := `[{"rule":"test-names","layer":"check","path":"internal/x.go","severity":"major"},` +
+	two := `[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"},` +
 		`{"rule":"new-key","layer":"human","path":"docs/dev/a.md","severity":"minor"}]`
 	tests := []struct {
 		name string
 		body string
 		want []model.Finding
 	}{
-		{"QL-12_one_finding", commentWith(oneFinding), []model.Finding{{Rule: "test-names",
-			Layer: model.LayerCheck, Path: "internal/x.go", Severity: model.SeverityMajor}}},
+		{"QL-12_one_finding", commentWith(oneFinding), []model.Finding{wantFinding}},
 		{"QL-12_two_findings", commentWith(two), []model.Finding{
-			{Rule: "test-names", Layer: model.LayerCheck, Path: "internal/x.go", Severity: model.SeverityMajor},
+			wantFinding,
 			{Rule: "new-key", Layer: model.LayerHuman, Path: "docs/dev/a.md", Severity: model.SeverityMinor}}},
 		{"QL-12_empty_list_is_no_findings", commentWith(`[]`), nil},
-		{"QL-12_crlf", strings.ReplaceAll(commentWith(oneFinding), "\n", "\r\n"), []model.Finding{{Rule: "test-names",
-			Layer: model.LayerCheck, Path: "internal/x.go", Severity: model.SeverityMajor}}},
+		{"QL-12_crlf", strings.ReplaceAll(commentWith(oneFinding), "\n", "\r\n"), []model.Finding{wantFinding}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

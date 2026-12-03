@@ -365,8 +365,7 @@ func TestReviewRetry(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
-		want := []model.Finding{{Rule: "test-names", Layer: model.LayerCheck, Path: "internal/x.go",
-			Severity: model.SeverityMajor}}
+		want := []model.Finding{wantFinding}
 		if diff := cmp.Diff(want, got.Findings); diff != "" {
 			t.Errorf("findings (-want +got):\n%s", diff)
 		}
