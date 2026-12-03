@@ -10,7 +10,7 @@ Every quality requirement of a project moves as far down the ladder as it can go
 
 A finding that recurs moves one rung down: a review remark seen `promote_after` times becomes a check. The checks
 live in the project's repo and run without fanin. fanin never runs a linter itself: it knows the mirror command, reads
-the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-10). The `quality` block and its load
+the report and guards the files that hold the checks (SCENARIOS QL-1 to QL-11). The `quality` block and its load
 checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
 
 ## Config
@@ -44,8 +44,11 @@ it is an error (QL-2). `config effective` prints it with its defaults filled in 
 
 ## Behaviour (later tasks)
 
-- **Mirror** (QL-4): the push hook and the gate run `mirror`; a red or unreadable run denies the push or blocks the
-  gate, never passes it (fail closed).
+- **Mirror** (QL-4, QL-11): the push hook and the gate run `mirror`; a red or unreadable run denies the push or
+  blocks the gate, never passes it (fail closed). Built for the worker side (QL-4): with `quality.mirror` the verify tier of the
+  project (`fanin_verify` and the push guard hook) is that one command, a step named `mirror` that wins over
+  `verify` steps, and the worker prompt names it instead of "what CLAUDE.md names". A project without `quality`
+  keeps its `verify` steps and the old prompt text. The gate side is still to build.
 - **Report** (QL-5): fanin reads `quality-report.json` from the head's artifact `report`; a missing or unparsable
   report is an error, not a pass.
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception

@@ -114,6 +114,8 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 | `detail` | `exit <code>`, the time limit, or the lease wait |
 | `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
 
+- A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
+  steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),

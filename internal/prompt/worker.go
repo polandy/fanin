@@ -26,6 +26,7 @@ const (
 	partImplement    = "worker-implement"
 	partTodo         = "worker-todo"
 	partVerify       = "worker-verify"
+	partVerifyMirror = "worker-verify-mirror"
 	partReview       = "worker-review"
 	partNeverMerge   = "worker-never-merge"
 	partFlaky        = "worker-flaky"
@@ -74,7 +75,11 @@ func renderWorker(fsys fs.FS, f Facts, v Vars) (string, error) {
 	if !f.Continue && !f.Explicit {
 		b.WriteString("   " + include(partTodo) + "\n")
 	}
-	for _, part := range []string{partVerify, partReview, partNeverMerge, partFlaky, partAsk, partComments} {
+	verify := partVerify
+	if v.Mirror != "" {
+		verify = partVerifyMirror
+	}
+	for _, part := range []string{verify, partReview, partNeverMerge, partFlaky, partAsk, partComments} {
 		step(part)
 	}
 	para(partOwnerInput)
