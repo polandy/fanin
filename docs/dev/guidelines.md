@@ -83,9 +83,9 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 `golangci-lint` enforces these import boundaries with depguard (`.golangci.yml`, test files exempt); a violation message names the allowed imports.
 
 - Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest` and `prompt` import no other fanin package.
-- `store` imports only `model` and `clock`.
-- `runtime` and its adapters (`runtime/...`) import only `clock`, `model` and `safego`: no store, config, forge, gate or sched.
-- `sched` is the top of the stack: only `cmd/fanind` imports it.
+- `store` imports only `model` and `clock` (plus the SQLite driver).
+- `runtime` and its adapters (`runtime/...`) import only `clock`, `model`, `safego` and `atomicfile` (and each other): nothing else from fanin.
+- `sched` is the top of the stack: only code under `cmd/` imports it.
 - `pkg/faninmcp` imports nothing from `internal/`.
 
 ### Errors

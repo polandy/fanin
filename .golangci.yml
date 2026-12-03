@@ -34,109 +34,27 @@ linters:
             - pkg: github.com/polandy/fanin/
               desc: "foundation packages (model, clock, safego, atomicfile, palette, forge, version, digest, prompt) import no other fanin package; move the shared type into model, or inject it from the caller (docs/dev/guidelines.md, Import layering)"
         store:
-          list-mode: lax
+          list-mode: strict
           files:
             - "**/internal/store/**"
             - "!$test"
-          deny:
-            - pkg: github.com/polandy/fanin/internal/api
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/ask
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/atomicfile
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/cleanup
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/cli
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/config
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/deploy
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/deps
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/digest
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/doctor
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/forge
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/gate
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/guard
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/hook
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/hygiene
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/intake
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/metrics
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/notify
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/owner
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/ownermcp
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/palette
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/pick
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/plan
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/prompt
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/render
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/report
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/resultwatch
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/review
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/runtime
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/safego
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/scenariocheck
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/sched
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/scope
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/shadow
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/skills
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/sweep
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/upgrade
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/verify
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/version
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/watchdog
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/worktree
-              desc: "store sits directly above model and clock; allowed imports are internal/model and internal/clock only (docs/dev/guidelines.md, Import layering)"
+          allow:
+            - $gostd
+            - github.com/polandy/fanin/internal/model
+            - github.com/polandy/fanin/internal/clock
+            - modernc.org/sqlite
         adapters:
-          list-mode: lax
+          list-mode: strict
           files:
             - "**/internal/runtime/**"
             - "!$test"
-          deny:
-            - pkg: github.com/polandy/fanin/internal/store
-              desc: "runtime adapters do not touch the store; allowed imports are internal/clock, internal/model and internal/safego (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/config
-              desc: "runtime adapters take plain parameters, not config; allowed imports are internal/clock, internal/model and internal/safego (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/forge
-              desc: "runtime adapters do not call forges; allowed imports are internal/clock, internal/model and internal/safego (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/gate
-              desc: "runtime adapters sit below the gate; allowed imports are internal/clock, internal/model and internal/safego (docs/dev/guidelines.md, Import layering)"
-            - pkg: github.com/polandy/fanin/internal/sched
-              desc: "runtime adapters sit below the scheduler; allowed imports are internal/clock, internal/model and internal/safego (docs/dev/guidelines.md, Import layering)"
+          allow:
+            - $gostd
+            - github.com/polandy/fanin/internal/runtime
+            - github.com/polandy/fanin/internal/model
+            - github.com/polandy/fanin/internal/clock
+            - github.com/polandy/fanin/internal/safego
+            - github.com/polandy/fanin/internal/atomicfile
         sched-is-top:
           list-mode: lax
           files:
