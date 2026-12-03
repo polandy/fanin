@@ -80,6 +80,8 @@ type Deps struct {
 	Log     *slog.Logger
 	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
 	Unpushed Unpushed
+	// Busy reads the facts that show a silent worker is busy; nil reads none (SCENARIOS AW-33).
+	Busy BusyProbe
 	// Notify tells the owner about a blocked task; nil only logs the note.
 	Notify notify.Notifier
 	// Gates reads the gate of an analysis PR; nil leaves the PR unread for the owner's go.
@@ -384,17 +386,4 @@ func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) {
 	case s.done <- fn:
 	case <-ctx.Done():
 	}
-}
-
-func (s *Scheduler) project(name string) (config.Project, bool) {
-	for _, p := range s.projects {
-		if p.Name == name {
-			return p, true
-		}
-	}
-	return config.Project{}, false
-}
-
-func (s *Scheduler) logFor(project string, task model.TaskID, run model.RunID) *slog.Logger {
-	return s.d.Log.With("project", project, "task_id", string(task), "run_id", string(run))
 }

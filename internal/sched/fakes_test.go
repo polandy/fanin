@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/runtime"
 )
@@ -257,4 +258,25 @@ func (b *syncBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+// fakeBusy answers a fixed busy signal and counts its reads.
+type fakeBusy struct {
+	mu     sync.Mutex
+	signal BusySignal
+	err    error
+	reads  int
+}
+
+func (f *fakeBusy) set(sig BusySignal) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.signal = sig
+}
+
+func (f *fakeBusy) Busy(_ context.Context, _ model.Run) (BusySignal, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	return f.signal, f.err
 }

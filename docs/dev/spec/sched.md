@@ -152,6 +152,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
   background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
   hold began, then the ladder climbs as usual (AW-29).
+  A run is also spared (`stall spared: <signal>`, looked at again one `stall_after` later) while its task holds an
+  unexpired lease, or `Deps.Busy` reports `tool call in flight` or `child process using cpu` (AW-33). The
+  worker timeout spares it for the same signals. Only the lease signal is live: nothing wires `Busy` yet, so it
+  reads none (AW-34); a failed read is an error.
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
