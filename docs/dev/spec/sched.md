@@ -684,7 +684,9 @@ in flight, so a runtime that retries the spawn stops at once (SP-20).
 ## Reconfigure (CR-5 to CR-8)
 
 `Reconfigure(ctx, cfg)` posts the new config onto the loop and answers once the loop took or refused it, so the
-scheduler's state is still touched by `Run`'s goroutine only. On the loop:
+scheduler's state is still touched by `Run`'s goroutine only. A `ctx` that ends before the loop takes the config
+returns its error and changes nothing; once the loop has it, the caller waits for the loop's answer, so the
+reload and the scheduler never disagree about the config. On the loop:
 
 - every project that leaves or enters must be idle: no task past `queued`, no slot taken and no picker in flight.
   One with a live task refuses the whole config as `ErrLiveTasks`, and nothing changes (CR-5, CR-8). A new

@@ -12,16 +12,14 @@ import (
 var ErrLiveTasks = errors.New("sched: project has live tasks")
 
 // Reconfigure hands cfg to the loop and answers once it took or refused it (SCENARIOS CR-5 to CR-9). A refused
-// config leaves the scheduler as it was; a cancelled ctx returns without waiting for the loop.
+// config leaves the scheduler as it was. A ctx that ends before the loop takes cfg returns its error; once the
+// loop has it, the answer is the loop's, so the caller and the scheduler never disagree about the config.
 func (s *Scheduler) Reconfigure(ctx context.Context, cfg config.Config) error {
 	res := make(chan error, 1)
-	s.post(ctx, func(ctx context.Context) { res <- s.reconfigure(ctx, cfg) })
-	select {
-	case err := <-res:
-		return err
-	case <-ctx.Done():
+	if !s.post(ctx, func(ctx context.Context) { res <- s.reconfigure(ctx, cfg) }) {
 		return fmt.Errorf("sched: reconfigure: %w", ctx.Err())
 	}
+	return <-res
 }
 
 // reconfigure runs on the loop: it checks every project that enters or leaves, then swaps the config whole.

@@ -188,13 +188,24 @@ func TestReconfigure(t *testing.T) {
 		h.st = st
 	})
 
-	t.Run("CR-9_a_cancelled_reload_returns_without_the_loop", func(t *testing.T) {
+	t.Run("CR-9_a_reload_cancelled_before_the_loop_takes_it_changes_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
+		busy, gate := make(chan struct{}), make(chan struct{})
+		go h.s.post(t.Context(), func(context.Context) { close(busy); <-gate })
+		<-busy
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if err := h.s.Reconfigure(ctx, testConfig()); !errors.Is(err, context.Canceled) {
+		cfg := testConfig()
+		cfg.Projects = cfg.Projects[1:]
+		err := h.s.Reconfigure(ctx, cfg)
+		close(gate)
+		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Reconfigure = %v, want context.Canceled", err)
+		}
+		h.quiet()
+		if !h.scheduled(projAlpha) {
+			t.Error("alpha left the scheduler after a cancelled reload")
 		}
 	})
 }

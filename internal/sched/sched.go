@@ -387,10 +387,12 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
 }
 
-// post hands fn to the loop goroutine; it gives up when ctx ends.
-func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) {
+// post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
+func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
 	select {
 	case s.done <- fn:
+		return true
 	case <-ctx.Done():
+		return false
 	}
 }

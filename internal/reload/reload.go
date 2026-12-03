@@ -48,8 +48,9 @@ type Service struct {
 	Sched Reconfigurer
 	// Hooks are checked before and applied after the scheduler, in order.
 	Hooks []Hook
-	Log   *slog.Logger
-	mu    sync.Mutex
+	// Log records each reload and its outcome.
+	Log *slog.Logger
+	mu  sync.Mutex
 }
 
 // Result lists what a reload changed: Applied are the live and next-run keys, Kept the restart-only keys that
