@@ -81,7 +81,8 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`PM`](scenarios/PM.md): 38. Permission allowlist
 - [`AC`](scenarios/AC.md): 39. API contract
 - [`PA`](scenarios/PA.md): 40. Proxy auth
-- [`CR`](scenarios/CR.md): 41. Config reload
+- [`RP`](scenarios/RP.md): 41. Restart safety
+- [`CR`](scenarios/CR.md): 42. Config reload
 
 ## Adding a scenario
 

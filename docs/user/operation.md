@@ -306,7 +306,9 @@ hand as repo admin:
 2. Read the diff yourself; no review gate stands behind this merge.
 3. Merge the PR as repo admin, bypassing the required `fanin/review` check.
 4. Build `fanind` from the merged main and deploy it.
-5. Restart fanind (see [Starting fanind](#starting-fanind)); the fixed daemon takes over and gates the next PRs.
+5. Wait until `fanin deploy ready` prints `ready` (it names a merge, post-merge hook or spawn in flight; live workers,
+   timers and open questions survive the restart) and restart fanind (see [Starting fanind](#starting-fanind)); the
+   fixed daemon adopts the live runs and gates the next PRs.
 6. Run `fanin doctor` and fix anything it reports.
 
 This is only for a fix of fanind itself. A PR that touches anything else waits for the daemon's review, however

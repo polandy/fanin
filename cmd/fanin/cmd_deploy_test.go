@@ -71,12 +71,15 @@ func TestDeployRecord(t *testing.T) {
 	}
 }
 
-// see SCENARIOS DP-3: the deploy waits while a task is in post-merge or a live lock exists, and goes when idle.
-func TestDeployIdle(t *testing.T) {
+// readyLine is what fanin deploy ready prints when a restart is safe.
+const readyLine = "ready\n"
+
+// see SCENARIOS DP-3: the deploy waits while a task is in post-merge, and goes when nothing is mid-flight.
+func TestDeployReady(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != "idle\n" {
-		t.Fatalf("idle store: exit %d, out %q, stderr %s", code, out, errOut)
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	ctx := context.Background()
 	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -92,14 +95,14 @@ func TestDeployIdle(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle")
-	if code == cli.ExitOK || !strings.Contains(errOut, "m1 is in post-merge") {
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	if code == cli.ExitOK || !strings.Contains(errOut, "task m1 is in post-merge") {
 		t.Fatalf("post-merge task: exit %d, stderr %q", code, errOut)
 	}
 }
 
-// see SCENARIOS DP-3: a live project lock blocks the deploy, a stale one does not.
-func TestDeployIdleLocks(t *testing.T) {
+// see SCENARIOS DP-3: a live project lock blocks the deploy, a stale one does not; every blocker is named.
+func TestDeployReadyLocks(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url}
 	ctx := context.Background()
@@ -107,23 +110,72 @@ func TestDeployIdleLocks(t *testing.T) {
 	if err := st.AcquireLock(ctx, store.LockRequest{Project: projGamma, Holder: "r0", Lease: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != "idle\n" {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("stale lock: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	st, _, url = startDaemon(t)
-	fillStatus(t, st) // alpha's lock is held by the live run r1; gamma's is stale
-	code, _, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "idle")
-	if code == cli.ExitOK || !strings.Contains(errOut, "project alpha is locked by r1") {
+	fillStatus(t, st) // alpha's lock is held by r1, which is still starting; gamma's is stale
+	code, _, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "ready")
+	for _, want := range []string{"project alpha is locked by r1", "run r1 of task a1 is starting"} {
+		if code == cli.ExitOK || !strings.Contains(errOut, want) {
+			t.Errorf("live lock: exit %d, stderr %q, want %q", code, errOut, want)
+		}
+	}
+	if strings.Contains(errOut, "gamma") {
+		t.Errorf("stderr %q names the stale lock", errOut)
+	}
+}
+
+// see SCENARIOS DP-5: a run whose spawn is in flight blocks the deploy; a working run is restart-safe (RP-1).
+func TestDeployReadyStartingRun(t *testing.T) {
+	st, _, url := startDaemon(t)
+	env := map[string]string{envURL: url}
+	ctx := context.Background()
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, ""); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "a1", Number: 1, State: model.RunStarting})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	if code == cli.ExitOK || !strings.Contains(errOut, "run r1 of task a1 is starting") {
+		t.Fatalf("starting run: exit %d, stderr %q", code, errOut)
+	}
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunState(ctx, "r1", model.RunWorking, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("working run: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+}
+
+// see SCENARIOS DP-3: deploy idle is the former name of the same check.
+func TestDeployIdleAlias(t *testing.T) {
+	st, _, url := startDaemon(t)
+	env := map[string]string{envURL: url}
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+	fillStatus(t, st)
+	if code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code == cli.ExitOK ||
+		!strings.Contains(errOut, "project alpha is locked by r1") {
 		t.Fatalf("live lock: exit %d, stderr %q", code, errOut)
 	}
 }
 
-// see SCENARIOS DP-3: an unreachable daemon is an error, never idle.
-func TestDeployIdleUnreachable(t *testing.T) {
+// see SCENARIOS DP-3: an unreachable daemon is an error, never ready.
+func TestDeployReadyUnreachable(t *testing.T) {
 	srv := httptest.NewServer(nil)
 	url := srv.URL
 	srv.Close()
-	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "idle")
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "deploy", "ready")
 	if code == cli.ExitOK || out != "" || !strings.Contains(errOut, "read the snapshot") {
 		t.Fatalf("unreachable: exit %d, out %q, stderr %q", code, out, errOut)
 	}

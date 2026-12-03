@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -122,27 +121,6 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 			}
 		})
 	})
-	return nil
-}
-
-// FooterWait is the pause between two looks at a footer-held stop: every wait fits into one stall_after.
-func FooterWait(p config.Project) time.Duration {
-	return p.StallAfter.Std() / (MaxFooterWaits + 1)
-}
-
-// awaitFooter counts one more wait for a live background footer and looks again one FooterWait later.
-func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run) error {
-	now := s.d.Clock.Now()
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		run.Budget.FooterWaits++
-		if err := tx.SetRunCounts(ctx, run.ID, run.Budget); err != nil {
-			return err
-		}
-		return armTimers(ctx, tx, p, run.TaskID, now, TimerAwait)
-	})
-	if err != nil {
-		return fmt.Errorf("sched: await the footer of run %s: %w", run.ID, err)
-	}
 	return nil
 }
 

@@ -716,6 +716,30 @@ A stop by ctx is never a task failure:
 - a run whose start is still running stays starting;
 - a live run stays as it is.
 
+### Restart at any time (RP-1 to RP-7, DP-5)
+
+fanind may be restarted at any time; a deploy waits only for what `fanin deploy ready` names. The restart changes
+nothing of the following, because every piece of it is a store row or a terminal that outlives the daemon:
+
+- **Live runs** keep their terminal (RP-1). The stored handle is observed again, no second worker is spawned and no
+  `name_taken` run appears; `fanin deploy ready` lists a `starting` run, whose spawn is the one thing in flight that
+  cannot be adopted (SP-20, DP-5).
+- **Timers** (`stall`, `timeout`, `await`, `ci_hold`, the gate's `wait` and `poll`) keep their due times; only
+  missing ones are armed again (RP-1). The footer-wait ladder keeps its step (RP-2): an `await` timer that fires
+  before the adopted worker's status was read again looks again one FooterWait later instead of ending the step,
+  and the idle status hc re-emits on re-observe counts no second wait while an `await` timer is armed.
+- **Open questions** stay open and are not asked again (RP-3): the re-emitted dialog maps to the same question, and
+  the owner's answer still reaches the pane.
+- **Gates** resume where they were (RP-4): a `wait` on pending CI fires at its stored due time and the restart is
+  never a red. The gate's PR read, a review in flight (RP-5), the head read, delivery and the pre-go check are run
+  again, which is safe because each is idempotent.
+- **A merge in flight** is finished once, never lost or run twice (RP-6): `Merging` in the loop state resumes the
+  merge, which reads the PR first and only runs the post-merge hook when the PR is already merged (`mergedBefore`).
+  The `fanin deploy ready` check still names a live project lock and a task in `post_merge`, because the forge call
+  or the hook itself is cut off by the restart and only redone, not resumed.
+- **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
+  gates once and merges once.
+
 ### Activity leases (WD-9)
 
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
@@ -809,6 +833,8 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - A restart loses at most the head read, delivery, gate turn, pre-go check or review in flight; each is read or run
   again. The CI fix nudges of a stop between the merge record and the nudges, and the owner note of a hook that
   failed just before the stop are not resumed.
+- A plain idle status (no background footer) re-emitted on re-observe right after a `continue` nudge climbs to the
+  next ladder step one FooterWait early; the footer wait itself is restart-safe (RP-2).
 
 ## Open
 

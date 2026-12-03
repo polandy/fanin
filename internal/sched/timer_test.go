@@ -395,6 +395,7 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 		if _, err := svc.Answer(h.t.Context(), "a1", "1", owner.Ref{}); err != nil {
 			t.Fatal(err)
 		}
+		h.quiet() // the loop applied the answer before the clock moves
 		h.advance(stallAfter - time.Minute)
 		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
 			t.Fatalf("prompts %v after the answer = %q, want none yet", stallAfter-time.Minute, got)
