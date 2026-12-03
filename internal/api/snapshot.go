@@ -321,5 +321,5 @@ func holdDTO(h model.Hold) wire.Hold {
 // eventDTO is the wire form of ev; a gate verdict's detail is its verdict line (SCENARIOS UI-11).
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
-		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev)}
+		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev), Actor: ev.Actor}
 }
