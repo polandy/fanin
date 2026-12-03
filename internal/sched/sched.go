@@ -161,6 +161,8 @@ type Scheduler struct {
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
+	// slotWaits are the gate returns that wait for a free slot (SCENARIOS CH-10).
+	slotWaits map[model.TaskID]*slotWait
 	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
 	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
@@ -204,7 +206,7 @@ func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
-		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
+		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},

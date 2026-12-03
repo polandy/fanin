@@ -100,7 +100,7 @@ Project-only keys (not allowed under `defaults`):
 | `path` | absolute path | required | the clone on its host |
 | `host` | name | required | `local` or a host of `hosts.yaml` |
 | `forge` | name | required | a forge of `forges.yaml` |
-| `max_parallel` | integer ≥ 1 | required | runs at once; replaces lanes (LN-2) |
+| `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
@@ -143,7 +143,7 @@ Settings, in a project file or under `defaults`:
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run (WD-1) |
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
-| `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8) |
+| `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
 | `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts and the owner is asked (CH-8) |
 | `loop_stall_after` | duration | `30m` | a project with a ready task, no worker and no event this long opens a stalled-loop owner question (WD-13) |
 | `auto_answer` | bool | `true` | fanind answers a routine `stuck` question (`resume`, `retry gate`) with its recommendation after `auto_answer_grace` (OA-23, OA-25) |

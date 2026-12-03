@@ -270,6 +270,11 @@ type ProjectInfo struct {
 	// MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
 	MaxActivePRs int `json:"max_active_prs,omitempty"`
 	MaxParkedPRs int `json:"max_parked_prs,omitempty"`
+	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
+	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
+	SlotsUsed int `json:"slots_used"`
+	ActivePRs int `json:"active_prs"`
+	ParkedPRs int `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.

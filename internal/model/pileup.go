@@ -157,3 +157,18 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	}
 	return Admission{Admit: true}
 }
+
+// HoldsSlot reports whether run r of task t counts against max_parallel (SCENARIOS CH-9, AW-30): the worker must be
+// starting, working or stalled, so a task that waits on the owner, gates or merges takes no slot.
+func HoldsSlot(t Task, r Run) bool {
+	switch r.State {
+	case RunStarting, RunWorking, RunStalled:
+	default:
+		return false
+	}
+	switch t.State {
+	case TaskNeedsOwner, TaskPaused, TaskGating, TaskPostMerge:
+		return false
+	}
+	return true
+}

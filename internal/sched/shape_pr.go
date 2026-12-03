@@ -198,6 +198,9 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err
 		}
+		if _, waits := s.slotWaits[run.TaskID]; waits {
+			return nil
+		}
 		return s.redVerdict(ctx, p, run, v, res)
 	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
@@ -281,6 +284,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			}
 			return s.toOwner(ctx, p, run, model.TaskPaused, detail)
 		}
+		if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
+			return err
+		}
 		hint := s.reviewHint(ctx, p, run, pr, why)
 		key := reviewKey(res.Head, hint)
 		if s.nudgedReview[run.ID].key == key {
@@ -306,6 +312,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 				"merge origin/%s by hand", paused, n, p.Base))
 		}
 		name = prompt.NudgeConflict
+	}
+	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
+		return err
 	}
 	if cur.Budget.FixRounds >= DiagnosisAfterFixRounds {
 		if started, err := s.diagnose(ctx, p, cur, why); err != nil || started {

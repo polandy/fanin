@@ -41,7 +41,7 @@ func runConfig(ctx context.Context, g Globals, out cli.Output, args []string) er
 	return cli.Usagef("unknown config subcommand %q; use validate, effective or reload", args[0])
 }
 
-// configValidate loads the directory and prints one ok line; an invalid config is an error naming file, key
+// configValidate loads the directory and prints one ok line and a warning for each setting that defeats its purpose; an invalid config is an error naming file, key
 // path and rule.
 func configValidate(g Globals, out cli.Output, args []string) error {
 	if len(args) > 1 {
@@ -59,6 +59,9 @@ func configValidate(g Globals, out cli.Output, args []string) error {
 		return err
 	}
 	out.Printf("%s: ok (%d projects)\n", dir, len(cfg.Projects))
+	for _, w := range cfg.Warnings() {
+		out.Printf("warning: %s\n", w)
+	}
 	return nil
 }
 

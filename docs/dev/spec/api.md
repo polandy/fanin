@@ -118,6 +118,7 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 | Field | Source | Empty when |
 |---|---|---|
 | `name` | the project name | never |
+| `slots_used`, `active_prs`, `parked_prs` | the store: runs in `starting`, `working` or `stalled` of tasks that are not waiting on the owner, gating or in post_merge; PRs by class (CH-12) | never |
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |

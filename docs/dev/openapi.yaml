@@ -1400,7 +1400,7 @@ components:
       description: >-
         ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6).
         When Error is set the config part is empty; Name, Paused and the derived colour are always there.
-      required: [name, max_parallel, paused, color, color_source]
+      required: [name, max_parallel, slots_used, active_prs, parked_prs, paused, color, color_source]
       properties:
         name:
           type: string
@@ -1418,6 +1418,14 @@ components:
           type: integer
           description: 'MaxActivePRs and MaxParkedPRs are the project''s PR limits (SCENARIOS CH-8); 0 reads as the default.'
         max_parked_prs:
+          type: integer
+        slots_used:
+          type: integer
+          description: 'SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).'
+        active_prs:
+          type: integer
+          description: 'ActivePRs and ParkedPRs count the project''s open PRs by class, apart from the slots (SCENARIOS CH-12).'
+        parked_prs:
           type: integer
         paused:
           type: boolean
