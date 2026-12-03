@@ -26,3 +26,7 @@ __pycache__/
 # Render check output and Node deps (scripts/render)
 /render/
 /scripts/render/node_modules/
+
+# Local go build output
+/fanind
+/fanin

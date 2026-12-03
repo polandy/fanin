@@ -264,9 +264,11 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, cfg config.
 		}
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
+	swept := startSweep(loopCtx, cfg, st, sd.Worktrees, log, d)
 	return func() {
 		stop()
 		<-done
+		<-swept
 	}, nil
 }
 

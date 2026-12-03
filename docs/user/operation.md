@@ -442,3 +442,12 @@ manifest. A new session is told its branch, base and open PR.
   a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
+
+## Worktrees and logs
+
+fanind removes the worktree and run directory of a `done` or `canceled` task 7 days after its last change, but only a
+worktree that is clean and fully pushed. A dirty or unpushed one stays; fanind logs a warning with its path.
+
+`fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
+when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then
+remove trees by hand with `git worktree remove`.
