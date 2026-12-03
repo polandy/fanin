@@ -35,6 +35,11 @@ func (h *harness) liftHolds() {
 	})
 }
 
+const (
+	fixTitle    = "fix"
+	tableTimers = "timers"
+)
+
 // see SCENARIOS WD-14
 func TestLivenessInvariant(t *testing.T) {
 	t.Run("WD-14_a_ready_task_behind_a_stop_hold_with_no_question_is_raised_in_the_same_step", func(t *testing.T) {
@@ -160,7 +165,7 @@ func runLivenessProperty(t *testing.T, seed uint64) {
 			events = append(events, "stop hold")
 		case 3:
 			fix := id("f")
-			h.addTask(model.Task{ID: fix, Title: "fix", Prompt: "fix", OwnerTask: true, FixLane: true})
+			h.addTask(model.Task{ID: fix, Title: fixTitle, Prompt: fixTitle, OwnerTask: true, FixLane: true})
 			h.setHold(model.HoldCI, fix)
 			events = append(events, "ci hold with fix "+string(fix))
 		case 4:
@@ -199,7 +204,7 @@ func (h *harness) livenessViolation() string {
 }
 
 func TestLivenessUnreadableStore(t *testing.T) {
-	for _, table := range []string{"holds", "timers", "owner_questions"} {
+	for _, table := range []string{"holds", tableTimers, "owner_questions"} {
 		t.Run("WD-14_an_unreadable_"+table+"_table_is_an_error_never_a_verdict", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.withOwner()
