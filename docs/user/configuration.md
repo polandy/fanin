@@ -101,7 +101,7 @@ On the owner's go, fanind squash-merges the PR through the same forge with the s
 a short summary of the PR description (checklists, test plan and setup sections left out) followed by
 `merge.trailers`. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
 is gated again. A PR title without a Conventional Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`,
-`test`, `ci`) is not merged and goes to the owner. The
+`test`, `ci`, `build`, `perf`, `style`, `revert`) is not merged and goes to the owner. The
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
 worktrees under `state/prego/`.
 

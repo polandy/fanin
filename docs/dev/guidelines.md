@@ -169,7 +169,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 | 1 | Worktree location: `.claude/worktrees/` (skipper-cd, JIT-Pack) vs `../<repo>-<slug>` (Stella, glissando, framehive, honeycomb) | `../fanin-<slug>`: the majority choice, and it keeps `.claude/` free of checkouts that test globs would pick up |
 | 2 | Attribution: banned (glissando, framehive, honeycomb) vs silent | Banned. It matches the current owner instruction |
 | 3 | Failing test as its own commit (honeycomb) vs "each commit passes tests" (glissando, JIT-Pack) | The failing test is its own `test:` commit (owner's step-0 list). Only the PR head and the squash must be green; the mirror runs on the head |
-| 4 | Commit types: the strict 7 (skipper) vs also `build`/`perf`/`revert` (Stella) vs `build` only from Dependabot | The 7 types (feat, fix, docs, chore, refactor, test, ci); `build:` only from Dependabot |
+| 4 | Commit types: the strict 7 (skipper) vs also `build`/`perf`/`revert` (Stella) vs `build` only from Dependabot | All Conventional Commit types (feat, fix, docs, chore, refactor, test, ci, build, perf, style, revert); hygiene never rewrites a valid title |
 | 5 | Who merges: agents never (honeycomb) vs per-PR grant (skipper, framehive, glissando) | Per-PR grant from the owner for the fanin repo itself. Note that this differs from fanin's runtime rules: GitHub projects auto-merge on green |
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
@@ -201,7 +201,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (
 - Never rebase, never force-push; to catch up, merge `origin/main` in.
 - `make ci` (inside `nix develop`) is green before every push. Then `/pr-review` on your own PR.
 - Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
-  (feat|fix|docs|chore|refactor|test|ci), no attribution lines.
+  (feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
 - Docs: `docs/user/` (install, operation, configuration) and `docs/dev/` only.

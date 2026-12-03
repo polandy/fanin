@@ -10,7 +10,7 @@ import (
 const SummaryMaxLines = 12
 
 // CommitTypes are the Conventional Commit types a squash subject may start with.
-var CommitTypes = []string{"feat", "fix", "docs", "chore", "refactor", "test", "ci"}
+var CommitTypes = []string{"feat", "fix", "docs", "chore", "refactor", "test", "ci", "build", "perf", "style", "revert"}
 
 var (
 	titleRe     = regexp.MustCompile(`^(` + strings.Join(CommitTypes, "|") + `)(\([^)]+\))?!?: \S`)
