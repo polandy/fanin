@@ -16,6 +16,8 @@
             pkgs.golangci-lint
             pkgs.govulncheck
             pkgs.shellcheck
+            pkgs.actionlint
+            pkgs.zizmor
             pkgs.gnumake
             pkgs.git
           ];
