@@ -18,12 +18,14 @@ const (
 	hookTimeout  = 5 * time.Second
 	// guardTimeout bounds a guard hook, which may run the whole verify tier; Claude Code's own hook timeout is shorter.
 	guardTimeout = 4 * time.Hour
+	// permissionTimeout bounds a permission hook, which waits while the owner decides.
+	permissionTimeout = 24 * time.Hour
 )
 
 func init() {
 	register(Command{
 		Name: "worker-hook",
-		Summary: "Claude Code hook of a fanin worker: send the heartbeat (tool), stop, session end (end), guard (Bash command) or start signal " +
+		Summary: "Claude Code hook of a fanin worker: send the heartbeat (tool), stop, session end (end), guard (Bash command), start or permission (prompt) signal " +
 			"for the run whose mcp.json is the second argument",
 		Run: runWorkerHook,
 	})
@@ -32,7 +34,7 @@ func init() {
 // runWorkerHook never returns a usage error: exit 2 would block the tool call or the stop the hook belongs to.
 func runWorkerHook(ctx context.Context, _ Globals, out cli.Output, args []string) error {
 	if len(args) != 2 {
-		return errors.New("worker-hook takes two arguments, the event (tool, stop, end, guard or start) and the run's mcp.json; " +
+		return errors.New("worker-hook takes two arguments, the event (tool, stop, end, guard, start or permission) and the run's mcp.json; " +
 			"fanind puts it in the run's settings")
 	}
 	env, err := faninmcp.ReadRunEnv(args[1])
@@ -55,8 +57,11 @@ func runWorkerHook(ctx context.Context, _ Globals, out cli.Output, args []string
 		return fmt.Errorf("worker-hook: %w", err)
 	}
 	limit := hookTimeout
-	if h.Event == faninmcp.HookGuard {
+	switch h.Event {
+	case faninmcp.HookGuard:
 		limit = guardTimeout
+	case faninmcp.HookPermission:
+		limit = permissionTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()

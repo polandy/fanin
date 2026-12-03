@@ -59,8 +59,16 @@ const (
 	QuestionParked QuestionKind = "parked"
 )
 
+// QuestionPermission is a permission prompt of the worker that its project's allowlist does not cover; the answer
+// goes back as the permission hook's decision (see SCENARIOS PM-4).
+const QuestionPermission QuestionKind = "permission"
+
+// AnswerInResult reports whether the answer to a question of kind k travels back in a tool or hook result, so that
+// nothing is typed into the worker's pane.
+func (k QuestionKind) AnswerInResult() bool { return k == QuestionTool || k == QuestionPermission }
+
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionStalled, QuestionParked}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

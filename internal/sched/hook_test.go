@@ -120,7 +120,8 @@ func TestRunSettingsInstallHooks(t *testing.T) {
 	}
 	readJSONFile(t, paths.Settings, &got)
 	want := map[string]faninmcp.HookEvent{"PreToolUse": faninmcp.HookTool, "PostToolUse": faninmcp.HookTool,
-		"Stop": faninmcp.HookStop, "SessionEnd": faninmcp.HookEnd, "SessionStart": faninmcp.HookStart}
+		"Stop": faninmcp.HookStop, "SessionEnd": faninmcp.HookEnd, "SessionStart": faninmcp.HookStart,
+		"PermissionRequest": faninmcp.HookPermission}
 	if len(got.Hooks) != len(want) {
 		t.Errorf("hook events = %v, want %v", got.Hooks, want)
 	}
@@ -132,8 +133,12 @@ func TestRunSettingsInstallHooks(t *testing.T) {
 		}
 		hk := groups[0].Hooks[0]
 		cmd := "'fanin' worker-hook " + string(signal) + " '" + paths.MCPConfig + "'"
-		if hk.Type != HookType || hk.Command != cmd || hk.Timeout != HookTimeoutSec {
-			t.Errorf("%s hook = %+v, want %s %q timeout %d", event, hk, HookType, cmd, HookTimeoutSec)
+		timeout := HookTimeoutSec
+		if signal == faninmcp.HookPermission {
+			timeout = PermissionWait
+		}
+		if hk.Type != HookType || hk.Command != cmd || hk.Timeout != timeout {
+			t.Errorf("%s hook = %+v, want %s %q timeout %d", event, hk, HookType, cmd, timeout)
 		}
 		if strings.Contains(hk.Command, string(run.Token)) {
 			t.Errorf("%s hook carries the token: %q", event, hk.Command)

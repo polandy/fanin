@@ -92,6 +92,20 @@
         "post_merge_hook_timeout": {"description": "a post_merge_hook past this is killed and counts as failed (MG-10)", "$ref": "#/$defs/duration", "default": "30m"},
         "verify_timeout": {"description": "a fanin_verify step past this is killed and counts as timed out; a heavy step waits at most this long for the host lease (AW-18, AW-19)", "$ref": "#/$defs/duration", "default": "15m"},
         "push_verify_timeout": {"description": "the push guard hook runs the verify steps before a worker's git push and is killed past this; set it above the whole suite (GD-1)", "$ref": "#/$defs/duration", "default": "45m"},
+        "permissions": {
+          "description": "what fanind approves of a worker's permission prompts; any other prompt becomes an owner question (PM-1)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "description": "Claude Code permission rules, Tool or Tool(pattern): * matches any run of characters; a Bash, Edit or Write rule must name commands or paths; replaces the default list (PM-1)",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1},
+              "default": ["Read", "Glob", "Grep", "Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)", "Bash(ls*)", "mcp__fanin"]
+            }
+          }
+        },
         "merge": {
           "type": "object",
           "additionalProperties": false,

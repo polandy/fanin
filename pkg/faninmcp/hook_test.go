@@ -63,3 +63,36 @@ func TestHookAnswerOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestPermissionHook(t *testing.T) {
+	t.Run("PM-6_input_carries_the_tool_and_its_command_or_path", func(t *testing.T) {
+		for _, tc := range []struct{ name, in, tool, input string }{
+			{"bash", `{"tool_name":"Bash","tool_input":{"command":"rm -rf x"}}`, "Bash", "rm -rf x"},
+			{"edit", `{"tool_name":"Edit","tool_input":{"file_path":"/w/a.go"}}`, "Edit", "/w/a.go"},
+			{"glob", `{"tool_name":"Glob","tool_input":{"pattern":"**/*.go","path":"/w"}}`, "Glob", "/w"},
+			{"mcp", `{"tool_name":"mcp__x__y","tool_input":{"a":1}}`, "mcp__x__y", ""},
+		} {
+			h, err := ParseHookInput(HookPermission, []byte(tc.in))
+			if err != nil || h.Event != HookPermission || h.Tool != tc.tool || h.Input != tc.input {
+				t.Errorf("%s: ParseHookInput = %+v, %v; want tool %q input %q", tc.name, h, err, tc.tool, tc.input)
+			}
+		}
+	})
+	t.Run("PM-6_allow_prints_a_permission_request_decision", func(t *testing.T) {
+		got := HookAnswer{Allow: true}.Output(HookPermission).Specific
+		if got.HookEventName != HookNamePermission || got.Decision == nil || got.Decision.Behavior != HookBehaviorAllow {
+			t.Errorf("output = %+v, want an allow decision", got)
+		}
+	})
+	t.Run("PM-6_deny_prints_the_reason", func(t *testing.T) {
+		got := HookAnswer{Deny: true, Reason: "no"}.Output(HookPermission).Specific
+		if got.Decision == nil || got.Decision.Behavior != HookBehaviorDeny || got.Decision.Message != "no" {
+			t.Errorf("output = %+v, want a deny decision with the reason", got)
+		}
+	})
+	t.Run("PM-6_no_verdict_prints_nothing_so_the_dialog_stays", func(t *testing.T) {
+		if got := (HookAnswer{}).Output(HookPermission); got != (HookSpecificOutput{}) {
+			t.Errorf("output = %+v, want none", got)
+		}
+	})
+}

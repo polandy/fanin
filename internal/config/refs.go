@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/allowrule"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -93,6 +94,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := checkModelRules(path, p, kind); err != nil {
 		return err
 	}
+	if err := checkPermissions(path, p); err != nil {
+		return err
+	}
 	if p.Model != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)
@@ -132,6 +136,17 @@ func checkVerifyRun(path string, p Project) error {
 		if err := scope.Validate([]string{g}); err != nil {
 			return refErr(path, pointer("/"+keyVerifyRun+"/required_for", fmt.Sprint(i)), g, ruleGlob,
 				"no valid glob ("+err.Error()+")", "give a repo-relative path or glob such as web/**")
+		}
+	}
+	return nil
+}
+
+// checkPermissions refuses a permissions.allow entry that is malformed or approves every command or path.
+func checkPermissions(path string, p Project) error {
+	for i, entry := range p.Permissions.Allow {
+		if _, err := allowrule.Parse(entry); err != nil {
+			return refErr(path, pointer("/permissions/allow", fmt.Sprint(i)), entry, ruleAllowRule,
+				"no valid allowlist rule ("+err.Error()+")", "write Tool or Tool(pattern), such as Bash(make lint*)")
 		}
 	}
 	return nil

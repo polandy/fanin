@@ -64,6 +64,17 @@ settings:
       heavy: true
   verify_timeout: 15m0s # default
   push_verify_timeout: 45m0s # default
+  permissions:
+    allow: # default
+      - Read
+      - Glob
+      - Grep
+      - Bash(git status*)
+      - Bash(git diff*)
+      - Bash(git log*)
+      - Bash(git show*)
+      - Bash(ls*)
+      - mcp__fanin
 host:
   name: local # built-in
   local: true # built-in

@@ -235,6 +235,17 @@ other PR once CI is green, with `review_model`; with `review_kind: opencode` ope
 after the push. `oc_merge` decides whether a green PR merges. A missing remote, a refused push or a failed sandbox
 review makes the task needs-owner with an `ERROR` naming the cause.
 
+## Permission questions
+
+A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
+`permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
+and records a `permission_approved` event with the exact call. A prompt that no entry covers is never approved
+automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
+waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
+The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline
+and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
+an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).
+
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle

@@ -202,3 +202,35 @@ func TestHookGuard(t *testing.T) {
 
 // pushCmd is the command the guard tests send.
 const pushCmd = "git push"
+
+type fakePermissions struct {
+	got faninmcp.Hook
+	ans faninmcp.HookAnswer
+}
+
+func (f *fakePermissions) Decide(_ context.Context, _ model.RunID, _ string, h faninmcp.Hook) (faninmcp.HookAnswer, error) {
+	f.got = h
+	return f.ans, nil
+}
+
+func TestHookPermission(t *testing.T) {
+	t.Run("PM-4_permission_event_goes_to_the_permission_service", func(t *testing.T) {
+		e := newEnv(t)
+		p := &fakePermissions{ans: faninmcp.HookAnswer{Allow: true}}
+		e.svc.UsePermissions(p)
+		h := faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Bash", Input: "git status"}
+		if ans := e.hook(t, h); !ans.Allow || p.got != h {
+			t.Errorf("answer = %+v, service got %+v; want Allow for %+v", ans, p.got, h)
+		}
+	})
+	t.Run("PM-4_without_a_permission_service_the_dialog_stays", func(t *testing.T) {
+		e := newEnv(t)
+		ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Bash", Input: "git status"})
+		if ans != (faninmcp.HookAnswer{}) {
+			t.Errorf("answer = %+v, want none", ans)
+		}
+		if got := e.details(t, model.EventProgress); len(got) != 0 {
+			t.Errorf("progress = %q, want no heartbeat from a permission prompt", got)
+		}
+	})
+}
