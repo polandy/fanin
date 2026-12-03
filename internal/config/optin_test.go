@@ -36,12 +36,12 @@ func optInProject(t *testing.T, extra string) (Config, Project) {
 // an opt-in model; the owner's explicit model does.
 func TestOptInModelNeverChosenByRules(t *testing.T) {
 	cfg, p := optInProject(t, rulesBlock)
-	for _, shape := range []string{"pr", "analysis", "decision", "plan"} {
+	for _, shape := range []string{"pr", shapeAnalysis, shapeDecision, "plan"} {
 		for _, f := range []ModelFacts{
 			{Shape: shape},
 			{Shape: shape, Upgrade: true},
-			{Shape: shape, Labels: []string{"risky", labelCheap}},
-			{Shape: shape, Paths: []string{"internal/sched/x.go"}},
+			{Shape: shape, Labels: []string{labelRisky, labelCheap}},
+			{Shape: shape, Paths: []string{pathSchedX}},
 			{Shape: shape, Picked: modelOpus},
 		} {
 			got, err := cfg.ChooseModel(p, f)

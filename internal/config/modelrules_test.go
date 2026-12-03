@@ -6,7 +6,13 @@ import (
 	"testing"
 )
 
-const labelCheap = "cheap"
+const (
+	labelCheap    = "cheap"
+	labelRisky    = "risky"
+	shapeAnalysis = "analysis"
+	shapeDecision = "decision"
+	pathSchedX    = "internal/sched/x.go"
+)
 
 const rulesBlock = `model_rules:
   shapes: {analysis: haiku, decision: opus}
@@ -38,10 +44,10 @@ func TestChooseModel(t *testing.T) {
 		wantModel string
 		wantRule  string
 	}{
-		{"MC-1_shape_default", ModelFacts{Shape: "analysis"}, modelHaiku, "shape:analysis"},
+		{"MC-1_shape_default", ModelFacts{Shape: shapeAnalysis}, modelHaiku, "shape:analysis"},
 		{"MC-1_shape_without_rule_keeps_kind_default", ModelFacts{Shape: "pr"}, modelSonnet, RuleDefault},
 		{"MC-1_flag", ModelFacts{Shape: "pr", Upgrade: true}, modelOpus, RuleFlag},
-		{"MC-1_label", ModelFacts{Shape: "pr", Labels: []string{"x", "risky"}}, modelOpus, "label:risky"},
+		{"MC-1_label", ModelFacts{Shape: "pr", Labels: []string{"x", labelRisky}}, modelOpus, "label:risky"},
 		{"MC-1_path", ModelFacts{Shape: "pr", Paths: []string{"internal/sched/dispatch.go"}}, modelOpus,
 			"path:internal/sched/**"},
 		{"MC-1_dir_path", ModelFacts{Shape: "pr", Paths: []string{"docs/user/x.md"}}, modelHaiku, "path:docs/"},
@@ -50,12 +56,12 @@ func TestChooseModel(t *testing.T) {
 		{"MC-2_flag_wins_over_label", ModelFacts{Shape: "pr", Upgrade: true, Labels: []string{labelCheap}}, modelOpus,
 			RuleFlag},
 		{"MC-2_label_wins_over_path", ModelFacts{Shape: "pr", Labels: []string{labelCheap},
-			Paths: []string{"internal/sched/x.go"}}, modelHaiku, "label:cheap"},
-		{"MC-2_first_listed_label_wins", ModelFacts{Shape: "pr", Labels: []string{labelCheap, "risky"}}, modelOpus,
+			Paths: []string{pathSchedX}}, modelHaiku, "label:cheap"},
+		{"MC-2_first_listed_label_wins", ModelFacts{Shape: "pr", Labels: []string{labelCheap, labelRisky}}, modelOpus,
 			"label:risky"},
-		{"MC-2_path_wins_over_shape", ModelFacts{Shape: "analysis", Paths: []string{"internal/sched/x.go"}}, modelOpus,
+		{"MC-2_path_wins_over_shape", ModelFacts{Shape: shapeAnalysis, Paths: []string{pathSchedX}}, modelOpus,
 			"path:internal/sched/**"},
-		{"MC-2_shape_wins_over_picked", ModelFacts{Shape: "decision", Picked: modelHaiku}, modelOpus, "shape:decision"},
+		{"MC-2_shape_wins_over_picked", ModelFacts{Shape: shapeDecision, Picked: modelHaiku}, modelOpus, "shape:decision"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := cfg.ChooseModel(p, tc.facts)
@@ -82,7 +88,7 @@ func TestChooseModel(t *testing.T) {
 	t.Run("MC-1_task_kind_refuses_a_rule_model_it_does_not_take", func(t *testing.T) {
 		p := p
 		p.WorkerKind = "headless"
-		_, err := cfg.ChooseModel(p, ModelFacts{Shape: "decision"})
+		_, err := cfg.ChooseModel(p, ModelFacts{Shape: shapeDecision})
 		if !errors.Is(err, ErrModel) || !strings.Contains(err.Error(), "opus") {
 			t.Errorf("ChooseModel = %v, want ErrModel naming opus", err)
 		}
