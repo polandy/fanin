@@ -22,6 +22,9 @@ import (
 // ProgressPrefix starts the progress note verify sends before each step and with the outcome.
 const ProgressPrefix = "verify: "
 
+// StepMirror names the one step of a project whose quality.mirror is its verify tier (SCENARIOS QL-4).
+const StepMirror = "mirror"
+
 // Refusals of a verify call; no command ran.
 var (
 	// ErrNotConfigured is a project without verify steps.
@@ -73,7 +76,8 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		return faninmcp.VerifyResult{}, err
 	}
 	p, ok := s.d.Config.Project(task.Project)
-	if !ok || len(p.Verify) == 0 {
+	steps := tierOf(p)
+	if !ok || len(steps) == 0 {
 		return faninmcp.VerifyResult{}, fmt.Errorf("%w: project %q; add verify steps to projects/%s.yaml or run the "+
 			"checks in the worktree", ErrNotConfigured, task.Project, task.Project)
 	}
@@ -85,7 +89,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
-	for _, step := range p.Verify {
+	for _, step := range steps {
 		if err := s.d.Runs.Progress(ctx, id, token, ProgressPrefix+step.Name); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
@@ -158,3 +162,11 @@ func excerpt(res runtime.Result) string {
 
 // utf8Start reports whether b starts a UTF-8 sequence.
 func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
+
+// tierOf is the project's verify tier: its quality.mirror as the one step when set, else its verify steps.
+func tierOf(p config.Project) []config.VerifyStep {
+	if p.Quality != nil && p.Quality.Mirror != "" {
+		return []config.VerifyStep{{Name: StepMirror, Run: p.Quality.Mirror}}
+	}
+	return p.Verify
+}

@@ -61,6 +61,22 @@
         "model": {"description": "model of the verify agent; empty means the worker's", "type": "string", "minLength": 1}
       }
     },
+    "quality": {
+      "description": "the project's quality ladder: the CI mirror command, its report and the files only the owner may loosen (SCENARIOS QL-1)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mirror"],
+      "properties": {
+        "preset": {"description": "check presets the project's quality setup is built from", "type": "array", "uniqueItems": true, "items": {"enum": ["go", "web-ts", "php", "nix", "shell"]}},
+        "mirror": {"description": "the one CI mirror command; the push hook and the gate run it with sh -c in the worktree", "type": "string", "minLength": 1},
+        "report": {"description": "name of the CI artifact that holds quality-report.json", "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "not": {"enum": [".", ".."]}},
+        "api_paths": {"description": "globs of the files that make up the project's API surface", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "guard_paths": {"description": "globs of files whose loosening needs the owner's go: lint config, Makefile, quality/**, exception lists, workflows", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "promote_after": {"description": "a finding seen this many times is promoted one rung down the ladder", "type": "integer", "minimum": 1, "default": 2},
+        "nightly": {"description": "nightly checks the project's CI runs", "type": "array", "uniqueItems": true, "items": {"enum": ["mutation", "bombadil", "formal"]}},
+        "auto_task_limit": {"description": "most tasks fanin opens by itself from quality findings at once", "type": "integer", "minimum": 1, "default": 3}
+      }
+    },
     "color": {"description": "the project's colour in every view; default derived from the project name (SCENARIOS UI-4, UI-5)", "enum": ["blue", "amber", "violet", "teal", "rose", "green", "orange", "cyan"]},
     "todo_file": {"description": "checklist the picker reads, relative to the checkout; default TODO.md", "type": "string", "minLength": 1, "pattern": "^[^/]"},
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}

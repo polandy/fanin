@@ -243,6 +243,8 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
+	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
 	TodoFile string `yaml:"todo_file,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).

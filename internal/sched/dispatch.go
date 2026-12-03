@@ -316,6 +316,9 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
 		Instructions: rules, Handover: handover}
+	if p.Quality != nil {
+		vars.Mirror = p.Quality.Mirror
+	}
 	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {
 		spec.Prompt, err = prompt.RenderWorker(prompt.Facts{Explicit: task.OwnerTask,
 			Continue: task.Branch != "" || handover != ""}, vars)
