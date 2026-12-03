@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fanin web splash P1</title>
+<!-- Reference animation for docs/dev/spec/web-splash.md. Self-contained: no external requests. -->
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #62666f; --line: #d8d8d8;
+  --mark: #12141A; --brand-amber: #E8930C; --ease: cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1014; --fg: #ECEEF2; --muted: #9aa0ab; --line: #2c313b; --mark: #ECEEF2; --brand-amber: #FFB020;
+}}
+:root[data-theme="dark"] {
+  color-scheme: dark; --bg: #0E1014; --fg: #ECEEF2; --muted: #9aa0ab; --line: #2c313b; --mark: #ECEEF2; --brand-amber: #FFB020;
+}
+:root[data-theme="light"] { color-scheme: light; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
+.ctl { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.ctl button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--fg); cursor: pointer; }
+.ctl output { color: var(--muted); align-self: center; margin-left: auto; }
+.stage { position: relative; height: 70vh; min-height: 320px; overflow: hidden; container-type: size; }
+.app { padding: 16px; }
+.app[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(--muted); }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.notice { margin: 16px; color: #b91c1c; }
+
+.splash { position: absolute; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3cqmin; animation: splash-fuse 0s 4s forwards; }
+@keyframes splash-fuse { to { visibility: hidden; } }
+.splash .row { display: flex; align-items: center; gap: 1.2cqmin; }
+.splash svg { display: block; overflow: visible; }
+.splash .mk { width: min(26cqmin, 120px); height: auto; }
+.splash .wm { height: min(13cqmin, 60px); width: auto; }
+@container (max-width: 480px) { .splash .row { flex-direction: column; } .splash .mk { width: 34cqmin; } .splash .wm { height: 11cqmin; } }
+.mk .w, .mk .dot { transform-box: view-box; transform-origin: 46px 32px; }
+.mk .w, .wm path { fill: var(--mark); }
+.mk .dot { fill: var(--brand-amber); }
+.splash .cap { margin: 0; font-size: max(12px, 3.2cqmin); color: var(--muted); }
+.splash[data-phase="wait"] .w1 { animation: p1in1 .52s var(--ease) .12s both, p1br1 1.3s ease-in-out .9s infinite alternate; }
+.splash[data-phase="wait"] .w2 { animation: p1in2 .52s var(--ease) .19s both, p1br2 1.3s ease-in-out .9s infinite alternate; }
+.splash[data-phase="wait"] .w3 { animation: p1in3 .52s var(--ease) .26s both, p1br3 1.3s ease-in-out .9s infinite alternate; }
+.splash[data-phase="wait"] .dot { transform: scale(0); }
+.splash[data-phase="wait"] .wm { animation: spRise .4s var(--ease) .4s both; }
+.splash[data-phase="wait"] .cap { animation: spRise .3s ease .7s both; }
+.splash[data-phase="settle"] { pointer-events: none; animation: spFade .22s ease .40s forwards; }
+.splash[data-phase="settle"] .w1 { animation: p1cl1 .18s var(--ease) both; }
+.splash[data-phase="settle"] .w3 { animation: p1cl3 .18s var(--ease) both; }
+.splash[data-phase="settle"] .dot { animation: p1pop .28s var(--ease) .12s both; }
+.splash[data-phase="settle"] .cap { animation: spFade .12s ease both; }
+.splash[data-phase="done"] { display: none; }
+.splash.reduce, .splash.reduce * { animation: none !important; }
+.splash.reduce .dot { transform: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .splash *, .splash[data-phase="settle"] { animation: none !important; }
+  .splash .dot { transform: none !important; }
+}
+@keyframes spFade { to { opacity: 0; } }
+@keyframes spRise { from { opacity: 0; transform: translateY(4px); } }
+@keyframes p1in1 { from { opacity: 0; transform: translate(-9px, -3px) rotate(-20deg); } }
+@keyframes p1in2 { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes p1in3 { from { opacity: 0; transform: translate(-9px, 3px) rotate(20deg); } }
+@keyframes p1br1 { to { transform: rotate(-5deg); } }
+@keyframes p1br2 { to { transform: translateX(-2px); } }
+@keyframes p1br3 { to { transform: rotate(5deg); } }
+@keyframes p1cl1 { from { transform: rotate(-4deg); } }
+@keyframes p1cl3 { from { transform: rotate(4deg); } }
+@keyframes p1pop { 0% { transform: scale(0); } 65% { transform: scale(1.22); } 100% { transform: scale(1); } }
+</style>
+</head>
+<body>
+<div class="ctl">
+  <button id="replay">replay</button>
+  <button id="deliver">deliver snapshot</button>
+  <button id="fail">snapshot error</button>
+  <button id="reduce" aria-pressed="false">reduced motion</button>
+  <button id="theme">theme: system</button>
+  <output id="log">wait</output>
+</div>
+<div class="stage" id="stage">
+  <div class="splash" id="splash" data-phase="wait" aria-hidden="true">
+    <div class="row">
+      <svg class="mk" viewBox="0 0 64 64" aria-hidden="true"><mask id="mkcut"><rect width="64" height="64" fill="#fff"/><circle cx="46" cy="32" r="11.5" fill="#000"/></mask>
+        <g mask="url(#mkcut)"><path class="w w1" d="M8 8L46 32L8 21Z"/><path class="w w2" d="M8 25.5L46 32L8 38.5Z"/><path class="w w3" d="M8 43L46 32L8 56Z"/></g>
+        <circle class="dot" cx="46" cy="32" r="7.5"/></svg>
+      <svg class="wm" viewBox="80 10 142 48" aria-hidden="true"><path d="M85.844 56.64V29.696H80.98V23.36H85.844V21.12Q85.844 16.512 88.436 13.856Q91.028 11.2 96.404 11.2H103.06V17.536H97.94Q94.1 17.536 94.1 21.568V23.36H102.612V29.696H94.1V56.64ZM115.476 57.408Q110.1 57.408 106.836 54.976Q103.572 52.544 103.572 48.064Q103.572 43.648 106.324 41.152Q109.076 38.656 114.708 37.568L126.036 35.328Q126.036 28.032 119.444 28.032Q116.5 28.032 114.772 29.408Q113.044 30.784 112.468 33.344L104.148 32.96Q105.172 27.584 109.14 24.64Q113.108 21.696 119.444 21.696Q126.74 21.696 130.484 25.376Q134.228 29.056 134.228 35.904V48.32Q134.228 49.664 134.708 50.176Q135.188 50.688 136.148 50.688H137.236V56.64Q136.148 56.896 134.228 56.896Q131.476 56.896 129.556 55.712Q127.636 54.528 127.124 51.392Q125.844 54.08 122.74 55.744Q119.636 57.408 115.476 57.408ZM117.14 51.456Q121.236 51.456 123.636 49.088Q126.036 46.72 126.036 42.816V40.896L117.204 42.688Q114.452 43.264 113.268 44.384Q112.084 45.504 112.084 47.296Q112.084 51.456 117.14 51.456ZM140.308 56.64V22.464H147.732L147.924 28.288Q149.332 24.768 152.052 23.232Q154.772 21.696 158.164 21.696Q163.796 21.696 166.804 25.312Q169.812 28.928 169.812 34.688V56.64H161.62V37.312Q161.62 32.96 160.308 30.656Q158.996 28.352 155.668 28.352Q152.34 28.352 150.42 30.656Q148.5 32.96 148.5 37.312V56.64ZM175.956 56.64V22.464H184.148V56.64ZM175.828 17.92V10.624H184.34V17.92ZM191.444 56.64V22.464H198.868L199.06 28.288Q200.468 24.768 203.188 23.232Q205.908 21.696 209.3 21.696Q214.932 21.696 217.94 25.312Q220.948 28.928 220.948 34.688V56.64H212.756V37.312Q212.756 32.96 211.444 30.656Q210.132 28.352 206.804 28.352Q203.476 28.352 201.556 30.656Q199.636 32.96 199.636 37.312V56.64Z"/></svg>
+    </div>
+    <p class="cap">Loading the snapshot…</p>
+  </div>
+  <div class="notice" id="notice" hidden>Cannot read the snapshot: 502 Bad Gateway. offline</div>
+  <main class="app" id="main" aria-busy="true"></main>
+</div>
+<script>
+'use strict';
+const SPLASH_SHOW_MS = 120, SPLASH_OUTRO_MAX_MS = 1200, SPLASH_WAIT_MAX_MS = 3000;
+const realClock = { now: () => performance.now(), after: (ms, fn) => { const id = setTimeout(fn, ms); return () => clearTimeout(id); } };
+
+function createSplash({ root, clock, reducedMotion }) {
+  let phase = '', t0 = 0, timers = [];
+  const set = (p) => { phase = p; root.dataset.phase = p; root.dispatchEvent(new CustomEvent('fanin:splash', { bubbles: true, detail: { phase: p } })); };
+  const done = () => { if (phase === 'done') return; timers.forEach((c) => c()); timers = []; set('done'); };
+  return {
+    start() {
+      t0 = clock.now(); set('wait');
+      timers.push(clock.after(SPLASH_WAIT_MAX_MS, () => { if (phase === 'wait') done(); }));
+    },
+    snapshot() {
+      if (phase !== 'wait') return;
+      if (clock.now() - t0 < SPLASH_SHOW_MS || reducedMotion.matches) return done();
+      set('settle');
+      root.addEventListener('animationend', (e) => { if (e.target === root) done(); });
+      timers.push(clock.after(SPLASH_OUTRO_MAX_MS, done));
+    },
+    error: done,
+    skip() { if (phase === 'wait' || phase === 'settle') done(); },
+  };
+}
+
+const main = document.getElementById('main');
+const notice = document.getElementById('notice'), log = document.getElementById('log');
+const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const forced = { matches: false };
+const reduced = { get matches() { return forced.matches || reduceQuery.matches; } };
+let splash;
+
+function replay() {
+  const old = document.getElementById('splash'), fresh = old.cloneNode(true);
+  old.replaceWith(fresh);
+  bind(fresh);
+}
+function bind(el) {
+  el.classList.toggle('reduce', forced.matches);
+  main.setAttribute('aria-busy', 'true'); main.innerHTML = ''; notice.hidden = true;
+  splash = createSplash({ root: el, clock: realClock, reducedMotion: reduced });
+  splash.start();
+}
+document.addEventListener('fanin:splash', (e) => { log.textContent = e.detail.phase; });
+document.getElementById('replay').onclick = (e) => { e.stopPropagation(); replay(); };
+document.getElementById('deliver').onclick = (e) => {
+  e.stopPropagation();
+  main.removeAttribute('aria-busy');
+  main.innerHTML = '<div class="card">? fanin-341 · asks you · Store migration</div><div class="card">✓ fanin-339 · your go · PR #74</div><div class="card">▶ fanin-344 · running · run 2</div>';
+  splash.snapshot();
+};
+document.getElementById('fail').onclick = (e) => { e.stopPropagation(); notice.hidden = false; main.removeAttribute('aria-busy'); splash.error(); };
+document.getElementById('reduce').onclick = (e) => {
+  e.stopPropagation(); forced.matches = !forced.matches;
+  e.currentTarget.setAttribute('aria-pressed', String(forced.matches)); replay();
+};
+const themes = ['system', 'light', 'dark'];
+document.getElementById('theme').onclick = (e) => {
+  e.stopPropagation();
+  const next = themes[(themes.indexOf(document.documentElement.dataset.theme || 'system') + 1) % themes.length];
+  if (next === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+  e.currentTarget.textContent = 'theme: ' + next;
+};
+document.getElementById('stage').addEventListener('click', () => splash.skip());
+document.addEventListener('keydown', () => splash.skip());
+bind(document.getElementById('splash'));
+</script>
+</body>
+</html>
