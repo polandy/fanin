@@ -52,7 +52,7 @@ func TestLoadVerifyRunRefusedVF2(t *testing.T) {
 			{"unknown_key", verifyRunSkillYAML + "  colour: blue\n", []string{"/verify_run", unknownKey}},
 			{"no_skill", "verify_run:\n  timeout: 5m\n", []string{"/verify_run", "skill"}},
 			{"bad_skill", "verify_run:\n  skill: ../x\n", []string{"/verify_run/skill"}},
-			{"bad_timeout", verifyRunSkillYAML + "  timeout: soon\n", []string{"/verify_run/timeout", "soon"}},
+			{"bad_timeout", verifyRunSkillYAML + "  timeout: later\n", []string{"/verify_run/timeout", "later"}},
 			{"empty_required_for", verifyRunSkillYAML + "  required_for: []\n", []string{"/verify_run/required_for"}},
 			{"bad_glob", verifyRunSkillYAML + "  required_for: [\"docs/[\"]\n",
 				[]string{"/verify_run/required_for/0", ruleGlob}},

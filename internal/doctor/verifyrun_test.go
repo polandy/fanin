@@ -13,6 +13,8 @@ const (
 	lsTreeAlpha = "git -C /r/alpha ls-tree"
 )
 
+const lsTreeVerifyWeb = "040000 tree abc\t.claude/skills/verify-web\n"
+
 func withVerifyRun(files map[string]string) { files["projects/alpha.yaml"] = verifyAlpha }
 
 // TestDoctorVerifySkillVF5 covers SCENARIOS VF-5: the skill dir must exist on the base branch, else FAIL.
@@ -20,7 +22,7 @@ func TestDoctorVerifySkillVF5(t *testing.T) {
 	t.Run("VF-5_verify_skill_row", func(t *testing.T) {
 		t.Run("present", func(t *testing.T) {
 			r := healthy()
-			r.answers[lsTreeAlpha] = "040000 tree abc\t.claude/skills/verify-web\n"
+			r.answers[lsTreeAlpha] = lsTreeVerifyWeb
 			row := find(t, run(t, writeConfig(t, withVerifyRun), r, env), doctor.CheckVerifySkill, projAlpha)
 			if row.Status != doctor.OK {
 				t.Errorf("row = %+v, want ok", row)
@@ -61,7 +63,7 @@ func TestDoctorVerifySkillVF5(t *testing.T) {
 func TestDoctorVerifyHostVF6(t *testing.T) {
 	t.Run("VF-6_verify_host_row", func(t *testing.T) {
 		r := healthy()
-		r.answers[lsTreeAlpha] = "040000 tree abc\t.claude/skills/verify-web\n"
+		r.answers[lsTreeAlpha] = lsTreeVerifyWeb
 		res := run(t, writeConfig(t, withVerifyRun), r, env)
 		row := find(t, res, doctor.CheckVerifyHost, projAlpha)
 		if row.Status != doctor.Fail || !strings.Contains(row.Detail, "/r/alpha") {
@@ -69,7 +71,7 @@ func TestDoctorVerifyHostVF6(t *testing.T) {
 		}
 		dir := t.TempDir()
 		r = healthy()
-		r.answers["git -C "+dir+" ls-tree"] = "040000 tree abc\t.claude/skills/verify-web\n"
+		r.answers["git -C "+dir+" ls-tree"] = lsTreeVerifyWeb
 		r.answers["git -C "+dir+" remote"] = "git@github.com:acme/alpha.git\n"
 		cfg := writeConfig(t, func(f map[string]string) {
 			f["projects/alpha.yaml"] = strings.Replace(verifyAlpha, "/r/alpha", dir, 1)
