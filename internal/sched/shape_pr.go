@@ -288,6 +288,11 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		name = prompt.NudgeConflict
 	}
+	if cur.Budget.FixRounds >= DiagnosisAfterFixRounds {
+		if started, err := s.diagnose(ctx, p, cur, why); err != nil || started {
+			return err
+		}
+	}
 	b := cur.Budget
 	b.FixRounds++
 	if reason := spent(b, p.Budgets); reason != "" {
