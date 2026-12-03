@@ -133,7 +133,7 @@ func TestCheckInputErrors(t *testing.T) {
 
 func TestRepoScenariosAreCovered(t *testing.T) {
 	res, err := Check(Options{
-		Scenarios:  "../../docs/dev/scenarios.md",
+		Scenarios:  "../../docs/dev/scenarios",
 		Dirs:       []string{"../../cmd", "../../internal", "../../pkg"},
 		Exceptions: "../../scripts/scenario-exceptions.txt",
 		Open:       "../../scripts/scenario-open.txt",
@@ -143,5 +143,26 @@ func TestRepoScenariosAreCovered(t *testing.T) {
 	}
 	if res.MissingSections() != 0 || len(res.Unknown) != 0 {
 		t.Errorf("repo scenarios: missing %v, unknown %v", res.Report(), res.Unknown)
+	}
+}
+
+func TestCheckScenariosDirectory(t *testing.T) {
+	res, err := Check(Options{Scenarios: "testdata/split", Dirs: []string{testsDir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"1. Alpha: 0 of 1 covered, missing: AA-1", "2. Beta: 0 of 1 covered, missing: BB-1"}
+	if diff := cmp.Diff(want, res.Report()); diff != "" {
+		t.Errorf("report mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestCheckDuplicateIDAcrossFiles(t *testing.T) {
+	_, err := Check(Options{Scenarios: "testdata/dupsplit", Dirs: []string{testsDir}})
+	if !errors.Is(err, ErrInput) {
+		t.Fatalf("err = %v, want ErrInput", err)
+	}
+	if !strings.Contains(err.Error(), "AA-1") {
+		t.Errorf("err = %v, want it to name AA-1", err)
 	}
 }
