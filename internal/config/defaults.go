@@ -47,6 +47,27 @@ func withReviewCheckDefaults(m map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// verifyRunDefaults returns the schema defaults of a project's verify_run block.
+var verifyRunDefaults = sync.OnceValues(func() (map[string]any, error) {
+	return schemaDefaults(schemaProject, verifyRunPointer)
+})
+
+// withVerifyRunDefaults fills the defaults into the verify_run block of the project mapping m; a project without
+// the block stays without it.
+func withVerifyRunDefaults(m map[string]any) (map[string]any, error) {
+	block, ok := m[keyVerifyRun].(map[string]any)
+	if !ok {
+		return m, nil
+	}
+	defaults, err := verifyRunDefaults()
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(m)
+	out[keyVerifyRun] = merge(merge(map[string]any{}, defaults), block)
+	return out, nil
+}
+
 // schemaDefaults returns the defaults of the object schema at ptr in the embedded schema file.
 func schemaDefaults(file, ptr string) (map[string]any, error) {
 	raw, err := schema.FS.ReadFile(file)

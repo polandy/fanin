@@ -148,6 +148,24 @@ fanind reviews each PR head once, after its checks are green. After a fix push o
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
 
+## Verify run
+
+`verify_run` is opt-in. Without it nothing changes.
+
+```yaml
+verify_run:
+  skill: verify-web         # directory under .claude/skills/ on the base branch
+  required_for: ["web/**"]  # globs of changed files that need a run; default ["**"]
+  host: local               # default local; a remote host fails the load
+  timeout: 30m              # default 30m
+  model: opus               # default: the worker's model
+```
+
+`skill` is required; an unknown key under `verify_run` is an error. `host` must be `local`: a remote host fails the
+load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
+`fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
+The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
 ## worker-kinds.yaml
 
 ```yaml
@@ -204,6 +222,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
+| `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
 
 Settings, in a project file or under `defaults`:

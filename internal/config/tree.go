@@ -28,6 +28,8 @@ const (
 	keyDefaults = "defaults"
 	// keyReviewChecks holds a project's review checks, whose entries get their defaults from the schema.
 	keyReviewChecks = "review_checks"
+	// keyVerifyRun holds a project's opt-in verify run, whose block gets its defaults from the schema.
+	keyVerifyRun = "verify_run"
 )
 
 // rootSchemas maps each root file to its schema; only fanin.yaml is required.
@@ -54,6 +56,8 @@ const (
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
 	ruleGlob        = "glob-valid"
+	// ruleVerifyHost is a verify_run.host that is not the local host.
+	ruleVerifyHost = "verify-host-local"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
@@ -265,6 +269,9 @@ func (t tree) build() (Config, error) {
 	for _, d := range t.projects {
 		m, err := withReviewCheckDefaults(d.m)
 		if err != nil {
+			return Config{}, err
+		}
+		if m, err = withVerifyRunDefaults(m); err != nil {
 			return Config{}, err
 		}
 		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)

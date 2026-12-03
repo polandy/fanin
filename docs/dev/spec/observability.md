@@ -113,6 +113,8 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | `herdr` | | `herdr workspace list`; `skip` when no worker kind runs in herdr |
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |
 | `branch-protection` | project | the base branch requires `fanin/review` (`gh api`, or Gitea's `branch_protections`) |
+| `verify-skill` | project | with `verify_run`: `.claude/skills/<skill>` exists on `origin/<base>` (VF-5) |
+| `verify-host` | project | with `verify_run`: the host is `local` and the checkout is a directory (VF-6) |
 | `systemd` | `fanind` | `systemctl is-active fanind` is `active` |
 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is

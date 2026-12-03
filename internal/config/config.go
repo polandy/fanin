@@ -241,6 +241,8 @@ type Project struct {
 	VerifyTimeout Duration `yaml:"verify_timeout"`
 	// PushVerifyTimeout bounds the push guard hook, which runs the whole verify tier before a worker's git push (GD-1).
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
+	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
+	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
 	TodoFile string `yaml:"todo_file,omitempty"`
 	// WorktreeDir holds the runs' worktrees; empty means the checkout's parent (SCENARIOS SP-12).
@@ -258,6 +260,19 @@ type Project struct {
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
+}
+
+// VerifyRun is a project's verify_run block with the schema defaults applied.
+type VerifyRun struct {
+	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
+	Skill string `yaml:"skill"`
+	// RequiredFor are the globs a PR's changed files must match for a verify run to be required.
+	RequiredFor []string `yaml:"required_for"`
+	// Host is the host the run starts on; always local (SCENARIOS VF-3).
+	Host    string   `yaml:"host"`
+	Timeout Duration `yaml:"timeout"`
+	// Model is the verify agent's model; empty means the worker's.
+	Model string `yaml:"model,omitempty"`
 }
 
 // Roles are the per-project model overrides by role.

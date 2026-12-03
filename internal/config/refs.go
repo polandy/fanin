@@ -84,6 +84,9 @@ func (c Config) checkProject(path string, p Project) error {
 				"give a repo-relative path or glob such as docs/")
 		}
 	}
+	if err := checkVerifyRun(path, p); err != nil {
+		return err
+	}
 	if err := c.checkRoles(path, p, kind); err != nil {
 		return err
 	}
@@ -113,4 +116,23 @@ func checkRuntimeKind(path string, p Project) error {
 
 func refErr(path, ptr, value, rule, what, fix string) error {
 	return fmt.Errorf("%w: %s: at %s: %q is %s (rule %s); %s", ErrInvalid, path, ptr, value, what, rule, fix)
+}
+
+// checkVerifyRun refuses a verify_run on a remote host and a required_for entry that is no valid glob.
+func checkVerifyRun(path string, p Project) error {
+	v := p.VerifyRun
+	if v == nil {
+		return nil
+	}
+	if v.Host != HostLocal {
+		return refErr(path, "/"+keyVerifyRun+"/host", v.Host, ruleVerifyHost, "not the local host; the verify run starts on this host",
+			"use host: "+HostLocal+" or drop the key")
+	}
+	for i, g := range v.RequiredFor {
+		if err := scope.Validate([]string{g}); err != nil {
+			return refErr(path, pointer("/"+keyVerifyRun+"/required_for", fmt.Sprint(i)), g, ruleGlob,
+				"no valid glob ("+err.Error()+")", "give a repo-relative path or glob such as web/**")
+		}
+	}
+	return nil
 }
