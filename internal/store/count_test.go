@@ -79,3 +79,56 @@ func TestCounts(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS QL-15
+func TestFindingCounts(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	createTasks(t, s, "one")
+	add := func(typ model.EventType, detail string) model.Event {
+		return model.Event{Type: typ, Project: project, TaskID: "one", Detail: detail}
+	}
+	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		for _, ev := range []model.Event{
+			add(model.EventReviewFinding, `{"rule":"r1","layer":"check","path":"a.go","severity":"major"}`),
+			add(model.EventReviewFinding, `{"rule":"r1","layer":"check","path":"b.go","severity":"minor"}`),
+			add(model.EventReviewFinding, `{"rule":"r1","layer":"human","path":"b.go","severity":"minor"}`),
+			add(model.EventReviewPosted, `{"rule":"r9","layer":"check"}`),
+		} {
+			if _, err := tx.AppendEvent(ctx, ev); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Transition: %v", err)
+	}
+
+	t.Run("QL-15_findings_per_project_rule_and_layer", func(t *testing.T) {
+		got, err := s.FindingCounts(ctx)
+		if err != nil {
+			t.Fatalf("FindingCounts: %v", err)
+		}
+		want := []FindingCount{{Project: project, Rule: "r1", Layer: "check", N: 2},
+			{Project: project, Rule: "r1", Layer: "human", N: 1}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("FindingCounts (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("QL-15_an_unreadable_finding_event_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "one")
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, add(model.EventReviewFinding, "not json"))
+			return err
+		})
+		if err != nil {
+			t.Fatalf("Transition: %v", err)
+		}
+		if got, err := s.FindingCounts(ctx); err == nil {
+			t.Errorf("FindingCounts = %v, nil; want an error", got)
+		}
+	})
+}

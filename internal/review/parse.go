@@ -1,11 +1,15 @@
 package review
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The review comment's contract (SCENARIOS OC-5): a header line with CommentMark and a VerdictLabel verdict after it.
@@ -13,6 +17,9 @@ const (
 	CommentMark  = "PR quality review"
 	VerdictLabel = "Merge readiness"
 )
+
+// FindingsFence is the info string of the fenced block that lists a review's findings as a JSON array (QL-12).
+const FindingsFence = "fanin-findings"
 
 // Verdict is the merge readiness a review gives.
 type Verdict string
@@ -43,7 +50,7 @@ var (
 
 // Parse returns a comment's verdict and canonical text, or ErrUnreadable when it lacks the header or a verdict.
 func Parse(body string) (Verdict, string, error) {
-	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	lines := withoutFindings(strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n"))
 	header := -1
 	for i, l := range lines {
 		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) {
@@ -205,4 +212,84 @@ func oneLine(s string, limit int) string {
 		r = r[:limit]
 	}
 	return string(r)
+}
+
+var fenceOpen = regexp.MustCompile("^\\s*```" + FindingsFence + "\\s*$")
+
+// ParseFindings returns the findings of a review comment's one FindingsFence block; `[]` is a review without
+// findings. A missing, repeated, unclosed or malformed block is ErrUnreadable, never an empty list (QL-13).
+func ParseFindings(body string) ([]model.Finding, error) {
+	var raw []string
+	open, blocks := false, 0
+	for _, l := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		switch {
+		case !open && fenceOpen.MatchString(l):
+			open = true
+			blocks++
+		case open && fencePattern.MatchString(l):
+			open = false
+		case open:
+			raw = append(raw, l)
+		}
+	}
+	switch {
+	case blocks == 0:
+		return nil, unreadableError{reason: "has no ```" + FindingsFence + " block of findings"}
+	case blocks > 1:
+		return nil, unreadableError{reason: fmt.Sprintf("has %d ```%s blocks, want one", blocks, FindingsFence)}
+	case open:
+		return nil, unreadableError{reason: "has a ```" + FindingsFence + " block that is never closed"}
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(strings.Join(raw, "\n"))))
+	dec.DisallowUnknownFields()
+	var list []*model.Finding
+	if err := dec.Decode(&list); err != nil {
+		return nil, unreadableError{reason: "has a ```" + FindingsFence + " block that is no JSON list of findings: " + err.Error()}
+	}
+	if dec.More() {
+		return nil, unreadableError{reason: "has text after the JSON list in its ```" + FindingsFence + " block"}
+	}
+	var out []model.Finding
+	for i, f := range list {
+		if f == nil {
+			return nil, unreadableError{reason: fmt.Sprintf("has finding %d that is null", i)}
+		}
+		if err := checkFinding(*f); err != nil {
+			return nil, unreadableError{reason: fmt.Sprintf("has finding %d with %v", i, err)}
+		}
+		out = append(out, *f)
+	}
+	return out, nil
+}
+
+// checkFinding says what is wrong with f, or nil.
+func checkFinding(f model.Finding) error {
+	switch {
+	case strings.TrimSpace(f.Rule) == "":
+		return fmt.Errorf("no rule")
+	case strings.TrimSpace(f.Path) == "":
+		return fmt.Errorf("no path")
+	case !slices.Contains(model.AllLayers, f.Layer):
+		return fmt.Errorf("layer %q, want one of %v", f.Layer, model.AllLayers)
+	case !slices.Contains(model.AllSeverities, f.Severity):
+		return fmt.Errorf("severity %q, want one of %v", f.Severity, model.AllSeverities)
+	}
+	return nil
+}
+
+// withoutFindings drops the FindingsFence blocks from lines: the canonical text carries the prose, not the data.
+func withoutFindings(lines []string) []string {
+	out := make([]string, 0, len(lines))
+	open := false
+	for _, l := range lines {
+		switch {
+		case !open && fenceOpen.MatchString(l):
+			open = true
+		case open && fencePattern.MatchString(l):
+			open = false
+		case !open:
+			out = append(out, l)
+		}
+	}
+	return out
 }
