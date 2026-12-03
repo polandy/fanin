@@ -118,3 +118,37 @@ func hasClass(changes []Change, c Class) bool {
 	}
 	return false
 }
+
+// TestDiffClassifiesEveryTopLevelKey covers SCENARIOS CR-4: every key of fanin.yaml except defaults (which the
+// projects carry) has an explicit class, so a new key cannot slip through a reload unclassified.
+func TestDiffClassifiesEveryTopLevelKey(t *testing.T) {
+	classes := map[string]Class{}
+	for _, k := range topLevel {
+		classes[k.key] = k.class
+	}
+	typ := reflect.TypeFor[faninFile]()
+	for i := range typ.NumField() {
+		key := yamlKey(typ.Field(i))
+		if key == keyDefaults {
+			continue
+		}
+		if _, ok := classes[key]; !ok {
+			t.Errorf("fanin.yaml key %q has no class", key)
+		}
+	}
+}
+
+// TestKeepRestartOnlyTrustedProxyCR4 covers SCENARIOS CR-4: trusted_proxy is built once at start and is kept.
+func TestKeepRestartOnlyTrustedProxyCR4(t *testing.T) {
+	old, _ := mustLoad(t, baseTree())
+	next := sameDir(t, old, with(map[string]string{
+		fileFanin: faninYAML + "trusted_proxy:\n  cidrs: [192.0.2.10/32]\n  user_header: X-Forwarded-User\n",
+	}))
+	want := []Change{{Key: "trusted_proxy", Class: ClassRestart}}
+	if diff := cmp.Diff(want, Diff(old, next)); diff != "" {
+		t.Error(diff)
+	}
+	if got := KeepRestartOnly(next, old); got.TrustedProxy != nil {
+		t.Errorf("KeepRestartOnly kept trusted_proxy = %+v, want the old nil", got.TrustedProxy)
+	}
+}
