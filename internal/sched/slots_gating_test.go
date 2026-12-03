@@ -8,6 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // gatingConfig is a single-slot project with room for activePRs open PRs.
@@ -128,5 +130,88 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 		if runs := r.runs("a3"); len(runs) != 0 {
 			t.Errorf("a3 runs = %d, want none: the returned a1 holds the slot", len(runs))
 		}
+	})
+	t.Run("CH-10_a_fix_lane_return_may_use_the_extra_slot", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute),
+			NociAfterPolls: 5, MaxPolls: 10}
+		r := prRig(t, cfg, pendingPR())
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.run(first.ID).State == model.RunReported })
+		r.sql(`UPDATE tasks SET fix_lane = 1 WHERE id = 'a1'`)
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(redPR())
+		r.armGateTimer("a1")
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.nudgedWith(first, 1)
+	})
+	t.Run("CH-10_a_waiting_return_that_left_gating_stops_reserving_the_slot", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute),
+			NociAfterPolls: 5, MaxPolls: 10}
+		r := prRig(t, cfg, pendingPR())
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.run(first.ID).State == model.RunReported })
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(redPR())
+		r.armGateTimer("a1")
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		r.quiet()
+		r.sql(`UPDATE tasks SET state = 'canceled' WHERE id = 'a1'`)
+		r.addTask(ownerTask("a3"))
+		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
+		r.until(r.runIn(RunID("a3", 1), model.RunWorking))
+	})
+}
+
+// see SCENARIOS CH-10
+func TestSlotWaitFailClosed(t *testing.T) {
+	t.Run("CH-10_an_unreadable_store_is_an_error_never_a_free_slot", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.seedGating("a1")
+		h.start()
+		h.stop()
+		p := h.cfg.Projects[0]
+		h.s.slotWaits["a1"] = &slotWait{}
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		ctx := t.Context()
+		if _, err := h.s.returnMax(ctx, p, "a1"); err == nil {
+			t.Error("returnMax = nil, want the store error")
+		}
+		if _, err := h.s.awaitSlot(ctx, p, model.Run{TaskID: "a1"}); err == nil {
+			t.Error("awaitSlot = nil, want the store error")
+		}
+		if err := h.s.reserveReturns(ctx, p, &load{}); err == nil {
+			t.Error("reserveReturns = nil, want the store error")
+		}
+		if err := h.s.regateRed(ctx, mergeJob{p: p, run: model.Run{TaskID: "a1"}}, gate.Result{}); err == nil {
+			t.Error("regateRed = nil, want the store error")
+		}
+		if _, err := h.s.nudgesOf(ctx, "a1", prompt.NudgeRegate); err == nil {
+			t.Error("nudgesOf = nil, want the store error")
+		}
+		if err := h.s.fill(ctx, p); err == nil {
+			t.Error("fill = nil, want the store error")
+		}
+		h.s.closeAllStale(ctx)
+		st, err := store.Open(ctx, h.path, h.clk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.st = st
 	})
 }
