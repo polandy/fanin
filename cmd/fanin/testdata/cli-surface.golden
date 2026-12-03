@@ -1,0 +1,65 @@
+# fanin CLI surface; go test ./cmd/fanin -update rewrites it for a deliberate change
+
+commands:
+  answer
+  config
+  deploy
+  doctor
+  go
+  hold
+  mcp
+  overview
+  pause
+  report
+  resume
+  status
+  task
+  verify
+  version
+  wait
+  worker-hook
+  worker-mcp
+  worker-usage
+  worktrees
+
+flags (file function: --name kind):
+cmd_answer.go runAnswer: --question string
+cmd_answer.go runAnswer: --revision int64
+cmd_answer.go runAnswer: --text string
+cmd_config.go decl: --json literal
+cmd_hold.go runHoldAddCI: --fix string
+cmd_hold.go runHoldAddCI: --project string
+cmd_hold.go runHoldAddCI: --reason string
+cmd_report.go runReport: --branch string
+cmd_report.go runReport: --dir string
+cmd_report.go runReport: --issue int
+cmd_report.go runReport: --issue-url string
+cmd_report.go runReport: --pr int
+cmd_report.go runReport: --reason string
+cmd_report.go runReport: --test string
+cmd_report.go runReport: --text string
+cmd_task.go runTaskAdd: --after value
+cmd_task.go runTaskAdd: --allow value
+cmd_task.go runTaskAdd: --analyze string
+cmd_task.go runTaskAdd: --branch string
+cmd_task.go runTaskAdd: --fix-for string
+cmd_task.go runTaskAdd: --label value
+cmd_task.go runTaskAdd: --model string
+cmd_task.go runTaskAdd: --plan string
+cmd_task.go runTaskAdd: --pr int
+cmd_task.go runTaskAdd: --priority string
+cmd_task.go runTaskAdd: --task string
+cmd_task.go runTaskAdd: --upgrade bool
+cmd_task.go runTaskAdd: --worker string
+cmd_task.go runTaskCancel: --reason string
+cmd_task.go runTaskCancel: --replacement string
+cmd_task.go runTaskReason: --reason string
+cmd_task.go runTaskRelease: --drop-after string
+cmd_task.go runTaskRelease: --reason string
+cmd_task.go taskFlags: --project string
+cmd_verify.go runVerify: --app string
+cmd_wait.go runWait: --after int64
+cmd_wait.go runWait: --owner bool
+main.go run: --config string
+main.go run: --daemon-url string
+main.go run: --token string

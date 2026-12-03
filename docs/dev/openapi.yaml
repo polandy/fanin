@@ -1,0 +1,1905 @@
+openapi: 3.0.3
+info:
+  title: fanin API
+  version: v1
+  description: >-
+    The HTTP API of fanind under /api/v1. docs/dev/spec/api.md is the spec; internal/api/wire holds the Go types.
+    internal/api/openapi_test.go keeps this file equal to the routes and wire types, and make ci fails on a
+    breaking change against origin/main.
+servers:
+  - url: http://127.0.0.1:7421
+paths:
+  /api/v1/health:
+    get:
+      summary: Daemon health
+      operationId: get_health
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/whoami:
+    get:
+      summary: The user a trusted proxy vouches for
+      operationId: get_whoami
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhoAmI'
+  /api/v1/snapshot:
+    get:
+      summary: Everything open right now
+      operationId: get_snapshot
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/events:
+    get:
+      summary: Server-sent event stream
+      description: Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the `after` cursor or the Last-Event-ID header.
+      operationId: get_events
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Event sequence to read after.
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/questions:
+    get:
+      summary: Open owner questions
+      operationId: get_questions
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Questions'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/wait:
+    get:
+      summary: Wait for the next event
+      description: Blocks until an event after the cursor is logged; with owner=true only an event that needs the owner.
+      operationId: get_wait
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Event sequence to read after.
+          schema:
+            type: integer
+        - name: owner
+          in: query
+          required: false
+          description: Only events that need the owner.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks:
+    get:
+      summary: Open tasks
+      operationId: get_tasks
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only the tasks of this project.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tasks'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      summary: Add a task
+      operationId: post_tasks
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRequest'
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}:
+    get:
+      summary: One task with its runs, questions and events
+      operationId: get_tasks_id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDetail'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/answer:
+    post:
+      summary: Answer the open owner question
+      operationId: post_tasks_id_answer
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '502':
+          $ref: '#/components/responses/Error502'
+  /api/v1/tasks/{id}/go:
+    post:
+      summary: Release a gating task to merge
+      operationId: post_tasks_id_go
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/cancel:
+    post:
+      summary: Cancel a task
+      operationId: post_tasks_id_cancel
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/resume:
+    post:
+      summary: Resume a paused, waiting or failed task
+      operationId: post_tasks_id_resume
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/release:
+    post:
+      summary: Drop the dead waits of a queued task
+      operationId: post_tasks_id_release
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/priority:
+    post:
+      summary: Set the priority of a queued task
+      operationId: post_tasks_id_priority
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriorityRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/holds/{id}/lift:
+    post:
+      summary: Lift a hold
+      operationId: post_holds_id_lift
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/holds/{id}/fix:
+    post:
+      summary: Point a ci hold at its fix task
+      operationId: post_holds_id_fix
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CIHoldRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/holds/ci:
+    post:
+      summary: Open a ci hold
+      operationId: post_projects_p_holds_ci
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CIHoldRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/pause:
+    post:
+      summary: Pause a project
+      operationId: post_projects_p_pause
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/resume:
+    post:
+      summary: Resume a project
+      operationId: post_projects_p_resume
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/verify/init:
+    post:
+      summary: Queue the task that writes the project verify skill
+      operationId: post_projects_p_verify_init
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyInitRequest'
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/report:
+    post:
+      summary: Report the result of a run
+      description: The body is pkg/faninmcp Report; the bearer token is the run token.
+      operationId: post_runs_id_report
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: {type: string, enum: [done_pr, pushed, committed, issue, nothing, blocked]}
+                pr: {type: integer}
+                branch: {type: string}
+                issue: {type: integer}
+                issue_url: {type: string}
+                text: {type: string}
+                reason: {type: string, enum: [verify_red_outside_diff, needs_secret, needs_decision, env_broken]}
+                test: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/progress:
+    post:
+      summary: Report what a run is doing
+      operationId: post_runs_id_progress
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/usage:
+    post:
+      summary: Report the token usage of a run
+      description: The body is pkg/faninmcp Usage.
+      operationId: post_runs_id_usage
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Token counts and the transcript reading of a run.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/hook:
+    post:
+      summary: Ask fanind about a worker hook event
+      description: The body is pkg/faninmcp Hook, the answer its HookAnswer.
+      operationId: post_runs_id_hook
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event]
+              properties:
+                event: {type: string}
+                active: {type: boolean}
+                reason: {type: string}
+                command: {type: string}
+                tool: {type: string}
+                input: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  block: {type: boolean}
+                  allow: {type: boolean}
+                  deny: {type: boolean}
+                  reason: {type: string}
+                  context: {type: string}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/ask:
+    post:
+      summary: Ask the owner a question; blocks until it is closed
+      description: The body is pkg/faninmcp Ask, the answer its AskAnswer.
+      operationId: post_runs_id_ask
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, options, recommended]
+              properties:
+                question: {type: string}
+                options:
+                  type: array
+                  items:
+                    type: object
+                    required: [label]
+                    properties:
+                      label: {type: string}
+                      description: {type: string}
+                recommended: {type: integer}
+                allow_text: {type: boolean}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [question_id, answer]
+                properties:
+                  question_id: {type: string}
+                  answer: {type: string}
+                  option: {type: integer}
+                  owner: {type: boolean}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/verify:
+    post:
+      summary: Run the project verify steps; blocks until they end
+      description: The body is pkg/faninmcp Verify, the answer its VerifyResult.
+      operationId: post_runs_id_verify
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: No fields yet; send {}.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                description: The verify steps and their verdict, see pkg/faninmcp VerifyResult.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/webhooks/{name}:
+    post:
+      summary: Receive a forge webhook delivery
+      description: Signed with the webhook secret instead of a token. 201 queued, 200 duplicate or ignored, 202 deploying.
+      operationId: post_webhooks_name
+      security: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Webhook name.
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookResult'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    ownerToken:
+      type: http
+      scheme: bearer
+      description: The owner token of fanind; behind a configured trusted proxy the user header replaces it.
+    runToken:
+      type: http
+      scheme: bearer
+      description: The report token of the run in the path.
+  responses:
+    Error400:
+      description: bad_request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error401:
+      description: unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error403:
+      description: forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error404:
+      description: not_found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error409:
+      description: conflict, stale or busy
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error413:
+      description: too_large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error500:
+      description: internal
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error502:
+      description: delivery_failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Error503:
+      description: busy
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    Ack:
+      type: object
+      description: >-
+        Ack is the answer of an owner command; Detail says what it did.
+      required: [status]
+      properties:
+        status:
+          type: string
+        detail:
+          type: string
+    AnswerRequest:
+      type: object
+      description: >-
+        AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the
+        question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the
+        question the owner read; empty ones are not checked.
+      properties:
+        answer:
+          type: string
+        text:
+          type: string
+          description: 'Text is typed into a dialog''s free-text option; Answer may name that option or stay empty.'
+        question_id:
+          type: string
+        revision:
+          type: integer
+    BoardDone:
+      type: object
+      description: >-
+        BoardDone is the Erledigt section: the tasks done in the project's current batch.
+      required: [count, newest]
+      properties:
+        count:
+          type: integer
+        newest:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+    BoardFailed:
+      type: object
+      description: >-
+        BoardFailed is the failed list: every failed task of the project counted, the newest few listed.
+      required: [count, newest]
+      properties:
+        count:
+          type: integer
+        newest:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+    BoardGate:
+      type: object
+      description: >-
+        BoardGate is a gating or post_merge task with its PR and gate stage.
+      required: [id, title, state, shape, updated_at, stage]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+        shape:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        priority:
+          type: string
+          description: 'Priority is set on a high task only (SCENARIOS CH-6).'
+        pr:
+          type: integer
+          description: 'PR is from the latest verdict, else the task, else the latest run''s result; 0 when none names one.'
+        stage:
+          type: string
+        verdict:
+          type: string
+          description: 'Verdict is the latest gate verdict as its verdict line, or its stored detail when unparsed; empty before the first.'
+        gate_verdict:
+          $ref: '#/components/schemas/GateVerdict'
+          description: 'GateVerdict is the latest structured verdict (SCENARIOS UI-11); nil before the first.'
+        pr_url:
+          type: string
+          description: 'PRURL links the PR on its forge; empty when the forge has no base URL or no verdict names the PR.'
+    BoardProject:
+      type: object
+      description: >-
+        BoardProject is the board of one project (SCENARIOS ST-2).
+      required: [project, done, next, waiting, ready, holds, decisions, running, gating, failed]
+      properties:
+        project:
+          type: string
+        done:
+          $ref: '#/components/schemas/BoardDone'
+          description: 'Done counts the tasks done since the oldest task that is still open was created, and lists the newest few.'
+        next:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+          description: 'Next are the queued tasks that have not started.'
+        waiting:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+          description: 'Waiting are the tasks that wait on the owner: needs_owner, paused or failed.'
+        ready:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardReady'
+          description: 'Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner''s go.'
+        holds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hold'
+          description: 'Holds are the project''s active CI and merge holds; each can be lifted.'
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+          description: 'Decisions are the open decision-shaped tasks that are not already in Waiting.'
+        running:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardRun'
+          description: 'Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).'
+        gating:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardGate'
+          description: 'Gating are the gating and post_merge tasks with their PR and gate stage; Ready is a subset (SCENARIOS UI-7).'
+        failed:
+          $ref: '#/components/schemas/BoardFailed'
+          description: 'Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).'
+    BoardReady:
+      type: object
+      description: >-
+        BoardReady is a PR that passed the gate and waits for the owner's go.
+      required: [id, title, pr, verdict, updated_at, gate_verdict]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        pr:
+          type: integer
+        verdict:
+          type: string
+          description: 'Verdict is the gate''s verdict line, such as "GREEN fix it; changes code".'
+        updated_at:
+          type: string
+          format: date-time
+        gate_verdict:
+          $ref: '#/components/schemas/GateVerdict'
+          description: 'GateVerdict is the structured verdict the entry is ready by (SCENARIOS UI-11).'
+        pr_url:
+          type: string
+          description: 'PRURL links the PR on its forge; empty when the forge has no base URL.'
+    BoardRun:
+      type: object
+      description: >-
+        BoardRun is a running task with its latest run; the run fields are empty while no run exists.
+      required: [id, title, shape, updated_at]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        shape:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        priority:
+          type: string
+          description: 'Priority is set on a high task only (SCENARIOS CH-6).'
+        pr:
+          type: integer
+          description: 'PR is the PR the task continues; 0 when it has none.'
+        run_id:
+          type: string
+        slot:
+          type: integer
+        host:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+    BoardTask:
+      type: object
+      description: >-
+        BoardTask is a task as the board lists it.
+      required: [id, title, state, shape, updated_at]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        state:
+          type: string
+        shape:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+        blocked:
+          type: boolean
+          description: 'Blocked is set on a queued task with a dependency that is still open, or one behind its project''s open PR.'
+        question_id:
+          type: string
+          description: 'QuestionID names the open owner question of a task that waits for the owner.'
+        reason:
+          type: string
+          description: 'Reason says why a waiting task without a question stopped (its last state detail or its dead wait), or why a queued task waits behind its project''s open PR (SCENARIOS CH-8).'
+        reason_class:
+          type: string
+          description: 'ReasonClass says who clears a queued task''s wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).'
+        priority:
+          type: string
+          description: 'Priority is set on a high task only (SCENARIOS CH-6).'
+    Budget:
+      type: object
+      description: >-
+        Budget is the usage of one run.
+      required: [fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens]
+      properties:
+        fix_rounds:
+          type: integer
+        review_nudges:
+          type: integer
+        stalls:
+          type: integer
+        input_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+    CIHoldRequest:
+      type: object
+      description: >-
+        CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base
+        (SCENARIOS MG-8).
+      required: [fix]
+      properties:
+        fix:
+          type: string
+        reason:
+          type: string
+    CancelRequest:
+      type: object
+      description: >-
+        CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default
+        one. A non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
+      properties:
+        reason:
+          type: string
+        replacement:
+          type: string
+    Deploy:
+      type: object
+      description: >-
+        Deploy is the running commit next to the newest merged one.
+      required: [running, behind]
+      properties:
+        running:
+          type: string
+        merged:
+          type: string
+        deployed:
+          type: string
+        behind:
+          type: boolean
+          description: 'Behind is true when the running commit is not the newest merged one.'
+    Error:
+      type: object
+      description: >-
+        Error is the body of every non-2xx answer, wrapped as {"error": {...}}.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ErrorBody:
+      type: object
+      description: >-
+        ErrorBody is the JSON document of a failed call.
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/Error'
+    Event:
+      type: object
+      description: >-
+        Event is one entry of the event log, the data of a server-sent event.
+      required: [seq, type, project, task_id, run_id, at, detail]
+      properties:
+        seq:
+          type: integer
+        type:
+          type: string
+        project:
+          type: string
+        task_id:
+          type: string
+        run_id:
+          type: string
+        at:
+          type: string
+          format: date-time
+        detail:
+          type: string
+        actor:
+          type: string
+          description: 'Actor is who ran the command that appended the event, empty for the daemon.'
+    ForgeToken:
+      type: object
+      description: >-
+        ForgeToken is whether the daemon holds the token of one forge.
+      required: [forge, env, set]
+      properties:
+        forge:
+          type: string
+        env:
+          type: string
+          description: 'Env is the variable token_env names.'
+        set:
+          type: boolean
+          description: 'Set is true when that variable is non-empty in the daemon''s environment.'
+    GateVerdict:
+      type: object
+      description: >-
+        GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
+      required: [gate, state, ready, pr, summary, at]
+      properties:
+        gate:
+          type: string
+          description: 'Gate is the forge kind that read the PR, "none" when no reader did; empty for an old verdict line.'
+        state:
+          type: string
+          description: 'State is green, pending, red or VerdictUnparsed.'
+        ready:
+          type: boolean
+          description: 'Ready is set when the PR waits for the owner''s go.'
+        pr:
+          type: integer
+        head:
+          type: string
+        summary:
+          type: string
+        reviewer:
+          type: string
+          description: 'Reviewer is the review context that passed, empty when the gate names none.'
+        at:
+          type: string
+          format: date-time
+    Health:
+      type: object
+      description: >-
+        Health is the answer of GET /api/v1/health.
+      required: [status, version, commit]
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+          description: 'Version is the build version of the running fanind.'
+        commit:
+          type: string
+          description: 'Commit is the commit fanind was built from.'
+        forge_tokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForgeToken'
+          description: 'ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.'
+    Hold:
+      type: object
+      description: >-
+        Hold is an active project hold.
+      required: [id, project, kind, reason, fix_task, created_at]
+      properties:
+        id:
+          type: string
+        project:
+          type: string
+        kind:
+          type: string
+        reason:
+          type: string
+        fix_task:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Host:
+      type: object
+      description: >-
+        Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could
+        not be read; Workers is then empty, the load stays and Reachable is false.
+      required: [name, workers, capacity, used, projects, reachable]
+      properties:
+        name:
+          type: string
+        warning:
+          type: string
+        workers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Worker'
+        capacity:
+          type: integer
+          description: 'Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.'
+        used:
+          type: integer
+        projects:
+          type: array
+          items:
+            type: string
+        reachable:
+          type: boolean
+        last_seen:
+          type: string
+          format: date-time
+    Lock:
+      type: object
+      description: >-
+        Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.
+      required: [project, holder, acquired_at, expires_at, stale]
+      properties:
+        project:
+          type: string
+        holder:
+          type: string
+        acquired_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        stale:
+          type: boolean
+    Option:
+      type: object
+      description: >-
+        Option is one choice of an owner question.
+      required: [label, description]
+      properties:
+        label:
+          type: string
+        description:
+          type: string
+        free_text:
+          type: boolean
+          description: 'FreeText marks a dialog option that takes text: answer it with Text.'
+    PriorityRequest:
+      type: object
+      description: >-
+        PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+      required: [priority]
+      properties:
+        priority:
+          type: string
+    ProjectInfo:
+      type: object
+      description: >-
+        ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6).
+        When Error is set the config part is empty; Name, Paused and the derived colour are always there.
+      required: [name, max_parallel, paused, color, color_source]
+      properties:
+        name:
+          type: string
+        host:
+          type: string
+        forge:
+          type: string
+        worker_kind:
+          type: string
+        runtime:
+          type: string
+        max_parallel:
+          type: integer
+        max_active_prs:
+          type: integer
+          description: 'MaxActivePRs and MaxParkedPRs are the project''s PR limits (SCENARIOS CH-8); 0 reads as the default.'
+        max_parked_prs:
+          type: integer
+        paused:
+          type: boolean
+          description: 'Paused is true while a pause is requested or in force, until the project is resumed.'
+        color:
+          type: string
+          description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
+        color_source:
+          type: string
+        error:
+          type: string
+          description: 'Error says why the project''s config could not be read.'
+    Question:
+      type: object
+      description: >-
+        Question is an owner question; it is open while AnsweredAt is zero.
+      required: [id, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
+      properties:
+        id:
+          type: string
+        task_id:
+          type: string
+        run_id:
+          type: string
+        project:
+          type: string
+        kind:
+          type: string
+        allow_text:
+          type: boolean
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        recommended:
+          type: integer
+        task_revision:
+          type: integer
+          description: 'TaskRevision is the task''s revision when the question was asked; an answer names it.'
+        asked_at:
+          type: string
+          format: date-time
+        answer:
+          type: string
+          description: 'Answer, AnsweredAt and AnsweredBy (owner, pane or fanin) are set on an answered question of a task read.'
+        answered_at:
+          type: string
+          format: date-time
+        answered_by:
+          type: string
+    Questions:
+      type: object
+      description: >-
+        Questions is the answer of GET /api/v1/questions: the open owner questions, oldest first.
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+    ReasonRequest:
+      type: object
+      description: >-
+        ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11,
+        OA-12).
+      properties:
+        reason:
+          type: string
+    ReleaseRequest:
+      type: object
+      description: >-
+        ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead
+        wait to drop, empty drops them all (SCENARIOS OA-12).
+      properties:
+        reason:
+          type: string
+        drop_after:
+          type: string
+    Result:
+      type: object
+      description: >-
+        Result is the last report of a run.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+        pr:
+          type: integer
+        branch:
+          type: string
+        issue:
+          type: integer
+        issue_url:
+          type: string
+        text:
+          type: string
+        reason:
+          type: string
+        test:
+          type: string
+    Run:
+      type: object
+      description: >-
+        Run is one worker session; its report token is never part of the API.
+      required: [id, task_id, number, slot, branch, state, budget, context_pct, started_at]
+      properties:
+        id:
+          type: string
+        task_id:
+          type: string
+        number:
+          type: integer
+        slot:
+          type: integer
+        branch:
+          type: string
+        state:
+          type: string
+        budget:
+          $ref: '#/components/schemas/Budget'
+        nudges:
+          type: object
+          additionalProperties:
+            type: integer
+          description: 'Nudges counts the run''s nudges by template name, such as nudge-fix; nil when there are none.'
+        context_pct:
+          type: integer
+          description: 'ContextPct is the share of the worker''s context window in use, 0 to 100.'
+        host:
+          type: string
+          description: 'Host, Agent, Kind, Runtime and Model say where and how the run lives; each is empty when unknown.'
+        agent:
+          type: string
+        kind:
+          type: string
+        runtime:
+          type: string
+        model:
+          type: string
+        result:
+          $ref: '#/components/schemas/Result'
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: string
+          format: date-time
+        tail:
+          type: string
+          description: 'Tail is the worker''s pane tail at its latest stop; only a task read carries it, never the snapshot.'
+        tail_truncated:
+          type: boolean
+          description: 'TailTruncated says the task read kept only the newest part of the tail.'
+    Snapshot:
+      type: object
+      description: >-
+        Snapshot is the answer of GET /api/v1/snapshot: everything open right now. Projects lists the configured
+        projects in config order, then any other project the store names, sorted. Latest holds the newest event
+        of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
+        after=LastSeq to see only later changes.
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, board, hosts, tokens, task_tokens, project_info, last_seq]
+      properties:
+        version:
+          type: string
+          description: 'Version is the build version of the running fanind.'
+        commit:
+          type: string
+          description: 'Commit is the commit fanind was built from.'
+        deploy:
+          $ref: '#/components/schemas/Deploy'
+          description: 'Deploy is the self-deploy record; absent when the daemon keeps none (SCENARIOS DP-2).'
+        projects:
+          type: array
+          items:
+            type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+        holds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hold'
+        locks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lock'
+        latest:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        board:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardProject'
+          description: 'Board is the owner board, one entry per project in Projects order.'
+        hosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Host'
+          description: 'Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.'
+        tokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/TokenTotal'
+          description: 'Tokens are the token totals per project, task shape, model and phase (SCENARIOS OB-6).'
+        task_tokens:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskTokens'
+          description: 'TaskTokens are the newest tasks'' tokens per model with their quality record (SCENARIOS OB-9, OB-10).'
+        project_info:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectInfo'
+          description: 'ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).'
+        last_seq:
+          type: integer
+    Task:
+      type: object
+      description: >-
+        Task is one task of a project.
+      required: [id, project, title, prompt, shape, state, owner_task, priority, after, model, revision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        project:
+          type: string
+        title:
+          type: string
+        prompt:
+          type: string
+        shape:
+          type: string
+        state:
+          type: string
+        owner_task:
+          type: boolean
+        priority:
+          type: string
+          description: 'Priority is high or normal (SCENARIOS CH-6).'
+        after:
+          type: array
+          items:
+            type: string
+        model:
+          type: string
+        model_rule:
+          type: string
+          description: 'ModelRule is the rule that chose Model (owner, flag, label:x, path:glob, shape:x, project, picked, default); empty before the first run (SCENARIOS MC-5).'
+        labels:
+          type: array
+          items:
+            type: string
+        upgrade:
+          type: boolean
+        fix_lane:
+          type: boolean
+          description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
+        worker:
+          type: string
+        allowed_paths:
+          type: array
+          items:
+            type: string
+          description: 'AllowedPaths is the task''s file scope; empty means none.'
+        branch:
+          type: string
+          description: 'Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.'
+        pr:
+          type: integer
+        revision:
+          type: integer
+          description: 'Revision counts the writes of the task.'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        gate_verdict:
+          $ref: '#/components/schemas/GateVerdict'
+          description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'
+        pr_url:
+          type: string
+          description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+    TaskDetail:
+      type: object
+      description: >-
+        TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET
+        /api/v1/tasks/{id}).
+      required: [task, runs, questions, verdicts, events]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+        verdicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+    TaskRequest:
+      type: object
+      description: >-
+        TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
+      required: [project]
+      properties:
+        id:
+          type: string
+        project:
+          type: string
+        task:
+          type: string
+        analyze:
+          type: string
+        plan:
+          type: string
+        model:
+          type: string
+        worker:
+          type: string
+        after:
+          type: array
+          items:
+            type: string
+        allowed_paths:
+          type: array
+          items:
+            type: string
+          description: 'AllowedPaths is the task''s file scope for the fanin/scope status (SCENARIOS SC-1).'
+        branch:
+          type: string
+          description: 'Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).'
+        pr:
+          type: integer
+        priority:
+          type: string
+          description: 'Priority is high or normal; empty means normal (SCENARIOS CH-6).'
+        labels:
+          type: array
+          items:
+            type: string
+          description: 'Labels and Upgrade feed the project''s model rules (SCENARIOS MC-1).'
+        upgrade:
+          type: boolean
+        fix_for:
+          type: string
+          description: 'FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).'
+    TaskTokens:
+      type: object
+      description: >-
+        TaskTokens is one task's tokens per model with its PR and quality record (SCENARIOS OB-9, OB-10).
+      required: [project, task_id, title, shape, pr, models, usd_eq, unpriced, first_review, fix_rounds, red_ci]
+      properties:
+        project:
+          type: string
+        task_id:
+          type: string
+        title:
+          type: string
+        shape:
+          type: string
+        pr:
+          type: integer
+          description: 'PR is the task''s PR number; 0 when it has none.'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/TokenTotal'
+        usd_eq:
+          type: number
+          nullable: true
+          description: 'USDEq sums the models'' USD-eq; null when Unpriced names a model without a price.'
+        unpriced:
+          type: array
+          items:
+            type: string
+        first_review:
+          type: string
+          description: 'FirstReview is the first review verdict, ready or not_ready; empty before the first review.'
+        fix_rounds:
+          type: integer
+        red_ci:
+          type: integer
+    Tasks:
+      type: object
+      description: >-
+        Tasks is the answer of GET /api/v1/tasks.
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+    TokenTotal:
+      type: object
+      description: >-
+        TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation
+        1.25, cache read 0.1 and output 5 against uncached input; Missing counts usage readings that never came,
+        not zero tokens.
+      required: [project, shape, model, phase, calls, missing, input, cache_creation, cache_read, output, billable, model_calls, late_calls, subagent, usd_eq]
+      properties:
+        project:
+          type: string
+        shape:
+          type: string
+        model:
+          type: string
+        phase:
+          type: string
+        calls:
+          type: integer
+        missing:
+          type: integer
+        input:
+          type: integer
+        cache_creation:
+          type: integer
+        cache_read:
+          type: integer
+        output:
+          type: integer
+        billable:
+          type: integer
+        model_calls:
+          type: integer
+          description: 'ModelCalls counts the model calls a worker transcript reported; LateCalls are those past the rollover threshold (SCENARIOS OB-8).'
+        late_calls:
+          type: integer
+        subagent:
+          type: integer
+          description: 'Subagent is the part of all four token kinds that subagents used.'
+        usd_eq:
+          type: number
+          nullable: true
+          description: 'USDEq is the list-price equivalent in USD; null when the model has no configured price (SCENARIOS OB-9).'
+    VerifyInitRequest:
+      type: object
+      description: >-
+        VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.
+      properties:
+        app:
+          type: string
+          description: 'App names the app whose verify skill to write; empty takes it from verify_run.skill.'
+    WebhookResult:
+      type: object
+      description: >-
+        WebhookResult is the answer of POST /api/v1/webhooks/{name}.
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          description: 'Outcome is queued, duplicate, ignored or deploying.'
+        task:
+          type: string
+          description: 'Task is the queued or already queued task.'
+    WhoAmI:
+      type: object
+      description: >-
+        WhoAmI is the answer of GET /api/v1/whoami: the user a trusted proxy vouches for, empty without one.
+      properties:
+        proxy_user:
+          type: string
+    Worker:
+      type: object
+      description: >-
+        Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
+      required: [agent, project, session, status, kind, waiting_owner]
+      properties:
+        agent:
+          type: string
+        project:
+          type: string
+        session:
+          type: string
+        status:
+          type: string
+        kind:
+          type: string
+        task_id:
+          type: string
+        waiting_owner:
+          type: boolean
+          description: 'WaitingOwner is set while the agent waits on the owner.'

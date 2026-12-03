@@ -197,6 +197,23 @@ and their workers; the daemon adds the load from the config and the store, so no
   keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition`.
 - An idle stream gets `: keepalive` every `api.KeepAliveEvery` (25 s, from the injected clock).
 
+## Contract
+
+`docs/dev/openapi.yaml` (OpenAPI 3.0) is the contract of `/api/v1`: every route with its security scheme, request body,
+answers and error codes, and one schema per `internal/api/wire` type. Three checks keep it true:
+
+- `internal/api/openapi_test.go` (AC-1) compares the file with the routes of the registry and the exported structs of
+  `internal/api/wire`: an undocumented route or type, an extra one, a field whose name, kind or required-ness differs
+  from the Go type, a command route whose scheme is not its `Auth`, or a dangling `$ref` fails the test. The bodies of
+  the worker routes (`/runs/{id}/...`) are `pkg/faninmcp` types and are written inline.
+- `make api-breaking` (in `make ci`) runs `oasdiff breaking` of the file on `origin/main` against the one in the branch
+  (`scripts/check-api-breaking.sh`). A removed route, parameter or field, a narrowed type or a removed optional
+  response field fails; an added route or field passes. `oasdiff` is pinned by the flake; nothing is fetched at run time.
+  A deliberate break is a new API version, not an edit of `/api/v1`. When `origin/main` has no file yet, the check passes.
+- `cmd/fanin/cli_surface_test.go` (AC-2) compares the CLI's commands and flags with `cmd/fanin/testdata/cli-surface.golden`.
+  A removed or renamed flag fails the test; a deliberate change runs `go test ./cmd/fanin -update` and says so in the PR.
+  Flags are read from the `flag.FlagSet` calls and `"--name"` constants in `cmd/fanin`; a flag defined any other way is not seen.
+
 ## Go client
 
 `client.New(baseURL, token, httpClient)`: `Health`, `Snapshot`, `Events(ctx, after, ready, fn)` and `Post(ctx, path,
