@@ -13,6 +13,7 @@ import (
 )
 
 // see SCENARIOS GH-1, GH-2, GH-3, GH-4, GH-17, FP-6, UI-11
+// TestGitHubVerdicts also covers the newest run per check (see SCENARIOS GH-24).
 func TestGitHubVerdicts(t *testing.T) {
 	ci := check("ci", forge.CheckSuccess, 0)
 	ready := review(forge.CheckSuccess, 5, "")
@@ -53,6 +54,27 @@ func TestGitHubVerdicts(t *testing.T) {
 			redFor(gate.CauseCI, "failed: "+scope.Context+" failure")},
 		{"GH-3_mergeable_unknown", withPR(func(pr *forge.PR) { pr.Mergeable = forge.MergeableUnknown }),
 			pendingFor(gate.WaitMergeable)},
+		{"GH-24_green_newest_with_a_cancelled_older_run_is_green", openPR(check("ci", forge.CheckCancelled, 3),
+			check("ci", forge.CheckSuccess, 2), ready),
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
+		{"GH-24_a_cancelled_run_finishing_after_the_newer_green_start_is_not_red", openPR(check("ci", forge.CheckSuccess, 1),
+			check("ci", forge.CheckCancelled, 4), ready),
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
+		{"GH-24_a_cancelled_older_run_beside_a_running_newest_is_running", openPR(check("ci", forge.CheckCancelled, 1),
+			check("ci", forge.CheckPending, 2), ready), runningFor(1, 0)},
+		{"GH-24_a_queued_rerun_without_a_time_beside_an_older_green_run_is_pending", openPR(check("ci", forge.CheckSuccess, 1),
+			queuedZeroTime("ci"), ready), func() gate.Result {
+			res := pendingFor(gate.WaitQueued)
+			res.Queued = gate.Jobs{Count: 1}
+			return res
+		}()},
+		{"GH-24_only_a_cancelled_run_is_red", openPR(check("ci", forge.CheckCancelled, 2), ready),
+			redFor(gate.CauseCI, "failed: ci cancelled")},
+		{"GH-24_red_newest_with_a_green_older_run_is_red", openPR(check("ci", forge.CheckSuccess, 1),
+			check("ci", forge.CheckFailure, 3), ready), redFor(gate.CauseCI, "failed: ci failure")},
+		{"GH-24_green_newest_with_a_red_older_run_is_green", openPR(check("ci", forge.CheckFailure, 1),
+			check("ci", forge.CheckSuccess, 3), ready),
+			gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}},
 		{"GH-4_failed_check_ahead_of_running_with_review_reasons", openPR(check("lint", forge.CheckPending, 1),
 			check("ci", forge.CheckFailure, 2), check("e2e", forge.CheckCancelled, 3), review(forge.CheckFailure, 5, "no docs")),
 			alsoFor(redFor(gate.CauseCI, "failed: ci failure, e2e cancelled", "review: not ready: no docs"),

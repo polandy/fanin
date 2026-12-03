@@ -768,6 +768,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-02 (a queued `CodeQL` check held the gate for 1.5 h). Test:
   `internal/gate/advisory_test.go`. Mark: CHANGES.
 
+**GH-24**
+- Given: a GitHub PR head whose rollup holds several runs of one check name, such as a green run and a cancelled
+  run of a superseded workflow run (concurrency `cancel-in-progress`, a re-triggered workflow).
+- Then: the gate judges the newest run per check name. A cancelled run is not red when another run of the check
+  exists on the head; of the other runs the newest counts, so a red newest run stays red over a green older one and a
+  green newest run beats a red older one. A check whose only run is cancelled is still RED (`ci cancelled`).
+- Source: owner addition 2026-12-03 (a green head kept RED for 15 fix rounds because of a cancelled
+  superseded run). Test: `internal/gate/github_test.go`. Mark: CHANGES.
+
 ## 5. Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.

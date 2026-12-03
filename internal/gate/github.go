@@ -30,6 +30,7 @@ func GitHub(pr forge.PR, t Target) Result {
 			review = &pr.Checks[i]
 		}
 	}
+	ci = latestPerCheck(ci)
 	verdict := reviewReason(review, pr.HeadSHA)
 	adv := advisory(ci, t.Required)
 	held := ci
@@ -122,4 +123,40 @@ func hasCI(checks []forge.Check) bool {
 		}
 	}
 	return false
+}
+
+// latestPerCheck keeps one run per check name (see SCENARIOS GH-24): a cancelled run is dropped when another run of
+// the check exists, as a superseded run is cancelled after its successor started; an unfinished run beats a
+// finished one, then the newest wins.
+// Expected checks and the order of the first sighting of each name are kept.
+func latestPerCheck(checks []forge.Check) []forge.Check {
+	best := make(map[string]int, len(checks))
+	for i, c := range checks {
+		if c.Expected {
+			continue
+		}
+		j, seen := best[c.Name]
+		if !seen || supersedes(c, checks[j]) {
+			best[c.Name] = i
+		}
+	}
+	out := make([]forge.Check, 0, len(best))
+	for i, c := range checks {
+		if c.Expected || best[c.Name] == i {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// supersedes reports whether run a replaces run b of the same check: an unfinished run replaces a finished one
+// (a queued run has no time), a cancelled run replaces nothing.
+func supersedes(a, b forge.Check) bool {
+	if cancelled := a.State == forge.CheckCancelled; cancelled != (b.State == forge.CheckCancelled) {
+		return !cancelled
+	}
+	if unfinished := a.State == forge.CheckPending; unfinished != (b.State == forge.CheckPending) {
+		return unfinished
+	}
+	return !a.UpdatedAt.Before(b.UpdatedAt)
 }

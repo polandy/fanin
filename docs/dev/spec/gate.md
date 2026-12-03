@@ -10,7 +10,7 @@ answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-
 the base the PR must aim at. A target without repo or with a PR number below 1 is `forge.ErrInvalidRequest`
 before any forge call; a worker's PR number goes through `forge.ParseNumber` first (GT-6).
 
-## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20)
+## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20, GH-24)
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
@@ -41,6 +41,10 @@ error.
 A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is read as a pending check with
 `forge.Check.Expected` set (GH-20). It keeps the verdict PENDING like any running check, and the PENDING names it in
 `Result.Unposted`. An expected `fanin/review` is no review.
+
+Several runs of one check name on the head are reduced to one first (GH-24): a cancelled run is dropped when
+another run of that check exists (a superseded run is cancelled after its successor started), and of the others
+an unfinished run (a queued one has no time) beats a finished one, then the newest by time counts. A check whose only run is cancelled stays failed.
 
 ## Queued, running and required checks (SCENARIOS GH-22)
 
