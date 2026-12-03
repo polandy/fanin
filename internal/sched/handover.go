@@ -69,13 +69,13 @@ var errorDetails = []string{StalledDetail, SpawnFailedDetail, TimeoutDetail, Rol
 // handOver replaces a spent run by a fresh run in the same slot that carries the handover in its prompt; once the
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
 func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Run, reason string,
-	fallback model.TaskState) error {
-	return s.handOverAs(ctx, p, run, reason, fallback, false)
+	why model.RolloverReason, fallback model.TaskState) error {
+	return s.handOverAs(ctx, p, run, reason, why, fallback, false)
 }
 
 // handOverAs is handOver; a diagnosis run starts on the upgrade model and records its single use (AW-39).
 func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.Run, reason string,
-	fallback model.TaskState, diagnosis bool) error {
+	why model.RolloverReason, fallback model.TaskState, diagnosis bool) error {
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -113,7 +113,8 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 	next := model.Run{TaskID: task.ID, Slot: run.Slot, Branch: run.Branch, Hint: run.Hint,
 		Token: model.Token(rand.Text())}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetRunState(ctx, run.ID, model.RunRolledOver, RolledOverDetail+reason); err != nil {
+		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunRolledOver, RolledOverDetail+reason,
+			model.Attrs{model.AttrReason: string(why)}); err != nil {
 			return err
 		}
 		cur, err := tx.Task(ctx, task.ID)
@@ -135,7 +136,7 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, model.Worker{Agent: AgentName(task.ID, n)}
 		if diagnosis {
 			ev := model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: task.ID, RunID: run.ID,
-				Detail: DiagnosisDetail}
+				Detail: DiagnosisDetail, Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindDiagnosis)}}
 			if _, err := tx.AppendEvent(ctx, ev); err != nil {
 				return err
 			}

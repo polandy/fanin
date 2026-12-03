@@ -84,6 +84,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`RP`](scenarios/RP.md): 41. Restart safety
 - [`CR`](scenarios/CR.md): 42. Config reload
 - [`TU`](scenarios/TU.md): 43. TUI
+- [`EA`](scenarios/EA.md): 44. Event attrs
 
 ## Adding a scenario
 

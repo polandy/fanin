@@ -46,6 +46,9 @@ const (
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"
 	EventReviewTimedOut EventType = "review_timed_out"
+	// EventReviewResult records how a review run ended, for the metrics: its attrs carry verdict, round and head
+	// (SCENARIOS EA-4).
+	EventReviewResult EventType = "review_result"
 	// EventReviewFinding records one finding of a posted review; its detail is the Finding as JSON (SCENARIOS QL-14).
 	EventReviewFinding EventType = "review_finding"
 	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
@@ -98,7 +101,7 @@ var AllEventTypes = []EventType{
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
-	EventPermissionApproved, EventReviewFinding, EventConfigReloaded,
+	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.
@@ -119,6 +122,8 @@ type Event struct {
 	From, To TaskState
 	// Actor is who the command that appended the event acted for: ActorOwner or a proxy user; empty for fanin's own.
 	Actor string
+	// Attrs are the typed attributes of the event; only the keys of its type are allowed (SCENARIOS EA-1).
+	Attrs Attrs
 }
 
 // ReadyVerdictPrefix leads the detail of a gate_verdict that says a PR waits for the owner's go; the PR reference

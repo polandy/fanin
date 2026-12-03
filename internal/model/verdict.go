@@ -18,6 +18,8 @@ var ErrMalformedVerdict = errors.New("model: malformed gate verdict")
 const (
 	// GreenVerdictPrefix leads the old detail of a gate_verdict whose PR merges without the owner's go.
 	GreenVerdictPrefix = "green "
+	// RedVerdictPrefix leads the line of a red verdict.
+	RedVerdictPrefix = "red "
 	// GateNone is the gate of a verdict no forge reader read.
 	GateNone = "none"
 	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
@@ -43,10 +45,14 @@ type GateVerdict struct {
 	At       time.Time `json:"at"`
 }
 
-// Line renders v as the old verdict line: "ready #<n>: <summary>" or "green #<n>: <summary>".
+// Line renders v as the old verdict line: "ready #<n>: <summary>", "green #<n>: <summary>" or, for a red
+// verdict, "red #<n>: <summary>".
 func (v GateVerdict) Line() string {
 	prefix := GreenVerdictPrefix
-	if v.Ready {
+	switch {
+	case v.State == VerdictRed:
+		prefix = RedVerdictPrefix
+	case v.Ready:
 		prefix = ReadyVerdictPrefix
 	}
 	return prefix + "#" + strconv.Itoa(v.PR) + verdictRefSep + v.Summary

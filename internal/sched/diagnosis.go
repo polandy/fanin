@@ -57,5 +57,5 @@ func (s *Scheduler) diagnose(ctx context.Context, p config.Project, run model.Ru
 		return false, nil
 	}
 	return true, s.handOverAs(ctx, p, run, fmt.Sprintf("diagnosis after %d fix rounds: %s",
-		run.Budget.FixRounds, reason), model.TaskPaused, true)
+		run.Budget.FixRounds, reason), model.RolloverDiagnosis, model.TaskPaused, true)
 }

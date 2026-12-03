@@ -321,9 +321,19 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	var attrs model.Attrs
+	if v.State != model.VerdictPending {
+		attrs = model.Attrs{model.AttrVerdict: string(v.State)}
+	}
+	return s.recordVerdict(ctx, p, run, v, detail, attrs)
+}
+
+// recordVerdict appends the gate_verdict event of v with its attrs and logs the verdict.
+func (s *Scheduler) recordVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	detail string, attrs model.Attrs) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Detail: detail})
+			RunID: run.ID, Detail: detail, Attrs: attrs})
 		return err
 	})
 	if err != nil {

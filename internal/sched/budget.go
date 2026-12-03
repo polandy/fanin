@@ -22,19 +22,21 @@ const (
 	CompactDetail = "compact"
 )
 
-// spent names the run budget b has used up under lim, or "" while every one is left (concept C-BUDGET). The token
-// budget counts billable-weighted tokens, not cached input (SCENARIOS AW-38).
-func spent(b model.Budget, lim config.Budgets) string {
+// spent names the run budget b has used up under lim and its rollover reason, or "" while every one is left
+// (concept C-BUDGET). The token budget counts billable-weighted tokens, not cached input (SCENARIOS AW-38).
+func spent(b model.Budget, lim config.Budgets) (string, model.RolloverReason) {
 	switch {
 	case b.BillableTokens >= lim.MaxTokensPerRun:
 		return fmt.Sprintf("token budget spent: %d of %d billable-weighted tokens", b.BillableTokens,
-			lim.MaxTokensPerRun)
+			lim.MaxTokensPerRun), model.RolloverTokenBudget
 	case b.ContextPct >= lim.RolloverPct:
-		return fmt.Sprintf("context %d%% full, roll-over at %d%%", b.ContextPct, lim.RolloverPct)
+		return fmt.Sprintf("context %d%% full, roll-over at %d%%", b.ContextPct, lim.RolloverPct),
+			model.RolloverContextFull
 	case b.FixRounds > lim.FixRoundsPerRun:
-		return fmt.Sprintf("fix budget spent: fix round %d of %d", b.FixRounds, lim.FixRoundsPerRun)
+		return fmt.Sprintf("fix budget spent: fix round %d of %d", b.FixRounds, lim.FixRoundsPerRun),
+			model.RolloverFixBudget
 	}
-	return ""
+	return "", ""
 }
 
 // checkBudget hands a live run whose budget is spent over to a fresh run, or pauses its task once the task has
@@ -48,7 +50,7 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 	if b.Compacting && b.ContextPct < lim.RolloverPct {
 		return s.compacted(ctx, run)
 	}
-	reason := spent(b, lim)
+	reason, why := spent(b, lim)
 	if reason == "" {
 		return nil
 	}
@@ -64,7 +66,7 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 			return s.compact(ctx, p, run)
 		}
 	}
-	return s.handOver(ctx, p, run, reason, model.TaskPaused)
+	return s.handOver(ctx, p, run, reason, why, model.TaskPaused)
 }
 
 // compactable says whether run may compact its full context in place: a Claude run with compactions left.
@@ -92,7 +94,7 @@ func (s *Scheduler) compact(ctx context.Context, p config.Project, run model.Run
 			return err
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Detail: CompactDetail})
+			RunID: run.ID, Detail: CompactDetail, Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindCompact)}})
 		return err
 	})
 	if err != nil {
