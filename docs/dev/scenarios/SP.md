@@ -1,0 +1,138 @@
+## 2. Spawn
+
+These scenarios cover starting a worker and handing it its prompt.
+
+**SP-1**
+- Given: a task and a free agent name.
+- When: spawning.
+- Then:
+  - The project's herdr workspace is found or created, and a new tab is created.
+  - Claude starts with the worker MCP config and the session name `<label> · <short title> · <agent>`.
+  - The prompt is sent and the worker is seen working.
+- Source: `spawn.sh:73-143`. Test: `spawn.sh#1`. Mark: PARITY.
+
+**SP-2**
+- Given: the start fails without an agent appearing.
+- Then: retry up to 8× at 120 s. If every try fails, the last herdr error is in the message and the tab closes
+  (SP-16).
+- Source: `spawn.sh:104-122`. Test: `spawn.sh#3,#4`. Mark: CHANGES: bash left the tab open.
+
+**SP-3**
+- Given: herdr errors after the agent was created, or an older agent of that name lives elsewhere.
+- Then: no second start and no prompt to the foreign agent.
+- Source: `spawn.sh:104-122`. Test: `spawn.sh#2,#2b`. Mark: PARITY.
+
+**SP-4**
+- Given: Claude shows the folder trust dialog at start.
+- Then: the spawn dies at once, naming the pane for the owner.
+- Source: `spawn.sh:~118`. Test: `spawn.sh#5`. Mark: PARITY.
+
+**SP-5**
+- Given: herdr refuses the prompt, or answers oddly before the start.
+- Then: the spawn fails with the reason and the pane name, and never reports a started worker.
+- Source: `spawn.sh:133-143`. Test: `spawn.sh#6,#7`. Mark: PARITY.
+
+**SP-6**
+- Given: the prompt is not taken by the input box.
+- Then: check 10× at 3 s, resend on an empty box, else press Enter.
+- Source: `spawn.sh:133-143`. Test: `spawn.sh#1`. Mark: PARITY (adapter detail).
+
+**SP-7**
+- The prompt is `worker[-oc][-gitea][-analyze].md`, with `{{INCLUDE:part}}` and `{{REPO}}/{{BASE}}/{{HINT}}`
+  filled in.
+- A hint is inserted literally. A missing part fails rather than leaving the include in.
+- The status-line sentence appears once, right before the format line. The worker runs no review of its own,
+  neither of its local diff nor of the PR: fanind's `fanin/review` is the one review per head (OC-15).
+- Source: `lib.sh render_prompt`, `prompts/`. Test: `prompts.sh#1-#4`. Mark: CHANGES (C-REPORT).
+  Templates move to `internal/prompt`; the status-line part becomes "call `fanin_report`".
+
+**SP-8**
+- Given: a spawn fails.
+- Then: the loop logs `spawn failed <agent>`, ends `ERROR`, and the next spawn skips that number.
+- Source: `loop.sh:450-455`, `next_agent`. Test: `loop.sh#38`. Mark: CHANGES (C-STORE).
+  A failed run is a run row; numbering comes from the store.
+
+**SP-9**
+- Given: an opencode worker.
+- Then:
+  - GitHub projects only. Gitea projects, analysis questions and unknown kinds are refused.
+  - The sandbox clone is synced to `origin/main`; a dirty clone stops the spawn before any herdr call ("is not
+    clean").
+  - The shim is put on PATH and the oc prompt is sent.
+- Source: `spawn.sh:58-71`. Test: `spawn-oc.sh#1-#3`. Mark: PARITY.
+
+**SP-10**
+- Given: the state names a live worker of this project/lane and no `--agent` was given.
+- Then: that worker is resumed, not a second one started. A worker that chain.sh keeps open for the owner is
+  skipped, and a fresh one starts beside it.
+- Source: `loop.sh:146-156,398-410`. Test: `loop.sh#36,#36c`. Mark: CHANGES (C-STORE).
+  The live run comes from the store, not from herdr plus log parsing.
+
+**SP-11**
+- Given: herdr cannot say whether the worker lives.
+- Then: `ERROR: status of <agent> unknown …, no second worker started`.
+- Source: `loop.sh:398`. Test: `loop.sh#36`. Mark: PARITY.
+
+**SP-12**
+- Given: a Claude worker is spawned for a task.
+- Then: fanind creates its own git worktree and branch from `origin/<base>` (or reuses the one a follow-up run of
+  the task already has) and starts the pane there; the prompt and the handover name both. Two slots of one project
+  never share one. A failed `git worktree add` (branch exists, path taken, full disk) fails the spawn before the
+  start.
+- Source: —. Mark: CHANGES. The bash worker created its worktree from the prompt.
+
+**SP-13**
+- Given: a worker is spawned for a task.
+- Then: the run's Claude settings deny `fanin answer`, `fanin task`, `gh pr merge`, `gh api` calls on commit
+  statuses and the owner MCP server's `fanin_answer`; the run's opencode config denies the same commands. The
+  worker's environment holds only the daemon URL, the run ID and the run token: `fanin/review` and `fanin/scope`
+  are posted by fanind with a credential the worker does not carry.
+- Source: —. Test: `internal/sched/deny_test.go`. Mark: CHANGES. The bash worker could run any of these.
+
+**SP-14**
+- Given: a task whose ID is long or has characters herdr refuses, e.g. `nix-darwin-config-nix-darwin-config-3`.
+- Then: its agent name is `<task>-<n>` when that has at most 32 characters of `[a-z0-9_-]`; otherwise the task
+  ID is lowered, every other character becomes `-`, and it is cut so that `<prefix>-<8 hex of sha256(task)>-<n>`
+  fits in 32. The name is a function of task and run number, so two tasks never share one. The herdr adapter
+  refuses any other name with `ErrInvalidSpec` before its first herdr call.
+- Source: incident 2026-11-29 (`invalid_agent_name` for a 39-character name, 8 tries). Test:
+  `internal/sched/agentname_test.go`, `internal/runtime/herdr/start_test.go`. Mark: CHANGES.
+
+**SP-15**
+- Given: herdr refuses a start with a validation code (`invalid_<field>` in its error, e.g. `invalid_agent_name`).
+- Then: no retry: the start fails at once with `ErrInvalidSpec` and herdr's error, the run and task fail, and the
+  owner gets the stuck question (OA-13).
+- Source: incident 2026-11-29 (the same refusal retried 8 times). Test: `internal/runtime/herdr/start_test.go`.
+  Mark: CHANGES.
+
+**SP-16**
+- Given: a start fails after its tab was created (start, prompt or work check failed, odd answer).
+- Then: the adapter closes the tab's pane (`pane close`), so the failed spawn leaves no tab. A trust dialog
+  (SP-4) stays open for the owner. A pane that cannot be closed is named in the error with `close it by hand`.
+- Source: incident 2026-11-29 (tabs of failed spawns left behind). Test: `internal/runtime/herdr/start_test.go`.
+  Mark: CHANGES.
+
+**SP-17**
+- Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
+- Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
+  run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
+  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
+  `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
+  opencode.
+- Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
+  `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES.
+
+**SP-18**
+- Given: fanind stops and starts again while a task runs, gates with pending checks, gates with a review in
+  flight, waits green with a held merge, merges, or runs its post-merge hook.
+- Then: the task ends as it would have without the restart, and no second worker, review, merge or hook starts.
+  The loop's state of each task (gate state and phase, reviewed head, failed reviews on one head, held merge,
+  standing go, merge in flight) lives in `task_loop`, written in the transaction of the transition it belongs to;
+  a review capped before the restart goes to the owner on the same failure as without it; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
+  off by the stop keeps its hold (MG-5) and fails the task's hook. A result reported while fanind was down, or
+  whose handling a stop cut off, is taken on the start; so is a first gate read cut off before its phase was
+  stored. Every scenario chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
+- Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
+  `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
+  while idle.

@@ -1,0 +1,146 @@
+## 7. Merge lock, post-merge hook, merge hold
+
+These scenarios cover how merges are serialised and what happens after one.
+
+**MG-1**
+- One merge (re-gate, finish, hook) at a time per project, across lanes.
+- With no contention, the hook runs once in `STATE_DIR` with `ORCH_PROJECT`/`PR`/`LANE`; there is no re-gate and
+  no wait.
+- Source: `loop.sh:285-316`. Test: `loop.sh#17`. Mark: CHANGES (C-LOCK).
+  The lock is a `project_locks` row with holder and lease; the hook gets the same environment.
+
+**MG-2**
+- Given: the lock is taken.
+- Then: wait up to 3600 s, re-gate after the other merge's hook ended, then merge. A red re-gate gives a nudge
+  instead, and the merge happens on the next green. A timeout gives `ERROR: merge lock … held for over …s by …`.
+- Source: `loop.sh:293-301,340-345,359`. Test: `loop.sh#19,#23,#24`. Mark: CHANGES (C-LOCK).
+
+**MG-3**
+- Given: the lock holder dies in finish.sh.
+- Then: the lock frees and the next merge proceeds.
+- Source: `flock` semantics. Test: `loop.sh#21`. Mark: CHANGES (C-LOCK).
+  The lease expires, or the holding run is known dead.
+
+**MG-4**
+- Given: the hook fails.
+- Then:
+  - The PR counts as merged, and the loop ends `ERROR … merging held for all lanes until rm <hold>`.
+  - The hold says `failed: <last line>`.
+  - Every other merge pauses with `paused #n: merge held (…) (worker still open)`.
+- Source: `loop.sh:346-358`, `merge_serial`. Test: `loop.sh#18,#20`. Mark: CHANGES (C-STORE).
+  The hold is a `holds` row, lifted by `fanin hold lift` or the UI.
+
+**MG-5**
+- Given: the holder dies inside its hook.
+- Then: the deploy state is unknown, the hold stays, and the others pause.
+- Source: `merge_serial` (the hold is written before the hook). Test: `loop.sh#22`. Mark: PARITY (write the hold
+  before the hook runs).
+
+**MG-6**
+- finish.sh:
+  - Squash merge with subject `<title> (#n)` and a body of trailers only.
+- fanind (beyond finish.sh):
+  - The body is a short summary of the PR description (no checklists, test plan or setup sections), then the
+    configured `merge.trailers`; an empty description gives trailers only.
+  - A title without a Conventional Commit type merges nothing.
+  - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
+    that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
+  - On GitHub, network failures are retried at 10/30/60 s, and the PR is checked for MERGED before a retry merges
+    again.
+  - Gitea uses `delete_branch`.
+  - A view without a head branch dies before the merge.
+- Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
+
+**MG-7**
+- After a merge: delete the remote branch, worktree and local branch, and prune.
+  - A clean checkout on the base is fast-forwarded.
+  - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
+- Then close the pane (never the tab) and restore the tab title.
+- Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `remote.sh#1-#5`. Mark: PARITY.
+
+**MG-8**
+- CI hold:
+  - While `state/<p>.ci-hold` stands: no fresh worker ("paused: CI held, no new worker") and no merge (CI-HELD),
+    except by the named ci-fix worker.
+  - The ci-fix worker starts even when every slot is used, e.g. by a working run and a green PR the hold keeps
+    from merging: it takes one slot past `max_parallel`.
+  - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
+  - A failed nudge is named in the lift line.
+  - `--ci-fix` without a hold merges like any task.
+  - Only a failed newest completed run of a check on the base head opens a hold; a cancelled, skipped or
+    superseded run does not.
+  - Before each held merge and on a timer the hold is read again: a green base head lifts it with an event that
+    names the green SHA, cancels a fix task that never started and nudges the live workers with `NUDGE_CI_FIXED`.
+  - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
+    hold`, `lift ci hold`).
+  - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
+  - A base that went red on its own (a CI job timeout, no fanind merge) has no hold. The owner opens one by hand:
+    `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
+    project and the project must have no ci hold for it yet; otherwise it is refused. The hold is an ordinary `ci`
+    hold, so the fix task skips the PR limits (CH-8) and takes the extra slot, and a green base lifts it. A
+    hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
+    the fix task, the slot, the lift on green and the recheck timer.
+  - A new hold adopts an existing fix instead of queueing a duplicate: an unfinished task of the project titled
+    `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR is green on
+    every check and whose diff touches a failing job (a workflow file, or a file whose name is part of a failing
+    check's name). An unreadable PR is no verdict: the merge goes to the owner and no hold opens.
+  - `fanin hold fix <hold> <task>` points an active ci hold at an existing unfinished task of its project that no
+    other ci hold names; the task's merge then lifts it.
+  - A ci hold remembers the base head SHA it opened for. A lifted hold does not re-open for that head; it waits
+    for a new head that is red.
+  - On the timer, a fix task whose PR is merged, by fanind or by anyone else, lifts the hold with `fix PR merged
+    #<n>`; the unstarted fix tasks of the project are cancelled with the lift and the live workers get
+    `NUDGE_CI_FIXED`, which ends them with `nothing`. An unreadable PR keeps the hold and is noted like an
+    unreadable base.
+  - A fix task that reports `nothing` while its hold stands goes to `needs_owner` with the task's text and the hold
+    stays: it is not lifted and not opened again for the same head.
+  - A base red only on checks named in `merge.head_only_checks` opens no hold, and a green PR merges through a
+    standing ci hold then; any other failed check, a `merge` hold or a `stop` hold still holds the merge.
+  - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
+    #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
+- Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
+  Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
+  `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
+  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES (C-STORE).
+  The CI hold becomes a `holds` row of kind `ci` with `fix_task`.
+
+**MG-9**
+- Given: `post_merge_fail: stop_all` and a post-merge hook that fails, or a holder that dies inside it.
+- Then:
+  - The hold is a `stop` hold: no merge and no fresh worker of the project until `fanin hold lift`; running workers
+    go on.
+  - The detail and the owner's note say `merging and new workers held`; `fanin status` and `fanin overview` show the
+    hold with its reason, the hook's last output line.
+  - The lift starts the queued tasks again.
+  - `hold_merges`, the default, keeps MG-4: only merges are held.
+- Source: —. Test: `internal/sched/merge_serial_test.go`, `internal/hook/hook_test.go`. Mark: CHANGES (C-STORE).
+
+**MG-10**
+- Given: a post-merge hook still running after `post_merge_hook_timeout` (default 30 min).
+- Then: it is killed and fails like MG-4 (or MG-9), with the reason `failed: post-merge hook timed out after <d>`.
+- Source: —. Test: `internal/sched/merge_serial_test.go`, `internal/hook/hook_test.go`. Mark: CHANGES (C-STORE).
+
+**MG-11**
+- Given: a task whose own merge is in flight (the merger has not returned) and a gate timer that falls due.
+- Then: no gate turn runs and the forge is not read; the task stays `gating` until the merge ends. A merge whose
+  PR the forge already shows MERGED therefore never reaches the closed-PR RED path and moves to `post_merge`.
+- A MERGED read of a merge fanind did not make (no merge in flight) goes to `needs_owner` and notifies the owner.
+- A merge record that fails after a concurrent transition is a `step failed` error carrying `task_id` and `run_id`.
+- Source: —. Test: `internal/sched/merge_serial_test.go`. Mark: CHANGES (C-STORE).
+
+**MG-12**
+- Given: a project with `merge.policy` and optionally `merge.auto_paths`, on GitHub or Gitea.
+- Then: `auto` (the default) merges a green PR as before. Under `go` a verdict that would merge on its own becomes
+  `ready #<pr>: <result>; merge.policy go, the owner's go merges`, with the `pre_go_check` output after it, and
+  the task waits in `gating` for `fanin go`.
+- A PR whose changed files all match `merge.auto_paths` merges without the go (`green ... (merge.auto_paths,
+  auto)`); one file outside waits for the go. An unreadable file list moves the task to `needs_owner` with
+  `file list #<pr>: <error>` and merges nothing.
+- The go is for the head of the ready verdict: the merge re-gates under the lock, and a green head that moved
+  since gets a new ready verdict and waits for a new go. A red re-gate's fix needs a new go too.
+- The ready head and the go's head are in `task_loop`, so a go given before or during a restart merges after it;
+  a go appended while fanind was down, newer than the task's last verdict, is applied at the start.
+- An unknown policy or an `auto_paths` entry outside the repo or with a bad glob is a config error naming the key.
+- Source: —. Test: `internal/sched/merge_policy_test.go`, `internal/config/config_test.go`,
+  `internal/store/loop_test.go`. Mark: NEW.

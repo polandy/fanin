@@ -1,0 +1,45 @@
+## 10. watch-agents, arm/park/check, Stop hook
+
+These scenarios cover how the owner session learns that a worker settled.
+
+**WA-1**
+- The watcher watches every named herdr agent on the control host and the worker host that no running loop covers.
+  - A loop covers only its own lane's workers; the opencode loop covers only `oc-` workers.
+  - Once a loop is gone, or a watchdog mark exists, its worker is watched.
+- Source: `watch-agents.sh loop_covers`. Test: `watch-agents.sh` (unnumbered "loop covers"/"watchdog's marker").
+  Mark: CHANGES (C-LOOP).
+  fanin supervises every run it started; agents it did not start are owner sessions and not its business.
+
+**WA-2**
+- Given: one agent settles while another hangs.
+- Then: the watcher reports the settled one (`== a (m): <line>`) and parks it. The hung wait is killed.
+- Source: `watch-agents.sh`. Test: `watch-agents.sh` (unnumbered). Mark: CHANGES (C-LOOP): `fanin wait --owner`
+  returns one event.
+
+**WA-3**
+- `arm <agent> "<answer start>"` expects a new status after an answer.
+- `park <agent> <why>` keeps an agent watched for a pane answer: it reports `answered-in-pane`, or the pane
+  vanishing, as a fresh report.
+  - An unchanged parked agent only shows as `still-parked` after 3 waits.
+  - A re-park keeps the line.
+- Source: `watch-agents.sh`, `await.sh:130-144`. Test: `watch-agents.sh`, `await.sh#27`. Mark: CHANGES (C-LOOP).
+  An answer typed in the pane is detected by the adapter, and the question row is closed `answered in the pane`;
+  the task goes back to running. A key fanin pressed is no pane answer.
+
+**WA-4**
+- The Stop hook (`watch-agents.sh check`) refuses to end the owner's reply (exit 2) while an agent is unwatched or
+  the watcher is missing.
+  - A list failure blocks once per failure.
+  - It is skipped on the dev machine, and in a checkout without the default state dir.
+- Source: `.claude/settings.json`, `watch-agents.sh check`. Test: `watch-agents.sh` (unnumbered). Mark: CHANGES
+  (C-LOOP). Retired after step 3.
+
+**WA-5**
+- Given: a machine that herdr cannot list.
+- Then: the watcher says so and exits 1, never "nothing to watch". Dead entries are pruned only when every machine
+  answered.
+- Source: `watch-agents.sh`. Test: `watch-agents.sh` (unnumbered). Mark: PARITY (host down ≠ agents gone).
+
+**WA-6**
+- A watcher still listing holds its lock without having written its set. The lock is not inherited by the waits.
+- Source: `watch-agents.sh`. Test: `watch-agents.sh`. Mark: CHANGES (C-LOCK).

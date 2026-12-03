@@ -54,7 +54,7 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 ## 4. Tests
 
 - Every new behaviour has a table test with `t.Run`; a bug fix has a test that fails without it; `test:` commit comes before the fix.
-- Test names cite the scenario ID (`TestGate/GH-2_...`) and every scenario the PR covers exists in `docs/dev/scenarios.md` (`make scenario-check`).
+- Test names cite the scenario ID (`TestGate/GH-2_...`) and every scenario the PR covers exists in `docs/dev/scenarios/` (`make scenario-check`).
 - Failure paths are covered for gate, sched, store, hook, owner and every adapter.
 - No `time.Sleep` or wall-clock waits; an absence assertion has a positive signal next to it.
 - Real SQLite, never a mocked store; real processes only under `-tags integration`.

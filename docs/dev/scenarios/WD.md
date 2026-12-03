@@ -1,0 +1,129 @@
+## 11. Watchdog
+
+These scenarios cover how a hung loop is detected and killed.
+
+**WD-1**
+- A loop is hung when it holds its lock, its newest event (or gate beat) is ≥ 45 min old, and the worker is
+  idle, done or gone.
+- Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
+  mark, and log `watchdog: … hung`.
+- Source: `watchdog.sh`. Test: `watchdog.sh#2,#5,#8`. Mark: CHANGES (C-LOCK).
+  fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
+  fanin itself is supervised by systemd.
+
+**WD-2**
+- Spared:
+  - No lock or a dead holder.
+  - A working or blocked worker.
+  - A merge lock held by the loop.
+  - A worker's own bg footer, up to 180 min.
+- Source: `watchdog.sh`. Test: `watchdog.sh#1,#3,#4,#10`. Mark: PARITY (as run-timeout exceptions).
+
+**WD-3**
+- Given: an unreadable worker status (no jq) or a corrupt event date.
+- Then: the watchdog dies loudly or reports the lane unreadable. It never kills.
+- Source: `watchdog.sh`. Test: `watchdog.sh#6,#6b,#9`. Mark: PARITY (fail closed: an unknown state never ends a
+  run).
+
+**WD-4**
+- It works when started by systemd with a bare environment.
+- Test: `watchdog.sh#7`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
+
+**WD-5**
+- Given: a run that is still working `worker_max_wall` (90 min) after its start.
+- Then: it is handed over to a fresh run with `wall time spent: …`, or its task pauses after `max_runs_per_task`
+  runs. A dialog, a held lock, own background work or an unknown status still spares it.
+- Source: none; the bash watchdog has no wall limit. Mark: CHANGES (C-BUDGET).
+
+**WD-6**
+- Given: a run that reported `done_pr #n` and was nudged back to working (a fix or review nudge) times out.
+- Then: the PR is gated again as if the run had just reported it; the task neither fails nor pauses.
+- Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES.
+
+**WD-7**
+- Given: a run without a result times out (`worker_timeout`).
+- Then: while the task has used fewer than `max_runs_per_task` runs, the run is handed over to a fresh one with
+  `worker timeout: no heartbeat or result for <d>`. Only the last run's timeout fails the task, and then the
+  owner gets the stuck question (OA-13).
+- Source: incident 2026-11-29. Test: `internal/sched/wall_test.go`. Mark: CHANGES (C-BUDGET).
+
+**WD-8**
+- Given: a non-terminal task with no driver in the store: no observed run, no armed timer, no open owner question,
+  no hold and no dependency on a non-terminal task.
+- Then: a reconciliation pass at the start and every 60 s repairs it from stored state and records `reconciled`
+  with the reason. A live run nobody observes is observed again. A working run without its stall or timeout timer
+  gets it armed. A gating task without a gate read gets a gate retry. A stopped task without a question gets the
+  stuck question. A timer or question the task no longer needs is closed. A gating task whose ready verdict waits
+  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
+  failed step, repairs nothing, and is retried. The scheduler test harness checks the same invariant after every
+  settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
+  run, or an open question names no open task.
+- Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
+
+**WD-9**
+- Given: a gate read, review, pre-go check, pick, plan run or merge that never returns.
+- Then: it holds a store lease that expires after its own limit plus 10 min. The reconciliation pass ends the
+  expired lease with `reconciled` (`activity lease expired: <kind>`) and cancels the activity. Then a gate read
+  reads again, a review counts as failed and runs again, a pre-go check or merge asks the owner and never merges,
+  a pick spawns without a hint, and a plan task fails. A result that returns after its lease ended is dropped. An
+  unwritable lease starts nothing and is retried. An expiry the store cannot record reports nothing until it can.
+  A restart drops the leases of the process before it. There is no LLM call.
+- Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
+
+**WD-10**
+- Given: a worker whose run fanind timed out or handed over reports a result with its own run token.
+- Then: the report is kept as a late result of that run (`late_result`), not refused and not taken as a current
+  report. The reconciliation pass adopts it when the task has no newer result: a late `done_pr` becomes the live
+  current run's result and the PR is gated, a late `pushed` branch is offered to the current run (`nudge-late`);
+  a late result with a newer result on the task is dropped. A wrong token is still refused (401), and so is a
+  report of a run that failed, was canceled or succeeded (409). The decision is plain Go: no LLM call.
+- Source: —. Test: `internal/report/report_test.go`, `internal/sched/late_result_test.go`. Mark: NEW.
+
+**WD-11**
+- Given: a worker whose status cannot be read: its observation cannot start, ends without the agent being gone, or
+  the runtime is unreachable.
+- Then: the scheduler observes it again with a capped backoff (10 s, doubling up to 5 min) until it reads again; the
+  run keeps its slot and is never ended on the unreadable status. Once the status has stayed unknown for
+  `unknown_status_limit` (default 30 min) the owner gets one question that names the task and its slot and its task
+  waits as `needs_owner`; it asks again only after the status was read once more and lost again. A status that
+  recovers before the limit asks nothing.
+- Source: —. Test: `internal/sched/observe_test.go`. Mark: NEW.
+
+**WD-12**
+- Given: fanind runs under a service-manager watchdog (`NOTIFY_SOCKET`, `WATCHDOG_USEC`).
+- Then: the scheduler loop sends `WATCHDOG=1` after each completed iteration, at most once per a quarter of the
+  interval. A loop blocked in a step sends nothing, so the manager restarts fanind. Without the variables nothing is
+  sent; a non-positive or non-numeric `WATCHDOG_USEC` is an error naming the variable; a failed send is returned
+  and retried.
+- Source: —. Test: `internal/watchdog/watchdog_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+
+**WD-13**
+- Given: a project with `loop: fanin` and `loop_stall_after` (default 30 min) that has a ready task, no
+  worker (no run, picker or planner in a slot) and no event for `loop_stall_after`, for example a pile-up deadlock.
+- Then: the loop logs `ready task skipped` with the reason for each ready task (an active PR at
+  `max_active_prs`, the parked ceiling, a hold, or "no cause found"),
+  logs `project loop stalled`, opens one `stalled` owner question on the oldest ready
+  task that names the project, the quiet time, the cause of each task and a recommended action, and counts it in
+  `fanin_stalled_projects` and `fanin_stall_alarms_total`. The question moves no task. An event inside the window
+  restarts the count; it asks nothing without a ready task; a paused or error-held project is skipped; while the
+  question is open it asks no second one; it closes the question once a worker runs or no task is ready. Without an
+  owner channel it only logs and counts.
+- Source: —. Test: `internal/sched/stalled_test.go`. Mark: NEW.
+
+**WD-14**
+- Given: a project the owner has not stopped, with ready tasks and no busy slot (no run, picker or planner works)
+  right after a dispatch pass (stage 2 of the no-deadlock design, owner decision 2026-12-02).
+- Then: every skipped ready task has a reason of class `self` (an event inside fanin clears it: the merge of a PR,
+  a ci hold lifted by its timer or its fix task, an unpark) or `owner` (only the owner clears it), and the event
+  it waits for. A self reason is live when something drives that event: its PR's task is active, the hold's re-read
+  timer is armed or its fix task runs, a parked PR's fix runs. An owner reason is live when the project has an open
+  owner question. When no ready task is startable and no reason is live, the project is deadlocked: in the same
+  step it logs each skip with `reason_class`, `event` and `live`, logs `project deadlocked`, opens one `stalled`
+  owner question on the oldest ready task naming each reason, its class and event, and a recommended action, and
+  counts it in `fanin_stall_alarms_total`. The open question dedupes and closes once a worker runs or no task is
+  ready. `loop_stall_after` (WD-13) stays as the backstop. An unreadable store, timer table or question table is an
+  error, never a verdict. The board's queued tasks carry `reason_class` (`self` or `owner`) beside `reason`. A
+  fixed-seed property test applies random legal events (PRs in every parked state, stop and ci holds, lifts,
+  closed PRs, new tasks) and asserts after every settle that a deadlock has its question.
+- Source: owner decision 2026-12-02. Test: `internal/model/liveness_test.go`, `internal/sched/liveness_test.go`,
+  `internal/api/board_pileup_test.go`. Mark: NEW.

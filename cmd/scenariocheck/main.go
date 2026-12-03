@@ -37,7 +37,7 @@ func check(args []string, stdout, stderr *bytes.Buffer, flagOut io.Writer) int {
 	fs := flag.NewFlagSet("scenariocheck", flag.ContinueOnError)
 	fs.SetOutput(flagOut)
 	strict := fs.Bool("strict", false, "exit 1 when a scenario has no test, exception or open mark")
-	scenarios := fs.String("scenarios", "docs/dev/scenarios.md", "the acceptance list")
+	scenarios := fs.String("scenarios", "docs/dev/scenarios", "the acceptance list (a file or a directory of area files)")
 	exceptions := fs.String("exceptions", "scripts/scenario-exceptions.txt", "retired or out-of-repo scenarios (ID<TAB>reason)")
 	open := fs.String("open", "scripts/scenario-open.txt", "scenarios without a test yet (ID<TAB>reason)")
 	if err := fs.Parse(args); err != nil {

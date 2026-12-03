@@ -1,0 +1,72 @@
+## 17. Failure paths
+
+These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
+
+**FP-1**
+- Loop lock: a second loop for the same project/lane dies "already running".
+- A killed loop frees its lock at once; children never inherit fds 8/9.
+- Source: `loop.sh:88-89`, `lib.sh drop_locks`. Test: `loop.sh#13,#40`, `lock-held.sh`. Mark: CHANGES (C-LOCK).
+
+**FP-2**
+- The stop file ends the loop `stopped on request` before the next worker, and is consumed.
+- A consumed pause keeps the project stopped across a daemon restart until `resume`.
+- Source: `loop.sh:414`. Test: `loop.sh#14`. Mark: CHANGES (`fanin pause`).
+
+**FP-3**
+- `ISSUE #n` from an analysis: close the pane and end `done: analysis needs-owner <url>`.
+- `NOTHING`: close the pane and end `idle`.
+- `BLOCKED`: notify and end `blocked`, keeping the pane.
+- Source: `loop.sh:529-560`. Test: `loop.sh` (analysis cases). Mark: CHANGES (C-REPORT).
+
+**FP-4**
+- Remote repos run through `ssh -o BatchMode=yes … bash -s` with the lock fds closed. A Git LFS repo without
+  git-lfs runs in its `nix develop` shell.
+- Source: `lib.sh in_repo, lfs_shell`. Test: `remote.sh#5`, `oc-pr.sh#5`, `review.sh#4`. Mark: CHANGES.
+  The worker host becomes a result watcher; the host runner owns remote git.
+
+**FP-5**
+- `ORCH_DEBUG=1` names every failing command and does not stop the script.
+- Source: `lib.sh`. Test: `lib-helpers.sh#7`. Mark: CHANGES (Go: wrapped errors with `%w` plus structured logs).
+
+**FP-6**
+- Every herdr, gh and MCP read that fails ends in a named error, never a default verdict:
+  - The gate (GH-5, GT-6).
+  - The picker (PK-4).
+  - Spawn (SP-5).
+  - Nudge (AW-13).
+  - Await (AW-6).
+- Mark: PARITY. This is the single most important invariant.
+
+**FP-7**
+- Closing finished agents, then empty tabs and workspaces, never touches a tab where another pane, agent or owner
+  session runs.
+- Source: `CLAUDE.md`, `overview.sh --close-done`. Test: `overview.sh#5`. Mark: PARITY (the adapter closes the run
+  pane on a terminal state, ADDENDUM §2.10.1-1).
+
+**FP-8**
+- A command without a positive `Cmd.Timeout` is refused (`runtime.ErrNoTimeout`) before any process starts; every
+  forge CLI, git, pane runtime and helper call sets a limit from `runtime`.
+- Source: —. Test: —. Mark: ADDENDUM.
+
+**FP-9**
+- A call that hangs is killed with its whole process group when its limit elapses on the injected clock, and fails
+  with a `*runtime.TimeoutError` (`runtime.ErrTimeout`). The caller treats it like any failed call: a forge read is
+  an error, not a verdict; `git` is an error; a pane call fails the step. Nothing retries inside the runner.
+- Source: —. Test: —. Mark: ADDENDUM.
+
+**FP-10**
+- Each scheduled project's event cursor is stored (`event_cursors`) with the loop's next transition or after the
+  step. A store event committed before a stop or crash is applied after the restart; an event applied before the
+  stop is not applied again. A project without a stored cursor starts at the last event.
+- Source: —. Test: `internal/sched/events_test.go`, `internal/store/cursor_test.go`. Mark: CHANGES (new).
+
+**FP-11**
+- A store event whose handler fails `EventAttempts` (5) times is quarantined: an `event_quarantined` event names its
+  seq, type, run and error, the project's cursor moves past it, the owner gets a note, and the project's later
+  events move. The quarantined event is not read again after a restart.
+- Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
+
+**FP-12**
+- A step error that belongs to one project (its event, timer, slot fill, owner hand-off or merge) holds only that
+  project for `RetryAfter`; the other projects keep reading events and starting workers.
+- Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).

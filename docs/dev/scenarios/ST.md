@@ -1,0 +1,47 @@
+## 14. status / overview / agents
+
+These read-only views move to the snapshot API and the UI.
+
+**ST-1**
+- `status.sh`: one line per project/lane with `loop=`, `worker=`, `merge=free|held by …|stale`, `last:` and
+  `open:` (ready, blocked, paused, needs-owner, failed, stranded, loop-all result, merge hold, CI hold with fix
+  worker).
+  - A lock held after its loop died is `stale`.
+  - A blocked agent that settled with a new line no longer waits.
+  - Without arguments it lists the registry projects in order.
+- Source: `status.sh`. Test: `status.sh`, `registry.sh#6`. Mark: CHANGES (C-STORE): `fanin status` and
+  `/api/v1/snapshot`.
+
+**ST-2**
+- `overview.sh` (German):
+  - Sections: Erledigt (the current run only, newest 4 plus a count), Weiter (queued and not started), what waits
+    on the owner, CI and merge holds with the file to remove, decisions, and lane blocks.
+  - `--close-done` closes finished workers' panes.
+- Source: `overview.sh`. Test: `overview.sh#1-#8`, `rotate-state.sh#7`, `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES
+  (C-STORE): the UI board (ADDENDUM §2.11.3). `fanin overview` prints the board sections of the snapshot as English
+  text: done this run (count and newest four), next, waiting for owner, ready for go (PR number and verdict line,
+  the snapshot's `ready` section), holds with the `fanin hold lift` command,
+  decisions. An unreachable daemon is an error, never an empty board.
+
+**ST-3**
+- `agents.sh` (German): one line per agent, waiting-on-owner first, managed vs owner sessions. One machine down
+  gives one warning line, and the other machine is still listed.
+- Source: `agents.sh`. Test: `agents.sh`. Mark: CHANGES (Hosts & Worker view).
+
+**ST-4**
+- The project registry:
+  - `projects.conf` gives path, machine, forge, base and fallback.
+  - State header lines win over it.
+  - `machine: local` means this host.
+  - An unknown machine dies.
+- Source: `lib.sh load_project`. Test: `registry.sh#1-#7`, `lib-header.sh#1-#6`. Mark: CHANGES (C-CONFIG).
+  JSON Schema validation at load; a bad config refuses to start.
+
+**ST-5**
+- Given: a task that stopped without a result the scheduler acts on: `paused`, `failed`, `needs_owner`, or
+  `queued` behind a failed or canceled task (stranded).
+- Then: the board lists it under waiting for the owner with its reason (its latest `task_state` detail; for a
+  stranded task `waits on failed <id>` or `waits on canceled <id>`) and its open question. `fanin overview` prints
+  the reason; `fanin status` counts `failed` and `stranded`. A stranded task is not counted as next work.
+- Source: incident 2026-11-29 (stuck tasks invisible). Test: `internal/api/board_test.go`,
+  `cmd/fanin/cmd_overview_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
