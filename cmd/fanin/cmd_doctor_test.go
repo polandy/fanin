@@ -17,6 +17,7 @@ import (
 const (
 	doctorToken    = "ghp_0123456789abcdefghijklmnopqrstuv"
 	mainConfigFile = "fanin.yaml"
+	gitProgram     = "git"
 )
 
 // doctorFake answers every program with the same output, or fails the ones in fail.
@@ -29,7 +30,7 @@ func (f doctorFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, err
 	switch cmd.Argv[0] {
 	case "systemctl":
 		return runtime.Result{Stdout: []byte("active\n")}, nil
-	case "git":
+	case gitProgram:
 		return runtime.Result{Stdout: []byte("git@github.com:acme/alpha.git\n")}, nil
 	case "gh":
 		if cmd.Argv[1] == "api" {

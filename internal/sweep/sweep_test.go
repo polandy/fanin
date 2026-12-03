@@ -26,6 +26,9 @@ type fakeReleaser struct {
 	released []string
 }
 
+// testProject is the project name the sweep tests use.
+const testProject = "alpha"
+
 func (f *fakeReleaser) Release(_ context.Context, _ config.Project, path, _ string) error {
 	if err := f.errs[path]; err != nil {
 		return err
@@ -48,7 +51,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	clk := clock.NewManual(start)
 	e := &env{st: storetest.Open(t, clk), clk: clk, rel: &fakeReleaser{errs: map[string]error{}},
-		runs: t.TempDir(), trees: t.TempDir(), project: config.Project{Name: "alpha", Path: "/srv/alpha"}}
+		runs: t.TempDir(), trees: t.TempDir(), project: config.Project{Name: testProject, Path: "/srv/alpha"}}
 	e.sw = Sweeper{Store: e.st, Worktrees: e.rel, Clock: clk, RunsDir: e.runs, Retain: RetainFor,
 		WorktreeOf: func(_ config.Project, task model.Task, _ string) (string, bool) {
 			return filepath.Join(e.trees, string(task.ID)), true
@@ -60,7 +63,7 @@ func newEnv(t *testing.T) *env {
 func (e *env) finish(t *testing.T, id model.TaskID, state model.TaskState) string {
 	t.Helper()
 	err := e.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: id, Project: "alpha", Title: "t", Shape: model.ShapePR,
+		if err := tx.CreateTask(ctx, model.Task{ID: id, Project: testProject, Title: "t", Shape: model.ShapePR,
 			OwnerTask: true}); err != nil {
 			return err
 		}

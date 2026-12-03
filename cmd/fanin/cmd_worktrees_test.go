@@ -12,10 +12,10 @@ import (
 func TestWorktrees(t *testing.T) {
 	t.Run("SW-5_lists_each_linked_worktree_with_state_and_pushed", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
-		r.Expect([]string{"git", "-C", "/r/alpha", "worktree", "list", "--porcelain"}, testutil.Reply{Stdout: "" +
+		r.Expect([]string{gitProgram, "-C", "/r/alpha", "worktree", "list", "--porcelain"}, testutil.Reply{Stdout: "" +
 			"worktree /r/alpha\nHEAD a\nbranch refs/heads/main\n\n" +
 			"worktree /r/alpha-old\nHEAD b\nbranch refs/heads/feat/old\n\n"})
-		r.Expect([]string{"git", "-C", "/r/alpha-old", "merge-base", "--is-ancestor", "HEAD",
+		r.Expect([]string{gitProgram, "-C", "/r/alpha-old", "merge-base", "--is-ancestor", "HEAD",
 			"refs/remotes/origin/feat/old"}, testutil.Reply{ExitCode: 1})
 		prev := worktreesRunner
 		worktreesRunner = r

@@ -13,7 +13,7 @@ import (
 
 func TestBacklog(t *testing.T) {
 	const repo = "/srv/alpha"
-	p := config.Project{Name: "alpha", Path: repo}
+	p := config.Project{Name: testProject, Path: repo}
 	git := func(dir string, args ...string) []string { return append([]string{"git", "-C", dir}, args...) }
 	list := "worktree " + repo + "\nHEAD a\nbranch refs/heads/main\n\n" +
 		"worktree /srv/alpha-1\nHEAD b\nbranch refs/heads/feat/1\n\n" +
@@ -38,9 +38,9 @@ func TestBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Entry{
-		{Project: "alpha", Path: "/srv/alpha-1", Branch: "feat/1", State: string(model.TaskDone), Pushed: PushedYes},
-		{Project: "alpha", Path: "/srv/alpha-2", Branch: "feat/2", State: StateOrphan, Pushed: PushedNo},
-		{Project: "alpha", Path: "/srv/alpha-3", Branch: "feat/3", State: StateOrphan, Pushed: PushedUnknown},
+		{Project: testProject, Path: "/srv/alpha-1", Branch: "feat/1", State: string(model.TaskDone), Pushed: PushedYes},
+		{Project: testProject, Path: "/srv/alpha-2", Branch: "feat/2", State: StateOrphan, Pushed: PushedNo},
+		{Project: testProject, Path: "/srv/alpha-3", Branch: "feat/3", State: StateOrphan, Pushed: PushedUnknown},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("SW-5 entries (-want +got):\n%s", diff)
