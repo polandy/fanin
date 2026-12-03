@@ -173,6 +173,8 @@ type Scheduler struct {
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
+	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
+	catchingUp map[model.TaskID]bool
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
@@ -205,7 +207,7 @@ func New(d Deps) (*Scheduler, error) {
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, saved: map[model.TaskID]store.LoopState{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
