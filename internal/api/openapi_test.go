@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ const (
 	schemaRefStart = "#/components/schemas/"
 	responseRef    = "#/components/responses/"
 	refKey         = "$ref"
+	kindDateTime   = "date-time"
 )
 
 type oaSchema struct {
@@ -57,8 +59,8 @@ func (s *oaSchema) canon() string {
 		return "array<" + s.Items.canon() + ">"
 	case s.Type == "object" && s.AdditionalProperties != nil:
 		return "map<" + s.AdditionalProperties.canon() + ">"
-	case s.Format == "date-time":
-		return "date-time"
+	case s.Format == kindDateTime:
+		return kindDateTime
 	}
 	return s.Type
 }
@@ -101,7 +103,7 @@ func goCanon(e ast.Expr) string {
 		}
 		return "ref:" + x.Name
 	case *ast.SelectorExpr:
-		return "date-time" // time.Time is the only package type in wire
+		return kindDateTime // time.Time is the only package type in wire
 	case *ast.StarExpr:
 		return goCanon(x.X)
 	case *ast.ArrayType:
@@ -116,23 +118,28 @@ func goCanon(e ast.Expr) string {
 func wireTypes(t *testing.T) map[string][]wireField {
 	t.Helper()
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, "wire", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatalf("parse internal/api/wire: %v", err)
+	paths, err := filepath.Glob("wire/*.go")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("list internal/api/wire: %v (%d files)", err, len(paths))
 	}
 	out := map[string][]wireField{}
-	for _, pkg := range pkgs {
-		for _, f := range pkg.Files {
-			for _, d := range f.Decls {
-				gd, ok := d.(*ast.GenDecl)
-				if !ok || gd.Tok != token.TYPE {
-					continue
-				}
-				for _, sp := range gd.Specs {
-					ts := sp.(*ast.TypeSpec)
-					if st, ok := ts.Type.(*ast.StructType); ok && ts.Name.IsExported() {
-						out[ts.Name.Name] = structFields(t, st)
-					}
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.TYPE {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				ts := sp.(*ast.TypeSpec)
+				if st, ok := ts.Type.(*ast.StructType); ok && ts.Name.IsExported() {
+					out[ts.Name.Name] = structFields(t, st)
 				}
 			}
 		}
