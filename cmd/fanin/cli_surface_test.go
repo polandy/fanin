@@ -113,7 +113,7 @@ func declFlags(file string, d ast.Decl) []string {
 	return out
 }
 
-// see SCENARIOS AC-3: a removed or renamed command or flag changes the golden file.
+// see SCENARIOS AC-2: a removed or renamed command or flag changes the golden file.
 func TestCLISurfaceGolden(t *testing.T) {
 	got := surface(t)
 	path := filepath.Join("testdata", surfaceGolden)
@@ -132,7 +132,7 @@ func TestCLISurfaceGolden(t *testing.T) {
 	}
 }
 
-// see SCENARIOS AC-3: the scan finds the flags it is meant to guard, so an empty list cannot pass as a match.
+// see SCENARIOS AC-2: the scan finds the flags it is meant to guard, so an empty list cannot pass as a match.
 func TestCLISurfaceFindsFlags(t *testing.T) {
 	got := surface(t)
 	for _, want := range []string{"  task\n", "main.go run: --config string", "cmd_task.go taskFlags: --project string"} {

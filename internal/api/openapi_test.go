@@ -19,6 +19,7 @@ const (
 	openAPIPath    = "../../docs/dev/openapi.yaml"
 	apiPrefix      = "/api/v1/"
 	schemaRefStart = "#/components/schemas/"
+	responseRef    = "#/components/responses/"
 	refKey         = "$ref"
 )
 
@@ -40,7 +41,8 @@ type oaDoc struct {
 	OpenAPI string                            `yaml:"openapi"`
 	Paths   map[string]map[string]oaOperation `yaml:"paths"`
 	Comp    struct {
-		Schemas map[string]*oaSchema `yaml:"schemas"`
+		Schemas   map[string]*oaSchema `yaml:"schemas"`
+		Responses map[string]any       `yaml:"responses"`
 	} `yaml:"components"`
 }
 
@@ -260,7 +262,7 @@ func TestOpenAPISchemasMatchWire(t *testing.T) {
 		if schema == nil {
 			continue
 		}
-		wantProps, wantReq := map[string]string{}, []string{}
+		wantProps, wantReq := map[string]string{}, []string(nil)
 		for _, f := range fields {
 			wantProps[f.name] = f.canon
 			if f.required {
@@ -284,8 +286,13 @@ func TestOpenAPISchemasMatchWire(t *testing.T) {
 	var refs []string
 	collectRefs(generic, &refs)
 	for _, ref := range refs {
-		name, ok := strings.CutPrefix(ref, schemaRefStart)
-		if !ok || doc.Comp.Schemas[name] == nil {
+		if name, ok := strings.CutPrefix(ref, responseRef); ok {
+			if doc.Comp.Responses[name] == nil {
+				t.Errorf("%s: no such response; define it under components.responses", ref)
+			}
+			continue
+		}
+		if name, ok := strings.CutPrefix(ref, schemaRefStart); !ok || doc.Comp.Schemas[name] == nil {
 			t.Errorf("%s: no such schema; point $ref at %s<name> of a wire type", ref, schemaRefStart)
 		}
 	}
