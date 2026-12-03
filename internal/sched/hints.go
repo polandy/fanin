@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -77,4 +78,18 @@ func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.
 		return why
 	}
 	return text
+}
+
+// openBlockers is the Blockers section of the latest review for the owner's pause detail, "" when unreadable or absent.
+func (s *Scheduler) openBlockers(ctx context.Context, p config.Project, run model.Run, pr int) string {
+	if s.d.ReviewText == nil {
+		return ""
+	}
+	text, err := s.d.ReviewText.ReviewText(ctx, p, pr)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: review text unreadable; pausing without the blockers",
+			"pr", pr, "err", err)
+		return ""
+	}
+	return review.OpenBlockers(text)
 }

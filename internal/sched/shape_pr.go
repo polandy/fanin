@@ -256,8 +256,11 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	case gate.CauseReview, gate.CauseNoReview:
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			s.d.Stats.NudgeAvoided()
-			return s.toOwner(ctx, p, run, model.TaskPaused, fmt.Sprintf("%s; review nudges spent: %d of %d", paused,
-				cur.Budget.ReviewNudges, ReviewNudges))
+			detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, cur.Budget.ReviewNudges, ReviewNudges)
+			if b := s.openBlockers(ctx, p, run, pr); b != "" {
+				detail += "; open blockers: " + b
+			}
+			return s.toOwner(ctx, p, run, model.TaskPaused, detail)
 		}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: s.reviewHint(ctx, p, run, pr, why)}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 	case gate.CauseConflict, gate.CauseCI:

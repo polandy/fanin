@@ -101,21 +101,107 @@ func verdictOf(lower string) Verdict {
 	return ""
 }
 
-// LatestText returns the canonical text, cut to TextLimit, of the newest comment that parses as a review.
+// LatestText returns the canonical text of the newest comment that parses as a review, whole: the Blockers section
+// leads, then the Findings, then the rest and the verdict line.
 func LatestText(comments []forge.Comment) (string, error) {
 	for i := len(comments) - 1; i >= 0; i-- {
 		if _, text, err := Parse(comments[i].Body); err == nil {
-			return oneLine(text, TextLimit), nil
+			return blockersFirst(text), nil
 		}
 	}
 	return "", fmt.Errorf("%w: none of %d comments has the ## %s header and a verdict; the nudge uses the gate's reasons",
 		ErrUnreadable, len(comments), CommentMark)
 }
 
-// oneLine collapses whitespace and cuts s to limit characters.
+// OpenBlockers returns the Blockers section of a review text on one line, cut to TextLimit characters, or "" when it has none.
+func OpenBlockers(text string) string {
+	_, secs := sections(text)
+	for _, s := range secs {
+		if s.kind != blockersKind {
+			continue
+		}
+		head := sectionHead.FindString(s.lines[0])
+		body := oneLine(strings.Join(append([]string{s.lines[0][len(head):]}, s.lines[1:]...), "\n"), TextLimit)
+		body = strings.TrimLeft(body, ":*_ \t-")
+		if strings.EqualFold(strings.Trim(body, "*_. "), "none") {
+			return ""
+		}
+		return body
+	}
+	return ""
+}
+
+const (
+	blockersKind = "blockers"
+	findingsKind = "findings"
+)
+
+var (
+	sectionHead = regexp.MustCompile(`(?i)^[\s#>*_\d.\-]*(blockers|findings)\b`)
+	anyHead     = regexp.MustCompile(`^\s*(#+\s|(\d+\.\s*)?\*\*[^*]+\*\*)`)
+)
+
+type section struct {
+	kind  string
+	lines []string
+}
+
+// sections splits text into the lines before the first section heading and the sections; only Blockers and Findings
+// have a kind.
+func sections(text string) ([]string, []section) {
+	var pre []string
+	var secs []section
+	for _, l := range strings.Split(text, "\n") {
+		if m := sectionHead.FindStringSubmatch(l); m != nil && anyHead.MatchString(l) {
+			secs = append(secs, section{kind: strings.ToLower(m[1]), lines: []string{l}})
+			continue
+		}
+		if n := len(secs); n > 0 && secs[n-1].kind != "" && depth(l) > depth(secs[n-1].lines[0]) {
+			secs[n-1].lines = append(secs[n-1].lines, l)
+			continue
+		}
+		switch {
+		case len(secs) == 0 && !anyHead.MatchString(l) || len(pre) == 0 && len(secs) == 0:
+			pre = append(pre, l)
+		case anyHead.MatchString(l) || strings.HasPrefix(l, VerdictLabel+":"):
+			secs = append(secs, section{lines: []string{l}})
+		default:
+			last := &secs[len(secs)-1]
+			last.lines = append(last.lines, l)
+		}
+	}
+	return pre, secs
+}
+
+// depth is the number of leading # of a markdown heading line, 0 for any other line.
+func depth(l string) int {
+	t := strings.TrimSpace(l)
+	return len(t) - len(strings.TrimLeft(t, "#"))
+}
+
+// blockersFirst moves the Blockers section, then the Findings, ahead of the other sections; the title stays first.
+func blockersFirst(text string) string {
+	pre, secs := sections(text)
+	out := append([]string{}, pre...)
+	for _, kind := range []string{blockersKind, findingsKind} {
+		for _, s := range secs {
+			if s.kind == kind {
+				out = append(out, s.lines...)
+			}
+		}
+	}
+	for _, s := range secs {
+		if s.kind == "" {
+			out = append(out, s.lines...)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// oneLine collapses whitespace and cuts s to limit characters; limit 0 keeps all of it.
 func oneLine(s string, limit int) string {
 	r := []rune(strings.Join(strings.Fields(s), " "))
-	if len(r) > limit {
+	if limit > 0 && len(r) > limit {
 		r = r[:limit]
 	}
 	return string(r)
