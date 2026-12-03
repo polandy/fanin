@@ -180,6 +180,9 @@ status line is replaced by fanin's.
 - A changed budget is written through `Tx.SetRunBudget`, which appends the `token_usage` event that checks
   `max_tokens_per_run` and `rollover_pct` ([handover](handover.md)). An unchanged one writes nothing.
 - The total counts tokens processed, like the SPEC's accounting: each response's whole context counts again.
+  `max_tokens_per_run` checks `billable_tokens` instead: the part of the context the last response already had
+  counts as cache reads (0.1), the rest as input (1), output as 5; a transcript reading replaces this estimate with
+  its booked cache split (AW-38).
   Claude Code cancels an in-flight status-line command when the next update comes, so a skipped response is not
   counted. The total runs a little low, and the limit fires late, never early.
 - opencode workers have no status line; their budget stays at zero tokens.

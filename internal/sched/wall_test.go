@@ -55,7 +55,7 @@ func TestWorkerMaxWall(t *testing.T) {
 			h := newHarness(t, wallConfig())
 			h.start()
 			run := h.startOwner("a1")
-			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/a1") })
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
 			tc.keep(h, run)
 			h.advance(workerTimeout - (h.clk.Now().Sub(epoch)))
 			h.alive(run)

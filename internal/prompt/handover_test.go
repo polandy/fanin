@@ -58,14 +58,14 @@ func TestNudges(t *testing.T) {
 
 func TestHandover(t *testing.T) {
 	t.Run("C-BUDGET_AW-35_full_handover_in_the_fixed_format", func(t *testing.T) {
-		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 tokens", State: "tests green",
+		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 billable-weighted tokens", State: "tests green",
 			Open: []string{"PR #7 is open; carry it on instead of opening a new one."}, Branch: "feat/parser",
 			Worktree: "/r/repo-7-parser", Errors: []string{"run t1-run-1: stalled: quiet"}, Tail: "$ make test\nok\n",
 			Commits: []string{"abc1234 parse the header"}, DiffStat: " parse.go | 3 ++-\n 1 file changed",
 			PR: []string{"PR #7: OPEN, head abc1234", "ci: failure"}, Review: "Blockers\n- parse.go:3 drops the error",
 			FailedStep: "verify step `test`: fail"}
 		want := "## Handover from run 2\n\n" +
-			"Run 2 of this task ended: token budget spent: 3000000 of 3000000 tokens. You are its fresh run: carry " +
+			"Run 2 of this task ended: token budget spent: 3000000 of 3000000 billable-weighted tokens. You are its fresh run: carry " +
 			"on from this state on the same branch and do not start over.\n\n" +
 			"### State\n\ntests green\n\n" +
 			"### Open\n\n- PR #7 is open; carry it on instead of opening a new one.\n\n" +

@@ -1,0 +1,105 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/runtime"
+)
+
+// MaxHandoverCommits is how many of the branch's newest commits a handover lists.
+const MaxHandoverCommits = 30
+
+// gitBin is the git binary the scheduler runs in a worktree.
+const gitBin = "git"
+
+// ErrNoBranchWork is a scheduler without a BranchWork: a spent run's work is not saved and its commits are unread.
+var ErrNoBranchWork = errors.New("sched: no branch work configured")
+
+// ErrNoPRView is a scheduler without a PRViews: a handover cannot read the task's PR.
+var ErrNoPRView = errors.New("sched: no PR view configured")
+
+// BranchLog is a branch's commits past the base, newest first, and their diff stat.
+type BranchLog struct {
+	Commits []string
+	Stat    string
+}
+
+// BranchWork saves a spent run's work and reads its branch for the handover; GitBranchWork is the real one
+// (SCENARIOS AW-35, AW-36).
+type BranchWork interface {
+	// Save commits the uncommitted work in tree and pushes it to branch; it returns the commit, "" for a clean tree.
+	Save(ctx context.Context, p config.Project, tree, branch, message string) (string, error)
+	// Log reads the commits of tree's HEAD past the project's base and their diff stat.
+	Log(ctx context.Context, p config.Project, tree string) (BranchLog, error)
+}
+
+// PRViews reads one PR of a project with its checks; nil leaves the handover's PR section unread.
+type PRViews interface {
+	PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error)
+}
+
+// GitBranchWork runs git in the run's worktree, through the runner.
+type GitBranchWork struct {
+	Runner runtime.Runner
+}
+
+func (g GitBranchWork) git(ctx context.Context, tree string, args ...string) (string, error) {
+	res, err := g.Runner.Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout,
+		Argv: append([]string{gitBin, "-C", tree}, args...)})
+	if err != nil {
+		return "", fmt.Errorf("sched: git %s in %s: %w", args[0], tree, err)
+	}
+	return string(res.Stdout), nil
+}
+
+// Save commits everything uncommitted in tree, hooks skipped, and pushes HEAD to branch without force.
+func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch, message string) (string, error) {
+	if branch == "" {
+		return "", fmt.Errorf("%w: save the work in %s", ErrNoBranch, tree)
+	}
+	status, err := g.git(ctx, tree, "status", "--porcelain")
+	if err != nil || strings.TrimSpace(status) == "" {
+		return "", err
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "--no-verify", "-m", message}} {
+		if _, err := g.git(ctx, tree, args...); err != nil {
+			return "", err
+		}
+	}
+	head, err := g.git(ctx, tree, "rev-parse", "--short", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	if _, err := g.git(ctx, tree, "push", "--no-verify", "origin", "HEAD:refs/heads/"+branch); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(head), nil
+}
+
+// Log lists the newest MaxHandoverCommits commits of HEAD past origin's base and the diff stat against it.
+func (g GitBranchWork) Log(ctx context.Context, p config.Project, tree string) (BranchLog, error) {
+	base := "origin/" + p.Base
+	out, err := g.git(ctx, tree, "log", "--max-count="+strconv.Itoa(MaxHandoverCommits), "--format=%h %s",
+		base+"..HEAD", "--")
+	if err != nil {
+		return BranchLog{}, err
+	}
+	var l BranchLog
+	for _, line := range strings.Split(out, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			l.Commits = append(l.Commits, line)
+		}
+	}
+	stat, err := g.git(ctx, tree, "diff", "--stat", base+"...HEAD", "--")
+	if err != nil {
+		return BranchLog{}, err
+	}
+	l.Stat = strings.TrimRight(stat, "\n")
+	return l, nil
+}

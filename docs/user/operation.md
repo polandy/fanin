@@ -392,9 +392,15 @@ field is exit 2 and writes nothing; a refused token or an unwritable directory i
 `fanin worker-usage` is a Claude worker's status line. fanind starts each Claude worker with a settings file whose
 `statusLine` runs it with the run's `mcp.json`, where it finds the run token, so a worker shows `fanin <run> · context <n>%` instead of your own status line. It sends the
 tokens and the context share of every response to the daemon, which adds them up for `budgets.max_tokens_per_run`
-and checks the share against `budgets.rollover_pct`. Each response counts its whole context again, as tokens
-processed; an update Claude Code cancels is not counted, so the total runs a little low. opencode workers report
-no usage.
+and checks the share against `budgets.rollover_pct`. The token budget weighs tokens as they are billed: cache
+reads 0.1, uncached input 1, cache creation 1.25, output 5, so a long cached context does not spend it early; an
+update Claude Code cancels is not counted, so the total runs a little low. opencode workers report no usage.
+
+A Claude worker whose context fills up is first told to `/compact` and goes on in the same session, at most twice
+per run; after that, or when tokens or fix rounds are spent, it hands over to a fresh run. Before the fresh run
+starts, fanind commits and pushes the spent run's uncommitted work to its branch (`chore(wip): ...`) and writes the
+handover from facts: the branch's commits, the PR and its checks, red review findings and the last failing verify
+step.
 
 `fanin worker-hook` is a Claude worker's hook. The same settings file runs it on every tool call, when the worker
 ends its turn and when the session ends. Each tool call is a heartbeat (at most one `progress` event `hook` per

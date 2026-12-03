@@ -19,6 +19,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// The branch and the verify step the handover tests use.
+const (
+	branchA1   = "feat/a1"
+	verifyTest = "verify: test"
+)
+
 // fakeBranchWork records each save and answers the branch log it was given.
 type fakeBranchWork struct {
 	rt      *fakeRuntime
@@ -60,7 +66,9 @@ type fakePRViews struct {
 	err error
 }
 
-func (f *fakePRViews) PRView(context.Context, config.Project, int) (forge.PR, error) { return f.pr, f.err }
+func (f *fakePRViews) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	return f.pr, f.err
+}
 
 // handoverTriggers spend run's budget in each way a handover starts; reason starts the run's end detail.
 var handoverTriggers = []struct {
@@ -116,8 +124,8 @@ func TestHandoverFacts(t *testing.T) {
 			h.addTask(task)
 			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 			run := h.run(RunID("a1", 1))
-			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/a1") })
-			for _, d := range []string{"verify: lint", "verify: test", "verify: fail"} {
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
+			for _, d := range []string{"verify: lint", verifyTest, "verify: fail"} {
 				h.tx(func(ctx context.Context, tx *store.Tx) error {
 					_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 						TaskID: "a1", RunID: run.ID, Detail: d})
@@ -131,7 +139,7 @@ func TestHandoverFacts(t *testing.T) {
 			if len(saves) != 1 {
 				t.Fatalf("saves = %+v, want one", saves)
 			}
-			if s := saves[0]; s.tree != tree || s.branch != "feat/a1" || !slices.Contains(s.stopped, run.Worker.Agent) ||
+			if s := saves[0]; s.tree != tree || s.branch != branchA1 || !slices.Contains(s.stopped, run.Worker.Agent) ||
 				!strings.Contains(s.message, "run 1") {
 				t.Errorf("save = %+v, want %s on feat/a1 after %s stopped, naming run 1", s, tree,
 					run.Worker.Agent)
@@ -139,7 +147,7 @@ func TestHandoverFacts(t *testing.T) {
 			got := h.startSpec(AgentName("a1", 2)).Prompt
 			for _, want := range []string{
 				"Run 1 of this task ended: " + tc.reason,
-				"- " + savedNote("def5678", "feat/a1"),
+				"- " + savedNote("def5678", branchA1),
 				"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n```",
 				"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n- " + gate.ReviewContext + ": failure",
 				"### Review findings\n\n```text\nBlockers\n- parse.go:3 drops the error\n```",
@@ -202,7 +210,7 @@ func TestHandoverFacts(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		for _, d := range []string{"verify: test", "verify: fail", "verify: test", "verify: pass"} {
+		for _, d := range []string{verifyTest, "verify: fail", verifyTest, "verify: pass"} {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 					TaskID: "a1", RunID: run.ID, Detail: d})

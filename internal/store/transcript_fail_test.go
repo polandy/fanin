@@ -25,7 +25,7 @@ func TestTranscriptFailures(t *testing.T) {
 	t.Run("OB-8_an_invalid_transcript_is_ErrInvalid", func(t *testing.T) {
 		s := usageRig(t)
 		bad := transcript(model.TranscriptGroup{Model: usageModelB, TokenCount: model.TokenCount{Input: -1}})
-		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.AddTranscript(ctx, "r1", bad) })
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { _, err := tx.AddTranscript(ctx, "r1", bad); return err })
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("AddTranscript(negative) = %v, want ErrInvalid", err)
 		}
@@ -40,10 +40,12 @@ func TestTranscriptFailures(t *testing.T) {
 			return tx.AddUnreadTranscript(ctx, usageUnknown)
 		}},
 		{"OB-8_unread_last_reading", "run_transcript", func(ctx context.Context, tx *Tx) error {
-			return tx.AddTranscript(ctx, "r1", transcript(group))
+			_, err := tx.AddTranscript(ctx, "r1", transcript(group))
+			return err
 		}},
 		{"OB-8_unwritable_ledger", "token_usage", func(ctx context.Context, tx *Tx) error {
-			return tx.AddTranscript(ctx, "r1", transcript(group))
+			_, err := tx.AddTranscript(ctx, "r1", transcript(group))
+			return err
 		}},
 		{"OB-8_unwritable_ledger_for_an_unread_transcript", "token_usage", func(ctx context.Context, tx *Tx) error {
 			return tx.AddUnreadTranscript(ctx, "r1")

@@ -15,7 +15,7 @@ const treeA1 = "/r/alpha-a1"
 
 func TestGitBranchWork(t *testing.T) {
 	p := testConfig().Projects[0]
-	git := func(args ...string) []string { return append([]string{"git", "-C", treeA1}, args...) }
+	git := func(args ...string) []string { return append([]string{gitBin, "-C", treeA1}, args...) }
 	status := git("status", "--porcelain")
 
 	t.Run("AW-36_uncommitted_work_is_committed_and_pushed_to_the_run_branch", func(t *testing.T) {
@@ -25,7 +25,7 @@ func TestGitBranchWork(t *testing.T) {
 		r.Expect(git("commit", "--no-verify", "-m", "wip: run 1"), testutil.Reply{})
 		r.Expect(git("rev-parse", "--short", "HEAD"), testutil.Reply{Stdout: "def5678\n"})
 		r.Expect(git("push", "--no-verify", "origin", "HEAD:refs/heads/feat/a1"), testutil.Reply{})
-		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, "feat/a1", "wip: run 1")
+		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
 		if err != nil || got != "def5678" {
 			t.Errorf("Save = %q, %v; want def5678", got, err)
 		}
@@ -34,7 +34,7 @@ func TestGitBranchWork(t *testing.T) {
 	t.Run("AW-36_a_clean_tree_commits_nothing", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{})
-		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, "feat/a1", "wip: run 1")
+		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
 		if err != nil || got != "" {
 			t.Errorf("Save = %q, %v; want nothing saved", got, err)
 		}
@@ -49,7 +49,7 @@ func TestGitBranchWork(t *testing.T) {
 		r.Expect(git("push", "--no-verify", "origin", "HEAD:refs/heads/feat/a1"),
 			testutil.Reply{ExitCode: 1, Stderr: "rejected"})
 		var exit *runtime.ExitError
-		if _, err := (GitBranchWork{Runner: r}).Save(t.Context(), p, treeA1, "feat/a1", "wip: run 1"); !errors.As(err,
+		if _, err := (GitBranchWork{Runner: r}).Save(t.Context(), p, treeA1, branchA1, "wip: run 1"); !errors.As(err,
 			&exit) {
 			t.Errorf("Save = %v, want the exit error", err)
 		}

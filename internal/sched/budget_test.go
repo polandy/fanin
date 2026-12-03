@@ -261,14 +261,14 @@ func TestUnpushedScan(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		other := h.startOwner("a2")
-		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/a1") })
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
 		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, other.ID, "feat/a2") })
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle, Tail: "a1 line 1\na1 line 2"})
 		h.send(other.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle, Tail: "a2 tail"})
 		h.nudged(run.Worker.Agent, 1)
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 2)
-		if got := h.up.asked(); !cmp.Equal(got, []string{"feat/a1"}) {
+		if got := h.up.asked(); !cmp.Equal(got, []string{branchA1}) {
 			t.Errorf("scanned branches = %q, want only feat/a1", got)
 		}
 		if got := h.run(run.ID).Tail; got != "a1 line 1\na1 line 2" {
@@ -312,7 +312,7 @@ func TestRunBudgets(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.start()
 			run := h.startOwner("a1")
-			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/a1") })
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
 			h.spend(run.ID, tc.budget)
 			next := RunID("a1", 2)
 			h.until(h.runIn(next, model.RunWorking))
@@ -320,7 +320,7 @@ func TestRunBudgets(t *testing.T) {
 				t.Errorf("run details = %q, want %q", got, RolledOverDetail+tc.reason)
 			}
 			nr := h.run(next)
-			if nr.Branch != "feat/a1" || nr.Hint != "do a1" || nr.Budget != (model.Budget{}) {
+			if nr.Branch != branchA1 || nr.Hint != "do a1" || nr.Budget != (model.Budget{}) {
 				t.Errorf("next run = branch %q hint %q budget %+v, want the branch and hint and a fresh budget",
 					nr.Branch, nr.Hint, nr.Budget)
 			}
@@ -371,7 +371,7 @@ func TestRunBudgets(t *testing.T) {
 		h.until(h.runIn(next, model.RunWorking))
 		h.spend(next, model.Budget{BillableTokens: 3_000_001})
 		h.until(h.taskIn("a1", model.TaskPaused))
-		want := "paused a1-2: token budget spent: 3000001 of 3000000 tokens; 2 of 2 runs used"
+		want := "paused a1-2: token budget spent: 3000001 of 3000000 billable-weighted tokens; 2 of 2 runs used"
 		if got := h.lastTaskDetail("a1"); got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
@@ -430,7 +430,7 @@ func TestRunBudgets(t *testing.T) {
 		if got := h.run(run.ID).State; got != model.RunCanceled {
 			t.Errorf("run = %s, want %s", got, model.RunCanceled)
 		}
-		want := "paused a1-1: token budget spent: 3000001 of 3000000 tokens; 1 of 1 runs used"
+		want := "paused a1-1: token budget spent: 3000001 of 3000000 billable-weighted tokens; 1 of 1 runs used"
 		if got := h.events("a1", model.EventRunState); !slices.Contains(got, want) {
 			t.Errorf("run details = %q, want %q", got, want)
 		}
@@ -473,7 +473,8 @@ func TestRunBudgets(t *testing.T) {
 				h := newHarness(t, cfg)
 				h.start()
 				run := h.startOwner("a1")
-				h.spend(run.ID, model.Budget{TotalTokens: 5000, ContextPct: 50, FixRounds: 1})
+				h.spend(run.ID, model.Budget{BillableTokens: 5000, ContextPct: 50, FixRounds: 1,
+					Compactions: CompactionsPerRun})
 				if tc.rollover {
 					h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 					return

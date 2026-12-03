@@ -34,7 +34,7 @@ These are stated once here; the scenarios point back to them.
 | C-SLOTS | Named lanes `a`–`z`: the `lanes:` header, agent `<p>-<l>-<n>`, branch `lane-<l>-` | Anonymous slots per project/host. No lane names in agent or branch names, no per-lane lock or stop file |
 | C-LOOP | The owner session is the event loop (`loop-all.sh`, `watch-agents.sh`, Stop hook) | fanin is the event loop from step 3 on. The owner session only answers through `fanin` MCP/CLI/UI |
 | C-CONFIG | State header keys plus `projects.conf` | YAML + JSON Schema (`config/fanin.yaml`, `config/projects/*.yaml`, `worker-kinds.yaml`) |
-| C-BUDGET | Per loop: 2 fix nudges, 3 review nudges, 3 stalls | Per run: `fix_rounds_per_run 2`, `rollover_pct 75`, `max_tokens_per_run 3M`. Per task: `max_runs_per_task 3`. A full budget gives a fresh run with a handover (ADDENDUM §2.10) |
+| C-BUDGET | Per loop: 2 fix nudges, 3 review nudges, 3 stalls | Per run: `fix_rounds_per_run 2`, `rollover_pct 75`, `max_tokens_per_run 3M` (billable-weighted, AW-38). Per task: `max_runs_per_task 3`. A full budget gives a fresh run with a handover (ADDENDUM §2.10) |
 | C-LOCK | `flock` on fds 8/9 and a watchdog that kills hung loops by PID | Store rows (`project_locks`, `timers`) with leases; there are no loop processes to kill |
 
 ---
@@ -547,6 +547,40 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the real `BusyProbe` reports it, so AW-33 spares the run in production; today nothing wires `Deps.Busy`.
 - Source: issue #106; hook events do not tell PreToolUse from PostToolUse, so the probe needs its own seam. Test: —.
   Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**AW-35**
+- Given: a run handed over for any reason (tokens, context, fix rounds, stall, wall time) on a branch with commits,
+  an open PR with checks, a red review and a failed verify step.
+- Then: fanind builds the handover note in Go from facts: the commits past the base and their diff stat, the PR
+  with its state, head and checks, the red review's findings and the last failing verify step (cleared by a later
+  pass). An unreadable fact says `Unreadable: <err>` in its section, never a guess. A task canceled while the
+  facts are read starts no fresh run.
+- Source: issue #107; a fresh run rebuilt this state at full price from the pane tail. Test:
+  `internal/sched/handover_facts_test.go`, `internal/sched/branchwork_test.go`, `internal/prompt/handover_test.go`.
+  Mark: CHANGES (C-BUDGET).
+
+**AW-36**
+- Given: a run handed over with uncommitted work in its worktree.
+- Then: before the fresh run starts, fanind commits it (`chore(wip): ...`, hooks skipped) and pushes it to the
+  run's branch, and the handover's Open names the commit. A clean tree commits nothing; a failed save is noted
+  under Open and the handover goes on.
+- Source: issue #107; work in progress was lost to a handover. Test: `internal/sched/handover_facts_test.go`,
+  `internal/sched/branchwork_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-37**
+- Given: a Claude run whose context reaches `rollover_pct` while its tokens and fix rounds are within budget.
+- Then: fanind sends it `/compact` and the same session goes on, up to `CompactionsPerRun` (2) times per run; the
+  next full context hands over. An opencode run hands over at once.
+- Source: issue #107; a compaction keeps the session's context for far fewer tokens than a fresh run. Test:
+  `internal/sched/handover_facts_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-38**
+- Given: a Claude run whose responses read most of their context from the prompt cache.
+- Then: `max_tokens_per_run` is measured on billable-weighted tokens (input 1, cache creation 1.25, cache read
+  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early.
+- Source: issue #107; runs handed over on cached input they did not pay for. Test:
+  `internal/report/transcript_test.go`, `internal/model/usage_test.go`, `internal/sched/handover_facts_test.go`.
+  Mark: CHANGES (C-BUDGET).
 
 ## 4. GitHub gate
 
