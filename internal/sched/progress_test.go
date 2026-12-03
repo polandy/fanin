@@ -104,6 +104,29 @@ func TestReconcile(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-8_a_gating_task_whose_latest_run_has_no_result_still_gets_one_gate_read", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+		r := prRig(t, cfg, pendingPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: run.Slot,
+				Branch: run.Branch, Token: "t2", State: model.RunReported})
+		})
+		r.disarmTimers("a1", gateTimer)
+		reads := r.f.prReads()
+		r.restartWith(func(*fakeRuntime) {})
+		r.reconciled("a1", ReconcileNoGate)
+		r.until(func() bool { return r.f.prReads() > reads })
+		if got := r.f.prReads(); got != reads+1 {
+			t.Errorf("PR reads = %d, want exactly one more than %d", got, reads)
+		}
+	})
+
 	t.Run("WD-8_a_gating_task_that_waits_for_the_go_is_left_alone", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.start()
