@@ -116,6 +116,19 @@ func TestTidy(t *testing.T) {
 		}
 	})
 
+	for _, title := range []string{"build(deps): bump the vendor tree", "perf: speed up the gate", "style: format", "revert: feat: add the widget"} {
+		t.Run("PH-1_a_valid_conventional_title_is_never_rewritten_"+title, func(t *testing.T) {
+			r, titles := testutil.NewRecordingRunner(t), &fakeTitles{}
+			fetch(r)
+			behind(r, "0")
+			rep, err := hygiene.Tidy{Titles: titles, Runner: r}.Run(ctx, request(title))
+			r.Done()
+			if err != nil || rep.Changed() || len(titles.set) != 0 {
+				t.Fatalf("Run = %+v, %v; titles %q; want no SetTitle call", rep, err, titles.set)
+			}
+		})
+	}
+
 	t.Run("PH-1_a_title_the_forge_refuses_is_an_error", func(t *testing.T) {
 		r, titles := testutil.NewRecordingRunner(t), &fakeTitles{err: errBoom}
 		_, err := hygiene.Tidy{Titles: titles, Runner: r}.Run(ctx, request("Add the widget"))

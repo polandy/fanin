@@ -98,6 +98,7 @@ func TestNewSquash(t *testing.T) {
 func TestConventionalTitle(t *testing.T) {
 	for title, want := range map[string]bool{
 		"feat: add the widget": true, "fix(sched): x": true, "refactor!: x": true, "ci(forge)!: x": true,
+		"build(deps): x": true, "perf: x": true, "style: x": true, "revert: x": true,
 		"add the widget": false, "feature: x": false, "feat:x": false, "feat: ": false, "Feat: x": false,
 	} {
 		t.Run(title, func(t *testing.T) {
