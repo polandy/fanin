@@ -9,8 +9,9 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios.md` (
   `git branch --show-current` before each commit and push.
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never rebase, never force-push; to catch up, merge `origin/main` in.
-- `make ci` is green before every push (a worker's push hook runs the verify steps and denies a red push). Then
-  `/pr-review` on your own PR, in a fresh agent, never inline in the implementing session.
+- `make ci` is green before every push (a worker's push hook runs the verify steps and denies a red push).
+  The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
+  `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.
 - Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
