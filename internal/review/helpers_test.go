@@ -38,8 +38,10 @@ const (
 	commentURL  = "https://github.com/acme/widget/pull/42#issuecomment-9"
 	okJSON      = `{"is_error":false,"result":"review posted","usage":` +
 		`{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":3,"cache_read_input_tokens":7}}`
-	readyBody    = "## PR quality review\n\nHead " + headSHA + ".\n\n- No findings.\n\nMerge readiness: Ready"
-	notReadyBody = "## PR quality review\n\n- internal/x.go:3 lacks a test.\n\n**Merge readiness**: not ready"
+	noBlockBody  = "## PR quality review\n\n- No findings.\n\nMerge readiness: Ready"
+	readyBody    = "## PR quality review\n\nHead " + headSHA + ".\n\n- No findings.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
+	notReadyBody = "## PR quality review\n\n- internal/x.go:3 lacks a test.\n\n```fanin-findings\n" +
+		`[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"}]` + "\n```\n\n**Merge readiness**: not ready"
 )
 
 const (
