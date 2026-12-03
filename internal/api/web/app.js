@@ -10,6 +10,8 @@ const TASK_ROUTES = ['task/', '/task/'];
 let snap = null;
 let refreshTimer = null;
 let taskStream = null;
+// proxyUser is who a trusted proxy vouches for: null until asked, '' when commands need the owner token.
+let proxyUser = null;
 
 const main = document.getElementById('main');
 
@@ -59,11 +61,26 @@ function forgetToken() {
   try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
 }
 
+// proxyAuth asks the daemon once whether a trusted proxy vouches for this tab; a failed read is asked again next time.
+async function proxyAuth() {
+  if (proxyUser !== null) return proxyUser;
+  try {
+    const resp = await fetch(API + '/whoami');
+    if (!resp.ok) return '';
+    proxyUser = (await resp.json()).proxy_user || '';
+  } catch (e) { return ''; }
+  return proxyUser;
+}
+
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
 async function post(path, body) {
-  const token = ownerToken();
-  if (!token) { notice('No owner token: the command was not sent.'); return false; }
-  const init = { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } };
+  const headers = { 'Content-Type': 'application/json' };
+  if (!(await proxyAuth())) {
+    const token = ownerToken();
+    if (!token) { notice('No owner token: the command was not sent.'); return false; }
+    headers.Authorization = 'Bearer ' + token;
+  }
+  const init = { method: 'POST', headers };
   init.body = JSON.stringify(body || {});
   let resp;
   try {
@@ -73,7 +90,7 @@ async function post(path, body) {
     return false;
   }
   if (resp.ok) { notice(''); await refresh(); return true; }
-  if (resp.status === 401) forgetToken();
+  if (resp.status === 401) { forgetToken(); proxyUser = null; }
   let msg = resp.status + ' ' + resp.statusText;
   let code = '';
   try { ({ code, message: msg } = (await resp.json()).error); } catch (e) { /* keep the status line */ }

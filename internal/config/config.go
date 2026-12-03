@@ -129,6 +129,8 @@ type Config struct {
 	Projects []Project
 	// Triggers are the intake sources of triggers.yaml.
 	Triggers Triggers
+	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
+	TrustedProxy *TrustedProxy
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }
