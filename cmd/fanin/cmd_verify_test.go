@@ -63,7 +63,7 @@ func TestVF23VerifyInitCommand(t *testing.T) {
 		rr := rtest.NewRecordingRunner(t)
 		rr.Expect(lsTreeWeb, rtest.Reply{})
 		st, url := startVerifyInitDaemon(t, rr)
-		code, out, errOut := taskRun(t, url, "verify", "init", projAlpha)
+		code, out, errOut := taskRun(t, url, verifyCmd, "init", projAlpha)
 		ts := queued(t, st)
 		if code != cli.ExitOK || len(ts) != 1 || out != string(ts[0].ID)+"\n" {
 			t.Errorf("exit %d, stdout %q, stderr %q, tasks %+v", code, out, errOut, ts)
@@ -73,13 +73,13 @@ func TestVF23VerifyInitCommand(t *testing.T) {
 		rr := rtest.NewRecordingRunner(t)
 		rr.Expect(lsTreeWeb, rtest.Reply{Stdout: ".claude/skills/verify-web\n"})
 		st, url := startVerifyInitDaemon(t, rr)
-		code, _, errOut := taskRun(t, url, "verify", "init", projAlpha, "--app", "web")
+		code, _, errOut := taskRun(t, url, verifyCmd, "init", projAlpha, "--app", "web")
 		if code == cli.ExitOK || !strings.Contains(errOut, "edit it") || len(queued(t, st)) != 0 {
 			t.Errorf("exit %d, stderr %q, tasks %d", code, errOut, len(queued(t, st)))
 		}
 	})
 	t.Run("usage", func(t *testing.T) {
-		for _, args := range [][]string{{"verify"}, {"verify", "init"}, {"verify", verbBogus, projAlpha}, {"verify", "init", "a", "b"}} {
+		for _, args := range [][]string{{verifyCmd}, {verifyCmd, "init"}, {verifyCmd, verbBogus, projAlpha}, {verifyCmd, "init", "a", "b"}} {
 			if code, _, _ := taskRun(t, "http://127.0.0.1:1", args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want usage", args, code)
 			}
