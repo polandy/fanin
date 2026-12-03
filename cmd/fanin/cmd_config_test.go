@@ -115,6 +115,15 @@ func TestConfigEffective(t *testing.T) {
 		}
 	})
 
+	// see SCENARIOS CH-12
+	t.Run("CH-12_validate_warns_when_max_active_prs_is_not_above_max_parallel", func(t *testing.T) {
+		code, stdout, _ := runArgs(t, defaultRegistry, map[string]string{envConfig: examplesDir}, cmdConfig, subValidate)
+		if code != cli.ExitOK || !strings.Contains(stdout, "warning: project ") ||
+			!strings.Contains(stdout, "max_active_prs (1) is not greater than max_parallel") {
+			t.Fatalf("code=%d stdout=%q, want exit 0 with the warning", code, stdout)
+		}
+	})
+
 	t.Run("ST-4_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{
 			{cmdConfig}, {cmdConfig, "bogus"}, {cmdConfig, subValidate}, {cmdConfig, subEffective, projAlpha},

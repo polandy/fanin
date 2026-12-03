@@ -1,0 +1,132 @@
+package sched
+
+import (
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// gatingConfig is a single-slot project with room for activePRs open PRs.
+func gatingConfig(activePRs int) func(*testing.T) *harness {
+	return func(t *testing.T) *harness {
+		cfg := testConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, activePRs
+		return newHarness(t, cfg)
+	}
+}
+
+// seedGating stores task id in gating whose reported run keeps slot 1.
+func (h *harness) seedGating(id model.TaskID) {
+	h.t.Helper()
+	h.seedOpenPR(id, model.TaskGating)
+	h.sql(`UPDATE runs SET state = 'reported' WHERE task_id = '` + string(id) + `'`)
+}
+
+// see SCENARIOS CH-9
+func TestGatingFreesSlot(t *testing.T) {
+	t.Run("CH-9_a_gating_task_frees_the_slot_for_the_next_queued_task", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.seedGating("a1")
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		if got := h.runs("a2")[0].Slot; got != 2 {
+			t.Errorf("a2 slot = %d, want 2, past the number the gating run keeps", got)
+		}
+	})
+
+	t.Run("CH-9_a_running_task_still_holds_its_slot", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none while a1 works", len(runs))
+		}
+	})
+
+	t.Run("CH-9_the_PR_lane_still_blocks_at_max_active_prs", func(t *testing.T) {
+		h := gatingConfig(1)(t)
+		h.seedGating("a1")
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none: the gating PR fills max_active_prs", len(runs))
+		}
+	})
+}
+
+// see SCENARIOS CH-11
+func TestGatingCountsSurviveRestart(t *testing.T) {
+	t.Run("CH-11_restart_keeps_the_slot_count", func(t *testing.T) {
+		h := gatingConfig(3)(t)
+		h.seedGating("a1")
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.addTask(ownerTask("a3"))
+		h.restart()
+		h.quiet()
+		if runs := h.runs("a3"); len(runs) != 0 {
+			t.Errorf("a3 runs = %d, want none: a2 holds the only slot", len(runs))
+		}
+		if got := h.run(RunID("a2", 1)).State; got != model.RunWorking {
+			t.Errorf("a2 run = %s, want %s", got, model.RunWorking)
+		}
+	})
+
+	t.Run("CH-11_restart_keeps_the_PR_lane_count", func(t *testing.T) {
+		h := gatingConfig(1)(t)
+		h.seedGating("a1")
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.restart()
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none: the gating PR fills max_active_prs", len(runs))
+		}
+	})
+}
+
+// see SCENARIOS CH-10
+func TestGateReturnNeedsSlot(t *testing.T) {
+	t.Run("CH-10_a_red_return_waits_for_a_slot_and_goes_before_queued_new_work", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute),
+			NociAfterPolls: 5, MaxPolls: 10}
+		r := prRig(t, cfg, pendingPR())
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.run(first.ID).State == model.RunReported })
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.addTask(ownerTask("a3"))
+		r.f.answer(redPR())
+		r.armGateTimer("a1")
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		r.quiet()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Fatalf("a1 = %s (%s), want %s while a2 holds the slot", got, r.lastDetail("a1"), model.TaskGating)
+		}
+		if n := len(r.rt.sent(first.Worker.Agent)); n != 0 {
+			t.Errorf("a1 nudges = %d, want none without a slot", n)
+		}
+		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.nudgedWith(first, 1)
+		r.quiet()
+		if runs := r.runs("a3"); len(runs) != 0 {
+			t.Errorf("a3 runs = %d, want none: the returned a1 holds the slot", len(runs))
+		}
+	})
+}
