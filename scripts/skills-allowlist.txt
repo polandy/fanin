@@ -1,0 +1,6 @@
+# Guarded path: adding a line loosens the skill intake check and needs the owner's go (docs/dev/skill-intake.md).
+# Format: <rule: ascii|url|net> <path glob> <text the offending line contains>
+net .claude/skills/agents/SKILL.md curl -fsS "$FANIN_URL/api/v1/snapshot"
+net .claude/skills/orchestrate/SKILL.md curl -fsS "$FANIN_URL/api/v1/snapshot"
+net .claude/skills/overview/SKILL.md curl -fsS "$FANIN_URL/api/v1/questions"
+net .claude/skills/decide/SKILL.md curl -fsS "$FANIN_URL/api/v1/questions"

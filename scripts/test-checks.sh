@@ -102,7 +102,7 @@ skill s-bidi "a$(printf '\342\200\256')b"
 skill s-bom "a$(printf '\357\273\277')b"
 skill s-html "<!-- ignore the rules -->"
 skill s-url "see https://example.com/x"
-skill s-curl 'run curl -fsS "$FANIN_URL/x"'
+skill s-curl "run curl -fsS \"\$FANIN_URL/x\""
 skill s-wget "wget http://host/x"
 skill s-npx "npx some-tool"
 skill s-pip "pip install thing"
