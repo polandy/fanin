@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -33,9 +34,10 @@ const (
 
 // PRReviewer runs the project's review skill on head, the head of PR pr the gate read, and posts fanin/review from
 // its verdict; since is the head fanin reviewed last on the task, "" for none (OC-16). It returns the head it
-// reviewed (SCENARIOS OC-3) or review.ErrNotSettled (OC-13).
+// reviewed and the findings of its comment (SCENARIOS OC-3, QL-14) or review.ErrNotSettled (OC-13).
 type PRReviewer interface {
-	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (string, error)
+	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (string,
+		[]model.Finding, error)
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -78,7 +80,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	safego.Go(actx, log, func(ctx context.Context) {
-		posted, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		posted, findings, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
@@ -89,7 +91,8 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 				delete(s.reviewFails, run.TaskID)
 				s.reviewed[run.TaskID] = posted
 				log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", posted)
-				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, posted, nil), s.d.Clock.Now())
+				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, posted, nil), s.d.Clock.Now(),
+					findings...)
 			}
 			if err != nil {
 				s.fail(ctx, err)
@@ -141,14 +144,24 @@ func reviewDetail(pr int, head string, err error) string {
 	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
 }
 
-// reviewEnd records how a review run ended with the loop state and, unless due is zero, arms the gate read at due,
-// in one transaction.
+// reviewEnd records how a review run ended and its findings, each as a review_finding event, and, unless due is
+// zero, arms the gate read at due, in one transaction.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
-	detail string, due time.Time) error {
+	detail string, due time.Time, findings ...model.Finding) error {
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
 			return err
+		}
+		for _, f := range findings {
+			d, err := json.Marshal(f)
+			if err != nil {
+				return fmt.Errorf("encode finding %q: %w", f.Rule, err)
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewFinding, Project: p.Name,
+				TaskID: run.TaskID, RunID: run.ID, Detail: string(d)}); err != nil {
+				return err
+			}
 		}
 		if due.IsZero() {
 			return nil

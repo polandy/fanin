@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -38,15 +39,17 @@ type fakeReviewer struct {
 	since []string
 	errs  []error
 	posts []forge.PR
-	hold  chan struct{}
-	held  chan struct{}
+	// findings are what every review returns.
+	findings []model.Finding
+	hold     chan struct{}
+	held     chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
-	gated, since string) (string, error) {
+	gated, since string) (string, []model.Finding, error) {
 	head, err := r.f.PR(ctx, repoAlpha, pr)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	r.mu.Lock()
 	i := len(r.heads)
@@ -59,16 +62,16 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		select {
 		case <-r.hold:
 		case <-ctx.Done():
-			return "", ctx.Err()
+			return "", nil, ctx.Err()
 		}
 	}
 	if i < len(r.errs) && r.errs[i] != nil {
-		return "", r.errs[i]
+		return "", nil, r.errs[i]
 	}
 	if i < len(r.posts) {
 		r.f.answer(r.posts[i])
 	}
-	return head.HeadSHA, nil
+	return head.HeadSHA, r.findings, nil
 }
 
 func (r *fakeReviewer) askedFor() []string {
@@ -109,6 +112,48 @@ func reviewRig(t *testing.T, cfg config.Config, first forge.PR, posts ...forge.P
 	rv := &fakeReviewer{f: r.f, posts: posts}
 	r.reviewer = rv
 	return r, rv
+}
+
+// see SCENARIOS QL-14
+func TestReviewFindingEvents(t *testing.T) {
+	t.Run("QL-14_each_finding_is_a_review_finding_event_beside_review_posted", func(t *testing.T) {
+		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		rv.findings = []model.Finding{
+			{Rule: "wrap-errors", Layer: model.LayerCheck, Path: "a.go", Severity: model.SeverityMajor},
+			{Rule: "new-key", Layer: model.LayerHuman, Path: "b.go", Severity: model.SeverityMinor}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		var got []model.Finding
+		for _, d := range r.events("a1", model.EventReviewFinding) {
+			var f model.Finding
+			if err := json.Unmarshal([]byte(d), &f); err != nil {
+				t.Fatalf("event detail %q: %v", d, err)
+			}
+			got = append(got, f)
+		}
+		if diff := cmp.Diff(rv.findings, got); diff != "" {
+			t.Errorf("review_finding events (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventReviewPosted); len(n) != 1 {
+			t.Errorf("review_posted events = %q, want one", n)
+		}
+	})
+
+	t.Run("QL-14_a_review_without_findings_records_no_finding_event", func(t *testing.T) {
+		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := r.events("a1", model.EventReviewFinding); len(n) != 0 {
+			t.Errorf("review_finding events = %q, want none", n)
+		}
+		if n := r.events("a1", model.EventReviewPosted); len(n) != 1 {
+			t.Errorf("review_posted events = %q, want one", n)
+		}
+	})
 }
 
 // see SCENARIOS OC-3, concept D5

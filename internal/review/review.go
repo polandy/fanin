@@ -129,8 +129,10 @@ type Result struct {
 	// Since is the earlier head an incremental review reviewed the diff from; empty for a review of the whole PR.
 	Since string
 	// Text is the canonical review on one line, cut to TextLimit characters.
-	Text  string
-	Usage headless.Usage
+	Text string
+	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.
+	Findings []model.Finding
+	Usage    headless.Usage
 	// Files are the render files the review was given and named as inspected.
 	Files []File
 }
@@ -306,6 +308,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
+			res.Findings, err = ParseFindings(c.Body)
+		}
+		if err == nil {
 			err = uninspected(c.Body, ev.files)
 		}
 		if err == nil {
@@ -376,21 +381,10 @@ func Prompt(skill string, pr forge.PR) string {
 		"checked out detached.\n", pr.HeadSHA, pr.HeadBranch)
 	fmt.Fprintf(&b, "Post the verdict comment as the skill says: first line `## %s`, last line `%s: %s` or `%s: %s`.\n",
 		CommentMark, VerdictLabel, Ready, VerdictLabel, NotReady)
+	b.WriteString(findingsInstruction)
 	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
 		"skip the CI status and branch freshness sections.\n")
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()
-}
-
-func noCommentCorrection() string {
-	return fmt.Sprintf("\n%s: you posted no review comment. Post it with gh pr comment so its first line is `## %s` "+
-		"and its last line `%s: %s` or `%s: %s`.\n", CorrectionNote, CommentMark, VerdictLabel, Ready, VerdictLabel,
-		NotReady)
-}
-
-func correction(reason string) string {
-	return fmt.Sprintf("\n%s: it %s. Edit it (gh pr comment --edit-last) so its first line is `## %s` and its "+
-		"last line `%s: %s` or `%s: %s`.\n", CorrectionNote, reason, CommentMark, VerdictLabel, Ready, VerdictLabel,
-		NotReady)
 }
