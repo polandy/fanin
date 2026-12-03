@@ -280,8 +280,7 @@ func (r *rig) assertLockFreed() {
 	}
 }
 
-// (see SCENARIOS VF-7) a fresh run on a green head sets fanin/verify.
-func TestVerifyVF7FreshRunPostsPassOnTheHead(t *testing.T) {
+func TestVerifyFreshRunPostsPassOnTheHead(t *testing.T) {
 	r := newRig(t)
 	res, err := r.verify()
 	if err != nil {
@@ -370,8 +369,7 @@ func TestVerifyDocsOnlyIsSkippedWithoutARun(t *testing.T) {
 	r.assertWorktreeGone()
 }
 
-// (see SCENARIOS VF-9) a bootstrap-only diff is exempt without a run.
-func TestVerifyVF9BootstrapDiffIsExemptWithoutARun(t *testing.T) {
+func TestVerifyBootstrapDiffIsExemptWithoutARun(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{".claude/skills/verify-web/SKILL.md"}
 	res, err := r.verify()
