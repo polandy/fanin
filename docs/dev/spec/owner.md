@@ -50,6 +50,10 @@ answer's error and the question stays open (SCENARIOS OA-15). The steps below ar
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
 question of another task, one that is not the newest open one, or a revision other than the task's current one is
 `owner.ErrStaleAnswer`, and nothing is sent or recorded (SCENARIOS OA-9). Empty fields are not checked.
+The answer to a dialog closes the run's open permission questions as `answered_by` fanin with
+`SupersededQuestionAnswer`, so a permission question never outlives the dialog it led to (SCENARIOS OA-31). The API
+keeps the newest-open rule rather than accepting any open question: the worker is blocked on one prompt, and an
+answer to an older one could be typed into the wrong dialog.
 
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded
