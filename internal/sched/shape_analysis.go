@@ -361,11 +361,21 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 		s.busy[task.ID] = turnAgain
 		return nil
 	}
-	run := runs[len(runs)-1]
-	if run.Result == nil || run.Result.Kind != model.ResultDonePR {
+	run, pr, ok := gatedPR(runs)
+	if !ok {
 		return nil
 	}
-	return s.gateTurn(ctx, p, run, run.Result.PR)
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// gatedPR is the latest run of a gating task and the PR the newest done_pr result of its runs names.
+func gatedPR(runs []model.Run) (model.Run, int, bool) {
+	for i := len(runs) - 1; i >= 0; i-- {
+		if r := runs[i].Result; r != nil && r.Kind == model.ResultDonePR && r.PR > 0 {
+			return runs[len(runs)-1], r.PR, true
+		}
+	}
+	return model.Run{}, 0, false
 }
 
 // storeTimers arms each gate timer in its own transaction.
