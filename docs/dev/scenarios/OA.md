@@ -295,3 +295,47 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner addition 2026-12-04 (also decision D5: re-mark old fix-like tasks). Test:
   `internal/owner/expedite_test.go`, `internal/sched/expedite_test.go`, `internal/api/owner_routes_test.go`,
   `cmd/fanin/cmd_owner_test.go`, `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES.
+
+**OA-33**
+- Given: `notify.kind: ntfy` and an owner event of each kind.
+- Then: one ntfy message is published per note, with `priority` 5 for a failed task, a task that needs the owner,
+  a question or a hold set, 3 for a PR ready for go and 2 for a hold lifted; the topic is `notify.ntfy_topic`.
+  The message names the project, the task id and a one-line reason.
+- Source: owner addition 2026-12-04. Test: `internal/notify/ntfy_test.go`, `internal/notify/relay_test.go`. Mark: CHANGES.
+
+**OA-34**
+- Given: a note for a task.
+- Then: the message's click URL is `<ui_url>/#/task/<id>` (the link of UI-17, no other format); it has no action
+  buttons; the access token travels only as the `Authorization` header, never in the body or the log; absolute
+  paths and token-like text in the reason are scrubbed.
+- Source: owner addition 2026-12-04. Test: `internal/notify/ntfy_test.go`. Mark: CHANGES.
+
+**OA-35**
+- Given: two notes with the same key and state, such as the same failed task.
+- Then: one message goes out; a note of the same key in a new state, or of another key, is sent.
+- Source: owner addition 2026-12-04. Test: `internal/notify/ntfy_test.go`. Mark: CHANGES.
+
+**OA-36**
+- Given: ntfy answers with an error or is down.
+- Then: `Notify` still returns at once; the failure is logged and the same note is retried with a doubling backoff
+  (5 s up to 5 min) until it is sent, so no owner event is dropped and the scheduler is never blocked.
+- Source: owner addition 2026-12-04. Test: `internal/notify/ntfy_test.go`. Mark: CHANGES.
+
+**OA-37**
+- Given: a host config without `notify.kind: ntfy`, or with it and an empty `ntfy_token_env` variable.
+- Then: without ntfy nothing is sent and no queue runs; `ntfy_url`, `ntfy_topic` and `ui_url` are required with
+  ntfy, `ntfy_token_env` is optional and only names a variable; an empty variable is refused at start.
+- Source: owner addition 2026-12-04. Test: `internal/notify/ntfy_test.go`, `internal/config/notify_test.go`. Mark: CHANGES.
+
+**OA-38**
+- Given: ntfy is configured and the store gets a task that failed, a task that needs the owner (with and without
+  an open question), a gate verdict "ready", and a ci hold set and lifted.
+- Then: the relay turns each into one note (the task that already has an open question adds none, its question note
+  covers it); events from before the daemon started are not replayed.
+- Source: owner addition 2026-12-04. Test: `internal/notify/relay_test.go`. Mark: CHANGES.
+
+**OA-39**
+- Given: `fanin doctor`.
+- Then: without ntfy config the `notify` row is `skip` and says off, never fail; with ntfy it is ok, or fail when
+  the token variable is empty; the token value is never printed.
+- Source: owner addition 2026-12-04. Test: `internal/doctor/doctor_test.go`. Mark: CHANGES.

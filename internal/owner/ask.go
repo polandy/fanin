@@ -58,7 +58,8 @@ func (s *Service) notifyQuestion(ctx context.Context, project, id string, q mode
 	}
 	ev := model.Event{Type: model.EventNotified, Project: project, TaskID: q.TaskID, RunID: q.RunID,
 		Detail: notifiedDetail + id}
-	if err := s.notifier.Notify(ctx, notify.Note{Project: project, TaskID: q.TaskID, Text: q.Question}); err != nil {
+	if err := s.notifier.Notify(ctx, notify.Note{Project: project, TaskID: q.TaskID, Text: q.Question, Priority: notify.PriorityHigh,
+		Key: notify.TaskKey(q.TaskID), State: notify.QuestionState(id)}); err != nil {
 		ev.Type = model.EventNotifyFailed
 		ev.Detail = fmt.Sprintf(notifyFailedText, id, err)
 		s.log.ErrorContext(ctx, "owner: note failed", "task_id", q.TaskID, "run_id", q.RunID, "project", project, "err", err)

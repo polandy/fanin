@@ -21,7 +21,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["log", "signal", "webhook"], "default": "log"},
+        "kind": {"enum": ["log", "signal", "webhook", "ntfy"], "default": "log"},
         "ui_url": {"description": "base URL of the web UI; notes link to <ui_url>/#/task/<id>", "type": "string", "format": "uri", "minLength": 1},
         "prefix": {"description": "starts every note; default [<host>/fanin]", "type": "string", "minLength": 1},
         "signal_number": {"description": "the owner's own number: signal-cli account and only recipient", "type": "string", "pattern": "^\\+[0-9]{6,15}$"},
@@ -29,14 +29,19 @@
         "webhook_url": {"description": "the URL each note is POSTed to; may hold credentials, is never logged", "type": "string", "pattern": "^https?://[^ ]+$"},
         "webhook_body": {"description": "JSON body template (Go text/template over .Message .Text .Project .TaskID .Link .Prefix, each JSON-escaped); default {\"text\":\"{{.Message}}\"}", "type": "string", "minLength": 1},
         "webhook_header": {"description": "name of one extra request header, such as Authorization", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
-        "webhook_header_env": {"description": "environment variable that holds the value of webhook_header", "$ref": "secret.schema.json"}
+        "webhook_header_env": {"description": "environment variable that holds the value of webhook_header", "$ref": "secret.schema.json"},
+        "ntfy_url": {"description": "base URL of the ntfy server; may hold credentials, is never logged", "type": "string", "pattern": "^https?://[^ ]+$"},
+        "ntfy_topic": {"description": "the ntfy topic every owner message is published to", "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+        "ntfy_token_env": {"description": "environment variable that holds the ntfy access token; none means an open topic", "$ref": "secret.schema.json"}
       },
       "dependentRequired": {"webhook_header": ["webhook_header_env"], "webhook_header_env": ["webhook_header"]},
       "allOf": [
         {"if": {"properties": {"kind": {"const": "signal"}}, "required": ["kind"]},
          "then": {"required": ["signal_number", "ui_url"]}},
         {"if": {"properties": {"kind": {"const": "webhook"}}, "required": ["kind"]},
-         "then": {"required": ["webhook_url", "ui_url"]}}
+         "then": {"required": ["webhook_url", "ui_url"]}},
+        {"if": {"properties": {"kind": {"const": "ntfy"}}, "required": ["kind"]},
+         "then": {"required": ["ntfy_url", "ntfy_topic", "ui_url"]}}
       ]
     },
     "trusted_proxy": {
