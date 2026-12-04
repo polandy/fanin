@@ -4,8 +4,11 @@ package model
 
 import "time"
 
-// LabelVerifyInit marks the setup task of `fanin verify init`: its run gets create-verification-skill provisioned.
+// LabelVerifyInit marks the setup task of `fanin verify init`: its run gets create-verify-skill provisioned.
 const LabelVerifyInit = "verify-init"
+
+// LabelVerifyMaintain marks a maintenance task of a verify skill: its run gets maintain-verify-skill provisioned.
+const LabelVerifyMaintain = "verify-maintain"
 
 // TaskID identifies a task across the store, logs and the API.
 type TaskID string

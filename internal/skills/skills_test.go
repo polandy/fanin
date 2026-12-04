@@ -20,6 +20,7 @@ func TestVF18CreateVerifyTextHoldsSectionsAndRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(b)
+	flat := strings.Join(strings.Fields(text), " ")
 	for _, h := range []string{"### Launch", "### Doctor", "### Drive", "### Evidence", "### Cleanup", "### Helpers"} {
 		t.Run(h, func(t *testing.T) {
 			if !strings.Contains(text, "\n"+h+"\n") {
@@ -34,9 +35,9 @@ func TestVF18CreateVerifyTextHoldsSectionsAndRules(t *testing.T) {
 		"action":                   "the action itself",
 		"resulting state":          "resulting state (screenshot",
 		"side effects":             "the side effects",
-		"ready from empty data":    "usable from\nan empty data dir",
-		"kill own pids only":       "Kill only the PIDs the run started",
-		"never kill by name":       "never `pkill` or kill by\nname or port",
+		"ready from empty data":    "usable from an empty data dir",
+		"kill own pids only":       "Stop only what the run started, by exact PID",
+		"never kill by name":       "Never `pkill` or `killall`, never kill by name, port or pattern",
 		"never delete evidence":    "Never delete evidence",
 		"no sleeps":                "Never sleep",
 		"self proof":               "Run the skill you wrote once, end to end",
@@ -44,7 +45,7 @@ func TestVF18CreateVerifyTextHoldsSectionsAndRules(t *testing.T) {
 		"feature frontmatter":      "Only the keys `name` and `paths`",
 	} {
 		t.Run(name, func(t *testing.T) {
-			if !strings.Contains(text, rule) {
+			if !strings.Contains(flat, rule) {
 				t.Errorf("rule %q missing", rule)
 			}
 		})
@@ -171,7 +172,7 @@ func TestVF25CreateVerifyIsATaskNotAnInterview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(b)
+	text := strings.Join(strings.Fields(string(b)), " ")
 	for name, rule := range map[string]string{
 		"no interview":          "You run as a fanind task, not an interview",
 		"quality block":         "`quality` block",
@@ -202,10 +203,10 @@ func TestVF26MaintainVerifyText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(b)
+	text := strings.Join(strings.Fields(string(b)), " ")
 	for name, rule := range map[string]string{
 		"name":              "name: maintain-verify-skill",
-		"outcomes":          "**clean**",
+		"outcomes":          "**clean:**",
 		"edit scope":        "Only edit the verify skill's own directory",
 		"at most one pr":    "at most one PR",
 		"product gap":       "a product gap is a fix task, never a report",
