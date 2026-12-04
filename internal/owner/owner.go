@@ -100,14 +100,6 @@ type Delivery struct {
 	Note string
 }
 
-// Prompt is the text the worker gets for a prompt delivery: the owner's text when there is one, else the label.
-func (d Delivery) Prompt() string {
-	if d.Typed != "" {
-		return d.Typed
-	}
-	return d.Text
-}
-
 // Recorded is the answer as the question and the event log keep it.
 func (d Delivery) Recorded() string {
 	if d.Typed == "" {

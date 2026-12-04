@@ -37,3 +37,11 @@ func (s *Service) answerMockup(ctx context.Context, q model.OwnerQuestion, d Del
 	s.notifyAll(ctx, asked)
 	return "", nil
 }
+
+// Prompt is the text the worker gets for a prompt delivery: the owner's text when there is one, else the label.
+func (d Delivery) Prompt() string {
+	if d.Typed != "" {
+		return d.Typed
+	}
+	return d.Text
+}
