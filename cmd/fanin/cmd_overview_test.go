@@ -97,6 +97,16 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-32_an_expedited_task_is_marked_as_fix_lane", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Board[0].Next[0].FixLane = true
+		url := serveSnapshot(t, snap)
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
+		if want := "a6 the next one [priority high, fix lane]"; code != 0 || !strings.Contains(out, want) {
+			t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+		}
+	})
+
 	t.Run("UI-11_a_structured_verdict_and_PR_link_print_the_same_overview", func(t *testing.T) {
 		snap := overviewSnapshot()
 		r := &snap.Board[0].Ready[0]
