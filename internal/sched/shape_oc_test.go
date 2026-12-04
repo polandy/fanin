@@ -52,6 +52,15 @@ func (f *fakeOC) calls() []string {
 	return append([]string(nil), f.log...)
 }
 
+// committedTwice reports committed, waits for the nudge and the working run, and reports it again.
+func committedTwice(r *mergeRig, run model.Run) {
+	r.t.Helper()
+	r.report(run, committed)
+	r.nudgedWith(run, 1)
+	r.until(r.runIn(run.ID, model.RunWorking))
+	r.report(run, committed)
+}
+
 // ocRig is a PR rig with opencode delivery and the sandbox review whose forge shows the oc branch as the PR head.
 func ocRig(t *testing.T, oc *fakeOC) *mergeRig {
 	t.Helper()
@@ -105,10 +114,7 @@ func TestCommitted(t *testing.T) {
 		r := ocRig(t, oc)
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, committed)
-		r.nudgedWith(run, 1)
-		r.until(r.runIn(run.ID, model.RunWorking))
-		r.report(run, committed)
+		committedTwice(r, run)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail) || !strings.Contains(got, kindCC) {
 			t.Errorf("task detail = %q, want an ERROR naming the %s worker", got, kindCC)
@@ -152,7 +158,7 @@ func TestCommitted(t *testing.T) {
 		r := ocRig(t, oc)
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, committed)
+		committedTwice(r, run)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
