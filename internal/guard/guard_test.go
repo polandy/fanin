@@ -247,6 +247,69 @@ func TestCommitGuard(t *testing.T) {
 	})
 }
 
+func TestForcePushGuard(t *testing.T) {
+	allowed := []string{
+		"git push --force-with-lease origin feat/x",
+		"git push --force-with-lease=feat/x:abc --force-if-includes origin feat/x",
+		"git push --force-with-lease origin HEAD",
+		"git push -u --force-with-lease origin HEAD:feat/x",
+		"git push --force-with-lease origin refs/heads/feat/x",
+		"git push --force-with-lease",
+		"git push origin feat/x",
+	}
+	for _, c := range allowed {
+		t.Run("GD-6_lease_on_the_own_branch_passes_"+c, func(t *testing.T) {
+			r := newRig(t)
+			r.runs.task.Branch = "feat/x"
+			if ans := r.command(t, c); ans.Deny {
+				t.Errorf("%q: answer = %+v, want it let through", c, ans)
+			}
+		})
+	}
+	denied := map[string]string{
+		"git push --force origin feat/x":                     "plain force",
+		"git push -f origin feat/x":                          "plain force",
+		"git push -uf origin feat/x":                         "plain force",
+		"git push --force-with-lease --force origin feat/x":  "plain force",
+		"git push origin +feat/x":                            "plain force",
+		"git push --force-with-lease origin main":            "base branch",
+		"git push --force-with-lease origin HEAD:main":       "base branch",
+		"git push --force-with-lease origin feat/other":      "foreign branch",
+		"git push --force-with-lease origin feat/x feat/y":   "foreign branch",
+		"git push --force-with-lease origin feat/x:feat/y":   "foreign branch",
+		"git push --force-if-includes origin refs/heads/zzz": "foreign branch",
+	}
+	for c, why := range denied {
+		t.Run("GD-6_denied_"+why+"_"+c, func(t *testing.T) {
+			r := newRig(t)
+			r.runs.task.Branch = "feat/x"
+			ans := r.command(t, c)
+			if !ans.Deny || !strings.Contains(ans.Reason, why) {
+				t.Errorf("%q: answer = %+v, want a denial naming %q", c, ans, why)
+			}
+			if r.verify.calls != 0 {
+				t.Errorf("%q: verify ran %d times, want the denial first", c, r.verify.calls)
+			}
+		})
+	}
+	t.Run("GD-6_own_branch_falls_back_to_the_current_branch", func(t *testing.T) {
+		r := newRig(t)
+		if ans := r.command(t, "git push --force-with-lease origin feat/x"); ans.Deny {
+			t.Errorf("answer = %+v, want it let through", ans)
+		}
+		if ans := r.command(t, "git push --force-with-lease origin feat/y"); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
+	t.Run("GD-6_unreadable_branch_denies_a_lease_push", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs["branch --show-current"] = errors.New("boom")
+		if ans := r.command(t, "git push --force-with-lease origin feat/x"); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
+}
+
 func TestStart(t *testing.T) {
 	t.Run("GD-5_session_start_injects_branch_base_and_pr", func(t *testing.T) {
 		r := newRig(t)
