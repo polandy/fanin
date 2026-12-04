@@ -784,7 +784,7 @@ func TestWaitRoute(t *testing.T) {
 	t.Run("bad_parameters", func(t *testing.T) {
 		e := newEnv(t)
 		for _, path := range []string{"/api/v1/wait?owner=maybe", "/api/v1/wait?after=-3"} {
-			resp := e.do(t, http.MethodGet, path, "", nil)
+			resp := e.do(t, http.MethodGet, path, ownerToken, nil)
 			if resp.StatusCode != http.StatusBadRequest || decodeError(t, resp).Code != wire.CodeBadRequest {
 				t.Errorf("GET %s = %d, want 400 bad_request", path, resp.StatusCode)
 			}

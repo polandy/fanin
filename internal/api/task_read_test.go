@@ -107,11 +107,11 @@ func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	if len(got.Events) < 5 || got.Events[0].Type != string(model.EventTaskCreated) {
 		t.Errorf("events = %+v, want the task's whole log from task_created", got.Events)
 	}
-	snap := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
+	snap := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
 	if strings.Contains(string(snap.Body), `"tail"`) || strings.Contains(string(snap.Body), "line one") {
 		t.Errorf("UI-10 snapshot carries a tail: %s", snap.Body)
 	}
-	raw := e.do(t, http.MethodGet, "/api/v1/tasks/t1", "", nil)
+	raw := e.do(t, http.MethodGet, "/api/v1/tasks/t1", ownerToken, nil)
 	if strings.Contains(string(raw.Body), "run-secret") {
 		t.Error("task read leaks a run token")
 	}
@@ -191,7 +191,7 @@ func TestTaskReadWithoutRuns(t *testing.T) {
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "fresh", Shape: model.ShapePR})
 	})
-	resp := e.do(t, http.MethodGet, "/api/v1/tasks/t1", "", nil)
+	resp := e.do(t, http.MethodGet, "/api/v1/tasks/t1", ownerToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", resp.StatusCode, resp.Body)
 	}
@@ -218,7 +218,7 @@ func TestTaskReadFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resp := e.do(t, http.MethodGet, tt.path, "", nil)
+			resp := e.do(t, http.MethodGet, tt.path, ownerToken, nil)
 			if resp.StatusCode != tt.status {
 				t.Fatalf("status = %d, want %d: %s", resp.StatusCode, tt.status, resp.Body)
 			}
@@ -295,7 +295,7 @@ func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 				t.Fatalf("New: %v", err)
 			}
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tasks/t1", nil))
+			h.ServeHTTP(rec, ownerGet("/api/v1/tasks/t1"))
 			var body map[string]json.RawMessage
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body) != 1 || body["error"] == nil {
 				t.Errorf("body = %s, %v; want only the error, no part of the task", rec.Body.String(), err)

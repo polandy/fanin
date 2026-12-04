@@ -208,7 +208,7 @@ func TestSnapshot(t *testing.T) {
 			t.Fatalf("New: %v", err)
 		}
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
+		h.ServeHTTP(rec, ownerGet("/api/v1/snapshot"))
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("status = %d, want 500", rec.Code)
 		}
@@ -242,7 +242,7 @@ func TestSnapshot(t *testing.T) {
 	})
 	t.Run("ST-3_an_unreadable_fleet_fails_the_snapshot", func(t *testing.T) {
 		e := newFleetEnv(t, fakeFleet{err: errors.New("fleet unreadable")})
-		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
+		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
 		if resp.StatusCode != http.StatusInternalServerError {
 			t.Errorf("status = %d, want 500: an unreadable fleet is never an empty one", resp.StatusCode)
 		}

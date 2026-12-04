@@ -281,11 +281,25 @@ func TestPostNeedsOwnerToken(t *testing.T) {
 	}
 }
 
-func TestGetNeedsNoToken(t *testing.T) {
+// see SCENARIOS UI-R06: a GET route needs the owner like a command does.
+func TestGetNeedsAnOwner(t *testing.T) {
 	e := newEnv(t, registerCalls(new(int)))
-	if resp := e.do(t, http.MethodGet, "/api/v1/test/open", "", nil); resp.StatusCode != http.StatusOK {
-		t.Errorf("status = %d, want 200", resp.StatusCode)
+	if resp := e.do(t, http.MethodGet, "/api/v1/test/open", "", nil); resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without a token status = %d, want 401", resp.StatusCode)
 	}
+	if resp := e.do(t, http.MethodGet, "/api/v1/test/open", ownerToken, nil); resp.StatusCode != http.StatusOK {
+		t.Errorf("with the owner token status = %d, want 200", resp.StatusCode)
+	}
+}
+
+// ownerGet is a GET request that carries the owner token.
+func ownerGet(path string) *http.Request { return bearerGet(path, ownerToken) }
+
+// bearerGet is a GET request that carries token.
+func bearerGet(path, token string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	return req
 }
 
 func TestWebhookDisguisedCommandCallIsRefused(t *testing.T) {
@@ -405,7 +419,7 @@ func TestSnapshotGolden(t *testing.T) {
 		_, err := tx.RequestPause(ctx, projBeta)
 		return err
 	})
-	resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
+	resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
@@ -450,7 +464,7 @@ func TestSnapshotTokens(t *testing.T) {
 	t.Run("OB-6_snapshot_totals_per_project_shape_model_and_phase", func(t *testing.T) {
 		e := newEnvKinds(t, testKinds)
 		fill(t, e)
-		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil)
+		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
 		var snap wire.Snapshot
 		if err := json.Unmarshal(resp.Body, &snap); err != nil {
 			t.Fatalf("decode: %v", err)
@@ -503,6 +517,7 @@ func openStream(t *testing.T, e *env, path string) <-chan sseEvent {
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET %s: %v", path, err)
@@ -555,7 +570,7 @@ func TestSSEResumesAfterTheGivenSeq(t *testing.T) {
 
 func TestSSERefusesABadCursor(t *testing.T) {
 	e := newEnv(t)
-	resp := e.do(t, http.MethodGet, "/api/v1/events?after=abc", "", nil)
+	resp := e.do(t, http.MethodGet, "/api/v1/events?after=abc", ownerToken, nil)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", resp.StatusCode)
 	}
@@ -570,6 +585,7 @@ func TestSSEKeepAliveFollowsTheClock(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRequest: %v", err)
 	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("GET: %v", err)
@@ -608,7 +624,7 @@ func TestSnapshotFailsClosedOnAnUnreadableStore(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
+	h.ServeHTTP(rec, ownerGet("/api/v1/snapshot"))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 (never an empty snapshot)", rec.Code)
 	}
