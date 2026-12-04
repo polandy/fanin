@@ -252,6 +252,7 @@ const (
 	whyPlain   = "plain force"
 	whyForeign = "foreign branch"
 	whyBase    = "base branch"
+	whyScope   = "explicit"
 )
 
 func TestForcePushGuard(t *testing.T) {
@@ -261,7 +262,6 @@ func TestForcePushGuard(t *testing.T) {
 		"git push --force-with-lease origin HEAD",
 		"git push -u --force-with-lease origin HEAD:feat/x",
 		"git push --force-with-lease origin refs/heads/feat/x",
-		"git push --force-with-lease",
 		"git push origin feat/x",
 	}
 	for _, c := range allowed {
@@ -274,6 +274,12 @@ func TestForcePushGuard(t *testing.T) {
 		})
 	}
 	denied := map[string]string{
+		"git push --force-with-lease --all origin":           whyScope,
+		"git push --force-with-lease --mirror origin":        whyScope,
+		"git push --force-with-lease --tags origin feat/x":   whyScope,
+		"git push --force-with-lease --prune origin feat/x":  whyScope,
+		"git push --force-with-lease":                        whyScope,
+		"git push --force-with-lease origin":                 whyScope,
 		"git push --force origin feat/x":                     whyPlain,
 		"git push -f origin feat/x":                          whyPlain,
 		"git push -uf origin feat/x":                         whyPlain,
