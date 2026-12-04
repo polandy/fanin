@@ -489,9 +489,11 @@ The same settings enforce the worker rules instead of only asking for them. Befo
 project's `verify` steps in the worktree and denies the push, with the failing tail, unless they pass; a head that
 passed once is not verified again. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
-unpushed commits or a branch behind its base; it is told once and then ends. The settings also deny force pushes,
-`git rebase`, pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please
-manifest. A new session is told its branch, base and open PR.
+unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
+own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain
+`--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. The settings also deny
+pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
+session is told its branch, base and open PR.
 
 ## Metrics, overview and doctor
 

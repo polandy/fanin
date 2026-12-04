@@ -55,11 +55,16 @@ func TestWorkerCannotApproveItself(t *testing.T) {
 			} `json:"permissions"`
 		}
 		readJSONFile(t, paths.Settings, &got)
-		for _, want := range []string{"Bash(git push *--force*)", "Bash(git push *-f *)", "Bash(git rebase*)",
+		for _, want := range []string{"Bash(git push *--force)", "Bash(git push *--force *)", "Bash(git push *-f *)",
 			"Bash(git push * main)", "Bash(git push *:master)", "Edit(**/CHANGELOG*)",
 			"Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)"} {
 			if !slices.Contains(got.Permissions.Deny, want) {
 				t.Errorf("GD-3: settings deny = %q, want it to hold %q", got.Permissions.Deny, want)
+			}
+		}
+		for _, bad := range []string{"Bash(git rebase*)", "Bash(git push *--force*)"} {
+			if slices.Contains(got.Permissions.Deny, bad) {
+				t.Errorf("GD-6: settings deny holds %q, want rebase and --force-with-lease left to the guard", bad)
 			}
 		}
 	})

@@ -1,1 +1,1 @@
-Never merge: fanin merges. Update your branch with `git merge`; hooks deny a rebase and a force-push. {{INCLUDE:no-herdr-no-ssh}}
+Never merge: fanin merges. Update your branch with `git merge`; a rebase of your own branch is allowed where it pays (e.g. to restore the test-first commit order before review), pushed with `git push --force-with-lease`; hooks deny a plain `--force`, a push to `{{BASE}}` and a push to any other branch. {{INCLUDE:no-herdr-no-ssh}}

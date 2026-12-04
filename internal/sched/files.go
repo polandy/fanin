@@ -50,12 +50,12 @@ type RunPaths struct {
 	OpencodeConfig string
 }
 
-// deniedClaude are the permission rules that keep a Claude worker from approving its own work, rewriting history,
-// pushing to the base branch or touching release files (SCENARIOS GD-3).
+// deniedClaude are the permission rules that keep a Claude worker from approving its own work, force-pushing,
+// pushing to the base branch or touching release files (SCENARIOS GD-3, GD-6).
 var deniedClaude = []string{
 	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
 	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
-	"Bash(git push *--force*)", "Bash(git push *-f)", "Bash(git push *-f *)", "Bash(git rebase*)",
+	"Bash(git push *--force)", "Bash(git push *--force *)", "Bash(git push *-f)", "Bash(git push *-f *)",
 	"Bash(git push * main)", "Bash(git push * master)", "Bash(git push *:main)", "Bash(git push *:master)",
 	"Edit(**/CHANGELOG*)", "Edit(**/.release-please-manifest.json)", "Edit(**/package-lock.json)",
 	"Edit(**/pnpm-lock.yaml)", "Edit(**/yarn.lock)", "Edit(**/Cargo.lock)", "Edit(**/flake.lock)",

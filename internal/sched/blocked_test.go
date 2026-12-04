@@ -130,6 +130,34 @@ func TestBlockedVerifyRed(t *testing.T) {
 		}
 	})
 
+	t.Run("BR-2_the_suspect_fix_spawns_its_own_prompt_and_never_asks_the_picker", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		fixes := r.fixTasks()
+		if len(fixes) != 1 || !fixes[0].OwnerTask {
+			t.Fatalf("fix tasks = %+v, want one with OwnerTask set", fixes)
+		}
+		fix := fixes[0]
+		r.until(r.runIn(RunID(fix.ID, 1), model.RunWorking))
+		var got []string
+		for _, s := range r.rt.starts() {
+			got = append(got, s.Prompt)
+		}
+		if !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, fix.Prompt) }) {
+			t.Errorf("spawn prompts = %q, want one carrying the fix text %q", got, fix.Prompt)
+		}
+		if n := r.pk.calls(); n != 0 {
+			t.Errorf("picker calls = %d, want none: a fix task is never picked from TODO.md", n)
+		}
+	})
+
 	t.Run("BR-5_a_second_verify_red_report_of_the_task_pauses_it_with_only_the_stuck_question", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
