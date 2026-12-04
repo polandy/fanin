@@ -6,18 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"text/template"
 	"time"
 	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/clock"
-	"github.com/polandy/fanin/internal/safego"
 )
 
 // WebhookTimeout bounds one send.
@@ -80,8 +77,7 @@ func NewWebhook(cfg WebhookConfig, log *slog.Logger, opts ...Option) (*Webhook, 
 		return nil, fmt.Errorf("%w: notify.webhook_url must be an http:// or https:// URL with a host (the value is not repeated)", ErrWebhookURL)
 	}
 	w := &Webhook{cfg: cfg, clock: o.clock, log: log, client: &http.Client{
-		// A redirect is a non-2xx answer: the header and credentials go to the configured URL only.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		CheckRedirect: noRedirect,
 	}}
 	if cfg.HeaderEnv != "" {
 		if cfg.Header == "" {
@@ -154,46 +150,9 @@ func jsonEscape(s string) string {
 
 // post sends body once; the returned error names a status or a cause class, nothing from the URL.
 func (w *Webhook) post(ctx context.Context, body []byte) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var timedOut atomic.Bool
-	timer := w.clock.After(WebhookTimeout)
-	safego.Go(ctx, w.log, func(ctx context.Context) {
-		select {
-		case <-timer:
-			timedOut.Store(true)
-			cancel()
-		case <-ctx.Done():
-		}
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.URL, bytes.NewReader(body))
-	if err != nil {
-		return errors.New("the request could not be built")
-	}
-	req.Header.Set(headerContentType, mediaJSON)
+	var h map[string]string
 	if w.cfg.Header != "" {
-		req.Header.Set(w.cfg.Header, w.headerValue)
+		h = map[string]string{w.cfg.Header: w.headerValue}
 	}
-	resp, err := w.client.Do(req)
-	if err != nil {
-		switch {
-		case timedOut.Load():
-			return fmt.Errorf("timed out after %s", WebhookTimeout)
-		case ctx.Err() != nil:
-			return errors.New("stopped by shutdown")
-		}
-		return errors.New("the request failed before an answer")
-	}
-	defer func() {
-		if err := resp.Body.Close(); err != nil {
-			w.log.DebugContext(ctx, "notify: webhook answer body close", "err", err)
-		}
-	}()
-	if _, err := io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrain)); err != nil {
-		w.log.DebugContext(ctx, "notify: webhook answer body read", "err", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("answered status %d", resp.StatusCode)
-	}
-	return nil
+	return postJSON(ctx, w.client, w.clock, w.log, w.cfg.URL, body, WebhookTimeout, h)
 }

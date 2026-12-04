@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -282,14 +283,18 @@ func TestUI9_FixtureHostsCarryTheirLoad(t *testing.T) {
 	}
 }
 
-// post sends an empty POST with the fixture token and returns the status and the error code of the answer.
-func post(t *testing.T, srv *httptest.Server, path string) (int, string) {
+// post sends an empty POST with the fixture token as the given client ("" for none) and returns the status and the
+// error code of the answer.
+func post(t *testing.T, srv *httptest.Server, path, client string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+path, strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+Token)
+	if client != "" {
+		req.Header.Set(ClientHeader, client)
+	}
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("POST %s: %v", path, err)
@@ -300,17 +305,39 @@ func post(t *testing.T, srv *httptest.Server, path string) (int, string) {
 	return resp.StatusCode, body.Error.Code
 }
 
-// see SCENARIOS UI-R05: the next owner command answers what the switch says, once; the switch refuses an unknown answer.
-func TestUIR05_NextAnswerSwitch(t *testing.T) {
-	fx := loadTestFixture(t)
-	h, err := fx.Handler(Token)
+// arm arms the switch with answer for client and returns the status and the error code of the answer.
+func arm(t *testing.T, srv *httptest.Server, answer, client string) (int, string) {
+	t.Helper()
+	query := url.Values{"answer": {answer}}
+	if client != "" {
+		query.Set(ClientParam, client)
+	}
+	return post(t, srv, NextAnswerPath+"?"+query.Encode(), "")
+}
+
+const (
+	switchCommand = "/api/v1/tasks/stella-cdn-1/answer"
+	clientA       = "client-a"
+	clientB       = "client-b"
+)
+
+// switchServer serves the fixture with its error switch.
+func switchServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	h, err := loadTestFixture(t).Handler(Token)
 	if err != nil {
 		t.Fatalf("Handler: %v", err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	const command = "/api/v1/tasks/stella-cdn-1/answer"
-	_, unarmed := post(t, srv, command)
+	return srv
+}
+
+// see SCENARIOS UI-R05: the client's next owner command answers what the switch says, once; the switch refuses an
+// unknown answer and an arming without a client.
+func TestUIR05_NextAnswerSwitch(t *testing.T) {
+	srv := switchServer(t)
+	_, unarmed := post(t, srv, switchCommand, clientA)
 	for _, tc := range []struct {
 		answer string
 		status int
@@ -321,23 +348,53 @@ func TestUIR05_NextAnswerSwitch(t *testing.T) {
 		{"503", http.StatusServiceUnavailable, wire.CodeBusy},
 	} {
 		t.Run(tc.answer, func(t *testing.T) {
-			if status, _ := post(t, srv, NextAnswerPath+"?answer="+tc.answer); status != http.StatusNoContent {
+			if status, _ := arm(t, srv, tc.answer, clientA); status != http.StatusNoContent {
 				t.Fatalf("arming %s = %d, want 204", tc.answer, status)
 			}
-			if status, code := post(t, srv, command); status != tc.status || code != tc.code {
+			if status, code := post(t, srv, switchCommand, clientA); status != tc.status || code != tc.code {
 				t.Errorf("armed command = %d %q, want %d %q", status, code, tc.status, tc.code)
 			}
-			if _, code := post(t, srv, command); code != unarmed {
+			if _, code := post(t, srv, switchCommand, clientA); code != unarmed {
 				t.Errorf("second command answered %q, want the unarmed answer %q: the switch fires once", code, unarmed)
 			}
 		})
 	}
-	status, code := post(t, srv, NextAnswerPath+"?answer=teapot")
-	if status != http.StatusBadRequest || code != wire.CodeBadRequest {
-		t.Errorf("unknown answer = %d %q, want 400 bad_request", status, code)
+	for name, tc := range map[string]struct{ answer, client string }{
+		"unknown answer": {"teapot", clientA},
+		"no client":      {"stale", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if status, code := arm(t, srv, tc.answer, tc.client); status != http.StatusBadRequest || code != wire.CodeBadRequest {
+				t.Errorf("arming = %d %q, want 400 bad_request", status, code)
+			}
+			for _, client := range []string{clientA, ""} {
+				if _, code := post(t, srv, switchCommand, client); code != unarmed {
+					t.Errorf("command of client %q answered %q, want the unarmed answer %q: a refused switch arms nothing", client, code, unarmed)
+				}
+			}
+		})
 	}
-	if status, _ := post(t, srv, command); status == http.StatusBadRequest {
-		t.Error("a refused switch armed the next command")
+}
+
+// see SCENARIOS UI-R05: an armed answer waits for its own client; the commands of other clients, which the browser
+// tests send to the same fixture at the same time, get their real answer and leave it armed.
+func TestUIR05_NextAnswerSwitchIsPerClient(t *testing.T) {
+	srv := switchServer(t)
+	_, unarmed := post(t, srv, switchCommand, clientA)
+	if status, _ := arm(t, srv, "stale", clientA); status != http.StatusNoContent {
+		t.Fatalf("arming for %s = %d, want 204", clientA, status)
+	}
+	if status, _ := arm(t, srv, "503", clientB); status != http.StatusNoContent {
+		t.Fatalf("arming for %s = %d, want 204", clientB, status)
+	}
+	if _, code := post(t, srv, switchCommand, ""); code != unarmed {
+		t.Errorf("command without a client answered %q, want the unarmed answer %q", code, unarmed)
+	}
+	if status, code := post(t, srv, switchCommand, clientB); status != http.StatusServiceUnavailable || code != wire.CodeBusy {
+		t.Errorf("command of %s = %d %q, want 503 %q", clientB, status, code, wire.CodeBusy)
+	}
+	if status, code := post(t, srv, switchCommand, clientA); status != http.StatusConflict || code != wire.CodeStale {
+		t.Errorf("command of %s = %d %q, want 409 %q: another client's command took its answer", clientA, status, code, wire.CodeStale)
 	}
 }
 

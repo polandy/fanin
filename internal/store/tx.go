@@ -315,11 +315,6 @@ func (t *Tx) LatestRun(ctx context.Context, task model.TaskID) (model.Run, error
 	return r, nil
 }
 
-// SetRunResult stores the worker's validated, normalised report and appends result_reported.
-func (t *Tx) SetRunResult(ctx context.Context, id model.RunID, res model.Result) error {
-	return t.setResult(ctx, id, res, model.EventResultReported)
-}
-
 // SetRunBudget stores what the run has spent so far and appends token_usage.
 func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) error {
 	run, project, err := t.runWithProject(ctx, id)

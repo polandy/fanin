@@ -16,6 +16,9 @@ const signalNotify = `notify:
 `
 
 // TestNotify covers SCENARIOS OA-7: the push channel is the log unless the config names signal.
+// notifyUIURL is the UI base URL of the notify tests.
+const notifyUIURL = "https://fanin.example/ui"
+
 func TestNotify(t *testing.T) {
 	t.Run("OA-7_default_is_the_log_adapter", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
@@ -25,7 +28,7 @@ func TestNotify(t *testing.T) {
 	})
 	t.Run("OA-7_signal_keys_are_read", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + signalNotify}))
-		want := Notify{Kind: NotifySignal, SignalNumber: "+15550100", UIURL: "https://fanin.example/ui",
+		want := Notify{Kind: NotifySignal, SignalNumber: "+15550100", UIURL: notifyUIURL,
 			Prefix: "[nuc/fanin]", SignalCLI: DefaultSignalCLI}
 		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
 			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
@@ -36,7 +39,7 @@ func TestNotify(t *testing.T) {
 			"  webhook_header: X-Api-Key\n  webhook_header_env: HOOK_KEY\n  ui_url: https://fanin.example/ui\n"
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + y}))
 		want := Notify{Kind: NotifyWebhook, WebhookURL: "https://hook.example/x", WebhookBody: `{"text":"{{.Message}}"}`,
-			WebhookHeader: "X-Api-Key", WebhookHeaderEnv: "HOOK_KEY", UIURL: "https://fanin.example/ui", SignalCLI: DefaultSignalCLI}
+			WebhookHeader: "X-Api-Key", WebhookHeaderEnv: "HOOK_KEY", UIURL: notifyUIURL, SignalCLI: DefaultSignalCLI}
 		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
 			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
 		}
@@ -59,6 +62,31 @@ func TestNotify(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "5550100") {
 				t.Errorf("error repeats the number: %v", err)
+			}
+		})
+	}
+}
+
+// TestNtfyConfig covers SCENARIOS OA-37: ntfy keys are read; the token is an env var name; the server, topic and UI URL are required.
+func TestNtfyConfig(t *testing.T) {
+	const ok = "notify:\n  kind: ntfy\n  ntfy_url: https://ntfy.example\n  ntfy_topic: fanin\n  ntfy_token_env: NTFY_TOKEN\n  ui_url: https://fanin.example/ui\n"
+	t.Run("OA-37_ntfy_keys_are_read", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + ok}))
+		want := Notify{Kind: NotifyNtfy, NtfyURL: "https://ntfy.example", NtfyTopic: "fanin", NtfyTokenEnv: "NTFY_TOKEN",
+			UIURL: notifyUIURL, SignalCLI: DefaultSignalCLI}
+		if diff := cmp.Diff(want, cfg.Notify); diff != "" {
+			t.Errorf("Notify mismatch (-want +got):\n%s", diff)
+		}
+	})
+	for name, yaml := range map[string]string{
+		"ntfy_without_url":       "notify:\n  kind: ntfy\n  ntfy_topic: fanin\n  ui_url: https://fanin.example/ui\n",
+		"ntfy_without_topic":     "notify:\n  kind: ntfy\n  ntfy_url: https://ntfy.example\n  ui_url: https://fanin.example/ui\n",
+		"ntfy_without_ui_url":    "notify:\n  kind: ntfy\n  ntfy_url: https://ntfy.example\n  ntfy_topic: fanin\n",
+		"ntfy_token_holds_value": "notify:\n  kind: ntfy\n  ntfy_url: https://ntfy.example\n  ntfy_topic: fanin\n  ui_url: https://fanin.example/ui\n  ntfy_token_env: tk_abc\n",
+	} {
+		t.Run("OA-37_"+name+"_is_refused", func(t *testing.T) {
+			if _, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yaml}))); err == nil {
+				t.Error("Load succeeded, want an error naming the key")
 			}
 		})
 	}

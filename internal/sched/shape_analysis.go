@@ -143,7 +143,8 @@ func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run mode
 		return nil
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail}
+	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail, Priority: notify.PriorityHigh,
+		Key: notify.TaskKey(run.TaskID), State: notify.StateNeedsOwner}
 	safego.Go(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
 	return nil
 }

@@ -121,7 +121,7 @@ func validateDoc(loc string, doc any) error {
 		case loc == "/notify/signal_number":
 			msg = fmt.Sprintf("at %s: must be the own number as +<digits> (rule %s); the value is not repeated", loc,
 				u.KeywordLocation)
-		case loc == "/notify/webhook_url":
+		case loc == "/notify/webhook_url" || loc == "/notify/ntfy_url":
 			msg = fmt.Sprintf("at %s: must be an http:// or https:// URL (rule %s); the value is not repeated", loc,
 				u.KeywordLocation)
 		case loc != "/" && !strings.HasPrefix(loc, "/notify"):

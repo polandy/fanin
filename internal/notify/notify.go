@@ -25,6 +25,7 @@ const (
 	KindLog     = "log"
 	KindSignal  = "signal"
 	KindWebhook = "webhook"
+	KindNtfy    = "ntfy"
 )
 
 // Errors of the push channel.
@@ -45,7 +46,22 @@ type Note struct {
 	Text string
 	// To is the recipient; empty means the owner's own number. Anything else is ErrForeignRecipient.
 	To string
+	// Priority ranks the note; the zero value is the default one.
+	Priority Priority
+	// Key names the open item the note is about and State its state; a queue sends the same Key and State once.
+	// An empty Key is never deduplicated.
+	Key, State string
 }
+
+// Priority ranks a note for the channel.
+type Priority int
+
+// Priorities: the zero value is PriorityDefault.
+const (
+	PriorityDefault Priority = iota
+	PriorityLow
+	PriorityHigh
+)
 
 // Notifier delivers a note to the owner.
 type Notifier interface {
@@ -82,8 +98,15 @@ func New(c config.Notify, r runtime.Runner, host string, log *slog.Logger, opts 
 	case KindWebhook:
 		return NewWebhook(WebhookConfig{URL: c.WebhookURL, Body: c.WebhookBody, Header: c.WebhookHeader,
 			HeaderEnv: c.WebhookHeaderEnv, Prefix: prefixOr(c.Prefix, host), UIURL: c.UIURL}, log, opts...)
+	case KindNtfy:
+		n, err := NewNtfy(NtfyConfig{URL: c.NtfyURL, Topic: c.NtfyTopic, TokenEnv: c.NtfyTokenEnv,
+			Prefix: prefixOr(c.Prefix, host), UIURL: c.UIURL}, log, opts...)
+		if err != nil {
+			return nil, err
+		}
+		return NewQueue(n, log, opts...), nil
 	}
-	return nil, fmt.Errorf("%w: notify.kind %q; use %q, %q or %q", ErrKind, c.Kind, KindLog, KindSignal, KindWebhook)
+	return nil, fmt.Errorf("%w: notify.kind %q; use %q, %q, %q or %q", ErrKind, c.Kind, KindLog, KindSignal, KindWebhook, KindNtfy)
 }
 
 func prefixOr(prefix, host string) string {

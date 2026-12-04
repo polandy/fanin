@@ -154,3 +154,11 @@ These scenarios cover how a hung loop is detected and killed.
   the count. The count is part of the loop state, so a restart keeps it.
 - Source: incident (97 repairs of one gate in 97 minutes). Test: `internal/sched/reconcile_loop_test.go`.
   Mark: NEW.
+
+**WD-17**
+- Given: a run whose result is stored and which has ended, and a path that stores the same result again
+  (the timeout gate of WD-6, the opencode delivery, the late adoption of WD-10, a gate re-check).
+- Then: the result and the event log stay as they are: exactly one `result_reported` per run result, so the owner
+  channel (`fanin wait --owner`) shows each result once. A different result, or a live run (also one the owner sent back with changes), reports as before.
+- Source: incident 2026-12-04 (`result_reported … done_pr` four times for a task done for hours). Test:
+  `internal/store/tx_test.go`. Mark: NEW.
