@@ -71,7 +71,19 @@ it is an error (QL-2). `config effective` prints it with its defaults filled in 
 - **Report** (QL-5): fanin reads `quality-report.json` from the head's artifact `report`; a missing or unparsable
   report is an error, not a pass.
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
-  added) is not mergeable on a green gate alone; it needs the owner's go.
+  added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
+  reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
+  reads the PR's diff only when a changed file matches a guard glob, after every other check is green.
+  Detection is deterministic from the hunks of each guarded file (`internal/loosen`):
+  - a number that moved up on a line of the same shape is a baseline up; for a line naming `min`, `cover`, `floor`
+    or `fail_under`, down is the loosening;
+  - an added `disable`, `enabled: false` or `off`, or a removed `enable`/`severity`/`strict` line, is a rule disabled;
+  - an added `nolint`, `noqa`, `ignore`, `exclude`, `skip`, `allow`, `baseline`, `|| true` or `continue-on-error`
+    line is an exception added;
+  - a removed workflow step (`- run:`, `- name:`, `- uses:`) or Makefile recipe line is a check step removed;
+  - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
+    ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for.
+  A diff with none of these passes. A forge that cannot read the diff, or an unreadable diff, is an error.
 - **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down.
 - **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.
 - **Auto tasks** (QL-9): fanin opens at most `auto_task_limit` tasks from findings at once; the rest wait.

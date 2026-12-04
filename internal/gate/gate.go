@@ -75,6 +75,8 @@ const (
 	CauseNoReview Cause = "no_review"
 	// CauseTimeout is a PR whose checks stayed pending past the wait limits.
 	CauseTimeout Cause = "timeout"
+	// CauseOwner is a green PR whose diff loosens a guarded file; only the owner's go releases it (SCENARIOS QL-6).
+	CauseOwner Cause = "owner"
 	// CauseUnposted is a PR whose required checks nobody posted within the wait limits (SCENARIOS GH-20).
 	CauseUnposted Cause = "unposted"
 )
@@ -176,10 +178,22 @@ type Target struct {
 	Now time.Time
 	// AdvisoryDone says the advisory wait is used up, so pending checks outside Required hold nothing.
 	AdvisoryDone bool
+	// GuardPaths are the quality.guard_paths globs; a green PR whose diff loosens one of them is RED (QL-6).
+	GuardPaths []string
+	// GuardGo says the owner gave the go for this PR, so a loosening guarded diff no longer holds it.
+	GuardGo bool
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
+	res, err := read(ctx, r, t)
+	if err != nil || !res.Verdict.IsGreen() || len(t.GuardPaths) == 0 || t.GuardGo {
+		return res, err
+	}
+	return guard(ctx, r, t, res)
+}
+
+func read(ctx context.Context, r Reader, t Target) (Result, error) {
 	if t.Repo == "" || t.Number <= 0 {
 		return Result{}, fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
 			forge.ErrInvalidRequest, t.Repo, t.Number)

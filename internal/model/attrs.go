@@ -44,11 +44,13 @@ const (
 	ReasonChecksPending  GateReason = "checks_pending"
 	// ReasonClosed is a PR that is not open or aims at the wrong base.
 	ReasonClosed GateReason = "closed"
+	// ReasonGuardedPath is a green PR whose diff loosens a quality.guard_paths file (SCENARIOS QL-6).
+	ReasonGuardedPath GateReason = "guarded_path"
 )
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"

@@ -109,6 +109,23 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 	return files, nil
 }
 
+// Patches reads the diff of the pull request and splits it per file.
+func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
+	base, err := prPath(repo, number)
+	if err != nil {
+		return nil, err
+	}
+	var diff string
+	if err := c.do(ctx, call{method: http.MethodGet, path: base + ".diff", text: &diff}); err != nil {
+		return nil, err
+	}
+	patches, err := forge.SplitDiff(diff)
+	if err != nil {
+		return nil, fmt.Errorf("diff of %s#%d: %w", repo, number, err)
+	}
+	return patches, nil
+}
+
 // ListOpen lists the open pull requests without their statuses.
 func (c *Client) ListOpen(ctx context.Context, repo string) ([]forge.PR, error) {
 	base, err := repoPath(repo)

@@ -84,6 +84,8 @@ type call struct {
 	query  url.Values
 	body   any
 	out    any
+	// text, when set, receives the answer as is instead of decoding JSON.
+	text *string
 }
 
 // do runs c and turns a failure into an error wrapping a forge sentinel where one fits, with the token scrubbed.
@@ -140,6 +142,10 @@ func (c *Client) send(ctx context.Context, op string, cl call) error {
 	}
 	if len(data) > MaxBody {
 		return fmt.Errorf("%w: %s: answer exceeds %d bytes", forge.ErrUnreadable, op, MaxBody)
+	}
+	if cl.text != nil {
+		*cl.text = string(data)
+		return nil
 	}
 	if cl.out == nil {
 		return nil

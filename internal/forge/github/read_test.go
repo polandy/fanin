@@ -15,6 +15,9 @@ import (
 // expectedContext is a required status context nobody posted.
 const expectedContext = "deploy"
 
+// notFoundStderr is the gh error of a missing PR.
+const notFoundStderr = "gh: Not Found (HTTP 404)"
+
 func TestPR(t *testing.T) {
 	t.Run("GH-14_view_reads_head_branch_sha_mergeable_and_checks", func(t *testing.T) {
 		c, r := newClient(t)
@@ -214,7 +217,7 @@ func TestFiles(t *testing.T) {
 	})
 	t.Run("not_found", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
@@ -260,8 +263,35 @@ func TestComments(t *testing.T) {
 	}
 	t.Run("not_found", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Comments(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestPatches(t *testing.T) {
+	argv := []string{"gh", "pr", "diff", "42", flagRepo, repo}
+	t.Run("QL-6_splits_the_pr_diff_per_file", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "diff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"})
+		got, err := c.Patches(context.Background(), repo, number)
+		want := []forge.FilePatch{{Path: "Makefile", Patch: "@@ -1 +1 @@\n-a\n+b\n"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Patches err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("QL-6_prose_is_unreadable", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "oops\n"})
+		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("err = %v, want ErrUnreadable", err)
+		}
+	})
+	t.Run("QL-6_not_found", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
+		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
 	})

@@ -310,3 +310,32 @@ func TestTransportErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestPatches(t *testing.T) {
+	const diffPath = "GET /api/v1/repos/acme/widget/pulls/42.diff"
+	t.Run("QL-6_splits_the_pr_diff_per_file", func(t *testing.T) {
+		f := newFake(t)
+		f.on(diffPath, raw(http.StatusOK, "diff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"))
+		got, err := f.client(t).Patches(context.Background(), repo, number)
+		want := []forge.FilePatch{{Path: "Makefile", Patch: "@@ -1 +1 @@\n-a\n+b\n"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Patches err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		h    http.HandlerFunc
+		want error
+	}{
+		{"server_unavailable", raw(http.StatusServiceUnavailable, "down"), forge.ErrNetwork},
+		{"prose", raw(http.StatusOK, "oops"), forge.ErrUnreadable},
+	} {
+		t.Run("QL-6_unreadable_is_an_error_"+tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.on(diffPath, tc.h)
+			if got, err := f.client(t).Patches(context.Background(), repo, number); !errors.Is(err, tc.want) || got != nil {
+				t.Fatalf("Patches = %v, %v; want %v", got, err, tc.want)
+			}
+		})
+	}
+}
