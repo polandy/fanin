@@ -79,3 +79,31 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner decision 2026-12-02 (stage 1 of the no-deadlock design, replaces the one-open-PR cap of 2026-12-01,
   ADR-0004). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
   `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
+
+**CH-9**
+- Given: a project with `max_parallel: 1` and `max_active_prs: 2`, a task in `gating` and a queued ordinary task.
+- Then: the gating task takes no slot (nor does one in `post_merge` or with a merge in flight; it keeps its slot
+  number), so the queued task starts on the next number. A running task still holds its slot.
+- Source: owner decision 2026-12-03 (gating held the single slot longer than the implementation: fanin 56.5 h
+  against 35.3 h). Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (C-SLOTS, ADR-0004).
+
+**CH-10**
+- Given: a gating task with a red verdict that needs a fix nudge, and no free slot.
+- Then: the task stays in `gating` and its gate is read again; no queued new task takes the slot that frees first, the
+  returning task does, and it goes `running`. A fix-lane task returns through the extra slot.
+- Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
+
+**CH-11**
+- Given: gating tasks and running tasks of a project, then a fanind restart.
+- Then: the slot count after the restart is the one before it, and the PR lane still blocks at `max_active_prs`
+  while gating PRs are open.
+- Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
+
+**CH-12**
+- Given: a project whose `max_active_prs` is not greater than `max_parallel`.
+- Then: `fanin config validate` prints `warning: project <name>: max_active_prs (<n>) is not greater than
+  max_parallel (<m>); a gating task still holds a PR place, so the queue gains nothing while CI and review run; raise max_active_prs` and
+  still exits 0; the snapshot's `project_info` and the board show `slots_used` and the PR lane use
+  (`active_prs`, `parked_prs`) apart.
+- Source: owner decision 2026-12-03. Test: `internal/config/warnings_test.go`, `cmd/fanin/cmd_config_test.go`,
+  `internal/api/snapshot_slots_test.go`. Mark: CHANGES (ADR-0004).

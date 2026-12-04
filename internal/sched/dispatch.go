@@ -45,6 +45,9 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		if err != nil {
 			return err
 		}
+		if err := s.reserveReturns(ctx, p, &load); err != nil {
+			return err
+		}
 		slot := load.free(p.MaxParallel)
 		next := s.nextTask
 		if slot == 0 {

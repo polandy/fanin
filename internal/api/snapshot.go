@@ -93,6 +93,8 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	unparsed := map[string]string{}
 	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
 	open := map[string][]model.OpenPR{}
+	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
+	slots := map[string]int{}
 	for _, t := range tasks {
 		dto := taskDTO(t)
 		reason, err := s.withVerdict(ctx, t, &dto)
@@ -111,6 +113,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		}
 		if o, ok := model.HeldPR(t, runs); ok {
 			open[t.Project] = append(open[t.Project], o)
+		}
+		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
+			slots[t.Project]++
 		}
 		nudges, err := src.NudgeCounts(ctx, t.ID)
 		if err != nil {
@@ -155,8 +160,19 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		return wire.Snapshot{}, err
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)
+	lane := classify(tasks, holds, open)
 	for _, p := range snap.Projects {
-		snap.ProjectInfo = append(snap.ProjectInfo, projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo))
+		info := projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo)
+		info.SlotsUsed = slots[p]
+		for _, o := range lane[p] {
+			switch o.Class {
+			case model.ClassActive:
+				info.ActivePRs++
+			case model.ClassParked:
+				info.ParkedPRs++
+			}
+		}
+		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open, snap.ProjectInfo))
 	if err != nil {
@@ -191,14 +207,7 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
 			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs)}
 	}
-	classified := map[string][]model.OpenPR{}
-	for project, prs := range open {
-		for _, o := range prs {
-			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
-			classified[project] = append(classified[project], o)
-		}
-	}
+	classified := classify(tasks, holds, open)
 	out := map[string]model.Skip{}
 	for _, t := range tasks {
 		if t.State != model.TaskQueued {
@@ -212,6 +221,23 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 			Tasks: tasks, Asked: true}
 		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
 			out[string(t.ID)] = sk[0]
+		}
+	}
+	return out
+}
+
+// classify gives each open PR the class of its task (SCENARIOS CH-8).
+func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string][]model.OpenPR {
+	state := map[model.TaskID]model.Task{}
+	for _, t := range tasks {
+		state[t.ID] = t
+	}
+	out := map[string][]model.OpenPR{}
+	for project, prs := range open {
+		for _, o := range prs {
+			t := state[o.Task]
+			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
+			out[project] = append(out[project], o)
 		}
 	}
 	return out
