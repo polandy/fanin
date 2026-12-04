@@ -138,6 +138,19 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 	return files, nil
 }
 
+// Patches reads the diff of the pull request and splits it per file.
+func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
+	out, err := c.gh(ctx, nil, "pr", "diff", strconv.Itoa(number), "--repo", repo)
+	if err != nil {
+		return nil, err
+	}
+	patches, err := forge.SplitDiff(string(out))
+	if err != nil {
+		return nil, fmt.Errorf("diff of %s#%d: %w", repo, number, err)
+	}
+	return patches, nil
+}
+
 // commentsJQ prints one compact JSON object per comment, so a body's newlines stay inside its line.
 const commentsJQ = ".[] | {id, body, html_url} | @json"
 
