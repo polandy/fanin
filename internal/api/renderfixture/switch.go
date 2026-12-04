@@ -15,6 +15,12 @@ import (
 // NextAnswerPath arms the error switch: POST it with ?answer=stale|409|503 and the next owner command gets that answer.
 const NextAnswerPath = "/_fixture/next-answer"
 
+// ClientHeader names the client a request comes from; an armed answer goes only to a command that carries its client.
+const ClientHeader = "X-Fixture-Client"
+
+// ClientParam is the NextAnswerPath query key of the client whose next command is answered.
+const ClientParam = "client"
+
 // EventTypesPath answers GET with every event type of model.AllEventTypes as a JSON array.
 const EventTypesPath = "/_fixture/event-types"
 
