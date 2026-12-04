@@ -58,3 +58,6 @@ func needsFiles(p config.Project, task model.Task, v gate.Verdict) bool {
 func autoPaths(p config.Project, files []string) bool {
 	return len(p.Merge.AutoPaths) > 0 && len(files) > 0 && len(scope.Outside(p.Merge.AutoPaths, files)) == 0
 }
+
+// MockupLabel marks a task whose PR is a mockup that the owner approves before it merges (SCENARIOS MG-13).
+const MockupLabel = "design"
