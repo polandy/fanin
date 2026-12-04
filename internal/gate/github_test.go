@@ -117,6 +117,22 @@ func TestGitHubVerdicts(t *testing.T) {
 	}
 }
 
+// see SCENARIOS GD-6: a force-pushed head carries no status yet, so the ready review of the old head gives no verdict.
+func TestGitHubRewrittenHeadHasNoVerdict(t *testing.T) {
+	const rewritten = "fedcba654321"
+	ready := openPR()
+	if got := mustRead(t, answer(ready), githubTarget()); got.Verdict != gate.Green || got.Head != headSHA {
+		t.Fatalf("Read before the rewrite = %+v, want GREEN on %s", got, headSHA)
+	}
+	pr := openPR(check("ci", forge.CheckSuccess, 10))
+	pr.HeadSHA = rewritten
+	want := gate.Result{Verdict: gate.Red, Cause: gate.CauseNoReview, Head: rewritten,
+		Reasons: []string{"no review for head " + rewritten}}
+	if diff := cmp.Diff(want, mustRead(t, answer(pr), githubTarget())); diff != "" {
+		t.Errorf("GD-6: Read after the rewrite (-want +got):\n%s", diff)
+	}
+}
+
 // see SCENARIOS GH-5
 func TestGitHubUnreadable(t *testing.T) {
 	for _, tc := range []struct {

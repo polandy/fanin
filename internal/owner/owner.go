@@ -309,6 +309,10 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		d.Note, err = s.answerStuck(ctx, q, d, false)
 		return d, err
 	}
+	if q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject) {
+		d.Note, err = s.answerMockup(ctx, q, d)
+		return d, err
+	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q: %w; nothing was recorded, answer again",
 			ErrDelivery, q.ID, task, err)

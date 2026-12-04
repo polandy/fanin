@@ -359,3 +359,10 @@ func withReason(base, reason string) string {
 	}
 	return base
 }
+
+// The options of a mockup question (see SCENARIOS MG-13).
+const (
+	MockupApprove = "approve"
+	MockupChanges = "request changes"
+	MockupReject  = "reject"
+)

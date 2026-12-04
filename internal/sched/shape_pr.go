@@ -204,6 +204,15 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		return s.redVerdict(ctx, p, run, v, res)
 	}
 	delete(s.slotWaits, run.TaskID)
+	if mockup := mockupOf(task, run, v.PR); mockup != "" {
+		approved, err := s.mockupApproved(ctx, run)
+		if err != nil {
+			return err
+		}
+		if !approved {
+			return s.askMockup(ctx, p, run, mockup)
+		}
+	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())

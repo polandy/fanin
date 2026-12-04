@@ -66,7 +66,7 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 
 ## 6. Branch freshness
 
-- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally. Never rebase, never force-push. After a merge, re-run sections 1-5.
+- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally (a rebase with `--force-with-lease` is the author's choice, never the reviewer's; never a plain `--force`). A rewritten head (the reviewed one no longer an ancestor) needs a fresh review. After a merge, re-run sections 1-5.
 
 ## 7. Verdict
 

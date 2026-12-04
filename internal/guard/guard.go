@@ -75,10 +75,12 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 		return faninmcp.HookAnswer{}, err
 	}
 	var push, commit bool
+	var pushes []gitCall
 	for _, c := range gitCalls(command) {
 		switch {
 		case c.sub == subPush && !c.has("--dry-run", "-n"):
 			push = true
+			pushes = append(pushes, c)
 		case c.sub == subCommit:
 			commit = true
 		}
@@ -101,6 +103,9 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 		}
 	}
 	if push {
+		if ans, deny := s.checkForce(ctx, p, task, tree, pushes, log); deny {
+			return ans, nil
+		}
 		return s.checkPush(ctx, id, token, p, tree, log)
 	}
 	return faninmcp.HookAnswer{}, nil
@@ -118,6 +123,56 @@ func (s *Service) checkCommit(ctx context.Context, p config.Project, tree string
 		log.WarnContext(ctx, "guard: commit on the base branch denied", "branch", branch)
 		return denyAnswer(fmt.Sprintf("fanin: never commit on %s; create a branch (git switch -c <type>/<slug>) "+
 			"and commit there", p.Base)), true
+	}
+	return faninmcp.HookAnswer{}, false
+}
+
+// checkForce lets a force push through only as a lease of the task's own branch: a plain force, the base branch and
+// any other branch are denied, and so is a branch it cannot read.
+func (s *Service) checkForce(ctx context.Context, p config.Project, task model.Task, tree string, pushes []gitCall,
+	log *slog.Logger) (faninmcp.HookAnswer, bool) {
+	var leases []gitCall
+	for _, c := range pushes {
+		switch c.pushForce() {
+		case plainForce:
+			log.WarnContext(ctx, "guard: plain force push denied")
+			return denyAnswer("fanin: a plain force push is denied; rewrite your own branch with " +
+				"git push --force-with-lease origin <branch>"), true
+		case leaseForce:
+			leases = append(leases, c)
+		}
+	}
+	if len(leases) == 0 {
+		return faninmcp.HookAnswer{}, false
+	}
+	own := task.Branch
+	if own == "" {
+		out, err := s.git(ctx, tree, "branch", "--show-current")
+		if err != nil {
+			log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
+			return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and push again",
+				err)), true
+		}
+		own = strings.TrimSpace(out)
+	}
+	for _, c := range leases {
+		targets := c.pushTargets(own)
+		if len(targets) == 0 || c.has(flagAll, flagMirror, flagTags, flagPrune) {
+			log.WarnContext(ctx, "guard: force push without an explicit own-branch refspec denied")
+			return denyAnswer(fmt.Sprintf("fanin: a force push needs an explicit refspec of your own branch: "+
+				"git push --force-with-lease origin %s (no --all, --mirror, --tags or --prune)", own)), true
+		}
+		for _, dst := range targets {
+			switch {
+			case dst == p.Base:
+				log.WarnContext(ctx, "guard: force push to the base branch denied", "branch", dst)
+				return denyAnswer(fmt.Sprintf("fanin: a force push to the base branch %s (base branch) is denied", p.Base)), true
+			case dst != own:
+				log.WarnContext(ctx, "guard: force push to a foreign branch denied", "branch", dst)
+				return denyAnswer(fmt.Sprintf("fanin: a force push to %s (foreign branch) is denied; "+
+					"only your own branch %s may be rewritten", dst, own)), true
+			}
+		}
 	}
 	return faninmcp.HookAnswer{}, false
 }

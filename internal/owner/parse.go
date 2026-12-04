@@ -2,6 +2,7 @@ package owner
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -45,6 +46,9 @@ func ParseText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 
 // parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
 func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
+	if q.Kind == model.QuestionMockup {
+		return parseMockupText(q, raw, text)
+	}
 	if q.Kind != model.QuestionDialog {
 		if raw == "" && q.AllowText {
 			return Delivery{Question: q, Mode: DeliverPrompt, Text: text}, nil
@@ -84,4 +88,16 @@ func optionList(q model.OwnerQuestion) string {
 		parts = append(parts, fmt.Sprintf("%d) %s", i+1, o.Label))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// parseMockupText reads text as the changes the owner asks of a mockup: raw names the free-text option, or is empty
+// for the first one.
+func parseMockupText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
+	for i, o := range q.Options {
+		if o.FreeText && (raw == "" || raw == strconv.Itoa(i+1)) {
+			return Delivery{Question: q, Mode: DeliverPrompt, Option: i + 1, Text: o.Label, Typed: text}, nil
+		}
+	}
+	return Delivery{}, fmt.Errorf("%w: %q to question %q takes no text; only %q does, pick one of %s",
+		ErrInvalidAnswer, raw, q.ID, MockupChanges, optionList(q))
 }
