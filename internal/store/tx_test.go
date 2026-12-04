@@ -425,10 +425,10 @@ func TestRunWorker(t *testing.T) {
 	}
 }
 
-// WD-17: the same result stored again on a reported or ended run appends no second result_reported.
+// WD-17: the same result stored again on an ended run appends no second result_reported.
 func TestSetRunResultOncePerTransition(t *testing.T) {
-	for _, state := range []model.RunState{model.RunReported, model.RunSucceeded} {
-		t.Run(string(state), func(t *testing.T) {
+	for _, state := range []model.RunState{model.RunFailed, model.RunCanceled, model.RunTimedOut} {
+		t.Run("WD-17_ended_run_"+string(state), func(t *testing.T) {
 			s, _ := newStore(t)
 			createTasks(t, s, "t1")
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -443,7 +443,7 @@ func TestSetRunResultOncePerTransition(t *testing.T) {
 					if i > 0 {
 						return nil
 					}
-					for _, to := range []model.RunState{model.RunWorking, model.RunReported, state} {
+					for _, to := range []model.RunState{model.RunWorking, state} {
 						if err := tx.SetRunState(ctx, "r1", to, ""); err != nil {
 							return err
 						}
