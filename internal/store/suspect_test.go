@@ -174,7 +174,7 @@ func TestFixWaiters(t *testing.T) {
 func TestFixLaneColumn(t *testing.T) {
 	s, _ := newStore(t)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "f1", Project: project, Shape: model.ShapePR, FixLane: true}); err != nil {
+		if err := tx.CreateTask(ctx, model.Task{ID: "f1", Project: project, Shape: model.ShapePR, FixLane: true, OwnerTask: true}); err != nil {
 			return err
 		}
 		if err := tx.CreateTask(ctx, model.Task{ID: "a1", Project: project, Shape: model.ShapePR}); err != nil {
@@ -190,5 +190,18 @@ func TestFixLaneColumn(t *testing.T) {
 		if err != nil || got.FixLane != want {
 			t.Errorf("task %s FixLane = %v, %v; want %v", id, got.FixLane, err, want)
 		}
+	}
+}
+
+func TestCreateTaskRejectsFixLaneWithoutOwnerTask(t *testing.T) {
+	s, _ := newStore(t)
+	err := s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: "f1", Project: project, Shape: model.ShapePR, FixLane: true})
+	})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("CreateTask(FixLane without OwnerTask) = %v, want ErrInvalid", err)
+	}
+	if _, err := s.Task(t.Context(), "f1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("task f1 after the refusal = %v, want ErrNotFound", err)
 	}
 }
