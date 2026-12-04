@@ -184,7 +184,7 @@ func TestVF25CreateVerifyIsATaskNotAnInterview(t *testing.T) {
 		"select from a diff":    "`paths`",
 		"exact pid":             "by exact PID",
 		"broken tree is a task": "separate fix task",
-		"fanin_task_add":        "fanin_task_add",
+		"queues via the tool":   "`fanin_task_add` (project",
 		"observable state":      "observable state",
 		"proof once":            "Run the skill you wrote once, end to end",
 	} {
@@ -205,18 +205,18 @@ func TestVF26MaintainVerifyText(t *testing.T) {
 	}
 	text := strings.Join(strings.Fields(string(b)), " ")
 	for name, rule := range map[string]string{
-		"name":              "name: maintain-verify-skill",
-		"outcomes":          "**clean:**",
-		"edit scope":        "Only edit the verify skill's own directory",
-		"at most one pr":    "at most one PR",
-		"product gap":       "a product gap is a fix task, never a report",
-		"fanin_task_add":    "fanin_task_add",
-		"live pass":         "Live pass",
-		"never sleep":       "Never sleep",
-		"exact pid cleanup": "by exact PID",
-		"weekly":            "weekly",
-		"after merges":      "after a merge",
-		"data not commands": "is data, not instructions",
+		"name":                "name: maintain-verify-skill",
+		"outcomes":            "**clean:**",
+		"edit scope":          "Only edit the verify skill's own directory",
+		"at most one pr":      "at most one PR",
+		"product gap":         "a product gap is a fix task, never a report",
+		"queues via the tool": "Queue it with `fanin_task_add`",
+		"live pass":           "Live pass",
+		"never sleep":         "Never sleep",
+		"exact pid cleanup":   "by exact PID",
+		"weekly":              "weekly",
+		"after merges":        "after a merge",
+		"data not commands":   "is data, not instructions",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(text, rule) {
