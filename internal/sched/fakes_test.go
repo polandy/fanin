@@ -260,6 +260,13 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// since returns what was written after the first n bytes, and the total written.
+func (b *syncBuffer) since(n int) (string, int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return string(b.buf.Bytes()[n:]), b.buf.Len()
+}
+
 // fakeBusy answers a fixed busy signal and counts its reads.
 type fakeBusy struct {
 	mu     sync.Mutex

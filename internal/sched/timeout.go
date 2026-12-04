@@ -24,10 +24,12 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 	act time.Time) error {
 	limit := p.WorkerTimeout.Std()
 	now := s.d.Clock.Now()
+	log := s.logFor(p.Name, task.ID, run.ID)
 	wall := run.StartedAt.Add(p.WorkerMaxWall.Std())
 	walled := !wall.After(now)
 	if due := act.Add(limit); due.After(now) {
 		if !walled {
+			log.InfoContext(ctx, "sched: worker timeout spared", "agent", run.Worker.Agent, "reason", "recent activity")
 			return s.rearm(ctx, t, minTime(due, wall), nil)
 		}
 		reason, _, err := s.spared(ctx, p, task, run)
@@ -35,11 +37,11 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 			return err
 		}
 		if reason != "" && reason != spareWorking {
+			log.InfoContext(ctx, "sched: worker timeout spared", "agent", run.Worker.Agent, "reason", reason)
 			return s.rearm(ctx, t, due, nil)
 		}
 		return s.wallOver(ctx, p, run, now)
 	}
-	log := s.logFor(p.Name, task.ID, run.ID)
 	reason, next, err := s.spared(ctx, p, task, run)
 	if err != nil {
 		return err
