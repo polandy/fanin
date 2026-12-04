@@ -10,14 +10,14 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const releaseTitle = "chore(release): v1.2.0"
+const releasePRTitle = "chore(release): v1.2.0"
 
 // releaseRig is a policy rig whose PR carries a release title.
 func releaseRig(t *testing.T, policy string, autoPaths []string) *mergeRig {
 	t.Helper()
 	r := policyRig(t, policy, autoPaths, forge.KindGitHub, docFile)
 	pr := greenPR()
-	pr.Title = releaseTitle
+	pr.Title = releasePRTitle
 	r.f.prs = []forge.PR{pr}
 	return r
 }
@@ -48,7 +48,7 @@ func TestIsReleaseTitle(t *testing.T) {
 
 // see SCENARIOS MG-13
 func TestAutoMergeExceptions(t *testing.T) {
-	ready := ReadyDetail + "#42: GREEN " + releaseTitle + "; " + ReleaseNote
+	ready := ReadyDetail + "#42: GREEN " + releasePRTitle + "; " + ReleaseNote
 	merges := []string{merged42, hooked42}
 
 	t.Run("MG-13_a_release_PR_waits_for_the_go_under_the_default_policy", func(t *testing.T) {
