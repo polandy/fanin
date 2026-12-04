@@ -37,11 +37,11 @@ func requiredRig(t *testing.T, f *requiredForge, calls int) (*forges, *clock.Man
 	r := testutil.NewRecordingRunner(t)
 	t.Cleanup(r.Done)
 	for range calls {
-		r.Expect([]string{"git", "-C", readsDir, gitRemote, gitGetURL, gitOrigin}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
+		r.Expect([]string{gitBin, "-C", readsDir, gitRemote, gitGetURL, gitOrigin}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
 	}
 	clk := clock.NewManual(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC))
 	p := config.Project{Name: project, Path: readsDir, Base: "main"}
-	p.Gate.RequiredChecks = []string{"lint"}
+	p.Gate.RequiredChecks = []string{"vet"}
 	return &forges{res: res, runner: r, clock: clk}, clk, p
 }
 
@@ -49,10 +49,10 @@ func requiredRig(t *testing.T, f *requiredForge, calls int) (*forges, *clock.Man
 func TestForgesRequiredChecks(t *testing.T) {
 	ctx := context.Background()
 	t.Run("GH-26_the_target_requires_the_configured_and_the_branch_protection_checks", func(t *testing.T) {
-		f := &requiredForge{names: []string{"ci", "lint", "render"}}
+		f := &requiredForge{names: []string{"ci", "vet", "render"}}
 		fs, _, p := requiredRig(t, f, 1)
 		_, tg, err := fs.For(ctx, p, 7)
-		if diff := cmp.Diff([]string{"lint", "ci", "render"}, tg.Required); err != nil || diff != "" {
+		if diff := cmp.Diff([]string{"vet", "ci", "render"}, tg.Required); err != nil || diff != "" {
 			t.Errorf("Required = %v, %v (-want +got):\n%s", tg.Required, err, diff)
 		}
 	})

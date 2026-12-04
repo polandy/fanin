@@ -204,6 +204,7 @@ const (
 	ghDoneAt     = "2026-11-25T09:05:00Z"
 	ghReviewAt   = "2026-11-25T09:06:00Z"
 	gitBin       = "git"
+	ghAPI        = "api"
 	baseBranch   = "main"
 	notARepo     = "fatal: not a git repository"
 	ghHeadBranch = "feat/x"
@@ -217,10 +218,10 @@ const (
 var (
 	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, "--json", ghViewFields}
-	baseArgv   = []string{"gh", "api", "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
+	baseArgv   = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
-	rulesArgv      = []string{"gh", "api", "repos/" + ghRepo + "/rules/branches/main"}
-	protectionArgv = []string{"gh", "api", "repos/" + ghRepo + "/branches/main/protection/required_status_checks"}
+	rulesArgv      = []string{"gh", ghAPI, "repos/" + ghRepo + "/rules/branches/main"}
+	protectionArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/branches/main/protection/required_status_checks"}
 	origin         = testutil.Reply{Stdout: "git@github.com:" + ghRepo + ".git\n"}
 )
 

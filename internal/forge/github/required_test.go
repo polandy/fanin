@@ -15,8 +15,8 @@ import (
 var _ forge.RequiredChecks = (*github.Client)(nil)
 
 var (
-	rulesArgv      = []string{"gh", "api", "repos/" + repo + "/rules/branches/main"}
-	protectionArgv = []string{"gh", "api", "repos/" + repo + "/branches/main/protection/required_status_checks"}
+	rulesArgv      = []string{"gh", api, "repos/" + repo + "/rules/branches/main"}
+	protectionArgv = []string{"gh", api, "repos/" + repo + "/branches/main/protection/required_status_checks"}
 )
 
 // see SCENARIOS GH-26

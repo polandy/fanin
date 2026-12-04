@@ -57,10 +57,11 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 		name   string
 		target func() gate.Target
 	}{{"github", githubTarget}, {"gitea", giteaTarget}} {
+		isGitHub := kind.name == "github"
 		for _, tc := range tests {
 			t.Run(kind.name+"_"+tc.name, func(t *testing.T) {
 				checks := tc.checks
-				if kind.name == "github" {
+				if isGitHub {
 					checks = append(append([]forge.Check{}, checks...), ready)
 				}
 				f := answer(openPR(checks...))
@@ -73,7 +74,7 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 					return
 				}
 				want := tc.want
-				if kind.name == "github" && want.Wait == gate.WaitRequired {
+				if isGitHub && want.Wait == gate.WaitRequired {
 					want.Head = headSHA
 				}
 				got.Pending = nil // the names are covered by TestPendingChecksAreNamed
