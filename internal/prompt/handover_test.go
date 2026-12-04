@@ -26,9 +26,9 @@ func TestNudges(t *testing.T) {
 		}
 	})
 
-	t.Run("CF-1_conflict_nudge_merges_the_base_and_never_rebases", func(t *testing.T) {
+	t.Run("CF-1_conflict_nudge_merges_the_base_and_never_plain_force_pushes", func(t *testing.T) {
 		out := mustRender(t, NudgeConflict, Vars{Base: testBase, Hint: "#42 RED: CONFLICTING"})
-		for _, want := range []string{"origin/" + testBase, "never rebase", "#42 RED: CONFLICTING"} {
+		for _, want := range []string{"origin/" + testBase, "--force-with-lease", "#42 RED: CONFLICTING"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("conflict nudge = %q, want %q", out, want)
 			}

@@ -64,3 +64,68 @@ func gitCalls(command string) []gitCall {
 }
 
 func unquote(s string) string { return strings.Trim(s, `"'`) }
+
+// Push flags and refspec syntax the force check reads.
+const (
+	flagForce      = "--force"
+	flagLease      = "--force-with-lease"
+	flagIfIncludes = "--force-if-includes"
+	prefixHeads    = "refs/heads/"
+	refHead        = "HEAD"
+)
+
+// forceKind says how a push call forces: plainForce is a rewrite without a lease, leaseForce one with it.
+type forceKind int
+
+const (
+	noForce forceKind = iota
+	leaseForce
+	plainForce
+)
+
+// pushForce classifies a push call: --force, -f (alone or inside a short-flag group) and a +refspec are plain
+// force; --force-with-lease and --force-if-includes are a lease.
+func (c gitCall) pushForce() forceKind {
+	kind := noForce
+	for _, a := range c.args {
+		switch {
+		case a == flagForce, strings.HasPrefix(a, flagForce+"="):
+			return plainForce
+		case a == flagLease, strings.HasPrefix(a, flagLease+"="), a == flagIfIncludes:
+			kind = leaseForce
+		case strings.HasPrefix(a, "--"):
+		case strings.HasPrefix(a, "-") && strings.Contains(a, "f"):
+			return plainForce
+		case strings.HasPrefix(a, "+"):
+			return plainForce
+		}
+	}
+	return kind
+}
+
+// pushTargets are the destination branches of a push call: the refspecs after the remote, HEAD standing for own.
+// A push without a refspec has none.
+func (c gitCall) pushTargets(own string) []string {
+	var words []string
+	for _, a := range c.args {
+		if !strings.HasPrefix(a, "-") {
+			words = append(words, a)
+		}
+	}
+	if len(words) < 2 {
+		return nil
+	}
+	var out []string
+	for _, spec := range words[1:] {
+		dst := spec
+		if _, after, ok := strings.Cut(spec, ":"); ok {
+			dst = after
+		}
+		dst = strings.TrimPrefix(dst, prefixHeads)
+		if dst == refHead {
+			dst = own
+		}
+		out = append(out, dst)
+	}
+	return out
+}

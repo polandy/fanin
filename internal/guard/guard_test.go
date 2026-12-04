@@ -247,6 +247,13 @@ func TestCommitGuard(t *testing.T) {
 	})
 }
 
+const (
+	ownBranch  = "feat/x"
+	whyPlain   = "plain force"
+	whyForeign = "foreign branch"
+	whyBase    = "base branch"
+)
+
 func TestForcePushGuard(t *testing.T) {
 	allowed := []string{
 		"git push --force-with-lease origin feat/x",
@@ -260,29 +267,29 @@ func TestForcePushGuard(t *testing.T) {
 	for _, c := range allowed {
 		t.Run("GD-6_lease_on_the_own_branch_passes_"+c, func(t *testing.T) {
 			r := newRig(t)
-			r.runs.task.Branch = "feat/x"
+			r.runs.task.Branch = ownBranch
 			if ans := r.command(t, c); ans.Deny {
 				t.Errorf("%q: answer = %+v, want it let through", c, ans)
 			}
 		})
 	}
 	denied := map[string]string{
-		"git push --force origin feat/x":                     "plain force",
-		"git push -f origin feat/x":                          "plain force",
-		"git push -uf origin feat/x":                         "plain force",
-		"git push --force-with-lease --force origin feat/x":  "plain force",
-		"git push origin +feat/x":                            "plain force",
-		"git push --force-with-lease origin main":            "base branch",
-		"git push --force-with-lease origin HEAD:main":       "base branch",
-		"git push --force-with-lease origin feat/other":      "foreign branch",
-		"git push --force-with-lease origin feat/x feat/y":   "foreign branch",
-		"git push --force-with-lease origin feat/x:feat/y":   "foreign branch",
-		"git push --force-if-includes origin refs/heads/zzz": "foreign branch",
+		"git push --force origin feat/x":                     whyPlain,
+		"git push -f origin feat/x":                          whyPlain,
+		"git push -uf origin feat/x":                         whyPlain,
+		"git push --force-with-lease --force origin feat/x":  whyPlain,
+		"git push origin +feat/x":                            whyPlain,
+		"git push --force-with-lease origin main":            whyBase,
+		"git push --force-with-lease origin HEAD:main":       whyBase,
+		"git push --force-with-lease origin feat/other":      whyForeign,
+		"git push --force-with-lease origin feat/x feat/y":   whyForeign,
+		"git push --force-with-lease origin feat/x:feat/y":   whyForeign,
+		"git push --force-if-includes origin refs/heads/zzz": whyForeign,
 	}
 	for c, why := range denied {
 		t.Run("GD-6_denied_"+why+"_"+c, func(t *testing.T) {
 			r := newRig(t)
-			r.runs.task.Branch = "feat/x"
+			r.runs.task.Branch = ownBranch
 			ans := r.command(t, c)
 			if !ans.Deny || !strings.Contains(ans.Reason, why) {
 				t.Errorf("%q: answer = %+v, want a denial naming %q", c, ans, why)

@@ -19,7 +19,7 @@
 - Source: issue #175. Test: `internal/guard/guard_test.go`, `internal/report/hook_test.go`. Mark: CHANGES (new).
 
 **GD-3**
-- The run's Claude settings deny `git push` with `--force`, `--force-with-lease` or `-f`, `git rebase`, a push to
+- The run's Claude settings deny `git push` with a plain `--force` or `-f`, a push to
   `main` or `master`, `gh pr merge`, and edits to `CHANGELOG*`, lockfiles and the release-please manifest.
 - Source: issue #175. Test: `internal/sched/deny_test.go`. Mark: CHANGES (new).
 
@@ -31,3 +31,14 @@
 **GD-5**
 - A SessionStart hook injects the task, base branch, branch and open PR as session context.
 - Source: issue #175. Test: `internal/guard/guard_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
+
+**GD-6**
+- Given: a Claude worker runs `git push` with `--force-with-lease` or `--force-if-includes`.
+- Then: the guard hook lets it through (and runs the verify tier) only when every pushed branch is the task's own
+  branch (`HEAD` and `refs/heads/` count as it; no refspec pushes the current branch). `--force`, `-f` (also in a
+  short-flag group), a `+refspec`, the base branch and any other branch are denied with the cause, before verify
+  runs; an unreadable branch is a denial. `git rebase` is no longer denied. A rewritten head (the reviewed head no
+  longer an ancestor) has no review status, so the gate is RED `no review` until fanind has reviewed it; the merge
+  stays pinned to the head with `--match-head-commit`.
+- Source: owner decision 2026-12-04, issue #389. Test: `internal/guard/guard_test.go`,
+  `internal/gate/github_test.go`, `internal/sched/deny_test.go`. Mark: CHANGES (new).
