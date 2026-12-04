@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -118,6 +119,17 @@ func Outside(paths, files []string) []string {
 			}
 		}
 		if !inside {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// Inside lists the files that match at least one of paths, in input order.
+func Inside(paths, files []string) []string {
+	var out []string
+	for _, f := range files {
+		if slices.ContainsFunc(paths, func(p string) bool { return Match(p, f) }) {
 			out = append(out, f)
 		}
 	}

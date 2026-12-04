@@ -15,7 +15,7 @@
 
 **EA-3**
 - A `gate_verdict` carries `verdict` (`green` or `red`) and, for red, `reason`: `ci_red`, `review_not_ready`,
-  `behind`, `conflict`, `checks_pending` or `closed`. A red gate result is recorded as a `gate_verdict` after the
+  `behind`, `conflict`, `checks_pending`, `closed` or `guarded_path`. A red gate result is recorded as a `gate_verdict` after the
   worker was sent back or the owner asked; a pending or unread verdict carries no attrs. The nudge that follows
   carries the matching kind (`fix`, `review`, `conflict`).
 - Source: —. Test: `internal/sched/attrs_test.go`. Mark: CHANGES (metrics step 1).

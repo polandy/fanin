@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -197,5 +198,19 @@ func TestRunStateAttrs(t *testing.T) {
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.send(run.Worker.Agent, quietStall("still hangs"))
 		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.RolloverStall))
+	})
+}
+
+func TestGateReasonGuardedPath(t *testing.T) {
+	t.Run("QL-6_an_owner_cause_is_a_guarded_path_reason", func(t *testing.T) {
+		got, err := gateReason(gate.CauseOwner)
+		if err != nil || got != model.ReasonGuardedPath {
+			t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonGuardedPath)
+		}
+	})
+	t.Run("QL-6_an_unknown_cause_has_no_reason", func(t *testing.T) {
+		if _, err := gateReason(gate.Cause("nope")); !errors.Is(err, ErrNoGateReason) {
+			t.Fatalf("err = %v, want ErrNoGateReason", err)
+		}
 	})
 }

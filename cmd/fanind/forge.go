@@ -144,8 +144,12 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
-	return client, gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base,
-		Required: p.Gate.RequiredChecks, Now: f.clock.Now()}, nil
+	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Required: p.Gate.RequiredChecks,
+		Now: f.clock.Now()}
+	if p.Quality != nil {
+		t.GuardPaths = p.Quality.GuardPaths
+	}
+	return client, t, nil
 }
 
 // BaseChecks reads the head of p's base branch and its checks (SCENARIOS MG-8).

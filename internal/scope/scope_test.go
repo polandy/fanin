@@ -188,3 +188,14 @@ func TestPostFailuresSC2(t *testing.T) {
 		})
 	}
 }
+
+func TestInside(t *testing.T) {
+	const guard = "GNUmakefile"
+	got := scope.Inside([]string{"quality/**", guard}, []string{"x.go", "quality/a/b.yaml", guard})
+	if diff := cmp.Diff([]string{"quality/a/b.yaml", guard}, got); diff != "" {
+		t.Errorf("Inside (-want +got):\n%s", diff)
+	}
+	if got := scope.Inside(nil, []string{"a"}); len(got) != 0 {
+		t.Errorf("Inside without paths = %v, want none", got)
+	}
+}
