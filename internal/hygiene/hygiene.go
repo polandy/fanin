@@ -30,7 +30,7 @@ const (
 var (
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("hygiene: git failed")
-	// ErrPush is a push of the merged base that the remote refused; it is reported, never retried.
+	// ErrPush is a push of the merged base that the remote refused twice.
 	ErrPush = errors.New("hygiene: push failed")
 	// ErrTitle is a title the forge refused to change.
 	ErrTitle = errors.New("hygiene: set title failed")
@@ -92,7 +92,7 @@ type Tidy struct {
 }
 
 // Run fixes the title and merges the base into the branch when it is behind. A conflicting merge is aborted and
-// reported as Conflict; a failed push is ErrPush; neither is retried here.
+// reported as Conflict; a push refused twice is ErrPush.
 func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 	var rep Report
 	if !ConventionalTitle(req.Head.Title) {
@@ -108,19 +108,32 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 	return rep, err
 }
 
-// catchUp merges origin/<base> into the run's worktree when the branch is behind and pushes the merge. A branch
-// without a worktree (an opencode sandbox) is left alone.
+// pushAttempts is how many times a refused push is tried: once, and once more after a fresh fetch.
+const pushAttempts = 2
+
+// catchUp merges origin/<base> into the worktree of the task that owns the PR when the remote head lacks it and
+// pushes the merge. The local branch first takes the remote head in by merge. A branch without a worktree (an
+// opencode sandbox) is left alone.
 func (t Tidy) catchUp(ctx context.Context, req Request) (merged, conflict bool, err error) {
+	for attempt := 1; ; attempt++ {
+		merged, conflict, err = t.attempt(ctx, req)
+		if !errors.Is(err, ErrPush) || attempt >= pushAttempts {
+			return merged, conflict, err
+		}
+	}
+}
+
+func (t Tidy) attempt(ctx context.Context, req Request) (merged, conflict bool, err error) {
 	p, branch := req.Project, req.Head.HeadBranch
-	dir, err := t.worktreeOf(ctx, p, branch)
+	dir, err := t.worktreeOf(ctx, p, branch, req.TaskID)
 	if err != nil || dir == "" {
 		return false, false, err
 	}
-	if _, err := t.git(ctx, dir, "fetch", remote, p.Base); err != nil {
+	if _, err := t.git(ctx, dir, "fetch", remote, p.Base, branch); err != nil {
 		return false, false, err
 	}
-	base := remote + "/" + p.Base
-	out, err := t.git(ctx, dir, "rev-list", "--count", "HEAD.."+base)
+	base, head := remote+"/"+p.Base, remote+"/"+branch
+	out, err := t.git(ctx, dir, "rev-list", "--count", head+".."+base)
 	if err != nil {
 		return false, false, err
 	}
@@ -129,8 +142,10 @@ func (t Tidy) catchUp(ctx context.Context, req Request) (merged, conflict bool, 
 	} else if n == 0 {
 		return false, false, nil
 	}
-	if _, err := t.git(ctx, dir, "merge", "--no-edit", base); err != nil {
-		return false, true, t.abort(ctx, dir, err)
+	for _, ref := range []string{head, base} {
+		if _, err := t.git(ctx, dir, "merge", "--no-edit", ref); err != nil {
+			return false, true, t.abort(ctx, dir, err)
+		}
 	}
 	if _, err := t.git(ctx, dir, "push", remote, "HEAD:"+headsRef+branch); err != nil {
 		return false, false, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
@@ -150,22 +165,26 @@ func (t Tidy) abort(ctx context.Context, dir string, mergeErr error) error {
 	return nil
 }
 
-// worktreeOf is the path of the worktree that has branch checked out, or "" when none has.
-func (t Tidy) worktreeOf(ctx context.Context, p config.Project, branch string) (string, error) {
+// worktreeOf is the path of the worktree of task, else of the one that has branch checked out, or "" when none.
+func (t Tidy) worktreeOf(ctx context.Context, p config.Project, branch, task string) (string, error) {
 	out, err := t.git(ctx, p.Path, "worktree", "list", "--porcelain")
 	if err != nil {
 		return "", err
 	}
+	owner, byBranch := worktree.Prefix(p, task), ""
 	var dir string
 	for _, line := range strings.Split(out, "\n") {
 		switch {
 		case strings.HasPrefix(line, keyWorktree):
 			dir = filepath.Clean(strings.TrimPrefix(line, keyWorktree))
-		case line == keyBranch+headsRef+branch:
-			return dir, nil
+			if task != "" && worktree.Owns(owner, dir) {
+				return dir, nil
+			}
+		case line == keyBranch+headsRef+branch && byBranch == "":
+			byBranch = dir
 		}
 	}
-	return "", nil
+	return byBranch, nil
 }
 
 func (t Tidy) git(ctx context.Context, dir string, args ...string) (string, error) {

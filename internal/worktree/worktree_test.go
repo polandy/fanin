@@ -271,3 +271,18 @@ func TestRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestOwns(t *testing.T) {
+	p := config.Project{Name: "widget", Path: "/work/widget"}
+	prefix := Prefix(p, "widget-9")
+	for dir, want := range map[string]bool{
+		"/work/widget-9":          true,
+		"/work/widget-9-continue": true,
+		"/work/widget-99-other":   false,
+		"/work/widget-3-old":      false,
+	} {
+		if got := Owns(prefix, dir); got != want {
+			t.Errorf("Owns(%q, %q) = %t, want %t", prefix, dir, got, want)
+		}
+	}
+}
