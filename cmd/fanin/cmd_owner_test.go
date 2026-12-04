@@ -404,7 +404,7 @@ func TestTaskPriorityCommand(t *testing.T) {
 	t.Run("OA-20_a_queued_task_takes_the_new_priority", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "second", Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -462,7 +462,7 @@ func TestTaskExpediteCommand(t *testing.T) {
 	t.Run("OA-32_a_queued_task_joins_the_fix_lane", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "second", Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -487,7 +487,7 @@ func TestTaskExpediteCommand(t *testing.T) {
 	t.Run("OA-32_a_missing_reason_is_refused", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "second", Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
