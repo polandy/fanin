@@ -187,7 +187,10 @@ quality:
 with its defaults.
 
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
-`verify` steps, and the worker prompt names it. The rest of the block is only read and checked for now.
+`verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
+disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
+`owner` and waits for your go for that PR; a tightening diff passes. The rest of the block is only read and checked
+for now.
 
 ## worker-kinds.yaml
 

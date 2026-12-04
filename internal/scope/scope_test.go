@@ -188,3 +188,13 @@ func TestPostFailuresSC2(t *testing.T) {
 		})
 	}
 }
+
+func TestInside(t *testing.T) {
+	got := scope.Inside([]string{"quality/**", "Makefile"}, []string{"main.go", "quality/a/b.yaml", "Makefile"})
+	if diff := cmp.Diff([]string{"quality/a/b.yaml", "Makefile"}, got); diff != "" {
+		t.Errorf("Inside (-want +got):\n%s", diff)
+	}
+	if got := scope.Inside(nil, []string{"a"}); len(got) != 0 {
+		t.Errorf("Inside without paths = %v, want none", got)
+	}
+}
