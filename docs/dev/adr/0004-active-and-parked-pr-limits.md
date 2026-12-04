@@ -29,3 +29,17 @@ silent wait.
 - Nothing new to keep consistent: the class follows the task, hold and suspect rows already stored.
 - A deadlock needs `max_parked_prs` parked PRs and the owner's silence; both are asked about.
 - Deferred: conflict catch-up after the next merge is derived as an owner trigger, not tracked.
+
+## Amendment 2026-12-03: the slot and the PR lane are two limits
+
+Measured over 7 days, the gate phase held a single-slot project's slot longer than the implementation did (fanin
+56.5 h gating against 35.3 h running; framehive 17.7 against 5.4; glissando 14.4 against 7.8), while the worker sat
+idle and the queue waited. The limits now bound different things:
+
+- `max_parallel` bounds the workers that work: a run counts only in `starting`, `working` or `stalled`, so a task
+  in `gating`, `post_merge` or merging takes no slot (it keeps its slot number).
+- `max_active_prs` bounds the open PRs, gating ones included. It must be greater than `max_parallel` for the change
+  to help; `fanin config validate` warns when it is not.
+- A gate return (`gating` to `running`) needs a free slot like any start. It waits for one, and while it waits no
+  queued new task takes the slot it will use, so a red PR never starves behind new work. The fix lane keeps its
+  extra slot.

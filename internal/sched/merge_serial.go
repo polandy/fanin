@@ -385,6 +385,9 @@ func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
 // regateRed sends the worker back to work with the gate's reasons; its next green merges on the standing go.
 func (s *Scheduler) regateRed(ctx context.Context, j mergeJob, res gate.Result) error {
 	s.goAgain[j.run.TaskID] = true
+	if waits, err := s.awaitSlot(ctx, j.p, j.run); waits || err != nil {
+		return err
+	}
 	if err := s.backToWork(ctx, j.p, j.run, RegateDetail+j.ref()+" "+res.String()); err != nil {
 		return err
 	}

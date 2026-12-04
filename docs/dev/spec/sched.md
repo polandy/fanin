@@ -44,10 +44,18 @@ write. Only an unreadable event cursor, or a failure while resuming, ends `Run` 
 ## Slots (C-SLOTS)
 
 A project has `max_parallel` slots, numbered from 1. A slot is used by the latest run of every task that is
-neither queued nor ended while that run is live, and by every running picker. The live run of a task that waits on
-the owner (`needs_owner` or `paused`) keeps its slot number but counts against no slot, so a blocked task never
-starves the queue (AW-30); a run the owner resumes counts again, even past `max_parallel`. A new run starts once
-fewer than `max_parallel` count and gets the lowest number no live run or picker has. Lanes are gone: neither the
+neither queued nor ended while that run is `starting`, `working` or `stalled`, and by every running picker. The
+live run of a task that waits on the owner (`needs_owner` or `paused`) keeps its slot number but counts against no
+slot, so a blocked task never starves the queue (AW-30); a run the owner resumes counts again, even past
+`max_parallel`. So does the run of a task in `gating` or `post_merge` (or with a merge in flight): the worker is
+idle while CI, review and merge run, so it takes no slot and the next queued task starts (CH-9). A new run starts
+once fewer than `max_parallel` count and gets the lowest number no live run or picker has.
+
+A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
+needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
+gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
+new work, and arms the poll at once when a slot frees. The fix lane returns through the extra slot. The counts come
+from the stored task and run states, so a restart keeps them (CH-11). Lanes are gone: neither the
 agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
 the slots may be the very runs the hold blocks, and they free no slot until it is lifted (MG-8).
@@ -60,6 +68,8 @@ are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
+The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
+greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
 it continues, or, with `after` and no PR yet, a PR-less slot. `internal/sched/pileup.go` classifies each (`openPRs`)
 and `model.Admit` decides: active = running, gating or queued; parked = paused, `needs_owner`, failed or gating with

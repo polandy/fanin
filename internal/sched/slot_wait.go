@@ -1,0 +1,98 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// SlotRepoll is how long a gate return waits before its gate is read again while no slot is free (SCENARIOS CH-10).
+const SlotRepoll = 30 * time.Second
+
+// slotWait is a gate return that waits for a free slot; woken is set once its gate poll was armed for a freed one.
+type slotWait struct {
+	woken bool
+}
+
+// returnMax is the slots task id may use for a gate return: max_parallel, plus the extra slot of the fix lane.
+func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.TaskID) (int, error) {
+	fixes, err := s.fixLane(ctx, p)
+	if err != nil {
+		return 0, err
+	}
+	if fixes[id] {
+		return p.MaxParallel + ciFixSlots, nil
+	}
+	return p.MaxParallel, nil
+}
+
+// awaitSlot reports whether the gate return of run waits: a return from gating to running needs a free slot like
+// any start (SCENARIOS CH-10). A waiting task stays in gating, keeps a slot reserved against queued new work and has
+// its gate read again.
+func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	max, err := s.returnMax(ctx, p, run.TaskID)
+	if err != nil {
+		return false, err
+	}
+	l, err := s.load(ctx, p)
+	if err != nil {
+		return false, err
+	}
+	if l.slots < max {
+		delete(s.slotWaits, run.TaskID)
+		return false, nil
+	}
+	s.slotWaits[run.TaskID] = &slotWait{}
+	s.gates[run.TaskID] = gate.State{}
+	_, err = storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
+		DueAt: s.d.Clock.Now().Add(SlotRepoll)})
+	if err != nil {
+		return false, fmt.Errorf("sched: read the gate of %s again while it waits for a slot: %w", run.TaskID, err)
+	}
+	return true, nil
+}
+
+// reserveReturns counts the gate returns of p that wait for a slot into l.reserved, so no queued task takes the slot
+// a return will use, and arms the gate poll of a waiting one at once when a slot is free for it.
+func (s *Scheduler) reserveReturns(ctx context.Context, p config.Project, l *load) error {
+	ids := make([]model.TaskID, 0, len(s.slotWaits))
+	for id := range s.slotWaits {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		t, err := s.d.Store.Task(ctx, id)
+		if err != nil {
+			return fmt.Errorf("sched: read task %s: %w", id, err)
+		}
+		if t.Project != p.Name {
+			continue
+		}
+		if t.State != model.TaskGating {
+			delete(s.slotWaits, id)
+			continue
+		}
+		l.reserved++
+		w := s.slotWaits[id]
+		max, err := s.returnMax(ctx, p, id)
+		if err != nil {
+			return err
+		}
+		if w.woken || l.slots+l.reserved > max {
+			continue
+		}
+		w.woken = true
+		_, err = storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: id, Kind: gate.TimerPoll,
+			DueAt: s.d.Clock.Now()})
+		if err != nil {
+			return fmt.Errorf("sched: wake the gate return of %s: %w", id, err)
+		}
+	}
+	return nil
+}
