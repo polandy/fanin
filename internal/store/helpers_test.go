@@ -40,12 +40,7 @@ func seedFresh(t *testing.T, path string) {
 		return
 	}
 	templateOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "store-template")
-		if err != nil {
-			templateErr = err
-			return
-		}
-		defer os.RemoveAll(dir) //nolint:errcheck // a leftover temp dir fails no test
+		dir := t.TempDir()
 		s, err := Open(context.Background(), filepath.Join(dir, "t.db"), clock.NewManual(t0))
 		if err != nil {
 			templateErr = err
