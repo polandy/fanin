@@ -18,17 +18,6 @@ SIGINT or SIGTERM stops it: open requests end, the store is closed and the exit 
 SIGHUP reloads the config directory without a stop, see
 [Change the config at runtime](configuration.md#change-the-config-at-runtime).
 
-### Following the bash orchestrator
-
-```sh
-fanind --config /path/to/config --shadow /path/to/orchestrator/state   # or FANIN_SHADOW=...
-```
-
-With `--shadow`, `fanind` reads the bash orchestrator's state directory (`<project>.md`, hold and merge-lock files)
-every 30 s and mirrors it into the store, so `fanin status` shows the bash state. It never writes to that
-directory. An unreadable directory or file stops the start with exit 1 and a message naming it; later failures are
-logged at `ERROR` and the next import tries again. Imported task IDs start with `shadow-`.
-
 ### Webhooks, cron and releases
 
 With a `triggers.yaml` ([Configuration](configuration.md#triggersyaml)), `fanind` also serves
@@ -302,7 +291,7 @@ run that had reported a PR before a nudge sent it back to work gets that PR gate
 timeout fails the task.
 
 No task stops silently. A paused or failed task, and a queued task that waits on a failed or canceled one, frees
-its slot and gets one owner question (`fanin questions`, a push note) with the options resume, release
+its slot and gets one owner question (shown in `fanin overview`, the web UI and the push note) with the options resume, release
 dependents (or release) and cancel. A task that fanin sets needs-owner keeps its pane and gets the question in the
 same step, with the options resume, mark done and cancel; when its run had reported a PR, retry gate comes first
 and gates that PR again. Mark done ends the task done and closes the pane, and the tasks that wait on it start.
@@ -376,10 +365,13 @@ events are applied as usual.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The inbox lists open owner questions and answers them with one
 click (only the newest open question of a task takes an answer; an older one is marked superseded and closes
 with it), the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
-the hosts view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
+the pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one
+lane per project, with a detail drawer per task (the same actions as the inbox and board) and a review mode behind
+"Needs you" that walks the open items one at a time; on a phone it is one collapsible card per project. The hosts
+view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it. Commands ask for the owner token once per tab and keep it in that tab only.
 
@@ -418,7 +410,7 @@ file contains an IP address or an absolute home path.
 in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environment:
 
 ```json
-{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:8470", "FANIN_TOKEN": "<owner token>"}}}}
+{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_TOKEN": "<owner token>"}}}}
 ```
 
 - `fanin_questions`: the open questions with their options.
