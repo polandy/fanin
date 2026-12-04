@@ -199,14 +199,18 @@ for now.
 kinds:
   claude:
     runtime: herdr
-    models: [opus, sonnet, fable]
+    models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
+  headless:
+    runtime: headless               # a one-shot `claude -p` process for the picker, no pane
+    models: [haiku, sonnet, opus]
+    default_model: haiku
 picker:
-  kind: claude
-  model: sonnet
+  kind: headless
+  model: haiku
 ```
 
 The next task is the first open line of the project's todo file (`todo_file`, default `TODO.md`), written as
@@ -284,7 +288,7 @@ Settings, in a project file or under `defaults`:
 | `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
-| `loop` | `bash` \| `fanin` | `bash` | `fanin` lets `fanind` start the workers, gate their PRs and nudge them; local projects only for now |
+| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
@@ -386,8 +390,8 @@ Without the block, commands need the token.
 
 ## Listening
 
-Worker hosts report results to the API at `listen`. For workers on other hosts set it to a private address of
-the control host (never a public one) and make sure each worker host reaches that port.
+Workers report their results to the API at `listen`, on the same host. Keep it on loopback unless you want the web
+UI on your network; then use a private address (never a public one) and put an HTTPS reverse proxy in front.
 
 ## Retired keys
 

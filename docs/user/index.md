@@ -1,11 +1,11 @@
 # fanin user documentation
 
-fanin is at an early stage: `fanind` starts, keeps its SQLite store and serves the read-only HTTP API, and
-`fanin status` prints one line per project. It does not run workers yet.
+fanin runs coding agents on your projects' task lists and merges their pull requests once CI and its review are
+green. `fanind` is the daemon, `fanin` the CLI; see the [README](../../README.md) for what it is and a quick start.
 
-- [Install](install.md): build, directories, the systemd unit, secrets, branch protection
-- [Configuration](configuration.md): the config directory, `fanin config validate` and `fanin config effective`
+- [Install](install.md): prerequisites, build, directories, secrets, the systemd unit, branch protection, upgrade
+- [Configuration](configuration.md): the config directory and every key, `fanin config validate`, `fanin config
+  effective` and reloading at runtime
+- [Operation](operation.md): starting and stopping `fanind`, the owner commands, task states, holds, questions,
+  the web UI, the owner and worker MCP servers, metrics and `fanin doctor`
 - [Pre-go check](pre-go-check.md): `pre_go_check`, the command whose output goes with a ready PR
-- [Operation](operation.md): starting and stopping `fanind`, `fanin status`, answers, holds, pauses, logs
-
-For the design, see the [README](../../README.md).
