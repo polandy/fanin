@@ -181,7 +181,7 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 		if ev.Seq > now.seq {
 			break
 		}
-		if ev.Type != model.EventReconciled && !(ev.Type == model.EventNotified && ev.Detail == "marker") {
+		if ev.Type != model.EventReconciled && (ev.Type != model.EventNotified || ev.Detail != "marker") {
 			return true, nil
 		}
 	}
