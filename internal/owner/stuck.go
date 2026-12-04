@@ -36,6 +36,8 @@ const (
 	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
 	StuckKeepCIHold = "keep ci hold"
 	StuckLiftCIHold = "lift ci hold"
+	// StuckRequeueCIFix queues the fix task of a ci hold again with the owner's hint (MG-17).
+	StuckRequeueCIFix = "requeue fix"
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
