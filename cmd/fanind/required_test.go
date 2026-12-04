@@ -14,6 +14,13 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// Check names of the required-checks tests.
+const (
+	checkVet    = "vet"
+	checkCI     = "ci"
+	checkRender = "render"
+)
+
 // requiredForge answers the required checks of a branch and counts the reads.
 type requiredForge struct {
 	forge.Forge
@@ -41,7 +48,7 @@ func requiredRig(t *testing.T, f *requiredForge, calls int) (*forges, *clock.Man
 	}
 	clk := clock.NewManual(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC))
 	p := config.Project{Name: project, Path: readsDir, Base: "main"}
-	p.Gate.RequiredChecks = []string{"vet"}
+	p.Gate.RequiredChecks = []string{checkVet}
 	return &forges{res: res, runner: r, clock: clk}, clk, p
 }
 
@@ -49,15 +56,15 @@ func requiredRig(t *testing.T, f *requiredForge, calls int) (*forges, *clock.Man
 func TestForgesRequiredChecks(t *testing.T) {
 	ctx := context.Background()
 	t.Run("GH-27_the_target_requires_the_configured_and_the_branch_protection_checks", func(t *testing.T) {
-		f := &requiredForge{names: []string{"ci", "vet", "render"}}
+		f := &requiredForge{names: []string{checkCI, checkVet, checkRender}}
 		fs, _, p := requiredRig(t, f, 1)
 		_, tg, err := fs.For(ctx, p, 7)
-		if diff := cmp.Diff([]string{"vet", "ci", "render"}, tg.Required); err != nil || diff != "" {
+		if diff := cmp.Diff([]string{checkVet, checkCI, checkRender}, tg.Required); err != nil || diff != "" {
 			t.Errorf("Required = %v, %v (-want +got):\n%s", tg.Required, err, diff)
 		}
 	})
 	t.Run("GH-27_the_read_is_cached_per_project_until_it_expires", func(t *testing.T) {
-		f := &requiredForge{names: []string{"ci"}}
+		f := &requiredForge{names: []string{checkCI}}
 		fs, clk, p := requiredRig(t, f, 3)
 		for range 2 {
 			if _, _, err := fs.For(ctx, p, 7); err != nil {
