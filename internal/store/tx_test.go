@@ -424,3 +424,42 @@ func TestRunWorker(t *testing.T) {
 		t.Errorf("SetRunWorker of a missing run: %v, want %v", err, ErrNotFound)
 	}
 }
+
+// WD-17: the same result stored again on an ended run appends no second result_reported.
+func TestSetRunResultOncePerTransition(t *testing.T) {
+	for _, state := range []model.RunState{model.RunFailed, model.RunCanceled, model.RunTimedOut} {
+		t.Run("WD-17_ended_run_"+string(state), func(t *testing.T) {
+			s, _ := newStore(t)
+			createTasks(t, s, "t1")
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1})
+			})
+			res := model.Result{Kind: model.ResultDonePR, PR: 7}
+			for i := 0; i < 5; i++ {
+				mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+					if err := tx.SetRunResult(ctx, "r1", res); err != nil {
+						return err
+					}
+					if i > 0 {
+						return nil
+					}
+					for _, to := range []model.RunState{model.RunWorking, state} {
+						if err := tx.SetRunState(ctx, "r1", to, ""); err != nil {
+							return err
+						}
+					}
+					return nil
+				})
+			}
+			n := 0
+			for _, typ := range eventTypes(t, s, "t1") {
+				if typ == model.EventResultReported {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("result_reported events = %d, want 1", n)
+			}
+		})
+	}
+}

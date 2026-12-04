@@ -8,6 +8,19 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// SetRunResult stores the worker's validated, normalised report and appends result_reported; the same result
+// stored again on an ended run changes nothing and appends nothing (SCENARIOS WD-17).
+func (t *Tx) SetRunResult(ctx context.Context, id model.RunID, res model.Result) error {
+	run, err := readRun(ctx, t.tx, id)
+	if err != nil {
+		return err
+	}
+	if run.Result != nil && *run.Result == res.Normalize() && run.State.Terminal() {
+		return nil
+	}
+	return t.setResult(ctx, id, res, model.EventResultReported)
+}
+
 // SetLateResult stores a result of a run that fanind timed out or handed over and appends late_result; the
 // scheduler does not take it as a report (SCENARIOS WD-10).
 func (t *Tx) SetLateResult(ctx context.Context, id model.RunID, res model.Result) error {
