@@ -297,11 +297,11 @@ func TestDaemonMergeDeps(t *testing.T) {
 		sd, cfg, _, r := mergeDeps(t)
 		p := betaOf(t, cfg)
 		tree := filepath.Join(sd.StateDir, hook.PreGoDir, projectBeta+"-7")
-		r.Expect([]string{gitBin, "-C", p.Path, "fetch", "--quiet", gitOrigin, baseBranch, "feat/x"}, testutil.Reply{})
-		r.Expect([]string{gitBin, "-C", p.Path, "worktree", "add", "--force", "--detach", tree, "FETCH_HEAD"},
+		r.Expect([]string{gitBin, "-C", p.Path, gitFetch, "--quiet", gitOrigin, baseBranch, "feat/x"}, testutil.Reply{})
+		r.Expect([]string{gitBin, "-C", p.Path, gitWorktree, "add", "--force", "--detach", tree, "FETCH_HEAD"},
 			testutil.Reply{})
 		r.Expect([]string{hook.Shell, hook.ShellFlag, "./check"}, testutil.Reply{ExitCode: 1, Stdout: "would: restart"})
-		r.Expect([]string{gitBin, "-C", p.Path, "worktree", "remove", "--force", tree}, testutil.Reply{})
+		r.Expect([]string{gitBin, "-C", p.Path, gitWorktree, "remove", "--force", tree}, testutil.Reply{})
 		_, err := sd.PreGo.Run(t.Context(), hook.PreGoRequest{Project: projectBeta, PR: ghPRNumber, Path: p.Path,
 			Base: baseBranch, Branch: "feat/x", Command: "./check", Dir: sd.StateDir})
 		if !errors.Is(err, hook.ErrPreGoFailed) {

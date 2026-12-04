@@ -89,7 +89,7 @@ func TestGiteaMirrorVerdicts(t *testing.T) {
 	})
 	t.Run("GT-11_a_target_without_a_mirror_keeps_the_forge_verdicts", func(t *testing.T) {
 		f := answer(openPR(check("ci", forge.CheckSuccess, 0)))
-		f.files = []string{"main.go"}
+		f.files = []string{mainGo}
 		got := mustRead(t, f, giteaTarget())
 		if got.Verdict != gate.GreenCode {
 			t.Errorf("Read = %s, want %s", got.Verdict, gate.GreenCode)

@@ -29,7 +29,7 @@ func TestGiteaVerdicts(t *testing.T) {
 	}{
 		{"GT-3_docs_only_is_green_docs", openPR(ci), []string{"docs/user/a.md", "README.md"},
 			gate.Result{Verdict: gate.GreenDocs, Title: title, Head: headSHA}},
-		{"GT-3_any_code_file_is_green_code", openPR(ci), []string{docFile, "main.go"},
+		{"GT-3_any_code_file_is_green_code", openPR(ci), []string{docFile, mainGo},
 			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},
 		{"GT-3_claude_md_is_green_code", openPR(ci), []string{"CLAUDE.md"},
 			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},

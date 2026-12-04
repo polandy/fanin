@@ -18,6 +18,9 @@ import (
 
 // The git words of a mirror run: the remote, the PR head ref of Gitea and Forgejo and the worktree name suffix.
 const (
+	gitProgram     = "git"
+	gitFetch       = "fetch"
+	gitWorktree    = "worktree"
 	mirrorRemote   = "origin"
 	mirrorPullRef  = "refs/pull/%d/head"
 	mirrorTreeName = "-mirror-"
@@ -92,14 +95,14 @@ func (r mirrorRun) execute(ctx context.Context, number int, head string) (gate.M
 		dir = filepath.Join(r.p.WorktreeDir, filepath.Base(r.p.Path)+mirrorTreeName+strconv.Itoa(number))
 	}
 	ref := fmt.Sprintf(mirrorPullRef, number)
-	if err := r.git(ctx, "fetch", "--quiet", mirrorRemote, ref); err != nil {
+	if err := r.git(ctx, gitFetch, "--quiet", mirrorRemote, ref); err != nil {
 		return gate.MirrorResult{}, err
 	}
-	if err := r.git(ctx, "worktree", "add", "--detach", "--force", dir, head); err != nil {
+	if err := r.git(ctx, gitWorktree, "add", "--detach", "--force", dir, head); err != nil {
 		return gate.MirrorResult{}, err
 	}
 	defer func() {
-		if err := r.git(context.WithoutCancel(ctx), "worktree", "remove", "--force", dir); err != nil {
+		if err := r.git(context.WithoutCancel(ctx), gitWorktree, "remove", "--force", dir); err != nil {
 			r.runs.log.WarnContext(ctx, "mirror: remove the worktree by hand", "project", r.p.Name, "dir", dir, "err", err)
 		}
 	}()
@@ -118,7 +121,7 @@ func (r mirrorRun) execute(ctx context.Context, number int, head string) (gate.M
 
 // git runs git in p's checkout.
 func (r mirrorRun) git(ctx context.Context, args ...string) error {
-	argv := append([]string{"git", "-C", r.p.Path}, args...)
+	argv := append([]string{gitProgram, "-C", r.p.Path}, args...)
 	if _, err := r.runs.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)}); err != nil {
 		return fmt.Errorf("mirror of project %s: git %s: %w", r.p.Name, strings.Join(args, " "), err)
 	}

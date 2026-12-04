@@ -81,7 +81,7 @@ func TestMirrorRuns(t *testing.T) {
 		if err != nil || passed || log != "FAIL internal/x" {
 			t.Fatalf("Run = %t, %q, %v, want a failed result with the output", passed, log, err)
 		}
-		if last := m.calls[len(m.calls)-1]; last[3] != "worktree" || last[4] != "remove" {
+		if last := m.calls[len(m.calls)-1]; last[3] != gitWorktree || last[4] != "remove" {
 			t.Errorf("last command = %v, want the worktree removed after a red mirror", last)
 		}
 	})
@@ -110,7 +110,7 @@ func TestMirrorRuns(t *testing.T) {
 		}
 	})
 	t.Run("GT-12_a_failed_fetch_is_an_error_and_runs_no_mirror", func(t *testing.T) {
-		m := &mirrorFake{failOn: "fetch", err: errGitDown}
+		m := &mirrorFake{failOn: gitFetch, err: errGitDown}
 		_, _, err := run(m)
 		if !errors.Is(err, errGitDown) {
 			t.Fatalf("Run err = %v, want the fetch error", err)
@@ -133,7 +133,7 @@ func TestMirrorRuns(t *testing.T) {
 		}
 	})
 	t.Run("GT-12_an_error_is_not_cached", func(t *testing.T) {
-		m := &mirrorFake{failOn: "fetch", err: errGitDown}
+		m := &mirrorFake{failOn: gitFetch, err: errGitDown}
 		mr := newMirrorRuns(m, slog.Default()).For(mirrorProject())
 		for range 2 {
 			if _, err := mr.Run(context.Background(), mirrorRepo, 7, mirrorHead); err == nil {
