@@ -93,17 +93,26 @@ CI renders every view from fixture data, so the review sees pictures of the page
   without a project is an error at start. Start it with
   `go run -tags render ./internal/api/renderfixture/serve -addr 127.0.0.1:7421`; it prints its URL and the fixture token.
 - **Shooter.** `scripts/render/shoot.js` (Playwright, version pinned in `package.json` with a lockfile) opens each
-  view with the fixture token and writes `render/<view>-<width>.png` for 1280 and 390 px: `inbox`, `board`,
+  view with the fixture token and writes `render/<view>-<viewport>.png` for 1280, 390, 360, 320 px and landscape
+  844x390 (a phone layout; `#pipeline` only at 1280): `inbox`, `board`,
   `task` (`#task/fanin-cutover-2`) and `hosts`. A view listed in `scripts/render/compare.txt` also gets
-  `<view>-dark-<width>.png` (dark colour scheme) and `mock-<view>-<width>.png`, the approved mockup
+  `<view>-dark-<viewport>.png` (dark colour scheme) and `mock-<view>-<viewport>.png` (1280 and 390 only), the approved mockup
   ([fanin-ui-v3.html](../mockups/fanin-ui-v3.html)) at the same hash. The list holds at most three views, so the
   artifact stays within the 20 files of the review's default.
-- **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page wider than its
-  viewport (`scrollWidth > innerWidth`) fails the run with the view, width and cause. The event stream
+- **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page or its body wider than its
+  viewport (`scrollWidth > innerWidth`; the body never scrolls sideways) fails the run with the view, width and cause. The event stream
   (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.
 - **Never a command.** The script presses no answer, go, cancel or hold button and uses the fixture token only.
-- **CI.** The `render` job in `.github/workflows/ci.yml` starts the fixture, runs the shooter in
-  `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
+- **Error switch.** The fixture server answers the next `POST /api/v1/...` with an error once after
+  `POST /_fixture/next-answer?answer=stale|409|503` (a stale revision, a conflict, a busy daemon); an unknown answer
+  is a 400. `GET /_fixture/event-types` lists `model.AllEventTypes`. Browser tests use it for the error paths; an
+  in-browser interception (`context.route`) is for network errors only.
+- **Unit and browser tests.** `make ci` runs the pure Node tests (`make ui-unit`: `pipeline.test.js`,
+  `viewports.test.js`), which need Node and no browser. `make ci-ui` (`scripts/ci-ui.sh`) builds and starts the
+  fixture, runs the browser tests (`npm run test:ui`) and the shooter in the pinned container. A PR that touches
+  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR.
+- **CI.** The `render` job in `.github/workflows/ci.yml` runs `scripts/ci-ui.sh`: the fixture, then the tests and the
+  shooter in `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
   `fanin-render`. A project turns the check on with `review_checks: [{kind: render, artifact: fanin-render,
   widths: [1280, 390]}]`.
 
@@ -115,7 +124,13 @@ through the stages between snapshots and a running or gating task without a PR (
 `internal/api/hosts_test.go`: the host load (`testdata/hosts.golden.json` with two hosts, a host without projects,
 an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
-logs the same event as the CLI client.
+logs the same event as the CLI client. What the page sends is checked in a browser (`app-requests.test.js`), never
+by searching the source.
+`scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
+`scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
+a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).
+`scripts/render/app-requests.test.js`: the answer request, the `whoami` read before the token prompt, a listener for
+every event type, the script order (UI-R05).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).

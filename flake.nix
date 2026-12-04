@@ -19,6 +19,7 @@
             pkgs.actionlint
             pkgs.zizmor
             pkgs.oasdiff
+            pkgs.nodejs
             pkgs.gnumake
             pkgs.git
           ];

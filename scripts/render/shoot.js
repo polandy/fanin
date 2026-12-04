@@ -5,8 +5,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-const WIDTHS = [1280, 390];
 const HEIGHT = 900;
+// The desktop, the phone widths of the phone review (M5, M6) and the phone turned to landscape; below 860 px is the phone layout.
+const VIEWPORTS = [
+  { name: '1280', width: 1280, height: HEIGHT },
+  { name: '390', width: 390, height: HEIGHT },
+  { name: '360', width: 360, height: HEIGHT },
+  { name: '320', width: 320, height: HEIGHT },
+  { name: '844x390', width: 844, height: 390 },
+];
+const PHONE_VIEWPORTS = ['390', '360', '320', '844x390'];
+// Only these get the dark shot and the mock-up beside them.
+const COMPARE_VIEWPORTS = ['1280', '390'];
 const FIXTURE_TOKEN = 'render-fixture-token';
 const TOKEN_KEY = 'fanin-owner-token';
 const EVENTS_PATH = '/api/v1/events';
@@ -17,8 +27,8 @@ const VIEWS = [
   { name: 'task', hash: '#task/fanin-cutover-2' },
   { name: 'hosts', hash: '#hosts' },
   // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.
-  { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', widths: [1280], check: checkPipeline },
-  { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', widths: [390], check: checkPipelinePhone },
+  { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1280'], check: checkPipeline },
+  { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', viewports: PHONE_VIEWPORTS, check: checkPipelinePhone },
 ];
 
 const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
@@ -72,8 +82,15 @@ async function checkPipelinePhone(page) {
 
 // inspect opens url in a fresh page and returns the screenshot and every problem found: a page error, a request
 // that failed or answered 4xx or 5xx, and a page wider than its viewport.
-async function inspect(browser, { url, width, colorScheme = 'light', token = '', ready = '#main > *', check = null }) {
-  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, colorScheme });
+// sidewaysScroll names the problem when the page or its body is wider than the viewport, else null.
+function sidewaysScroll({ root, body, inner }) {
+  if (root > inner) return `horizontal scroll: scrollWidth ${root} > innerWidth ${inner}`;
+  if (body > inner) return `horizontal scroll: body scrollWidth ${body} > innerWidth ${inner}`;
+  return null;
+}
+
+async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'light', token = '', ready = '#main > *', check = null }) {
+  const context = await browser.newContext({ viewport: { width, height }, colorScheme });
   const problems = [];
   try {
     if (token) await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [TOKEN_KEY, token]);
@@ -88,8 +105,8 @@ async function inspect(browser, { url, width, colorScheme = 'light', token = '',
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForSelector(ready, { timeout: READY_TIMEOUT_MS });
     await page.evaluate(() => document.fonts.ready);
-    const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-    if (scroll > inner) problems.push(`horizontal scroll: scrollWidth ${scroll} > innerWidth ${inner}`);
+    const sideways = sidewaysScroll(await page.evaluate(() => ({ root: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: window.innerWidth })));
+    if (sideways) problems.push(sideways);
     const png = await page.screenshot({ fullPage: true });
     if (check) problems.push(...(await check(page)));
     return { png, problems };
@@ -124,12 +141,13 @@ async function main(argv) {
   };
   try {
     for (const v of VIEWS) {
-      for (const width of v.widths || WIDTHS) {
+      for (const vp of VIEWPORTS.filter((x) => (v.viewports || VIEWPORTS.map((y) => y.name)).includes(x.name))) {
         const url = `${base}/ui/${v.hash}`;
-        await shoot(`${v.name}-${width}.png`, { url, width, token: FIXTURE_TOKEN, ready: v.ready, check: v.check }, `${v.name} at ${width}`);
-        if (!compare.has(v.name)) continue;
-        await shoot(`${v.name}-dark-${width}.png`, { url, width, colorScheme: 'dark', token: FIXTURE_TOKEN }, `${v.name} dark at ${width}`);
-        await shoot(`mock-${v.name}-${width}.png`, { url: pathToFileURL(mock).href + v.hash, width }, `mock ${v.name} at ${width}`);
+        const { width, height } = vp;
+        await shoot(`${v.name}-${vp.name}.png`, { url, width, height, token: FIXTURE_TOKEN, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
+        if (!compare.has(v.name) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
+        await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark', token: FIXTURE_TOKEN }, `${v.name} dark at ${vp.name}`);
+        await shoot(`mock-${v.name}-${vp.name}.png`, { url: pathToFileURL(mock).href + v.hash, width, height }, `mock ${v.name} at ${vp.name}`);
       }
     }
   } finally {
@@ -142,7 +160,7 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { inspect, compareViews, VIEWS, WIDTHS };
+module.exports = { inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
 
 if (require.main === module) {
   main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
