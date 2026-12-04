@@ -39,7 +39,7 @@ test:
 	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
 
 test-shuffle:
-	go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=300s $(GO_PKGS)
+	go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=120s $(GO_PKGS)
 
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
