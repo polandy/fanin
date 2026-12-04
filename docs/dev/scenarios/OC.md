@@ -12,7 +12,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `oc-pr.sh#1-#6`. Mark: PARITY.
 
 **OC-2**
-- `COMMITTED` from a Claude worker is an ERROR.
+- `COMMITTED` from a Claude worker is an ERROR, once the nudge of OC-22 is used up.
 - Source: `loop.sh:482`. Test: `loop.sh#9`. Mark: PARITY.
 
 **OC-3**
@@ -156,3 +156,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `gate.WatchInterval` (PH-3, CF-1); a failed catch-up asks the owner once (PH-4). Source: the owner-reviewed project-potential
   report of 2026-12-02 (42 'not ready' verdicts: 23 'CI still running', 19 'branch behind main'). Test:
   `internal/sched/review_catchup_test.go`. Mark: CHANGES.
+
+**OC-22**
+- Given: a worker of a PR task that opens its own PR (not opencode) reports `committed`, e.g. an interim report while its verify still runs in a background shell.
+- Then: the first such report sends one `nudge-pushed` (same budget as GH-16) and the run works again with its timers rearmed; no owner question. A `done_pr` after it is gated as usual. A further `committed` goes to the owner as the ERROR of OC-2.
+- Source: honeycomb-43, 2026-12-02. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.

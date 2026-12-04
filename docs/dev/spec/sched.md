@@ -478,7 +478,9 @@ step fills the free slots; the task itself waits for the owner's answer to its q
 An opencode worker commits in the sandbox and reports `committed` with its `oc/<slug>` branch; it opens no PR.
 On `committed`:
 
-- from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop: the
+- from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop. A
+  worker that opens its own PR is first nudged like `pushed` (`nudge-pushed`, OC-22: an interim committed while it
+  waits on background work), the run stays open; the next one: the
   owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2). A `done_pr` the same live run reports
   afterwards, while the task's last move to the owner was an ERROR, moves the `needs_owner` task back to `running`, closes its stuck question and gates the PR (OC-19);
 - without `Deps.OCDeliver`, or without the project's reviewer (`Deps.Reviewer` for `review_kind: claude`,
