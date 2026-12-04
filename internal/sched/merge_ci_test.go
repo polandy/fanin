@@ -111,10 +111,11 @@ func TestCIHoldRecheck(t *testing.T) {
 			t.Errorf("base reads = %d, want none after the hold is gone", base.reads)
 		}
 	})
-	t.Run("MG-8_a_green_base_before_a_held_merge_lifts_the_hold_and_nudges_the_running_fix_task", func(t *testing.T) {
+	t.Run("MG-8_a_green_base_before_a_held_merge_lifts_the_hold_keeps_the_running_fix_in_the_lane_and_nudges_the_others", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase(), greenBase()}}
 		r.start()
+		w1 := r.startOwner("w1")
 		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 		r.goMerge("a1")
 		r.until(r.hasEvent("a1", model.EventMergeHeld))
@@ -133,8 +134,15 @@ func TestCIHoldRecheck(t *testing.T) {
 		if diff := cmp.Diff([]string{liftedAt(hs[0].ID, greenSHA)}, r.events(fix, model.EventHoldLifted)); diff != "" {
 			t.Errorf("hold_lifted (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]string{string(prompt.NudgeCIFixed)}, r.events(fix, model.EventWorkerNudged)); diff != "" {
-			t.Errorf("nudges of the fix task (-want +got):\n%s", diff)
+		r.until(func() bool { return len(r.events(w1.TaskID, model.EventWorkerNudged)) > 0 })
+		if diff := cmp.Diff([]string{string(prompt.NudgeCIFixed)}, r.events(w1.TaskID, model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges of the other run (-want +got):\n%s", diff)
+		}
+		if got := r.events(fix, model.EventWorkerNudged); len(got) != 0 {
+			t.Errorf("nudges of the fix task = %v, want none", got)
+		}
+		if !r.task(fix).FixLane {
+			t.Errorf("fix task %s FixLane = false after the lift, want the lane kept", fix)
 		}
 		if got := r.task(fix).State; got != model.TaskRunning {
 			t.Errorf("fix task = %s, want the running fix task left running", got)
