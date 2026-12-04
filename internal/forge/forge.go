@@ -68,6 +68,8 @@ type Check struct {
 	State CheckState
 	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
+	// StartedAt is when a check run started, whatever its state; zero for a commit status or a queued run.
+	StartedAt time.Time
 	// Description is a commit status's text, such as the review's reasons; empty for a check run.
 	Description string
 	// Queued marks a pending check that waits for a runner; a pending check that is not Queued runs.

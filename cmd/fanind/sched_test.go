@@ -352,7 +352,7 @@ func TestDaemonForges(t *testing.T) {
 		got, err := f.BaseChecks(t.Context(), betaOf(t, cfg))
 		at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
 		want := forge.BranchHead{SHA: "abc1234", Checks: []forge.Check{{Name: "ci", State: forge.CheckFailure,
-			UpdatedAt: at}}}
+			UpdatedAt: at, StartedAt: at}}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("BaseChecks err %v (-want +got):\n%s", err, diff)
 		}

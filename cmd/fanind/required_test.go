@@ -45,10 +45,10 @@ func requiredRig(t *testing.T, f *requiredForge, calls int) (*forges, *clock.Man
 	return &forges{res: res, runner: r, clock: clk}, clk, p
 }
 
-// see SCENARIOS GH-25
+// see SCENARIOS GH-26
 func TestForgesRequiredChecks(t *testing.T) {
 	ctx := context.Background()
-	t.Run("GH-25_the_target_requires_the_configured_and_the_branch_protection_checks", func(t *testing.T) {
+	t.Run("GH-26_the_target_requires_the_configured_and_the_branch_protection_checks", func(t *testing.T) {
 		f := &requiredForge{names: []string{"ci", "lint", "render"}}
 		fs, _, p := requiredRig(t, f, 1)
 		_, tg, err := fs.For(ctx, p, 7)
@@ -56,7 +56,7 @@ func TestForgesRequiredChecks(t *testing.T) {
 			t.Errorf("Required = %v, %v (-want +got):\n%s", tg.Required, err, diff)
 		}
 	})
-	t.Run("GH-25_the_read_is_cached_per_project_until_it_expires", func(t *testing.T) {
+	t.Run("GH-26_the_read_is_cached_per_project_until_it_expires", func(t *testing.T) {
 		f := &requiredForge{names: []string{"ci"}}
 		fs, clk, p := requiredRig(t, f, 3)
 		for range 2 {
@@ -72,7 +72,7 @@ func TestForgesRequiredChecks(t *testing.T) {
 			t.Errorf("reads = %d, err %v, want 2 after the cache expired", f.reads, err)
 		}
 	})
-	t.Run("GH-25_an_unreadable_branch_protection_is_an_error_never_no_requirements", func(t *testing.T) {
+	t.Run("GH-26_an_unreadable_branch_protection_is_an_error_never_no_requirements", func(t *testing.T) {
 		errRead := errors.New("boom")
 		f := &requiredForge{err: errRead}
 		fs, _, p := requiredRig(t, f, 1)

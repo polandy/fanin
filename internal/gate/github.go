@@ -126,9 +126,9 @@ func hasCI(checks []forge.Check) bool {
 	return false
 }
 
-// latestPerCheck keeps one run per check name (see SCENARIOS GH-24): a cancelled run is dropped when another run of
-// the check exists, as a superseded run is cancelled after its successor started; an unfinished run beats a
-// finished one, then the newest wins.
+// latestPerCheck keeps one run per check name (see SCENARIOS GH-24, GH-25): the run that started last wins, so a
+// cancelled run is dropped only when a newer run exists; runs without a start time fall back to a cancelled run
+// replacing nothing, an unfinished run beating a finished one, then the newest finish.
 // Expected checks and the order of the first sighting of each name are kept.
 func latestPerCheck(checks []forge.Check) []forge.Check {
 	best := make(map[string]int, len(checks))
@@ -150,9 +150,12 @@ func latestPerCheck(checks []forge.Check) []forge.Check {
 	return out
 }
 
-// supersedes reports whether run a replaces run b of the same check: an unfinished run replaces a finished one
-// (a queued run has no time), a cancelled run replaces nothing.
+// supersedes reports whether run a replaces run b of the same check: the later start wins; without both start
+// times an unfinished run replaces a finished one (a queued run has no time) and a cancelled run replaces nothing.
 func supersedes(a, b forge.Check) bool {
+	if !a.StartedAt.IsZero() && !b.StartedAt.IsZero() {
+		return !a.StartedAt.Before(b.StartedAt)
+	}
 	if cancelled := a.State == forge.CheckCancelled; cancelled != (b.State == forge.CheckCancelled) {
 		return !cancelled
 	}

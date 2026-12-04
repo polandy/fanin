@@ -751,7 +751,7 @@ func TestMergeFails(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-25_a_policy_refused_merge_reads_the_gate_again_and_merges_on_its_green", func(t *testing.T) {
+	t.Run("GH-26_a_policy_refused_merge_reads_the_gate_again_and_merges_on_its_green", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.m.first = fmt.Errorf("%w: the base branch policy prohibits the merge", forge.ErrMergePolicy)
 		r.start()
@@ -766,7 +766,7 @@ func TestMergeFails(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-25_a_policy_refusal_again_on_a_green_gate_goes_to_the_owner", func(t *testing.T) {
+	t.Run("GH-26_a_policy_refusal_again_on_a_green_gate_goes_to_the_owner", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.m.err = fmt.Errorf("%w: the base branch policy prohibits the merge", forge.ErrMergePolicy)
 		r.start()

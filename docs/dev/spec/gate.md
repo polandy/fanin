@@ -10,7 +10,7 @@ answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-
 the base the PR must aim at. A target without repo or with a PR number below 1 is `forge.ErrInvalidRequest`
 before any forge call; a worker's PR number goes through `forge.ParseNumber` first (GT-6).
 
-## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20, GH-24)
+## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20, GH-24, GH-25, GH-26)
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
@@ -42,9 +42,12 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 `forge.Check.Expected` set (GH-20). It keeps the verdict PENDING like any running check, and the PENDING names it in
 `Result.Unposted`. An expected `fanin/review` is no review.
 
-Several runs of one check name on the head are reduced to one first (GH-24): a cancelled run is dropped when
-another run of that check exists (a superseded run is cancelled after its successor started), and of the others
-an unfinished run (a queued one has no time) beats a finished one, then the newest by time counts. A check whose only run is cancelled stays failed.
+Several runs of one check name on the head are reduced to one first (GH-24, GH-25): the run that started last
+counts (`forge.Check.StartedAt`), so a cancelled run superseded by a newer run, pending or finished, is ignored and
+a cancelled run that is the latest on the head stays failed (a timeout or a manual cancel). Runs of an older head
+are not in the rollup of the head and never count. A run without a start time (a queued one, a commit status) falls
+back to: a cancelled run is dropped when another run exists, an unfinished run beats a finished one, then the
+newest by time counts; a check whose only run is cancelled stays failed.
 
 ## Queued, running and required checks (SCENARIOS GH-22)
 
@@ -59,7 +62,7 @@ checks, or is `Expected`, is not started: it fills `Result.Unposted` and, when n
 is `required checks not started`. The wait limits (`max_waits` on GitHub, `max_polls` on Gitea) then end RED
 `unposted`.
 
-On GitHub the required checks are also read from the forge (SCENARIOS GH-25): `forge.RequiredChecks` lists the
+On GitHub the required checks are also read from the forge (SCENARIOS GH-26): `forge.RequiredChecks` lists the
 checks of the base branch's rulesets (`rules/branches/<b>`) and branch protection
 (`branches/<b>/protection/required_status_checks`; a 404 there is no protection). `forges.For` puts them after
 `gate.required_checks` in `Target.Required`, cached per project and base for 10 minutes. A failing read fails the

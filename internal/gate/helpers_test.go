@@ -183,3 +183,13 @@ func redAt(cause gate.Cause, reasons ...string) gate.Result {
 	res.Head = headSHA
 	return res
 }
+
+// run is a check run that started at minute from and ended at minute to (a pending run has no end).
+func run(name string, state forge.CheckState, from, to int) forge.Check {
+	c := forge.Check{Name: name, State: state, StartedAt: start.Add(time.Duration(from) * time.Minute)}
+	c.UpdatedAt = start.Add(time.Duration(to) * time.Minute)
+	if state == forge.CheckPending {
+		c.UpdatedAt = c.StartedAt
+	}
+	return c
+}

@@ -194,6 +194,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   superseded run). Test: `internal/gate/github_test.go`. Mark: CHANGES.
 
 **GH-25**
+- Given: a GitHub PR head whose rollup holds several runs of one check name, one of them cancelled, each with a
+  start time.
+- Then: the run that started last counts. A cancelled run with a newer run (pending or green) is ignored, so the
+  verdict is PENDING or GREEN and no fix nudge goes out; a cancelled run that is the latest on the head is RED
+  (`ci cancelled`), so a timeout or a manual cancel is not swallowed. Cancelled runs of an older head are not in
+  the rollup of the head and never count.
+- Source: owner addition 2026-12-04 (half of all RED verdicts and fix nudges in one project came from a run
+  cancelled by a newer run of the same check). Test: `internal/gate/github_test.go`. Mark: CHANGES.
+
+**GH-26**
 - Given: a GitHub PR head on which a check that the base branch's protection or rulesets require never ran (a merge
   of `main` into the branch got no `ci` and no `render` run, only CodeQL and fanin's own statuses).
 - Then: the gate reads the required checks of the base branch (rulesets and branch protection, next to
