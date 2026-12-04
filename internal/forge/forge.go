@@ -24,6 +24,8 @@ var (
 	ErrInvalidRequest = errors.New("forge: invalid request")
 	// ErrRunFailed is a workflow run that ended without success.
 	ErrRunFailed = errors.New("forge: workflow run failed")
+	// ErrMergePolicy is a merge the base branch's protection refuses, such as one with a required check missing.
+	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
 )
@@ -179,6 +181,13 @@ type Workflows interface {
 // MG-8).
 type BranchChecks interface {
 	BranchChecks(ctx context.Context, repo, branch string) (BranchHead, error)
+}
+
+// RequiredChecks reads the status checks a branch's protection and rulesets require.
+type RequiredChecks interface {
+	// RequiredChecks returns the required check names, each once; none for a branch without protection. A read
+	// that fails is an error, never an empty list.
+	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
 }
 
 // BranchHead is the head commit of a branch and the checks on it.

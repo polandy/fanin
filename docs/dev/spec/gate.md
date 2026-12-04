@@ -10,7 +10,7 @@ answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-
 the base the PR must aim at. A target without repo or with a PR number below 1 is `forge.ErrInvalidRequest`
 before any forge call; a worker's PR number goes through `forge.ParseNumber` first (GT-6).
 
-## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20, GH-24, GH-25)
+## GitHub verdicts (SCENARIOS GH-1 to GH-5, GH-20, GH-24, GH-25, GH-27)
 
 The review is a commit status `fanin/review` (`gate.ReviewContext`) on the PR head (concept D5): the forge reads
 the head's checks only, so a review of an older head is no review. Only the newest `fanin/review` status counts;
@@ -62,6 +62,15 @@ counts to a PENDING.
 checks, or is `Expected`, is not started: it fills `Result.Unposted` and, when nothing else is pending, the wait
 is `required checks not started`. The wait limits (`max_waits` on GitHub, `max_polls` on Gitea) then end RED
 `unposted`.
+
+On GitHub the required checks are also read from the forge (SCENARIOS GH-27): `forge.RequiredChecks` lists the
+checks of the base branch's rulesets (`rules/branches/<b>`) and branch protection
+(`branches/<b>/protection/required_status_checks`; a 404 there is no protection). `forges.For` puts them after
+`gate.required_checks` in `Target.Required`, cached per project and base for 10 minutes. A failing read fails the
+gate read like any unreadable answer. A required check not started while nothing else runs ends RED `unposted`
+after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
+<sha>`, with `Result.Head` set; the pending result carries the head for it. A merge refused with
+`forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
 
@@ -150,7 +159,7 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s | 3 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
+| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |

@@ -50,6 +50,7 @@ func GitHub(pr forge.PR, t Target) Result {
 	case len(missing) > 0 && hasCI(ci):
 		res := pending(WaitRequired)
 		res.Unposted, res.Pending, res.Advisory = missing, pendingNames(held), adv
+		res.Head = pr.HeadSHA
 		return res
 	case len(adv) > 0 && !t.AdvisoryDone:
 		res := pending(WaitAdvisory)
