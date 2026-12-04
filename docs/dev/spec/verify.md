@@ -70,7 +70,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
    `store.ErrLockHeld`) and nothing runs.
 3. `git fetch`, a detached worktree `<dir>/.claude/worktrees/fanin-verify-<n>` at the head, removed on every exit path
    including a cancelled context. Git runs only through `runtime.Runner`.
-4. Provision `create-verification-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
+4. Provision `create-verify-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
    and call `featuremap.Select`. `Skip` and `Exempt` post success with the description `docs only` or `bootstrap`
    and start no agent (VF-9).
 5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout` and
@@ -112,7 +112,7 @@ run (VF-14) is not built yet. The runner never deletes evidence.
 
 ## Skill provisioning
 
-fanin embeds `create-verification-skill` (`internal/skills/create-verification-skill/SKILL.md`, `go:embed`) and
+fanin embeds `create-verify-skill` (`internal/skills/create-verify-skill/SKILL.md`, `go:embed`) and
 provisions it into a run's worktree with `skills.Provision(ctx, runner, worktree, names...)`. The setup run (the run
 that writes a project's verify skill) and the verify run call it before the agent starts.
 
@@ -137,7 +137,7 @@ queues the setup task through intake: a PR-shape owner task labelled `verify-ini
 skill, write `.claude/skills/verify-<app>/`, prove it with one real end-to-end run, attach the evidence summary to the
 PR body and leave app code alone (VF-21). It refuses, naming the fix, a project without `verify_run`, an `--app` that
 differs from `verify_run.skill`, a skill dir already on `origin/<base>`, a paused project and an unreadable git
-(VF-22). The scheduler provisions `create-verification-skill` into the worktree of each run of a `verify-init` task
+(VF-22). The scheduler provisions `create-verify-skill` into the worktree of each run of a `verify-init` task
 after the worktree is prepared (`sched.Deps.Skills`); a failed or missing provisioner fails the spawn (VF-24).
 
 ### The skill
@@ -152,3 +152,19 @@ read by `internal/verify/featuremap`). It bakes in these rules (VF-18):
 - "Ready" means usable from an empty data dir.
 - Cleanup kills only the PIDs the run started and never deletes evidence.
 - The skill proves itself: one real end-to-end run, its evidence attached to the PR that adds the skill.
+
+### The maintain skill
+
+`maintain-verify-skill` (embedded like the create skill) keeps a skill and its map honest. A task labelled
+`verify-maintain` (`model.LabelVerifyMaintain`) gets it provisioned into its worktree (VF-27). The skill edits only
+`.claude/skills/verify-*/`, drives every feature live and ends `clean` (no PR), `changed` (one PR, at most one open on
+the skill directory) or `blocked`. A product gap is a fix task through `fanin_task_add`, never a report or an edit of
+the map that hides it (VF-26). Fanind does not queue the task yet (VF-29, open); the owner does, weekly and after a merge
+on a mapped path.
+
+### Intake of the originals
+
+Both skills are rewrites of the cursor/plugins pstack skills `create-verification-skill` and
+`maintain-verification-skill` at commit `49bee94fc8ff73daa26479d9e228131f4ade5d49` (MIT). The originals sit unchanged
+in `third_party/skills/cursor-plugins/<sha>/` with the licence; each shipped `SKILL.md` has the provenance section
+and lists its deviations ([skill intake](skill-intake.md), VF-28).

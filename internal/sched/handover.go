@@ -239,17 +239,28 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	})
 }
 
-// provisionSkills puts create-verification-skill into the worktree of a verify-init run (SCENARIOS VF-24).
+// verifySkill is the skill a task's labels call for: create for verify-init, maintain for verify-maintain, "" for none.
+func verifySkill(task model.Task) string {
+	switch {
+	case slices.Contains(task.Labels, model.LabelVerifyInit):
+		return skills.CreateVerify
+	case slices.Contains(task.Labels, model.LabelVerifyMaintain):
+		return skills.MaintainVerify
+	}
+	return ""
+}
+
+// provisionSkills puts the verify skill a task's labels call for into its worktree (SCENARIOS VF-24, VF-27).
 func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) error {
-	if !slices.Contains(task.Labels, model.LabelVerifyInit) {
+	name := verifySkill(task)
+	if name == "" {
 		return nil
 	}
 	if s.d.Skills == nil {
-		return fmt.Errorf("%w: task %s needs %s in %s; wire Deps.Skills", ErrNoSkills, task.ID, skills.CreateVerification,
-			spec.Worktree)
+		return fmt.Errorf("%w: task %s needs %s in %s; wire Deps.Skills", ErrNoSkills, task.ID, name, spec.Worktree)
 	}
-	if err := s.d.Skills.Provision(ctx, spec.Worktree, skills.CreateVerification); err != nil {
-		return fmt.Errorf("sched: provision %s for task %s: %w", skills.CreateVerification, task.ID, err)
+	if err := s.d.Skills.Provision(ctx, spec.Worktree, name); err != nil {
+		return fmt.Errorf("sched: provision %s for task %s: %w", name, task.ID, err)
 	}
 	return nil
 }

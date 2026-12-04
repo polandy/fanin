@@ -126,5 +126,5 @@ Set up the verify skill of project %s, once.
 4. Attach the evidence summary of that run to the PR body.
 
 Scope: only %s. Do not touch app code, tests, config or docs outside it; the PR changes nothing else.`,
-		skillPrefix, app, project, project, skills.CreateVerification, skillsRel, skills.CreateVerification, dir, dir)
+		skillPrefix, app, project, project, skills.CreateVerify, skillsRel, skills.CreateVerify, dir, dir)
 }
