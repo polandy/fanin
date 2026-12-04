@@ -96,7 +96,7 @@ These scenarios cover how merges are serialised and what happens after one.
     `NUDGE_CI_FIXED`, which ends them with `nothing`. An unreadable PR keeps the hold and is noted like an
     unreadable base.
   - A fix task that reports `nothing` while its hold stands goes to `needs_owner` with the task's text and the hold
-    stays: it is not lifted and not opened again for the same head.
+    stays: it is not lifted and not opened again for the same head. The owner is asked (MG-17).
   - A base red only on checks named in `merge.head_only_checks` opens no hold, and a green PR merges through a
     standing ci hold then; any other failed check, a `merge` hold or a `stop` hold still holds the merge.
   - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
@@ -192,3 +192,15 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: after `loop_stall_after` this stuck state is logged as an error and raised as one `gated` owner question
   naming the PR; it is asked again only after that question closed. A task inside the limit asks nothing.
 - Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
+
+**MG-17**
+- Given: a ci hold on a red base head that no code fix can clear (a check that reads only the head commit, e.g. a
+  trailer check, fails for a squash commit already on main) and its fix task reports `nothing`.
+- Then: the fix task is `needs_owner` with a `stuck` question whose options are `lift ci hold` (recommended; the next
+  merge clears main), `requeue fix` (takes the owner's hint as text and queues the fix task again with it) and `keep
+  ci hold`. fanin never answers it on its own. `requeue fix` without a hint is refused. A `needs_owner` fix task
+  whose run reported anything but `nothing` keeps the generic options.
+- After the hold is lifted, by this answer or by `fanin hold lift`, no ci hold and no fix task opens for the same
+  red head SHA; the next merges go through. A new red head opens a new hold (MG-8).
+- Source: incident 2026-12-04. Test: `internal/owner/stuck_test.go`, `internal/sched/ci_stop_test.go`,
+  `internal/sched/ci_adopt_test.go`. Mark: NEW.

@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -71,6 +74,44 @@ func TestCIFixNothing(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if got, want := r.lastDetail("a1"), IdleDetail+textNoDefect; got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestCIFixNothingAsksOwner(t *testing.T) {
+	t.Run("MG-17_a_fix_task_that_reports_nothing_asks_lift_requeue_or_keep_and_the_hold_stays_until_answered", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+		r.start()
+		const fix = model.TaskID("f1")
+		run := r.fixHoldRunning()
+		r.report(run, model.Result{Kind: model.ResultNothing, Text: textNoDefect})
+		r.until(r.taskIn(fix, model.TaskNeedsOwner))
+		var q model.OwnerQuestion
+		r.until(func() bool {
+			qs, err := r.st.TaskQuestions(t.Context(), fix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range qs {
+				if c.Kind == model.QuestionStuck && c.AnsweredAt.IsZero() {
+					q = c
+					return true
+				}
+			}
+			return false
+		})
+		var labels []string
+		for _, o := range q.Options {
+			labels = append(labels, o.Label)
+		}
+		want := []string{owner.StuckLiftCIHold, owner.StuckRequeueCIFix, owner.StuckKeepCIHold}
+		if diff := cmp.Diff(want, labels); diff != "" {
+			t.Errorf("options (-want +got):\n%s", diff)
+		}
+		if hs := r.holds(); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept until answered", hs)
 		}
 	})
 }

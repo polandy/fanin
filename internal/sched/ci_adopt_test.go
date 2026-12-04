@@ -179,6 +179,34 @@ func TestCIHoldLiftedStaysLifted(t *testing.T) {
 	})
 }
 
+func TestCIHoldLiftedByHandStaysLifted(t *testing.T) {
+	t.Run("MG-17_after_a_hold_lift_no_hold_and_no_fix_task_for_the_same_red_head_while_the_next_merge_goes_through",
+		func(t *testing.T) {
+			r := newMergeRig(t, mergeConfig())
+			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
+			r.baseCI = base
+			r.start()
+			r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+			r.goMerge("a1")
+			r.until(r.hasEvent("a1", model.EventMergeHeld))
+			h := r.holds()[0]
+			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, h.ID) })
+			r.until(r.taskIn("a1", model.TaskDone))
+			fixes := slices.DeleteFunc(r.taskIDs(), func(id model.TaskID) bool { return id == "a2" })
+			r.goMerge("a2")
+			r.until(r.taskIn("a2", model.TaskDone))
+			if got := r.holds(); len(got) != 0 {
+				t.Errorf("holds = %+v, want none for the same red head", got)
+			}
+			if n := r.ciHoldsSet(); n != 1 {
+				t.Errorf("hold_set events = %d, want 1", n)
+			}
+			if got := r.taskIDs(); !slices.Equal(got, fixes) {
+				t.Errorf("open tasks = %v, want %v: no new fix task", got, fixes)
+			}
+		})
+}
+
 func TestCIHoldFixMergedElsewhere(t *testing.T) {
 	setup := func(t *testing.T, fixes *fakeCIFixes) (*mergeRig, model.Hold) {
 		t.Helper()
