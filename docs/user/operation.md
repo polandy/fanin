@@ -153,6 +153,11 @@ fanin task priority t3 high                                         # let queued
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
+- A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
+  when a run's result names a self-contained `.html` file, or its task is labelled `design`, the PR waits and
+  you get the question `approve mockup <path>?`. `fanin answer <id> 1` approves (the PR then merges by the usual
+  rules), `fanin answer <id> 2 --text "<changes>"` sends your text to the same worker, and `3` rejects and
+  cancels the task. Tasks queued `--after` it stay blocked until you approve.
 - A plan explores the repo read-only and asks you one question: 2-3 approaches with risks and non-goals (or, for
   a concrete plan of yours, only its risks and gaps), then the tasks of the recommended one with their paths and
   checks. `fanin answer <id> 1` (approve) queues them as `<id>-<key>`, `2` (drop) ends the plan, and any other text

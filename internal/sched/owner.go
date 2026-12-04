@@ -76,7 +76,7 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		}
 		return o.Runtime.Type(ctx, h, d.Typed)
 	}
-	return o.Runtime.Prompt(ctx, h, d.Text)
+	return o.Runtime.Prompt(ctx, h, d.Prompt())
 }
 
 // payOwner hands the watch's owed dialog or pane answer to the owner; a failure keeps it owed (AW-9, WA-3).
