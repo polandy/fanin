@@ -9,7 +9,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Never commit to main. One branch `<type>/<slug>` per change, in a worktree at `../fanin-<slug>`; check
   `git branch --show-current` before each commit and push.
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
-- Never rebase, never force-push; to catch up, merge `origin/main` in.
+- Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease`, only where it pays (e.g. restoring the test-first commit order before review).
 - `make ci` is green before every push (a worker's push hook runs the verify steps and denies a red push).
   The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
   `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.

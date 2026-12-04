@@ -10,7 +10,7 @@ land.
   squash merges of green PRs.
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/) with the types `feat`,
   `fix`, `docs`, `chore`, `refactor`, `test` and `ci`. The PR title becomes the squash subject.
-- Never rebase or force-push a branch that is pushed. To catch up, merge `origin/main` into it.
+- Never push to `main`, use a plain `--force` or rewrite another's branch. To catch up, merge `origin/main` into your branch; rebase your own branch only where it pays (e.g. to restore the test-first commit order) and push it with `git push --force-with-lease`. A review is only valid for the head it saw, so a rewritten head is reviewed again.
 - Run `make ci` before every push. CI runs the same checks.
 - A behaviour change starts with its scenario in [`docs/dev/scenarios.md`](docs/dev/scenarios.md) and a failing
   test. The full rules are in [`docs/dev/guidelines.md`](docs/dev/guidelines.md).
