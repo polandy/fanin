@@ -2,22 +2,15 @@
 // SCENARIOS UI-16: the pipeline view's phone layout, in a real browser at a phone viewport against a stub daemon.
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
 const { chromium } = require('playwright');
+const H = require('./helpers.js');
 
-const WEB = path.join(__dirname, '../../internal/api/web');
 const TOKEN = 'phone-test-token';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-const T0 = Date.UTC(2026, 10, 30, 12);
-const at = (n) => new Date(T0 + n * 1000).toISOString();
+const { at } = H;
 const PHONE = { width: 390, height: 844 };
 const TOUCH_MIN = 44;
 
-const task = (id, project, state, extra = {}) => ({
-  id, project, title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3, created_at: at(0), ...extra,
-});
+const task = (id, project, state, extra = {}) => H.task(id, project, state, extra);
 
 // snapshotOf lists the calm project z first: the phone must still put p, which needs the owner, on top.
 function snapshotOf() {
@@ -27,59 +20,27 @@ function snapshotOf() {
     task('down', 'p', 'queued', { after: ['bad'], created_at: at(6) }), task('fix', 'p', 'running', { created_at: at(7) }),
     task('rdy', 'p', 'gating', { pr: 7, created_at: at(8), gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234', summary: 'CI green' } }),
   ];
-  return {
-    version: 'test', last_seq: 1, projects: ['z', 'p'], tasks, runs: [], locks: [], hosts: [],
+  return H.snapshotOf({
+    projects: ['z', 'p'], tasks,
     holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'fix', created_at: at(0) }],
     project_info: [{ name: 'z', max_parallel: 2, color: 'teal' }, { name: 'p', max_parallel: 2, color: 'blue' }],
     questions: [{ id: 'qq1', task_id: 'ask', project: 'p', kind: 'choice', allow_text: true, question: 'Which store?', recommended: 1,
       options: [{ label: 'sqlite' }, { label: 'postgres' }], task_revision: 3, asked_at: at(4) }],
-    board: [{ project: 'z', done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] },
+    board: [H.emptyBoard('z'),
       { project: 'p', done: { count: 3, newest: [{ id: 'd1', title: 'Old one', state: 'done' }, { id: 'd2', title: 'Old two', state: 'done' }] },
         next: [], waiting: [], ready: [], holds: [], decisions: [] }],
-  };
+  });
 }
 
 async function stubDaemon() {
-  const posts = [];
   const live = { snap: snapshotOf };
-  const sockets = new Set();
-  const server = http.createServer((req, res) => {
-    if (req.url === '/api/v1/snapshot') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(live.snap()));
-    } else if (req.url.startsWith('/api/v1/events')) {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(': open\n\n');
-    } else if (req.method === 'POST') {
-      let body = '';
-      req.on('data', (c) => { body += c; });
-      req.on('end', () => {
-        posts.push({ url: req.url, body: body ? JSON.parse(body) : null });
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end('{"status":"ok"}');
-      });
-    } else {
-      const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
-      if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-      res.end(fs.readFileSync(file));
-    }
-  });
-  server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, live, close: () => { for (const s of sockets) s.destroy(); server.close(); } };
+  const daemon = await H.startDaemon({ snapshot: () => live.snap() });
+  return { ...daemon, live };
 }
 
 async function open(browser, daemon, hash = '#pipeline', ready = '.mproj') {
-  const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-  await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), ['fanin-owner-token', TOKEN]);
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
   daemon.posts.length = 0;
-  await page.goto(daemon.base + '/' + hash);
-  await page.waitForSelector(ready);
-  return { context, page, errors };
+  return H.openPage(browser, daemon.base, { hash, ready, token: TOKEN, viewport: PHONE, hasTouch: true, isMobile: true });
 }
 
 const box = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height }; });

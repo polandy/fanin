@@ -25,6 +25,7 @@ func strandedGate(t *testing.T) *mergeRig {
 // failRepair makes the next gate repair of a1 a no-op again: nothing reads its gate, as when the repair has no effect.
 func (r *mergeRig) failRepair(wait time.Duration) {
 	r.t.Helper()
+	r.settled()
 	r.quiet()
 	r.disarmTimers("a1", gateTimer)
 	r.advance(wait)

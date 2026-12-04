@@ -62,7 +62,11 @@ that points at `gh auth status`. A request fanin must not send (a merge without 
 - `forge.NewSquash(pr, trailers)` builds the request: subject `<title> (#n)`, a body of `forge.SquashSummary` of
   the PR description and then the `Key: Value` trailers, and the head SHA. A PR without title, head branch or head
   SHA, or with a title without a type of `forge.CommitTypes`, is `ErrInvalidRequest`. An empty description is not
-  an error. `forge.ParseTrailer` reads a configured `Key: Value` line.
+  an error. `forge.ParseTrailer` reads a configured `Key: Value` line. `NewSquash` also takes the trailer block
+  at the end of the PR description (cut from the summary) and drops a trailer whose key (any case) and value
+  an earlier one has. `Forge.Commits` reads the commit messages of the PR; `forge.CommitTrailers` takes the
+  trailers of each message's last paragraph (a subject alone has none). `Merge` passes the configured trailers,
+  then those of the commits.
 - `SquashMerge` reads the PR first. An unreadable view (such as one without a head branch) stops before the merge;
   a merged PR is success; a closed one is `forge.ErrNotOpen`; an open PR whose head is not the request's head SHA
   is `forge.ErrHeadMoved` and is not merged.

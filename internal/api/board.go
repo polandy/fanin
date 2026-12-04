@@ -57,7 +57,7 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			start[t.Project] = t
 		}
 		bt := wire.BoardTask{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
-			QuestionID: question[t.ID]}
+			QuestionID: question[t.ID], FixLane: t.FixLane}
 		if t.Priority == string(model.PriorityHigh) {
 			bt.Priority = t.Priority
 		}
@@ -159,7 +159,7 @@ func addFailed(ctx context.Context, src Source, b *wire.BoardProject, bt wire.Bo
 
 // runningDTO is running task t with its latest run; the run fields stay empty while it has none.
 func runningDTO(bt wire.BoardTask, t wire.Task, run wire.Run) wire.BoardRun {
-	return wire.BoardRun{ID: bt.ID, Title: bt.Title, Shape: bt.Shape, UpdatedAt: bt.UpdatedAt, Priority: bt.Priority,
+	return wire.BoardRun{ID: bt.ID, Title: bt.Title, Shape: bt.Shape, UpdatedAt: bt.UpdatedAt, Priority: bt.Priority, FixLane: bt.FixLane,
 		PR: t.PR, RunID: run.ID, Slot: run.Slot, Host: run.Host, StartedAt: run.StartedAt}
 }
 

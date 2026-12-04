@@ -82,6 +82,7 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 ```
 
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
@@ -118,6 +119,13 @@ fanin task priority t3 high                                         # let queued
   waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
+- `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
+  required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
+  slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
+  stop hold or a merge hold and never takes a running task's slot. A project's lane holds one task at a time:
+  expedite while another task holds it is refused with the holder's ID, never a silent wait. A running, gating,
+  finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
+  The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When

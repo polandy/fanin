@@ -1,7 +1,7 @@
 ## 27. Web UI render check
 
 **UI-1**
-- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280 and 390 px from fixture data served by a
+- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280, 390, 360 and 320 px and in landscape (844x390) from fixture data served by a
   fixture fanind (the real `api.Server` and embedded UI over an in-memory source), and uploads the pictures as the
   artifact `fanin-render`.
 - Source: —. Test: `internal/api/renderfixture/fixture_test.go`, the `render` CI job. Mark: CHANGES (new).
@@ -99,7 +99,7 @@
   `project_info`): stage columns with counts, a lane per project with slot use, host, worker kind, lock, hold and
   pause chips, a node per task linking to its task page, edges and the "n done" toggle. The render check opens it
   at 1280 px from the fixture and fails when a column, a lane's nodes, an edge or the toggle is missing.
-- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
+- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/app-requests.test.js`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
 
 **UI-14**
 - Selecting a pipeline node opens a detail drawer: a fixed overlay on the right that never moves or rescales the
@@ -158,3 +158,15 @@
   script or style; `el()` applies `style` through the CSSOM. The UI footer and `GET /api/v1/health` show the build id.
 - Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
   Mark: CHANGES (new).
+
+**UI-R05**
+- The UI tests have one foundation. Pure Node tests (`pipeline.test.js` and the unit tests) run in `make ci`; the browser
+  tests run as `make ci-ui` in the pinned Playwright container against the render fixture server and are required for
+  a PR that touches `internal/api/web`. The fixture server answers the next owner command with 409 `stale`, 409
+  `conflict` or 503 `busy` when `POST /_fixture/next-answer?answer=stale|409|503` armed it (once; any other value is a
+  400 and arms nothing); the browser intercepts only network errors. The browser tests share `scripts/render/helpers.js`,
+  check the request the page sends instead of the page's source, and cover the failure paths of `app.js` (first load
+  fails, a command message and a typed draft survive a refresh, the stream drops). The render check also runs at 320,
+  360 and 390 px wide and in landscape at 844x390, and fails when the body scrolls sideways.
+- Source: the owner-approved web UI review of 2026-12-02 (C6, A7, E5) and the phone review (M5, M6, M19). Test:
+  `internal/api/renderfixture/fixture_test.go`, `scripts/render/*.test.js`. Mark: CHANGES (new).

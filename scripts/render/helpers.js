@@ -1,0 +1,115 @@
+'use strict';
+// Shared by the browser tests: the stub daemon, the snapshot and the page opener, and the fixture server's switches.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const WEB = path.join(__dirname, '../../internal/api/web');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TOKEN_KEY = 'fanin-owner-token';
+const T0 = Date.UTC(2026, 10, 30, 12);
+const FIXTURE_TOKEN = 'render-fixture-token';
+const NEXT_ANSWER_PATH = '/_fixture/next-answer';
+const EVENT_TYPES_PATH = '/_fixture/event-types';
+
+const at = (n = 0) => new Date(T0 + n * 1000).toISOString();
+
+const task = (id, project, state, extra = {}) => ({
+  id, project, title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3, created_at: at(0), ...extra,
+});
+
+const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] });
+
+// snapshotOf is a quiet daemon with the given projects; a test overrides what it needs.
+function snapshotOf(over = {}) {
+  const projects = over.projects || ['p'];
+  return {
+    version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [],
+    project_info: projects.map((name) => ({ name, max_parallel: 1, paused: false, color: 'blue' })),
+    board: projects.map(emptyBoard), ...over,
+  };
+}
+
+const question = (id, taskId, extra = {}) => ({
+  id, task_id: taskId, project: 'p', kind: 'choice', allow_text: false, question: 'Ship it?', recommended: 1,
+  options: [{ label: 'yes' }, { label: 'no' }], task_revision: 3, asked_at: at(1), ...extra,
+});
+
+// startDaemon serves the web tree and a stub API: snapshot() is read on every GET, command(req) answers a POST and
+// defaults to 200. posts records each command as {url, body} with the Authorization header as the hidden property auth; whoami is the proxy user ('' for none).
+async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null } = {}) {
+  const posts = [];
+  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200, eventsStatus: 200 };
+  const streams = new Set();
+  const sockets = new Set();
+  const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
+  const server = http.createServer((req, res) => {
+    if (req.url === '/api/v1/snapshot') {
+      if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, { error: { code: 'internal', message: 'store unreadable' } });
+      else json(res, 200, state.snapshot());
+    } else if (req.url === '/api/v1/whoami') {
+      state.whoamiCalls++;
+      const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
+      json(res, 200, user ? { proxy_user: user } : {});
+    } else if (req.url.startsWith('/api/v1/events')) {
+      if (state.eventsStatus !== 200) { res.writeHead(state.eventsStatus); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(': open\n\n');
+      streams.add(res);
+      res.on('close', () => streams.delete(res));
+    } else if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        const entry = { url: req.url, body: body ? JSON.parse(body) : null };
+        Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
+        posts.push(entry);
+        const answer = state.command ? state.command(entry) : null;
+        json(res, answer ? answer.status : 200, answer ? answer.body : { status: 'ok' });
+      });
+    } else {
+      const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
+      if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+      res.end(fs.readFileSync(file));
+    }
+  });
+  server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const close = () => { for (const s of sockets) s.destroy(); server.close(); };
+  const dropStreams = () => { for (const res of streams) res.destroy(); };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, state, close, dropStreams };
+}
+
+// openPage opens base + hash in a fresh context holding the owner token and waits for ready. The page's errors collect
+// in errors; context options (viewport, hasTouch, isMobile) pass through.
+async function openPage(browser, base, { hash = '', ready = '#main > *', token = 'test-token', viewport = { width: 1280, height: 700 }, ...ctx } = {}) {
+  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', ...ctx });
+  if (token) await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [TOKEN_KEY, token]);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base + '/' + hash);
+  if (ready) await page.waitForSelector(ready);
+  return { context, page, errors };
+}
+
+// withPage opens a page, runs fn and always closes the context.
+async function withPage(browser, base, opts, fn) {
+  const opened = await openPage(browser, base, opts);
+  try { return await fn(opened); } finally { await opened.context.close(); }
+}
+
+// fixtureBase is the render fixture server the browser tests that need real API answers run against.
+const fixtureBase = () => (process.env.FIXTURE_BASE || 'http://127.0.0.1:7421').replace(/\/$/, '');
+
+// armNextAnswer makes the fixture answer the next owner command with stale, 409 or 503.
+async function armNextAnswer(answer, base = fixtureBase()) {
+  const resp = await fetch(`${base}${NEXT_ANSWER_PATH}?answer=${answer}`, { method: 'POST' });
+  if (resp.status !== 204) throw new Error(`arming ${answer} answered ${resp.status}; is the fixture server current?`);
+}
+
+module.exports = {
+  WEB, TYPES, TOKEN_KEY, T0, FIXTURE_TOKEN, NEXT_ANSWER_PATH, EVENT_TYPES_PATH,
+  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, fixtureBase, armNextAnswer,
+};

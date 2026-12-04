@@ -62,8 +62,10 @@ const (
 
 // Check is one check run or commit status on the PR head.
 type Check struct {
-	Name  string
-	State CheckState
+	Name string
+	// Workflow is the workflow of a check run; empty for a commit status.
+	Workflow string
+	State    CheckState
 	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
 	// StartedAt is when a check run started, whatever its state; zero for a commit status or a queued run.
@@ -149,6 +151,8 @@ type Forge interface {
 	PR(ctx context.Context, repo string, number int) (PR, error)
 	// Files lists the paths the pull request changes.
 	Files(ctx context.Context, repo string, number int) ([]string, error)
+	// Commits reads the commit messages of the pull request, oldest first.
+	Commits(ctx context.Context, repo string, number int) ([]string, error)
 	// ListOpen lists the open pull requests without their checks.
 	ListOpen(ctx context.Context, repo string) ([]PR, error)
 	// Open opens a pull request and returns its number.

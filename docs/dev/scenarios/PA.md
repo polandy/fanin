@@ -31,5 +31,5 @@ Behind a reverse proxy that authenticates the user, the web UI runs commands wit
 - Given: the web UI.
 - Then: before its first command it asks `GET /api/v1/whoami`; with a proxy user it sends commands without a token
   and never prompts for one, otherwise the token prompt stays. A refused command asks again.
-- Source: owner order 2026-12-03. Test: `internal/api/proxy_auth_test.go`, `internal/api/web_routes_test.go`,
-  `scripts/render/auth.test.js`. Mark: CHANGES (new).
+- Source: owner order 2026-12-03. Test: `internal/api/proxy_auth_test.go`,
+  `scripts/render/auth.test.js`, `scripts/render/app-requests.test.js`. Mark: CHANGES (new).

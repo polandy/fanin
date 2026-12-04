@@ -188,7 +188,7 @@ const EVENT_TYPES = [
   'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'task_prioritized', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed',
+  'task_resumed', 'task_released', 'task_prioritized', 'task_expedited', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined',
   'pick_fallback', 'auto_answered', 'config_reloaded',
@@ -215,6 +215,23 @@ function when(iso) {
   return iso ? new Date(iso).toLocaleString() : '';
 }
 
+// inboxDrafts reads the half-typed free-text answers of the inbox by question id, and which field has focus.
+function inboxDrafts() {
+  const drafts = { text: new Map(), focus: '' };
+  for (const input of main.querySelectorAll('input[name=text][data-qid]')) {
+    if (input.value) drafts.text.set(input.dataset.qid, input.value);
+    if (input === document.activeElement) drafts.focus = input.dataset.qid;
+  }
+  return drafts;
+}
+
+function restoreDrafts(drafts) {
+  for (const input of main.querySelectorAll('input[name=text][data-qid]')) {
+    if (drafts.text.has(input.dataset.qid)) input.value = drafts.text.get(input.dataset.qid);
+    if (input.dataset.qid === drafts.focus) input.focus();
+  }
+}
+
 function render() {
   if (!snap) return;
   const r = route();
@@ -229,7 +246,9 @@ function render() {
   if (taskStream && r.view !== 'task') { taskStream.close(); taskStream = null; }
   main.classList.toggle('wide', r.view === 'pipeline');
   const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };
+  const drafts = inboxDrafts();
   main.replaceChildren(...views[r.view](r));
+  restoreDrafts(drafts);
   renderDrawer();
   renderNeeds();
 }
@@ -259,7 +278,7 @@ function renderInbox() {
         const text = ev.target.elements.text.value.trim();
         if (text) answer(q, text);
       },
-    }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }),
+    }, el('input', { name: 'text', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }),
     el('button', { type: 'submit' }, 'Send')) : null;
     return el('section', { class: 'card' },
       el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),

@@ -36,7 +36,7 @@ func readsFor(t *testing.T, kind forge.Kind, f listForge) (pickReads, *testutil.
 var (
 	lsRemote = []string{"git", "-C", readsDir, "ls-remote", "--heads", gitOrigin}
 	issueArg = []string{"gh", "issue", "list", ghRepoFlag, "o/r", "--state", "open", "--label", "needs-owner", "--limit", "1000",
-		"--json", "title"}
+		ghJSONFlag, "title"}
 )
 
 // see SCENARIOS PK-10
