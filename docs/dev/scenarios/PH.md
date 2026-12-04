@@ -1,7 +1,7 @@
 ## 30. PR hygiene
 
 fanind repairs in Go what needs no judgement before any review or nudge; no LLM call is made
-([spec](spec/gate.md#pr-hygiene-scenarios-ph-1-to-ph-4)).
+([spec](spec/gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)).
 
 **PH-1**
 - Given: a reported PR head whose title fails `<type>[(scope)][!]: <subject>` with a Conventional Commit type.
@@ -25,8 +25,27 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
   Mark: CHANGES (new).
 
 **PH-4**
-- Given: the push of the merged base is refused, or the title or the fetch fails.
-- Then: the failure is reported once (the task needs the owner, with the git or forge error) and is never retried:
-  the head is not gated and no worker is nudged.
+- Given: the push of the merged base is refused twice (PH-7), or the title or the fetch fails.
+- Then: the failure is reported once (the task needs the owner, with the git or forge error): the head is not gated
+  and no worker is nudged.
 - Source: owner addition 2026-11-30. Test: `internal/hygiene/hygiene_test.go`, `internal/sched/hygiene_test.go`.
   Mark: CHANGES (new).
+
+**PH-5**
+- Given: a PR whose remote head lacks `origin/<base>`, and a local branch that is behind the remote head or has
+  commits it lacks; the PR may be continued by a task other than the one that opened it.
+- Then: hygiene works in the worktree of the task that owns the PR now, fetches the branch, merges the remote head
+  into the local branch (fast-forward when possible; never a reset or rebase) and only then merges `origin/<base>`
+  and pushes. A conflict with the remote head is aborted like PH-3.
+- Source: owner, honeycomb #526 (2026-12-04). Test: `internal/hygiene/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-6**
+- Given: `origin/<base>` is already an ancestor of the remote head.
+- Then: hygiene does nothing: no merge, no push, no owner question.
+- Source: owner, honeycomb #526 (2026-12-04). Test: `internal/hygiene/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-7**
+- Given: the push of the merged branch is rejected (non-fast-forward).
+- Then: hygiene fetches again and repeats the sync once; a retry that finds the base already in the remote head is
+  no error, and a second refusal is `ErrPush` (PH-4).
+- Source: owner, honeycomb #526 (2026-12-04). Test: `internal/hygiene/hygiene_test.go`. Mark: CHANGES (new).
