@@ -116,7 +116,7 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-21 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
+  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
   `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:

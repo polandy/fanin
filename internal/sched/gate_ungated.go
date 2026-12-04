@@ -8,6 +8,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// gateNoPRResult is the detail of a gating task whose latest result names no PR.
+const gateNoPRResult = "gating without a PR; the latest result is %s, not %s"
+
 // ungated handles a gating task whose runs name no done_pr PR: a blocked result asks the owner, any other result
 // blocks the task, no result reads the gate of the task's own PR; the gate state goes on every exit but the read.
 func (s *Scheduler) ungated(ctx context.Context, p config.Project, task model.Task, runs []model.Run) error {
@@ -26,6 +29,6 @@ func (s *Scheduler) ungated(ctx context.Context, p config.Project, task model.Ta
 	case res.Kind == model.ResultBlocked:
 		return s.askOwner(ctx, p, run, BlockedDetail+run.Worker.Agent+": "+res.Text)
 	}
-	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("gating without a PR; the latest result is %s, not %s", res.Kind,
+	return s.blockAnalysis(ctx, p, run, fmt.Sprintf(gateNoPRResult, res.Kind,
 		model.ResultDonePR))
 }
