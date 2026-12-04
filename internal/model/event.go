@@ -38,8 +38,10 @@ const (
 	EventTaskResumed      EventType = "task_resumed"
 	EventTaskReleased     EventType = "task_released"
 	EventTaskPrioritized  EventType = "task_prioritized"
-	EventGateRetried      EventType = "gate_retried"
-	EventTaskMarkedDone   EventType = "task_marked_done"
+	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
+	EventTaskExpedited  EventType = "task_expedited"
+	EventGateRetried    EventType = "gate_retried"
+	EventTaskMarkedDone EventType = "task_marked_done"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
 	EventAutoAnswered   EventType = "auto_answered"
@@ -101,7 +103,7 @@ var AllEventTypes = []EventType{
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
-	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
+	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult,

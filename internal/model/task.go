@@ -115,6 +115,9 @@ type Task struct {
 	UpdatedAt time.Time
 }
 
+// ExpediteDetail starts the task_expedited detail; the owner's reason follows (SCENARIOS OA-32).
+const ExpediteDetail = "expedited by the owner: "
+
 // Model returns the worker model: the chosen one once a run started, else the owner's, the project's, then the
 // picked one (see SCENARIOS PK-5, MC-5).
 func (t Task) Model() string {
