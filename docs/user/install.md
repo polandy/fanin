@@ -2,11 +2,15 @@
 
 ## What you need
 
-- A control host that runs `fanind`, with systemd.
+- A Linux host that runs `fanind`, with systemd for the unit below (by hand it runs without).
+- On that host, on the `PATH` of the user that runs `fanind`: `git`, `gh` for GitHub projects, `claude` (Claude
+  Code) and herdr, the terminal multiplexer the workers run in. A project with `worker_runtime: hc` needs hc
+  0.1.22 or newer instead of herdr; `opencode` workers need the [sandbox](#opencode-sandbox). The release trigger
+  also needs `docker buildx`. `fanin doctor` checks them.
 - The forge tokens and one owner token (see [Secrets](#secrets)).
-- Every worker host must reach the control host's API at `listen`, and the control host every worker host. The
-  default `127.0.0.1:7420` serves the control host only; for workers elsewhere set `listen` to a private
-  address and keep it off the internet.
+- Workers run on the host of `fanind`: a project with `loop: fanin` must have `host: local` for now. The API
+  listens on `127.0.0.1:7420` by default; set `listen` to a private address only to reach the web UI from your
+  network, and keep it off the internet.
 
 ## Build the binaries
 
@@ -31,8 +35,10 @@ sudo install -d -o root -g fanin -m 0750 /etc/fanin
 sudo cp -r config/examples/. /etc/fanin/
 ```
 
-- `/etc/fanin` is the config directory (see [Configuration](configuration.md)). Edit `hosts.yaml`, `forges.yaml`
-  and `projects/` for your setup, and set `store: /var/lib/fanin/fanin.db` in `fanin.yaml`.
+- `/etc/fanin` is the config directory (see [Configuration](configuration.md)). The copy holds examples: edit
+  `forges.yaml` and `worker-kinds.yaml`, replace the example files in `projects/` with your own, delete
+  `triggers.yaml` unless you use webhooks or cron, and set `store: /var/lib/fanin/fanin.db` in `fanin.yaml`.
+  A project is driven by fanin only with `loop: fanin`.
 - `/var/lib/fanin` is created by the unit (`StateDirectory=fanin`) and holds the SQLite store.
 
 ```sh
@@ -117,7 +123,7 @@ it does not within the timeout, the script puts the previous binaries back, rest
 build or an invalid config installs nothing. The daemon need not be idle: a restart changes no task.
 
 ```sh
-scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:8080 \
+scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:7420 \
   --systemctl "sudo systemctl" origin/main
 ```
 
