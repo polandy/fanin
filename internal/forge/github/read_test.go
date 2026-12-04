@@ -28,8 +28,10 @@ func TestPR(t *testing.T) {
 			State: forge.StateOpen, Mergeable: forge.MergeableYes, HeadBranch: headBranch, HeadSHA: headSHA,
 			BaseBranch: baseBranch,
 			Checks: []forge.Check{
-				{Name: "ci", State: forge.CheckSuccess, UpdatedAt: time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)},
-				{Name: "lint", State: forge.CheckPending, UpdatedAt: time.Date(2026, 11, 25, 9, 1, 0, 0, time.UTC)},
+				{Name: "ci", State: forge.CheckSuccess, UpdatedAt: time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC),
+					StartedAt: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)},
+				{Name: "lint", State: forge.CheckPending, UpdatedAt: time.Date(2026, 11, 25, 9, 1, 0, 0, time.UTC),
+					StartedAt: time.Date(2026, 11, 25, 9, 1, 0, 0, time.UTC)},
 				{Name: reviewContext, State: forge.CheckSuccess, UpdatedAt: time.Date(2026, 11, 25, 9, 6, 0, 0, time.UTC),
 					Description: reviewText},
 			},

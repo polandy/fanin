@@ -42,7 +42,7 @@ func TestBranchChecks(t *testing.T) {
 		got, err := c.BranchChecks(context.Background(), repo, baseBranch)
 		at := time.Date(2026, 11, 25, 9, 5, 0, 0, time.UTC)
 		want := forge.BranchHead{SHA: headOID, Checks: []forge.Check{
-			{Name: "ci", State: forge.CheckFailure, UpdatedAt: at},
+			{Name: "ci", State: forge.CheckFailure, UpdatedAt: at, StartedAt: at.Add(-5 * time.Minute)},
 			{Name: "deploy", State: forge.CheckSuccess, UpdatedAt: at},
 		}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
