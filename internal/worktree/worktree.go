@@ -113,6 +113,17 @@ func For(p config.Project, task string, analysis bool, text string) Tree {
 	return Tree{Path: filepath.Join(dir, filepath.Base(p.Path)+"-"+slug), Branch: typ + "/" + slug}
 }
 
+// Prefix is the directory name every worktree of task starts with: <repo>-<task number>.
+func Prefix(p config.Project, task string) string {
+	return filepath.Base(p.Path) + "-" + sanitize(strings.TrimPrefix(task, p.Name+"-"))
+}
+
+// Owns reports whether the worktree at dir belongs to the task whose Prefix is prefix.
+func Owns(prefix, dir string) bool {
+	name := filepath.Base(dir)
+	return name == prefix || strings.HasPrefix(name, prefix+"-")
+}
+
 func sanitize(s string) string {
 	return strings.Join(strings.Fields(nonWordRe.ReplaceAllString(strings.ToLower(s), " ")), "-")
 }
