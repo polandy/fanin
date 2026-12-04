@@ -25,7 +25,7 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
   valid answer) and `transcript` (a question in the worker's output; free text too when `allow_text` is set) and
   `plan` (a plan revision to approve, drop or answer with feedback; nothing is delivered, the scheduler reads the
   recorded answer, see [plan](plan.md)) and `stuck` (a task that stopped without a result, asked by `AskStuck` with no run and no state change; its
-  answer runs an owner command, see below).
+  answer runs an owner command, see below) and `mockup` (a green mockup PR to approve; `approve` and `reject` run `gate_retried` and cancel in the answer's transaction, `request changes` takes `--text` and prompts the run's worker with it, SCENARIOS MG-13).
 - `AskWith(ctx, q, before)` is `Ask` that first runs `before` in the same transaction, so a caller's own write (the
   plan revision) and the question land together or not at all (SCENARIOS PL-3).
 

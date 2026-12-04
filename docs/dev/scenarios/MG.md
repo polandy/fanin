@@ -129,6 +129,17 @@ These scenarios cover how merges are serialised and what happens after one.
 - A merge record that fails after a concurrent transition is a `step failed` error carrying `task_id` and `run_id`.
 - Source: —. Test: `internal/sched/merge_serial_test.go`. Mark: CHANGES (C-STORE).
 
+**MG-13**
+- Given: a PR task whose result text names a self-contained `.html` path, or a task labelled `design`, and a green
+  gate.
+- Then: nothing merges. The task goes to `needs_owner` with a `mockup` question `approve mockup <path>?` (`#<pr>` for a
+  label without a path) and the options `approve`, `request changes` (needs `--text`) and `reject`. Tasks queued
+  `--after` it stay queued, as it is not done.
+- `approve` records the answer and gates the PR again (`gate_retried`); a green gate then merges as usual. `request
+  changes` prompts the same run's worker with the owner's text and the task runs again; its next result asks again.
+  `reject` cancels the task and merges nothing. Request changes without text is refused.
+- Source: —. Test: `internal/sched/mockup_test.go`. Mark: NEW.
+
 **MG-12**
 - Given: a project with `merge.policy` and optionally `merge.auto_paths`, on GitHub or Gitea.
 - Then: `auto` (the default) merges a green PR as before. Under `go` a verdict that would merge on its own becomes

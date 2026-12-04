@@ -100,6 +100,14 @@ type Delivery struct {
 	Note string
 }
 
+// Prompt is the text the worker gets for a prompt delivery: the owner's text when there is one, else the label.
+func (d Delivery) Prompt() string {
+	if d.Typed != "" {
+		return d.Typed
+	}
+	return d.Text
+}
+
 // Recorded is the answer as the question and the event log keep it.
 func (d Delivery) Recorded() string {
 	if d.Typed == "" {
@@ -307,6 +315,10 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 	}
 	if q.Kind == model.QuestionStuck {
 		d.Note, err = s.answerStuck(ctx, q, d, false)
+		return d, err
+	}
+	if q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject) {
+		d.Note, err = s.answerMockup(ctx, q, d)
 		return d, err
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {

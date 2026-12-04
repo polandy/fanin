@@ -1,7 +1,6 @@
 package sched
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -79,8 +78,8 @@ func TestMockupApproval(t *testing.T) {
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
 		}
-		if got := r.events("a1", model.EventQuestionAnswered); !slices.Contains(got, owner.MockupApprove) {
-			t.Errorf("question_answered = %q, want %q", got, owner.MockupApprove)
+		if got := r.events("a1", model.EventQuestionAnswered); len(got) != 1 || !strings.HasSuffix(got[0], owner.MockupApprove) {
+			t.Errorf("question_answered = %q, want one ending in %q", got, owner.MockupApprove)
 		}
 	})
 	t.Run("MG-13_request_changes_resumes_the_same_run_with_the_text", func(t *testing.T) {
