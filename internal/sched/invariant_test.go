@@ -40,7 +40,8 @@ type timerSnap struct {
 // snapTimers reads the store state the timer progress check compares.
 func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
 	sn := timerSnap{at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
-		leases: map[string]bool{}, questions: map[string]bool{}, logLen: len(h.logs.String())}
+		leases: map[string]bool{}, questions: map[string]bool{}}
+	_, sn.logLen = h.logs.since(0)
 	var err error
 	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
 		return sn, err
@@ -81,7 +82,7 @@ func (h *harness) timerProgress(ctx context.Context) {
 	if prev == nil || h.unchecked.Load() || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
-	logged := h.logs.String()[prev.logLen:]
+	logged, _ := h.logs.since(prev.logLen)
 	fired := firedTimers(logged)
 	if len(fired) == 0 {
 		return
