@@ -67,6 +67,7 @@ func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID,
 		return fmt.Errorf("sched: mark run %s stalled: %w", id, err)
 	}
 	if !moved {
+		s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: stall spared: run already stalled")
 		return nil
 	}
 	return s.onStall(ctx, p, run)

@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The progress violations the harness checks after every step (SCENARIOS WD-8).
@@ -18,8 +21,190 @@ const (
 	violationNoTask    = "an open question names no open task"
 )
 
+// The log lines of a stall or timeout timer that only re-arms; the explicit exceptions of timerProgress.
+const (
+	stallSpared   = "stall spared"
+	timeoutSpared = "worker timeout spared"
+)
+
+// timerSnap is what the harness saw of the store at a loop wait, to judge the timers that fired since.
+type timerSnap struct {
+	seq       int64
+	at        time.Time
+	states    map[model.TaskID]model.TaskState
+	leases    map[string]bool
+	questions map[string]bool
+	logLen    int
+}
+
+// snapTimers reads the store state the timer progress check compares.
+func (h *harness) snapTimers(ctx context.Context) (timerSnap, error) {
+	sn := timerSnap{at: h.clk.Now(), states: map[model.TaskID]model.TaskState{},
+		leases: map[string]bool{}, questions: map[string]bool{}, logLen: len(h.logs.String())}
+	var err error
+	if sn.seq, err = h.st.LastEventSeq(ctx); err != nil {
+		return sn, err
+	}
+	tasks, err := h.st.OpenTasks(ctx)
+	if err != nil {
+		return sn, err
+	}
+	for _, t := range tasks {
+		sn.states[t.ID] = t.State
+	}
+	leases, err := h.st.Leases(ctx)
+	if err != nil {
+		return sn, err
+	}
+	for _, l := range leases {
+		sn.leases[l.Token] = true
+	}
+	qs, err := h.st.OpenQuestions(ctx)
+	if err != nil {
+		return sn, err
+	}
+	for _, q := range qs {
+		sn.questions[string(q.ID)] = true
+	}
+	return sn, nil
+}
+
+// timerProgress fails the test for each timer that fired since the last wait without an event other than
+// reconciled, a task state change, a lease start or a question; a stall timer that only re-arms logs "stall spared".
+func (h *harness) timerProgress(ctx context.Context) {
+	now, err := h.snapTimers(ctx)
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+	prev := h.snap
+	h.snap = &now
+	if prev == nil || h.unchecked.Load() || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
+		return
+	}
+	logged := h.logs.String()[prev.logLen:]
+	fired := firedTimers(logged)
+	if len(fired) == 0 {
+		return
+	}
+	progressed, err := h.progressSince(ctx, prev, now)
+	if err != nil || progressed {
+		return
+	}
+	for _, t := range fired {
+		if h.sparedTimer(ctx, t, logged) {
+			continue
+		}
+		h.violated(fmt.Sprintf("timer %s fired without progress (task %s)", t.Kind, t.TaskID))
+	}
+}
+
+// sparedTimer lists the explicit exceptions of timerProgress: a timer that only looks again.
+func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string) bool {
+	if h.staleTimer(ctx, t) {
+		return true
+	}
+	switch {
+	case t.Kind == TimerStall:
+		return strings.Contains(logged, stallSpared)
+	case t.Kind == TimerTimeout:
+		return strings.Contains(logged, timeoutSpared)
+	case t.Kind == TimerAwait:
+		return true
+	case t.Kind == TimerCIHold:
+		// The timer starts a base read whose end is the progress.
+		return h.s.d.BaseCI == nil || len(h.s.ciReading) > 0
+	case gateTimer(t.Kind):
+		// A read in flight reads again when it ends; a merge in flight reads nothing (SCENARIOS MG-11).
+		merging, err := h.s.hasLease(ctx, t.TaskID, model.LeaseMerge)
+		return err != nil || merging || h.s.busy[t.TaskID] == turnAgain
+	}
+	return false
+}
+
+// staleTimer reports whether the timer's task or run has ended or reported, or its ci hold is gone: firing only
+// disarms it.
+func (h *harness) staleTimer(ctx context.Context, t store.Timer) bool {
+	if t.Kind == TimerCIHold {
+		p, ok := h.s.project(t.Project)
+		if !ok {
+			return true
+		}
+		_, active, err := h.s.activeCIHold(ctx, p.Name, t.TaskID)
+		return err != nil || !active
+	}
+	if gateTimer(t.Kind) {
+		return false
+	}
+	task, err := h.st.Task(ctx, t.TaskID)
+	if err != nil {
+		return true
+	}
+	runs, err := h.st.Runs(ctx, t.TaskID)
+	if err != nil {
+		return true
+	}
+	return len(runs) == 0 || task.State.Terminal() || runs[len(runs)-1].State.Terminal() ||
+		runs[len(runs)-1].State == model.RunReported
+}
+
+// firedTimers lists the timers the loop handled in the log lines of a step.
+func firedTimers(logged string) []store.Timer {
+	var out []store.Timer
+	for _, line := range strings.Split(logged, "\n") {
+		if !strings.Contains(line, TimerFiredLog) {
+			continue
+		}
+		var t store.Timer
+		for _, f := range strings.Fields(line) {
+			switch k, v, _ := strings.Cut(f, "="); k {
+			case "project":
+				t.Project = v
+			case "task_id":
+				t.TaskID = model.TaskID(v)
+			case "timer":
+				t.Kind = v
+			}
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// progressSince reports whether the store moved between two snapshots in a way that counts as progress.
+func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerSnap) (bool, error) {
+	evs, err := h.st.EventsAfter(ctx, prev.seq, 1<<20)
+	if err != nil {
+		return false, err
+	}
+	for _, ev := range evs {
+		if ev.Seq > now.seq {
+			break
+		}
+		if ev.Type != model.EventReconciled && !(ev.Type == model.EventNotified && ev.Detail == "marker") {
+			return true, nil
+		}
+	}
+	for id, st := range now.states {
+		if old, ok := prev.states[id]; ok && old != st {
+			return true, nil
+		}
+	}
+	for tok := range now.leases {
+		if !prev.leases[tok] {
+			return true, nil
+		}
+	}
+	for id := range now.questions {
+		if !prev.questions[id] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
+	h.timerProgress(ctx)
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}

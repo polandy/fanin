@@ -679,7 +679,14 @@ failed owner ask or close is logged and tried again by the next pass.
 The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
 failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a
 driver, a running task with a slot but no run or picker, or an open question that names no open task (nor the fix
-task of a live CI hold) fails the test. A stale timer is no violation: it is disarmed when it fires. A chain test
+task of a live CI hold) fails the test. A stale timer is no violation: it is disarmed when it fires.
+
+The harness also holds each fired timer to progress. The loop logs `sched: timer fired` (debug) per due timer;
+after a step with such a line the store must show an event other than `reconciled`, a task state change, a lease
+start or a question, else the test fails with `timer <kind> fired without progress`. The exceptions are explicit:
+a stall timer that only re-arms logs `stall spared: <reason>`, a worker-timeout timer `worker timeout spared`; a
+timer whose run ended or reported, or whose ci hold is gone, only disarms; an await timer looks again; a ci hold
+timer starts a base read; a gate timer finds a read or the task's own merge in flight. A chain test
 runs each scenario chain once uninterrupted and once with the scheduler rebuilt on the same store after every
 step, and expects the same tasks, runs, open questions and merges. It restarts only when no run is starting: a
 stop inside a spawn is recovered on the next start (SP-20).

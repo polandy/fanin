@@ -154,6 +154,9 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return disarm(ctx, tx, timers) })
 }
 
+// TimerFiredLog is logged at debug level for each due timer the loop handles; the harness checks that it made progress.
+const TimerFiredLog = "sched: timer fired"
+
 // fireTimers handles every due timer of a scheduled project.
 func (s *Scheduler) fireTimers(ctx context.Context) error {
 	timers, err := s.d.Store.DueTimers(ctx)
@@ -165,6 +168,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 		if !ok || !ownTimer(t.Kind) || s.errHeld(p.Name) {
 			continue
 		}
+		s.logFor(p.Name, t.TaskID, "").DebugContext(ctx, TimerFiredLog, "timer", t.Kind)
 		fire := s.fire
 		if t.Kind == TimerCIHold {
 			fire = s.fireCIHold
@@ -220,6 +224,8 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 	if t.Kind == TimerStall {
 		limit := p.StallAfter.Std()
 		if due := act.Add(limit); due.After(now) {
+			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: recent activity",
+				"agent", run.Worker.Agent)
 			return s.rearm(ctx, t, due, nil)
 		}
 		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
