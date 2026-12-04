@@ -99,7 +99,8 @@ GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge n
 refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
 On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
 a short summary of the PR description (checklists, test plan and setup sections left out) followed by
-`merge.trailers`. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
+`merge.trailers` and the trailers (`Spec-Unchanged`, `Co-Authored-By`, `Refs`) of the PR commits and of a trailer
+block at the end of the PR description, without duplicates. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
 is gated again. A PR title without a Conventional Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`,
 `test`, `ci`, `build`, `perf`, `style`, `revert`) is not merged and goes to the owner. The
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway

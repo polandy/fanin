@@ -330,6 +330,11 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 		}
 		trailers = append(trailers, t)
 	}
+	messages, err := client.Commits(ctx, repo, pr)
+	if err != nil {
+		return fmt.Errorf("read the commits of %s#%d before its merge: %w", repo, pr, err)
+	}
+	trailers = append(trailers, forge.CommitTrailers(messages)...)
 	req, err := forge.NewSquash(view, trailers)
 	if err != nil {
 		return err
