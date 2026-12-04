@@ -75,6 +75,9 @@ type OCReviewer interface {
 func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	if kind := cmp.Or(task.WorkerKind, p.WorkerKind); kind != intake.KindOpencode {
+		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
+			return err
+		}
 		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
 			"without a PR", GateErrorDetail, res.Branch, kind, intake.KindOpencode))
 	}
