@@ -205,6 +205,11 @@ A hold stops a task or project until the owner lifts it; `fanin status` lists th
 their ids, and the board of the web UI shows them with a Lift button. Fix the cause the hold names, then
 `fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
 
+A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
+trailer) heals itself: the fix task lands a commit of its own, such as a dated docs note, and its green PR merges under
+the hold. If it reports `nothing` instead, the next PR that is green on every gate merges under the hold, and the hold
+lifts when main reads green. If main stays red after that merge, the hold stays and holds the next merge.
+
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
 raises one question naming the PR and the finding; `fanin go <task>` merges it. A gating task that is green but
 neither merges nor waits for you raises the same question after `loop_stall_after`.

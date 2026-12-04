@@ -602,6 +602,12 @@ hold` lifts it now, see [owner](owner.md)).
 A fix task that reports `nothing` while its hold stands is `needs_owner` and the owner is asked to lift the hold, requeue
 the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for the same red head SHA.
 
+A red that only the next merge can heal clears without the owner (MG-18). The fix task's prompt (`CIFixGuide`) asks it
+to land a commit of its own, e.g. a dated docs note, when no code fixes the red; its PR merges under the hold as the
+fix. Once the fix task reported `nothing` and the base is still on the head the hold opened for (`BaseSHA`), any PR
+green on every gate merges under the hold (`healsRed`); the timer or the next merge lifts the hold on a green base.
+A base on another red head, or a fix task that reported nothing else, keeps the merges held.
+
 A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
 [owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
 
