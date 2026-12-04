@@ -41,6 +41,7 @@ const (
 	NotifyLog     = "log"
 	NotifySignal  = "signal"
 	NotifyWebhook = "webhook"
+	NotifyNtfy    = "ntfy"
 )
 
 // DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
@@ -142,7 +143,7 @@ type Log struct {
 }
 
 // Notify selects the push channel; SignalNumber and WebhookURL (it may hold credentials) are never logged, and
-// WebhookHeaderEnv names the variable that holds the header value.
+// WebhookHeaderEnv and NtfyTokenEnv name the variables that hold the header value and the ntfy access token.
 type Notify struct {
 	Kind         string `yaml:"kind"`
 	UIURL        string `yaml:"ui_url,omitempty"`
@@ -154,6 +155,10 @@ type Notify struct {
 	WebhookBody      string `yaml:"webhook_body,omitempty"`
 	WebhookHeader    string `yaml:"webhook_header,omitempty"`
 	WebhookHeaderEnv string `yaml:"webhook_header_env,omitempty"`
+
+	NtfyURL      string `yaml:"ntfy_url,omitempty"`
+	NtfyTopic    string `yaml:"ntfy_topic,omitempty"`
+	NtfyTokenEnv string `yaml:"ntfy_token_env,omitempty"`
 }
 
 // Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace
