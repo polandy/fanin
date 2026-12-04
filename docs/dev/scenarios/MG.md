@@ -204,3 +204,17 @@ These scenarios cover how merges are serialised and what happens after one.
   red head SHA; the next merges go through. A new red head opens a new hold (MG-8).
 - Source: incident 2026-12-04. Test: `internal/owner/stuck_test.go`, `internal/sched/ci_stop_test.go`,
   `internal/sched/ci_adopt_test.go`. Mark: NEW.
+
+**MG-18**
+- Given: a ci hold on a red base head that no code fix can clear (MG-17), only fanind running.
+- Then:
+  - The fix task's prompt tells it that a red it cannot fix in code is no `nothing`: it lands a legitimate commit of
+    its own as its PR (e.g. a dated docs note recording the missing decision, with the trailers the check wants),
+    and fanind merges that fix PR under the hold on a green gate.
+  - Once the fix task has reported `nothing`, a PR that is green on every gate (CI, review) merges under the hold as
+    the healing merge, while the base is still on the red head the hold opened for. The hold stays until the base
+    reads green on the timer or before a merge (MG-8), so no owner or orchestrator step clears it.
+  - A red that the healing merge did not heal (the base moved to another red head) keeps the hold and holds the
+    next merge; a fix task that has not reported `nothing` heals nothing.
+- Source: incident 2026-12-02 (framehive main red on a HEAD-only trailer check, 7 hours). Test:
+  `internal/sched/ci_heal_test.go`. Mark: NEW.

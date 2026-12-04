@@ -37,6 +37,13 @@ const (
 	CIFixNothingDetail = "ci fix found no code defect, hold stays: "
 	// MergedOutsideDetail leads the detail of a task whose PR was merged outside fanind, ahead of the PR number.
 	MergedOutsideDetail = "merged outside fanind: #"
+	// CIHealingMergeLog is logged when a green PR merges under a ci hold whose red head no code fix can clear.
+	CIHealingMergeLog = "sched: healing merge under the ci hold, its fix task found no code defect"
+	// CIFixGuide ends the prompt of a ci fix task: how to land a fix that is no code change.
+	CIFixGuide = "\n\nIf the red is not a code defect (a check that reads only the head commit of the base branch, " +
+		"say a commit trailer), do not report nothing: land a legitimate commit of your own as your PR, for example " +
+		"a dated docs note recording the missing decision, with the trailers the check wants. fanind merges the fix " +
+		"PR under the hold once its gate is green."
 	// CIFixCancelledLog is logged when the fix task of a ci hold is cancelled while its base is not green.
 	CIFixCancelledLog = "sched: fix task cancelled while its ci hold stands; asking the owner"
 )
@@ -145,6 +152,16 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 	}
 	verdict, red := baseVerdict(head.Checks)
 	headOnly := verdict == ciRed && onlyHeadChecks(j.p, red)
+	if held && verdict == ciRed && !headOnly {
+		heal, err := s.healsRed(ctx, h, head.SHA)
+		if err != nil {
+			return mergeEnd{err: err}, true, false
+		}
+		if heal {
+			s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, CIHealingMergeLog, "hold", h.ID, "sha", head.SHA)
+			return mergeEnd{}, false, true
+		}
+	}
 	switch {
 	case held && verdict == ciGreen:
 		if _, err := s.liftGreen(ctx, j.p, h, head.SHA); err != nil {
@@ -156,6 +173,20 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 		}
 	}
 	return mergeEnd{}, false, headOnly
+}
+
+// healsRed reports whether a merge may heal hold h: its fix task reported nothing and the base is still on the red
+// head the hold opened for, so a merge that leaves it red keeps the hold and the next merge (SCENARIOS MG-18).
+func (s *Scheduler) healsRed(ctx context.Context, h model.Hold, sha string) (bool, error) {
+	if h.BaseSHA == "" || h.BaseSHA != sha {
+		return false, nil
+	}
+	runs, err := s.d.Store.Runs(ctx, h.FixTask)
+	if err != nil {
+		return false, fmt.Errorf("read the runs of the fix task %s: %w", h.FixTask, err)
+	}
+	n := len(runs)
+	return n > 0 && runs[n-1].Result != nil && runs[n-1].Result.Kind == model.ResultNothing, nil
 }
 
 // onlyHeadChecks reports whether every check of red is one of p's merge.head_only_checks.
@@ -178,7 +209,7 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 				return err
 			}
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-				Prompt: title, OwnerTask: true}); err != nil {
+				Prompt: title + CIFixGuide, OwnerTask: true}); err != nil {
 				return err
 			}
 		}

@@ -11,10 +11,10 @@ import (
 )
 
 // healRig has two green PRs waiting for the go and a ci hold on redSHA whose fix task f1 reported nothing.
-func healRig(t *testing.T, heads ...forge.BranchHead) *mergeRig {
+func healRig(t *testing.T, base *fakeBaseCI) *mergeRig {
 	t.Helper()
 	r := newMergeRig(t, mergeConfig())
-	r.baseCI = &fakeBaseCI{answers: heads}
+	r.baseCI = base
 	r.start()
 	fix := r.startPR("f1", "")
 	r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
@@ -36,7 +36,7 @@ func (r *mergeRig) holdOnFix() {
 
 func TestHealingMerge(t *testing.T) {
 	t.Run("MG-18_a_green_PR_merges_under_the_hold_once_the_fix_task_found_no_code_defect", func(t *testing.T) {
-		r := healRig(t, redBase())
+		r := healRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}})
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		if len(r.holds()) != 1 {
@@ -46,11 +46,11 @@ func TestHealingMerge(t *testing.T) {
 
 	t.Run("MG-18_the_next_read_of_a_green_base_clears_the_hold_without_the_owner", func(t *testing.T) {
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
-		r := healRig(t, redBase())
-		r.baseCI = base
+		r := healRig(t, base)
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		base.set(greenBase())
+		r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return ok })
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { return len(r.holds()) == 0 })
 	})
@@ -58,7 +58,7 @@ func TestHealingMerge(t *testing.T) {
 	t.Run("MG-18_a_red_that_the_healing_merge_did_not_heal_keeps_the_hold_and_the_next_merge", func(t *testing.T) {
 		healed := redBase()
 		healed.SHA = redSHA2
-		r := healRig(t, redBase(), healed)
+		r := healRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase(), healed}})
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.goMerge("a2")
