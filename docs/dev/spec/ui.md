@@ -110,7 +110,7 @@ CI renders every view from fixture data, so the review sees pictures of the page
 - **Unit and browser tests.** `make ci` runs the pure Node tests (`make ui-unit`: `pipeline.test.js`,
   `viewports.test.js`), which need Node and no browser. `make ci-ui` (`scripts/ci-ui.sh`) builds and starts the
   fixture, runs the browser tests (`npm run test:ui`) and the shooter in the pinned container. A PR that touches
-  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR.
+  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR. The browser test files run one after another (`--test-concurrency=1`): the fixture's next-answer switch is global.
 - **CI.** The `render` job in `.github/workflows/ci.yml` runs `scripts/ci-ui.sh`: the fixture, then the tests and the
   shooter in `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
   `fanin-render`. A project turns the check on with `review_checks: [{kind: render, artifact: fanin-render,
