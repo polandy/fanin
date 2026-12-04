@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
 )
 
@@ -337,5 +338,23 @@ func TestUIR05_NextAnswerSwitch(t *testing.T) {
 	}
 	if status, _ := post(t, srv, command); status == http.StatusBadRequest {
 		t.Error("a refused switch armed the next command")
+	}
+}
+
+// see SCENARIOS UI-R05: the fixture lists every event type, so a browser test can tell which ones the page listens to.
+func TestUIR05_EventTypesRoute(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var got []string
+	if status := get(t, srv, EventTypesPath, &got); status != http.StatusOK {
+		t.Fatalf("GET %s = %d, want 200", EventTypesPath, status)
+	}
+	if len(got) != len(model.AllEventTypes) || got[0] != string(model.AllEventTypes[0]) {
+		t.Errorf("event types = %v, want model.AllEventTypes %v", got, model.AllEventTypes)
 	}
 }
