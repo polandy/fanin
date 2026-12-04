@@ -245,7 +245,7 @@ func (v *Verifier) git(ctx context.Context, dir string, env []string, args ...st
 // drive provisions the skill, selects the features and either posts a no-run success or runs the agent.
 func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt string) (Result, error) {
 	res := Result{HeadSHA: pr.HeadSHA}
-	if err := skills.Provision(ctx, v.runner, wt, skills.CreateVerification); err != nil {
+	if err := skills.Provision(ctx, v.runner, wt, skills.CreateVerify); err != nil {
 		return res, err
 	}
 	dir := filepath.Join(skillsDir, v.cfg.Skill, featuresDir)

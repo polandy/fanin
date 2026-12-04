@@ -42,3 +42,4 @@ TU-25	no fanin tui yet (TUI PR 1)
 TU-26	no fanin tui yet (TUI PR 11)
 TU-27	no fanin tui yet (TUI PR 11)
 TU-28	no fanin tui yet (TUI PR 11)
+VF-29	no weekly or merge trigger in fanind yet; the owner queues `fanin task add --label verify-maintain` from a timer
