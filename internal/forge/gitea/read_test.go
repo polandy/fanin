@@ -345,8 +345,8 @@ func TestCommits(t *testing.T) {
 	t.Run("MG-6_reads_the_commit_messages", func(t *testing.T) {
 		f := newFake(t)
 		f.on("GET /api/v1/repos/acme/widget/pulls/42/commits", reply(http.StatusOK, []map[string]any{
-			{keyCommit: map[string]any{"message": "feat: a"}},
-			{keyCommit: map[string]any{"message": "fix: b\n\nSpec-Unchanged: no spec"}},
+			{keyCommit: map[string]any{keyMessage: "feat: a"}},
+			{keyCommit: map[string]any{keyMessage: "fix: b\n\nSpec-Unchanged: no spec"}},
 		}))
 		got, err := f.client(t).Commits(context.Background(), repo, number)
 		if err != nil {
