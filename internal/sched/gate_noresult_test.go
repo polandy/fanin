@@ -41,6 +41,11 @@ func (h *harness) gatingWithout(res *model.Result, timer bool) model.Run {
 	return run
 }
 
+const (
+	noPR       = "gating without a PR"
+	featBranch = "feat/x"
+)
+
 // see SCENARIOS SP-21
 func TestGateWithoutPR(t *testing.T) {
 	cases := []struct {
@@ -48,12 +53,12 @@ func TestGateWithoutPR(t *testing.T) {
 		res  *model.Result
 		want string
 	}{
-		{"blocked", &model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which DB?"},
+		{string(model.ResultBlocked), &model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which DB?"},
 			"which DB?"},
-		{"pushed", &model.Result{Kind: model.ResultPushed, Branch: "feat/x"}, "gating without a PR"},
-		{"committed", &model.Result{Kind: model.ResultCommitted, Branch: "feat/x"}, "gating without a PR"},
-		{"issue", &model.Result{Kind: model.ResultIssue, Issue: 7}, "gating without a PR"},
-		{"nothing", &model.Result{Kind: model.ResultNothing, Text: "no change"}, "gating without a PR"},
+		{string(model.ResultPushed), &model.Result{Kind: model.ResultPushed, Branch: featBranch}, noPR},
+		{string(model.ResultCommitted), &model.Result{Kind: model.ResultCommitted, Branch: featBranch}, noPR},
+		{string(model.ResultIssue), &model.Result{Kind: model.ResultIssue, Issue: 7}, noPR},
+		{string(model.ResultNothing), &model.Result{Kind: model.ResultNothing, Text: "no change"}, noPR},
 		{"no_result", nil, GateNoPRDetail},
 	}
 	for _, c := range cases {
