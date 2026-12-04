@@ -175,9 +175,13 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,
   a `fanin/review` verdict on the PR head and a mergeable PR. A red verdict sends the worker a
   fix, review or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
-  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A GitHub PR that is GREEN and a Gitea PR
-  that changes docs only merge automatically; a Gitea PR with code changes or without CI waits for
-  `fanin go <task>`. The gate and sched specs have the details.
+  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
+  your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
+  the head and, once enabled, the verify stage. Three things still wait for `fanin go <task>`: a release PR (a
+  Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
+  cause `owner`), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
+  keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
+  details.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
 - `done`: finished. This is terminal.

@@ -208,6 +208,10 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
 	}
+	if auto && IsReleaseTitle(res.Title) {
+		auto, note = false, ReleaseNote
+		s.bindReady(run.TaskID, res.Head)
+	}
 	if p.Merge.Policy == config.MergePolicyGo {
 		if auto && filesErr != nil {
 			return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+filesErr.Error())

@@ -22,7 +22,7 @@ const (
 var (
 	betaDir   = "/path/to/" + projectBeta
 	betaPR    = sched.OCPR{Repo: ghRepo, Number: ghPRNumber}
-	ocFetch   = []string{gitBin, "-C", betaDir, "fetch", "-q", gitOrigin, baseBranch, ghHeadBranch}
+	ocFetch   = []string{gitBin, "-C", betaDir, gitFetch, "-q", gitOrigin, baseBranch, ghHeadBranch}
 	ocDiff    = []string{gitBin, "-C", betaDir, "diff", "origin/main..." + ocHead}
 	ocState   = []string{"sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox, projectBeta, "--script"}
 	ocRunArgv = []string{"timeout", "1800", "sudo", "-n", "-u", review.DefaultOCUser, review.DefaultOCSandbox,

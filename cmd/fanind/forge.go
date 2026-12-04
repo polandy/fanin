@@ -36,6 +36,8 @@ type forges struct {
 	log    *slog.Logger
 	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
 	projects map[string]string
+	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
+	mirrors *mirrorRuns
 }
 
 var (
@@ -90,7 +92,8 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 	if err != nil {
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
-	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects}, nil
+	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects,
+		mirrors: newMirrorRuns(runner, log)}, nil
 }
 
 // faninForges is the forge name of each loop: fanin project of cfg.
@@ -148,6 +151,9 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 		Now: f.clock.Now()}
 	if p.Quality != nil {
 		t.GuardPaths = p.Quality.GuardPaths
+	}
+	if kind == forge.KindGitea {
+		t.Mirror = f.mirrors.For(p)
 	}
 	return client, t, nil
 }
@@ -363,7 +369,7 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 
 // repo reads owner/name from the origin remote of p's checkout.
 func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", p.Path, "remote", "get-url", "origin"},
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", p.Path, "remote", "get-url", "origin"},
 		Timeout: runtime.GitTimeout})
 	if err != nil {
 		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL of the repo", p.Name,

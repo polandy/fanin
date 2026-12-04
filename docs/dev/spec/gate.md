@@ -70,6 +70,16 @@ status is PENDING `no checks`, an unknown mergeable is PENDING. A `fanin/review`
 so a review still running keeps the gate PENDING. Otherwise the files decide: docs-only is
 `GREEN docs`, anything else `GREEN code`.
 
+A project with `quality.mirror` on Gitea is judged differently (GT-11, GT-12): `gate.Target.Mirror` runs the mirror on
+the PR head and its result is the one CI check `fanin/mirror`, instead of the forge's statuses. Only the
+`fanin/review` and `fanin/scope` statuses are read from the forge; `gate.Required` is not used. The verdict is then
+the GitHub one (plain `GREEN`, `RED` with cause `ci`, `no_review` or `review`), so the PR merges like a GitHub
+PR, and a red mirror adds `mirror log: <end of output>` to the reasons. A PR that is not open, aims at another base
+or conflicts is RED without a mirror run. A mirror that cannot run (fetch, checkout, timeout) is an error wrapping
+`ErrUnreadable`, never a verdict. fanind (`cmd/fanind/mirror.go`) fetches `refs/pull/<n>/head`, checks the head out
+detached beside the checkout, runs the command with the push-verify timeout and removes the worktree; it keeps the
+outcome per head, so the gate's polls run the mirror once per head.
+
 An unreadable PR is an error. Unreadable statuses (`forge.ErrChecksUnreadable`) are PENDING
 `statuses unreadable`; unreadable files are PENDING `files unreadable`; neither is ever GREEN.
 
