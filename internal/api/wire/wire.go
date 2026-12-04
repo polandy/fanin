@@ -351,7 +351,8 @@ type CancelRequest struct {
 	Replacement string `json:"replacement,omitempty"`
 }
 
-// ReasonRequest is the optional body of POST /api/v1/tasks/{id}/resume and /release (SCENARIOS OA-11, OA-12).
+// ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of
+// /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
 type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
 }

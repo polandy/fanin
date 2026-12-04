@@ -29,6 +29,7 @@ const (
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
+	detailExpedited     = "in the fix lane"
 )
 
 // The body shapes a bodyError names.
@@ -72,6 +73,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
+	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -230,13 +232,14 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrBadFixTask):
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrNotQueued), errors.Is(err, model.ErrTransition):
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrFixLaneBusy),
+		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):
 		WriteError(w, http.StatusConflict, wire.CodeStale, err.Error())

@@ -404,7 +404,7 @@ func TestTaskPriorityCommand(t *testing.T) {
 	t.Run("OA-20_a_queued_task_takes_the_new_priority", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "second task", Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -456,3 +456,54 @@ func TestWaitCommand(t *testing.T) {
 
 // fixOne is the fix task ID the hold tests share.
 const fixOne = "fix1"
+
+func TestTaskExpediteCommand(t *testing.T) {
+	const why = "unblocks the release"
+	t.Run("OA-32_a_queued_task_joins_the_fix_lane", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "lane waiter", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskExpedite, "a2", "--reason", why)
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a2"); err != nil || !task.FixLane {
+			t.Errorf("a2 = lane %v %v, want the fix lane", task.FixLane, err)
+		}
+	})
+	t.Run("OA-32_a_running_task_is_refused", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, _, errOut := ownerRun(t, url, argTask, taskExpedite, "a1", "--reason", why); code != cli.ExitError ||
+			!strings.Contains(errOut, "a1") {
+			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a1"); err != nil || task.FixLane {
+			t.Errorf("a1 = lane %v %v, want it unchanged", task.FixLane, err)
+		}
+	})
+	t.Run("OA-32_a_missing_reason_is_refused", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "paused waiter", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := ownerRun(t, url, argTask, taskExpedite, "a2"); code != cli.ExitError ||
+			!strings.Contains(errOut, "reason") {
+			t.Errorf("exit %d, stderr %q; want 1 naming the reason", code, errOut)
+		}
+		if task, err := st.Task(context.Background(), "a2"); err != nil || task.FixLane {
+			t.Errorf("a2 = lane %v %v, want it unchanged", task.FixLane, err)
+		}
+	})
+	t.Run("OA-32_usage_errors", func(t *testing.T) {
+		for _, args := range [][]string{{argTask, taskExpedite}, {argTask, taskExpedite, "--reason", why}, {argTask, taskExpedite, "a1", "a2", "--reason", why}} {
+			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
+			}
+		}
+	})
+}
