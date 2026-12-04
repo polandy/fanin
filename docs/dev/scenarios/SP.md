@@ -136,3 +136,10 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
+
+**SP-21**
+- Given: a gating task whose runs name no `done_pr` PR, when its gate timer fires or fanind starts again.
+- Then: the result decides, never a silent no-op: `blocked` asks the owner with the worker's text; any other kind
+  blocks the task (`needs_owner`); no result reads the gate of the task's own PR, and a task without one asks
+  the owner. The gate state is dropped on every exit but the read.
+- Source: fanin-364. Test: `internal/sched/gate_noresult_test.go`. Mark: CHANGES.

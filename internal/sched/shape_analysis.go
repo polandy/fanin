@@ -33,6 +33,8 @@ const (
 	GateDocsNote = "docs only, the owner's go merges"
 	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
 	GateUnreadNote = model.GateUnreadNote
+	// GateNoPRDetail is the question of a gating task that has neither a result nor a PR to read.
+	GateNoPRDetail = "gating without a result or a PR to read"
 )
 
 // closeByHand is logged when an ended analysis's pane cannot be closed.
@@ -363,7 +365,7 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	}
 	run, pr, ok := gatedPR(runs)
 	if !ok {
-		return nil
+		return s.ungated(ctx, p, task, runs)
 	}
 	return s.gateTurn(ctx, p, run, pr)
 }

@@ -664,8 +664,10 @@ transaction with the repair where the repair is a store write:
 - A gating task with a gate wait in progress, no gate turn, held merge or live activity lease (a pre-go check,
   merge or review), and no gate timer: the gate is read in the same pass (`gate wait without a gate read: gate
   read again`). The PR is the one the newest `done_pr` result of the task's runs names, so a later run without a
-  result neither strands the task nor leaves a fired gate timer without a read; only a task with no such result
-  gets a `gate_retry` due now armed. A ready verdict that waits for the owner's go has no gate wait and is left alone.
+  result neither strands the task nor leaves a fired gate timer without a read. A task with no such result is
+  never left silent, when its gate timer fires or after a restart (SP-21): a latest `blocked` result asks the
+  owner with the worker's text, any other kind blocks the task, no result reads the gate of the task's own PR,
+  and a task without a PR asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
 - A late result (`late_result`, WD-10) of a `timed_out` or `rolled_over` run that no pass decided on:
