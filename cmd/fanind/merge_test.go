@@ -29,6 +29,18 @@ const deployCmd = "./deploy"
 var mergeArgv = []string{"gh", "pr", "merge", "7", ghRepoFlag, ghRepo, "--squash", "--subject", "feat: x (#7)",
 	"--body", "", "--match-head-commit", "abc123"}
 
+var commitsArgv = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, "commits"}
+
+// commitsJSON is the gh pr view commits answer for one commit per JSON-escaped message.
+func commitsJSON(messages ...string) string {
+	parts := make([]string, 0, len(messages))
+	for _, m := range messages {
+		head, body, _ := strings.Cut(m, "\\n\\n")
+		parts = append(parts, `{"messageHeadline":"`+head+`","messageBody":"`+body+`"}`)
+	}
+	return `{"commits":[` + strings.Join(parts, ",") + `]}`
+}
+
 // signalClock is a manual clock that reports every After call, so a test advances it only once the merge waits.
 type signalClock struct {
 	*clock.Manual
@@ -59,6 +71,7 @@ func TestDaemonMerger(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err != nil {
@@ -76,11 +89,30 @@ func TestDaemonMerger(t *testing.T) {
 		view := withBody(ghView("SUCCESS"), `Adds x.\n\n## Test plan\n- [x] make ci\n`)
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: view})
 		argv := slices.Clone(mergeArgv)
 		argv[slices.Index(argv, "--body")+1] = "Adds x.\n\nMerged-By: fanind"
 		r.Expect(argv, testutil.Reply{})
 		if err := f.Merge(t.Context(), p, ghPRNumber, "abc123"); err != nil {
+			t.Errorf("Merge = %v, want nil", err)
+		}
+	})
+
+	t.Run("MG-6_trailers_of_the_commits_and_the_PR_body_reach_the_squash_body_once", func(t *testing.T) {
+		f, cfg, r, err := forgeSeam(t, faninConfig(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := withBody(ghView("SUCCESS"), `Adds x.\n\nSpec-Unchanged: no spec\nRefs: #5`)
+		r.Expect(originArgv, origin)
+		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`, `fix: y\n\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>`)})
+		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		argv := slices.Clone(mergeArgv)
+		argv[slices.Index(argv, "--body")+1] = "Adds x.\n\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>\nRefs: #5"
+		r.Expect(argv, testutil.Reply{})
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err != nil {
 			t.Errorf("Merge = %v, want nil", err)
 		}
 	})
@@ -105,6 +137,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"title":"feat: x"`,
 			`"title":"x"`, 1)})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`x`)})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Merge = %v, want ErrInvalidRequest", err)
 		}
@@ -150,6 +183,7 @@ func TestDaemonMerger(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "error connecting to api.github.com: i/o timeout"})
 		r.Expect(viewArgv, testutil.Reply{Stdout: mergedView()})
@@ -179,6 +213,7 @@ func TestDaemonMerger(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
+		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable"})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err == nil {

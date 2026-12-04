@@ -138,6 +138,30 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 	return files, nil
 }
 
+type commitsJSON struct {
+	Commits []struct {
+		Headline string `json:"messageHeadline"`
+		Body     string `json:"messageBody"`
+	} `json:"commits"`
+}
+
+// Commits reads the commit messages of the pull request, oldest first.
+func (c *Client) Commits(ctx context.Context, repo string, number int) ([]string, error) {
+	out, err := c.gh(ctx, nil, "pr", "view", strconv.Itoa(number), "--repo", repo, "--json", "commits")
+	if err != nil {
+		return nil, err
+	}
+	var raw commitsJSON
+	if err := decodeStrict(out, &raw); err != nil {
+		return nil, fmt.Errorf("%w: gh pr view %s#%d commits: %w", forge.ErrUnreadable, repo, number, err)
+	}
+	messages := make([]string, 0, len(raw.Commits))
+	for _, cm := range raw.Commits {
+		messages = append(messages, strings.TrimRight(cm.Headline+"\n\n"+cm.Body, "\n"))
+	}
+	return messages, nil
+}
+
 // Patches reads the diff of the pull request and splits it per file.
 func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
 	out, err := c.gh(ctx, nil, "pr", "diff", strconv.Itoa(number), "--repo", repo)

@@ -54,6 +54,39 @@ func TestNewSquash(t *testing.T) {
 			t.Fatalf("body %q err %v", got.Body, err)
 		}
 	})
+	t.Run("MG-6_trailer_block_of_the_PR_body_moves_to_the_end", func(t *testing.T) {
+		pr := openPR()
+		pr.Body = "Adds the widget.\n\nSpec-Unchanged: no spec\nRefs: #5\n"
+		got, err := forge.NewSquash(pr, []forge.Trailer{{Key: taskIDKey, Value: taskID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "Adds the widget.\n\nTask-Id: t-1\nSpec-Unchanged: no spec\nRefs: #5"; got.Body != want {
+			t.Errorf("body = %q, want %q", got.Body, want)
+		}
+	})
+	t.Run("MG-6_commit_trailers_are_copied_and_duplicates_dropped", func(t *testing.T) {
+		pr := openPR()
+		pr.Body = "Adds the widget.\n\nSpec-Unchanged: no spec"
+		commits := forge.CommitTrailers([]string{
+			"feat: a\n\nbody\n\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>",
+			"fix: b\n\nspec-unchanged: no spec\nCo-Authored-By: Ann <a@b.c>",
+			"fix: c",
+		})
+		got, err := forge.NewSquash(pr, append([]forge.Trailer{{Key: taskIDKey, Value: taskID}}, commits...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "Adds the widget.\n\nTask-Id: t-1\nSpec-Unchanged: no spec\nCo-Authored-By: Ann <a@b.c>"
+		if got.Body != want {
+			t.Errorf("body = %q, want %q", got.Body, want)
+		}
+	})
+	t.Run("MG-6_a_commit_without_a_trailer_paragraph_has_no_trailers", func(t *testing.T) {
+		if got := forge.CommitTrailers([]string{"feat: a", "fix: b\n\nplain prose: with a colon\nand more"}); len(got) != 0 {
+			t.Errorf("CommitTrailers = %v, want none", got)
+		}
+	})
 	t.Run("MG-6_no_trailers_is_an_empty_body", func(t *testing.T) {
 		got, err := forge.NewSquash(openPR(), nil)
 		if err != nil || got.Body != "" {

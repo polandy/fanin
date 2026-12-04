@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -293,6 +294,31 @@ func TestPatches(t *testing.T) {
 		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func TestCommits(t *testing.T) {
+	argv := []string{"gh", "pr", verbView, "42", flagRepo, repo, flagJSON, "commits"}
+	t.Run("MG-6_reads_headline_and_body_of_each_commit", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: marshal(t, map[string]any{"commits": []any{
+			map[string]any{"messageHeadline": "feat: a", "messageBody": ""},
+			map[string]any{"messageHeadline": "fix: b", "messageBody": "Spec-Unchanged: no spec\n"},
+		}})})
+		got, err := c.Commits(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"feat: a", "fix: b\n\nSpec-Unchanged: no spec"}; !slices.Equal(got, want) {
+			t.Errorf("Commits = %q, want %q", got, want)
+		}
+	})
+	t.Run("MG-6_an_unreadable_answer_is_an_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "not json"})
+		if _, err := c.Commits(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("Commits = %v, want ErrUnreadable", err)
 		}
 	})
 }

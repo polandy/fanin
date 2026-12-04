@@ -109,6 +109,29 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 	return files, nil
 }
 
+type prCommitJSON struct {
+	Commit struct {
+		Message string `json:"message"`
+	} `json:"commit"`
+}
+
+// Commits reads the commit messages of the pull request, oldest first.
+func (c *Client) Commits(ctx context.Context, repo string, number int) ([]string, error) {
+	base, err := prPath(repo, number)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := pages[prCommitJSON](ctx, c, base+"/commits", nil)
+	if err != nil {
+		return nil, err
+	}
+	messages := make([]string, 0, len(raw))
+	for _, cm := range raw {
+		messages = append(messages, cm.Commit.Message)
+	}
+	return messages, nil
+}
+
 // Patches reads the diff of the pull request and splits it per file.
 func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
 	base, err := prPath(repo, number)
