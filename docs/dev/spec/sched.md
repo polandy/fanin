@@ -599,6 +599,9 @@ The owner cancelling the fix task reads the base at once: green lifts the hold a
 unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
 hold` lifts it now, see [owner](owner.md)).
 
+A fix task that reports `nothing` while its hold stands is `needs_owner` and the owner is asked to lift the hold, requeue
+the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for the same red head SHA.
+
 A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
 [owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
 
