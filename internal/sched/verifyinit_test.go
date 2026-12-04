@@ -49,7 +49,22 @@ func TestVerifyInitProvisioning(t *testing.T) {
 		h.addTask(verifyInitTask("a1"))
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		spec := h.startSpec(AgentName("a1", 1))
-		want := []string{spec.Worktree + " " + skills.CreateVerification}
+		want := []string{spec.Worktree + " " + skills.CreateVerify}
+		if diff := cmp.Diff(want, h.skills.(*fakeSkills).provisioned()); diff != "" {
+			t.Errorf("provisioned (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("VF-27_a_maintain_run_gets_the_maintain_skill", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.skills = &fakeSkills{}
+		h.start()
+		task := ownerTask("a1")
+		task.Labels = []string{model.LabelVerifyMaintain}
+		h.addTask(task)
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		spec := h.startSpec(AgentName("a1", 1))
+		want := []string{spec.Worktree + " " + skills.MaintainVerify}
 		if diff := cmp.Diff(want, h.skills.(*fakeSkills).provisioned()); diff != "" {
 			t.Errorf("provisioned (-want +got):\n%s", diff)
 		}

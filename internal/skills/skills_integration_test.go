@@ -35,10 +35,10 @@ func TestVF19ProvisionedSkillNeverInGitStatus(t *testing.T) {
 	git(t, main, "commit", "-q", "--allow-empty", "-m", "i")
 	wt := filepath.Join(root, "wt")
 	git(t, main, "worktree", "add", "-q", "-b", "feat/x", wt)
-	if err := skills.Provision(context.Background(), exec.Runner{}, wt, skills.CreateVerification); err != nil {
+	if err := skills.Provision(context.Background(), exec.Runner{}, wt, skills.CreateVerify); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(wt, ".claude/skills/create-verification-skill/SKILL.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(wt, ".claude/skills/create-verify-skill/SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
 	if got := git(t, wt, "status", "--porcelain", "--untracked-files=all"); got != "" {

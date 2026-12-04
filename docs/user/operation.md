@@ -222,7 +222,7 @@ also across a `fanind` restart.
 
 `fanin verify init <project> [--app NAME]` sets up the verify skill of a project that has a `verify_run` block
 ([configuration](configuration.md)). It queues one normal PR task for a worker. The worker runs the
-`create-verification-skill` that fanind provisions into its worktree, writes `.claude/skills/verify-<app>/`, proves
+`create-verify-skill` that fanind provisions into its worktree, writes `.claude/skills/verify-<app>/`, proves
 it with one real end-to-end run and attaches the evidence summary to the PR body. The task's `allowed_paths` are
 `.claude/skills/verify-*/**`, and its prompt forbids touching app code, so a PR that strays fails `fanin/scope`.
 `--app` defaults to the `verify_run.skill` name without `verify-`; when given, `verify-<app>` must equal
@@ -237,6 +237,20 @@ It refuses, queueing nothing, and names the fix when:
 - git cannot read `origin/<base>`: fix the checkout (`git fetch origin`) and retry.
 
 Review and merge the PR like any other; the skill dir is exempt from the verify run itself (bootstrap).
+
+## Verify maintenance
+
+A verify skill needs upkeep as the app changes. Queue it weekly, and after a merge that changes a path some feature
+maps, with a task labelled `verify-maintain` that may only change the skill directory:
+
+```
+fanin task add --project alpha --label verify-maintain --allow '.claude/skills/verify-*/**' \
+  --task "Run maintain-verify-skill on verify-alpha"
+```
+
+fanind provisions `maintain-verify-skill` into the worktree. The worker drives every feature live and ships at most
+one PR of proven corrections; with nothing to correct it ships none. A behavior that is broken in the product becomes
+a fix task, not a note. fanind does not queue this task itself yet: run the command from a timer.
 
 ## Opencode PRs
 
