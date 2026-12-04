@@ -72,6 +72,9 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 	if err != nil {
 		return fmt.Errorf("end merged task %s: %w", j.run.TaskID, err)
 	}
+	if err := s.closeGated(ctx, j.run.TaskID); err != nil {
+		return err
+	}
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	log.InfoContext(ctx, "sched: "+detail)
 	s.unwatch(j.run.ID)

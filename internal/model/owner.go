@@ -60,6 +60,9 @@ const (
 	// QuestionMockup asks the owner to approve a mockup before its PR merges; approve and reject run owner commands,
 	// request changes prompts the worker with the owner's text (see SCENARIOS MG-13).
 	QuestionMockup QuestionKind = "mockup"
+	// QuestionGated asks the owner about a gating task whose PR is green but waits for the go, or is stuck; the
+	// answer is an acknowledgement; the go itself is fanin go (see SCENARIOS MG-15, MG-16).
+	QuestionGated QuestionKind = "gated"
 )
 
 // QuestionPermission is a permission prompt of the worker that its project's allowlist does not cover; the answer
@@ -71,7 +74,7 @@ const QuestionPermission QuestionKind = "permission"
 func (k QuestionKind) AnswerInResult() bool { return k == QuestionTool || k == QuestionPermission }
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

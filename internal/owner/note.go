@@ -51,3 +51,17 @@ func (s *Service) ClosePark(ctx context.Context, id model.TaskID) error {
 	}
 	return nil
 }
+
+// GatedClosedAnswer closes a gated question once its PR merged or got the owner's go.
+const GatedClosedAnswer = "the PR merged or got the owner's go"
+
+// CloseGated closes the open gated questions of a task whose PR merged or got the go (see SCENARIOS MG-15, MG-16).
+func (s *Service) CloseGated(ctx context.Context, id model.TaskID) error {
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CloseTaskQuestions(ctx, id, model.QuestionGated, GatedClosedAnswer)
+	})
+	if err != nil {
+		return fmt.Errorf("owner: close the gated questions of task %q: %w", id, err)
+	}
+	return nil
+}

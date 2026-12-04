@@ -47,6 +47,9 @@ func (s *Scheduler) watchStalls(ctx context.Context) error {
 		if err := s.watchStall(ctx, p); err != nil {
 			return err
 		}
+		if err := s.watchGated(ctx, p); err != nil {
+			return err
+		}
 	}
 	s.d.Stats.SetStalled(len(s.stalled))
 	return nil
