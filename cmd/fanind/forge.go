@@ -36,6 +36,7 @@ type forges struct {
 	log    *slog.Logger
 	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
 	projects map[string]string
+	required requiredCache
 }
 
 var (
@@ -144,8 +145,12 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
+	required, err := f.requiredChecks(ctx, client, p, repo)
+	if err != nil {
+		return nil, gate.Target{}, err
+	}
 	return client, gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base,
-		Required: p.Gate.RequiredChecks, Now: f.clock.Now()}, nil
+		Required: required, Now: f.clock.Now()}, nil
 }
 
 // BaseChecks reads the head of p's base branch and its checks (SCENARIOS MG-8).

@@ -28,7 +28,9 @@ type GitHubGate struct {
 	WatchTimeout Duration `yaml:"watch_timeout"`
 	Settle       Duration `yaml:"settle"`
 	// AdvisoryWait bounds how long a pending check outside RequiredChecks holds the gate.
-	AdvisoryWait     Duration `yaml:"advisory_wait"`
+	AdvisoryWait Duration `yaml:"advisory_wait"`
+	// RequiredWait bounds how long a required check absent on the head holds the gate before it never started.
+	RequiredWait     Duration `yaml:"required_wait"`
 	MaxWaits         int      `yaml:"max_waits"`
 	MaxWatchFailures int      `yaml:"max_watch_failures"`
 }

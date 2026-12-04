@@ -17,7 +17,7 @@ func TestRequiredCheckNeverRan(t *testing.T) {
 	t.Run("GH-25_a_required_check_absent_on_the_head_is_pending_never_green", func(t *testing.T) {
 		got := mustRead(t, answer(openPR(codeql, ready)), at(githubTarget(), 2, ciCheck, "render"))
 		want := requiredFor(ciCheck, "render")
-		want.Pending = nil
+		want.Head = headSHA
 		got.Pending = nil
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Read (-want +got):\n%s", diff)

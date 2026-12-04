@@ -758,7 +758,7 @@ func TestMergeFails(t *testing.T) {
 		r.ready("a1", prNumber)
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
-		if got := r.log.all(); !slices.Equal(got, []string{"merge #42", "merge #42"}) {
+		if got := r.log.all(); !slices.Equal(got, []string{"merge #42", "merge #42", "hook #42"}) {
 			t.Errorf("merges = %v, want the refused one and the one after the gate re-read", got)
 		}
 		if got := r.lastDetail("a1"); strings.Contains(got, MergeErrorDetail) {

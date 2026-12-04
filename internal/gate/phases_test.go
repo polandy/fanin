@@ -72,8 +72,12 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 					}
 					return
 				}
+				want := tc.want
+				if kind.name == "github" && want.Wait == gate.WaitRequired {
+					want.Head = headSHA
+				}
 				got.Pending = nil // the names are covered by TestPendingChecksAreNamed
-				if diff := cmp.Diff(tc.want, got); diff != "" {
+				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("Read (-want +got):\n%s", diff)
 				}
 			})
@@ -98,7 +102,8 @@ func TestRequiredCheckNeverStartsIsRed(t *testing.T) {
 		pr := pendingPR(check(ciCheck, forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, ""))
 		tg := at(githubTarget(), 0, deployCheck)
 		step, _ := drive(t, answer(pr), limits(), tg)
-		want := redFor(gate.CauseUnposted, "required check deploy never posted after 12 waits")
+		want := redFor(gate.CauseUnposted, "required check deploy never started on "+headSHA)
+		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}

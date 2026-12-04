@@ -43,6 +43,7 @@ settings:
       watch_timeout: 30m0s # default
       settle: 20s # default
       advisory_wait: 20m0s # default
+      required_wait: 15m0s # default
       max_waits: 12 # default
       max_watch_failures: 6 # default
     gitea:

@@ -127,6 +127,9 @@ type mergeEnd struct {
 	pending bool
 	// moved is a head other than the one the merge was for: the new head waits for a new gate and go.
 	moved bool
+	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
+	policy bool
+	head   string
 	// owner moves the task to needs_owner with this detail.
 	owner string
 	// merged ends the merged task done with this detail.
@@ -292,30 +295,14 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return mergeEnd{moved: true}
 	}
-	if err != nil {
-		return mergeEnd{owner: fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)}
+	owner := fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)
+	switch {
+	case errors.Is(err, forge.ErrMergePolicy):
+		return mergeEnd{policy: true, head: head, owner: owner}
+	case err != nil:
+		return mergeEnd{owner: owner}
 	}
 	return s.afterMerge(ctx, j, fixFor)
-}
-
-// regate reads the gate again under the lock and returns the green head the merge binds to (MG-2, MG-6, MG-12).
-func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
-	if s.d.Gates == nil {
-		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
-	}
-	res, err := s.readGate(ctx, j)
-	if err == nil {
-		switch {
-		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
-			return mergeEnd{moved: true}, "", true
-		case res.Verdict.IsGreen():
-			return mergeEnd{}, res.Head, false
-		case res.Verdict == gate.Pending:
-			return mergeEnd{pending: true}, "", true
-		}
-		return mergeEnd{red: &res}, "", true
-	}
-	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.
@@ -357,6 +344,10 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)
 	case end.red != nil:
 		err = s.regateRed(ctx, j, *end.red)
+	case end.policy && !s.policyRefusedBefore(j.run.TaskID, end.head):
+		s.policyRefused[j.run.TaskID] = end.head
+		s.goAgain[j.run.TaskID] = true
+		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
 		s.goAgain[j.run.TaskID] = true
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
@@ -364,8 +355,10 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		delete(s.goHead, j.run.TaskID)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.merged != "":
+		delete(s.policyRefused, j.run.TaskID)
 		err = s.mergeDone(ctx, j, end.merged)
 	case end.owner != "":
+		delete(s.policyRefused, j.run.TaskID)
 		err = s.askOwner(ctx, j.p, j.run, end.owner)
 	}
 	if err != nil {

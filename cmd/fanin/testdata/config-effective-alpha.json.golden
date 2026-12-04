@@ -52,6 +52,7 @@
     "/settings/gate/github/advisory_wait": "default",
     "/settings/gate/github/max_waits": "default",
     "/settings/gate/github/max_watch_failures": "default",
+    "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
     "/settings/gate/github/watch_timeout": "default",
     "/settings/host": "projects/alpha.yaml:2",
@@ -111,6 +112,7 @@
         "advisory_wait": "20m0s",
         "max_waits": 12,
         "max_watch_failures": 6,
+        "required_wait": "15m0s",
         "settle": "20s",
         "watch_timeout": "30m0s"
       }

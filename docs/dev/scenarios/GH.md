@@ -135,7 +135,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
   status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
 - Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
-  `unposted`, `required check <name> never posted after <n> waits`. The scheduler sets one `stop` hold on the
+  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25). The scheduler sets one `stop` hold on the
   project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
   and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
   other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
@@ -192,3 +192,17 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   green newest run beats a red older one. A check whose only run is cancelled is still RED (`ci cancelled`).
 - Source: owner addition 2026-12-03 (a green head kept RED for 15 fix rounds because of a cancelled
   superseded run). Test: `internal/gate/github_test.go`. Mark: CHANGES.
+
+**GH-25**
+- Given: a GitHub PR head on which a check that the base branch's protection or rulesets require never ran (a merge
+  of `main` into the branch got no `ci` and no `render` run, only CodeQL and fanin's own statuses).
+- Then: the gate reads the required checks of the base branch (rulesets and branch protection, next to
+  `gate.required_checks`; cached per project for 10 minutes; an unreadable answer is a gate error, never "none"). A
+  required check absent on the head is PENDING `required checks not started`, never GREEN. After
+  `gate.github.required_wait` (default 15 m) without a run the gate ends RED `unposted` with `required check <name>
+  never started on <sha>` (`required checks <a>, <b> …` for more), which holds the project like GH-20. A merge the
+  base branch policy refuses (`the base branch policy prohibits the merge`, `forge.ErrMergePolicy`) reads the gate
+  again instead of going to `needs_owner`; a second refusal of the same head with the gate green asks the owner.
+- Source: owner addition 2026-12-04 (#211, head 6e3bbbb: GREEN, then `gh pr merge` refused by the base branch
+  policy). Test: `internal/gate/required_test.go`, `internal/forge/github/required_test.go`,
+  `cmd/fanind/required_test.go`, `internal/sched/merge_serial_test.go`. Mark: CHANGES.
