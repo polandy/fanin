@@ -266,3 +266,30 @@ func TestComments(t *testing.T) {
 		}
 	})
 }
+
+func TestPatches(t *testing.T) {
+	argv := []string{"gh", "pr", "diff", "42", flagRepo, repo}
+	t.Run("QL-6_splits_the_pr_diff_per_file", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "diff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"})
+		got, err := c.Patches(context.Background(), repo, number)
+		want := []forge.FilePatch{{Path: "Makefile", Patch: "@@ -1 +1 @@\n-a\n+b\n"}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Errorf("Patches err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("QL-6_prose_is_unreadable", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "oops\n"})
+		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("err = %v, want ErrUnreadable", err)
+		}
+	})
+	t.Run("QL-6_not_found", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+}
