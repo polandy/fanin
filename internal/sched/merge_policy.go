@@ -1,6 +1,9 @@
 package sched
 
 import (
+	"regexp"
+	"strings"
+
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -13,6 +16,8 @@ const (
 	GoPolicyNote = "merge.policy go, the owner's go merges"
 	// AutoPathsNote ends the verdict of a green PR whose files all match merge.auto_paths.
 	AutoPathsNote = "merge.auto_paths, auto"
+	// ReleaseNote ends the verdict of a green release PR: it never merges without the owner's go (SCENARIOS MG-13).
+	ReleaseNote = "release PR, the owner's go merges"
 	// FilesUnreadDetail leads the question of a PR whose changed files merge.auto_paths could not check.
 	FilesUnreadDetail = "file list "
 )
@@ -61,3 +66,9 @@ func autoPaths(p config.Project, files []string) bool {
 
 // MockupLabel marks a task whose PR is a mockup that the owner approves before it merges (SCENARIOS MG-13).
 const MockupLabel = "design"
+
+// releasePattern matches a Conventional Commit title whose type or scope is release.
+var releasePattern = regexp.MustCompile(`(?i)^(release(\([^)]*\))?|[a-z]+\(release\))!?:`)
+
+// IsReleaseTitle reports whether a PR title is a release PR's: a Conventional Commit with type or scope release.
+func IsReleaseTitle(title string) bool { return releasePattern.MatchString(strings.TrimSpace(title)) }

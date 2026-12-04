@@ -65,7 +65,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-11**
 - Given: a project with `quality.mirror`.
-- Then: the gate runs it; a red or unreadable run blocks the gate.
+- Then: the gate runs it; a red or unreadable run blocks the gate. Built for Gitea projects (GT-11, GT-12).
 - Source: issue Q-01. Mark: CHANGES (new).
 
 **QL-12**

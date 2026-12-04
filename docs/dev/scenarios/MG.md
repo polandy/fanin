@@ -155,3 +155,13 @@ These scenarios cover how merges are serialised and what happens after one.
 - An unknown policy or an `auto_paths` entry outside the repo or with a bad glob is a config error naming the key.
 - Source: —. Test: `internal/sched/merge_policy_test.go`, `internal/config/config_test.go`,
   `internal/store/loop_test.go`. Mark: NEW.
+
+**MG-13**
+- Given: a project with the default `merge.policy` (`auto`, also when the key is absent).
+- Then: it merges on GREEN without the owner's go: CI, a ready review newer than the head and no guard loosening
+  (the verify stage joins once enabled, VF-10). A Gitea project with `quality.mirror` takes the same path (GT-11).
+- The owner's go stays for: (a) a release PR, a Conventional Commit title with type or scope `release`: the
+  verdict is `ready #<pr>: …; release PR, the owner's go merges`, `merge.auto_paths` does not release it;
+  (b) a guard loosening (QL-6, RED cause `owner`); (c) `merge.policy: go` (MG-12).
+- Source: owner decision Q-26. Test: `internal/sched/merge_release_test.go`, `internal/sched/merge_policy_test.go`,
+  `internal/gate/guard_test.go`. Mark: CHANGES.
