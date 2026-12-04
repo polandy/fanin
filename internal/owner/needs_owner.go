@@ -59,6 +59,11 @@ func waiting(ctx context.Context, tx *store.Tx, id model.TaskID, cmd string) (mo
 	return task, run, err
 }
 
+// reportedNothing reports whether run is reported with a nothing result.
+func reportedNothing(run model.Run) bool {
+	return run.State == model.RunReported && run.Result != nil && run.Result.Kind == model.ResultNothing
+}
+
 // reportedPR reports whether run is reported with a done_pr result.
 func reportedPR(run model.Run) bool {
 	return run.State == model.RunReported && run.Result != nil && run.Result.Kind == model.ResultDonePR

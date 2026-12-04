@@ -2,6 +2,7 @@ package owner
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,7 +47,8 @@ func ParseText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 
 // parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
 func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
-	if q.Kind == model.QuestionMockup {
+	if q.Kind == model.QuestionMockup || (q.Kind == model.QuestionStuck && slices.ContainsFunc(q.Options,
+		func(o model.Option) bool { return o.FreeText })) {
 		return parseMockupText(q, raw, text)
 	}
 	if q.Kind != model.QuestionDialog {
@@ -90,7 +92,7 @@ func optionList(q model.OwnerQuestion) string {
 	return strings.Join(parts, ", ")
 }
 
-// parseMockupText reads text as the changes the owner asks of a mockup: raw names the free-text option, or is empty
+// parseMockupText reads text as the changes the owner asks of a mockup, or the hint of a stuck question: raw names the free-text option, or is empty
 // for the first one.
 func parseMockupText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 	for i, o := range q.Options {
