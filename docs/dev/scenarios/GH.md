@@ -202,3 +202,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   the rollup of the head and never count.
 - Source: owner addition 2026-12-04 (half of all RED verdicts and fix nudges in one project came from a run
   cancelled by a newer run of the same check). Test: `internal/gate/github_test.go`. Mark: CHANGES.
+
+**GH-26**
+- Given: a GitHub PR head whose rollup lists several runs of one check (same workflow, same name), such as three
+  cancelled runs of a superseded workflow run beside the green latest ones after a title edit.
+- Then: the forge read hands out one run per workflow and check, the one that started last, so the gate and the
+  review evidence both see it. An older cancelled run beside a newer success is green; a newer cancelled run after an
+  older success stays cancelled; a lone cancelled run stays cancelled; one name in two workflows is two checks.
+- Source: owner addition 2026-12-04 (a head kept RED on cancelled older runs and the task burned its fix budget).
+  Test: `internal/forge/github/read_test.go`, `internal/review/evidence_test.go`. Mark: CHANGES.

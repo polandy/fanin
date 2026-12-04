@@ -42,12 +42,13 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 `forge.Check.Expected` set (GH-20). It keeps the verdict PENDING like any running check, and the PENDING names it in
 `Result.Unposted`. An expected `fanin/review` is no review.
 
-Several runs of one check name on the head are reduced to one first (GH-24, GH-25): the run that started last
-counts (`forge.Check.StartedAt`), so a cancelled run superseded by a newer run, pending or finished, is ignored and
+Several runs of one check (workflow and name) on the head are reduced to one first (GH-24, GH-25, GH-26): the run
+that started last counts (`forge.Check.StartedAt`), so a cancelled run superseded by a newer run, pending or finished, is ignored and
 a cancelled run that is the latest on the head stays failed (a timeout or a manual cancel). Runs of an older head
 are not in the rollup of the head and never count. A run without a start time (a queued one, a commit status) falls
 back to: a cancelled run is dropped when another run exists, an unfinished run beats a finished one, then the
-newest by time counts; a check whose only run is cancelled stays failed.
+newest by time counts; a check whose only run is cancelled stays failed. The GitHub forge reduces the rollup when
+it reads it (`forge.LatestPerCheck`), so the review evidence and every other reader see the latest run per check too.
 
 ## Queued, running and required checks (SCENARIOS GH-22)
 
