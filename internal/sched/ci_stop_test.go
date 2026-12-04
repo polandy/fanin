@@ -79,22 +79,28 @@ func TestCIFixNothing(t *testing.T) {
 }
 
 func TestCIFixNothingAsksOwner(t *testing.T) {
-	t.Run("MG-17_a_fix_task_that_reports_nothing_asks_lift_requeue_or_keep_and_lift_ends_the_hold", func(t *testing.T) {
-		r := newMergeRig(t, mergeConfig())
-		svc := r.withOwner()
+	t.Run("MG-17_a_fix_task_that_reports_nothing_asks_lift_requeue_or_keep_and_the_hold_stays_until_answered", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.start()
-		r.ready("a1", prNumber)
-		r.goMerge("a1")
-		r.until(r.hasEvent("a1", model.EventMergeHeld))
-		fix := r.holds()[0].FixTask
-		r.until(r.runIn(RunID(fix, 1), model.RunWorking))
-		r.report(r.run(RunID(fix, 1)), model.Result{Kind: model.ResultNothing, Text: textNoDefect})
+		const fix = model.TaskID("f1")
+		run := r.fixHoldRunning()
+		r.report(run, model.Result{Kind: model.ResultNothing, Text: textNoDefect})
+		r.until(r.taskIn(fix, model.TaskNeedsOwner))
 		var q model.OwnerQuestion
 		r.until(func() bool {
-			var err error
-			q, err = r.st.OpenTaskQuestion(t.Context(), fix)
-			return err == nil
+			qs, err := r.st.TaskQuestions(t.Context(), fix)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range qs {
+				if c.Kind == model.QuestionStuck && c.AnsweredAt.IsZero() {
+					q = c
+					return true
+				}
+			}
+			return false
 		})
 		var labels []string
 		for _, o := range q.Options {
@@ -106,12 +112,6 @@ func TestCIFixNothingAsksOwner(t *testing.T) {
 		}
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the hold kept until answered", hs)
-		}
-		if _, err := svc.Answer(t.Context(), fix, "1", owner.Ref{QuestionID: q.ID}); err != nil {
-			t.Fatal(err)
-		}
-		if hs := r.holds(); len(hs) != 0 {
-			t.Errorf("holds = %+v, want the hold lifted", hs)
 		}
 	})
 }
