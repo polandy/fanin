@@ -180,7 +180,7 @@ func (f *Fixture) placement() []api.ProjectPlacement {
 func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan struct{})} }
 
 // Handler returns the API and the web UI over the fixture, guarded by token. The owner commands are not wired:
-// they answer 500 and change nothing.
+// they answer 500 and change nothing, unless the error switch (NextAnswerPath) armed another answer.
 func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
@@ -190,5 +190,5 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
-	return h, nil
+	return &errorSwitch{next: h}, nil
 }
