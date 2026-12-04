@@ -183,7 +183,7 @@ func TestResultString(t *testing.T) {
 	}
 }
 
-// TestCancelledCheckByStart is GH-25: a cancelled run counts only as the latest run of its check by start time.
+// TestCancelledCheckByStart (see SCENARIOS GH-25): a cancelled run counts only as the latest run of its check by start time.
 func TestCancelledCheckByStart(t *testing.T) {
 	green := gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}
 	tests := []struct {
