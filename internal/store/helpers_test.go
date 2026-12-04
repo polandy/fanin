@@ -45,7 +45,7 @@ func seedFresh(t *testing.T, path string) {
 			templateErr = err
 			return
 		}
-		defer os.RemoveAll(dir)
+		defer os.RemoveAll(dir) //nolint:errcheck // a leftover temp dir fails no test
 		s, err := Open(context.Background(), filepath.Join(dir, "t.db"), clock.NewManual(t0))
 		if err != nil {
 			templateErr = err
