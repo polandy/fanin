@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -105,6 +106,9 @@ func TestCommitted(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, committed)
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.report(run, committed)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail) || !strings.Contains(got, kindCC) {
 			t.Errorf("task detail = %q, want an ERROR naming the %s worker", got, kindCC)
@@ -113,6 +117,34 @@ func TestCommitted(t *testing.T) {
 		if got := oc.calls(); len(got) != 0 {
 			t.Errorf("oc calls = %q, want none", got)
 		}
+	})
+
+	t.Run("OC-22_an_interim_committed_from_a_Claude_worker_is_nudged_and_the_run_stays_open", func(t *testing.T) {
+		oc := &fakeOC{}
+		r := ocRig(t, oc)
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, committed)
+		want, err := prompt.Render(prompt.NudgePushed, prompt.Vars{Repo: pathAlpha, Base: baseMain, Hint: ocBranch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.nudgedWith(run, 1); got != want {
+			t.Errorf("nudge = %q, want %q", got, want)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none: the owner was never asked", n)
+		}
+		if got := oc.calls(); len(got) != 0 {
+			t.Errorf("oc calls = %q, want none", got)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
 	})
 
 	t.Run("OC-19_a_done_pr_after_the_ERROR_is_gated_instead_of_dropped", func(t *testing.T) {
