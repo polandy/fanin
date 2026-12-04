@@ -236,8 +236,8 @@ func TestTidy(t *testing.T) {
 	t.Run("PH-5_the_worktree_of_the_task_that_owns_the_pr_is_used", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(git(checkout, "worktree", "list", "--porcelain"), testutil.Reply{Stdout: "worktree " + checkout +
-			"\nbranch refs/heads/main\n\nworktree " + tree + "\nbranch refs/heads/" + branch + "\n\nworktree " +
-			ownerTree + "\nbranch refs/heads/feat/9-continue\n"})
+			"\nbranch refs/heads/main\n\nworktree " + tree + "\nbranch refs/heads/feat/3-old\n\nworktree " +
+			ownerTree + "\nbranch refs/heads/" + branch + "\n"})
 		r.Expect(git(ownerTree, "fetch", "origin", base, branch), testutil.Reply{})
 		r.Expect(git(ownerTree, "rev-list", "--count", remoteHd+".."+remoteBr), testutil.Reply{Stdout: "1\n"})
 		r.Expect(git(ownerTree, "merge", "--no-edit", remoteHd), testutil.Reply{})
@@ -249,6 +249,22 @@ func TestTidy(t *testing.T) {
 		r.Done()
 		if err != nil || !rep.Merged {
 			t.Fatalf("Run = %+v, %v; want the owner's worktree used", rep, err)
+		}
+	})
+
+	t.Run("PH-5_an_owner_worktree_on_another_branch_is_never_pushed_as_the_pr_branch", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"), testutil.Reply{Stdout: "worktree " + checkout +
+			"\nbranch refs/heads/main\n\nworktree " + tree + "\nbranch refs/heads/" + branch + "\n\nworktree " +
+			ownerTree + "\nbranch refs/heads/feat/9-other\n"})
+		r.Expect(git(tree, "fetch", "origin", base, branch), testutil.Reply{})
+		r.Expect(git(tree, "rev-list", "--count", remoteHd+".."+remoteBr), testutil.Reply{Stdout: "0\n"})
+		req := request(goodTitle)
+		req.TaskID = "widget-9"
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, req)
+		r.Done()
+		if err != nil || rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want the branch's own worktree", rep, err)
 		}
 	})
 
