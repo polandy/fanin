@@ -60,7 +60,6 @@ func (r signalRuntime) Stop(ctx context.Context, h runtime.RunHandle) error {
 
 // The fake git of beta's checkout: SP-12 prepares a worktree there before the start.
 const (
-	gitProgram     = "git"
 	betaPath       = "/path/to/" + projectBeta
 	showRefMissing = 1
 )
