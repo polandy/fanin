@@ -263,6 +263,11 @@ api-breaking:    ; scripts/check-api-breaking.sh origin/main docs/dev/openapi.ya
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` only (`RACE_GCFLAGS`); the
+  vendored SQLite transpilation spent a third of the CPU in it, and our own code keeps it. `store` tests seed each
+  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
+  each of `sched` and `store` under 30s on a two-core runner (4x under the 120s ceiling); the liveness property
+  runs six fixed seeds.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
 - **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
   them in `*_test.go` files: test names (`TestX/GH-2_...`, `t.Run("GH-2_...")`) and `see SCENARIOS GH-2` comments.
