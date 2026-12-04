@@ -28,6 +28,25 @@ func (h *harness) seedGating(id model.TaskID) {
 	h.sql(`UPDATE runs SET state = 'reported' WHERE task_id = '` + string(id) + `'`)
 }
 
+// awaitSlotWait arms gate polls of id until one answered red with no slot free, which re-arms the poll after SlotRepoll;
+// a read already in flight may still answer the earlier pending state first.
+func (r *mergeRig) awaitSlotWait(id model.TaskID) {
+	r.t.Helper()
+	r.until(func() bool {
+		all, err := r.st.ArmedTimers(r.t.Context())
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		for _, tm := range all {
+			if tm.TaskID == id && tm.Kind == gate.TimerPoll && tm.DueAt.Equal(r.clk.Now().Add(SlotRepoll)) {
+				return true
+			}
+		}
+		r.armGateTimer(id)
+		return false
+	})
+}
+
 // see SCENARIOS CH-9
 func TestGatingFreesSlot(t *testing.T) {
 	t.Run("CH-9_a_gating_task_frees_the_slot_for_the_next_queued_task", func(t *testing.T) {
@@ -114,9 +133,7 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
 		r.addTask(ownerTask("a3"))
 		r.f.answer(redPR())
-		r.armGateTimer("a1")
-		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
-		r.quiet()
+		r.awaitSlotWait("a1")
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Fatalf("a1 = %s (%s), want %s while a2 holds the slot", got, r.lastDetail("a1"), model.TaskGating)
 		}
@@ -167,12 +184,15 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 		r.addTask(ownerTask("a2"))
 		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
 		r.f.answer(redPR())
-		r.armGateTimer("a1")
-		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
-		r.quiet()
+		r.awaitSlotWait("a1")
 		r.f.answer(greenPR())
-		r.armGateTimer("a1")
-		r.quiet()
+		r.until(func() bool {
+			if r.hasEvent("a1", model.EventGateVerdict)() {
+				return true
+			}
+			r.armGateTimer("a1")
+			return false
+		})
 		r.addTask(ownerTask("a3"))
 		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
 		r.until(r.runIn(RunID("a3", 1), model.RunWorking))
@@ -196,9 +216,7 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 		r.addTask(ownerTask("a2"))
 		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
 		r.f.answer(redPR())
-		r.armGateTimer("a1")
-		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
-		r.quiet()
+		r.awaitSlotWait("a1")
 		r.sql(`UPDATE tasks SET state = 'canceled' WHERE id = 'a1'`)
 		r.addTask(ownerTask("a3"))
 		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
