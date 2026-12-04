@@ -339,7 +339,7 @@ func TestPostsAreScrubbed(t *testing.T) {
 	})
 	t.Run("FG-1_status_description_is_scrubbed", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect([]string{"gh", "api", flagMethod, "POST", "repos/acme/widget/statuses/" + headSHA,
+		r.Expect([]string{"gh", api, flagMethod, "POST", "repos/acme/widget/statuses/" + headSHA,
 			"-f", "state=success", "-f", "context=fanin/review", "-f", "description=" + clean}, testutil.Reply{})
 		st := forge.Status{Repo: repo, SHA: headSHA, Context: "fanin/review", State: forge.StatusSuccess, Description: dirty}
 		if err := c.PostStatus(context.Background(), st); err != nil {

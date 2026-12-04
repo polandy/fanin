@@ -129,6 +129,9 @@ func TestDoctor(t *testing.T) {
 	t.Run("OB-3_a_healthy_setup_is_ok_in_every_row", func(t *testing.T) {
 		res := run(t, writeConfig(t, nil), healthy(), env)
 		for _, r := range res {
+			if r.Check == doctor.CheckNotify && r.Status == doctor.Skip {
+				continue
+			}
 			if r.Status != doctor.OK {
 				t.Errorf("%s %s = %s (%s), want ok", r.Check, r.Subject, r.Status, r.Detail)
 			}
@@ -330,6 +333,39 @@ func TestJobTimeouts(t *testing.T) {
 			if r.Check == doctor.CheckJobTimeouts && r.Subject == projAlpha {
 				t.Errorf("got row %+v, want none without workflow files", r)
 			}
+		}
+	})
+}
+
+// TestNotify see SCENARIOS OA-39: an unconfigured notifier is reported as off, never failed; a configured one
+// fails only when its token variable is empty.
+func TestNotify(t *testing.T) {
+	ntfyYAML := "notify:\n  kind: ntfy\n  ntfy_url: https://ntfy.example\n  ntfy_topic: fanin\n  ntfy_token_env: NTFY_TOKEN\n  ui_url: https://fanin.example/ui\n"
+	withNtfy := func(files map[string]string) { files["fanin.yaml"] += ntfyYAML }
+	t.Run("OA-39_unconfigured_is_off_not_failed", func(t *testing.T) {
+		res := run(t, writeConfig(t, nil), healthy(), env)
+		got := find(t, res, doctor.CheckNotify, "")
+		if got.Status != doctor.Skip || !strings.Contains(got.Detail, "off") {
+			t.Errorf("notify = %s %q, want skip naming off", got.Status, got.Detail)
+		}
+	})
+	t.Run("OA-39_configured_with_a_token_is_ok", func(t *testing.T) {
+		withToken := func(name string) string {
+			if name == "NTFY_TOKEN" {
+				return "tk_doctor-secret"
+			}
+			return env(name)
+		}
+		res := run(t, writeConfig(t, withNtfy), healthy(), withToken)
+		got := find(t, res, doctor.CheckNotify, "")
+		if got.Status != doctor.OK || strings.Contains(got.Detail, "tk_doctor-secret") {
+			t.Errorf("notify = %s %q, want ok without the token", got.Status, got.Detail)
+		}
+	})
+	t.Run("OA-39_empty_token_variable_fails", func(t *testing.T) {
+		res := run(t, writeConfig(t, withNtfy), healthy(), env)
+		if got := find(t, res, doctor.CheckNotify, ""); got.Status != doctor.Fail || !strings.Contains(got.Detail, "NTFY_TOKEN") {
+			t.Errorf("notify = %s %q, want fail naming NTFY_TOKEN", got.Status, got.Detail)
 		}
 	})
 }

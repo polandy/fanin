@@ -1,6 +1,7 @@
 'use strict';
 // Shared by the browser tests: the stub daemon, the snapshot and the page opener, and the fixture server's switches.
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -8,6 +9,8 @@ const WEB = path.join(__dirname, '../../internal/api/web');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const T0 = Date.UTC(2026, 10, 30, 12);
 const NEXT_ANSWER_PATH = '/_fixture/next-answer';
+const CLIENT_HEADER = 'X-Fixture-Client';
+const CLIENT_PARAM = 'client';
 const EVENT_TYPES_PATH = '/_fixture/event-types';
 
 const at = (n = 0) => new Date(T0 + n * 1000).toISOString();
@@ -98,15 +101,17 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
-// in errors; context options (viewport, hasTouch, isMobile) pass through.
+// in errors; context options (viewport, hasTouch, isMobile) pass through. Every request of the page names its client,
+// so the fixture's error switch answers this page only.
 async function openPage(browser, base, { hash = '', ready = '#main > *', viewport = { width: 1280, height: 700 }, ...ctx } = {}) {
-  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', ...ctx });
+  const client = crypto.randomUUID();
+  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', extraHTTPHeaders: { [CLIENT_HEADER]: client }, ...ctx });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(base + '/' + hash);
   if (ready) await page.waitForSelector(ready);
-  return { context, page, errors };
+  return { context, page, errors, client };
 }
 
 // withPage opens a page, runs fn and always closes the context.
@@ -118,13 +123,14 @@ async function withPage(browser, base, opts, fn) {
 // fixtureBase is the render fixture server the browser tests that need real API answers run against.
 const fixtureBase = () => (process.env.FIXTURE_BASE || 'http://127.0.0.1:7421').replace(/\/$/, '');
 
-// armNextAnswer makes the fixture answer the next owner command with stale, 409 or 503.
-async function armNextAnswer(answer, base = fixtureBase()) {
-  const resp = await fetch(`${base}${NEXT_ANSWER_PATH}?answer=${answer}`, { method: 'POST' });
+// armNextAnswer makes the fixture answer the next owner command of client (a page of openPage) with stale, 409 or 503.
+async function armNextAnswer(answer, client, base = fixtureBase()) {
+  const query = new URLSearchParams({ answer, [CLIENT_PARAM]: client });
+  const resp = await fetch(`${base}${NEXT_ANSWER_PATH}?${query}`, { method: 'POST' });
   if (resp.status !== 204) throw new Error(`arming ${answer} answered ${resp.status}; is the fixture server current?`);
 }
 
 module.exports = {
-  WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH,
+  WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
   at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, fixtureBase, armNextAnswer,
 };

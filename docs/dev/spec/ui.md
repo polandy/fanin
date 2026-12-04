@@ -105,14 +105,16 @@ CI renders every view from fixture data, so the review sees pictures of the page
   viewport (`scrollWidth > innerWidth`; the body never scrolls sideways) fails the run with the view, width and cause. The event stream
   (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.
 - **Never a command.** The script presses no answer, go, cancel or hold button and uses the fixture token only.
-- **Error switch.** The fixture server answers the next `POST /api/v1/...` with an error once after
-  `POST /_fixture/next-answer?answer=stale|409|503` (a stale revision, a conflict, a busy daemon); an unknown answer
-  is a 400. `GET /_fixture/event-types` lists `model.AllEventTypes`. Browser tests use it for the error paths; an
+- **Error switch.** The fixture server answers a client's next `POST /api/v1/...` with an error once after
+  `POST /_fixture/next-answer?answer=stale|409|503&client=<id>` (a stale revision, a conflict, a busy daemon); an unknown
+  answer or no client is a 400. The client is the request's `X-Fixture-Client` header, which every page of the browser
+  tests sends with its own id: the test files run at the same time against one fixture server, and a command of
+  another page never takes the answer. `GET /_fixture/event-types` lists `model.AllEventTypes`. Browser tests use it for the error paths; an
   in-browser interception (`context.route`) is for network errors only.
 - **Unit and browser tests.** `make ci` runs the pure Node tests (`make ui-unit`: `pipeline.test.js`,
   `viewports.test.js`), which need Node and no browser. `make ci-ui` (`scripts/ci-ui.sh`) builds and starts the
   fixture, runs the browser tests (`npm run test:ui`) and the shooter in the pinned container. A PR that touches
-  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR.
+  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR. The browser test files run one after another (`--test-concurrency=1`): the fixture's next-answer switch is global.
 - **CI.** The `render` job in `.github/workflows/ci.yml` runs `scripts/ci-ui.sh`: the fixture, then the tests and the
   shooter in `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
   `fanin-render`. A project turns the check on with `review_checks: [{kind: render, artifact: fanin-render,

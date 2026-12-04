@@ -1,6 +1,6 @@
 'use strict';
 // SCENARIOS UI-R05: the failure paths of app.js in a real browser. The fixture server answers the owner commands'
-// errors (its next-answer switch); the browser intercepts only a network error.
+// errors (its next-answer switch, armed for this page only); the browser intercepts only a network error.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -9,9 +9,11 @@ const H = require('./helpers.js');
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
 const CDN = 'section.card:has-text("images are 40 %")';
 const LOADER = 'section.card:has-text("cold start")';
+const ANSWER_PATH = '/api/v1/tasks/stella-cdn-1/answer';
 const isCommand = (r) => r.request().method() === 'POST' && r.url().includes('/api/v1/tasks/');
 
-const inbox = (browser, base = FIXTURE_UI, extra = {}) => H.openPage(browser, base, { hash: '#inbox', ...extra });
+// foreignCommand is an owner command of another client, as the test files that run at the same time send them.
+const foreignCommand = () => fetch(`${H.fixtureBase()}${ANSWER_PATH}`, { method: 'POST', body: '{}' });
 const answerCdn = (page) => Promise.all([page.waitForResponse(isCommand), page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click()]);
 const refreshed = (page) => Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.evaluate(() => refresh())]);
 
@@ -20,9 +22,9 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a stale answer is shown at its question and the inbox is read again', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors, client }) => {
       await page.locator(CDN).waitFor();
-      await H.armNextAnswer('stale');
+      await H.armNextAnswer('stale', client);
       const snapshot = page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot'));
       const [resp] = await answerCdn(page);
       await snapshot;
@@ -32,11 +34,23 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
     });
   });
 
+  await t.test('a command of another client does not take the answer armed for this page', async () => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
+      await page.locator(CDN).waitFor();
+      await H.armNextAnswer('stale', client);
+      const foreign = await foreignCommand();
+      assert.notStrictEqual(foreign.status, 409, 'the other client gets its own answer');
+      const [resp] = await answerCdn(page);
+      assert.strictEqual(resp.status(), 409);
+      assert.match(await page.locator(`${CDN} .qerr`).innerText(), /no longer open/);
+    });
+  });
+
   for (const [answer, status, want] of [['409', 409, /cannot take this command/], ['503', 503, /daemon is busy/]]) {
     await t.test(`a ${answer} answer is shown at the question and the options stay usable`, async () => {
-      await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
+      await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
         await page.locator(CDN).waitFor();
-        await H.armNextAnswer(answer);
+        await H.armNextAnswer(answer, client);
         const [resp] = await answerCdn(page);
         assert.strictEqual(resp.status(), status);
         assert.match(await page.locator(`${CDN} .qerr`).innerText(), want);
@@ -106,9 +120,9 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a command message stays through a good refresh until dismissed', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
       await page.locator(CDN).waitFor();
-      await H.armNextAnswer('503');
+      await H.armNextAnswer('503', client);
       await page.evaluate(() => post('/tasks/stella-cdn-1/go', {}));
       await page.locator('#notice:not([hidden])').waitFor();
       assert.match(await page.locator('#notice').innerText(), /Not done: .*daemon is busy/);

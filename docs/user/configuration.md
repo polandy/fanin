@@ -75,6 +75,26 @@ together; `fanind` refuses to start when the variable is empty, or when the URL 
 that gets a non-2xx answer, no answer or none within 10 seconds fails; the log and the `notify_failed` event name
 the status code or the cause, never the URL, its credentials or the header value.
 
+With `notify.kind: ntfy`, `fanind` pushes every owner event to an [ntfy](https://ntfy.sh) topic: a new question, a
+task that failed or needs you, a PR ready for your go, and a ci hold set or lifted. Each message names the project,
+the task and a one-line reason, and tapping it opens the task page of the web UI (`<ui_url>/#/task/<id>`; after an
+expired sign-in the UI returns there). You answer in the web UI; the message has no buttons and no token.
+
+```yaml
+notify:
+  kind: ntfy
+  ntfy_url: https://ntfy.example          # the ntfy server; may hold credentials, never logged
+  ntfy_topic: fanin-owner
+  ntfy_token_env: NTFY_TOKEN              # optional: the variable that holds the access token
+  ui_url: https://fanin.example/ui
+```
+
+A blocked project (hold set), a failed task and a task that needs you are high priority, a PR ready for go is
+default, a hold lifted is low. The same open item is sent once until its state changes. When ntfy cannot be
+reached, the send is logged and retried with a growing pause (5 seconds up to 5 minutes); nothing is dropped and
+the scheduler never waits for it. Without `kind: ntfy` nothing is pushed, and `fanin doctor` shows the `notify` row
+as `skip` (off), not as failed.
+
 ## hosts.yaml and forges.yaml
 
 ```yaml
@@ -313,6 +333,7 @@ Settings, in a project file or under `defaults`:
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.advisory_wait` | duration | `20m` | longest wait on a pending check that `gate.required_checks` does not list (such as GitHub's `CodeQL` results check); then the gate goes on and notes it. Without `required_checks` every check is required |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
 | `gate.gitea.poll_interval` | duration | `60s` | |

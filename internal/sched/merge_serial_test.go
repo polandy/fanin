@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -72,6 +73,7 @@ type fakeMerger struct {
 	log    *mergeLog
 	mu     sync.Mutex
 	err    error
+	first  error
 	during func()
 	heads  []string
 }
@@ -83,6 +85,10 @@ func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head str
 	f.log.add("merge #" + strconv.Itoa(pr))
 	if f.during != nil {
 		f.during()
+	}
+	if first := f.first; first != nil {
+		f.first = nil
+		return first
 	}
 	return f.err
 }
@@ -742,6 +748,36 @@ func TestMergeFails(t *testing.T) {
 		}
 		if c := r.hr.calls(); len(c) != 0 {
 			t.Errorf("hook runs = %v, want none", c)
+		}
+	})
+
+	t.Run("GH-27_a_policy_refused_merge_reads_the_gate_again_and_merges_on_its_green", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.m.first = fmt.Errorf("%w: the base branch policy prohibits the merge", forge.ErrMergePolicy)
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.log.all(); !slices.Equal(got, []string{"merge #42", "merge #42", "hook #42"}) {
+			t.Errorf("merges = %v, want the refused one and the one after the gate re-read", got)
+		}
+		if got := r.lastDetail("a1"); strings.Contains(got, MergeErrorDetail) {
+			t.Errorf("task detail = %q, want no merge error", got)
+		}
+	})
+
+	t.Run("GH-27_a_policy_refusal_again_on_a_green_gate_goes_to_the_owner", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.m.err = fmt.Errorf("%w: the base branch policy prohibits the merge", forge.ErrMergePolicy)
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.Contains(got, MergeErrorDetail) || !strings.Contains(got, "policy") {
+			t.Errorf("task detail = %q, want the merge error with the cause", got)
+		}
+		if got := r.log.all(); len(got) != 2 {
+			t.Errorf("merges = %v, want exactly 2 attempts", got)
 		}
 	})
 

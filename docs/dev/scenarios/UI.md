@@ -162,9 +162,10 @@
 **UI-R05**
 - The UI tests have one foundation. Pure Node tests (`pipeline.test.js` and the unit tests) run in `make ci`; the browser
   tests run as `make ci-ui` in the pinned Playwright container against the render fixture server and are required for
-  a PR that touches `internal/api/web`. The fixture server answers the next owner command with 409 `stale`, 409
-  `conflict` or 503 `busy` when `POST /_fixture/next-answer?answer=stale|409|503` armed it (once; any other value is a
-  400 and arms nothing); the browser intercepts only network errors. The browser tests share `scripts/render/helpers.js`,
+  a PR that touches `internal/api/web`. The fixture server answers a client's next owner command with 409 `stale`, 409
+  `conflict` or 503 `busy` when `POST /_fixture/next-answer?answer=stale|409|503&client=<id>` armed it for that client
+  (once; any other answer or no client is a 400 and arms nothing; a command of another client, named by its
+  `X-Fixture-Client` header, never takes it); the browser intercepts only network errors. The browser tests share `scripts/render/helpers.js`,
   check the request the page sends instead of the page's source, and cover the failure paths of `app.js` (first load
   fails, a command message and a typed draft survive a refresh, the stream drops). The render check also runs at 320,
   360 and 390 px wide and in landscape at 844x390, and fails when the body scrolls sideways.

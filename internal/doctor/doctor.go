@@ -56,6 +56,8 @@ const (
 	CheckVerifySkill = "verify-skill"
 	// CheckVerifyHost checks that a project's verify host is local with a checkout (VF-6).
 	CheckVerifyHost = "verify-host"
+	// CheckNotify checks the ntfy owner notifier; unconfigured it is skipped as off (OA-39).
+	CheckNotify = "notify"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -126,7 +128,11 @@ func Run(ctx context.Context, d Deps) []Result {
 	if v := d.Getenv(cfg.OwnerTokenEnv); v != "" {
 		dr.secrets = append(dr.secrets, v)
 	}
+	if v := d.Getenv(cfg.Notify.NtfyTokenEnv); cfg.Notify.NtfyTokenEnv != "" && v != "" {
+		dr.secrets = append(dr.secrets, v)
+	}
 	dr.store()
+	dr.notify()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
 	for _, p := range cfg.Projects {

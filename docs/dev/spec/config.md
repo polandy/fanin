@@ -47,8 +47,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `log.format` | `json` \| `text` | `json` | |
 | `log.level` | `debug` \| `info` \| `warn` \| `error` | `info` | |
 | `owner_token_env` | secret name | required | variable that holds the owner token |
-| `notify.kind` | `log` \| `signal` \| `webhook` | `log` | push channel for owner questions, see [notify](notify.md) |
-| `notify.ui_url` | URI | none | UI base URL for the task link; required with `signal` |
+| `notify.kind` | `log` \| `signal` \| `webhook` \| `ntfy` | `log` | push channel for owner questions, see [notify](notify.md) |
+| `notify.ui_url` | URI | none | UI base URL for the task link; required with `signal`, `webhook` and `ntfy` |
 | `notify.signal_number` | `+<6-15 digits>` | none | the owner's own number; required with `signal`; never echoed in an error |
 | `notify.prefix` | string | `[<hostname>/fanin]` | starts every note |
 | `notify.signal_cli` | string | `signal-cli` | the program |
@@ -56,6 +56,9 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `notify.webhook_body` | Go template | `{"text":"{{.Message}}"}` | must render JSON; fields `Message`, `Text`, `Link`, `Prefix`, `Project`, `TaskID`, JSON-escaped |
 | `notify.webhook_header` | header name | none | one extra request header; needs `webhook_header_env` |
 | `notify.webhook_header_env` | secret name | none | variable that holds the header value; empty at start is refused |
+| `notify.ntfy_url` | `http(s)` URL | none | required with `ntfy`; may hold credentials; never echoed or logged |
+| `notify.ntfy_topic` | string | none | required with `ntfy`; the topic every owner message goes to |
+| `notify.ntfy_token_env` | secret name | none | optional variable that holds the ntfy access token; empty at start is refused |
 | `redaction.hosts` | list of strings | none | host names replaced by `<host>` in forge posts, see [forge](forge.md#redaction-of-posted-text-scenarios-fg-1) |
 | `redaction.patterns` | list of `{match, replace}` | none | regular expressions run after the built-in filter; one that does not compile is a `regexp-compiles` error |
 | `prices` | map of model to `{input, cache_write, cache_read, output}` | none | USD per million tokens for the USD-eq of the snapshot and `fanin overview`; all four kinds required, each ≥ 0; an unpriced model shows no USD-eq, see [observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9) |
@@ -169,6 +172,7 @@ Settings, in a project file or under `defaults`:
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.advisory_wait` | duration | `20m` | wait on a pending check outside `gate.required_checks`, then the gate goes on and notes it (GH-23) |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
 | `gate.gitea.poll_interval` | duration | `60s` | (GT-4) |
