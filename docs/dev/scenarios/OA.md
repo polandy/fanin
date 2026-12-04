@@ -279,3 +279,19 @@ These scenarios cover how owner answers reach workers and what the owner session
   error that has no question (lift, go, cancel) stays in the banner with a Dismiss button.
 - Source: owner, seen live 2026-12-03. Test: `internal/owner/owner_test.go` (`TestOA31...`),
   `internal/api/owner_routes_test.go`, `scripts/render/drawer.test.js`. Mark: CHANGES.
+
+**OA-32**
+- Given: a queued or paused task, an owner token.
+- Then: `fanin task expedite <task> --reason TEXT` (`POST /api/v1/tasks/{id}/expedite`, body `{"reason"}`) sets
+  `fix_lane` on the task for good (and `OwnerTask` when the task has its own text), queues a paused task again, and
+  logs `task_expedited` with `expedited by the owner: <reason>`. No hold and no project-wide block is set. The task
+  then takes the fix-lane admission (CH-8): it passes `max_active_prs` and `max_parked_prs` and takes the lane slot
+  past `max_parallel`, so the next dispatch pass spawns it. A stop hold or a merge hold still stops it; a running
+  task is never preempted.
+- Then: a task that is running, gating, done, canceled or failed is refused with 409; a lane already held by another
+  unfinished fix-lane task of the project is refused with 409 naming that task; an empty reason with 400; an unknown
+  task with 404; a call without the owner token with 401. Nothing changes and nothing is logged then.
+- The board, `fanin overview` and the snapshot mark the task as `fix_lane`.
+- Source: owner addition 2026-12-04 (also decision D5: re-mark old fix-like tasks). Test:
+  `internal/owner/expedite_test.go`, `internal/sched/expedite_test.go`, `internal/api/owner_routes_test.go`,
+  `cmd/fanin/cmd_owner_test.go`, `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES.

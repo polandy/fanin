@@ -466,7 +466,7 @@ func TestTaskExpediteCommand(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		code, out, errOut := ownerRun(t, url, argTask, taskExpedite, "a2", argWhy, why)
+		code, out, errOut := ownerRun(t, url, argTask, taskExpedite, "a2", "--reason", why)
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -476,7 +476,7 @@ func TestTaskExpediteCommand(t *testing.T) {
 	})
 	t.Run("OA-32_a_running_task_is_refused", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
-		if code, _, errOut := ownerRun(t, url, argTask, taskExpedite, "a1", argWhy, why); code != cli.ExitError ||
+		if code, _, errOut := ownerRun(t, url, argTask, taskExpedite, "a1", "--reason", why); code != cli.ExitError ||
 			!strings.Contains(errOut, "a1") {
 			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
 		}
@@ -500,7 +500,7 @@ func TestTaskExpediteCommand(t *testing.T) {
 		}
 	})
 	t.Run("OA-32_usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{argTask, taskExpedite}, {argTask, taskExpedite, argWhy, why}, {argTask, taskExpedite, "a1", "a2", argWhy, why}} {
+		for _, args := range [][]string{{argTask, taskExpedite}, {argTask, taskExpedite, "--reason", why}, {argTask, taskExpedite, "a1", "a2", "--reason", why}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
