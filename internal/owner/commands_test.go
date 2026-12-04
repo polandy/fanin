@@ -234,6 +234,9 @@ func TestAddCIHold(t *testing.T) {
 			holds[0].Reason != "job timeout" {
 			t.Errorf("holds = %+v %v, want one ci hold for fix1", holds, err)
 		}
+		if got, err := e.st.Task(ctx, fixTask); err != nil || !got.FixLane {
+			t.Errorf("fix task = %+v %v, want FixLane set by the hold", got, err)
+		}
 		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("second AddCIHold = %v, want ErrBadFixTask", err)
 		}
