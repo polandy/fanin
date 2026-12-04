@@ -57,6 +57,9 @@ const (
 	// QuestionParked asks the owner about the parked PR ceiling or a parked fix-lane task; the answer only
 	// acknowledges it (see SCENARIOS CH-8).
 	QuestionParked QuestionKind = "parked"
+	// QuestionMockup asks the owner to approve a mockup before its PR merges; approve and reject run owner commands,
+	// request changes prompts the worker with the owner's text (see SCENARIOS MG-13).
+	QuestionMockup QuestionKind = "mockup"
 	// QuestionGated asks the owner about a gating task whose PR is green but waits for the go, or is stuck; the
 	// answer is an acknowledgement; the go itself is fanin go (see SCENARIOS MG-15, MG-16).
 	QuestionGated QuestionKind = "gated"
@@ -71,7 +74,7 @@ const QuestionPermission QuestionKind = "permission"
 func (k QuestionKind) AnswerInResult() bool { return k == QuestionTool || k == QuestionPermission }
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionGated}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {
@@ -82,7 +85,7 @@ func ParseQuestionKind(s string) (QuestionKind, error) {
 type Option struct {
 	Label       string
 	Description string
-	// FreeText marks a dialog option that opens a text field; the owner picks it and types the text.
+	// FreeText marks an option that takes text: a dialog option that opens a text field, or a mockup's request changes.
 	FreeText bool
 }
 

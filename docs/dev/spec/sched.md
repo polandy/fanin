@@ -385,6 +385,13 @@ the gate also reads the PR's changed files: when all match, the PR merges with `
 unreadable list goes to the owner as `file list #<n>: <error>` and never merges. The loop keeps the head of each
 ready verdict under `go` (`gate.Result.Head`), and the owner's go is bound to it.
 
+A green PR that delivers a mockup never merges before a human approves it (MG-13). A run delivers one when its result
+text names a `.html` path or its task is labelled `design` (`MockupLabel`). `gatedPR` then moves the task to
+`needs_owner` with a `mockup` question `approve mockup <path>?` and disarms its timers, and merges nothing; tasks
+queued `--after` it stay blocked. The approval is the answered `approve` of a `mockup` question bound to the run:
+the owner's `approve` gates the PR again and the merge rules above apply. `request changes` prompts the same run's
+worker with the owner's text; its next result asks again. `reject` cancels the task.
+
 A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
 one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
 text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
