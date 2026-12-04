@@ -57,7 +57,11 @@ These scenarios cover how a hung loop is detected and killed.
   for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
   failed step, repairs nothing, and is retried. The scheduler test harness checks the same invariant after every
   settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
-  run, or an open question names no open task.
+  run, or an open question names no open task. It also fails with `timer <kind> fired without progress` when a
+  fired timer leaves no event other than `reconciled`, no task state change, no lease start and no question. The
+  exceptions are explicit: a stall or worker-timeout timer that only re-arms logs `stall spared` or
+  `worker timeout spared`; a timer of an ended run or lifted hold only disarms; an await timer; a ci hold timer
+  that starts a base read; a gate timer while a read or the task's own merge is in flight.
 - Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
 
 **WD-9**
