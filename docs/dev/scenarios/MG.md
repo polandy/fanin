@@ -151,6 +151,30 @@ These scenarios cover how merges are serialised and what happens after one.
   (the verify stage joins once enabled, VF-10). A Gitea project with `quality.mirror` takes the same path (GT-11).
 - The owner's go stays for: (a) a release PR, a Conventional Commit title with type or scope `release`: the
   verdict is `ready #<pr>: …; release PR, the owner's go merges`, `merge.auto_paths` does not release it;
-  (b) a guard loosening (QL-6, RED cause `owner`); (c) `merge.policy: go` (MG-12).
+  (b) a guard loosening (QL-6, RED cause `owner`, shown as ready for go, MG-15); (c) `merge.policy: go` (MG-12).
 - Source: owner decision Q-26. Test: `internal/sched/merge_release_test.go`, `internal/sched/merge_policy_test.go`,
   `internal/gate/guard_test.go`. Mark: CHANGES.
+
+**MG-14**
+- Given: a ci hold names fix task A, and the PR of task B is green and its merge is held by that hold.
+- When: the hold is re-pointed to B (`fanin hold fix`), or lifted.
+- Then: the held merge of B starts again at once with a re-gate; B is no longer held by its own hold and merges, or
+  lands in ready for go when it needs a go. Nothing waits for the hold's re-read timer.
+- Source: incident 2026-12-04 (fanin-386, PR #223, stuck 10 hours). Test: `internal/sched/gate_go_test.go`.
+  Mark: NEW.
+
+**MG-15**
+- Given: a green PR whose merge needs the owner's go: a guard loosening (QL-6), a release PR or `merge.policy: go`.
+- Then: the task stays in `gating` with a green gate verdict that is ready (`ready #<pr>: …`), so it shows under
+  "ready for go"; fanind raises exactly one `gated` owner question naming the PR and the finding. It is closed by
+  the go or the merge. A loosening is never a silent `ready=false` and never `needs_owner`.
+- The gate reads a guarded diff through the reader the scheduler wraps for its first PR read, so a forge that
+  offers diffs is not reported as unreadable.
+- Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
+
+**MG-16**
+- Given: a `gating` task whose newest gate verdict is green but not ready, with no merge, held merge, pre-go
+  check, armed timer, worker turn or open owner question.
+- Then: after `loop_stall_after` this stuck state is logged as an error and raised as one `gated` owner question
+  naming the PR; it is asked again only after that question closed. A task inside the limit asks nothing.
+- Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.

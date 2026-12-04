@@ -38,6 +38,8 @@ type Questions interface {
 	CloseNote(ctx context.Context, task model.TaskID) error
 	// ClosePark closes the open parked-PR questions of a task (CH-8).
 	ClosePark(ctx context.Context, task model.TaskID) error
+	// CloseGated closes the open gated questions of a task whose PR merged or got the go (MG-15, MG-16).
+	CloseGated(ctx context.Context, task model.TaskID) error
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
@@ -51,7 +53,8 @@ type OwnerDelivery struct {
 // (SCENARIOS PL-4, WD-13). A tool answer reaches the worker as its fanin_ask result, so nothing is typed (SCENARIOS AW-24).
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
-	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked {
+	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked ||
+		q.Kind == model.QuestionGated {
 		return nil
 	}
 	if q.RunID == "" {

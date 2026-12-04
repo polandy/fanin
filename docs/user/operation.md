@@ -201,7 +201,11 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with
 their ids, and the board of the web UI shows them with a Lift button. Fix the cause the hold names, then
-`fanin hold lift <id>`. A refused lift names the reason.
+`fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
+
+A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
+raises one question naming the PR and the finding; `fanin go <task>` merges it. A gating task that is green but
+neither merges nor waits for you raises the same question after `loop_stall_after`.
 
 A `ci` hold comes from a failed check on the base branch's head and names its fix task. It needs no lift by hand
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when

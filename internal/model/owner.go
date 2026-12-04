@@ -57,6 +57,9 @@ const (
 	// QuestionParked asks the owner about the parked PR ceiling or a parked fix-lane task; the answer only
 	// acknowledges it (see SCENARIOS CH-8).
 	QuestionParked QuestionKind = "parked"
+	// QuestionGated asks the owner about a gating task whose PR is green but waits for the go, or is stuck; the
+	// answer is an acknowledgement; the go itself is fanin go (see SCENARIOS MG-15, MG-16).
+	QuestionGated QuestionKind = "gated"
 )
 
 // QuestionPermission is a permission prompt of the worker that its project's allowlist does not cover; the answer
@@ -68,7 +71,7 @@ const QuestionPermission QuestionKind = "permission"
 func (k QuestionKind) AnswerInResult() bool { return k == QuestionTool || k == QuestionPermission }
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionGated}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {
