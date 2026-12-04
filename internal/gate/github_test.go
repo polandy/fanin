@@ -182,3 +182,40 @@ func TestResultString(t *testing.T) {
 		}
 	}
 }
+
+// TestCancelledCheckByStart is GH-25: a cancelled run counts only as the latest run of its check by start time.
+func TestCancelledCheckByStart(t *testing.T) {
+	green := gate.Result{Verdict: gate.Green, Title: title, Head: headSHA, Reviewer: gate.ReviewContext}
+	tests := []struct {
+		name   string
+		checks []forge.Check
+		want   gate.Result
+		nudge  bool
+	}{
+		{"GH-25_cancelled_then_a_newer_pending_run_is_pending", []forge.Check{run("ci", forge.CheckCancelled, 1, 5),
+			run("ci", forge.CheckPending, 3, 3), review(forge.CheckSuccess, 9, "")}, func() gate.Result {
+			res := runningFor(1, 0)
+			res.Pending = []string{"ci"}
+			return res
+		}(), false},
+		{"GH-25_cancelled_then_a_newer_green_run_is_green", []forge.Check{run("ci", forge.CheckCancelled, 1, 5),
+			run("ci", forge.CheckSuccess, 3, 6), review(forge.CheckSuccess, 9, "")}, green, false},
+		{"GH-25_the_latest_run_cancelled_beside_an_older_green_run_is_red", []forge.Check{run("ci", forge.CheckSuccess, 1, 2),
+			run("ci", forge.CheckCancelled, 3, 5), review(forge.CheckSuccess, 9, "")},
+			redFor(gate.CauseCI, "failed: ci cancelled"), true},
+		{"GH-25_the_latest_run_cancelled_beside_an_older_red_run_is_red", []forge.Check{run("ci", forge.CheckFailure, 1, 2),
+			run("ci", forge.CheckCancelled, 3, 5), review(forge.CheckSuccess, 9, "")},
+			redFor(gate.CauseCI, "failed: ci cancelled"), true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := gate.GitHub(openPR(tt.checks...), githubTarget())
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("verdict (-want +got):\n%s", diff)
+			}
+			if nudged := got.Verdict == gate.Red && got.Cause == gate.CauseCI; nudged != tt.nudge {
+				t.Errorf("fix nudge = %v, want %v", nudged, tt.nudge)
+			}
+		})
+	}
+}
