@@ -17,7 +17,6 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/forge/github"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
@@ -36,6 +35,7 @@ type forges struct {
 	log    *slog.Logger
 	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
 	projects map[string]string
+	required requiredCache
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
 	mirrors *mirrorRuns
 }
@@ -135,27 +135,6 @@ func newScrubber(r config.Redaction) (*forge.Scrubber, error) {
 		return nil, fmt.Errorf("fix redaction in fanin.yaml: %w", err)
 	}
 	return s, nil
-}
-
-// For returns the forge reader and gate target of PR pr of p.
-func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
-	client, kind, err := f.res.For(p.Name)
-	if err != nil {
-		return nil, gate.Target{}, err
-	}
-	repo, err := f.repo(ctx, p)
-	if err != nil {
-		return nil, gate.Target{}, err
-	}
-	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Required: p.Gate.RequiredChecks,
-		Now: f.clock.Now()}
-	if p.Quality != nil {
-		t.GuardPaths = p.Quality.GuardPaths
-	}
-	if kind == forge.KindGitea {
-		t.Mirror = f.mirrors.For(p)
-	}
-	return client, t, nil
 }
 
 // BaseChecks reads the head of p's base branch and its checks (SCENARIOS MG-8).

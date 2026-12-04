@@ -30,7 +30,9 @@ var (
 	}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
 	headMovedMarkers = []string{"Head branch was modified"}
-	notFoundMarkers  = []string{
+	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
+	mergePolicyMarkers = []string{"base branch policy prohibits the merge"}
+	notFoundMarkers    = []string{
 		"HTTP 404", "Could not resolve to a", "no pull requests found", "Reference does not exist",
 	}
 )
@@ -86,6 +88,8 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, headMovedMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
+	case containsAny(tail, mergePolicyMarkers):
+		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
 	case containsAny(tail, notFoundMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
 	default:

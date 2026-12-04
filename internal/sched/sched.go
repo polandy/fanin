@@ -167,6 +167,8 @@ type Scheduler struct {
 	// given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
+	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
+	policyRefused map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
@@ -206,7 +208,7 @@ func New(d Deps) (*Scheduler, error) {
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
-		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
+		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},

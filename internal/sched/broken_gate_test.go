@@ -20,7 +20,7 @@ const unpostedCheck = "deploy"
 func brokenGateConfig() config.Config {
 	cfg := mergeConfig()
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-		MaxWaits: 1, MaxWatchFailures: 1}}
+		MaxWaits: 1, MaxWatchFailures: 1, RequiredWait: config.Duration(15 * time.Minute)}}
 	gamma := cfg.Projects[0]
 	gamma.Name, gamma.Path = projGamma, pathGamma
 	cfg.Projects = append(cfg.Projects, gamma)
@@ -74,7 +74,7 @@ func TestBrokenGate(t *testing.T) {
 				}
 				return r
 			}},
-		{"GH-20_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never posted",
+		{"GH-20_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never started",
 			func(t *testing.T) *mergeRig {
 				r := prRig(t, brokenGateConfig(), unpostedPR())
 				r.withOwner()
@@ -85,7 +85,7 @@ func TestBrokenGate(t *testing.T) {
 				r.advance(30 * time.Minute)
 				return r
 			}},
-		{"GH-20_an_analysis_PR_with_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never posted",
+		{"GH-20_an_analysis_PR_with_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never started",
 			func(t *testing.T) *mergeRig {
 				r := prRig(t, brokenGateConfig(), unpostedPR())
 				r.withOwner()

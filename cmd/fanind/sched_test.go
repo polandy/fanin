@@ -204,6 +204,7 @@ const (
 	ghDoneAt     = "2026-11-25T09:05:00Z"
 	ghReviewAt   = "2026-11-25T09:06:00Z"
 	gitBin       = "git"
+	ghAPI        = "api"
 	baseBranch   = "main"
 	notARepo     = "fatal: not a git repository"
 	ghHeadBranch = "feat/x"
@@ -218,9 +219,11 @@ const (
 var (
 	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, ghViewFields}
-	baseArgv   = []string{"gh", "api", "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
+	baseArgv   = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
-	origin = testutil.Reply{Stdout: "git@github.com:" + ghRepo + ".git\n"}
+	rulesArgv      = []string{"gh", ghAPI, "repos/" + ghRepo + "/rules/branches/main"}
+	protectionArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/branches/main/protection/required_status_checks"}
+	origin         = testutil.Reply{Stdout: "git@github.com:" + ghRepo + ".git\n"}
 )
 
 // ghView is the gh pr view answer for PR 7 of beta whose ci check ended with conclusion and whose review passed.
@@ -247,6 +250,12 @@ func forgeSeam(t *testing.T, dir string, env map[string]string) (*forges, config
 	return f, cfg, r, err
 }
 
+// expectUnprotected scripts the required-checks reads of an unprotected main.
+func expectUnprotected(r *testutil.RecordingRunner) {
+	r.Expect(rulesArgv, testutil.Reply{Stdout: "[]"})
+	r.Expect(protectionArgv, testutil.Reply{ExitCode: 1, Stderr: "Branch not protected (HTTP 404)"})
+}
+
 func betaOf(t *testing.T, cfg config.Config) config.Project {
 	t.Helper()
 	p, ok := cfg.Project(projectBeta)
@@ -271,6 +280,7 @@ func TestDaemonForges(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.Expect(originArgv, origin)
+			expectUnprotected(r)
 			r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
 			reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 			if err != nil {
@@ -294,6 +304,7 @@ func TestDaemonForges(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, origin)
+		expectUnprotected(r)
 		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
 		reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 		if err != nil {
