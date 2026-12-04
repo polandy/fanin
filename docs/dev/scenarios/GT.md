@@ -68,3 +68,19 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
 - Gitea calls go through the MCP (`python3 -I gitea_mcp.py`); the token stays in gitea-mcp.
 - Source: `lib.sh gitea()`. Test: `gitea-gate.sh`. Mark: CHANGES.
   The Go `forge/gitea` client must keep the token out of fanin's logs and config dumps.
+
+**GT-11**
+- Given: a Gitea project with `quality.mirror` (`Target.Mirror` set).
+- Then: fanind fetches the PR head, runs the mirror there and uses it as the CI verdict instead of the forge's
+  statuses; the `fanin/review` and `fanin/scope` statuses still count. Passed with a ready review is `GREEN`, which
+  auto-merges (MG-13); a red mirror is RED, cause `ci`, with `mirror log: <end of output>`; no review is RED
+  `no_review`, one that is not ready RED `review`. A project without `quality.mirror` keeps GT-3 to GT-5.
+- The same head runs the mirror once; a new head runs it again.
+- Source: owner decision Q-26. Test: `internal/gate/mirror_test.go`, `cmd/fanind/mirror_test.go`. Mark: CHANGES (new).
+
+**GT-12**
+- Given: the mirror of GT-11 cannot run, or the PR cannot merge.
+- Then: a failed fetch or checkout, or a mirror past its timeout, is an error wrapping `ErrUnreadable`, never a
+  verdict, and is not remembered. A PR that is closed, aims at another base or conflicts is RED without a mirror
+  run. An unreadable PR runs none.
+- Source: owner decision Q-26. Test: `internal/gate/mirror_test.go`, `cmd/fanind/mirror_test.go`. Mark: CHANGES (new).

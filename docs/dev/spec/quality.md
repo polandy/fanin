@@ -67,7 +67,7 @@ it is an error (QL-2). `config effective` prints it with its defaults filled in 
   blocks the gate, never passes it (fail closed). Built for the worker side (QL-4): with `quality.mirror` the verify tier of the
   project (`fanin_verify` and the push guard hook) is that one command, a step named `mirror` that wins over
   `verify` steps, and the worker prompt names it instead of "what CLAUDE.md names". A project without `quality`
-  keeps its `verify` steps and the old prompt text. The gate side is still to build.
+  keeps its `verify` steps and the old prompt text. The gate side is built for Gitea projects (GT-11, GT-12, [gate](gate.md)); a GitHub project's CI runs the mirror itself.
 - **Report** (QL-5): fanin reads `quality-report.json` from the head's artifact `report`; a missing or unparsable
   report is an error, not a pass.
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
