@@ -3,6 +3,8 @@ package owner
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -568,6 +570,139 @@ func TestStuckCIHold(t *testing.T) {
 		e.to(t, "", model.TaskCanceled)
 		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || asked {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
+		}
+	})
+}
+
+// ciNothing holds t1 as the fix task of a ci hold, reports nothing on r1 and asks about the needs_owner task; it
+// returns the hold and question IDs.
+func (e *env) ciNothing(t *testing.T) (string, string) {
+	t.Helper()
+	var hold string
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		if hold, err = tx.SetHold(ctx, model.Hold{Project: proj, Kind: model.HoldCI, Reason: "fix red CI on main",
+			FixTask: taskID}); err != nil {
+			return err
+		}
+		if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
+			return err
+		}
+		if err := tx.SetRunResult(ctx, runID, model.Result{Kind: model.ResultNothing, Text: "head commit only"}); err != nil {
+			return err
+		}
+		return tx.SetRunState(ctx, runID, model.RunReported, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays")
+	})
+	if err != nil || !asked {
+		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
+	}
+	qs := e.openOf(t, taskID)
+	if len(qs) != 1 {
+		t.Fatalf("questions = %+v, want one", qs)
+	}
+	return hold, qs[0].ID
+}
+
+func TestStuckCIFixNothing(t *testing.T) {
+	t.Run("MG-17_a_fix_task_that_reports_nothing_is_asked_lift_requeue_or_keep_with_lift_recommended", func(t *testing.T) {
+		e := newEnv(t)
+		e.ciNothing(t)
+		q := e.openOf(t, taskID)[0]
+		want := []string{StuckLiftCIHold, StuckRequeueCIFix, StuckKeepCIHold}
+		if d := cmp.Diff(want, labelsOf(q)); d != "" {
+			t.Errorf("options (-want +got):\n%s", d)
+		}
+		if q.Recommended != 0 {
+			t.Errorf("recommended = %d, want 0 (lift)", q.Recommended)
+		}
+		if !q.Options[1].FreeText {
+			t.Errorf("option %q must take the hint as text", StuckRequeueCIFix)
+		}
+	})
+	t.Run("MG-17_lift_ci_hold_lifts_the_hold_and_closes_the_question", func(t *testing.T) {
+		e := newEnv(t)
+		hold, q := e.ciNothing(t)
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		if hs := e.activeHolds(t); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+		if d := cmp.Diff([]string{"ci hold " + hold + " lifted"}, e.events(t, model.EventHoldLifted)); d != "" {
+			t.Errorf("hold_lifted (-want +got):\n%s", d)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+	t.Run("MG-17_keep_ci_hold_keeps_the_hold", func(t *testing.T) {
+		e := newEnv(t)
+		_, q := e.ciNothing(t)
+		if _, err := e.svc.Answer(context.Background(), taskID, "3", Ref{QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		if hs := e.activeHolds(t); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+	})
+	t.Run("MG-17_requeue_fix_queues_the_task_again_with_the_hint_and_keeps_the_hold", func(t *testing.T) {
+		e := newEnv(t)
+		_, q := e.ciNothing(t)
+		if _, err := e.svc.AnswerText(context.Background(), taskID, "", "check the trailer hook", Ref{QuestionID: q}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.task(t, taskID).State; got != model.TaskQueued {
+			t.Errorf("state = %s, want queued", got)
+		}
+		if got := e.events(t, model.EventTaskResumed); len(got) != 1 || !strings.Contains(got[0], "check the trailer hook") {
+			t.Errorf("task_resumed = %q, want one naming the hint", got)
+		}
+		if hs := e.activeHolds(t); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the hold kept", hs)
+		}
+	})
+	t.Run("MG-17_requeue_fix_without_a_hint_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		_, q := e.ciNothing(t)
+		_, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: q})
+		if !errors.Is(err, ErrInvalidAnswer) {
+			t.Errorf("err = %v, want ErrInvalidAnswer", err)
+		}
+		if got := e.task(t, taskID).State; got != model.TaskNeedsOwner {
+			t.Errorf("state = %s, want needs_owner", got)
+		}
+	})
+	t.Run("MG-17_fanin_never_auto_answers_it", func(t *testing.T) {
+		e := newEnv(t)
+		_, q := e.ciNothing(t)
+		if err := e.svc.AutoAnswer(context.Background(), q); !errors.Is(err, ErrAutoRefused) {
+			t.Errorf("AutoAnswer = %v, want ErrAutoRefused", err)
+		}
+	})
+	t.Run("MG-17_a_needs_owner_fix_task_whose_run_found_a_defect_keeps_the_generic_options", func(t *testing.T) {
+		e := newEnv(t)
+		e.reportPR(t)
+		e.waitOwner(t)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: proj, Kind: model.HoldCI, Reason: "x", FixTask: taskID})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		q, err := e.st.OpenTaskQuestion(context.Background(), taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(labelsOf(q), StuckRequeueCIFix) {
+			t.Errorf("options = %v, want no ci-fix options for a run that reported a PR", labelsOf(q))
 		}
 	})
 }

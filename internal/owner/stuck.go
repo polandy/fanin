@@ -36,6 +36,8 @@ const (
 	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
 	StuckKeepCIHold = "keep ci hold"
 	StuckLiftCIHold = "lift ci hold"
+	// StuckRequeueCIFix queues the fix task of a ci hold again with the owner's hint (MG-17).
+	StuckRequeueCIFix = "requeue fix"
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -260,6 +262,13 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return q, false, err
 			}
+			if h, ok, err := ciHoldOf(ctx, tx, task.ID); err != nil {
+				return q, false, err
+			} else if ok && reportedNothing(run) {
+				q.Question = fmt.Sprintf("%s found no code defect for %s hold %s: %s", task.ID, h.Kind, h.ID, h.Reason)
+				q.Options = ciNothingOptions()
+				return q, true, nil
+			}
 			if reportedPR(run) {
 				labels = []string{StuckRetryGate, StuckResume}
 			}
@@ -342,6 +351,15 @@ func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Tas
 	return slices.DeleteFunc(all, func(t model.Task) bool {
 		return t.State != model.TaskQueued || !slices.Contains(t.After, task.ID)
 	}), nil
+}
+
+// ciNothingOptions are the options of a ci fix task that reported nothing; lifting is the recommended first one.
+func ciNothingOptions() []model.Option {
+	return []model.Option{
+		{Label: StuckLiftCIHold, Description: "lift the hold; the next merge clears a red base no code fix can"},
+		{Label: StuckRequeueCIFix, Description: "queue the fix task again with your hint as text", FreeText: true},
+		{Label: StuckKeepCIHold, Description: "keep the hold as it is"},
+	}
 }
 
 func options(labels ...string) []model.Option {
