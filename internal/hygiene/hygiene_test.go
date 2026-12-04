@@ -18,6 +18,8 @@ const (
 	branch    = "feat/7-add-widget"
 	base      = "main"
 	remoteBr  = "origin/main"
+	remoteHd  = "origin/" + branch
+	ownerTree = "/work/widget-9-continue"
 	taskText  = "add the widget"
 	goodTitle = "feat: add the widget"
 )
@@ -87,10 +89,14 @@ func TestTidy(t *testing.T) {
 	ctx := context.Background()
 	fetch := func(r *testutil.RecordingRunner) {
 		r.Expect(git(checkout, "worktree", "list", "--porcelain"), listing())
-		r.Expect(git(tree, "fetch", "origin", base), testutil.Reply{})
+		r.Expect(git(tree, "fetch", "origin", base, branch), testutil.Reply{})
+	}
+	fetch2 := func(r *testutil.RecordingRunner) {
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"), listing())
+		r.Expect(git(tree, "fetch", "origin", base, branch), testutil.Reply{})
 	}
 	behind := func(r *testutil.RecordingRunner, n string) {
-		r.Expect(git(tree, "rev-list", "--count", "HEAD.."+remoteBr), testutil.Reply{Stdout: n + "\n"})
+		r.Expect(git(tree, "rev-list", "--count", remoteHd+".."+remoteBr), testutil.Reply{Stdout: n + "\n"})
 	}
 
 	t.Run("PH-1_a_bad_title_is_rewritten_from_the_task_title", func(t *testing.T) {
@@ -141,6 +147,7 @@ func TestTidy(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		fetch(r)
 		behind(r, "3")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
@@ -154,6 +161,7 @@ func TestTidy(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		fetch(r)
 		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 1, Stderr: "CONFLICT"})
 		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{Stdout: "abc\n"})
 		r.Expect(git(tree, "merge", "--abort"), testutil.Reply{})
@@ -168,6 +176,7 @@ func TestTidy(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		fetch(r)
 		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 128, Stderr: "local changes"})
 		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{ExitCode: 1})
 		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
@@ -177,16 +186,115 @@ func TestTidy(t *testing.T) {
 		}
 	})
 
-	t.Run("PH-4_a_refused_push_is_reported_once_and_never_retried", func(t *testing.T) {
+	t.Run("PH-7_a_push_refused_again_after_the_retry_is_reported", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		fetch(r)
 		behind(r, "2")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "rejected"})
+		fetch2(r)
+		behind(r, "2")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "rejected"})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		r.Done()
 		if !errors.Is(err, hygiene.ErrPush) || rep.Merged {
 			t.Fatalf("Run = %+v, %v; want ErrPush and no merge reported", rep, err)
+		}
+	})
+
+	t.Run("PH-5_the_remote_head_is_merged_into_the_local_branch_before_the_base", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || !rep.Merged {
+			t.Fatalf("Run = %+v, %v; want the remote head merged first", rep, err)
+		}
+	})
+
+	t.Run("PH-5_a_conflict_between_local_branch_and_remote_head_is_reported_unpushed", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{ExitCode: 1, Stderr: "CONFLICT"})
+		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{Stdout: "abc\n"})
+		r.Expect(git(tree, "merge", "--abort"), testutil.Reply{})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || !rep.Conflict || rep.Merged {
+			t.Fatalf("Run = %+v, %v; want a conflict and no push", rep, err)
+		}
+	})
+
+	t.Run("PH-5_the_worktree_of_the_task_that_owns_the_pr_is_used", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git(checkout, "worktree", "list", "--porcelain"), testutil.Reply{Stdout: "worktree " + checkout +
+			"\nbranch refs/heads/main\n\nworktree " + tree + "\nbranch refs/heads/" + branch + "\n\nworktree " +
+			ownerTree + "\nbranch refs/heads/feat/9-continue\n"})
+		r.Expect(git(ownerTree, "fetch", "origin", base, branch), testutil.Reply{})
+		r.Expect(git(ownerTree, "rev-list", "--count", remoteHd+".."+remoteBr), testutil.Reply{Stdout: "1\n"})
+		r.Expect(git(ownerTree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(ownerTree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(ownerTree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
+		req := request(goodTitle)
+		req.TaskID = "widget-9"
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, req)
+		r.Done()
+		if err != nil || !rep.Merged {
+			t.Fatalf("Run = %+v, %v; want the owner's worktree used", rep, err)
+		}
+	})
+
+	t.Run("PH-6_a_remote_head_that_contains_the_base_is_left_alone", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "0")
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want no merge and no push", rep, err)
+		}
+	})
+
+	t.Run("PH-7_a_rejected_push_fetches_again_and_retries_once", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "non-fast-forward"})
+		fetch2(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || !rep.Merged {
+			t.Fatalf("Run = %+v, %v; want the retry to push", rep, err)
+		}
+	})
+
+	t.Run("PH-7_a_retry_that_finds_the_base_already_in_the_remote_head_is_no_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "1")
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "non-fast-forward"})
+		fetch2(r)
+		behind(r, "0")
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if err != nil || rep.Changed() {
+			t.Fatalf("Run = %+v, %v; want no error and no change", rep, err)
 		}
 	})
 
@@ -204,7 +312,7 @@ func TestTidy(t *testing.T) {
 	t.Run("PH-2_a_fetch_that_fails_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(git(checkout, "worktree", "list", "--porcelain"), listing())
-		r.Expect(git(tree, "fetch", "origin", base), testutil.Reply{ExitCode: 128})
+		r.Expect(git(tree, "fetch", "origin", base, branch), testutil.Reply{ExitCode: 128})
 		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		if !errors.Is(err, hygiene.ErrGit) {
 			t.Fatalf("err = %v, want ErrGit", err)

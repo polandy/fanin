@@ -64,8 +64,10 @@ type Titles interface {
 
 // Request is one PR to tidy: head is the PR as the scheduler read it.
 type Request struct {
-	Project   config.Project
-	Repo      string
+	Project config.Project
+	Repo    string
+	// TaskID is the task that owns the PR now; its worktree is preferred over the branch's checkout.
+	TaskID    string
 	Head      forge.PR
 	TaskTitle string
 }
