@@ -184,3 +184,73 @@ func TestHeadReaderPatches(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS MG-16
+func TestWaitsOnSomething(t *testing.T) {
+	const id model.TaskID = "a1"
+	h := newHarness(t, mergeConfig())
+	s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+		slotWaits: map[model.TaskID]*slotWait{}}
+	tests := []struct {
+		name  string
+		setup func()
+		armed map[model.TaskID]bool
+		want  bool
+	}{
+		{"MG-16_an_idle_task_with_nothing_pending_waits_on_nothing", func() {}, nil, false},
+		{"MG-16_a_worker_turn_moves_it_on", func() { s.busy[id] = turnRunning }, nil, true},
+		{"MG-16_an_armed_timer_moves_it_on", func() {}, map[model.TaskID]bool{id: true}, true},
+		{"MG-16_a_slot_wait_moves_it_on", func() { s.slotWaits[id] = &slotWait{} }, nil, true},
+		{"MG-16_a_held_merge_moves_it_on", func() { s.held[id] = mergeJob{} }, nil, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clear(s.busy)
+			clear(s.held)
+			clear(s.slotWaits)
+			tc.setup()
+			if got := s.waitsOnSomething(t.Context(), id, tc.armed); got != tc.want {
+				t.Errorf("waitsOnSomething = %v, want %v", got, tc.want)
+			}
+		})
+	}
+	t.Run("MG-14_a_fix_task_with_no_held_merge_restarts_nothing", func(t *testing.T) {
+		if err := s.retryFixHeld(t.Context(), id); err != nil {
+			t.Errorf("retryFixHeld = %v, want nil", err)
+		}
+	})
+	t.Run("MG-16_a_task_without_a_verdict_has_none", func(t *testing.T) {
+		if _, ok, err := s.latestVerdict(t.Context(), id); ok || err != nil {
+			t.Errorf("latestVerdict = %v, %v; want none", ok, err)
+		}
+	})
+}
+
+// see SCENARIOS MG-16
+func TestGatedUnreadableStore(t *testing.T) {
+	t.Run("MG-16_an_unreadable_store_is_an_error_never_a_verdict", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+			slotWaits: map[model.TaskID]*slotWait{}}
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		p := config.Project{Name: projAlpha}
+		s.d.Owner = h.withOwner()
+		if err := s.askGated(t.Context(), p, "a1", "text"); err == nil {
+			t.Error("askGated on a closed store = nil, want an error")
+		}
+		if err := s.closeGated(t.Context(), "a1"); err == nil {
+			t.Error("closeGated on a closed store = nil, want an error")
+		}
+		if err := s.watchGated(t.Context(), p); err == nil {
+			t.Error("watchGated on a closed store = nil, want an error")
+		}
+		if _, _, err := s.latestVerdict(t.Context(), "a1"); err == nil {
+			t.Error("latestVerdict on a closed store = nil, want an error")
+		}
+		if !s.waitsOnSomething(t.Context(), "a1", nil) {
+			t.Error("waitsOnSomething with an unreadable lease = false, want true: fail closed")
+		}
+	})
+}
