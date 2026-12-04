@@ -165,26 +165,29 @@ func (t Tidy) abort(ctx context.Context, dir string, mergeErr error) error {
 	return nil
 }
 
-// worktreeOf is the path of the worktree of task, else of the one that has branch checked out, or "" when none.
+// worktreeOf is the path of the worktree that has branch checked out, or "" when none has; when the task's own
+// worktree is among the candidates it wins. A worktree on another branch is never used.
 func (t Tidy) worktreeOf(ctx context.Context, p config.Project, branch, task string) (string, error) {
 	out, err := t.git(ctx, p.Path, "worktree", "list", "--porcelain")
 	if err != nil {
 		return "", err
 	}
-	owner, byBranch := worktree.Prefix(p, task), ""
+	owner, found := worktree.Prefix(p, task), ""
 	var dir string
 	for _, line := range strings.Split(out, "\n") {
 		switch {
 		case strings.HasPrefix(line, keyWorktree):
 			dir = filepath.Clean(strings.TrimPrefix(line, keyWorktree))
+		case line == keyBranch+headsRef+branch:
 			if task != "" && worktree.Owns(owner, dir) {
 				return dir, nil
 			}
-		case line == keyBranch+headsRef+branch && byBranch == "":
-			byBranch = dir
+			if found == "" {
+				found = dir
+			}
 		}
 	}
-	return byBranch, nil
+	return found, nil
 }
 
 func (t Tidy) git(ctx context.Context, dir string, args ...string) (string, error) {

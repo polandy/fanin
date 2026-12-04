@@ -159,8 +159,8 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
 - **Title.** A title that fails `^<type>(\(scope\))?!?: \S` (types of `worktree.Types`) is set through the forge's
   `SetTitle` (`gh pr edit`, Gitea `PATCH /pulls/{n}`) to `hygiene.Rewrite`: the task title when it already matches,
   else `<type>: <task title>` with the head branch's type or `feat`.
-- **Behind base.** In the worktree of the task that owns the PR now (`worktree.Prefix`; else the one that has the
-  head branch), `git fetch origin <base> <branch>`. When `origin/<base>` is already in `origin/<branch>` nothing is
+- **Behind base.** In the worktree of the task that owns the PR now (`worktree.Prefix`), provided it has the head
+  branch checked out, else the one that has it, `git fetch origin <base> <branch>`. When `origin/<base>` is already in `origin/<branch>` nothing is
   done (PH-6). Otherwise the remote head is merged into the local branch first (`git merge --no-edit
   origin/<branch>`, a fast-forward when possible, never a reset or rebase; PH-5), then `origin/<base>`, then
   `git push origin HEAD:refs/heads/<branch>`. A refused push fetches again and runs the whole sequence once more
@@ -171,5 +171,5 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   any CI check PENDING `no checks`, never green.
 
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
-head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or `ErrPush` (a push refused twice); the
-scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.
+head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
+`ErrPush` (a push refused twice); the scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.
