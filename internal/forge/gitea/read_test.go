@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -338,4 +339,28 @@ func TestPatches(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCommits(t *testing.T) {
+	t.Run("MG-6_reads_the_commit_messages", func(t *testing.T) {
+		f := newFake(t)
+		f.on("GET /api/v1/repos/acme/widget/pulls/42/commits", reply(http.StatusOK, []map[string]any{
+			{"commit": map[string]any{"message": "feat: a"}},
+			{"commit": map[string]any{"message": "fix: b\n\nSpec-Unchanged: no spec"}},
+		}))
+		got, err := f.client(t).Commits(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"feat: a", "fix: b\n\nSpec-Unchanged: no spec"}; !slices.Equal(got, want) {
+			t.Errorf("Commits = %q, want %q", got, want)
+		}
+	})
+	t.Run("MG-6_an_unreadable_answer_is_an_error", func(t *testing.T) {
+		f := newFake(t)
+		f.on("GET /api/v1/repos/acme/widget/pulls/42/commits", raw(http.StatusOK, `[{"commit":`))
+		if _, err := f.client(t).Commits(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("Commits = %v, want ErrUnreadable", err)
+		}
+	})
 }
