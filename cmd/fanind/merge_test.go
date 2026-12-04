@@ -29,7 +29,7 @@ const deployCmd = "./deploy"
 var mergeArgv = []string{"gh", "pr", "merge", "7", ghRepoFlag, ghRepo, "--squash", "--subject", "feat: x (#7)",
 	"--body", "", "--match-head-commit", "abc123"}
 
-var commitsArgv = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, "--json", "commits"}
+var commitsArgv = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, "commits"}
 
 // commitsJSON is the gh pr view commits answer for one commit per JSON-escaped message.
 func commitsJSON(messages ...string) string {

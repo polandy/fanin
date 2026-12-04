@@ -15,7 +15,7 @@ import (
 const comparePath = "GET /api/v1/repos/acme/widget/compare/main...feat/widget"
 
 func commit(sha, message string) map[string]any {
-	return map[string]any{keySHA: sha, "commit": map[string]any{"message": message}}
+	return map[string]any{keySHA: sha, keyCommit: map[string]any{"message": message}}
 }
 
 func squash(t *testing.T) forge.MergeRequest {
