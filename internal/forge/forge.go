@@ -62,8 +62,10 @@ const (
 
 // Check is one check run or commit status on the PR head.
 type Check struct {
-	Name  string
-	State CheckState
+	Name string
+	// Workflow is the workflow of a check run; empty for a commit status.
+	Workflow string
+	State    CheckState
 	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
 	// StartedAt is when a check run started, whatever its state; zero for a commit status or a queued run.

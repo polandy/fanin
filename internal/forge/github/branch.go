@@ -21,7 +21,7 @@ var rollupFields = fmt.Sprintf(`statusCheckRollup {
     pageInfo { hasNextPage }
     nodes {
       __typename
-      ... on CheckRun { name status conclusion startedAt completedAt }
+      ... on CheckRun { name checkSuite { workflowRun { workflow { name } } } status conclusion startedAt completedAt }
       ... on StatusContext { context state createdAt description }
     }
   }
@@ -151,5 +151,5 @@ func convertRollup(rollup *rollupJSON, what string) ([]forge.Check, error) {
 		}
 		checks = append(checks, ch)
 	}
-	return checks, nil
+	return forge.LatestPerCheck(checks), nil
 }

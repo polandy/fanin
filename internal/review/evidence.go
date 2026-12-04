@@ -44,7 +44,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		pr.HeadSHA)
 	failed := false
 	n := 0
-	for _, c := range pr.Checks {
+	for _, c := range forge.LatestPerCheck(pr.Checks) {
 		if c.Name == gate.ReviewContext {
 			continue
 		}
