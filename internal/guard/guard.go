@@ -156,7 +156,13 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 		own = strings.TrimSpace(out)
 	}
 	for _, c := range leases {
-		for _, dst := range c.pushTargets(own) {
+		targets := c.pushTargets(own)
+		if len(targets) == 0 || c.has(flagAll, flagMirror, flagTags, flagPrune) {
+			log.WarnContext(ctx, "guard: force push without an explicit own-branch refspec denied")
+			return denyAnswer(fmt.Sprintf("fanin: a force push needs an explicit refspec of your own branch: "+
+				"git push --force-with-lease origin %s (no --all, --mirror, --tags or --prune)", own)), true
+		}
+		for _, dst := range targets {
 			switch {
 			case dst == p.Base:
 				log.WarnContext(ctx, "guard: force push to the base branch denied", "branch", dst)

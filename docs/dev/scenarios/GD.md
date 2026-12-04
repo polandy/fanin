@@ -35,7 +35,8 @@
 **GD-6**
 - Given: a Claude worker runs `git push` with `--force-with-lease` or `--force-if-includes`.
 - Then: the guard hook lets it through (and runs the verify tier) only when every pushed branch is the task's own
-  branch (`HEAD` and `refs/heads/` count as it; no refspec pushes the current branch). `--force`, `-f` (also in a
+  branch (`HEAD` and `refs/heads/` count as it); a lease push with no refspec, `--all`, `--mirror`, `--tags` or `--prune`
+  is denied. `--force`, `-f` (also in a
   short-flag group), a `+refspec`, the base branch and any other branch are denied with the cause, before verify
   runs; an unreadable branch is a denial. `git rebase` is no longer denied. A rewritten head (the reviewed head no
   longer an ancestor) has no review status, so the gate is RED `no review` until fanind has reviewed it; the merge

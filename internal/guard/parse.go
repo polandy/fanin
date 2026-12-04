@@ -72,6 +72,10 @@ const (
 	flagIfIncludes = "--force-if-includes"
 	prefixHeads    = "refs/heads/"
 	refHead        = "HEAD"
+	flagAll        = "--all"
+	flagMirror     = "--mirror"
+	flagTags       = "--tags"
+	flagPrune      = "--prune"
 )
 
 // forceKind says how a push call forces: plainForce is a rewrite without a lease, leaseForce one with it.
