@@ -108,7 +108,7 @@ func fillStatus(t *testing.T, st *store.Store) {
 
 func statusRun(t *testing.T, url string, args ...string) (int, []string, string) {
 	t.Helper()
-	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, append([]string{"status"}, args...)...)
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, append([]string{"status"}, args...)...)
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	if len(lines) > 0 && strings.HasPrefix(lines[0], buildLinePrefix) {
 		lines = lines[1:]
@@ -119,7 +119,7 @@ func statusRun(t *testing.T, url string, args ...string) (int, []string, string)
 // see SCENARIOS BV-2: status leads with the daemon's version and commit.
 func TestStatusBuild(t *testing.T) {
 	_, _, url := startDaemon(t)
-	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "status")
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "status")
 	if code != cli.ExitOK {
 		t.Fatalf("exit %d, stderr %s", code, errOut)
 	}
@@ -266,7 +266,7 @@ func TestStatus(t *testing.T) {
 		srv := httptest.NewServer(nil)
 		url := srv.URL
 		srv.Close()
-		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "status")
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "status")
 		if code != cli.ExitError || out != "" {
 			t.Errorf("exit %d, stdout %q, stderr %q; want a failure and no status", code, out, errOut)
 		}

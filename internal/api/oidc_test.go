@@ -444,7 +444,7 @@ func TestUIR06SignOutClearsTheCookie(t *testing.T) {
 // see SCENARIOS UI-R06: the owner token keeps working beside OIDC, and without the oidc block sign-in is off.
 func TestUIR06BearerTokenAndNoOIDC(t *testing.T) {
 	e := newEnv(t)
-	if got := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil); got.StatusCode != http.StatusUnauthorized {
+	if got := e.do(t, http.MethodGet, "/api/v1/snapshot", "", nil); got.StatusCode != http.StatusUnauthorized {
 		t.Errorf("snapshot without a token and without oidc = %d, want 401", got.StatusCode)
 	}
 	if got := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil); got.StatusCode != http.StatusOK {

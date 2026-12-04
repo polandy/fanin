@@ -18,5 +18,5 @@ func registerHealth(r *Registry) {
 			}
 			WriteJSON(w, http.StatusOK, h)
 		})
-	}})
+	}, Auth: AuthPublic})
 }

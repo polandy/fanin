@@ -334,7 +334,7 @@ func TestRouteFromOwnFileIsServed(t *testing.T) {
 			t.Errorf("pattern %q is not registered; have %v", want, got)
 		}
 	}
-	if resp := e.do(t, http.MethodGet, "/api/v1/test/open", "", nil); resp.StatusCode != http.StatusOK {
+	if resp := e.do(t, http.MethodGet, "/api/v1/test/open", ownerToken, nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("GET /api/v1/test/open status = %d, want 200", resp.StatusCode)
 	}
 }

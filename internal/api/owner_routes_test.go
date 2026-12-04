@@ -714,7 +714,7 @@ func TestQuestionsRouteFailsClosed(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	_, err = client.New(srv.URL, "", nil).Questions(context.Background())
+	_, err = client.New(srv.URL, ownerToken, nil).Questions(context.Background())
 	wantAPIError(t, err, http.StatusInternalServerError, wire.CodeInternal)
 }
 
@@ -799,7 +799,7 @@ func TestWaitRoute(t *testing.T) {
 		}
 		srv := httptest.NewServer(h)
 		t.Cleanup(srv.Close)
-		_, err = client.New(srv.URL, "", nil).Wait(context.Background(), true, 0)
+		_, err = client.New(srv.URL, ownerToken, nil).Wait(context.Background(), true, 0)
 		wantAPIError(t, err, http.StatusInternalServerError, wire.CodeInternal)
 	})
 }

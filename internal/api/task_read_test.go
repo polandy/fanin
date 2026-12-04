@@ -77,7 +77,7 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "line one\nline two")
-	got, err := client.New(e.srv.URL, "", nil).Task(context.Background(), "t1")
+	got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
 	if err != nil {
 		t.Fatalf("Task: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestTaskReadCapsTheTail(t *testing.T) {
 	e := newEnv(t)
 	tail := strings.Repeat("old line ü\n", MaxTailBytes/5) + "newest line"
 	fillTaskRead(t, e, tail)
-	got, err := client.New(e.srv.URL, "", nil).Task(context.Background(), "t1")
+	got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
 	if err != nil {
 		t.Fatalf("Task: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestTaskReadFailures(t *testing.T) {
 			}
 		})
 	}
-	_, err := client.New(e.srv.URL, "", nil).Task(context.Background(), "nope")
+	_, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "nope")
 	var apiErr *client.Error
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 		t.Errorf("client Task(nope): %v, want a 404 *client.Error", err)
