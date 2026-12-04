@@ -76,7 +76,7 @@ func newOIDCClient(o OIDC) (*oidcClient, error) {
 		return fmt.Errorf("%w: %s", ErrBadOIDC, fmt.Sprintf(format, a...))
 	}
 	iss, err := url.Parse(o.Issuer)
-	if err != nil || iss.Host == "" || (iss.Scheme != "https" && !(iss.Scheme == "http" && isLoopback(iss.Hostname()))) {
+	if err != nil || iss.Host == "" || (iss.Scheme != "https" && (iss.Scheme != "http" || !isLoopback(iss.Hostname()))) {
 		return nil, bad("issuer %q must be an https URL (http only for a loopback host); set oidc.issuer", o.Issuer)
 	}
 	if o.ClientID == "" || o.ClientSecret == "" {

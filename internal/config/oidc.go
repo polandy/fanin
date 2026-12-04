@@ -29,7 +29,7 @@ func (t tree) checkOIDC(o *OIDC) error {
 		return nil
 	}
 	path := t.path(fileFanin)
-	if u, err := url.Parse(o.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) {
+	if u, err := url.Parse(o.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !isLoopbackHost(u.Hostname()))) {
 		return refErr(path, "/oidc/issuer", o.Issuer, ruleOIDC, "not an https URL",
 			"use the provider's https issuer URL (http only for localhost)")
 	}

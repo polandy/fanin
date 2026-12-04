@@ -32,11 +32,11 @@ func TestOIDC(t *testing.T) {
 		name, body string
 		want       []string
 	}{
-		{"nobody_allowed", oidcYAML, []string{"/oidc"}},
+		{"nobody_allowed", oidcYAML, []string{oidcPtr}},
 		{"empty_allowed_list", oidcYAML + "  allowed_emails: []\n", []string{"/oidc/allowed_emails"}},
 		{"missing_issuer", "oidc:\n  client_id: f\n  client_secret_file: /s\n  redirect_url: https://x.example/auth/callback\n  allowed_emails: [a@b.c]\n",
-			[]string{"/oidc", "issuer"}},
-		{"unknown_key", oidcYAML + "  allowed_emails: [a@b.c]\n  client_secret: inline\n", []string{"/oidc", "client_secret"}},
+			[]string{oidcPtr, "issuer"}},
+		{"unknown_key_inline_secret", oidcYAML + "  allowed_emails: [a@b.c]\n  client_secret: inline\n", []string{oidcPtr, "client_secret"}},
 		{"http_issuer", strings.Replace(oidcYAML, "https://id.example.com", "http://id.example.com", 1) +
 			"  allowed_emails: [a@b.c]\n", []string{"/oidc/issuer", "http://id.example.com", ruleOIDC}},
 		{"relative_secret_file", strings.Replace(oidcYAML, "/etc/fanin/oidc-secret", "oidc-secret", 1) +
@@ -69,3 +69,6 @@ func TestKeepRestartOnlyOIDC(t *testing.T) {
 		t.Errorf("Diff = %v, want oidc as restart-only", d)
 	}
 }
+
+// oidcPtr is the JSON pointer of the oidc block in a config error.
+const oidcPtr = "/oidc"

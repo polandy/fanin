@@ -21,6 +21,7 @@ const (
 	fakeClientID     = "fanin-ui"
 	fakeClientSecret = "fake-client-secret"
 	fakeKeyID        = "k1"
+	fakeSubject      = "sub-owner"
 	fakeRedirect     = "http://fanin.test/auth/callback"
 )
 
@@ -144,7 +145,7 @@ func (f *fakeIdP) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := f.now()
-	c := map[string]any{"iss": f.srv.URL, "aud": fakeClientID, "sub": "sub-owner", "email": "owner@example.com",
+	c := map[string]any{"iss": f.srv.URL, "aud": fakeClientID, "sub": fakeSubject, "email": "owner@example.com",
 		"email_verified": true, "nonce": req.nonce, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix()}
 	if claims != nil {
 		claims(c)

@@ -119,16 +119,16 @@ func TestUIR06ReadsNeedAnOwner(t *testing.T) {
 			if got := o.b.get(path, nil); got.StatusCode != http.StatusUnauthorized || decodeError(t, got).Code != "unauthorized" {
 				t.Errorf("without credentials = %d %s, want 401 unauthorized", got.StatusCode, got.Body)
 			}
-			if got := o.b.get(path, map[string]string{"Authorization": "Bearer wrong"}); got.StatusCode != http.StatusUnauthorized {
+			if got := o.b.get(path, map[string]string{headerAuthorization: "Bearer wrong"}); got.StatusCode != http.StatusUnauthorized {
 				t.Errorf("wrong bearer token = %d, want 401", got.StatusCode)
 			}
-			if got := o.b.get(path, map[string]string{"Authorization": "Basic " + ownerToken}); got.StatusCode != http.StatusUnauthorized {
+			if got := o.b.get(path, map[string]string{headerAuthorization: "Basic " + ownerToken}); got.StatusCode != http.StatusUnauthorized {
 				t.Errorf("a non-bearer header = %d, want 401", got.StatusCode)
 			}
 		})
 	}
 	for _, path := range []string{"/api/v1/snapshot", "/api/v1/tasks", "/metrics", "/api/v1/test/open"} {
-		if got := o.b.get(path, map[string]string{"Authorization": "Bearer " + ownerToken}); got.StatusCode != http.StatusOK {
+		if got := o.b.get(path, map[string]string{headerAuthorization: "Bearer " + ownerToken}); got.StatusCode != http.StatusOK {
 			t.Errorf("GET %s with the owner token = %d %s, want 200", path, got.StatusCode, got.Body)
 		}
 	}
@@ -227,7 +227,8 @@ func TestUIR06StateAndNonceMismatchAreRefused(t *testing.T) {
 		o := newOIDCEnv(t, nil)
 		start := o.b.get(LoginPath, nil)
 		cb := o.idp.authorize(start.Header.Get("Location"))
-		cb = cb[:strings.Index(cb, "&state=")] + "&state=forged"
+		before, _, _ := strings.Cut(cb, "&state=")
+		cb = before + "&state=forged"
 		got := o.b.get(cb, nil)
 		if got.StatusCode != http.StatusForbidden || cookieOf(got, SessionCookie) != nil {
 			t.Errorf("forged state = %d %s, want 403 and no session", got.StatusCode, got.Body)
@@ -271,8 +272,8 @@ func TestUIR06DisallowedIdentityIsRefused(t *testing.T) {
 		want   int
 	}{
 		{"email allowed", nil, nil, http.StatusFound},
-		{"subject allowed", func(o *OIDC) { o.AllowedEmails, o.AllowedSubjects = nil, []string{"sub-owner"} }, nil, http.StatusFound},
-		{"other subject", func(o *OIDC) { o.AllowedEmails, o.AllowedSubjects = nil, []string{"sub-owner"} },
+		{"subject allowed", func(o *OIDC) { o.AllowedEmails, o.AllowedSubjects = nil, []string{fakeSubject} }, nil, http.StatusFound},
+		{"other subject", func(o *OIDC) { o.AllowedEmails, o.AllowedSubjects = nil, []string{fakeSubject} },
 			func(c map[string]any) { c["sub"] = "stranger" }, http.StatusForbidden},
 		{"other email", nil, func(c map[string]any) { c["email"] = "stranger@example.com" }, http.StatusForbidden},
 		{"unverified email", nil, func(c map[string]any) { c["email_verified"] = false }, http.StatusForbidden},
@@ -402,7 +403,7 @@ func TestUIR06CommandWithSession(t *testing.T) {
 	if got := o.b.send(http.MethodPost, "/api/v1/test/echo", map[string]string{"Sec-Fetch-Site": "same-origin"}); got.StatusCode != http.StatusOK {
 		t.Errorf("same-origin command with the session = %d %s, want 200", got.StatusCode, got.Body)
 	}
-	if got := o.b.send(http.MethodPost, "/api/v1/test/echo", map[string]string{"Authorization": "Bearer wrong"}); got.StatusCode != http.StatusUnauthorized {
+	if got := o.b.send(http.MethodPost, "/api/v1/test/echo", map[string]string{headerAuthorization: "Bearer wrong"}); got.StatusCode != http.StatusUnauthorized {
 		t.Errorf("wrong token with a valid session = %d, want 401 (a wrong token is never rescued)", got.StatusCode)
 	}
 }
@@ -495,3 +496,6 @@ func TestUIR06NewRefusesABadOIDCBlock(t *testing.T) {
 		})
 	}
 }
+
+// headerAuthorization is the request header that carries a bearer token.
+const headerAuthorization = "Authorization"

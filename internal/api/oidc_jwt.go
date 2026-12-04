@@ -74,6 +74,9 @@ func (c idClaims) audiences() []string {
 	return many
 }
 
+// p256Coord is the byte length of a P-256 coordinate.
+const p256Coord = 32
+
 func decodeBig(s string) (*big.Int, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
@@ -106,9 +109,16 @@ func (k jwk) public() (crypto.PublicKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		pub := &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}
-		if !pub.Curve.IsOnCurve(x, y) {
+		point := make([]byte, 1+2*p256Coord)
+		point[0] = 4
+		if x.BitLen() > 8*p256Coord || y.BitLen() > 8*p256Coord {
 			return nil, errors.New("point is not on P-256")
+		}
+		x.FillBytes(point[1 : 1+p256Coord])
+		y.FillBytes(point[1+p256Coord:])
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+		if err != nil {
+			return nil, fmt.Errorf("point is not on P-256: %w", err)
 		}
 		return pub, nil
 	}
