@@ -6,9 +6,7 @@ const path = require('node:path');
 
 const WEB = path.join(__dirname, '../../internal/api/web');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-const TOKEN_KEY = 'fanin-owner-token';
 const T0 = Date.UTC(2026, 10, 30, 12);
-const FIXTURE_TOKEN = 'render-fixture-token';
 const NEXT_ANSWER_PATH = '/_fixture/next-answer';
 const EVENT_TYPES_PATH = '/_fixture/event-types';
 
@@ -36,21 +34,39 @@ const question = (id, taskId, extra = {}) => ({
 });
 
 // startDaemon serves the web tree and a stub API: snapshot() is read on every GET, command(req) answers a POST and
-// defaults to 200. posts records each command as {url, body} with the Authorization header as the hidden property auth; whoami is the proxy user ('' for none).
+// defaults to 200. posts records each command as {url, body} with the Authorization header as the hidden property auth.
+// whoami is the /whoami answer (or a function giving it). While state.signedIn is false every read and command
+// answers 401; /auth/login signs in (unless state.loginSignsIn is false) and redirects to its return parameter, which logins records, and /auth/logout signs out.
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null } = {}) {
   const posts = [];
-  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200, eventsStatus: 200 };
+  const logins = [];
+  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
+  const unauthorized = { error: { code: 'unauthorized', message: 'this endpoint needs the owner; sign in at /auth/login' } };
   const server = http.createServer((req, res) => {
-    if (req.url === '/api/v1/snapshot') {
+    const isAPI = req.url.startsWith('/api/v1/') && !['/api/v1/whoami', '/api/v1/health'].includes(req.url);
+    if (req.url.startsWith('/auth/login')) {
+      const target = new URL(req.url, 'http://x').searchParams.get('return') || '/';
+      logins.push(target);
+      state.signedIn = state.loginSignsIn;
+      res.writeHead(302, { Location: target });
+      res.end();
+    } else if (req.url === '/auth/logout' && req.method === 'POST') {
+      state.signedIn = false;
+      state.logouts++;
+      res.writeHead(204);
+      res.end();
+    } else if (isAPI && !state.signedIn && req.method !== 'POST') {
+      json(res, 401, unauthorized);
+    } else if (req.url === '/api/v1/snapshot') {
       if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, { error: { code: 'internal', message: 'store unreadable' } });
       else json(res, 200, state.snapshot());
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
-      json(res, 200, user ? { proxy_user: user } : {});
+      json(res, 200, user || {});
     } else if (req.url.startsWith('/api/v1/events')) {
       if (state.eventsStatus !== 200) { res.writeHead(state.eventsStatus); res.end(); return; }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -64,7 +80,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         const entry = { url: req.url, body: body ? JSON.parse(body) : null };
         Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
         posts.push(entry);
-        const answer = state.command ? state.command(entry) : null;
+        const answer = !state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null;
         json(res, answer ? answer.status : 200, answer ? answer.body : { status: 'ok' });
       });
     } else {
@@ -78,14 +94,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const close = () => { for (const s of sockets) s.destroy(); server.close(); };
   const dropStreams = () => { for (const res of streams) res.destroy(); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, state, close, dropStreams };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, state, close, dropStreams };
 }
 
-// openPage opens base + hash in a fresh context holding the owner token and waits for ready. The page's errors collect
+// openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
 // in errors; context options (viewport, hasTouch, isMobile) pass through.
-async function openPage(browser, base, { hash = '', ready = '#main > *', token = 'test-token', viewport = { width: 1280, height: 700 }, ...ctx } = {}) {
+async function openPage(browser, base, { hash = '', ready = '#main > *', viewport = { width: 1280, height: 700 }, ...ctx } = {}) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', ...ctx });
-  if (token) await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [TOKEN_KEY, token]);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -110,6 +125,6 @@ async function armNextAnswer(answer, base = fixtureBase()) {
 }
 
 module.exports = {
-  WEB, TYPES, TOKEN_KEY, T0, FIXTURE_TOKEN, NEXT_ANSWER_PATH, EVENT_TYPES_PATH,
+  WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH,
   at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, fixtureBase, armNextAnswer,
 };

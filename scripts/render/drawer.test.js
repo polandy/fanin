@@ -5,7 +5,6 @@ const assert = require('node:assert');
 const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
-const TOKEN = 'drawer-test-token';
 const { T0 } = H;
 const task = (id, state, extra = {}) => H.task(id, 'p', state, { created_at: new Date(T0).toISOString(), ...extra });
 
@@ -38,7 +37,7 @@ async function stubDaemon() {
 }
 
 async function open(browser, base) {
-  return H.openPage(browser, base, { hash: '#pipeline', ready: '#pipe[data-ready]', token: TOKEN, viewport: { width: 1280, height: 600 } });
+  return H.openPage(browser, base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height: 600 } });
 }
 
 const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
@@ -115,7 +114,7 @@ test('UI-14 the detail drawer', async (t) => {
       await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .now button', { hasText: 'postgres' }).click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
-      assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['Bearer ' + TOKEN]);
+      assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['']);
     } finally { await context.close(); }
   });
 
@@ -182,7 +181,7 @@ test('UI-14 the detail drawer', async (t) => {
       assert.deepStrictEqual(daemon.posts, [], 'the first click sends nothing');
       await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), go.click()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
-      assert.deepStrictEqual(daemon.posts.map((p) => [p.url, p.auth]), [['/api/v1/tasks/rdy/go', 'Bearer ' + TOKEN]]);
+      assert.deepStrictEqual(daemon.posts.map((p) => [p.url, p.auth]), [['/api/v1/tasks/rdy/go', '']]);
     } finally { await context.close(); }
   });
 

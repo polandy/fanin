@@ -11,7 +11,7 @@ const CDN = 'section.card:has-text("images are 40 %")';
 const LOADER = 'section.card:has-text("cold start")';
 const isCommand = (r) => r.request().method() === 'POST' && r.url().includes('/api/v1/tasks/');
 
-const inbox = (browser, base = FIXTURE_UI, extra = {}) => H.openPage(browser, base, { hash: '#inbox', token: H.FIXTURE_TOKEN, ...extra });
+const inbox = (browser, base = FIXTURE_UI, extra = {}) => H.openPage(browser, base, { hash: '#inbox', ...extra });
 const answerCdn = (page) => Promise.all([page.waitForResponse(isCommand), page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click()]);
 const refreshed = (page) => Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.evaluate(() => refresh())]);
 
@@ -20,7 +20,7 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a stale answer is shown at its question and the inbox is read again', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ page, errors }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors }) => {
       await page.locator(CDN).waitFor();
       await H.armNextAnswer('stale');
       const snapshot = page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot'));
@@ -34,7 +34,7 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
 
   for (const [answer, status, want] of [['409', 409, /cannot take this command/], ['503', 503, /daemon is busy/]]) {
     await t.test(`a ${answer} answer is shown at the question and the options stay usable`, async () => {
-      await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ page }) => {
+      await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
         await page.locator(CDN).waitFor();
         await H.armNextAnswer(answer);
         const [resp] = await answerCdn(page);
@@ -46,7 +46,7 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   }
 
   await t.test('an unreachable daemon is a notice that says to check fanind', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ context, page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ context, page }) => {
       await page.locator(CDN).waitFor();
       await context.route('**/api/v1/tasks/**', (route) => route.abort('connectionrefused'));
       await page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click();
@@ -106,7 +106,7 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a command message stays through a good refresh until dismissed', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
       await page.locator(CDN).waitFor();
       await H.armNextAnswer('503');
       await page.evaluate(() => post('/tasks/stella-cdn-1/go', {}));
@@ -135,7 +135,7 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   });
 
   await t.test('a typed free-text draft survives a refresh', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
       const input = page.locator(`${LOADER} input[name="text"]`);
       await input.fill('ship it, but measure first');
       await input.focus();
