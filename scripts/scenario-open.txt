@@ -9,7 +9,6 @@ VF-12	no skill_broken handling yet
 VF-13	no evidence directory or serving yet
 VF-14	no PID cleanup yet
 QL-5	no quality report reader yet
-QL-6	no guard of quality.guard_paths yet
 QL-7	no promotion of recurring findings yet
 QL-8	no nightly result reader yet
 QL-9	no automatic quality tasks yet
@@ -43,3 +42,4 @@ TU-25	no fanin tui yet (TUI PR 1)
 TU-26	no fanin tui yet (TUI PR 11)
 TU-27	no fanin tui yet (TUI PR 11)
 TU-28	no fanin tui yet (TUI PR 11)
+VF-29	no weekly or merge trigger in fanind yet; the owner queues `fanin task add --label verify-maintain` from a timer

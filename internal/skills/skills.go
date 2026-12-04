@@ -16,8 +16,13 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// CreateVerification is the name of the skill that writes a project's verify skill.
-const CreateVerification = "create-verification-skill"
+// The names of the embedded skills.
+const (
+	// CreateVerify writes a project's verify skill.
+	CreateVerify = "create-verify-skill"
+	// MaintainVerify keeps a project's verify skill and feature map honest.
+	MaintainVerify = "maintain-verify-skill"
+)
 
 const (
 	skillsRel  = ".claude/skills"
@@ -25,10 +30,9 @@ const (
 	excludeRel = "info/exclude"
 	dirPerm    = 0o755
 	filePerm   = 0o644
-	embedRoot  = "create-verification-skill"
 )
 
-//go:embed create-verification-skill/SKILL.md
+//go:embed create-verify-skill/SKILL.md maintain-verify-skill/SKILL.md
 var embedded embed.FS
 
 // ErrProvision is matched by every error Provision returns.
@@ -39,10 +43,10 @@ var ErrUnknown = errors.New("skills: unknown skill")
 
 // Text returns the embedded SKILL.md of the named skill.
 func Text(name string) ([]byte, error) {
-	if name != CreateVerification {
-		return nil, fmt.Errorf("%w %q; use %q", ErrUnknown, name, CreateVerification)
+	if name != CreateVerify && name != MaintainVerify {
+		return nil, fmt.Errorf("%w %q; use %q or %q", ErrUnknown, name, CreateVerify, MaintainVerify)
 	}
-	return fs.ReadFile(embedded, embedRoot+"/"+skillFile)
+	return fs.ReadFile(embedded, name+"/"+skillFile)
 }
 
 // Provision writes the named skills under <worktree>/.claude/skills/ and adds them to the repository's

@@ -12,6 +12,7 @@ func (s *Scheduler) readGate(ctx context.Context, j mergeJob) (gate.Result, erro
 	if err != nil {
 		return gate.Result{}, err
 	}
+	target.GuardGo = j.goHead != ""
 	res, err := gate.Read(ctx, r, target)
 	if err == nil && res.Wait == gate.WaitAdvisory {
 		target.AdvisoryDone = true

@@ -208,6 +208,10 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
 	}
+	if auto && IsReleaseTitle(res.Title) {
+		auto, note = false, ReleaseNote
+		s.bindReady(run.TaskID, res.Head)
+	}
 	if p.Merge.Policy == config.MergePolicyGo {
 		if auto && filesErr != nil {
 			return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+filesErr.Error())
@@ -296,6 +300,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 	case gate.CauseConflict, gate.CauseCI:
+	case gate.CauseOwner:
+		s.bindReady(run.TaskID, res.Head)
+		return s.blockAnalysis(ctx, p, run, why)
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
 	default:

@@ -54,6 +54,8 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonChecksPending, nil
 	case gate.CauseReview, gate.CauseNoReview:
 		return model.ReasonReviewNotReady, nil
+	case gate.CauseOwner:
+		return model.ReasonGuardedPath, nil
 	}
 	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
 }

@@ -32,11 +32,14 @@ build:
 vet:
 	go vet $(GO_PKGS)
 
+# checkptr stays on for our own code; the vendored SQLite transpilation is a third of the race-run CPU under it.
+RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0'
+
 test:
-	go test -race -count=1 $(GO_PKGS)
+	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
 
 test-shuffle:
-	go test -race -count=1 -shuffle=on -timeout=300s $(GO_PKGS)
+	go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=300s $(GO_PKGS)
 
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:

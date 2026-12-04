@@ -61,7 +61,7 @@ func (r pickReads) Taken(ctx context.Context, req pick.Request) (pick.Taken, err
 }
 
 func (r pickReads) branches(ctx context.Context, dir string) ([]string, error) {
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", dir, "ls-remote", "--heads", "origin"},
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", dir, "ls-remote", "--heads", "origin"},
 		Timeout: runtime.ForgeTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("list the remote branches of %s: %w; check the origin remote", dir, err)

@@ -65,7 +65,7 @@ func TestQueuedRunningAndRequired(t *testing.T) {
 					checks = append(append([]forge.Check{}, checks...), ready)
 				}
 				f := answer(openPR(checks...))
-				f.files = []string{"main.go"}
+				f.files = []string{mainGo}
 				got := mustRead(t, f, at(kind.target(), tc.minute, tc.req...))
 				if tc.want.Verdict == "" {
 					if !got.Verdict.IsGreen() {

@@ -95,7 +95,7 @@ func TestVF21InitQueuesNarrowTask(t *testing.T) {
 			if !strings.HasPrefix(g.Prompt, "chore(verify): add the verify-web skill for alpha") {
 				t.Errorf("prompt starts %q, want a Conventional Commit subject", g.Prompt)
 			}
-			for _, want := range []string{"create-verification-skill", ".claude/skills/verify-web/", "one real end-to-end run",
+			for _, want := range []string{"create-verify-skill", ".claude/skills/verify-web/", "one real end-to-end run",
 				"PR body", "Do not touch app code"} {
 				if !strings.Contains(g.Prompt, want) {
 					t.Errorf("prompt lacks %q:\n%s", want, g.Prompt)

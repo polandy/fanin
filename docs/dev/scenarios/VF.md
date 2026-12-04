@@ -93,7 +93,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: issue #176. Test: `internal/verify/featuremap/featuremap_test.go`. Mark: CHANGES (new).
 
 **VF-18**
-- Given: the embedded `create-verification-skill`.
+- Given: the embedded `create-verify-skill`.
 - Then: its text holds the sections Launch, Doctor, Drive, Evidence, Cleanup and Helpers and each evidence rule (real
   user path only, action/state/side effects, ready from an empty data dir, kill only own PIDs, never delete evidence,
   self-proof attached to the PR).
@@ -114,7 +114,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: `fanin verify init <project> [--app NAME]` for a project with `verify_run`, its skill dir not on `origin/<base>`
   and no pause.
 - Then: a normal queued PR-shape owner task is created through intake with label `verify-init`, `allowed_paths`
-  `.claude/skills/verify-*/**` and a generated prompt: run the provisioned `create-verification-skill`, write
+  `.claude/skills/verify-*/**` and a generated prompt: run the provisioned `create-verify-skill`, write
   `.claude/skills/verify-<app>/`, prove it with one real end-to-end run, attach the evidence summary to the PR body, and
   never touch app code. `--app` defaults to the skill name without `verify-`.
 - Source: issue #176. Test: `internal/verifyinit/verifyinit_test.go`. Mark: CHANGES (new).
@@ -134,6 +134,38 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-24**
 - Given: a run of a task labelled `verify-init`.
-- Then: after its worktree is prepared, the scheduler provisions `create-verification-skill` into it before the worker
+- Then: after its worktree is prepared, the scheduler provisions `create-verify-skill` into it before the worker
   starts; a failed provision fails the spawn closed, and a daemon without a provisioner fails it too.
 - Source: issue #176. Test: `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-25**
+- Given: the embedded `create-verify-skill`.
+- Then: it runs as a fanind task, not an interview (answers from the repo and the `quality` block), and names the recipe
+  per surface (Playwright in the pinned container, the built Go binary, `nix flake check` plus host evaluation), the
+  feature files with `name` and `paths` frontmatter, waiting on observable state only, cleanup by exact PID, a
+  non-building tree as a separate fix task (`fanin_task_add`) and the one end-to-end proof.
+- Source: issue #190 (Q-16). Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-26**
+- Given: the embedded `maintain-verify-skill`.
+- Then: it edits only the skill directory, ships at most one PR on it, ends `clean`, `changed` or `blocked`, drives
+  every feature live, and turns a product gap into a fix task, never a report.
+- Source: issue #190 (Q-16). Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-27**
+- Given: a run of a task labelled `verify-maintain`, and `Provision` of `maintain-verify-skill`.
+- Then: the scheduler provisions `maintain-verify-skill` into its worktree before the worker starts; `Provision` writes
+  it atomically and excludes it like the create skill.
+- Source: issue #190 (Q-16). Test: `internal/sched/verifyinit_test.go`, `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-28**
+- Given: the two upstream skills of cursor/plugins pstack at commit `49bee94fc8ff73daa26479d9e228131f4ade5d49`.
+- Then: the originals are vendored unchanged with the MIT licence under `third_party/skills/cursor-plugins/<sha>/`, and
+  each shipped skill's provenance names that commit and licence ([skill intake](../skill-intake.md)).
+- Source: issue #190 (Q-16). Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
+
+**VF-29**
+- Given: a project with a verify skill, a week passing, or a merge that changes a path some feature maps.
+- Then: fanind queues one `verify-maintain` task with `allowed_paths` `.claude/skills/verify-*/**`, unless one is
+  queued, running or has an open PR.
+- Source: issue #190 (Q-16). Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.

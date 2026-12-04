@@ -350,7 +350,7 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
 - another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
 
 A run without a branch takes the PR's head. `Deps.Hygiene` then repairs the PR's title and a behind base
-(PH-1 to PH-4, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-4)) and reads the PR again when it changed;
+(PH-1 to PH-7, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
 a file outside the scope is RED, CI. A scope that cannot be posted goes to the owner as
@@ -370,6 +370,14 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+
+Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
+newer than the head and no guard loosening (QL-6); the verify stage joins it once enabled (VF-10). A Gitea project
+with `quality.mirror` gets plain `GREEN` from the mirror run on its head (GT-11), so it takes the GitHub row;
+without `quality.mirror` the Gitea rows `GREEN code` and `NOCI` stay ready for the go. The owner's go stays for
+three cases: a release PR (`IsReleaseTitle`: a Conventional Commit title with type or scope `release`; the verdict
+reads `ready #<n>: …; release PR, the owner's go merges`, also under `merge.auto_paths`), a guard loosening (RED,
+cause `owner`) and a project with `merge.policy: go`.
 
 Under `merge.policy: go` (MG-12) every verdict that the table merges on its own becomes `ready #<n>: <result>;
 merge.policy go, the owner's go merges` instead, with the pre-go check run first. With `merge.auto_paths` set,

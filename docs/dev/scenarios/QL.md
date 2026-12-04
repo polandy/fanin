@@ -36,8 +36,12 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-6**
 - Given: a PR that loosens a file matching `quality.guard_paths`.
-- Then: it needs the owner's go even on a green gate.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: the gate is RED with cause `owner` and a reason naming each file, the kind of loosening and the line, even
+  when every check is green; the owner's go for that PR releases it. A tightening diff stays green. An unreadable
+  file list or diff is an error, never a pass.
+- Source: issue Q-01, Q-09. Test: `internal/loosen/loosen_test.go`, `internal/gate/guard_test.go`,
+  `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`,
+  `internal/sched/attrs_test.go`. Mark: CHANGES (new).
 
 **QL-7**
 - Given: a finding seen `quality.promote_after` times.
@@ -61,7 +65,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-11**
 - Given: a project with `quality.mirror`.
-- Then: the gate runs it; a red or unreadable run blocks the gate.
+- Then: the gate runs it; a red or unreadable run blocks the gate. Built for Gitea projects (GT-11, GT-12).
 - Source: issue Q-01. Mark: CHANGES (new).
 
 **QL-12**

@@ -79,6 +79,16 @@ status is PENDING `no checks`, an unknown mergeable is PENDING. A `fanin/review`
 so a review still running keeps the gate PENDING. Otherwise the files decide: docs-only is
 `GREEN docs`, anything else `GREEN code`.
 
+A project with `quality.mirror` on Gitea is judged differently (GT-11, GT-12): `gate.Target.Mirror` runs the mirror on
+the PR head and its result is the one CI check `fanin/mirror`, instead of the forge's statuses. Only the
+`fanin/review` and `fanin/scope` statuses are read from the forge; `gate.Required` is not used. The verdict is then
+the GitHub one (plain `GREEN`, `RED` with cause `ci`, `no_review` or `review`), so the PR merges like a GitHub
+PR, and a red mirror adds `mirror log: <end of output>` to the reasons. A PR that is not open, aims at another base
+or conflicts is RED without a mirror run. A mirror that cannot run (fetch, checkout, timeout) is an error wrapping
+`ErrUnreadable`, never a verdict. fanind (`cmd/fanind/mirror.go`) fetches `refs/pull/<n>/head`, checks the head out
+detached beside the checkout, runs the command with the push-verify timeout and removes the worktree; it keeps the
+outcome per head, so the gate's polls run the mirror once per head.
+
 An unreadable PR is an error. Unreadable statuses (`forge.ErrChecksUnreadable`) are PENDING
 `statuses unreadable`; unreadable files are PENDING `files unreadable`; neither is ever GREEN.
 
@@ -160,7 +170,7 @@ within 30 s. A PENDING read after the wait has run out opens the next wait.
 
 An invalid target is final at once with `forge.ErrInvalidRequest`.
 
-## PR hygiene (SCENARIOS PH-1 to PH-4)
+## PR hygiene (SCENARIOS PH-1 to PH-7)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -168,13 +178,17 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
 - **Title.** A title that fails `^<type>(\(scope\))?!?: \S` (types of `worktree.Types`) is set through the forge's
   `SetTitle` (`gh pr edit`, Gitea `PATCH /pulls/{n}`) to `hygiene.Rewrite`: the task title when it already matches,
   else `<type>: <task title>` with the head branch's type or `feat`.
-- **Behind base.** In the worktree that has the head branch, `git fetch origin <base>`; when `HEAD..origin/<base>` is
-  not empty, `git merge --no-edit origin/<base>` and `git push origin HEAD:refs/heads/<branch>`. A branch without a
-  worktree (an opencode sandbox) is skipped. A conflict is aborted and left to the gate, which reads `CONFLICTING`
-  and sends the conflict nudge (CF-1, CF-2); this is the only repair that ends in a worker nudge.
+- **Behind base.** In the worktree of the task that owns the PR now (`worktree.Prefix`), provided it has the head
+  branch checked out, else the one that has it, `git fetch origin <base> <branch>`. When `origin/<base>` is already in `origin/<branch>` nothing is
+  done (PH-6). Otherwise the remote head is merged into the local branch first (`git merge --no-edit
+  origin/<branch>`, a fast-forward when possible, never a reset or rebase; PH-5), then `origin/<base>`, then
+  `git push origin HEAD:refs/heads/<branch>`. A refused push fetches again and runs the whole sequence once more
+  before it is an error (PH-7). A branch without a worktree (an opencode sandbox) is skipped. A conflict, with the
+  remote head or the base, is aborted and left to the gate, which reads `CONFLICTING` and sends the conflict nudge
+  (CF-1, CF-2); this is the only repair that ends in a worker nudge.
 - **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
   any CI check PENDING `no checks`, never green.
 
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
-head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or `ErrPush`; the
-scheduler asks the owner once (`PR hygiene #n: …`), gates nothing and retries nothing.
+head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
+`ErrPush` (a push refused twice); the scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.

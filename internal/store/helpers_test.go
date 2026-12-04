@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,8 +26,43 @@ const (
 	caseNoTask   = "missing task"
 )
 
+var (
+	templateOnce sync.Once
+	templateData []byte
+	templateErr  error
+)
+
+// seedFresh writes a migrated, empty database to path unless a file is already there, so a test pays
+// for the migrations once per process instead of once per store.
+func seedFresh(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Stat(path); err == nil {
+		return
+	}
+	templateOnce.Do(func() {
+		dir := t.TempDir()
+		s, err := Open(context.Background(), filepath.Join(dir, "t.db"), clock.NewManual(t0))
+		if err != nil {
+			templateErr = err
+			return
+		}
+		if err := s.Close(); err != nil {
+			templateErr = err
+			return
+		}
+		templateData, templateErr = os.ReadFile(filepath.Join(dir, "t.db"))
+	})
+	if templateErr != nil {
+		t.Fatalf("template database: %v", templateErr)
+	}
+	if err := os.WriteFile(path, templateData, 0o600); err != nil {
+		t.Fatalf("seed %s: %v", path, err)
+	}
+}
+
 func openStore(t *testing.T, path string, clk clock.Clock) *Store {
 	t.Helper()
+	seedFresh(t, path)
 	s, err := Open(context.Background(), path, clk)
 	if err != nil {
 		t.Fatalf("Open(%s): %v", path, err)

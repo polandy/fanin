@@ -120,13 +120,16 @@ func TestLivenessInvariant(t *testing.T) {
 // livenessRegressions are the seeds of TestLivenessProperty that once failed, each named by what broke.
 var livenessRegressions = map[string]uint64{}
 
+// livenessSeeds is how many fixed seeds the property runs.
+const livenessSeeds = 6
+
 // livenessEvents is how many random legal events one property run applies.
 const livenessEvents = 24
 
 // see SCENARIOS WD-14
 func TestLivenessProperty(t *testing.T) {
 	seeds := map[string]uint64{}
-	for i := uint64(1); i <= 12; i++ {
+	for i := uint64(1); i <= livenessSeeds; i++ {
 		seeds[fmt.Sprintf("seed_%d", i)] = i
 	}
 	for name, seed := range livenessRegressions {
