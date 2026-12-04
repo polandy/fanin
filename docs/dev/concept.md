@@ -1,7 +1,7 @@
 # fanin concept
 
-Status: concept. Nothing here is implemented yet. This page records every decision taken so far and the
-direction for the parts that are still open. The acceptance list is [`scenarios.md`](scenarios.md); the coding
+Status: implemented. This page records the decisions behind fanin and the direction for the parts that are still
+open; for current behaviour see the [user docs](../user/index.md) and the specs in [`spec/`](spec/). The acceptance list is [`scenarios.md`](scenarios.md); the coding
 rules are in [`guidelines.md`](guidelines.md).
 
 ## What fanin is
@@ -13,9 +13,8 @@ fanin runs coding agents on a list of tasks and brings their work back to `main`
 - **Fan in.** Every task ends as one reviewable pull request. CI and a review check gate it, and the forge
   merges it once it is green. fanin asks the owner only when a decision is really theirs.
 
-It replaces a bash orchestrator that does this today with loops, pane scraping and a Markdown log. That
-orchestrator is the behavioural reference: [`scenarios.md`](scenarios.md) writes its behaviour down as the
-scenarios fanin must pass.
+It grew out of a bash orchestrator built on loops, pane scraping and a Markdown log, which is retired.
+[`scenarios.md`](scenarios.md) writes the behaviour fanin must keep as acceptance scenarios.
 
 ## Decisions
 
@@ -156,7 +155,8 @@ builds them.
 
 ## Migration
 
-Each step keeps the bash orchestrator running and can be rolled back on its own:
+History: the move from the bash orchestrator. All steps are done. Each kept the old path running and could be rolled
+back on its own:
 
 1. Write down today's behaviour as scenarios ([`scenarios.md`](scenarios.md)). Done.
 2. Config extraction: the YAML tree plus `fanin config effective <project>`, checked against what the bash
