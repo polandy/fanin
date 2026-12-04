@@ -99,7 +99,7 @@ func TestGitHubVerdicts(t *testing.T) {
 		{"FP-6_unknown_check_state_is_failed", openPR(check("ci", "weird", 0), ready),
 			redFor(gate.CauseCI, "failed: ci weird")},
 		{"GH-20_a_required_check_nobody_posted_keeps_the_gate_pending_and_is_named",
-			openPR(ci, expected("deploy"), ready), requiredFor("deploy")},
+			openPR(ci, expected("deploy"), ready), withHead(requiredFor("deploy"))},
 		{"GH-20_an_expected_review_nobody_posted_is_no_review", openPR(ci, expected(gate.ReviewContext)),
 			gate.Result{Verdict: gate.Red, Cause: gate.CauseNoReview, Head: headSHA,
 				Reasons: []string{"no review for head " + headSHA}}},
@@ -197,6 +197,12 @@ func TestResultString(t *testing.T) {
 			t.Errorf("%s.IsGreen() = %t, want %t", v, v.IsGreen(), want)
 		}
 	}
+}
+
+// withHead is res for the PR head, as a GitHub pending on required checks names it.
+func withHead(res gate.Result) gate.Result {
+	res.Head = headSHA
+	return res
 }
 
 // TestCancelledCheckByStart (see SCENARIOS GH-25): a cancelled run counts only as the latest run of its check by start time.

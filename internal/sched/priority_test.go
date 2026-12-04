@@ -76,15 +76,16 @@ func TestDispatchPriority(t *testing.T) {
 		chained := highTask(ownerTask("a2"))
 		chained.After = []model.TaskID{"a1"}
 		h.addTask(chained)
-		h.clk.Advance(time.Minute)
-		h.addTask(ownerTask("a3"))
 		h.start()
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		h.quiet()
 		if runs := h.runs("a2"); len(runs) != 0 {
 			t.Fatalf("a2 runs = %d, want none before a1 is done", len(runs))
 		}
+		// a3 joins after the merge: while a1 gates, its slot is free for any ready task.
 		h.merge("a1")
+		h.clk.Advance(time.Minute)
+		h.addTask(ownerTask("a3"))
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		h.quiet()
 		if runs := h.runs("a3"); len(runs) != 0 {
