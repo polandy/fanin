@@ -52,6 +52,8 @@ type State struct {
 	WatchFailures int
 	// AdvisorySince is when a pending check outside the required ones was first seen.
 	AdvisorySince time.Time
+	// RequiredSince is when a required check was first seen not started.
+	RequiredSince time.Time
 	// Settled is set once the settle re-read is armed.
 	Settled bool
 	// NoCheckPolls counts the Gitea polls without any status.
@@ -156,6 +158,16 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 	if len(res.Advisory) > 0 && st.AdvisorySince.IsZero() {
 		st.AdvisorySince = now
 	}
+	if res.Wait == WaitRequired && len(res.Unposted) > 0 {
+		if st.RequiredSince.IsZero() {
+			st.RequiredSince = now
+		}
+		if !now.Before(st.RequiredSince.Add(lim.RequiredWait.Std())) {
+			return Step{Final: true, State: st, Result: neverStarted(res)}
+		}
+	} else {
+		st.RequiredSince = time.Time{}
+	}
 	if res.Wait == WaitAdvisory {
 		left := st.AdvisorySince.Add(lim.AdvisoryWait.Std()).Sub(now)
 		return w.arm(st, TimerWait, max(time.Second, min(WatchInterval, left)))
@@ -181,6 +193,18 @@ func waitedOut(res Result, n int, unit string) Result {
 	}
 	return red(CauseUnposted, fmt.Sprintf("required checks %s never posted after %d %s",
 		strings.Join(res.Unposted, ", "), n, unit))
+}
+
+// neverStarted is the RED hold of a head on which a required check did not start within required_wait (GH-25).
+func neverStarted(res Result) Result {
+	noun := "check"
+	if len(res.Unposted) > 1 {
+		noun = "checks"
+	}
+	out := red(CauseUnposted, fmt.Sprintf("required %s %s never started on %s", noun, strings.Join(res.Unposted, ", "),
+		res.Head))
+	out.Head = res.Head
+	return out
 }
 
 // giteaNext polls a pending gate: no status becomes NOCI, running checks become RED (see SCENARIOS GT-4).

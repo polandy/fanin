@@ -1,0 +1,35 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// regate reads the gate again under the lock and returns the green head the merge binds to (MG-2, MG-6, MG-12).
+func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
+	if s.d.Gates == nil {
+		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
+	}
+	res, err := s.readGate(ctx, j)
+	if err == nil {
+		switch {
+		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
+			return mergeEnd{moved: true}, "", true
+		case res.Verdict.IsGreen():
+			return mergeEnd{}, res.Head, false
+		case res.Verdict == gate.Pending:
+			return mergeEnd{pending: true}, "", true
+		}
+		return mergeEnd{red: &res}, "", true
+	}
+	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
+}
+
+// policyRefusedBefore reports whether the base branch policy already refused a merge of head for task id.
+func (s *Scheduler) policyRefusedBefore(id model.TaskID, head string) bool {
+	h, ok := s.policyRefused[id]
+	return ok && h == head
+}
