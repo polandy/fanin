@@ -158,6 +158,8 @@ type Scheduler struct {
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	busy  map[model.TaskID]turnState
+	// slotWaits are the gate returns waiting for a slot (CH-10).
+	slotWaits map[model.TaskID]*slotWait
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
@@ -175,6 +177,10 @@ type Scheduler struct {
 	nudgedReview map[model.RunID]reviewNudged
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
+	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
+	// caused in escalating (SCENARIOS WD-11).
+	repairs map[model.TaskID][]store.Repair
+	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
@@ -194,20 +200,15 @@ type Scheduler struct {
 	applied atomic.Int64
 }
 
-type reservation struct {
-	project string
-	slot    int
-}
-
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
-		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{},
+		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
@@ -387,14 +388,4 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 		return nil, nil
 	}
 	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
-}
-
-// post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
-func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
-	select {
-	case s.done <- fn:
-		return true
-	case <-ctx.Done():
-		return false
-	}
 }

@@ -35,6 +35,7 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	if !ok {
 		return nil
 	}
+	s.resetRepairs(ev)
 	switch ev.Type {
 	case model.EventProgress:
 		if w := s.watched[ev.RunID]; w != nil && fromHooks(ev.Detail) {

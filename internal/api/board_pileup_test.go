@@ -38,11 +38,11 @@ func TestBoardPileUp(t *testing.T) {
 					return err
 				}
 			}
-			if err := tx.CreateRun(ctx, model.Run{ID: "a1-1", TaskID: "a1", Number: 1, Slot: 1, Branch: "feat/a1",
+			if err := tx.CreateRun(ctx, model.Run{ID: "a1-1", TaskID: "a1", Number: 1, Slot: 1, Branch: branchA1,
 				State: model.RunWorking}); err != nil {
 				return err
 			}
-			return tx.SetRunResult(ctx, "a1-1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: "feat/a1"})
+			return tx.SetRunResult(ctx, "a1-1", model.Result{Kind: model.ResultDonePR, PR: 7, Branch: branchA1})
 		})
 	}
 	next := func(t *testing.T, b wire.BoardProject, id string) wire.BoardTask {

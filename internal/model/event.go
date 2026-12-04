@@ -53,6 +53,9 @@ const (
 	EventReviewFinding EventType = "review_finding"
 	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
 	EventReconciled EventType = "reconciled"
+	// EventReconcileLoop records a repair that kept failing and went to the owner; its detail names the reason
+	// (SCENARIOS WD-16).
+	EventReconcileLoop EventType = "reconcile_loop"
 	// EventSuspectTest records a test a worker found red outside its diff; its detail is the test (SCENARIOS BR-2).
 	EventSuspectTest EventType = "suspect_test"
 	// EventSuspectWait records a task paused on a suspect test until its fix task merges; its detail is the test
@@ -99,7 +102,7 @@ var AllEventTypes = []EventType{
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
 	EventTaskPrioritized, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
-	EventReviewTimedOut, EventReconciled, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
+	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult,
 }

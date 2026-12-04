@@ -198,8 +198,12 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err
 		}
+		if _, waits := s.slotWaits[run.TaskID]; waits {
+			return nil
+		}
 		return s.redVerdict(ctx, p, run, v, res)
 	}
+	delete(s.slotWaits, run.TaskID)
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
@@ -281,6 +285,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			}
 			return s.toOwner(ctx, p, run, model.TaskPaused, detail)
 		}
+		if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
+			return err
+		}
 		hint := s.reviewHint(ctx, p, run, pr, why)
 		key := reviewKey(res.Head, hint)
 		if s.nudgedReview[run.ID].key == key {
@@ -306,6 +313,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 				"merge origin/%s by hand", paused, n, p.Base))
 		}
 		name = prompt.NudgeConflict
+	}
+	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
+		return err
 	}
 	if cur.Budget.FixRounds >= DiagnosisAfterFixRounds {
 		if started, err := s.diagnose(ctx, p, cur, why); err != nil || started {
@@ -359,42 +369,4 @@ func (s *Scheduler) backToWork(ctx context.Context, p config.Project, run model.
 		return fmt.Errorf("sched: send %s back to work: %w", run.TaskID, err)
 	}
 	return nil
-}
-
-// nudgesOf counts the nudges called name the task got over all its runs.
-func (s *Scheduler) nudgesOf(ctx context.Context, id model.TaskID, name prompt.Name) (int, error) {
-	evs, err := s.d.Store.Events(ctx, id)
-	if err != nil {
-		return 0, fmt.Errorf("sched: read the events of %s: %w", id, err)
-	}
-	n := 0
-	for _, ev := range evs {
-		if ev.Type == model.EventWorkerNudged && ev.Detail == string(name) {
-			n++
-		}
-	}
-	return n, nil
-}
-
-// headReader answers the gate's first PR read with the head the scheduler already read.
-type headReader struct {
-	gate.Reader
-	head *forge.PR
-}
-
-func (h *headReader) PR(ctx context.Context, repo string, n int) (forge.PR, error) {
-	if h.head != nil {
-		pr := *h.head
-		h.head = nil
-		return pr, nil
-	}
-	return h.Reader.PR(ctx, repo, n)
-}
-
-// issueRef is the issue a result filed, by URL or number.
-func issueRef(res model.Result) string {
-	if res.IssueURL != "" {
-		return res.IssueURL
-	}
-	return "#" + strconv.Itoa(res.Issue)
 }

@@ -1,7 +1,6 @@
 package sched
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -120,6 +119,9 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for id := range s.reviewFails {
 		ids[id] = true
 	}
+	for id := range s.repairs {
+		ids[id] = true
+	}
 	for id := range s.saved {
 		ids[id] = true
 	}
@@ -146,7 +148,8 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
 		Merging: s.inFlight(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
-		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n}
+		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
+		Repairs: s.repairs[id]}
 	if st, ok := s.gates[id]; ok {
 		raw, err := json.Marshal(st)
 		if err != nil {
@@ -161,16 +164,6 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 		l.Phase = loopChecking
 	}
 	return l, nil
-}
-
-func sameLoop(a, b store.LoopState) bool {
-	return bytes.Equal(a.Gate, b.Gate) && a.Phase == b.Phase && a.ReviewHead == b.ReviewHead && a.Held == b.Held &&
-		a.GoStands == b.GoStands && a.Merging == b.Merging && a.ReadyHead == b.ReadyHead && a.GoHead == b.GoHead &&
-		a.ReviewFailHead == b.ReviewFailHead && a.ReviewFails == b.ReviewFails
-}
-
-func emptyLoop(l store.LoopState) bool {
-	return sameLoop(l, store.LoopState{})
 }
 
 // resumeLoop restores the stored loop state of every open task and resumes the gating and post_merge tasks a
@@ -208,6 +201,9 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		}
 		if l.GoHead != "" {
 			s.goHead[t.ID] = l.GoHead
+		}
+		if len(l.Repairs) > 0 {
+			s.repairs[t.ID] = l.Repairs
 		}
 		if l.ReviewFails > 0 {
 			s.reviewFails[t.ID] = reviewFails{head: l.ReviewFailHead, n: l.ReviewFails}

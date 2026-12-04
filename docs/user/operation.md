@@ -96,7 +96,10 @@ fanin task priority t3 high                                         # let queued
 ```
 
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
-  and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). While
+  and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
+  limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
+  while CI and review run, as long as `max_active_prs` is above `max_parallel` (`fanin config validate` warns when
+  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and you get one question that names each parked PR, why it is parked and what unparks
@@ -360,7 +363,7 @@ host's LAN address (workers then reach the daemon there too) or put a reverse pr
 HTTPS, since the UI sends the owner token with every command.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Driving fanin from Claude Code
@@ -469,6 +472,7 @@ manifest. A new session is told its branch, base and open PR.
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
+  `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
   `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
   `fanin_oldest_gate_episode_seconds`, `fanin_stalled_projects` and `fanin_stall_alarms_total`;
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment

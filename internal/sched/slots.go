@@ -13,8 +13,13 @@ import (
 type load struct {
 	// used are the slot numbers of the live runs and pickers.
 	used map[int]bool
-	// busy counts the live runs and pickers that work, so not a run whose task waits on the owner (AW-30).
+	// busy counts the live runs and pickers that are not waiting on the owner (AW-30); the stalled-loop check reads it.
 	busy int
+	// slots counts the runs and pickers that hold a slot of max_parallel: not a task that waits on the owner, gates
+	// or merges (CH-9).
+	slots int
+	// reserved are the slots kept for gate returns that wait for one (CH-10); it is set by fill.
+	reserved int
 	// taken are the titles of the project's tasks that are no longer queued.
 	taken []string
 }
@@ -40,12 +45,16 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 			if !slices.Contains(ownerWaits, t.State) {
 				l.busy++
 			}
+			if model.HoldsSlot(t, runs[n-1]) {
+				l.slots++
+			}
 		}
 	}
 	for _, r := range s.picking {
 		if r.project == p.Name {
 			l.used[r.slot] = true
 			l.busy++
+			l.slots++
 		}
 	}
 	return l, nil
@@ -54,9 +63,9 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 // ownerWaits are the task states whose live run waits on the owner and counts against no slot (AW-30).
 var ownerWaits = []model.TaskState{model.TaskNeedsOwner, model.TaskPaused}
 
-// free returns the lowest slot number no live run or picker has, or 0 when max of them work.
+// free returns the lowest slot number no live run or picker has, or 0 when max of them hold a slot or are reserved.
 func (l load) free(max int) int {
-	if l.busy >= max {
+	if l.slots+l.reserved >= max {
 		return 0
 	}
 	slot := 1
@@ -64,4 +73,9 @@ func (l load) free(max int) int {
 		slot++
 	}
 	return slot
+}
+
+type reservation struct {
+	project string
+	slot    int
 }

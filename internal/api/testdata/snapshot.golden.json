@@ -434,6 +434,9 @@
     {
       "name": "gamma",
       "max_parallel": 0,
+      "slots_used": 0,
+      "active_prs": 0,
+      "parked_prs": 0,
       "paused": false,
       "color": "violet",
       "color_source": "derived",
@@ -446,6 +449,9 @@
       "worker_kind": "claude",
       "runtime": "herdr",
       "max_parallel": 2,
+      "slots_used": 1,
+      "active_prs": 1,
+      "parked_prs": 0,
       "paused": false,
       "color": "teal",
       "color_source": "derived"
@@ -457,6 +463,9 @@
       "worker_kind": "opencode",
       "runtime": "headless",
       "max_parallel": 1,
+      "slots_used": 1,
+      "active_prs": 0,
+      "parked_prs": 0,
       "paused": true,
       "color": "orange",
       "color_source": "override"
@@ -464,6 +473,9 @@
     {
       "name": "gone",
       "max_parallel": 0,
+      "slots_used": 1,
+      "active_prs": 0,
+      "parked_prs": 0,
       "paused": false,
       "color": "orange",
       "color_source": "derived",
