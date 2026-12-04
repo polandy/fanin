@@ -151,6 +151,36 @@ func TestGateReturnNeedsSlot(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskRunning))
 		r.nudgedWith(first, 1)
 	})
+	t.Run("CH-10_a_waiting_return_whose_gate_turns_green_stops_reserving_the_slot", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		cfg.Projects[0].Merge.Policy = config.MergePolicyGo
+		cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute),
+			NociAfterPolls: 5, MaxPolls: 10}
+		r := prRig(t, cfg, pendingPR())
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.run(first.ID).State == model.RunReported })
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(redPR())
+		r.armGateTimer("a1")
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		r.quiet()
+		r.f.answer(greenPR())
+		r.armGateTimer("a1")
+		r.quiet()
+		r.addTask(ownerTask("a3"))
+		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
+		r.until(r.runIn(RunID("a3", 1), model.RunWorking))
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("a1 = %s, want %s waiting for the go", got, model.TaskGating)
+		}
+	})
+
 	t.Run("CH-10_a_waiting_return_that_left_gating_stops_reserving_the_slot", func(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4

@@ -203,6 +203,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		}
 		return s.redVerdict(ctx, p, run, v, res)
 	}
+	delete(s.slotWaits, run.TaskID)
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())

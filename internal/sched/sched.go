@@ -156,9 +156,9 @@ type Scheduler struct {
 	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
 	reconcileAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
+	gates map[model.TaskID]gate.State
+	busy  map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10).
-	gates     map[model.TaskID]gate.State
-	busy      map[model.TaskID]turnState
 	slotWaits map[model.TaskID]*slotWait
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob

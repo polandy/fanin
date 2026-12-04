@@ -102,7 +102,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-12**
 - Given: a project whose `max_active_prs` is not greater than `max_parallel`.
 - Then: `fanin config validate` prints `warning: project <name>: max_active_prs (<n>) is not greater than
-  max_parallel (<m>); a gating task still holds a PR place, so the queue gains nothing; raise max_active_prs` and
+  max_parallel (<m>); a gating task still holds a PR place, so the queue gains nothing while CI and review run; raise max_active_prs` and
   still exits 0; the snapshot's `project_info` and the board show `slots_used` and the PR lane use
   (`active_prs`, `parked_prs`) apart.
 - Source: owner decision 2026-12-03. Test: `internal/config/warnings_test.go`, `cmd/fanin/cmd_config_test.go`,
