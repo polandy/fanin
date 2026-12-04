@@ -537,7 +537,8 @@ runs at a time:
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
   merge goes to the owner.
 - The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
-  ` (#<n>)`, the body is a summary of the PR description followed by the `merge.trailers` lines. The summary
+  ` (#<n>)`, the body is a summary of the PR description followed by one trailer paragraph: the `merge.trailers` lines, then the trailers of the PR commits and of the
+  PR description's trailing trailer block, deduplicated. The summary
   (`forge.SquashSummary`) drops HTML comments, fenced blocks, headings, checklist items, attribution lines and the
   sections `Test plan`, `Testing`, `Tests`, `How to test`, `Setup`, `Checklist`, `Verification` and `Screenshots`,
   and keeps at most 12 lines. An empty description gives a body of trailers only. A title without a Conventional

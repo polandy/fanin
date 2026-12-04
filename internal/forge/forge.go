@@ -149,6 +149,8 @@ type Forge interface {
 	PR(ctx context.Context, repo string, number int) (PR, error)
 	// Files lists the paths the pull request changes.
 	Files(ctx context.Context, repo string, number int) ([]string, error)
+	// Commits reads the commit messages of the pull request, oldest first.
+	Commits(ctx context.Context, repo string, number int) ([]string, error)
 	// ListOpen lists the open pull requests without their checks.
 	ListOpen(ctx context.Context, repo string) ([]PR, error)
 	// Open opens a pull request and returns its number.

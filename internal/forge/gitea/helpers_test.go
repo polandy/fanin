@@ -38,6 +38,8 @@ const (
 
 	keyRef          = "ref"
 	keySHA          = "sha"
+	keyCommit       = "commit"
+	keyMessage      = "message"
 	keyContext      = "context"
 	keyFilename     = "filename"
 	valOpen         = "open"
