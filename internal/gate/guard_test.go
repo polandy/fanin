@@ -11,7 +11,13 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 )
 
-const guardFile = "quality/baseline.yaml"
+const (
+	guardFile = "quality/baseline.yaml"
+	makefile  = "Makefile"
+	mainGo    = "main.go"
+	forgeGH   = "github"
+	forgeGT   = "gitea"
+)
 
 // patchForge is a fakeForge that also reads patches.
 type patchForge struct {
@@ -27,7 +33,7 @@ func (p *patchForge) Patches(context.Context, string, int) ([]forge.FilePatch, e
 }
 
 func guarded(t gate.Target) gate.Target {
-	t.GuardPaths = []string{"quality/**", "Makefile"}
+	t.GuardPaths = []string{"quality/**", makefile}
 	return t
 }
 
@@ -47,16 +53,16 @@ func TestQL6GateLoosening(t *testing.T) {
 	}{
 		{"baseline_up", guardFile, "-max: 10\n+max: 12\n", "guarded file quality/baseline.yaml: baseline up: max: 12"},
 		{"rule_disabled", guardFile, "+  disable: true\n", "guarded file quality/baseline.yaml: rule disabled: disable: true"},
-		{"exception_added", "Makefile", "+\tgo vet # nolint\n", "guarded file Makefile: exception added: go vet # nolint"},
-		{"step_removed", "Makefile", "-\tgo vet ./...\n", "guarded file Makefile: check step removed: go vet ./..."},
+		{"exception_added", makefile, "+\tgo vet # nolint\n", "guarded file " + makefile + ": exception added: go vet # nolint"},
+		{"step_removed", makefile, "-\tgo vet ./...\n", "guarded file " + makefile + ": check step removed: go vet ./..."},
 		{"ambiguous", guardFile, "+foo: bar\n", "guarded file quality/baseline.yaml: ambiguous change: foo: bar"},
 	}
 	forges := map[string]struct {
 		pr     forge.PR
 		target gate.Target
 	}{
-		"github": {openPR(), githubTarget()},
-		"gitea":  {openPR(check("ci", forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, "")), giteaTarget()},
+		forgeGH: {openPR(), githubTarget()},
+		forgeGT: {openPR(check("ci", forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, "")), giteaTarget()},
 	}
 	for fname, fg := range forges {
 		for _, tc := range tests {
@@ -88,7 +94,7 @@ func TestQL6GatePasses(t *testing.T) {
 		reads   bool
 	}{
 		{"tightening", guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
-		{"unguarded_file", guarded, onePatch("main.go", "-a\n+b\n"), []string{"main.go"}, false},
+		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, false},
 		{"owner_go", func(t gate.Target) gate.Target { t = guarded(t); t.GuardGo = true; return t }, loose, []string{guardFile}, false},
 		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, false},
 	}

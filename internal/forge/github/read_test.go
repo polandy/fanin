@@ -15,6 +15,9 @@ import (
 // expectedContext is a required status context nobody posted.
 const expectedContext = "deploy"
 
+// notFoundStderr is the gh error of a missing PR.
+const notFoundStderr = "gh: Not Found (HTTP 404)"
+
 func TestPR(t *testing.T) {
 	t.Run("GH-14_view_reads_head_branch_sha_mergeable_and_checks", func(t *testing.T) {
 		c, r := newClient(t)
@@ -214,7 +217,7 @@ func TestFiles(t *testing.T) {
 	})
 	t.Run("not_found", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
@@ -260,7 +263,7 @@ func TestComments(t *testing.T) {
 	}
 	t.Run("not_found", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Comments(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
@@ -287,7 +290,7 @@ func TestPatches(t *testing.T) {
 	})
 	t.Run("QL-6_not_found", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: "gh: Not Found (HTTP 404)"})
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
 		if _, err := c.Patches(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}

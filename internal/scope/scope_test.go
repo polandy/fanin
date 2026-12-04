@@ -190,8 +190,9 @@ func TestPostFailuresSC2(t *testing.T) {
 }
 
 func TestInside(t *testing.T) {
-	got := scope.Inside([]string{"quality/**", "Makefile"}, []string{"main.go", "quality/a/b.yaml", "Makefile"})
-	if diff := cmp.Diff([]string{"quality/a/b.yaml", "Makefile"}, got); diff != "" {
+	const guard = "GNUmakefile"
+	got := scope.Inside([]string{"quality/**", guard}, []string{"x.go", "quality/a/b.yaml", guard})
+	if diff := cmp.Diff([]string{"quality/a/b.yaml", guard}, got); diff != "" {
 		t.Errorf("Inside (-want +got):\n%s", diff)
 	}
 	if got := scope.Inside(nil, []string{"a"}); len(got) != 0 {

@@ -10,6 +10,11 @@ import (
 )
 
 // patch builds a unified-diff body from lines that already carry their +, - or space prefix.
+const (
+	makefile = "Makefile"
+	golangci = ".golangci.yml"
+)
+
 func patch(lines ...string) string {
 	return "@@ -1,9 +1,9 @@\n" + strings.Join(lines, "\n") + "\n"
 }
@@ -36,20 +41,20 @@ func TestQL6Loosening(t *testing.T) {
 			[]loosen.Kind{loosen.BaselineUp}},
 		{"coverage_floor_down", "quality/b.yaml", patch("-min_coverage: 80", "+min_coverage: 70"),
 			[]loosen.Kind{loosen.BaselineUp}},
-		{"rule_disabled_flag", ".golangci.yml", patch("-    enabled: true", "+    enabled: false"),
+		{"rule_disabled_flag", golangci, patch("-    enabled: true", "+    enabled: false"),
 			[]loosen.Kind{loosen.RuleDisabled, loosen.RuleDisabled}},
-		{"rule_disabled_list", ".golangci.yml", patch("+  disable:", "+    - errcheck"),
+		{"rule_disabled_list", golangci, patch("+  disable:", "+    - errcheck"),
 			[]loosen.Kind{loosen.RuleDisabled, loosen.Ambiguous}},
-		{"rule_removed", ".golangci.yml", patch("-    enable: errcheck"), []loosen.Kind{loosen.RuleDisabled}},
-		{"exception_nolint", "Makefile", patch("+\tgolangci-lint run # nolint"), []loosen.Kind{loosen.ExceptionAdded}},
-		{"exception_exclude", ".golangci.yml", patch("+    exclude-rules:", "+      - path: internal/x"),
+		{"rule_removed", golangci, patch("-    enable: errcheck"), []loosen.Kind{loosen.RuleDisabled}},
+		{"exception_nolint", makefile, patch("+\tgolangci-lint run # nolint"), []loosen.Kind{loosen.ExceptionAdded}},
+		{"exception_exclude", golangci, patch("+    exclude-rules:", "+      - path: internal/x"),
 			[]loosen.Kind{loosen.ExceptionAdded, loosen.Ambiguous}},
 		{"exception_ignore", "quality/exceptions.txt", patch("+ignore internal/foo/bar.go"),
 			[]loosen.Kind{loosen.ExceptionAdded}},
 		{"step_removed_workflow", ".github/workflows/ci.yml", patch("-      - run: make lint"),
 			[]loosen.Kind{loosen.StepRemoved}},
-		{"step_removed_makefile", "Makefile", patch("-\tgo vet ./..."), []loosen.Kind{loosen.StepRemoved}},
-		{"ambiguous_unknown_edit", "Makefile", patch("-CHECKS := lint test", "+CHECKS := lint"),
+		{"step_removed_makefile", makefile, patch("-\tgo vet ./..."), []loosen.Kind{loosen.StepRemoved}},
+		{"ambiguous_unknown_edit", makefile, patch("-CHECKS := lint test", "+CHECKS := lint"),
 			[]loosen.Kind{loosen.Ambiguous, loosen.Ambiguous}},
 		{"ambiguous_number_count", "quality/b.yaml", patch("-limit: 1 2", "+limit: 3"),
 			[]loosen.Kind{loosen.Ambiguous, loosen.Ambiguous}},
@@ -96,10 +101,10 @@ func TestQL6Tightening(t *testing.T) {
 // TestQL6Guarded: only files on a guard path are looked at and findings keep file order (QL-6).
 func TestQL6Guarded(t *testing.T) {
 	loose := patch("-max: 1", "+max: 2")
-	got := loosen.Guarded([]string{"quality/**", "Makefile"}, []loosen.Patch{
+	got := loosen.Guarded([]string{"quality/**", makefile}, []loosen.Patch{
 		{File: "main.go", Patch: loose},
 		{File: "quality/a.yaml", Patch: loose},
-		{File: "Makefile", Patch: patch("+# note")},
+		{File: makefile, Patch: patch("+# note")},
 	})
 	if diff := cmp.Diff([]string{"quality/a.yaml"}, files(got)); diff != "" {
 		t.Fatalf("guarded files (-want +got):\n%s", diff)
@@ -108,7 +113,7 @@ func TestQL6Guarded(t *testing.T) {
 
 // TestQL6NoPatch: a guarded file with no patch (binary, too large) is ambiguous, never a pass (QL-6).
 func TestQL6NoPatch(t *testing.T) {
-	got := loosen.Guarded([]string{"Makefile"}, []loosen.Patch{{File: "Makefile"}})
+	got := loosen.Guarded([]string{makefile}, []loosen.Patch{{File: makefile}})
 	if diff := cmp.Diff([]loosen.Kind{loosen.Ambiguous}, kinds(got)); diff != "" {
 		t.Fatalf("kinds (-want +got):\n%s", diff)
 	}
