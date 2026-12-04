@@ -9,9 +9,10 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 )
 
-// requiredChecksTTL is how long the required checks read from a forge serve a project's gates (SCENARIOS GH-25).
+// requiredChecksTTL is how long the required checks read from a forge serve a project's gates (SCENARIOS GH-27).
 const requiredChecksTTL = 10 * time.Minute
 
 type requiredEntry struct {
@@ -23,6 +24,29 @@ type requiredEntry struct {
 type requiredCache struct {
 	mu      sync.Mutex
 	entries map[string]requiredEntry
+}
+
+// For returns the forge reader and gate target of PR pr of p.
+func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error) {
+	client, kind, err := f.res.For(p.Name)
+	if err != nil {
+		return nil, gate.Target{}, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return nil, gate.Target{}, err
+	}
+	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now()}
+	if t.Required, err = f.requiredChecks(ctx, client, p, repo); err != nil {
+		return nil, gate.Target{}, err
+	}
+	if p.Quality != nil {
+		t.GuardPaths = p.Quality.GuardPaths
+	}
+	if kind == forge.KindGitea {
+		t.Mirror = f.mirrors.For(p)
+	}
+	return client, t, nil
 }
 
 // requiredChecks returns the checks p's gate requires: gate.required_checks first, then those the forge's branch
