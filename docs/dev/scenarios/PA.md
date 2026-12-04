@@ -29,7 +29,7 @@ Behind a reverse proxy that authenticates the user, the web UI runs commands wit
 
 **PA-5**
 - Given: the web UI.
-- Then: before its first command it asks `GET /api/v1/whoami`; with a proxy user it sends commands without a token
-  and never prompts for one, otherwise the token prompt stays. A refused command asks again.
+- Then: `GET /api/v1/whoami` names the proxy user behind a trusted proxy, so the page sends commands and reads with no
+  token of its own; the token prompt is gone (UI-R06 replaced it by the OIDC sign-in).
 - Source: owner order 2026-12-03. Test: `internal/api/proxy_auth_test.go`,
-  `scripts/render/auth.test.js`, `scripts/render/app-requests.test.js`. Mark: CHANGES (new).
+  `scripts/render/app-requests.test.js`. Mark: CHANGES (new).

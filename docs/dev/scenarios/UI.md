@@ -170,3 +170,15 @@
   360 and 390 px wide and in landscape at 844x390, and fails when the body scrolls sideways.
 - Source: the owner-approved web UI review of 2026-12-02 (C6, A7, E5) and the phone review (M5, M6, M19). Test:
   `internal/api/renderfixture/fixture_test.go`, `scripts/render/*.test.js`. Mark: CHANGES (new).
+
+**UI-R06**
+- Every read and every command needs the owner; only `GET /api/v1/health`, `whoami`, the static page and the sign-in
+  routes are open. The owner signs in through OIDC (authorization code with PKCE) against the configured issuer; fanind
+  checks state, nonce, signature, `iss`, `aud` and `exp` of the id token and the allowed subject or email, then sets
+  its own session cookie (HttpOnly, SameSite=Lax, Secure over HTTPS, 30 days, renewed on use). The event stream works
+  with the cookie. An expired session returns to the exact route after sign-in; a 401 during an action repeats it once
+  signed in. A refused identity, a bad state or token and an unreachable provider fail closed. The bearer owner token
+  keeps working for the CLI and scripts. The header shows the user and a sign-out; the page holds no token.
+- Source: the owner-approved web UI review of 2026-12-02 (C1 part 2, E1 option b, U11, A6), phone review M21, decision E-M5.
+  Test: `internal/api/oidc_test.go` (`TestUIR06*`), `internal/config/oidc_test.go`, `cmd/fanind/oidc_test.go`,
+  `scripts/render/auth.test.js`. Mark: CHANGES (new, breaking for unauthenticated readers).

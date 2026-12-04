@@ -67,7 +67,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`FG`](scenarios/FG.md): 24. Forge redaction
 - [`WI`](scenarios/WI.md): 25. Project worker instructions
 - [`HL`](scenarios/HL.md): 26. Health
-- [`UI`](scenarios/UI.md): 27. Web UI render check
+- [`UI`](scenarios/UI.md): 28. Web UI render check
 - [`UP`](scenarios/UP.md): 28. Upgrade and build version
 - [`BR`](scenarios/BR.md): 29. Blocked reasons
 - [`PH`](scenarios/PH.md): 30. PR hygiene

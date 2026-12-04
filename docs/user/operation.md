@@ -386,13 +386,26 @@ lane per project, with a detail drawer per task (the same actions as the inbox a
 "Needs you" that walks the open items one at a time; on a phone it is one collapsible card per project. The hosts
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
-page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it. Commands ask for the owner token once per tab and keep it in that tab only.
+page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
-Reading needs no token: every `GET` (the UI, `/api/v1/snapshot`, `events`, `questions`, `tasks`, `wait`,
-`/metrics`) answers anyone who reaches `listen`, with every task, question, hold and event detail. Commands need
-the owner token, reports the run token and webhooks their signature. To open the UI in the LAN, set `listen` to the
-host's LAN address (workers then reach the daemon there too) or put a reverse proxy in front; serve the proxy over
-HTTPS, since the UI sends the owner token with every command.
+### Web sign-in
+
+Every read and every command needs the owner, except `GET /api/v1/health`. The UI signs in through your OIDC
+provider (the `oidc` block, [Configuration](configuration.md#web-sign-in-oidc)): open the UI, you are sent to the
+provider, and back to the page you asked for (a `#task/<id>` link included). fanind then sets its own cookie
+(HttpOnly, SameSite=Lax, `Secure` over HTTPS, 30 days, renewed on use). The header shows who is signed in and a
+"Sign out". An action that hit an expired session is repeated once you are back. The CLI, scripts and Prometheus use
+the owner token as `Authorization: Bearer <token>`; reports use the run token and webhooks their signature.
+
+Setup: register a confidential client at the provider with the redirect URI `https://<your host>/auth/callback`,
+write its secret to a 0600 file, add the `oidc` block, restart `fanind`. A wrong identity gives 403, an unreachable
+provider 502 (`provider_down`); both leave you signed out. Sign-out clears the browser's cookie only: a copied cookie
+works until it expires, so rotate the owner token (which ends every session) if one leaks. To open the UI in the
+LAN, put an HTTPS reverse proxy in front.
+
+Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer token for `/metrics`
+(`authorization: {credentials_file: ...}`), and send the token from any script that read `snapshot` or `events`.
+Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
 `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
@@ -512,7 +525,7 @@ session is told its branch, base and open PR.
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment
   without a readable block is retried once and then fails like a comment without a verdict.
-  `fanin_build_info` carries `version` and `commit`. It needs no token: bind `listen` to a trusted interface. An
+  `fanin_build_info` carries `version` and `commit`. It needs the owner token as a bearer (a Prometheus `authorization` block). An
   unreadable store is a 500.
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above

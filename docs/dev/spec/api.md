@@ -28,7 +28,27 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
 - A route with `Auth: api.AuthWebhook` (only `POST /api/v1/webhooks/{name}`) takes no token and skips the
   webhook-header 403: the handler checks the delivery's signature instead ([intake](intake.md#webhooks)). The body
   cap applies.
-- GET endpoints need no token: the API is meant for a loopback or tailnet listener.
+- Every other route needs the owner (SCENARIOS UI-R06): GETs go through `readGuard`, commands through `guard`. A
+  bearer that is present decides alone (valid: actor `owner`; wrong: 401). Without one, a valid session cookie
+  (actor: its user) or the trusted proxy's user (PA-1) counts. A command from a session or proxy with a cross-site
+  `Sec-Fetch-Site` is a 403. A route with `Auth: api.AuthPublic` has no guard: `health`, `whoami`, the static page and
+  the `/auth/` routes.
+
+## Web sign-in (SCENARIOS UI-R06)
+
+`oidc` in fanin.yaml ([config](config.md)) enables it; without the block the routes answer 404 and only the bearer
+and the proxy sign in.
+
+| Route | Behaviour |
+|---|---|
+| `GET /auth/login?return=<path>` | PKCE S256, state and nonce in the `fanin_oidc` cookie (10 min, Path `/auth/`), 302 to the issuer. `return` must be a path on this host (single leading `/`, no `//`, backslash or control character); anything else becomes `/ui/` |
+| `GET /auth/callback` | checks state and the id token (signature RS256/ES256 from the issuer's JWKS, `iss`, `aud`, `exp` with 30 s skew, `nonce`), then the allowed `sub` or verified `email`; sets `fanin_session` and 302s to `return`. 403 on a bad state, token or identity; 502 `provider_down` when the issuer or its token endpoint fails |
+| `POST /auth/logout` | clears the cookie, 204 |
+
+The session is a signed cookie, not a stored row: `fanin_session` holds user and expiry, sealed with HMAC-SHA256 under a
+key derived from the owner token, so rotating the owner token ends every session. It lasts 30 days and is renewed
+when more than an hour old. Sign-out clears the cookie only; there is no server-side revocation
+([ADR 0008](adr/0008-web-ui-exposure-and-authentication.md)).
 
 ## Trusted proxy (SCENARIOS PA-1..PA-5)
 
@@ -61,10 +81,10 @@ none of the existing ones.
 |---|---|
 | `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
 | `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `behind`; DP-2), and `last_seq` |
-| `GET /metrics` | Prometheus text format, no token, see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
+| `GET /metrics` | Prometheus text format, needs the owner (a bearer token), see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
-| `GET /api/v1/whoami` | `wire.WhoAmI`: `{"proxy_user"}` when the request came through the trusted proxy with the user header, `{}` otherwise; the UI asks it before a command (PA-5) |
+| `GET /api/v1/whoami` | public; `wire.WhoAmI`: `proxy_user`, `user` (the signed-in session user), `oidc` (sign-in is configured) and `session` (the request carries a valid session); `{}` when none applies. The UI asks it to show the user and to tell an unconfigured sign-in from an expired session (PA-5, UI-R06) |
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |

@@ -63,16 +63,18 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`).
 
-## Commands and the token
+## Sign-in and commands (SCENARIOS UI-R06)
 
-Command buttons send `Authorization: Bearer <owner token>`. The page asks for the token once per tab and keeps it
-in `sessionStorage` only; a 401 forgets it. A refused or failed command shows the API's error message in the notice
-bar; nothing is retried silently.
+The page holds no token. Reads and commands send the session cookie fanind set after the OIDC sign-in
+([api](api.md#web-sign-in-scenarios-ui-r06)); `EventSource` sends it too. On load the page asks `GET /api/v1/whoami`
+and shows the user and a "Sign out" button in the header (sign-out posts `/auth/logout` and reloads).
 
-Before its first command the page asks `GET /api/v1/whoami` and keeps the answer for the tab. When it names a
-`proxy_user`, the daemon trusts the reverse proxy in front of it ([api](api.md#trusted-proxy-scenarios-pa-1pa-5)):
-commands go without a token and the prompt never shows. A failed read is not kept, and a 401 also forgets the
-answer, so the next command asks again (SCENARIOS PA-5).
+A 401 on a read or a command means the session ended. When `whoami` says `oidc`, the page goes to
+`/auth/login?return=<path, query and hash>`, so sign-in lands on the exact route (a `#task/<id>` deep link). A command
+that got the 401 is kept in `sessionStorage` (the request, no secret) and replayed once after the return, at most ten
+minutes later. A sign-in that returns within 30 seconds still unauthenticated is not repeated: the notice says the
+daemon still refuses. Without `oidc` the notice says no sign-in is configured; behind the trusted proxy the proxy's
+header is the login (PA-5). A refused or failed command shows the API's error message in the notice bar.
 
 ## Live updates
 
@@ -129,7 +131,9 @@ by searching the source.
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).
-`scripts/render/app-requests.test.js`: the answer request, the `whoami` read before the token prompt, a listener for
+`scripts/render/auth.test.js`: the header user and sign-out, no prompt and no stored token, the return to the exact route,
+the repeated action, a refused sign-in without a loop, an unconfigured sign-in (UI-R06).
+`scripts/render/app-requests.test.js`: the answer request without any Authorization header, a listener for
 every event type, the script order (UI-R05).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
