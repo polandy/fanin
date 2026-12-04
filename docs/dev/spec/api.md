@@ -66,6 +66,10 @@ none of the existing ones.
 | `GET /api/v1/events` | server-sent events, see below |
 | `GET /api/v1/whoami` | `wire.WhoAmI`: `{"proxy_user"}` when the request came through the trusted proxy with the user header, `{}` otherwise; the UI asks it before a command (PA-5) |
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
+| `GET /api/v1/decisions?open=` | `wire.Decisions`: the worker decisions (only the open ones with `open=true`), oldest first (SCENARIOS OA-42) |
+| `POST /api/v1/decisions/{id}/confirm` | `wire.Ack`; 404 unknown, 409 `conflict` when already resolved (SCENARIOS OA-42, OA-43) |
+| `POST /api/v1/decisions/{id}/overturn` | body `wire.OverturnRequest` (`text`); `wire.Ack` whose detail says whether the correction went to the running worker or names the follow-up task; 400 empty text, 404 unknown, 409 `conflict` when resolved or no follow-up queue, 502 `delivery_failed` (SCENARIOS OA-43, OA-44) |
+| `POST /api/v1/runs/{id}/decide` | run token; body `faninmcp.Decide`, answer `faninmcp.DecideAnswer`; 400 invalid or not routine, 409 for a high-impact task, see [worker contract](worker-contract.md#decide) (SCENARIOS OA-40, OA-41) |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
@@ -86,7 +90,7 @@ none of the existing ones.
 | `POST /api/v1/config/reload` | `wire.Ack` whose detail lists the changed keys by class; 400 `bad_request` for a config the validator refuses, 409 `conflict` for one the scheduler or a consumer refuses (live tasks, a restart needed), 500 without `Config.Reload` or for a reload applied but not recorded ([config](config.md#runtime-reload), SCENARIOS CR-1 to CR-5, CR-10) |
 | `POST /api/v1/webhooks/{name}` | signature, no token; `wire.WebhookResult` `{outcome, task}`: 201 `queued`, 200 `duplicate` or `ignored`, 202 `deploying`. 401 bad signature (nothing queued), 404 unknown webhook, 400 unreadable payload, 503 `busy` release queue, 413 too large |
 
-The owner routes answer 500 when the server has no `Config.Owner`, `POST /api/v1/tasks` when it has no
+The owner routes answer 500 when the server has no `Config.Owner`, the decision routes when it has no `Config.Decisions`, `POST /api/v1/runs/{id}/decide` when it has no `Config.Decide`, `POST /api/v1/tasks` when it has no
 `Config.Intake`, the run routes when it has no `Config.Reports`.
 
 The snapshot never carries a run's report token. `last_seq` is read before the rest, so a client that opens the

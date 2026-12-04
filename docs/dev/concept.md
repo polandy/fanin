@@ -51,7 +51,8 @@ It grew out of a bash orchestrator built on loops, pane scraping and a Markdown 
   which one runs a task.
 - Workers report their result through a small MCP tool (`fanin_report`, plus `fanin_progress` as a heartbeat, and
   `fanin_verify`, which has fanind run the project's fast checks and answer once, and `fanin_ask`, which asks the
-  owner a decision and answers with the owner's answer);
+  owner a non-routine decision and answers with the owner's answer, and `fanin_decide`, which records a routine
+  decision the worker took itself for the owner's later review);
   a `result.json` in the run directory is the fallback for workers without MCP. The worker's agent hooks send a
   heartbeat on every tool call and refuse a stop without a result. Pane text is read only to detect dialogs and
   stalls (the fingerprint only for runs without hooks), never to find the result.

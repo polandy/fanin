@@ -61,6 +61,9 @@ fanin answer t1 ship it today  # free text, only where the question allows it
 fanin answer t1 --text "use a table"   # types the text into the dialog's "Type something." option
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
 fanin go t1                    # give the go for a task in its gates
+fanin decision list --open     # routine decisions workers took that you have not reviewed yet
+fanin decision confirm d1      # accept the worker's decision
+fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
@@ -460,6 +463,11 @@ for each run; without them the command refuses to start and names the missing va
   optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
   free text when allowed) and your answer goes back to the worker as the tool result; nothing is typed into the
   pane. If the run ends first, the question closes with `worker ended: ...`.
+- `fanin_decide` (same `question` and `options`, `chosen` counted from 1, a one-line `why` and `routine: true`): for a
+  routine question the worker takes its own recommendation, records it and works on; it never waits. A task with a
+  high-impact label refuses it and the worker uses `fanin_ask`. Non-routine questions (outside the task's scope,
+  costly rework, secrets, deletion, release or deploy, an incompatible public API or stored format, no clear
+  recommendation) still come to you through `fanin_ask`.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file

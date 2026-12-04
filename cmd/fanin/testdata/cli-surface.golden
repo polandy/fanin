@@ -3,6 +3,7 @@
 commands:
   answer
   config
+  decision
   deploy
   doctor
   go
@@ -27,6 +28,8 @@ cmd_answer.go runAnswer: --question string
 cmd_answer.go runAnswer: --revision int64
 cmd_answer.go runAnswer: --text string
 cmd_config.go decl: --json literal
+cmd_decision.go runDecisionList: --open bool
+cmd_decision.go runDecisionOverturn: --text string
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --reason string

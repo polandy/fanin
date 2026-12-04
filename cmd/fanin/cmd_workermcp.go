@@ -14,7 +14,7 @@ import (
 func init() {
 	register(Command{
 		Name: "worker-mcp",
-		Summary: "serve the worker MCP tools fanin_report, fanin_progress, fanin_verify and fanin_ask over stdio for the run in $" +
+		Summary: "serve the worker MCP tools fanin_report, fanin_progress, fanin_verify, fanin_ask and fanin_decide over stdio for the run in $" +
 			faninmcp.EnvRunID,
 		Run: runWorkerMCP,
 	})

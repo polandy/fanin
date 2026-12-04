@@ -129,6 +129,8 @@ type Service struct {
 	log     *slog.Logger
 	// notifier gets a note per new question; nil sends none.
 	notifier notify.Notifier
+	// followUps queues the follow-up task of an overturned decision after its run ended; nil queues none.
+	followUps FollowUps
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
 }

@@ -299,6 +299,31 @@ function readyList(ready) {
     el('strong', {}, '#' + r.pr), taskLink(r.id, r.title || r.id), el('span', { class: 'muted' }, r.verdict))));
 }
 
+// decisionList shows the project's worker decisions with their state; an open one can be confirmed or overturned.
+function decisionList(project) {
+  const ds = (snap.worker_decisions || []).filter((d) => d.project === project);
+  if (ds.length === 0) return el('p', { class: 'muted' }, 'none');
+  return el('ul', { class: 'plain' }, ds.map((d) => {
+    const chosen = d.options[d.chosen - 1];
+    const id = encodeURIComponent(d.id);
+    const review = d.state !== 'open' ? null : el('form', {
+      class: 'free',
+      onsubmit: (ev) => {
+        ev.preventDefault();
+        const text = ev.target.elements.text.value.trim();
+        if (text) post('/decisions/' + id + '/overturn', { text });
+      },
+    }, el('button', { type: 'button', onclick: () => post('/decisions/' + id + '/confirm') }, 'Confirm'),
+    el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
+    el('button', { type: 'submit' }, 'Overturn'));
+    return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
+      el('span', { class: 'muted' }, when(d.decided_at))),
+    el('pre', {}, d.question + ' -> ' + (chosen ? chosen.label : '?') + ' (' + d.why + ')'),
+    d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
+    d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null, review);
+  }));
+}
+
 function renderBoard() {
   return snap.board.map((b) => {
     const holds = b.holds.length === 0 ? el('p', { class: 'muted' }, 'none') : el('ul', { class: 'plain' },
@@ -311,7 +336,8 @@ function renderBoard() {
       el('h3', {}, 'Waiting on you'), taskList(b.waiting),
       el('h3', {}, 'Ready for go (' + b.ready.length + ')'), readyList(b.ready),
       el('h3', {}, 'CI and merge holds'), holds,
-      el('h3', {}, 'Decisions'), taskList(b.decisions));
+      el('h3', {}, 'Decisions'), taskList(b.decisions),
+      el('h3', {}, 'Worker decisions'), decisionList(b.project));
   });
 }
 

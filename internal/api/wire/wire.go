@@ -239,6 +239,9 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
+	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
+	// (SCENARIOS OA-42).
+	WorkerDecisions []Decision `json:"worker_decisions"`
 	// Board is the owner board, one entry per project in Projects order.
 	Board []BoardProject `json:"board"`
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
@@ -393,4 +396,32 @@ type TaskDetail struct {
 // Tasks is the answer of GET /api/v1/tasks.
 type Tasks struct {
 	Tasks []Task `json:"tasks"`
+}
+
+// Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is
+// open, confirmed or overturned.
+type Decision struct {
+	ID         string    `json:"id"`
+	TaskID     string    `json:"task_id"`
+	RunID      string    `json:"run_id"`
+	Project    string    `json:"project"`
+	Question   string    `json:"question"`
+	Options    []Option  `json:"options"`
+	Chosen     int       `json:"chosen"`
+	Why        string    `json:"why"`
+	State      string    `json:"state"`
+	Text       string    `json:"text,omitempty"`
+	FollowUp   string    `json:"follow_up,omitempty"`
+	DecidedAt  time.Time `json:"decided_at"`
+	ResolvedAt time.Time `json:"resolved_at,omitzero"`
+}
+
+// Decisions is the body of GET /api/v1/decisions, oldest first.
+type Decisions struct {
+	Decisions []Decision `json:"decisions"`
+}
+
+// OverturnRequest is the body of POST /api/v1/decisions/{id}/overturn: the owner's correction.
+type OverturnRequest struct {
+	Text string `json:"text"`
 }

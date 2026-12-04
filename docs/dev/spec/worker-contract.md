@@ -128,6 +128,20 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
   that cannot be started at all is a 500, never a verdict.
 - The full end-to-end suite stays with the forge CI; `verify` is the fast tier only.
 
+## Decide
+
+A routine question is not asked: the worker takes its own recommendation, records it with `fanin_decide` and works on (SCENARIOS OA-40). `fanin_ask` stays for the non-routine classes, one list (`faninmcp.NonRoutineClasses`) shared by the worker prompt, the tool description and the refusal text: leaving the task's stated scope or contradicting its spec or an earlier owner decision; costly rework if decided wrong; secrets, credentials, deletion of data, a release or a deploy; an incompatible change to a public API, schema or stored format; no clear recommendation.
+
+| Field | Value |
+|---|---|
+| `question`, `options`, `chosen` | as for `fanin_ask`; `chosen` is the taken option counted from 1 |
+| `why` | one line on why the worker took it |
+| `routine` | true confirms none of the non-routine classes applies; false is refused with the class list |
+
+- `internal/decide` checks the run token, refuses a task with a label in `owner.HighImpactLabels` (409, "ask the owner with fanin_ask instead") and a call not marked routine (400), validates and stores the decision as `open` and logs `worker_decided` (owner attention). A refusal records nothing (SCENARIOS OA-41).
+- It never blocks: no question is opened and the task keeps its state. The answer is `decision_id`.
+- The owner reviews afterwards, see [owner](owner.md): confirm, or overturn with a correction.
+
 ## Ask
 
 `fanin_ask` asks the owner one question and blocks until it is closed (SCENARIOS AW-24):

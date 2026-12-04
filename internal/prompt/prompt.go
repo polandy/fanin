@@ -1,5 +1,5 @@
 // Package prompt renders the worker prompts and nudges: embedded templates with {{INCLUDE:part}}, {{REPO}},
-// {{BASE}}, {{HINT}}, {{WORKTREE}}, {{BRANCH}}, {{MIRROR}}, plus a follow-up run's handover.
+// {{BASE}}, {{HINT}}, {{WORKTREE}}, {{BRANCH}}, {{MIRROR}}, {{NON_ROUTINE}}, plus a follow-up run's handover.
 package prompt
 
 import (
@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 //go:embed templates
@@ -139,11 +141,11 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 		p = strings.ReplaceAll(p, m[0], part)
 	}
 	if left := unknownPlaceholder(p); left != "" {
-		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR, MIRROR or INCLUDE:<part>", ErrPlaceholder, left, name)
+		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR, MIRROR, NON_ROUTINE or INCLUDE:<part>", ErrPlaceholder, left, name)
 	}
 	// Placeholders are gone before the values go in, so a hint is never expanded.
 	out := strings.NewReplacer("{{REPO}}", v.Repo, "{{BASE}}", v.Base, "{{HINT}}", v.Hint, "{{WORKTREE}}", v.Worktree,
-		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
+		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", faninmcp.NonRoutineText(), "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
 	}
@@ -166,7 +168,7 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 func unknownPlaceholder(p string) string {
 	for _, m := range placeholderRe.FindAllString(p, -1) {
 		switch m {
-		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}", "{{PR}}", "{{MIRROR}}":
+		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}", "{{PR}}", "{{MIRROR}}", "{{NON_ROUTINE}}":
 		default:
 			return m
 		}

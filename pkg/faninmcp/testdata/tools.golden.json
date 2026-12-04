@@ -61,6 +61,71 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Record a routine decision"
+    },
+    "description": "Record a routine question you decided yourself with your own recommendation, and go on without waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. Never use it when: the change would leave the task's stated scope, or contradict its spec or an earlier owner decision; a wrong decision needs costly rework; it touches secrets, credentials, deletion of data, a release or a deploy; it changes a public API, schema or stored format incompatibly; you have no clear recommendation; then use fanin_ask.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chosen": {
+          "description": "the number of the option you took, counted from 1",
+          "type": "integer"
+        },
+        "options": {
+          "description": "2 to 4 answers you considered",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "description": "one line on what this option means or costs",
+                "type": "string"
+              },
+              "label": {
+                "description": "the short answer, distinct from the other labels",
+                "type": "string"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "question": {
+          "description": "the routine question, with the context the owner needs to review it",
+          "type": "string"
+        },
+        "routine": {
+          "description": "true confirms that none of the non-routine classes applies; otherwise use fanin_ask",
+          "type": "boolean"
+        },
+        "why": {
+          "description": "one line on why you took it",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "options",
+        "chosen",
+        "why",
+        "routine"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_decide",
+    "title": "Record a routine decision"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,

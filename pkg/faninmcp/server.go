@@ -15,6 +15,7 @@ const (
 	ToolProgress = "fanin_progress"
 	ToolVerify   = "fanin_verify"
 	ToolAsk      = "fanin_ask"
+	ToolDecide   = "fanin_decide"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -80,6 +81,18 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		res, err := c.Ask(ctx, in)
 		if err != nil {
 			return fail(ToolAsk, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
+	})
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
+		Name: ToolDecide,
+		Description: "Record a routine question you decided yourself with your own recommendation, and go on without " +
+			"waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. " +
+			"Never use it when: " + NonRoutineText() + "; then use fanin_ask.",
+	}, "Record a routine decision", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Decide) (*mcp.CallToolResult, any, error) {
+		res, err := c.Decide(ctx, in)
+		if err != nil {
+			return fail(ToolDecide, c.BaseURL(), err), nil, nil
 		}
 		return text(res.Text()), nil, nil
 	})
