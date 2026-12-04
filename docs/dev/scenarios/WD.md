@@ -138,3 +138,15 @@ These scenarios cover how a hung loop is detected and killed.
   result, so it cannot trigger the second report. A run sent back to work reports again as before.
 - Source: journal (done_pr then blocked on one run overwrote done_pr, the gate never read the PR). Test:
   `internal/report/report_test.go`. Mark: NEW.
+
+**WD-16**
+- Given: a repair of the reconciliation pass (WD-8) that has no effect, so the same gap shows again on the same
+  task: a live run not observed, a working run without its timers, or a gate wait without a gate read.
+- Then: the pass counts the repairs per task and reason. Repair 1 runs at once, repair 2 after 60 s, repair 3
+  after a further 2 min. When the gap still stands 4 min after repair 3, there is no 4th repair: `reconcile_loop`
+  is recorded, the task moves to `needs_owner` with one stuck question (retry gate when its run reported a PR,
+  resume, mark done, cancel) and `fanin_reconcile_loops_total{reason}` counts it (`unwatched`, `no_timers`,
+  `no_gate`). Any other event of the task, not the pass's own and not the ones its escalation caused, restarts
+  the count. The count is part of the loop state, so a restart keeps it.
+- Source: incident (97 repairs of one gate in 97 minutes). Test: `internal/sched/reconcile_loop_test.go`.
+  Mark: NEW.

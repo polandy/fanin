@@ -670,6 +670,17 @@ transaction with the repair where the repair is a store write:
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
+
+### Bounded repairs (WD-16)
+
+The pass counts its repairs per task and reason (`unwatched`, `no_timers`, `no_gate`) in the task's loop state
+(`task_loop.repairs`, JSON), so a restart keeps the count. The wait after the n-th repair is 60 s, 2 min, 4 min
+(`ReconcileBackoff`); a gap seen sooner is left for the next pass. Three repairs run (`ReconcileMaxRepairs`); when
+the gap still stands after the third wait, the pass records `reconcile_loop` (reason code and count as detail),
+moves the task to `needs_owner` with the usual stuck question in the same transaction, and counts
+`fanin_reconcile_loops_total{reason}` (since the process started). Then the reason is marked looped and repaired no
+more. A task event that is not `reconciled`, not `reconcile_loop` and not appended by the escalation itself
+deletes the task's counts; the counts of a task that is no longer open are dropped.
 - A stuck question whose task is no longer stuck: closed (`owner question no longer needed: closed`).
 
 Any other open task is driven by its dependencies, a hold, the dispatcher, a start or picker in flight, or a

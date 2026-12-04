@@ -18,6 +18,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_nudges_total` | counter | `project` | `worker_nudged` events |
 | `fanin_merges_total` | counter | `project` | `merged` events |
 | `fanin_reconcile_repairs_total` | counter | `project` | `reconciled` events (OB-11) |
+| `fanin_reconcile_loops_total` | counter | `reason` | repairs that kept failing and went to the owner; restarts at 0 with the daemon (WD-16) |
 | `fanin_pick_fallbacks_total` | counter | `project` | `pick_fallback` events (PK-11) |
 | `fanin_late_reports_total` | counter | `project` | `late_result` events (OB-11) |
 | `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate); 0 until the first pass (OB-11) |

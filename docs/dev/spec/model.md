@@ -102,7 +102,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_resumed`, `task_released`, `task_prioritized`, `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
-  `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` with the
+  `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the
   reason as its detail, see [sched](sched.md#reconciliation-wd-8). A store event the loop gave up on logs
   `event_quarantined`, see [sched](sched.md#reactor). A pick the model made because the todo file did not parse logs
   `pick_fallback`, see [headless picker](headless-picker.md#todo-picker).

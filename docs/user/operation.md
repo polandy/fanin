@@ -469,6 +469,7 @@ manifest. A new session is told its branch, base and open PR.
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
+  `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
   `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
   `fanin_oldest_gate_episode_seconds`, `fanin_stalled_projects` and `fanin_stall_alarms_total`;
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
