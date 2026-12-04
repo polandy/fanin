@@ -280,3 +280,62 @@ func TestUI9_FixtureHostsCarryTheirLoad(t *testing.T) {
 		t.Errorf("hosts = %+v, want one busy, one without projects and one unreachable with its load", snap.Hosts)
 	}
 }
+
+// post sends an empty POST with the fixture token and returns the status and the error code of the answer.
+func post(t *testing.T, srv *httptest.Server, path string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+path, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+Token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatalf("POST %s: %v", path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var body wire.ErrorBody
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return resp.StatusCode, body.Error.Code
+}
+
+// see SCENARIOS UI-R05: the next owner command answers what the switch says, once; the switch refuses an unknown answer.
+func TestUIR05_NextAnswerSwitch(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	const command = "/api/v1/tasks/stella-cdn-1/answer"
+	_, unarmed := post(t, srv, command)
+	for _, tc := range []struct {
+		answer string
+		status int
+		code   string
+	}{
+		{"stale", http.StatusConflict, wire.CodeStale},
+		{"409", http.StatusConflict, wire.CodeConflict},
+		{"503", http.StatusServiceUnavailable, wire.CodeBusy},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			if status, _ := post(t, srv, NextAnswerPath+"?answer="+tc.answer); status != http.StatusNoContent {
+				t.Fatalf("arming %s = %d, want 204", tc.answer, status)
+			}
+			if status, code := post(t, srv, command); status != tc.status || code != tc.code {
+				t.Errorf("armed command = %d %q, want %d %q", status, code, tc.status, tc.code)
+			}
+			if _, code := post(t, srv, command); code != unarmed {
+				t.Errorf("second command answered %q, want the unarmed answer %q: the switch fires once", code, unarmed)
+			}
+		})
+	}
+	status, code := post(t, srv, NextAnswerPath+"?answer=teapot")
+	if status != http.StatusBadRequest || code != wire.CodeBadRequest {
+		t.Errorf("unknown answer = %d %q, want 400 bad_request", status, code)
+	}
+	if status, _ := post(t, srv, command); status == http.StatusBadRequest {
+		t.Error("a refused switch armed the next command")
+	}
+}
