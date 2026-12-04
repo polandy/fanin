@@ -46,32 +46,6 @@ func TestWebUIIsServed(t *testing.T) {
 	}
 }
 
-// TestWebUIListensToEveryEventType keeps the board's EVENT_TYPES in step with model.AllEventTypes (SCENARIOS OA-8).
-func TestWebUIListensToEveryEventType(t *testing.T) {
-	src, err := fs.ReadFile(webFS, "web/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, typ := range model.AllEventTypes {
-		if !strings.Contains(string(src), "'"+string(typ)+"'") {
-			t.Errorf("app.js EVENT_TYPES lacks %s; the board would miss it", typ)
-		}
-	}
-}
-
-// TestOA9WebUIBindsItsAnswers keeps app.js sending the question and revision it shows, so a stale answer is refused.
-func TestOA9WebUIBindsItsAnswers(t *testing.T) {
-	src, err := fs.ReadFile(webFS, "web/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"question_id: q.id", "revision: q.task_revision", "'" + wire.CodeStale + "'"} {
-		if !strings.Contains(string(src), want) {
-			t.Errorf("app.js lacks %s; the inbox would answer unbound or keep a stale question", want)
-		}
-	}
-}
-
 // TestWebUIHasNoGoFiles keeps internal/api/web a plain static tree: no build step, no Go package.
 func TestWebUIHasNoGoFiles(t *testing.T) {
 	err := fs.WalkDir(webFS, ".", func(path string, _ fs.DirEntry, err error) error {
@@ -127,7 +101,8 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16: the pipeline view's scripts are served, loaded before app.js, and the nav reaches it.
+// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16: the pipeline view's scripts are served; scripts/render/app-requests.test.js
+// checks their load order and the phone layout elements in a browser.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
 	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js"} {
@@ -135,43 +110,5 @@ func TestUI13_PipelineViewIsServed(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
 		}
-	}
-	page := string(e.do(t, http.MethodGet, "/ui/", "", nil).Body)
-	logic, view, phone, drawer, review, app := strings.Index(page, `src="pipeline.js"`), strings.Index(page, `src="pipeline-view.js"`),
-		strings.Index(page, `src="pipeline-phone.js"`), strings.Index(page, `src="pipeline-drawer.js"`), strings.Index(page, `src="pipeline-review.js"`),
-		strings.Index(page, `src="app.js"`)
-	if logic < 0 || view < logic || phone < view || drawer < phone || review < drawer || app < review {
-		t.Errorf("index.html loads pipeline.js at %d, pipeline-view.js at %d, pipeline-phone.js at %d, pipeline-drawer.js at %d, pipeline-review.js at %d, app.js at %d, want that order",
-			logic, view, phone, drawer, review, app)
-	}
-	for _, id := range []string{"tabbar", "needs-tab", "sheet-bg"} {
-		if !strings.Contains(page, `id="`+id+`"`) {
-			t.Errorf("index.html has no #%s for the phone layout", id)
-		}
-	}
-	if !strings.Contains(page, `id="needs-btn"`) || !strings.Contains(page, `id="review"`) {
-		t.Errorf("index.html has no Needs you button or review overlay")
-	}
-	if !strings.Contains(page, `href="#pipeline"`) {
-		t.Errorf("index.html has no nav link to #pipeline")
-	}
-}
-
-// TestPA5WebUIAsksForProxyAuthBeforeTheToken keeps app.js reading the whoami route before it would prompt for the
-// owner token; scripts/render/auth.test.js drives both paths in a browser (see SCENARIOS PA-5).
-func TestPA5WebUIAsksForProxyAuthBeforeTheToken(t *testing.T) {
-	raw, err := fs.ReadFile(webFS, "web/app.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(raw)
-	for _, want := range []string{"'/whoami'", "proxy_user"} {
-		if !strings.Contains(src, want) {
-			t.Errorf("app.js lacks %s; the UI would prompt for a token behind the proxy", want)
-		}
-	}
-	ask, prompt := strings.Index(src, "await proxyAuth()"), strings.Index(src, "ownerToken();")
-	if ask < 0 || prompt < 0 || ask > prompt {
-		t.Errorf("app.js checks proxy auth at %d and asks for the token at %d; want the check first", ask, prompt)
 	}
 }

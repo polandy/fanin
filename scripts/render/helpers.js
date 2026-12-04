@@ -39,7 +39,8 @@ const question = (id, taskId, extra = {}) => ({
 // defaults to 200. posts records each command as {url, body} with the Authorization header as the hidden property auth; whoami is the proxy user ('' for none).
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null } = {}) {
   const posts = [];
-  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200 };
+  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200, eventsStatus: 200 };
+  const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
   const server = http.createServer((req, res) => {
@@ -51,8 +52,11 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
       json(res, 200, user ? { proxy_user: user } : {});
     } else if (req.url.startsWith('/api/v1/events')) {
+      if (state.eventsStatus !== 200) { res.writeHead(state.eventsStatus); res.end(); return; }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(': open\n\n');
+      streams.add(res);
+      res.on('close', () => streams.delete(res));
     } else if (req.method === 'POST') {
       let body = '';
       req.on('data', (c) => { body += c; });
@@ -73,7 +77,8 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const close = () => { for (const s of sockets) s.destroy(); server.close(); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, state, close };
+  const dropStreams = () => { for (const res of streams) res.destroy(); };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, state, close, dropStreams };
 }
 
 // openPage opens base + hash in a fresh context holding the owner token and waits for ready. The page's errors collect
