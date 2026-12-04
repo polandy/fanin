@@ -80,22 +80,13 @@ func (s *Scheduler) admit(ctx context.Context, p config.Project, task model.Task
 	return model.Admit(task, open, limits(p), fixes[task.ID]), nil
 }
 
-// fixLane returns the project's fix-lane tasks: the fix tasks of its ci holds and the tasks marked as fix lane.
+// fixLane returns the project's unfinished tasks marked as fix lane; a ci hold marks its fix task for good.
 func (s *Scheduler) fixLane(ctx context.Context, p config.Project) (map[model.TaskID]bool, error) {
-	holds, err := s.d.Store.Holds(ctx, p.Name)
-	if err != nil {
-		return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-	}
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	fixes := map[model.TaskID]bool{}
-	for _, h := range holds {
-		if h.Kind == model.HoldCI && h.FixTask != "" {
-			fixes[h.FixTask] = true
-		}
-	}
 	for _, t := range tasks {
 		if t.FixLane && !t.State.Terminal() {
 			fixes[t.ID] = true

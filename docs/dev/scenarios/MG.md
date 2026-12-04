@@ -65,6 +65,9 @@ These scenarios cover how merges are serialised and what happens after one.
   - The ci-fix worker starts even when every slot is used, e.g. by a working run and a green PR the hold keeps
     from merging: it takes one slot past `max_parallel`.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
+  - A ci hold marks its fix task as fix lane for good (`tasks.fix_lane`, also for `hold add ci --fix` and `hold
+    fix`): a lifted hold (e.g. a green base) leaves the running fix in the lane, and the lift nudges every live
+    worker but the fix task.
   - A failed nudge is named in the lift line.
   - `--ci-fix` without a hold merges like any task.
   - Only a failed newest completed run of a check on the base head opens a hold; a cancelled, skipped or

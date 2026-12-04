@@ -192,15 +192,10 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
 	info []wire.ProjectInfo) map[string]model.Skip {
 	fixes := map[model.TaskID]bool{}
-	for _, h := range holds {
-		if h.Kind == model.HoldCI {
-			fixes[h.FixTask] = true
-		}
-	}
 	state := map[model.TaskID]model.Task{}
 	for _, t := range tasks {
 		state[t.ID] = t
-		fixes[t.ID] = fixes[t.ID] || t.FixLane
+		fixes[t.ID] = t.FixLane
 	}
 	limits := map[string]model.Limits{}
 	for _, p := range info {

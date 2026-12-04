@@ -198,7 +198,7 @@ func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hol
 }
 
 // liftBecause lifts ci hold h for why, cancels its fix task and every other fix task of the project that has not
-// started, and nudges every live worker; lifted is false when the hold was already gone (SCENARIOS MG-8).
+// started, and nudges every live worker but the fix task; lifted is false when the hold was already gone (SCENARIOS MG-8).
 func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error) {
 	dupes, err := s.openFixCandidates(ctx, p.Name)
 	if err != nil {
@@ -252,7 +252,7 @@ func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.H
 		return false, nil
 	}
 	log := s.logFor(p.Name, h.FixTask, "")
-	sent, lost, err := s.nudgeCIFixed(ctx, p, "")
+	sent, lost, err := s.nudgeCIFixed(ctx, p, h.FixTask)
 	if err != nil {
 		return true, err
 	}
