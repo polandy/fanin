@@ -1,16 +1,22 @@
 package renderfixture
 
 import (
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // NextAnswerPath arms the error switch: POST it with ?answer=stale|409|503 and the next owner command gets that answer.
 const NextAnswerPath = "/_fixture/next-answer"
+
+// EventTypesPath answers GET with every event type of model.AllEventTypes as a JSON array.
+const EventTypesPath = "/_fixture/event-types"
 
 const apiPrefix = "/api/v1/"
 
@@ -47,6 +53,11 @@ func (s *errorSwitch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.arm = &f
 		s.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
+	case r.URL.Path == EventTypesPath && r.Method == http.MethodGet:
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(model.AllEventTypes); err != nil {
+			slog.ErrorContext(r.Context(), "fixture: event types", "err", err)
+		}
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, apiPrefix):
 		s.mu.Lock()
 		f := s.arm
