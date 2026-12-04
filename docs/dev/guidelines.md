@@ -200,7 +200,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
   `git branch --show-current` before each commit and push.
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease`, only where it pays (e.g. restoring the test-first commit order before review).
-- `make ci` (inside `nix develop`) is green before every push. The review is fanind's (a fresh forked agent); `/pr-review local diff, no PR yet` is optional before the first push.
+- `make ci` (inside `nix develop`) is green before every push. A PR that touches `internal/api/web` also needs `make ci-ui` (browser tests, Docker) green. The review is fanind's (a fresh forked agent); `/pr-review local diff, no PR yet` is optional before the first push.
 - Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`

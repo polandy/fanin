@@ -1,7 +1,7 @@
 ## 27. Web UI render check
 
 **UI-1**
-- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280 and 390 px from fixture data served by a
+- CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280, 390, 360 and 320 px and in landscape (844x390) from fixture data served by a
   fixture fanind (the real `api.Server` and embedded UI over an in-memory source), and uploads the pictures as the
   artifact `fanin-render`.
 - Source: —. Test: `internal/api/renderfixture/fixture_test.go`, the `render` CI job. Mark: CHANGES (new).
@@ -99,7 +99,7 @@
   `project_info`): stage columns with counts, a lane per project with slot use, host, worker kind, lock, hold and
   pause chips, a node per task linking to its task page, edges and the "n done" toggle. The render check opens it
   at 1280 px from the fixture and fails when a column, a lane's nodes, an edge or the toggle is missing.
-- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
+- Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/app-requests.test.js`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
 
 **UI-14**
 - Selecting a pipeline node opens a detail drawer: a fixed overlay on the right that never moves or rescales the

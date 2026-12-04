@@ -4,10 +4,11 @@ COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
 .PHONY: ci check-ratchet build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
-	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking
+	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
+	ui-unit ci-ui
 
 # The local CI mirror: green before every push.
-ci: fmt-check shell-check workflow-lint script-test vet check-no-sleeps check-file-size docs-check skills-check vendor-check build test test-shuffle \
+ci: fmt-check shell-check workflow-lint script-test ui-unit vet check-no-sleeps check-file-size docs-check skills-check vendor-check build test test-shuffle \
 	coverage lint check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking
 
 vendor-check:
@@ -99,3 +100,12 @@ api-breaking:
 workflow-lint:
 	actionlint
 	zizmor --offline --min-severity medium .github
+
+# Pure Node tests of the web UI (no browser, no dependencies): the pipeline layout and the render matrix.
+ui-unit:
+	cd scripts/render && npm test
+
+# The browser tests and the render shots through the pinned Playwright container (docker); required for a PR that
+# touches internal/api/web, run by the `render` CI job.
+ci-ui:
+	scripts/ci-ui.sh render
