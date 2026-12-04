@@ -57,8 +57,16 @@ type prJSON struct {
 }
 
 type checkJSON struct {
-	Type        string `json:"__typename"`
-	Name        string `json:"name"`
+	Type       string `json:"__typename"`
+	Name       string `json:"name"`
+	Workflow   string `json:"workflowName"`
+	CheckSuite *struct {
+		WorkflowRun *struct {
+			Workflow struct {
+				Name string `json:"name"`
+			} `json:"workflow"`
+		} `json:"workflowRun"`
+	} `json:"checkSuite"`
 	Status      string `json:"status"`
 	Conclusion  string `json:"conclusion"`
 	StartedAt   string `json:"startedAt"`
@@ -95,6 +103,7 @@ func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, err
 		}
 		pr.Checks = append(pr.Checks, ch)
 	}
+	pr.Checks = forge.LatestPerCheck(pr.Checks)
 	return pr, nil
 }
 
@@ -136,6 +145,30 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 		files = append(files, path)
 	}
 	return files, nil
+}
+
+type commitsJSON struct {
+	Commits []struct {
+		Headline string `json:"messageHeadline"`
+		Body     string `json:"messageBody"`
+	} `json:"commits"`
+}
+
+// Commits reads the commit messages of the pull request, oldest first.
+func (c *Client) Commits(ctx context.Context, repo string, number int) ([]string, error) {
+	out, err := c.gh(ctx, nil, "pr", "view", strconv.Itoa(number), "--repo", repo, "--json", "commits")
+	if err != nil {
+		return nil, err
+	}
+	var raw commitsJSON
+	if err := decodeStrict(out, &raw); err != nil {
+		return nil, fmt.Errorf("%w: gh pr view %s#%d commits: %w", forge.ErrUnreadable, repo, number, err)
+	}
+	messages := make([]string, 0, len(raw.Commits))
+	for _, cm := range raw.Commits {
+		messages = append(messages, strings.TrimRight(cm.Headline+"\n\n"+cm.Body, "\n"))
+	}
+	return messages, nil
 }
 
 // Patches reads the diff of the pull request and splits it per file.
@@ -224,6 +257,9 @@ func convertPR(repo string, raw prJSON) (forge.PR, error) {
 }
 
 func convertCheck(rc checkJSON) (forge.Check, error) {
+	if rc.CheckSuite != nil && rc.CheckSuite.WorkflowRun != nil && rc.Workflow == "" {
+		rc.Workflow = rc.CheckSuite.WorkflowRun.Workflow.Name
+	}
 	switch rc.Type {
 	case typeCheckRun:
 		if rc.Name == "" {
@@ -231,7 +267,7 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		}
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
-			return forge.Check{Name: rc.Name, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
+			return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
 				Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
@@ -246,7 +282,7 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
-		return forge.Check{Name: rc.Name, State: state, UpdatedAt: done, StartedAt: started}, nil
+		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {

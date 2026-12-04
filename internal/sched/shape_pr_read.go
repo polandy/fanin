@@ -41,6 +41,15 @@ func (h *headReader) PR(ctx context.Context, repo string, n int) (forge.PR, erro
 	return h.Reader.PR(ctx, repo, n)
 }
 
+// Patches forwards the diff read to the wrapped reader, so the guard still sees a forge that offers diffs.
+func (h *headReader) Patches(ctx context.Context, repo string, n int) ([]forge.FilePatch, error) {
+	p, ok := h.Reader.(forge.Patches)
+	if !ok {
+		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs", gate.ErrUnreadable, repo)
+	}
+	return p.Patches(ctx, repo, n)
+}
+
 // issueRef is the issue a result filed, by URL or number.
 func issueRef(res model.Result) string {
 	if res.IssueURL != "" {

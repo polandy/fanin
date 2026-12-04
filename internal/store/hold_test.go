@@ -268,5 +268,42 @@ func TestSetHoldFix(t *testing.T) {
 	})
 }
 
+func TestCIHoldMarksFixLane(t *testing.T) {
+	lane := func(t *testing.T, st *Store, id model.TaskID) bool {
+		t.Helper()
+		got, err := st.Task(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.FixLane
+	}
+	t.Run("MG-8_a_ci_hold_marks_its_fix_task_as_fix_lane_for_good", func(t *testing.T) {
+		st, _ := newStore(t)
+		createTasks(t, st, "t1")
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
+		liftHold(t, st, id)
+		if !lane(t, st, "t1") {
+			t.Errorf("t1 FixLane = false after the hold was set and lifted, want true")
+		}
+	})
+	t.Run("MG-8_re-pointing_a_ci_hold_marks_the_new_fix_task", func(t *testing.T) {
+		st, _ := newStore(t)
+		createTasks(t, st, "t1", "t2")
+		id := setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldCI, FixTask: "t1"})
+		mustTx(t, st, func(ctx context.Context, tx *Tx) error { return tx.SetHoldFix(ctx, id, "t2") })
+		if !lane(t, st, "t2") {
+			t.Errorf("t2 FixLane = false, want true")
+		}
+	})
+	t.Run("MG-8_a_stop_hold_marks_no_task", func(t *testing.T) {
+		st, _ := newStore(t)
+		createTasks(t, st, "t1")
+		setHold(t, st, model.Hold{Project: cursorAlpha, Kind: model.HoldStop})
+		if lane(t, st, "t1") {
+			t.Errorf("t1 FixLane = true after a stop hold, want false")
+		}
+	})
+}
+
 // shaABC is the commit SHA the hold and loop tests share.
 const shaABC = "abc"

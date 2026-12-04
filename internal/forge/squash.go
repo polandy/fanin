@@ -3,6 +3,7 @@ package forge
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -30,6 +31,49 @@ type Trailer struct {
 	Value string
 }
 
+// splitTrailers cuts a trailing paragraph of "Key: Value" lines off text and returns the rest and those lines.
+func splitTrailers(text string) (string, []Trailer) {
+	text = strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), " \t\n")
+	head, last := "", text
+	if i := strings.LastIndex(text, "\n\n"); i >= 0 {
+		head, last = text[:i], text[i+2:]
+	}
+	var ts []Trailer
+	for _, line := range strings.Split(last, "\n") {
+		t, err := ParseTrailer(strings.TrimRight(line, " \t"))
+		if err != nil {
+			return text, nil
+		}
+		ts = append(ts, t)
+	}
+	return strings.TrimRight(head, " \t\n"), ts
+}
+
+// CommitTrailers is the trailers of the last paragraph of each commit message; a subject alone has none.
+func CommitTrailers(messages []string) []Trailer {
+	var all []Trailer
+	for _, m := range messages {
+		if rest, ts := splitTrailers(m); rest != "" {
+			all = append(all, ts...)
+		}
+	}
+	return all
+}
+
+// dedupTrailers drops a trailer whose key (any case) and value an earlier one has.
+func dedupTrailers(ts []Trailer) []Trailer {
+	seen := make(map[Trailer]bool, len(ts))
+	out := make([]Trailer, 0, len(ts))
+	for _, t := range ts {
+		k := Trailer{Key: strings.ToLower(t.Key), Value: t.Value}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // ConventionalTitle reports whether title is "<type>[(scope)][!]: <subject>" with a type of CommitTypes.
 func ConventionalTitle(title string) bool { return titleRe.MatchString(title) }
 
@@ -49,6 +93,7 @@ func SquashSubject(title string, number int) string { return fmt.Sprintf("%s (#%
 // SquashSummary is the prose of a PR body without checklists, code, headings or test and setup sections (MG-6).
 func SquashSummary(body string) string {
 	body = commentRe.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
+	body, _ = splitTrailers(body)
 	var kept []string
 	skip, fence := false, false
 	for _, line := range strings.Split(body, "\n") {
@@ -76,7 +121,8 @@ func SquashSummary(body string) string {
 	return strings.TrimRight(strings.Join(kept, "\n"), "\n")
 }
 
-// NewSquash builds the squash merge of pr: SquashSubject, SquashSummary then trailers, bound to the PR's head.
+// NewSquash builds the squash merge of pr: SquashSubject, SquashSummary then the deduplicated trailers and the
+// trailer block of the PR body, bound to the PR's head.
 func NewSquash(pr PR, trailers []Trailer) (MergeRequest, error) {
 	switch {
 	case pr.Repo == "" || pr.Number <= 0:
@@ -90,6 +136,8 @@ func NewSquash(pr PR, trailers []Trailer) (MergeRequest, error) {
 	case pr.HeadBranch == "" || pr.HeadSHA == "":
 		return MergeRequest{}, fmt.Errorf("%w: PR %s#%d has head branch %q sha %q; re-read the PR", ErrInvalidRequest, pr.Repo, pr.Number, pr.HeadBranch, pr.HeadSHA)
 	}
+	_, bodyTrailers := splitTrailers(strings.TrimSpace(commentRe.ReplaceAllString(pr.Body, "")))
+	trailers = dedupTrailers(append(slices.Clone(trailers), bodyTrailers...))
 	lines := make([]string, 0, len(trailers))
 	for _, t := range trailers {
 		if t.Key == "" || strings.ContainsAny(t.Key, ": \n") || strings.Contains(t.Value, "\n") {

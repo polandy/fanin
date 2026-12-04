@@ -204,6 +204,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   cancelled by a newer run of the same check). Test: `internal/gate/github_test.go`. Mark: CHANGES.
 
 **GH-26**
+- Given: a GitHub PR head whose rollup lists several runs of one check (same workflow, same name), such as three
+  cancelled runs of a superseded workflow run beside the green latest ones after a title edit.
+- Then: the forge read hands out one run per workflow and check, the one that started last, so the gate and the
+  review evidence both see it. An older cancelled run beside a newer success is green; a newer cancelled run after an
+  older success stays cancelled; a lone cancelled run stays cancelled; one name in two workflows is two checks.
+- Source: owner addition 2026-12-04 (a head kept RED on cancelled older runs and the task burned its fix budget).
+  Test: `internal/forge/github/read_test.go`, `internal/review/evidence_test.go`. Mark: CHANGES.
+
+**GH-27**
 - Given: a GitHub PR head on which a check that the base branch's protection or rulesets require never ran (a merge
   of `main` into the branch got no `ci` and no `render` run, only CodeQL and fanin's own statuses).
 - Then: the gate reads the required checks of the base branch (rulesets and branch protection, next to

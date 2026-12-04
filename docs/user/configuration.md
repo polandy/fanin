@@ -99,7 +99,8 @@ GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge n
 refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
 On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
 a short summary of the PR description (checklists, test plan and setup sections left out) followed by
-`merge.trailers`. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
+`merge.trailers` and the trailers (`Spec-Unchanged`, `Co-Authored-By`, `Refs`) of the PR commits and of a trailer
+block at the end of the PR description, without duplicates. The merge is bound to the head the gate passed: a push after the gate merges nothing and the PR
 is gated again. A PR title without a Conventional Commit type (`feat`, `fix`, `docs`, `chore`, `refactor`,
 `test`, `ci`, `build`, `perf`, `style`, `revert`) is not merged and goes to the owner. The
 `post_merge_hook` runs with `sh -c` in `state/` next to the store, and `pre_go_check` keeps its throwaway
@@ -198,14 +199,18 @@ for now.
 kinds:
   claude:
     runtime: herdr
-    models: [opus, sonnet, fable]
+    models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
+  headless:
+    runtime: headless               # a one-shot `claude -p` process for the picker, no pane
+    models: [haiku, sonnet, opus]
+    default_model: haiku
 picker:
-  kind: claude
-  model: sonnet
+  kind: headless
+  model: haiku
 ```
 
 The next task is the first open line of the project's todo file (`todo_file`, default `TODO.md`), written as
@@ -283,7 +288,7 @@ Settings, in a project file or under `defaults`:
 | `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
-| `loop` | `bash` \| `fanin` | `bash` | `fanin` lets `fanind` start the workers, gate their PRs and nudge them; local projects only for now |
+| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
@@ -308,7 +313,7 @@ Settings, in a project file or under `defaults`:
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.advisory_wait` | duration | `20m` | longest wait on a pending check that `gate.required_checks` does not list (such as GitHub's `CodeQL` results check); then the gate goes on and notes it. Without `required_checks` every check is required |
-| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-26) |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
 | `gate.gitea.poll_interval` | duration | `60s` | |
@@ -386,8 +391,8 @@ Without the block, commands need the token.
 
 ## Listening
 
-Worker hosts report results to the API at `listen`. For workers on other hosts set it to a private address of
-the control host (never a public one) and make sure each worker host reaches that port.
+Workers report their results to the API at `listen`, on the same host. Keep it on loopback unless you want the web
+UI on your network; then use a private address (never a public one) and put an HTTPS reverse proxy in front.
 
 ## Retired keys
 

@@ -322,10 +322,9 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 		return nil
 	}
 	if head != "" && view.HeadSHA != head {
-		return fmt.Errorf("%w: %s#%d: head is %s, the gate passed %s; gate the new head first", forge.ErrHeadMoved,
-			repo, pr, view.HeadSHA, head)
+		return fmt.Errorf("%w: %s#%d: head is %s, the gate passed %s; gate the new head first", forge.ErrHeadMoved, repo, pr, view.HeadSHA, head)
 	}
-	trailers := make([]forge.Trailer, 0, len(p.Merge.Trailers))
+	var trailers []forge.Trailer
 	for i, line := range p.Merge.Trailers {
 		t, err := forge.ParseTrailer(line)
 		if err != nil {
@@ -333,7 +332,11 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 		}
 		trailers = append(trailers, t)
 	}
-	req, err := forge.NewSquash(view, trailers)
+	messages, err := client.Commits(ctx, repo, pr)
+	if err != nil {
+		return fmt.Errorf("read the commits of %s#%d before its merge: %w", repo, pr, err)
+	}
+	req, err := forge.NewSquash(view, append(trailers, forge.CommitTrailers(messages)...))
 	if err != nil {
 		return err
 	}

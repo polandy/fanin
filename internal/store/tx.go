@@ -89,6 +89,9 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if task.ID == "" || task.Project == "" {
 		return fmt.Errorf("%w: task %q of project %q; set Task.ID and Task.Project", ErrInvalid, task.ID, task.Project)
 	}
+	if task.FixLane && !task.OwnerTask {
+		return fmt.Errorf("%w: task %q is a fix lane task without OwnerTask; set Task.OwnerTask so it spawns its own prompt", ErrInvalid, task.ID)
+	}
 	if task.State == "" {
 		task.State = model.TaskQueued
 	}

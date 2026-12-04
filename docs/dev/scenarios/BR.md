@@ -16,7 +16,10 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   the forge CI decides; no owner question. The second naming of the same test (any task) since its last fix
   task queues one high-priority fix task that names the reporting tasks; further namings queue none while it is
   live.
-- Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
+- Addendum (2026-12-04): the fix task is an owner task: it spawns with its own fix text and never goes through
+  the TODO.md picker (PK-6). `store.CreateTask` refuses a fix-lane task without `OwnerTask` (fail closed).
+- Source: owner addition 2026-11-30, addendum owner 2026-12-04 (fix-admission design). Test:
+  `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
   Mark: CHANGES (new).
 
 **BR-3**

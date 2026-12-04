@@ -20,6 +20,8 @@ type BoardTask struct {
 	ReasonClass string `json:"reason_class,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
+	// FixLane is set on a task of the fix lane, such as an expedited one (SCENARIOS CH-8, OA-32).
+	FixLane bool `json:"fix_lane,omitempty"`
 }
 
 // BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -73,6 +75,8 @@ type BoardRun struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
+	// FixLane is set on a task of the fix lane, such as an expedited one (SCENARIOS CH-8, OA-32).
+	FixLane bool `json:"fix_lane,omitempty"`
 	// PR is the PR the task continues; 0 when it has none.
 	PR        int       `json:"pr,omitempty"`
 	RunID     string    `json:"run_id,omitempty"`

@@ -213,11 +213,12 @@ const (
 	gitGetURL    = "get-url"
 	gitRemote    = "remote"
 	ghRepoFlag   = "--repo"
+	ghJSONFlag   = "--json"
 )
 
 var (
 	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
-	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, "--json", ghViewFields}
+	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, ghViewFields}
 	baseArgv   = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
 	rulesArgv      = []string{"gh", ghAPI, "repos/" + ghRepo + "/rules/branches/main"}

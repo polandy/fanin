@@ -18,17 +18,6 @@ SIGINT or SIGTERM stops it: open requests end, the store is closed and the exit 
 SIGHUP reloads the config directory without a stop, see
 [Change the config at runtime](configuration.md#change-the-config-at-runtime).
 
-### Following the bash orchestrator
-
-```sh
-fanind --config /path/to/config --shadow /path/to/orchestrator/state   # or FANIN_SHADOW=...
-```
-
-With `--shadow`, `fanind` reads the bash orchestrator's state directory (`<project>.md`, hold and merge-lock files)
-every 30 s and mirrors it into the store, so `fanin status` shows the bash state. It never writes to that
-directory. An unreadable directory or file stops the start with exit 1 and a message naming it; later failures are
-logged at `ERROR` and the next import tries again. Imported task IDs start with `shadow-`.
-
 ### Webhooks, cron and releases
 
 With a `triggers.yaml` ([Configuration](configuration.md#triggersyaml)), `fanind` also serves
@@ -93,6 +82,7 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 ```
 
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
@@ -129,6 +119,13 @@ fanin task priority t3 high                                         # let queued
   waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
+- `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
+  required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
+  slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
+  stop hold or a merge hold and never takes a running task's slot. A project's lane holds one task at a time:
+  expedite while another task holds it is refused with the holder's ID, never a silent wait. A running, gating,
+  finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
+  The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When
@@ -206,7 +203,16 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with
 their ids, and the board of the web UI shows them with a Lift button. Fix the cause the hold names, then
-`fanin hold lift <id>`. A refused lift names the reason.
+`fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
+
+A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
+trailer) heals itself: the fix task lands a commit of its own, such as a dated docs note, and its green PR merges under
+the hold. If it reports `nothing` instead, the next PR that is green on every gate merges under the hold, and the hold
+lifts when main reads green. If main stays red after that merge, the hold stays and holds the next merge.
+
+A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
+raises one question naming the PR and the finding; `fanin go <task>` merges it. A gating task that is green but
+neither merges nor waits for you raises the same question after `loop_stall_after`.
 
 A `ci` hold comes from a failed check on the base branch's head and names its fix task. It needs no lift by hand
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
@@ -298,7 +304,7 @@ run that had reported a PR before a nudge sent it back to work gets that PR gate
 timeout fails the task.
 
 No task stops silently. A paused or failed task, and a queued task that waits on a failed or canceled one, frees
-its slot and gets one owner question (`fanin questions`, a push note) with the options resume, release
+its slot and gets one owner question (shown in `fanin overview`, the web UI and the push note) with the options resume, release
 dependents (or release) and cancel. A task that fanin sets needs-owner keeps its pane and gets the question in the
 same step, with the options resume, mark done and cancel; when its run had reported a PR, retry gate comes first
 and gates that PR again. Mark done ends the task done and closes the pane, and the tasks that wait on it start.
@@ -372,10 +378,13 @@ events are applied as usual.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. The inbox lists open owner questions and answers them with one
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The inbox lists open owner questions and answers them with one
 click (only the newest open question of a task takes an answer; an older one is marked superseded and closes
 with it), the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
-the hosts view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
+the pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one
+lane per project, with a detail drawer per task (the same actions as the inbox and board) and a review mode behind
+"Needs you" that walks the open items one at a time; on a phone it is one collapsible card per project. The hosts
+view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it. Commands ask for the owner token once per tab and keep it in that tab only.
 
@@ -414,7 +423,7 @@ file contains an IP address or an absolute home path.
 in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environment:
 
 ```json
-{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:8470", "FANIN_TOKEN": "<owner token>"}}}}
+{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_TOKEN": "<owner token>"}}}}
 ```
 
 - `fanin_questions`: the open questions with their options.

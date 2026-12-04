@@ -39,6 +39,19 @@ func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Prior
 	return nil
 }
 
+// SetTaskFixLane puts task id in the fix lane for good; ownerTask also marks it an owner task, so it spawns its own
+// prompt (see SCENARIOS OA-32).
+func (t *Tx) SetTaskFixLane(ctx context.Context, id model.TaskID, ownerTask bool) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET fix_lane = 1, owner_task = MAX(owner_task, ?), updated_at = ?,
+		revision = revision + 1 WHERE id = ?`, boolToDB(ownerTask), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: put task %q in the fix lane: %w", id, err)
+	}
+	return nil
+}
+
 // SetTaskModelChoice stores the model the model rules chose for task id and the rule that chose it (see SCENARIOS
 // MC-5).
 func (t *Tx) SetTaskModelChoice(ctx context.Context, id model.TaskID, mdl, rule string) error {

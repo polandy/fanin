@@ -163,7 +163,7 @@ Settings, in a project file or under `defaults`:
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.advisory_wait` | duration | `20m` | wait on a pending check outside `gate.required_checks`, then the gate goes on and notes it (GH-23) |
-| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-26) |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |
 | `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
 | `gate.gitea.poll_interval` | duration | `60s` | (GT-4) |

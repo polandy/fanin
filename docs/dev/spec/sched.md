@@ -478,7 +478,9 @@ step fills the free slots; the task itself waits for the owner's answer to its q
 An opencode worker commits in the sandbox and reports `committed` with its `oc/<slug>` branch; it opens no PR.
 On `committed`:
 
-- from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop: the
+- from any worker kind but opencode: the report service already refused it (OC-18), so this is the backstop. A
+  worker that opens its own PR is first nudged like `pushed` (`nudge-pushed`, OC-22: an interim committed while it
+  waits on background work), the run stays open; the next one: the
   owner gets `ERROR <branch>: COMMITTED from a <kind> worker …` (OC-2). A `done_pr` the same live run reports
   afterwards, while the task's last move to the owner was an ERROR, moves the `needs_owner` task back to `running`, closes its stuck question and gates the PR (OC-19);
 - without `Deps.OCDeliver`, or without the project's reviewer (`Deps.Reviewer` for `review_kind: claude`,
@@ -535,7 +537,8 @@ runs at a time:
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
   merge goes to the owner.
 - The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
-  ` (#<n>)`, the body is a summary of the PR description followed by the `merge.trailers` lines. The summary
+  ` (#<n>)`, the body is a summary of the PR description followed by one trailer paragraph: the `merge.trailers` lines, then the trailers of the PR commits and of the
+  PR description's trailing trailer block, deduplicated. The summary
   (`forge.SquashSummary`) drops HTML comments, fenced blocks, headings, checklist items, attribution lines and the
   sections `Test plan`, `Testing`, `Tests`, `How to test`, `Setup`, `Checklist`, `Verification` and `Screenshots`,
   and keeps at most 12 lines. An empty description gives a body of trailers only. A title without a Conventional
@@ -596,6 +599,15 @@ base keeps the hold; the timer reads it again, and disarms once the hold is gone
 The owner cancelling the fix task reads the base at once: green lifts the hold as above; red, unsettled or
 unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
 hold` lifts it now, see [owner](owner.md)).
+
+A fix task that reports `nothing` while its hold stands is `needs_owner` and the owner is asked to lift the hold, requeue
+the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for the same red head SHA.
+
+A red that only the next merge can heal clears without the owner (MG-18). The fix task's prompt (`CIFixGuide`) asks it
+to land a commit of its own, e.g. a dated docs note, when no code fixes the red; its PR merges under the hold as the
+fix. Once the fix task reported `nothing` and the base is still on the head the hold opened for (`BaseSHA`), any PR
+green on every gate merges under the hold (`healsRed`); the timer or the next merge lifts the hold on a green base.
+A base on another red head, or a fix task that reported nothing else, keeps the merges held.
 
 A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
 [owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.

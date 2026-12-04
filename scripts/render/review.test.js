@@ -2,23 +2,13 @@
 // SCENARIOS UI-15: the pipeline view's "Needs you" review mode, in a real browser against a stub daemon.
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
 const { chromium } = require('playwright');
+const H = require('./helpers.js');
 
-const WEB = path.join(__dirname, '../../internal/api/web');
 const TOKEN = 'review-test-token';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-const T0 = Date.UTC(2026, 10, 30, 12);
-const at = (n) => new Date(T0 + n * 1000).toISOString();
-
-const task = (id, state, extra = {}) => ({
-  id, project: 'p', title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3,
-  created_at: at(0), ...extra,
-});
-const question = (id, taskID, n) => ({ id, task_id: taskID, project: 'p', kind: 'choice', allow_text: false, question: 'Question ' + id + '?',
-  recommended: 1, options: [{ label: 'yes' }, { label: 'no' }], task_revision: 3, asked_at: at(n) });
+const { at } = H;
+const task = (id, state, extra = {}) => H.task(id, 'p', state, extra);
+const question = (id, taskID, n) => H.question(id, taskID, { question: 'Question ' + id + '?', asked_at: at(n) });
 
 // snapshotOf has seven items in queue order: q2 (older), q1, go:rdy, failed:bad, dead:dw, hold:h1, paused:z.
 function snapshotOf() {
@@ -27,20 +17,19 @@ function snapshotOf() {
     task('gone', 'canceled'), task('dw', 'queued', { after: ['gone'] }), task('down', 'queued', { after: ['bad'] }),
     task('rdy', 'gating', { pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234', summary: 'CI green' } }),
   ];
-  return {
-    version: 'test', last_seq: 1, projects: ['p', 'z'], tasks, runs: [], locks: [], hosts: [],
+  return H.snapshotOf({
+    projects: ['p', 'z'], tasks,
     holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'fix', created_at: at(0) }],
     project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue' }, { name: 'z', max_parallel: 1, paused: true, color: 'red' }],
     questions: [question('q1', 'ask1', 20), question('q2', 'ask2', 10)],
-    board: [{ project: 'p', done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] }],
-  };
+    board: [H.emptyBoard('p')],
+  });
 }
 
 // stubDaemon applies each owner POST to its snapshot the way fanind would, so a refresh shows the item resolved.
 async function stubDaemon() {
-  const posts = [];
   const world = { snap: snapshotOf() };
-  const apply = (url, body) => {
+  const apply = ({ url, body }) => {
     const s = world.snap;
     let m;
     if ((m = url.match(/^\/api\/v1\/tasks\/([^/]+)\/answer$/))) {
@@ -57,50 +46,17 @@ async function stubDaemon() {
     } else if ((m = url.match(/^\/api\/v1\/projects\/([^/]+)\/resume$/))) {
       s.project_info.find((p) => p.name === m[1]).paused = false;
     }
+    return null;
   };
-  const sockets = new Set();
-  const server = http.createServer((req, res) => {
-    if (req.url === '/api/v1/snapshot') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(world.snap));
-    } else if (req.url.startsWith('/api/v1/events')) {
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.write(': open\n\n');
-    } else if (req.method === 'POST') {
-      let body = '';
-      req.on('data', (c) => { body += c; });
-      req.on('end', () => {
-        const parsed = body ? JSON.parse(body) : null;
-        posts.push({ url: req.url, body: parsed });
-        apply(req.url, parsed || {});
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok' }));
-      });
-    } else {
-      const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
-      if (!file.startsWith(WEB) || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-      res.end(fs.readFileSync(file));
-    }
-  });
-  server.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const close = () => { for (const s of sockets) s.destroy(); server.close(); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, world, close };
+  return { ...(await H.startDaemon({ snapshot: () => world.snap, command: apply })), world };
 }
 
 async function open(browser, daemon, viewport = { width: 1280, height: 700 }, extra = {}) {
   daemon.world.snap = snapshotOf();
   daemon.posts.length = 0;
-  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', ...extra });
-  await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), ['fanin-owner-token', TOKEN]);
-  const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(daemon.base + '/#pipeline');
-  await page.waitForSelector('#pipe[data-ready], .mproj');
-  await page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '7');
-  return { context, page, errors };
+  const opened = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', token: TOKEN, viewport, ...extra });
+  await opened.page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '7');
+  return opened;
 }
 
 const pos = (page) => page.locator('#review .pos').innerText();

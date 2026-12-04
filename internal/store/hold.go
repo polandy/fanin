@@ -31,11 +31,25 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 		model.CapField(hold.Reason), string(hold.FixTask), toDB(t.now), hold.BaseSHA); err != nil {
 		return "", fmt.Errorf("store: set %s hold of project %q: %w", hold.Kind, hold.Project, err)
 	}
+	if err := t.markFixLane(ctx, hold.Kind, hold.FixTask); err != nil {
+		return "", err
+	}
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldSet, Project: hold.Project, TaskID: hold.FixTask,
 		Detail: fmt.Sprintf("%s hold %s: %s", hold.Kind, hold.ID, hold.Reason),
 	})
 	return hold.ID, err
+}
+
+// markFixLane sets fix_lane on the fix task of a ci hold for good: lifting the hold does not take it back.
+func (t *Tx) markFixLane(ctx context.Context, kind model.HoldKind, task model.TaskID) error {
+	if kind != model.HoldCI || task == "" {
+		return nil
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET fix_lane = 1 WHERE id = ?`, string(task)); err != nil {
+		return fmt.Errorf("store: mark task %q as fix lane: %w", task, err)
+	}
+	return nil
 }
 
 // LiftHold lifts one active hold and appends hold_lifted; other holds of the project stay.
@@ -75,6 +89,9 @@ func (t *Tx) SetHoldFix(ctx context.Context, id string, task model.TaskID) error
 	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE holds SET fix_task = ? WHERE id = ?`, string(task), id); err != nil {
 		return fmt.Errorf("store: set the fix task of hold %q: %w", id, err)
+	}
+	if err := t.markFixLane(ctx, hold.Kind, task); err != nil {
+		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventHoldSet, Project: hold.Project, TaskID: task,
 		Detail: fmt.Sprintf("%s hold %s: fix task %s instead of %s", hold.Kind, id, task, hold.FixTask)})

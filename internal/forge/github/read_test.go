@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -295,4 +296,75 @@ func TestPatches(t *testing.T) {
 			t.Errorf("err = %v, want ErrNotFound", err)
 		}
 	})
+}
+
+func TestCommits(t *testing.T) {
+	argv := []string{"gh", "pr", verbView, "42", flagRepo, repo, flagJSON, "commits"}
+	t.Run("MG-6_reads_headline_and_body_of_each_commit", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: marshal(t, map[string]any{"commits": []any{
+			map[string]any{"messageHeadline": "feat: a", "messageBody": ""},
+			map[string]any{"messageHeadline": "fix: b", "messageBody": "Spec-Unchanged: no spec\n"},
+		}})})
+		got, err := c.Commits(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"feat: a", "fix: b\n\nSpec-Unchanged: no spec"}; !slices.Equal(got, want) {
+			t.Errorf("Commits = %q, want %q", got, want)
+		}
+	})
+	t.Run("MG-6_an_unreadable_answer_is_an_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "not json"})
+		if _, err := c.Commits(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("Commits = %v, want ErrUnreadable", err)
+		}
+	})
+}
+
+// TestPRLatestRunPerCheck (see SCENARIOS GH-26): the rollup reaches the caller with one run per workflow and check.
+func TestPRLatestRunPerCheck(t *testing.T) {
+	older, newer := "2026-11-25T09:00:00Z", "2026-11-25T09:10:00Z"
+	inWorkflow := func(name string, run map[string]any) map[string]any {
+		run["workflowName"] = name
+		return run
+	}
+	tests := []struct {
+		name   string
+		rollup []any
+		want   []forge.CheckState
+	}{
+		{"GH-26_an_older_cancelled_and_a_newer_success_is_green", []any{
+			checkRun("title", completed, "CANCELLED", older, older),
+			checkRun("title", completed, success, newer, newer)}, []forge.CheckState{forge.CheckSuccess}},
+		{"GH-26_a_newer_cancelled_after_an_older_success_stays_cancelled", []any{
+			checkRun("title", completed, success, older, older),
+			checkRun("title", completed, "CANCELLED", newer, newer)}, []forge.CheckState{forge.CheckCancelled}},
+		{"GH-26_a_lone_cancelled_check_is_cancelled", []any{
+			checkRun("title", completed, "CANCELLED", older, older)}, []forge.CheckState{forge.CheckCancelled}},
+		{"GH-26_the_same_name_in_two_workflows_is_two_checks", []any{
+			inWorkflow("a", checkRun("lint", completed, "CANCELLED", older, older)),
+			inWorkflow("b", checkRun("lint", completed, success, newer, newer))},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := prDoc()
+			d["statusCheckRollup"] = tt.rollup
+			c, r := newClient(t)
+			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+			got, err := c.PR(context.Background(), repo, number)
+			if err != nil {
+				t.Fatal(err)
+			}
+			states := []forge.CheckState{}
+			for _, ch := range got.Checks {
+				states = append(states, ch.State)
+			}
+			if diff := cmp.Diff(tt.want, states); diff != "" {
+				t.Errorf("states (-want +got):\n%s", diff)
+			}
+		})
+	}
 }

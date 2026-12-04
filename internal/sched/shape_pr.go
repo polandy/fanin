@@ -194,6 +194,9 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if err := s.noteQuality(ctx, run.TaskID, res); err != nil {
 		return err
 	}
+	if res.Verdict == gate.Red && res.Cause == gate.CauseOwner {
+		return s.needsGo(ctx, p, run, v, res)
+	}
 	if res.Verdict == gate.Red {
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err

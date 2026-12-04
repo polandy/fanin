@@ -171,6 +171,8 @@ func TestProxyAuthLeavesRunAndWebhookRoutes(t *testing.T) {
 	})
 }
 
+// see SCENARIOS PA-5: whoami names the proxy user only behind a trusted proxy; scripts/render/auth.test.js and
+// app-requests.test.js drive the page that reads it.
 func TestWhoAmI(t *testing.T) {
 	for _, tc := range []struct {
 		name string
