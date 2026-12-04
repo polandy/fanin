@@ -861,3 +861,67 @@ func TestSetPriorityRoute(t *testing.T) {
 
 // fixOne is the fix task ID the hold tests share.
 const fixOne = "fix1"
+
+func TestExpediteRoute(t *testing.T) {
+	ctx := context.Background()
+	const why = "unblocks the release"
+	task := func(t *testing.T, e *ownerEnv, id model.TaskID, lane bool) {
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix", Prompt: "fix it",
+				Shape: model.ShapePR, OwnerTask: lane, FixLane: lane})
+		})
+	}
+	t.Run("OA-32_expedite_puts_a_queued_task_in_the_fix_lane", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		task(t, e, "t2", false)
+		ack, err := e.c.ExpediteTask(ctx, "t2", why)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Status != wire.StatusOK || ack.Detail != detailExpedited {
+			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailExpedited)
+		}
+		if got, err := e.st.Task(ctx, "t2"); err != nil || !got.FixLane {
+			t.Errorf("t2 = lane %v %v, want the fix lane", got.FixLane, err)
+		}
+		if evs := e.events(t, model.EventTaskExpedited); len(evs) != 1 || evs[0].TaskID != "t2" ||
+			evs[0].Detail != model.ExpediteDetail+why {
+			t.Errorf("task_expedited events %+v, want one for t2 with the reason", evs)
+		}
+	})
+	t.Run("OA-32_expedite_of_a_running_task_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ExpediteTask(ctx, "t1", why)
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+	})
+	t.Run("OA-32_expedite_with_a_busy_lane_is_a_conflict_naming_the_holder", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		task(t, e, "t2", false)
+		task(t, e, "t3", true)
+		_, err := e.c.ExpediteTask(ctx, "t2", why)
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+		if err == nil || !strings.Contains(err.Error(), "t3") {
+			t.Errorf("error = %v, want it to name t3", err)
+		}
+	})
+	t.Run("OA-32_expedite_without_a_reason_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		task(t, e, "t2", false)
+		_, err := e.c.ExpediteTask(ctx, "t2", "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("OA-32_expedite_of_an_unknown_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.ExpediteTask(ctx, "nope", why)
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("OA-32_expedite_needs_the_owner_token", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		task(t, e, "t2", false)
+		_, err := client.New(e.url, "", nil).ExpediteTask(ctx, "t2", why)
+		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+		if got, err := e.st.Task(ctx, "t2"); err != nil || got.FixLane {
+			t.Errorf("t2 = lane %v %v, want it unchanged", got.FixLane, err)
+		}
+	})
+}
