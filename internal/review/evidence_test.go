@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -127,6 +128,22 @@ func TestReviewEvidenceOC9(t *testing.T) {
 		}
 		if last := "run-" + string(rune('a'+review.MaxLogs)); strings.Contains(prompt, last) {
 			t.Errorf("prompt carries %s past the %d log cap", last, review.MaxLogs)
+		}
+	})
+	t.Run("GH-26_a_superseded_cancelled_run_is_not_in_the_evidence", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Stdout: okJSON})
+		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+		f.ci = []forge.Check{
+			{Name: "title", State: forge.CheckCancelled, StartedAt: start, UpdatedAt: start},
+			{Name: "title", State: forge.CheckSuccess, StartedAt: start.Add(time.Minute), UpdatedAt: start.Add(2 * time.Minute)}}
+		if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		prompt := promptOf(t, rr, 0)
+		evidence := prompt[strings.Index(prompt, evidenceHeader):strings.Index(prompt, claimsHeader)]
+		if !strings.Contains(evidence, "title: success") || strings.Contains(evidence, "cancelled") {
+			t.Errorf("evidence is not the latest run of the check:\n%s", evidence)
 		}
 	})
 	t.Run("OC-9_an_unreadable_log_answer_posts_nothing", func(t *testing.T) {
