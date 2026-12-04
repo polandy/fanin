@@ -74,3 +74,8 @@ func (l load) free(max int) int {
 	}
 	return slot
 }
+
+type reservation struct {
+	project string
+	slot    int
+}

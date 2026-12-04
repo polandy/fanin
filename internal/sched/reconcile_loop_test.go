@@ -1,0 +1,122 @@
+package sched
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// strandedGate gates task a1 on a pending PR with its owner channel wired.
+func strandedGate(t *testing.T) *mergeRig {
+	t.Helper()
+	cfg := mergeConfig()
+	cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+	r := prRig(t, cfg, pendingPR())
+	r.withOwner()
+	r.start()
+	run := r.startPR("a1", "")
+	r.report(run, donePR)
+	r.until(func() bool { return r.loopOf("a1").Gate != nil })
+	return r
+}
+
+// failRepair makes the next gate repair of a1 a no-op again: nothing reads its gate, as when the repair has no effect.
+func (r *mergeRig) failRepair(wait time.Duration) {
+	r.t.Helper()
+	r.quiet()
+	r.disarmTimers("a1", gateTimer)
+	r.advance(wait)
+}
+
+// repairCount is the stored count of the reconcile repairs of reason on task id.
+func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
+	r.t.Helper()
+	for _, rep := range r.loopOf(id).Repairs {
+		if rep.Reason == reason {
+			return rep.N
+		}
+	}
+	return 0
+}
+
+func TestReconcileLoop(t *testing.T) {
+	t.Run("WD-16_a_repair_without_effect_is_repaired_three_times_then_asks_the_owner_once", func(t *testing.T) {
+		r := strandedGate(t)
+		r.disarmTimers("a1", gateTimer)
+		r.advance(ReconcileEvery)
+		r.reconciled("a1", ReconcileNoGate)
+		for _, wait := range []time.Duration{ReconcileBackoff[0], ReconcileBackoff[1]} {
+			n := len(r.events("a1", model.EventReconciled))
+			r.failRepair(wait)
+			r.until(func() bool { return len(r.events("a1", model.EventReconciled)) > n })
+		}
+		if got := r.repairCount("a1", ReconcileNoGate); got != ReconcileMaxRepairs {
+			t.Fatalf("stored repairs = %d, want %d", got, ReconcileMaxRepairs)
+		}
+		r.failRepair(ReconcileBackoff[2])
+		r.until(func() bool { return len(r.events("a1", model.EventReconcileLoop)) == 1 })
+		r.advance(ReconcileBackoff[2])
+		r.advance(ReconcileBackoff[2])
+		repairs := slices.DeleteFunc(r.events("a1", model.EventReconciled), func(d string) bool { return d != ReconcileNoGate })
+		if len(repairs) != ReconcileMaxRepairs {
+			t.Errorf("repairs = %d, want %d and no 4th", len(repairs), ReconcileMaxRepairs)
+		}
+		if got := r.events("a1", model.EventReconcileLoop); len(got) != 1 {
+			t.Errorf("reconcile_loop events = %q, want exactly one", got)
+		}
+		if n := r.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions = %d, want exactly one", n)
+		}
+		if got := r.stats.ReconcileLoops(ReconcileNoGateCode); got != 1 {
+			t.Errorf("reconcile loops {%s} = %d, want 1", ReconcileNoGateCode, got)
+		}
+	})
+
+	t.Run("WD-16_a_real_event_of_the_task_restarts_the_count", func(t *testing.T) {
+		r := strandedGate(t)
+		r.disarmTimers("a1", gateTimer)
+		r.advance(ReconcileEvery)
+		r.reconciled("a1", ReconcileNoGate)
+		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 1 })
+		r.appendEvents(model.Event{Type: model.EventNotified, Project: projAlpha, TaskID: "a1", Detail: "real"})
+		r.quiet()
+		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 0 })
+	})
+
+	t.Run("WD-16_a_restart_keeps_the_count", func(t *testing.T) {
+		r := strandedGate(t)
+		r.disarmTimers("a1", gateTimer)
+		r.advance(ReconcileEvery)
+		r.reconciled("a1", ReconcileNoGate)
+		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 1 })
+		r.stop()
+		r.restartWith(func(*fakeRuntime) {})
+		r.quiet()
+		if got := r.repairCount("a1", ReconcileNoGate); got != 1 {
+			t.Errorf("repairs after the restart = %d, want 1", got)
+		}
+	})
+
+	t.Run("WD-16_a_refused_escalation_leaves_the_count_and_is_asked_again", func(t *testing.T) {
+		r := strandedGate(t)
+		r.disarmTimers("a1", gateTimer)
+		r.advance(ReconcileEvery)
+		r.reconciled("a1", ReconcileNoGate)
+		for _, wait := range []time.Duration{ReconcileBackoff[0], ReconcileBackoff[1]} {
+			n := len(r.events("a1", model.EventReconciled))
+			r.failRepair(wait)
+			r.until(func() bool { return len(r.events("a1", model.EventReconciled)) > n })
+		}
+		r.fault("owner_questions", "INSERT")
+		r.failRepair(ReconcileBackoff[2])
+		r.until(r.logged(stepFailed))
+		if got := r.events("a1", model.EventReconcileLoop); len(got) != 0 {
+			t.Errorf("reconcile_loop events = %q, want none while the store refuses the question", got)
+		}
+		r.clearFault("owner_questions", "INSERT")
+		r.advance(RetryAfter)
+		r.until(func() bool { return len(r.events("a1", model.EventReconcileLoop)) == 1 })
+	})
+}

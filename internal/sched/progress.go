@@ -87,6 +87,12 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
 		}
 	}
+	for id := range s.repairs {
+		if !open[id] {
+			delete(s.repairs, id)
+			delete(s.quiet, id)
+		}
+	}
 	for id, timers := range pr.timers {
 		if open[id] || len(timers) == 0 {
 			continue
@@ -213,6 +219,19 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 // reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
 func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
+	before, had := s.repairs[t.ID]
+	err := s.reconcileGaps(ctx, p, t, runs, timers, asked, leased)
+	if err != nil && had {
+		s.repairs[t.ID] = before
+	} else if err != nil {
+		delete(s.repairs, t.ID)
+	}
+	return err
+}
+
+// reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.
+func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
+	timers []store.Timer, asked, leased bool) error {
 	if err := s.adoptLate(ctx, p, t, runs); err != nil {
 		return err
 	}
@@ -224,18 +243,27 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 		return err
 	}
 	if g.unwatched {
+		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileUnwatched); err != nil || !ok {
+			return err
+		}
 		if err := s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileUnwatched, nil); err != nil {
 			return err
 		}
 		s.watch(ctx, p.Name, g.run)
 	}
 	if len(g.missing) > 0 {
+		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoTimers); err != nil || !ok {
+			return err
+		}
 		now := s.d.Clock.Now()
 		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
 			return armTimers(ctx, tx, p, t.ID, now, g.missing...)
 		})
 	}
 	if g.noGate {
+		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
+			return err
+		}
 		if run, pr, ok := gatedPR(runs); ok {
 			err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
 			if err != nil {
@@ -328,7 +356,7 @@ func (s *Scheduler) closeUnneeded(ctx context.Context, qs []model.OwnerQuestion)
 // recordReconciled appends a reconciled event with reason in one transaction with repair, if set.
 func (s *Scheduler) recordReconciled(ctx context.Context, p config.Project, id model.TaskID, run model.RunID,
 	reason string, repair func(context.Context, *store.Tx) error) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if repair != nil {
 			if err := repair(ctx, tx); err != nil {
 				return err

@@ -120,4 +120,23 @@ func TestLoopState(t *testing.T) {
 			t.Errorf("LoopStates = %v, want ErrCorrupt", err)
 		}
 	})
+	t.Run("WD-16_the_repair_counts_survive_a_reopen_and_a_bad_value_is_corrupt", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, holderA)
+		reps := []Repair{{Reason: "no_gate", N: 2, At: t0, Looped: true}, {Reason: "no_timers", N: 1, At: t0}}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetLoopState(ctx, LoopState{TaskID: holderA, Repairs: reps})
+		})
+		got := loopStates(t, s)
+		if len(got) != 1 || len(got[0].Repairs) != len(reps) || !got[0].Repairs[0].Equal(reps[0]) ||
+			!got[0].Repairs[1].Equal(reps[1]) || got[0].Repairs[0].Equal(reps[1]) {
+			t.Errorf("repairs = %+v, want %+v", got, reps)
+		}
+		if _, err := s.db.ExecContext(context.Background(), `UPDATE task_loop SET repairs = '{'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.LoopStates(context.Background()); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("LoopStates = %v, want ErrCorrupt", err)
+		}
+	})
 }

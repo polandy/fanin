@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -15,6 +16,31 @@ type Loop struct {
 	gateSince atomic.Int64
 	stalled   atomic.Int64
 	alarms    atomic.Int64
+	mu        sync.Mutex
+	loops     map[string]int64
+}
+
+// ReconcileLoop counts a repair of reason that kept failing and went to the owner.
+func (l *Loop) ReconcileLoop(reason string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.loops == nil {
+		l.loops = map[string]int64{}
+	}
+	l.loops[reason]++
+}
+
+// ReconcileLoops is the number of escalations of reason since the process started.
+func (l *Loop) ReconcileLoops(reason string) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.loops[reason]
 }
 
 // SetStalled records how many projects the last pass found stalled: ready tasks, no worker, no recent event.
