@@ -24,8 +24,7 @@ const (
 // The options of the owner-decision question of a blocker.
 var blockerOptions = []model.Option{
 	{Label: "Fix it in this PR", Description: "the worker fixes the blocker; resume the task"},
-	{Label: "Accept as it is", Description: "the blocker is waived; resume the task and the review does not raise it again"},
-	{Label: "Defer it", Description: "queue a follow-up task for it and merge this PR without it"},
+	{Label: "Accept as it is", Description: "resume the task; your answer goes to the next review as a waiver for the blocker"},
 }
 
 // blockerRound is one review round of the blocker ledger of PR pr.

@@ -183,7 +183,7 @@ attempt as for the findings.
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
   progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
-  PR) and asks one `blocker` question with the options fix, accept and defer; the project keeps running. An
+  PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
 
 ## The opencode review (SCENARIOS OC-4)

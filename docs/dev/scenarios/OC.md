@@ -211,5 +211,5 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-29**
 - Given: a review round with an open owner-decision blocker.
 - Then: the task is paused, which ends its run and counts as a parked PR, and the owner gets one question of kind
-  `blocker` naming the blocker with the options fix, accept and defer. The project keeps running.
+  `blocker` naming the blocker with the options fix and accept. The project keeps running.
 - Source: the same concept. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
