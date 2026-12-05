@@ -22,7 +22,8 @@ type reloadParts struct {
 
 // newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).
 func newReloader(dir string, live *config.Live, st *store.Store, parts reloadParts, log *slog.Logger) *reload.Service {
-	svc := &reload.Service{Dir: dir, Live: live, Store: st, Log: log}
+	svc := &reload.Service{Dir: dir, Live: live, Store: st, Log: log,
+		Applied: func(ctx context.Context, next config.Config) error { return recordCapacity(ctx, st, next, log) }}
 	if parts.sched != nil {
 		svc.Sched = parts.sched
 		svc.Hooks = []reload.Hook{parts.forges}

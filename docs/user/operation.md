@@ -615,7 +615,9 @@ hold nothing the log does not: after each committed transition fanind re-derives
 watermark (`stats_state.last_seq`) records the last event they include. A new facts version, and every database
 before this feature, is rebuilt at the next start; old events without typed attributes are read from their text and
 marked `legacy`. `fanin stats rebuild` re-derives every fact on demand, for example after fixing the ledger. It is
-safe at any time and changes nothing but the two fact tables. Details: `docs/dev/spec/stats.md`.
+safe at any time and changes nothing but the fact tables. fanind also records each host's slots (the `max_parallel`
+of its projects) as a `capacity_changed` event at start and after each config reload; from these events and the
+runs it derives busy and available slot-seconds per hour and host (`slot_hourly`). Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
 

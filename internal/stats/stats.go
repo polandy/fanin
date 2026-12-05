@@ -9,7 +9,7 @@ import (
 )
 
 // FactsVersion is the version of the derivation; a stored version below it makes the facts be rebuilt at start.
-const FactsVersion = 1
+const FactsVersion = 2
 
 // KindUnknown is the nudge kind of a legacy event whose detail the parser does not know.
 const KindUnknown = "unknown"
