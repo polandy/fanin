@@ -134,8 +134,7 @@
   stuck, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
   as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
   "n done · show". A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
-  Its one button opens the detail (UI-R07) as a bottom sheet over a
-  dimmed backdrop (tap closes it) whose actions are pinned full-width at the bottom. A fixed tab bar with Needs you
+  Its one button opens the task page (UI-R10) as route `#task/<id>`; there is no bottom sheet on a phone. A fixed tab bar with Needs you
   (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
   least 44 px high. The review mode works at that width with the main action full width over Later and Open task. Widening the
   window switches back to the desktop graph.
@@ -274,3 +273,19 @@
   addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
+
+**UI-R10**
+- The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
+  title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
+  The read carries the whole title (not the 80-character cut of the list) and the gate verdict with the PR link. On a
+  phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
+  back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
+  and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
+  context, tokens, last sign of life, "Waiting behind this", the actions); an open question is shown and answered there.
+  The activity is the last five events, newest first, with a 24 h clock (no date today) and the relative time with the
+  absolute time as tooltip; `token_usage` and `progress` collapse into one line ("12 reports, last 320 958 tokens") that
+  expands; the task text is folded and in body font. Branch and PR, PR as a link, are separated; an event type is a pill
+  with the detail in its own column.
+- Source: the owner-approved web UI review of 2026-12-02 (U5, D7) and phone review (M6, M7, M8, M9, M16, M23, E-M2
+  option b). Test: `scripts/render/taskpage.test.js`, `scripts/render/phone.test.js`, `scripts/render/confirm.test.js`,
+  `internal/api/task_read_page_test.go`. Mark: CHANGES (new).

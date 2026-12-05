@@ -77,7 +77,7 @@ const question = (id, taskId, extra = {}) => ({
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null } = {}) {
   const posts = [];
   const logins = [];
-  const state = { snapshot, command, whoami, whoamiCalls: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, whoamiCalls: 0, details: {}, events: {}, taskReads: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -100,6 +100,14 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
     } else if (req.url === '/api/v1/snapshot') {
       if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, { error: { code: 'internal', message: 'store unreadable' } });
       else json(res, 200, withStages({ merged_today: [], ...state.snapshot() }, true));
+    } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
+      const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
+      state.taskReads.push(id);
+      const snap = state.snapshot();
+      const open = snap.tasks.find((t) => t.id === id);
+      const detail = state.details[id] || (open && { task: open, runs: snap.runs.filter((r) => r.task_id === id), questions: [], verdicts: [], events: state.events[id] || [] });
+      if (detail) json(res, 200, { runs: [], questions: [], verdicts: [], events: [], ...detail });
+      else json(res, 404, { error: { code: 'not_found', message: `no task "${id}"; GET /api/v1/tasks lists the open ones` } });
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
@@ -143,7 +151,8 @@ async function openPage(browser, base, { hash = '', ready = '#main > *', viewpor
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  if (clock) await page.clock.install(); // timers and Date.now are the test's: page.clock.runFor(ms) moves them
+  // timers and Date.now are the test's: page.clock.runFor(ms) moves them; a Date or number as clock also sets the time
+  if (clock) await page.clock.install(clock === true ? {} : { time: clock });
   await page.goto(base + '/' + hash);
   if (ready) await page.waitForSelector(ready);
   return { context, page, errors, client };

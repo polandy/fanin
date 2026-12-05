@@ -18,7 +18,6 @@ const TASK_ROUTES = ['task/', '/task/'];
 
 let snap = null;
 let refreshTimer = null;
-let taskStream = null;
 // who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
 let who = null;
 
@@ -295,12 +294,12 @@ function render() {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  if (taskStream && r.view !== 'task') { taskStream.close(); taskStream = null; }
   main.classList.toggle('wide', r.view === 'pipeline');
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
   const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: renderTask };
   const drafts = inboxDrafts();
   main.replaceChildren(...views[r.view](r));
+  tpScroll(r);
   restoreDrafts(drafts);
   renderDrawer();
   renderNeeds();
@@ -380,45 +379,6 @@ function renderHosts() {
       group('Managed workers', h.workers.filter((w) => w.kind === 'managed')),
       group('Owner sessions', h.workers.filter((w) => w.kind === 'owner')));
   });
-}
-
-function renderTask(r) {
-  const t = snap.tasks.find((x) => x.id === r.id);
-  if (!t) return [el('p', { class: 'muted' }, 'Task ' + r.id + ' is not open. It is done, or the id is wrong.')];
-  const runs = snap.runs.filter((x) => x.task_id === t.id);
-  const history = el('ul', { class: 'plain', id: 'task-events' });
-  watchTask(t.id, history);
-  const q = newestQuestion(t.id);
-  return [el('section', { class: 'card' }, el('h2', {}, t.title || t.id),
-    el('div', { class: 'row' }, el('strong', {}, t.project), el('span', { class: 'muted' }, t.id + ' · ' + t.shape + ' · ' + t.state)),
-    el('pre', {}, t.prompt)),
-  q ? el('p', {}, 'An open question waits in the ', el('a', { href: '#now' }, 'Needs you'), '.') : null,
-  el('h3', {}, 'Runs'),
-  runs.length ? el('ul', { class: 'plain' }, runs.map((x) => el('li', { class: 'row' },
-    'run ' + x.number, el('span', { class: 'muted' }, x.state), x.branch, x.result && x.result.pr ? 'PR #' + x.result.pr : null)))
-    : el('p', { class: 'muted' }, 'none'),
-  el('h3', {}, 'Events'), history].filter(Boolean);
-}
-
-// watchTask lists the task's events from the whole log, a page at a time, and follows new ones.
-function watchTask(id, list) {
-  if (taskStream) taskStream.close();
-  const add = (ev) => {
-    const e = JSON.parse(ev.data);
-    if (e.task_id !== id) return;
-    list.append(el('li', { class: 'row' }, el('span', { class: 'muted' }, when(e.at)), e.type, e.detail));
-  };
-  const open = (after) => {
-    const es = new EventSource(API + '/events?after=' + after);
-    taskStream = es;
-    for (const type of EVENT_TYPES) es.addEventListener(type, add);
-    // The server ends a replay page with the cursor of the next one; reopen from there.
-    es.addEventListener('page', (ev) => {
-      es.close();
-      if (taskStream === es) open(JSON.parse(ev.data).next);
-    });
-  };
-  open(0);
 }
 
 window.addEventListener('hashchange', render);
