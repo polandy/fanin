@@ -7,13 +7,17 @@
       "readOnlyHint": false,
       "title": "Ask the owner a decision"
     },
-    "description": "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply text. The answer is the picked option, the owner's free text when allow_text is true, or a note that fanin closed the question; then decide yourself or report blocked.",
+    "description": "Ask the owner and wait for the answer; it may take hours. Only for a question of an owner-only class: it needs a secret or credential; it deletes data; it is a release; it is a prod deploy; it is an irreversible step outside your worktree; name it in class (secret, delete, release, deploy, irreversible). Any other question you decide yourself with fanin_decide; fanin_ask opens no question for it. Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply text. The answer is the picked option, the owner's free text when allow_text is true, or a note that fanin closed the question; then decide yourself or report blocked.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "allow_text": {
           "description": "true lets the owner answer in free text instead of picking an option",
           "type": "boolean"
+        },
+        "class": {
+          "description": "the owner-only class of this question; leave it out for any other question and use fanin_decide",
+          "type": "string"
         },
         "options": {
           "description": "2 to 4 answers the owner can pick",
@@ -66,13 +70,17 @@
       "readOnlyHint": false,
       "title": "Record a routine decision"
     },
-    "description": "Record a routine question you decided yourself with your own recommendation, and go on without waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. Never use it when: the change would leave the task's stated scope, or contradict its spec or an earlier owner decision; a wrong decision needs costly rework; it touches secrets, credentials, deletion of data, a release or a deploy; it changes a public API, schema or stored format incompatibly; you have no clear recommendation; then use fanin_ask.",
+    "description": "Record a routine question you decided yourself with your own recommendation, and go on without waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. Decide every question yourself except: it needs a secret or credential; it deletes data; it is a release; it is a prod deploy; it is an irreversible step outside your worktree; those use fanin_ask. Set important for scope, a spec contradiction, costly rework, an incompatible API or schema change or no clear recommendation.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "chosen": {
           "description": "the number of the option you took, counted from 1",
           "type": "integer"
+        },
+        "important": {
+          "description": "true flags a decision the owner should review first: scope, a spec contradiction, costly rework, an incompatible API or schema change, or no clear recommendation",
+          "type": "boolean"
         },
         "options": {
           "description": "2 to 4 answers you considered",
@@ -103,7 +111,7 @@
           "type": "string"
         },
         "routine": {
-          "description": "true confirms that none of the non-routine classes applies; otherwise use fanin_ask",
+          "description": "true confirms that none of the owner-only classes applies; otherwise use fanin_ask",
           "type": "boolean"
         },
         "why": {

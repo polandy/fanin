@@ -161,11 +161,11 @@ func (c *Client) statusError(op string, code int, data []byte) error {
 	switch code {
 	case http.StatusNotFound:
 		return fmt.Errorf("%w: %s: HTTP %d: %s", forge.ErrNotFound, op, code, tail)
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests:
+	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests:
 		return fmt.Errorf("%w: %s: HTTP %d: %s", forge.ErrNetwork, op, code, tail)
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("forge: %s: HTTP %d: %s; check the token in the variable token_env names and its scopes",
-			op, code, tail)
+		return fmt.Errorf("%w: %s: HTTP %d: %s; check the token in the variable token_env names and its scopes",
+			forge.ErrAuth, op, code, tail)
 	default:
 		return fmt.Errorf("forge: %s: HTTP %d: %s", op, code, tail)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // DefaultTimeout bounds one plan run.
@@ -69,6 +70,11 @@ func (p *Planner) Plan(ctx context.Context, req Request) (Result, error) {
 	return Result{Plan: pl, Usage: out.Usage}, nil
 }
 
+// routineRule keeps a planner from leaving routine choices to the owner.
+var routineRule = "Never leave an open question to the owner about a routine choice (design, UI, wording, scope detail, " +
+	"implementation): take your own recommendation and name the choice and why in the summary or the risks. Leave " +
+	"to the owner only a question where " + faninmcp.NonRoutineText() + "."
+
 // Prompt builds the planner's instructions: explore read-only, then answer with one json block of the schema.
 func Prompt(req Request) string {
 	var b strings.Builder
@@ -83,6 +89,7 @@ func Prompt(req Request) string {
 	b.WriteString("Each task is one pull request: a key (lowercase, digits, dashes), a title, the worker's prompt, " +
 		"allowed_paths (repo-relative paths or globs it may touch), checks (commands or acceptance points the worker " +
 		"must pass) and after (keys of earlier tasks it waits for).\n\n")
+	b.WriteString(routineRule + "\n\n")
 	fmt.Fprintf(&b, "Owner's task:\n%s\n", strings.TrimSpace(req.Text))
 	if req.Feedback != "" {
 		fmt.Fprintf(&b, "\nThe owner did not approve this plan:\n```json\n%s\n```\nOwner's feedback:\n%s\n",

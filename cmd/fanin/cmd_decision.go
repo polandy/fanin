@@ -19,6 +19,8 @@ const (
 	decisionUsage     = "decision needs an action: fanin decision list [--open] | fanin decision confirm <id> | fanin decision overturn <id> --text TEXT"
 	decisionNoChosen  = "?"
 	decisionListEmpty = "no worker decisions"
+	// decisionImportant marks a decision the worker flagged for the owner's review first.
+	decisionImportant = "IMPORTANT"
 )
 
 func init() {
@@ -84,13 +86,16 @@ func runDecisionList(ctx context.Context, g Globals, out cli.Output, args []stri
 	return nil
 }
 
-// decisionLine renders one decision on a line: id, state, task, question, chosen option and reason.
+// decisionLine renders one decision on a line, an important one marked: id, state, task, question, chosen option and reason.
 func decisionLine(d wire.Decision) string {
 	chosen := decisionNoChosen
 	if d.Chosen >= 1 && d.Chosen <= len(d.Options) {
 		chosen = d.Options[d.Chosen-1].Label
 	}
 	line := fmt.Sprintf("%s [%s] %s: %s -> %s (%s)", d.ID, d.State, d.TaskID, d.Question, chosen, d.Why)
+	if d.Important {
+		line = decisionImportant + " " + line
+	}
 	if d.Text != "" {
 		line += "; correction: " + d.Text
 	}

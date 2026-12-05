@@ -40,8 +40,10 @@ type Decision struct {
 	// Chosen is the index into Options of the option the worker took.
 	Chosen int
 	// Why is the worker's one-line reason.
-	Why   string
-	State DecisionState
+	Why string
+	// Important flags a decision the owner reviews first: scope, spec, rework, API or no clear recommendation.
+	Important bool
+	State     DecisionState
 	// Text is the owner's correction of an overturned decision.
 	Text string
 	// FollowUp is the task an overturn queued; empty when the correction went to the running worker.

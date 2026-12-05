@@ -201,6 +201,9 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 	if gateTimer(t.Kind) {
 		return s.fireGate(ctx, p, t, task, runs)
 	}
+	if t.Kind == TimerHeadRetry {
+		return s.fireHeadRetry(ctx, p, t, task, runs)
+	}
 	if len(runs) == 0 || task.State.Terminal() || runs[len(runs)-1].State.Terminal() ||
 		runs[len(runs)-1].State == model.RunReported {
 		return s.rearm(ctx, t, time.Time{}, nil)

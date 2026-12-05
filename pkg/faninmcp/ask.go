@@ -15,6 +15,11 @@ const (
 // askClosedHint tells the worker what to do once fanin closed its question without an owner answer.
 const askClosedHint = "decide yourself, or report blocked with reason needs_decision"
 
+// AskRoutineAnswer is the answer to a fanin_ask without an owner-only class; fanin opened no question.
+const AskRoutineAnswer = "this is a routine question and fanin opened no question for the owner; decide it yourself with " +
+	"your own recommendation, record it with fanin_decide (important: true for scope, a spec contradiction, costly rework, " +
+	"an incompatible API or schema change or no clear recommendation) and go on, do not wait"
+
 // AskPath is the daemon route that asks the owner a run's question and waits for the answer.
 func AskPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/ask" }
 
@@ -29,6 +34,7 @@ type Ask struct {
 	Question    string      `json:"question" jsonschema:"the decision the owner makes, with the context needed to make it"`
 	Options     []AskOption `json:"options" jsonschema:"2 to 4 answers the owner can pick"`
 	Recommended int         `json:"recommended" jsonschema:"the number of the recommended option, counted from 1"`
+	Class       string      `json:"class,omitempty" jsonschema:"the owner-only class of this question; leave it out for any other question and use fanin_decide"`
 	AllowText   bool        `json:"allow_text,omitempty" jsonschema:"true lets the owner answer in free text instead of picking an option"`
 }
 
@@ -41,11 +47,15 @@ type AskAnswer struct {
 	Option int `json:"option,omitempty"`
 	// Owner is true when the owner answered, false when fanin closed the question.
 	Owner bool `json:"owner,omitempty"`
+	// Routine is true when fanin refused the question as routine; Answer then tells the worker to use fanin_decide.
+	Routine bool `json:"routine,omitempty"`
 }
 
 // Text renders the answer for the worker.
 func (a AskAnswer) Text() string {
 	switch {
+	case a.Routine:
+		return a.Answer
 	case !a.Owner:
 		return fmt.Sprintf("fanin closed the question without an owner answer: %s; %s", a.Answer, askClosedHint)
 	case a.Option > 0:

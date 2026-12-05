@@ -109,8 +109,8 @@ func TestWorkerVariants(t *testing.T) {
 				t.Errorf("%s: `fanin_decide` missing", w.name)
 			}
 			for _, class := range faninmcp.NonRoutineClasses {
-				if !strings.Contains(out, class) {
-					t.Errorf("%s: non-routine class %q missing; the prompt reads faninmcp.NonRoutineClasses", w.name, class)
+				if !strings.Contains(out, class.Text) {
+					t.Errorf("%s: non-routine class %q missing; the prompt reads faninmcp.NonRoutineClasses", w.name, class.Text)
 				}
 			}
 		}

@@ -52,12 +52,21 @@ func New(d Deps) (*Service, error) {
 	return &Service{d: d}, nil
 }
 
-// Ask checks the run token and the question, stores it as the run's tool question and blocks until the owner
+// Ask checks the run token, refuses a question without an owner-only class as routine, checks the question, stores it as the run's tool question and blocks until the owner
 // answers or fanin closes it. A canceled ctx leaves the question open; asking it again waits on the same one.
 func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in faninmcp.Ask) (faninmcp.AskAnswer, error) {
 	_, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
 		return faninmcp.AskAnswer{}, err
+	}
+	if in.Class == "" {
+		s.d.Log.InfoContext(ctx, "ask: routine question refused", "task_id", string(task.ID), "run_id", string(id),
+			"project", task.Project)
+		return faninmcp.AskAnswer{Answer: faninmcp.AskRoutineAnswer, Routine: true}, nil
+	}
+	if !faninmcp.IsNonRoutine(in.Class) {
+		return faninmcp.AskAnswer{}, fmt.Errorf("%w: class %q; use one of %s, or leave it out and use fanin_decide",
+			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
 	}
 	q, err := toQuestion(task, id, in)
 	if err != nil {
