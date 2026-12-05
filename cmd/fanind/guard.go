@@ -15,7 +15,7 @@ import (
 func useGuard(cfg config.Source, reports *report.Service, verifier *verify.Service, log *slog.Logger, d deps) error {
 	runner := d.runner
 	if runner == nil {
-		runner = exec.Runner{}
+		runner = exec.Runner{Secrets: d.secrets}
 	}
 	g, err := guard.New(guard.Deps{Config: cfg, Runs: reports, Verify: verifier, Runner: runner, Tree: sched.WorktreeOf, Log: log})
 	if err != nil {

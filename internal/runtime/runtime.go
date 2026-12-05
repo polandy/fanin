@@ -52,9 +52,11 @@ type Cmd struct {
 	// Timeout is required: the runner kills the process group once it has elapsed.
 	Timeout time.Duration
 	Stdin   []byte
-	// Env entries (KEY=value) are added to the parent environment.
+	// Env entries (KEY=value) are added to the ChildEnvAllow part of the parent environment.
 	Env []string
-	Dir string
+	// Secrets are names of the runner's secrets list that this call may pass in Env; only internal/forge sets it.
+	Secrets []string
+	Dir     string
 }
 
 // Validate refuses a Cmd without a program or without a positive Timeout.
