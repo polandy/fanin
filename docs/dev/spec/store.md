@@ -188,7 +188,7 @@ without a note), `hook_progress` (a hook tool-call beat) and `token_usage` (the 
 reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads the newest row of
 a run (index `telemetry_run_at`). `PruneTelemetry(before)` rolls every older row into `telemetry_daily`, heartbeats
 as a count per run, kind and UTC day, token_usage as sums per project, model and day, and deletes them, in one
-transaction; a failed delete rolls the sums back too. Events are never deleted. Migration 0039 moved the existing
+transaction; a failed delete rolls the sums back too. Events are never deleted. Migration 0040 moved the existing
 `progress` events with detail `heartbeat` or `hook` and the `token_usage` events to telemetry; their seqs stay as
 gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
 Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is

@@ -214,7 +214,7 @@ func TestSQ16FailedRetentionLeavesDataIntact(t *testing.T) {
 func TestSQ17MigrationMovesTelemetryEvents(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	ctx := context.Background()
-	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0039"))
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0040"))
 	if err != nil {
 		t.Fatal(err)
 	}

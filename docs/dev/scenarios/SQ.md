@@ -87,7 +87,7 @@
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-17**
-- Migration 0039 moves the `progress` events `hook` and `heartbeat` and every `token_usage` event into `telemetry`
+- Migration 0040 moves the `progress` events `hook` and `heartbeat` and every `token_usage` event into `telemetry`
   (time, project, task, run kept; a moved `token_usage` keeps its summary line as `detail`). Every other event stays
   with its seq; the gaps stay and nothing renumbers.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`, `internal/store/budgetcheck_test.go`.
