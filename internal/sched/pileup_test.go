@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -261,6 +262,44 @@ func TestParkedCeiling(t *testing.T) {
 		q := h.parkedQuestions()[0]
 		if q.TaskID != fixID || !strings.Contains(q.Question, "a1") || !strings.Contains(q.Question, string(fixID)) {
 			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
+		}
+	})
+
+	t.Run("CH-8_keep_waiting_on_a_parked_fix_lane_task_is_not_asked_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.settle()
+		if n := len(h.parkedQuestions()); n != 0 {
+			t.Errorf("parked questions = %d, want none: Keep waiting is the owner's answer", n)
+		}
+		if got := h.task(fixID).State; got != model.TaskPaused {
+			t.Errorf("fix task = %s, want paused", got)
+		}
+	})
+
+	t.Run("CH-8_unpark_resumes_a_parked_fix_lane_task_and_asks_nothing_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		svc := h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
+		if n := len(h.parkedQuestions()); n != 0 {
+			t.Errorf("parked questions = %d, want none after Unpark", n)
 		}
 	})
 }
