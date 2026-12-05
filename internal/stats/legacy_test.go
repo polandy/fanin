@@ -16,9 +16,9 @@ func legacyNudge(min int, detail string) model.Event {
 func TestLegacyParser(t *testing.T) {
 	t.Run("SF-4_nudge_detail_to_kind", func(t *testing.T) {
 		tests := map[string]string{
-			"nudge-fix": "fix", "nudge-review": "review", "nudge-stall": "stall", "nudge-continue": "continue",
-			"nudge-verify-red": "verify_red", "nudge-conflict": "conflict", "nudge-secure": "secure",
-			"nudge-secure-pr": "secure", "nudge-secured": "secure", "nudge-regate": "regate",
+			"nudge-fix": kindFix, "nudge-review": kindReview, "nudge-stall": "stall", "nudge-continue": "continue",
+			"nudge-verify-red": "verify_red", "nudge-conflict": "conflict", "nudge-secure": kindSecure,
+			"nudge-secure-pr": kindSecure, "nudge-secured": kindSecure, "nudge-regate": "regate",
 			"nudge-ci-fixed": "ci_fixed", "nudge-pushed": "pushed", "nudge-late": "late", "compact": "compact",
 			"diagnosis": "diagnosis", "something else": KindUnknown,
 		}
@@ -36,7 +36,7 @@ func TestLegacyParser(t *testing.T) {
 		e := legacyNudge(1, "nudge-fix")
 		e.Attrs = model.Attrs{model.AttrKind: string(model.NudgeKindReview)}
 		got, _ := Derive(Input{Task: tid, Events: []model.Event{e}})
-		if diff := cmp.Diff(map[string]int{"review": 1}, got.Nudges); diff != "" || got.Legacy {
+		if diff := cmp.Diff(map[string]int{kindReview: 1}, got.Nudges); diff != "" || got.Legacy {
 			t.Errorf("nudges %v, legacy %v; want review only, not legacy", got.Nudges, got.Legacy)
 		}
 	})

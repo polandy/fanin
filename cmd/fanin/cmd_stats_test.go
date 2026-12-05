@@ -46,7 +46,7 @@ func TestStatsRebuild(t *testing.T) {
 		}
 	})
 	t.Run("SF-7_needs_the_rebuild_subcommand", func(t *testing.T) {
-		for _, args := range [][]string{nil, {"nope"}, {"rebuild", "now"}} {
+		for _, args := range [][]string{nil, {verbBogus}, {"rebuild", "now"}} {
 			code, _, errOut := run(serve(t, http.StatusOK, `{}`), args...)
 			if code != cli.ExitUsage || !strings.Contains(errOut, "rebuild") {
 				t.Errorf("args %v: exit %d err %q, want a usage error naming rebuild", args, code, errOut)

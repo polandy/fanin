@@ -12,7 +12,10 @@ import (
 	"github.com/polandy/fanin/internal/stats"
 )
 
-const time1m = time.Minute
+const (
+	time1m     = time.Minute
+	statsRunID = "t1-1"
+)
 
 // statsRig books one merged task with a run, a nudge and ledger rows.
 func statsRig(t *testing.T) *Store {
@@ -24,15 +27,15 @@ func statsRig(t *testing.T) *Store {
 		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
 			return err
 		}
-		return tx.CreateRun(ctx, model.Run{ID: "t1-1", TaskID: "t1", Number: 1, Worker: model.Worker{Host: "h1"}})
+		return tx.CreateRun(ctx, model.Run{ID: statsRunID, TaskID: "t1", Number: 1, Worker: model.Worker{Host: "h1"}})
 	})
 	clk.Advance(time1m)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", RunID: "t1-1",
+		if err := tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", RunID: statsRunID,
 			Model: "m", Phase: model.PhaseImplementation, Label: "impl", TokenCount: model.TokenCount{Input: 100}}); err != nil {
 			return err
 		}
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: "t1", RunID: "t1-1"})
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: "t1", RunID: statsRunID})
 		if err != nil {
 			return err
 		}

@@ -26,7 +26,7 @@ func TestStatsUpdater(t *testing.T) {
 			t.Fatalf("startStats = %v", err)
 		}
 		err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "t", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "t", Shape: model.ShapePR})
 		})
 		if err != nil {
 			t.Fatal(err)

@@ -12,10 +12,14 @@ import (
 var base = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 
 const (
-	proj = "alpha"
-	tid  = model.TaskID("t1")
-	run1 = model.RunID("t1-1")
-	run2 = model.RunID("t1-2")
+	kindReview = "review"
+	kindFix    = "fix"
+	kindSecure = "secure"
+	modelBig   = "big"
+	proj       = "alpha"
+	tid        = model.TaskID("t1")
+	run1       = model.RunID("t1-1")
+	run2       = model.RunID("t1-2")
 )
 
 func at(min int) time.Time { return base.Add(time.Duration(min) * time.Minute) }
@@ -94,7 +98,7 @@ func TestDeriveTask(t *testing.T) {
 		want := TaskFacts{
 			TaskID: tid, Project: proj, CreatedAt: at(0), FirstStartedAt: at(10), FirstGatingAt: at(22), FinishedAt: at(50),
 			Outcome: OutcomeMerged, Runs: 1,
-			Nudges:  map[string]int{"review": 1, "fix": 2},
+			Nudges:  map[string]int{kindReview: 1, kindFix: 2},
 			Reviews: 2, FirstReview: model.ReviewNotReady,
 			RealQuestions: 1, ArtefactQuestions: 1, OwnerWaitSeconds: 5 * 60, RedGates: 1,
 			BillableTokens: 1000 + 500 + 200 + 300, NudgeTokens: 200, USDEq: usd(0.875),
@@ -162,7 +166,7 @@ func TestDeriveTask(t *testing.T) {
 		}
 	})
 	t.Run("SF-1_same_input_same_facts", func(t *testing.T) {
-		in := Input{Task: tid, Events: []model.Event{started(1, run1), nudge(2, "fix"), merged(5)}}
+		in := Input{Task: tid, Events: []model.Event{started(1, run1), nudge(2, kindFix), merged(5)}}
 		a, ra := Derive(in)
 		b, rb := Derive(in)
 		if diff := cmp.Diff([]any{a, ra}, []any{b, rb}); diff != "" {
@@ -183,18 +187,18 @@ func TestDeriveRuns(t *testing.T) {
 			},
 			Ledger: []LedgerRow{
 				{RunID: run1, Phase: model.PhaseImplementation, Model: "small", Count: model.TokenCount{Input: 100}, USD: usd(1)},
-				{RunID: run1, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 900}, USD: usd(2)},
-				{RunID: run1, Phase: model.PhaseFix, Model: "big", Count: model.TokenCount{Input: 50}, USD: usd(0.5)},
-				{RunID: run1, Phase: model.PhaseNudge, Model: "big", Count: model.TokenCount{Output: 10}, USD: usd(0.25)},
-				{RunID: run2, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 7}},
+				{RunID: run1, Phase: model.PhaseImplementation, Model: modelBig, Count: model.TokenCount{Input: 900}, USD: usd(2)},
+				{RunID: run1, Phase: model.PhaseFix, Model: modelBig, Count: model.TokenCount{Input: 50}, USD: usd(0.5)},
+				{RunID: run1, Phase: model.PhaseNudge, Model: modelBig, Count: model.TokenCount{Output: 10}, USD: usd(0.25)},
+				{RunID: run2, Phase: model.PhaseImplementation, Model: modelBig, Count: model.TokenCount{Input: 7}},
 			},
 		}
 		_, got := Derive(in)
 		want := []RunFacts{
-			{RunID: run1, TaskID: tid, Project: proj, Host: "h1", Model: "big", StartedAt: at(1), EndedAt: at(9),
+			{RunID: run1, TaskID: tid, Project: proj, Host: "h1", Model: modelBig, StartedAt: at(1), EndedAt: at(9),
 				State: model.RunRolledOver, Implementation: 1000, Fix: 50, Nudge: 50, BillableTokens: 1100, USDEq: usd(3.75),
 				Version: FactsVersion},
-			{RunID: run2, TaskID: tid, Project: proj, Host: "h2", Model: "big", StartedAt: at(10), State: model.RunWorking,
+			{RunID: run2, TaskID: tid, Project: proj, Host: "h2", Model: modelBig, StartedAt: at(10), State: model.RunWorking,
 				Implementation: 7, BillableTokens: 7, Version: FactsVersion},
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
