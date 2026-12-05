@@ -1,4 +1,8 @@
-'use strict';
+import { slotsLabel } from './pipeline-view.js';
+import { pipeSelect } from './pipeline-drawer.js';
+import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
+import { ageText } from './confirm.js';
+import { el, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
 
@@ -87,7 +91,7 @@ function nowProjects() {
     rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, 'No projects'));
 }
 
-function renderNow() {
+export function renderNow() {
   const g = nowGroups(snap);
   const tiles = el('div', { class: 'now-tiles' }, NOW_SECTIONS.map((sec) => el('a', { class: 'now-tile', 'data-section': sec.key, href: '#now-' + sec.key,
     onclick: (ev) => { ev.preventDefault(); document.getElementById('now-' + sec.key).scrollIntoView({ block: 'start' }); } },

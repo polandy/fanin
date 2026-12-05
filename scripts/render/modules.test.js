@@ -34,11 +34,11 @@ test('UI-R11 the state lists are exported once from pipeline.js', async () => {
 });
 
 test('UI-R11 the phone breakpoint and the lane head height are the CSS values', async () => {
-  const { PHONE_MAX_W, LANE_HEAD } = await load();
+  const { PHONE_MAX_W, NARROW_MAX_W, LANE_HEAD } = await load();
   const css = fs.readFileSync(path.join(WEB, 'style.css'), 'utf8');
   const widths = [...css.matchAll(/max-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
   assert.ok(widths.includes(PHONE_MAX_W), 'style.css has the phone media query');
-  assert.deepStrictEqual(widths.filter((w) => w > 100 && w < 1000 && w !== PHONE_MAX_W && css.includes(`@media (max-width: ${w}px)`)), []);
+  assert.deepStrictEqual(widths.filter((w) => w !== PHONE_MAX_W && w !== NARROW_MAX_W), [], 'every breakpoint of style.css is a named constant');
   assert.match(css, new RegExp(`\\.lanehead \\{[^}]*height: ${LANE_HEAD}px`));
 });
 

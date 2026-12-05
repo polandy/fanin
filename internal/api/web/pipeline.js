@@ -1,7 +1,50 @@
-'use strict';
 // Layout of the pipeline view (docs/dev/mockups/pipeline/concept.md): pure functions over the snapshot, no DOM.
 
-const Pipeline = (() => {
+// PHONE_MAX_W is the width at and below which the phone layout replaces the graph; style.css repeats it in its media
+// queries and modules.test.js checks both.
+export const PHONE_MAX_W = 860;
+// NARROW_MAX_W is the second, style-only breakpoint (small phones).
+export const NARROW_MAX_W = 600;
+
+// The task states, once: the pill label and colour and the stage column of each. The first ten rows are the state
+// constants of internal/model; the rest refine them for the pill (pillState).
+export const STATES = {
+  backlog: { label: 'backlog', color: 'done', column: 'backlog' },
+  queued: { label: 'queued', color: 'queued', column: 'queued' },
+  running: { label: 'running', color: 'running', column: 'running' },
+  gating: { label: 'gating', color: 'gating', column: 'gating' },
+  post_merge: { label: 'merging', color: 'merging', column: 'merging' },
+  needs_owner: { label: 'needs you', color: 'owner', column: 'owner' },
+  paused: { label: 'paused', color: 'paused', column: 'owner' },
+  done: { label: 'done', color: 'done', column: 'done' },
+  failed: { label: 'failed', color: 'failed', column: 'owner' },
+  canceled: { label: 'canceled', color: 'done', column: 'done' },
+  blocked: { label: 'blocked', color: 'blocked', column: 'queued' },
+  ready: { label: 'ready for go', color: 'ready', column: 'gating' },
+  fixing: { label: 'CI red', color: 'failed', column: 'gating' },
+  asks: { label: 'asks you', color: 'owner', column: 'owner' },
+};
+
+// DEAD_STATES never finish; CLOSED_STATES are over.
+export const DEAD_STATES = ['failed', 'canceled'];
+export const CLOSED_STATES = ['done', 'canceled'];
+
+// stateLabel and stateColor read the table; an unknown state shows as itself in the queued colour.
+export const stateLabel = (state) => (STATES[state] ? STATES[state].label : state);
+export const stateColor = (state) => (STATES[state] ? STATES[state].color : STATES.queued.color);
+
+// indexSnapshot builds the task-by-id and last-run-by-task maps of a snapshot once.
+export function indexSnapshot(snap) {
+  const taskById = new Map((snap.tasks || []).map((t) => [t.id, t]));
+  const lastRunByTask = new Map();
+  for (const r of snap.runs || []) {
+    const last = lastRunByTask.get(r.task_id);
+    if (!last || r.number > last.number) lastRunByTask.set(r.task_id, r);
+  }
+  return { taskById, lastRunByTask };
+}
+
+export const Pipeline = (() => {
   // The stage columns, left to right; a task enters at queued and moves right until done.
   const COLUMNS = [
     { key: 'queued', label: 'Queued', w: 252 },
@@ -22,7 +65,6 @@ const Pipeline = (() => {
   const QUEUED_FOLD_MIN = 5;
   const NODE_INSET = 12;
   const DEPTH_INDENT = 18;
-  const DEAD_STATES = ['failed', 'canceled'];
   const FOLD_ID = 'fold:';
   const QUEUED_FOLD_ID = 'fold-queued:';
   const BACKLOG_STAGE = 'backlog';
@@ -279,4 +321,4 @@ const Pipeline = (() => {
     stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
-if (typeof module !== 'undefined') module.exports = Pipeline;
+export const { STAGES, LANE_HEAD } = Pipeline;

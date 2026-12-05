@@ -89,7 +89,7 @@ test('UI-R03 drafts survive rendering', async (t) => {
       daemon.dropStreams();
       await page.locator('#live:not(.on)').waitFor();
       daemon.state.eventsStatus = 200;
-      await page.evaluate(() => resync());
+      await page.evaluate(async () => (await import('./app.js')).resync());
       await page.locator('#live.on').waitFor();
       assert.strictEqual(await page.locator(FIELD).inputValue(), 'survives the drop');
       await page.reload();
