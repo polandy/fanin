@@ -1,0 +1,47 @@
+package wire
+
+import (
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// The stages of Task.Stage, in pipeline order.
+const (
+	StageQueued  = string(model.TaskQueued)
+	StageOwner   = "owner"
+	StageRunning = string(model.TaskRunning)
+	StageGating  = string(model.TaskGating)
+	StageMerging = "merging"
+	StageDone    = string(model.TaskDone)
+)
+
+// The kinds of Attention.Kind. The first four wait for the owner (Attention.Owner), the rest are stuck.
+const (
+	AttentionQuestion = "question"
+	AttentionGo       = "go"
+	AttentionFailed   = string(model.TaskFailed)
+	AttentionDeadWait = "dead_wait"
+	AttentionPaused   = string(model.TaskPaused)
+	AttentionAsks     = "asks"
+	AttentionCIRed    = "ci_red"
+	AttentionHeld     = "held"
+)
+
+// Attention is why a task needs the owner (Owner) or is stuck without them (SCENARIOS UI-R13).
+type Attention struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+	// Owner is set when the owner has an action; a stuck task without one waits for something else.
+	Owner bool `json:"owner"`
+	// Dead names the dependencies of a dead_wait that will not finish.
+	Dead []string `json:"dead,omitempty"`
+}
+
+// MergedTask is a task done today.
+type MergedTask struct {
+	ID       string    `json:"id"`
+	Project  string    `json:"project"`
+	Title    string    `json:"title"`
+	MergedAt time.Time `json:"merged_at"`
+}

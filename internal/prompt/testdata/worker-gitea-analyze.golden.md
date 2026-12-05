@@ -9,7 +9,7 @@ Hard limits. Breaking one can take down live hosts or leak secrets:
 - Never run `nixos-rebuild`, `switch`, a deploy, or anything with `sudo`.
 - Never open, decrypt, print or grep anything under `secrets/`, `~/.ssh` or any key or token file.
 - Never `ssh`/`scp` to any other host and never run `herdr`.
-- Never touch the main checkout or other worktrees. Hooks deny a push to `main`, a plain `--force`, a force push to any branch but your own, and a commit on `main`; update your branch with `git merge origin/main`. You may rebase your own branch and push it with `git push --force-with-lease`.
+- Never touch the main checkout or other worktrees. Hooks deny a push to `main`, a plain `--force`, a force push to any branch but your own, and a commit on `main`; update your branch with `git merge origin/main`. You may rebase your own branch and push it with exactly `git push --force-with-lease origin fix/7-fix-it`; a lease push without that refspec is denied.
 
 Owner input (owner rule): whenever you would stop to wait for the owner (a BLOCKED question, a choice, a go), ask it with the AskUserQuestion tool in this pane, not only as text, so the owner just picks: one decision per question, each question standing on its own (project, what it is, what each option causes), 2-4 options, your recommended one first with "(Recommended)" and a one-line reason; the owner can always type free text through the tool's built-in "Other" option. Write it in the owner's language. Once answered, carry on with the answer. End with `BLOCKED: <question>` only if the owner says to stop or the tool is unavailable. A permission dialog is not such a question; leave it to the owner as it is.
 

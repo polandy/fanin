@@ -212,7 +212,7 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 ## Holds and pauses
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with
-their ids, and the board of the web UI shows them with a Lift button. Fix the cause the hold names, then
+their ids, and the Needs you list of the web UI shows them with a Lift button. Fix the cause the hold names, then
 `fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
 
 A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
@@ -388,12 +388,7 @@ events are applied as usual.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The inbox lists open owner questions and answers them with one
-click (only the newest open question of a task takes an answer; an older one is marked superseded and closes
-with it), the board shows each project's done, next, waiting, hold and decision tasks with a Lift button for holds, and
-the pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one
-lane per project, with a detail drawer per task (the same actions as the inbox and board) and a review mode behind
-"Needs you" that walks the open items one at a time; on a phone it is one collapsible card per project. The hosts
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; only the newest open question of a task takes an answer, an older one is marked superseded and closes with it), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Stuck, Merged today, Projects; an empty section says so in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The hosts
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
@@ -529,7 +524,9 @@ passed once is not verified again. `push_verify_timeout` (default 45m) bounds th
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain
-`--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. The settings also deny
+`--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. A denied plain
+force or a lease push without a refspec names the command to run instead (`git push --force-with-lease origin <branch>`),
+which the worker prompt also states. The settings also deny
 pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
 session is told its branch, base and open PR.
 

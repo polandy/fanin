@@ -100,6 +100,10 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
+	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).
+	Stage string `json:"stage"`
+	// Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).
+	Attention *Attention `json:"attention,omitempty"`
 }
 
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
@@ -240,6 +244,8 @@ type Snapshot struct {
 	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
 	// (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
+	// MergedToday are the tasks done on the clock's current day, newest first (SCENARIOS UI-R13).
+	MergedToday []MergedTask `json:"merged_today"`
 	// Board is the owner board, one entry per project in Projects order.
 	Board []BoardProject `json:"board"`
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
@@ -274,8 +280,10 @@ type ProjectInfo struct {
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`
-	ActivePRs int `json:"active_prs"`
-	ParkedPRs int `json:"parked_prs"`
+	// SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
+	SlotsNote string `json:"slots_note,omitempty"`
+	ActivePRs int    `json:"active_prs"`
+	ParkedPRs int    `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
@@ -335,47 +343,6 @@ type Event struct {
 // Questions is the answer of GET /api/v1/questions: the open owner questions, oldest first.
 type Questions struct {
 	Questions []Question `json:"questions"`
-}
-
-// AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the
-// question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
-type AnswerRequest struct {
-	Answer string `json:"answer,omitempty"`
-	// Text is typed into a dialog's free-text option; Answer may name that option or stay empty.
-	Text       string `json:"text,omitempty"`
-	QuestionID string `json:"question_id,omitempty"`
-	Revision   int64  `json:"revision,omitempty"`
-}
-
-// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
-// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
-type CancelRequest struct {
-	Reason      string `json:"reason,omitempty"`
-	Replacement string `json:"replacement,omitempty"`
-}
-
-// ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of
-// /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
-type ReasonRequest struct {
-	Reason string `json:"reason,omitempty"`
-}
-
-// ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to
-// drop, empty drops them all (SCENARIOS OA-12).
-type ReleaseRequest struct {
-	Reason    string `json:"reason,omitempty"`
-	DropAfter string `json:"drop_after,omitempty"`
-}
-
-// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
-type PriorityRequest struct {
-	Priority string `json:"priority"`
-}
-
-// CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
-type CIHoldRequest struct {
-	Fix    string `json:"fix"`
-	Reason string `json:"reason,omitempty"`
 }
 
 // Ack is the answer of an owner command; Detail says what it did.

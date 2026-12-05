@@ -10,12 +10,12 @@
 <header>
   <h1>fanin</h1>
   <nav>
-    <a href="#inbox" data-view="inbox">Inbox <span id="inbox-count" class="badge inbox-count" hidden></span></a>
-    <a href="#board" data-view="board">Board</a>
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
+    <a href="#decisions" data-view="decisions">Decisions</a>
     <a href="#hosts" data-view="hosts">Hosts</a>
   </nav>
-  <button id="needs-btn" class="needs" type="button">Needs you <span class="badge">0</span></button>
+
+  <button id="needs-btn" class="needs" type="button">Needs you <span class="badge count">0</span></button>
   <span id="live" class="live" title="event stream">offline</span>
   <span id="who" class="who" hidden></span>
   <button id="signout" class="signout" type="button" hidden>Sign out</button>
@@ -24,11 +24,9 @@
 <main id="main"></main>
 <footer><small id="build-id" class="build-id"></small></footer>
 <nav id="tabbar" class="tabbar" aria-label="Views">
-  <button id="needs-tab" class="tab needs" type="button">Needs you <span class="badge">0</span></button>
-  <a class="tab" href="#inbox" data-view="inbox">Inbox <span class="badge inbox-count" hidden></span></a>
-  <a class="tab" href="#board" data-view="board">Board</a>
-  <a class="tab" href="#pipeline" data-view="pipeline">Pipeline</a>
-  <a class="tab" href="#hosts" data-view="hosts">Hosts</a>
+  <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span></span></a>
+  <a class="tab" href="#projects" data-view="projects"><span class="tab-icon" aria-hidden="true" data-icon="▦"></span><span class="tab-label">Projects</span></a>
+  <a id="tab-hosts" class="tab" href="#hosts" data-view="hosts" hidden><span class="tab-icon" aria-hidden="true" data-icon="▤"></span><span class="tab-label">Hosts</span></a>
 </nav>
 <div id="sheet-bg" class="sheet-bg" hidden></div>
 <aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
@@ -38,7 +36,9 @@
 <script src="pipeline-phone.js"></script>
 <script src="pipeline-drawer.js"></script>
 <script src="pipeline-review.js"></script>
+<script src="now.js"></script>
 <script src="confirm.js"></script>
+<script src="actions.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

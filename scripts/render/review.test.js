@@ -54,7 +54,7 @@ async function open(browser, daemon, viewport = { width: 1280, height: 700 }, ex
   daemon.world.snap = snapshotOf();
   daemon.posts.length = 0;
   const opened = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', viewport, ...extra });
-  await opened.page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '7');
+  await opened.page.waitForFunction(() => document.querySelector('#needs-btn .count').textContent === '7');
   return opened;
 }
 
@@ -98,7 +98,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.deepStrictEqual((await segs(page)).slice(0, 3), ['done', 'cur', 'pending']);
       await page.keyboard.press('k');
       assert.match(await page.locator('#review .rcard.resolved').innerText(), /Resolved: answered/);
-      assert.strictEqual(await page.locator('#needs-btn .badge').innerText(), '6');
+      assert.strictEqual(await page.locator('#needs-btn .count').innerText(), '6');
     } finally { await context.close(); }
   });
 
@@ -138,7 +138,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       await page.waitForSelector('#review .rcard.resolved');
       assert.match(await page.locator('#review .rcard').innerText(), /Resolved elsewhere/);
       assert.strictEqual(await pos(page), '2 of 7');
-      assert.strictEqual(await page.locator('#needs-btn .badge').innerText(), '6');
+      assert.strictEqual(await page.locator('#needs-btn .count').innerText(), '6');
       assert.deepStrictEqual((await segs(page)).slice(0, 3), ['pending', 'done cur', 'pending']);
       // a new item arriving on a refresh is appended at the end
       daemon.world.snap.holds.push({ id: 'h2', project: 'p', kind: 'merge', reason: 'merge held', created_at: at(1) });
@@ -225,6 +225,7 @@ test('UI-15 the Needs you review mode', async (t) => {
     const { context, page } = await open(browser, daemon, { width: 390, height: 800 }, { hasTouch: true, isMobile: true });
     try {
       await page.locator('#needs-tab').tap();
+      await page.locator('a.now-review').tap();
       assert.strictEqual(await pos(page), '1 of 7');
       const cdp = await context.newCDPSession(page);
       const flick = async (x0, x1) => {
@@ -254,7 +255,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       s.questions = []; s.holds = []; s.project_info.forEach((p) => { p.paused = false; });
       s.tasks = s.tasks.filter((x) => !['bad', 'rdy', 'dw'].includes(x.id));
       await refresh(page);
-      await page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '0');
+      await page.waitForFunction(() => document.querySelector('#needs-btn .count').textContent === '0');
       await page.locator('#needs-btn').click();
       assert.match(await page.locator('#review .rend').innerText(), /Nothing needs you/);
       await page.keyboard.press('Enter');

@@ -1,3 +1,2 @@
-inbox
-board
+now
 hosts

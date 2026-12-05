@@ -1,14 +1,15 @@
 'use strict';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
-// reflows the graph. The owner actions are the same POSTs the inbox and board send.
+// reflows the graph. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
 const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
-const DRAWER_STAGE_OF = { owner: 'running' };
+
+// PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
+const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
 
 let pipeSel = null;
 let pipeSaved = null;
-let pipeActing = '';
 let pipeTasks = new Map();
 
 const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,15 +66,6 @@ function pipeHolds(t) {
   return snap.holds.filter((h) => h.project === t.project && (h.fix_task === t.id || (t.state === 'post_merge' && h.kind === 'merge')));
 }
 
-// pipeDo runs an owner action; review mode reads the label to say what resolved the item.
-async function pipeDo(label, fn) {
-  pipeActing = label;
-  const ok = await fn();
-  pipeActing = '';
-  if (ok && review) reviewActed();
-  return ok;
-}
-
 // pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
 function pipeNextQuestion(doneTask) {
   const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
@@ -84,7 +76,7 @@ function pipeNextQuestion(doneTask) {
 function pipeQuestion(q) {
   if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
-    const ok = await pipeDo('answered', () => answer(q, text));
+    const ok = await actionDo('answered', () => actionAnswer(q, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
     return ok;
   });
@@ -116,7 +108,7 @@ function pipeNow(t, ps) {
     acts.push(...ui.acts);
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
-    acts.push(confirmButton('go:' + t.id, 'Go', 'Confirm go', () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go')), 'go'));
+    acts.push(actionGo(t));
   } else if (ps === 'fixing') {
     parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
@@ -125,9 +117,9 @@ function pipeNow(t, ps) {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
-    acts.push(el('button', { class: 'resume', onclick: () => pipeDo('resumed', () => post('/tasks/' + encodeURIComponent(t.id) + '/resume')) }, 'Resume'));
+    acts.push(actionResumeTask(t));
     if (t.state === 'failed') {
-      dz.push(confirmButton('cancel:' + t.id, 'Cancel task', 'Confirm cancel', () => pipeDo('cancelled', () => post('/tasks/' + encodeURIComponent(t.id) + '/cancel')), 'danger'));
+      dz.push(actionCancel(t));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
@@ -148,23 +140,38 @@ function pipeNow(t, ps) {
   }
   for (const h of pipeHolds(t)) {
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
-    acts.push(liftButton(h));
+    acts.push(actionLift(h));
   }
   return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
     dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 
-function pipeStages(stage) {
-  const at = DRAWER_STAGES.indexOf(DRAWER_STAGE_OF[stage] || stage);
-  return el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
-    { class: i === at ? 'on' : (i < at ? 'past' : '') }, s)));
+// drawerStage is the stage bar position of a task: the daemon's stage, and for a task the owner holds (paused, failed,
+// waiting) the stage its last run reached, so the bar shows where it stopped.
+function drawerStage(t) {
+  const stage = Pipeline.stageOf(t);
+  if (stage !== 'owner') return stage;
+  if (t.state === 'post_merge') return 'merging';
+  if (t.pr || t.gate_verdict) return 'gating';
+  return snap.runs.some((r) => r.task_id === t.id) ? 'running' : 'queued';
+}
+
+// pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
+function pipeStages(t) {
+  const at = DRAWER_STAGES.indexOf(drawerStage(t));
+  const stuck = Pipeline.stageOf(t) === 'owner';
+  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
+    { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s)));
+  if (!stuck) return bar;
+  const why = t.attention ? t.attention.reason : t.state;
+  return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));
 }
 
 // renderDrawer fills the drawer from the snapshot; it keeps a half-typed free-text answer across refreshes.
 function renderDrawer() {
   const drawer = document.getElementById('drawer');
   const pipe = document.getElementById('pipe');
-  if (route().view !== 'pipeline') { pipeSel = null; pipeSaved = null; confirmDisarm(); }
+  if (!PIPE_DRAWER_VIEWS.includes(route().view)) { pipeSel = null; pipeSaved = null; confirmDisarm(); }
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);
@@ -187,7 +194,7 @@ function renderDrawer() {
         el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×')),
       el('h2', {}, t.title || t.id),
       el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
-    el('div', { class: 'body' }, pipeStages(Pipeline.stageOf(t)), pipeNow(t, ps)));
+    el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }

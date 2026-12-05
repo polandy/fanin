@@ -91,9 +91,12 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
+  const openReview = async (page) => {
+    if (await page.locator('#needs-tab').isVisible()) { await page.locator('#needs-tab').tap(); await page.locator('a.now-review').tap(); } else await page.locator('#needs-btn').click();
+  };
   const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
   const review = async (page, key) => {
-    await page.locator('#needs-btn, #needs-tab').filter({ visible: true }).click();
+    await openReview(page);
     for (let i = 0; i < 7 && (await page.locator('#review .rcard').getAttribute('data-key')) !== key; i++) await page.keyboard.press('j');
     assert.strictEqual(await page.locator('#review .rcard').getAttribute('data-key'), key);
   };
@@ -151,14 +154,6 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       assert.strictEqual(await page.locator('#review .rmain button.danger').count(), 0, 'cancel is not in the action row');
       await confirms(page, daemon, page.locator('#review .rbody button.danger'),
         { label: 'Cancel task', armed: 'Confirm cancel', url: '/api/v1/tasks/bad/cancel' });
-    } finally { await context.close(); }
-  });
-
-  await t.test('board: the hold lift confirms', async () => {
-    const { context, page } = await open(browser, daemon, { hash: '#board', ready: 'main .card' });
-    try {
-      await confirms(page, daemon, page.locator('main button[data-confirm]'),
-        { label: 'Lift hold · 3 tasks start', armed: 'Confirm lift', url: '/api/v1/holds/h1/lift' });
     } finally { await context.close(); }
   });
 
@@ -236,11 +231,10 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
 
   await t.test('touch: an option is a radio, the recommended one is preselected, and a tap sends nothing until Send', async () => {
     const where = {
-      inbox: { hash: '#inbox', ready: 'main .card', scope: 'main .card:has-text("Question q1?")', send: '.send', open: async () => {} },
       sheet: { hash: '#pipeline', ready: '.mproj', scope: '#drawer', send: '.sheet-acts .send',
         open: (page) => page.locator('.mrow[data-id="ask1"] button').tap() },
       review: { hash: '#pipeline', ready: '.mproj', scope: '#review', send: '.rmain .send',
-        open: async (page) => { await page.locator('#needs-tab').tap(); await page.keyboard.press('j'); } },
+        open: async (page) => { await openReview(page); await page.keyboard.press('j'); } },
     };
     for (const [view, w] of Object.entries(where)) {
       const { context, page } = await open(browser, daemon, { hash: w.hash, ready: w.ready, viewport: PHONE, ...TOUCH });
@@ -297,7 +291,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
   await t.test('review footer: the main action on top, then Later and Open task; progress is text and dots, not buttons', async () => {
     const { context, page } = await open(browser, daemon, { viewport: PHONE, ...TOUCH });
     try {
-      await page.locator('#needs-tab').tap();
+      await openReview(page);
       await page.keyboard.press('j');
       await page.keyboard.press('j');
       assert.strictEqual(await page.locator('#review .pos').innerText(), '3 of 6');
@@ -318,7 +312,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
   await t.test('review: a swipe that starts closer than 30 px to the screen edge pages nothing', async () => {
     const { context, page } = await open(browser, daemon, { viewport: PHONE, ...TOUCH });
     try {
-      await page.locator('#needs-tab').tap();
+      await openReview(page);
       const cdp = await context.newCDPSession(page);
       const flick = async (x0, x1) => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: 400 }] });

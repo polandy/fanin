@@ -80,7 +80,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		Commit:          version.CommitID(),
 		Tasks:           []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
-		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
+		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 	}
 	if s.cfg.StateDir != "" {
 		rec, err := deploy.Read(s.cfg.StateDir)
@@ -188,6 +188,11 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
+	for i := range snap.ProjectInfo {
+		snap.ProjectInfo[i].SlotsNote = slotsNote(snap.ProjectInfo[i], snap.Tasks)
+	}
+	setStages(&snap)
+	snap.MergedToday = mergedToday(done, now)
 	if s.cfg.Fleet != nil {
 		hosts, err := s.cfg.Fleet.Hosts(ctx)
 		if err != nil {
