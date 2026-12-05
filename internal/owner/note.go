@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -64,4 +65,48 @@ func (s *Service) CloseGated(ctx context.Context, id model.TaskID) error {
 		return fmt.Errorf("owner: close the gated questions of task %q: %w", id, err)
 	}
 	return nil
+}
+
+// parkedStates are the states in which a task counts as parked.
+var parkedStates = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}
+
+// answerParked records the answer to a parked question; any option but Keep waiting queues a parked fix-lane
+// task for a fresh run, Keep waiting leaves every task as it is (see SCENARIOS CH-8).
+func (s *Service) answerParked(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
+			return err
+		}
+		if d.Text == model.ParkedKeep {
+			return nil
+		}
+		task, err := tx.Task(ctx, q.TaskID)
+		if err != nil {
+			return err
+		}
+		if !task.FixLane || !slices.Contains(parkedStates, task.State) {
+			return nil
+		}
+		return resumeTx(ctx, tx, q.TaskID, StuckAnswerReason+q.ID)
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: answer parked question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	return "", nil
+}
+
+// resumeTaskAt is resumeTask for a task read at revision rev; a task written since is store.ErrStaleRevision.
+func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev int64) error {
+	task, err := tx.Task(ctx, q.TaskID)
+	if err != nil {
+		return err
+	}
+	if task.State != model.TaskNeedsOwner && task.Revision == rev {
+		return nil
+	}
+	to := model.TaskQueued
+	if q.RunID != "" {
+		to = model.TaskRunning
+	}
+	return tx.SetTaskStateAt(ctx, q.TaskID, rev, to, answeredDetail)
 }
