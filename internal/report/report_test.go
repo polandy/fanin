@@ -363,14 +363,15 @@ func TestProgress(t *testing.T) {
 		t.Fatalf("Progress with r1's token = %v, want ErrToken", err)
 	}
 	evs := e.events(t, model.EventProgress)
-	if len(evs) != 2 {
-		t.Fatalf("progress events = %v, want 2", evs)
+	if len(evs) != 1 {
+		t.Fatalf("progress events = %v, want 1; a bare heartbeat is telemetry (OB-15)", evs)
 	}
 	if d := evs[0].Detail; len([]rune(d)) != model.FieldCap || !strings.HasPrefix(d, "running tests y") {
 		t.Errorf("detail = %q, want one line of %d", d, model.FieldCap)
 	}
-	if evs[1].Detail != heartbeatDetail || evs[1].RunID != "r2" {
-		t.Errorf("second event = %+v, want a heartbeat of r2", evs[1])
+	rows, err := e.st.TaskTelemetry(ctx, "t1")
+	if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
+		t.Errorf("telemetry = %+v, %v; want one heartbeat of r2", rows, err)
 	}
 }
 

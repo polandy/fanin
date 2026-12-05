@@ -1,0 +1,276 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const day = 24 * time.Hour
+
+// migrationsBefore is the embedded schema up to, not including, migration first.
+func migrationsBefore(t *testing.T, first string) fstest.MapFS {
+	t.Helper()
+	out := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrationFS, migrationDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() >= first {
+			continue
+		}
+		body, err := fs.ReadFile(migrationFS, migrationDir+"/"+e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[migrationDir+"/"+e.Name()] = &fstest.MapFile{Data: body}
+	}
+	return out
+}
+
+func beat(id model.RunID, kind model.TelemetryKind) model.Telemetry {
+	return model.Telemetry{Project: project, TaskID: "t1", RunID: id, Kind: kind}
+}
+
+func addTelemetry(t *testing.T, s *Store, rows ...model.Telemetry) {
+	t.Helper()
+	err := s.Quiet(context.Background(), func(ctx context.Context, tx *Tx) error {
+		for _, r := range rows {
+			if err := tx.AddTelemetry(ctx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Quiet: %v", err)
+	}
+}
+
+func telemetryCount(t *testing.T, s *Store) int {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM telemetry`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// see SCENARIOS SQ-17: a telemetry write appends no event and signals no change; Quiet refuses an event.
+func TestSQ14TelemetryIsNoEvent(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1")
+	seq, err := s.LastEventSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := s.Changed()
+	clk.Advance(time.Minute)
+	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress))
+	select {
+	case <-changed:
+		t.Error("a telemetry write signalled a change")
+	default:
+	}
+	if got, err := s.LastEventSeq(ctx); err != nil || got != seq {
+		t.Errorf("LastEventSeq = %d, %v; want %d, no event", got, err, seq)
+	}
+	at, ok, err := s.LastSeen(ctx, "r1")
+	if err != nil || !ok || !at.Equal(t0.Add(time.Minute)) {
+		t.Errorf("LastSeen = %v, %t, %v; want %v", at, ok, err, t0.Add(time.Minute))
+	}
+	if _, ok, err := s.LastSeen(ctx, "r9"); err != nil || ok {
+		t.Errorf("LastSeen of a silent run = %t, %v; want none", ok, err)
+	}
+
+	err = s.Quiet(ctx, func(ctx context.Context, tx *Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: project, TaskID: "t1"})
+		return err
+	})
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("AppendEvent in Quiet = %v, want ErrInvalid", err)
+	}
+	err = s.Quiet(ctx, func(ctx context.Context, tx *Tx) error {
+		return tx.AddTelemetry(ctx, model.Telemetry{Project: project, Kind: "nope"})
+	})
+	if !errors.Is(err, model.ErrUnknownValue) {
+		t.Errorf("AddTelemetry of an unknown kind = %v, want ErrUnknownValue", err)
+	}
+}
+
+// see SCENARIOS SQ-17: a headless call's token reading goes to telemetry, not to the event log.
+func TestSQ14HeadlessUsageIsTelemetry(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", Model: "opus", Phase: model.PhasePick,
+			Label: "pick", TokenCount: model.TokenCount{Input: 4, Output: 3}})
+	})
+	for _, typ := range eventTypes(t, s, "t1") {
+		if typ == model.EventTokenUsage {
+			t.Errorf("a token_usage event was appended; it belongs in telemetry")
+		}
+	}
+	rows, err := s.TaskTelemetry(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.Telemetry{{ID: rows[0].ID, At: t0, Project: project, TaskID: "t1", Kind: model.TelemetryTokenUsage,
+		Usage: &model.TelemetryUsage{Label: "pick", Model: "opus", Input: 4, Output: 3}}}
+	if d := cmp.Diff(want, rows); d != "" {
+		t.Errorf("telemetry (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS SQ-18: the retention pass rolls rows older than the limit into daily sums and deletes only them.
+func TestSQ15RetentionKeepsDailySums(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	usage := func(mdl string, in, out int64) model.Telemetry {
+		return model.Telemetry{Project: project, TaskID: "t1", Kind: model.TelemetryTokenUsage,
+			Usage: &model.TelemetryUsage{Label: "pick", Model: mdl, Input: in, Output: out}}
+	}
+	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), beat("r1", model.TelemetryHookProgress),
+		beat("r2", model.TelemetryHeartbeat), usage("opus", 10, 1), usage("opus", 5, 2), usage("haiku", 1, 1))
+	clk.Advance(day)
+	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), usage("opus", 7, 7))
+	clk.Advance(14 * day)
+
+	n, err := s.PruneTelemetry(ctx, clk.Now().Add(-14*day))
+	if err != nil || n != 6 {
+		t.Fatalf("PruneTelemetry = %d, %v; want the 6 rows of the first day", n, err)
+	}
+	if got := telemetryCount(t, s); got != 2 {
+		t.Errorf("telemetry rows = %d, want the 2 of the second day kept", got)
+	}
+	d0 := t0.Format(time.DateOnly)
+	want := []model.TelemetryDaily{
+		{Day: d0, Kind: model.TelemetryHeartbeat, Project: project, RunID: "r2", Count: 1},
+		{Day: d0, Kind: model.TelemetryHookProgress, Project: project, RunID: "r1", Count: 2},
+		{Day: d0, Kind: model.TelemetryTokenUsage, Project: project, Model: "haiku", Count: 1,
+			TokenCount: model.TokenCount{Input: 1, Output: 1}},
+		{Day: d0, Kind: model.TelemetryTokenUsage, Project: project, Model: "opus", Count: 2,
+			TokenCount: model.TokenCount{Input: 15, Output: 3}},
+	}
+	got, err := s.TelemetryDaily(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("daily sums (-want +got):\n%s", d)
+	}
+
+	// A later pass adds to the sums and rolls each row once.
+	clk.Advance(day)
+	if n, err := s.PruneTelemetry(ctx, clk.Now().Add(-14*day)); err != nil || n != 2 {
+		t.Fatalf("second PruneTelemetry = %d, %v; want 2", n, err)
+	}
+	if n, err := s.PruneTelemetry(ctx, clk.Now().Add(-14*day)); err != nil || n != 0 {
+		t.Fatalf("third PruneTelemetry = %d, %v; want 0", n, err)
+	}
+	got, err = s.TelemetryDaily(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 6 {
+		t.Errorf("daily sums = %+v, want the first day's 4 and the second day's 2", got)
+	}
+}
+
+// see SCENARIOS SQ-19: a retention pass that fails rolls back: every row and every daily sum stays as it was.
+func TestSQ16FailedRetentionLeavesDataIntact(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), beat("r1", model.TelemetryHeartbeat))
+	clk.Advance(15 * day)
+	if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER fault BEFORE DELETE ON telemetry
+		BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PruneTelemetry(ctx, clk.Now().Add(-14*day)); err == nil {
+		t.Fatal("PruneTelemetry with a failing delete = nil, want the error")
+	}
+	if got := telemetryCount(t, s); got != 2 {
+		t.Errorf("telemetry rows = %d, want both kept", got)
+	}
+	if got, err := s.TelemetryDaily(ctx); err != nil || len(got) != 0 {
+		t.Errorf("daily sums = %+v, %v; want none from the rolled-back pass", got, err)
+	}
+}
+
+// see SCENARIOS SQ-20: the migration moves heartbeat, hook and token_usage events to telemetry; seqs stay.
+func TestSQ17MigrationMovesTelemetryEvents(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	ctx := context.Background()
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0046"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.db.ExecContext(ctx, `INSERT INTO events (seq, type, project, task_id, run_id, at, detail) VALUES
+		(1, 'task_created', 'alpha', 't1', '', 1, 'x'),
+		(2, 'progress', 'alpha', 't1', 'r1', 2, 'hook'),
+		(3, 'progress', 'alpha', 't1', 'r1', 3, 'tests green'),
+		(4, 'progress', 'alpha', 't1', 'r1', 4, 'heartbeat'),
+		(5, 'token_usage', 'alpha', 't1', '', 5, 'pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)'),
+		(6, 'progress', 'alpha', 't1', 'r1', 6, 'hook: stop refused, no result'),
+		(7, 'run_state', 'alpha', 't1', 'r1', 7, 'stalled')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(t, path, clock.NewManual(t0))
+	type ev struct {
+		Seq    int64
+		Detail string
+	}
+	var evs []ev
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, detail FROM events ORDER BY seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var e ev
+		if err := rows.Scan(&e.Seq, &e.Detail); err != nil {
+			t.Fatal(err)
+		}
+		evs = append(evs, e)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantEvs := []ev{{1, "x"}, {3, "tests green"}, {6, model.ProgressStopRefused}, {7, "stalled"}}
+	if d := cmp.Diff(wantEvs, evs); d != "" {
+		t.Errorf("events after the migration (-want +got):\n%s", d)
+	}
+	got, err := s.TaskTelemetry(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []model.Telemetry{
+		{At: fromDB(2), Project: "alpha", TaskID: "t1", RunID: "r1", Kind: model.TelemetryHookProgress},
+		{At: fromDB(4), Project: "alpha", TaskID: "t1", RunID: "r1", Kind: model.TelemetryHeartbeat},
+		{At: fromDB(5), Project: "alpha", TaskID: "t1", Kind: model.TelemetryTokenUsage, Usage: &model.TelemetryUsage{
+			Detail: "pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)"}},
+	}
+	if d := cmp.Diff(want, got, cmpIgnoreID); d != "" {
+		t.Errorf("telemetry after the migration (-want +got):\n%s", d)
+	}
+	if last, err := s.LastEventSeq(ctx); err != nil || last != 7 {
+		t.Errorf("LastEventSeq = %d, %v; want 7, nothing renumbered", last, err)
+	}
+}
+
+var cmpIgnoreID = cmp.FilterPath(func(p cmp.Path) bool { return p.Last().String() == ".ID" }, cmp.Ignore())

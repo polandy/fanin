@@ -113,3 +113,25 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   own day) and prices every unpriced row that now has a price. A second run changes nothing; a ledger that cannot be
   read or written stops the start.
 - Source: —. Test: `internal/store/cost_test.go`, `cmd/fanind/cost_test.go`. Mark: CHANGES (C-STORE).
+
+**OB-15**
+- Given: a working run whose worker calls `fanin_progress` without a note, or whose hooks send a tool-call beat.
+- Then: the heartbeat is a telemetry row (`heartbeat`, `hook_progress`), never an event; it signals no store
+  change, so it reaches no SSE client. A heartbeat of a `stalled` run is still a `progress` event, which moves the
+  run back to `working`. A progress note with text and the refused stop stay events.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/report/hook_test.go`, `internal/report/report_test.go`,
+  `internal/api/hook_route_test.go`. Mark: CHANGES (new).
+
+**OB-16**
+- Given: heartbeats written as telemetry.
+- Then: they wake no scheduler step. The stall timer counts the newest liveness row as activity, so a run that only
+  sends heartbeats is not stalled; a `hook_progress` row makes the run hooked, so its quiet pane is no stall, while a
+  bare `heartbeat` is no hook.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/sched/telemetry_test.go`, `internal/sched/hook_test.go`.
+  Mark: CHANGES (new).
+
+**OB-17**
+- Given: `telemetry_retention` (default 336h).
+- Then: once a day the scheduler prunes telemetry older than the limit into daily sums (SQ-15). A failing pass logs
+  `telemetry retention failed`, keeps every row, fails no step and runs again an hour later.
+- Source: `docs/user/configuration.md`. Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
