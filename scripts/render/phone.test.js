@@ -72,7 +72,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       const warn = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--warn)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
       const style = await page.locator(mc).evaluate((n) => { const s = getComputedStyle(n); return { color: s.color, weight: s.fontWeight }; });
       assert.deepStrictEqual(style, { color: warn, weight: '600' });
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .bad').innerText(), 'needs attention');
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'needs attention');
       for (const scheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: scheme });
         const ratio = await H.contrastOf(page, mc);
@@ -85,7 +85,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     daemon.live.snap = () => H.snapshotOf({ projects: ['p'], tasks: [...H.redGateTasks('p').slice(2), task('x', 'p', 'queued', { after: ['g-ci'], created_at: at(60) })] });
     const { context, page } = await open(browser, daemon);
     try {
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .bad').innerText(), 'being fixed');
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'being fixed');
     } finally { daemon.live.snap = snapshotOf; await context.close(); }
   });
 

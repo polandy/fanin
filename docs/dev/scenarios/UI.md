@@ -129,9 +129,9 @@
 
 **UI-16**
 - At a phone width (860 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
-  most urgent project first (needs you, then stuck, then moving), only the first card open. The card header is one
+  most urgent project first (needs you, then being fixed, then moving), only the first card open. The card header is one
   tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
-  stuck, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
+  being fixed, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
   as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
   "n done · show". A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
   Its one button opens the task page (UI-R10) as route `#task/<id>`; there is no bottom sheet on a phone. A fixed tab bar with Needs you
@@ -295,7 +295,7 @@
   questions, the tasks with an owner attention, the holds and the paused projects) feeds the counter, the order of the
   cards and the review pass; one `actions.js` holds every owner action (request, confirmation, message), used by every
   view. Desktop: Pipeline is the start page, "Needs you" replaces the Inbox, the Board is gone and `#inbox` and
-  `#board` redirect to `#pipeline`. Phone: the start page is "Now" with the sections Needs you, Running, Stuck, Merged
+  `#board` redirect to `#pipeline`. Phone: the start page is "Now" with the sections Needs you, Running, Being fixed, Merged
   today and Projects in that order, an empty one saying so in one line, summary tiles that jump to their section, the
   review pass as a link in Needs you; the tab bar has Now (with the one counter), Projects and Hosts (only with host
   data). State is colour plus word; the project colour is a narrow bar beside the name. The drawer's stage bar derives
