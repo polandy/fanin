@@ -36,7 +36,7 @@ func TestRollupSF13(t *testing.T) {
 		rollupRow(h0, "", MetricSlotAvailable, "h1", 60, 1),
 		rollupRow(h0, "", MetricSlotBusy, "h1", 30, 1),
 		rollupRow(h0, "", MetricSlotUnreachable, "h1", 5, 1),
-		rollupRow(h0, "p", MetricFinished, "failed", 1, 1),
+		rollupRow(h0, "p", MetricFinished, string(OutcomeFailed), 1, 1),
 		rollupRow(h0, "p", MetricFinished, "merged", 1, 1),
 		rollupRow(h0, "p", MetricNudges, "review", 2, 1),
 		rollupRow(h0, "p", MetricQuestions, "artefact", 3, 1),
