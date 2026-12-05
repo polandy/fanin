@@ -29,6 +29,8 @@ const (
 	argConfirm = "confirm"
 	argProject = "project"
 	argBogus   = "bogus"
+	argBy      = "by"
+	argReason  = "reason"
 	fixIt      = "fix it"
 
 	projectAlpha = "alpha"
@@ -99,6 +101,7 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolResume:    {argTask: "a1"},
 		ToolRelease:   {argTask: "a2"},
 		ToolPriority:  {argTask: "a2", argPriority: priorityHigh},
+		ToolSupersede: {argTask: "a1", argBy: "a2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -259,6 +262,7 @@ func TestOA27OwnerToolsAreClassified(t *testing.T) {
 			ToolRelease:   {false, false, true},
 			ToolPriority:  {false, false, true},
 			ToolTaskAdd:   {false, false, false},
+			ToolSupersede: {false, false, true},
 		}
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
 		res, err := cs.ListTools(context.Background(), nil)
@@ -306,7 +310,7 @@ func TestOA28UnknownArgumentIsInvalidParamsWithoutSideEffects(t *testing.T) {
 		url := rec.start(t)
 		cs := connect(t, client.New(url, "tok", nil), url)
 		for _, tool := range []string{ToolQuestions, ToolAnswer, ToolGo, ToolStatus, ToolResume, ToolRelease, ToolPriority,
-			ToolTaskAdd, ToolTaskList, ToolCancel} {
+			ToolTaskAdd, ToolTaskList, ToolCancel, ToolSupersede} {
 			t.Run(tool, func(t *testing.T) {
 				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
 					Arguments: map[string]any{argTask: "a1", argBogus: 1, argConfirm: true}})
@@ -339,11 +343,11 @@ func TestOA30TaskAddPassesTheRequestAndAnswersTheTask(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: map[string]any{
-		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1"}})
+		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1", "replaces": "t0"}})
 	if err != nil || res.IsError {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
-	want := wire.TaskRequest{Project: projectAlpha, Task: fixIt, Priority: priorityHigh, After: []string{"t1"}, FixFor: "t1"}
+	want := wire.TaskRequest{Project: projectAlpha, Task: fixIt, Priority: priorityHigh, After: []string{"t1"}, FixFor: "t1", Replaces: "t0"}
 	if d := cmp.Diff(want, got); d != "" || !strings.Contains(resultText(res), `"t9"`) {
 		t.Errorf("request (-want +got):\n%s\ntext %q; want the queued task t9", d, resultText(res))
 	}
@@ -426,6 +430,41 @@ func TestOA30CancelPassesTheReplacementAndReason(t *testing.T) {
 			Arguments: map[string]any{argTask: "", argConfirm: true}})
 		if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs a task") {
 			t.Errorf("%v %q; want the missing-argument error", err, resultText(res))
+		}
+	})
+}
+
+func TestOA48SupersedePassesTheReplacementAndReason(t *testing.T) {
+	var (
+		got  wire.SupersedeRequest
+		path string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "superseded"})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolSupersede, Arguments: map[string]any{
+		argTask: "a1", argBy: "a2", argReason: "redo"}})
+	if err != nil || res.IsError || resultText(res) != "a1: superseded" {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	if got.By != "a2" || got.Reason != "redo" || path != "POST /api/v1/tasks/a1/supersede" {
+		t.Errorf("%s body %+v; want POST /api/v1/tasks/a1/supersede by a2 for redo", path, got)
+	}
+	t.Run("a_missing_task_or_replacement_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		for _, args := range []map[string]any{{argTask: "", argBy: "a2"}, {argTask: "a1", argBy: ""}} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolSupersede, Arguments: args})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task and by") {
+				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
+			}
 		}
 	})
 }

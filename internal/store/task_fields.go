@@ -24,6 +24,19 @@ func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.Ta
 	return nil
 }
 
+// SetTaskSupersededBy points task id at the task that replaces it; the owner package checks the rules and logs
+// task_superseded (see SCENARIOS OA-48).
+func (t *Tx) SetTaskSupersededBy(ctx context.Context, id, by model.TaskID) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET superseded_by = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(by), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set superseded_by of task %q: %w", id, err)
+	}
+	return nil
+}
+
 // SetTaskPriority sets the dispatch priority of task id; an unknown priority is ErrUnknownValue.
 func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Priority) error {
 	if _, err := model.ParsePriority(string(p)); err != nil {

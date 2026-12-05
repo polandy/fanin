@@ -203,7 +203,7 @@ func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason 
 		return err
 	}
 	if drop != "" {
-		i := slices.IndexFunc(dead, func(d model.Task) bool { return d.ID == drop })
+		i := slices.IndexFunc(dead, func(d stranded) bool { return d.wait == drop || d.end.ID == drop })
 		if i < 0 {
 			return fmt.Errorf("%w: task %q does not wait on a %s or %s task %q; --drop-after takes one of %s",
 				ErrNotStranded, id, model.TaskFailed, model.TaskCanceled, drop, deadIDs(dead))
@@ -216,10 +216,10 @@ func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason 
 	}
 	ids := make([]string, 0, len(dead))
 	keep := slices.DeleteFunc(slices.Clone(task.After), func(a model.TaskID) bool {
-		return slices.ContainsFunc(dead, func(d model.Task) bool { return d.ID == a })
+		return slices.ContainsFunc(dead, func(d stranded) bool { return d.wait == a })
 	})
 	for _, d := range dead {
-		ids = append(ids, string(d.ID))
+		ids = append(ids, string(d.wait))
 	}
 	detail := withReason(ReleaseDetail+strings.Join(ids, ", "), reason)
 	if err := tx.SetTaskAfter(ctx, id, keep); err != nil {
@@ -231,18 +231,6 @@ func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason 
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project, TaskID: id,
 		Detail: detail})
 	return err
-}
-
-// deadIDs lists the IDs of dead tasks for an error message, or "none".
-func deadIDs(dead []model.Task) string {
-	if len(dead) == 0 {
-		return "none"
-	}
-	ids := make([]string, 0, len(dead))
-	for _, d := range dead {
-		ids = append(ids, string(d.ID))
-	}
-	return strings.Join(ids, ", ")
 }
 
 // stuckQuestion builds the stuck question of task; ok is false when the task is not stuck.
@@ -294,7 +282,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		}
 		waits := make([]string, 0, len(dead))
 		for _, d := range dead {
-			waits = append(waits, fmt.Sprintf("%s %s", d.State, d.ID))
+			waits = append(waits, fmt.Sprintf("%s %s", d.end.State, d.end.ID))
 		}
 		q.Question = fmt.Sprintf("%s waits on %s", task.ID, strings.Join(waits, ", "))
 		q.Options = options(StuckRelease, StuckCancel)
@@ -327,32 +315,6 @@ func ciHoldOf(ctx context.Context, tx *store.Tx, task model.TaskID) (model.Hold,
 		}
 	}
 	return model.Hold{}, false, nil
-}
-
-// strandedOn returns the tasks task waits on that are failed or canceled.
-func strandedOn(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
-	var out []model.Task
-	for _, a := range task.After {
-		t, err := tx.Task(ctx, a)
-		if err != nil {
-			return nil, err
-		}
-		if t.State == model.TaskFailed || t.State == model.TaskCanceled {
-			out = append(out, t)
-		}
-	}
-	return out, nil
-}
-
-// dependents returns the queued tasks of task's project that wait on it.
-func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
-	all, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(all, func(t model.Task) bool {
-		return t.State != model.TaskQueued || !slices.Contains(t.After, task.ID)
-	}), nil
 }
 
 // ciNothingOptions are the options of a ci fix task that reported nothing; lifting is the recommended first one.

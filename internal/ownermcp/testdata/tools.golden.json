@@ -239,6 +239,40 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Supersede a task"
+    },
+    "description": "Point a failed or canceled task at the task that replaces it; every wait on the old task follows the new one.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "description": "id of the task that replaces it",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, for the log",
+          "type": "string"
+        },
+        "task": {
+          "description": "id of the failed or canceled task",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "by"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_supersede",
+    "title": "Supersede a task"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
@@ -312,6 +346,10 @@
         },
         "project": {
           "description": "project name from the config",
+          "type": "string"
+        },
+        "replaces": {
+          "description": "failed or canceled task the new task supersedes",
           "type": "string"
         },
         "task": {

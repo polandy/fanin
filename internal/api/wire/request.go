@@ -17,6 +17,13 @@ type CancelRequest struct {
 	Replacement string `json:"replacement,omitempty"`
 }
 
+// SupersedeRequest is the body of POST /api/v1/tasks/{id}/supersede: By takes over every wait on the failed or
+// canceled task (SCENARIOS OA-48).
+type SupersedeRequest struct {
+	By     string `json:"by"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of
 // /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
 type ReasonRequest struct {
