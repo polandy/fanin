@@ -226,6 +226,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   policy). Test: `internal/gate/required_test.go`, `internal/forge/github/required_test.go`,
   `cmd/fanind/required_test.go`, `internal/sched/merge_serial_test.go`. Mark: CHANGES.
 
+**GH-29**
+- Given: a GitHub PR head on which a required check has not started (the aggregating job waits for its needs or
+  for a busy runner) while a workflow run of the head is queued or in progress.
+- Then: the gate does not end RED `never started`. `gate.github.required_wait` is measured from the last activity of
+  the run (the newest `updatedAt` of the head's runs) instead of from the first sight of the missing check, so a run
+  waiting on runners holds the gate and no project `stop` hold is set. With no run queued or in progress the wait
+  starts at the first sight as in GH-27. An unreadable run list is a gate error, never "no runs".
+- Source: owner addition 2026-12-05 (#426: a project stop hold on a head whose run was only waiting on runners).
+  Test: `internal/gate/required_test.go`, `internal/forge/github/workflows_test.go`. Mark: CHANGES.
+
 **GH-28**
 - Given: the first read of a reported PR's head (before the gate) fails.
 - Then: a transient error (`forge.ErrNetwork`: transport failure, HTTP 5xx, gh's `GraphQL: Something went wrong while

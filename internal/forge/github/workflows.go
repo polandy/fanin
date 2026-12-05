@@ -16,6 +16,7 @@ import (
 var (
 	_ forge.Workflows = (*Client)(nil)
 	_ forge.FailLogs  = (*Client)(nil)
+	_ forge.RunReader = (*Client)(nil)
 )
 
 const (
@@ -52,6 +53,40 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 		return forge.Redact(tailOf(string(log), max)), nil
 	}
 	return "", fmt.Errorf("%w: no failed run in %s on %s", forge.ErrNotFound, repo, sha)
+}
+
+// runStateFields is what Runs reads of each run; completed is the one status that is not active.
+const (
+	runStateFields = "status,updatedAt"
+	statusDone     = "completed"
+)
+
+// Runs reports whether a workflow run on sha is queued or in progress, and when the newest run last changed.
+func (c *Client) Runs(ctx context.Context, repo, sha string) (forge.RunState, error) {
+	out, err := c.gh(ctx, nil, "run", "list", "--repo", repo, "--commit", sha, "--limit", failLogRuns,
+		"--json", runStateFields)
+	if err != nil {
+		return forge.RunState{}, err
+	}
+	var runs []struct {
+		Status    string    `json:"status"`
+		UpdatedAt time.Time `json:"updatedAt"`
+	}
+	if err := json.Unmarshal(out, &runs); err != nil {
+		return forge.RunState{}, fmt.Errorf("%w: gh run list of %s on %s: %w", forge.ErrUnreadable, repo, sha, err)
+	}
+	var st forge.RunState
+	for _, r := range runs {
+		if r.Status == "" {
+			return forge.RunState{}, fmt.Errorf("%w: gh run list of %s on %s: a run without status", forge.ErrUnreadable,
+				repo, sha)
+		}
+		st.Active = st.Active || r.Status != statusDone
+		if r.UpdatedAt.After(st.LastActivity) {
+			st.LastActivity = r.UpdatedAt
+		}
+	}
+	return st, nil
 }
 
 // tailOf keeps at most max bytes from the end of s, never splitting a rune.
