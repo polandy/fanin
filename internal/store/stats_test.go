@@ -87,6 +87,27 @@ func TestUpdateStats(t *testing.T) {
 			t.Errorf("second UpdateStats = %+v, %v; want nothing to do", again, err)
 		}
 	})
+	t.Run("SF-5_tokens_booked_after_the_last_event_reach_the_facts", func(t *testing.T) {
+		s := statsRig(t)
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", RunID: statsRunID,
+				Model: "m", Phase: model.PhaseImplementation, Label: "impl", TokenCount: model.TokenCount{Input: 50}})
+		})
+		res, err := s.UpdateStats(ctx)
+		if err != nil || res.Tasks != 1 {
+			t.Fatalf("UpdateStats = %+v, %v; want the task of the booked row", res, err)
+		}
+		tf, rf := factsOf(t, s)
+		if tf.BillableTokens != 150 || len(rf) != 1 || rf[0].Implementation != 150 {
+			t.Errorf("facts after late tokens = %+v %+v; want 150 billable", tf, rf)
+		}
+		if again, err := s.UpdateStats(ctx); err != nil || again.Tasks != 0 {
+			t.Errorf("second UpdateStats = %+v, %v; want nothing to do", again, err)
+		}
+	})
 	t.Run("SF-5_crash_between_event_and_watermark_derives_the_same_rows", func(t *testing.T) {
 		s := statsRig(t)
 		if _, err := s.UpdateStats(ctx); err != nil {
