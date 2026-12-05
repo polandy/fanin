@@ -8,32 +8,67 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const pricesYAML = "models:\n  aliases:\n    opus: claude-opus-5-5\n" +
+	"prices:\n  - model: claude-opus-5-5\n    from: 2026-11-01\n    input: 4\n    cache_write: 5\n" +
+	"    cache_read: 0.2\n    output: 20\n"
+
 func TestLoadPrices(t *testing.T) {
-	t.Run("OB-9_prices_per_model_in_usd_per_million_tokens", func(t *testing.T) {
-		yaml := faninYAML + "prices:\n  claude-opus:\n    input: 5\n    cache_write: 6.25\n    cache_read: 0.5\n" +
-			"    output: 25\n"
-		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: yaml}))
-		want := map[string]Price{"claude-opus": {Input: 5, CacheWrite: 6.25, CacheRead: 0.5, Output: 25}}
+	t.Run("OB-13_dated_prices_in_usd_per_million_tokens", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + pricesYAML}))
+		want := []Price{{Model: "claude-opus-5-5", From: "2026-11-01", Input: 4, CacheWrite: 5, CacheRead: 0.2, Output: 20}}
 		if diff := cmp.Diff(want, cfg.Prices); diff != "" {
 			t.Errorf("prices (-want +got):\n%s", diff)
 		}
-	})
-
-	t.Run("OB-9_no_price_table_leaves_every_model_unpriced", func(t *testing.T) {
-		cfg, _ := mustLoad(t, baseTree())
-		if len(cfg.Prices) != 0 {
-			t.Errorf("prices = %v, want none", cfg.Prices)
+		if diff := cmp.Diff(map[string]string{"opus": "claude-opus-5-5"}, cfg.Models.Aliases); diff != "" {
+			t.Errorf("aliases (-want +got):\n%s", diff)
 		}
 	})
 
+	t.Run("OB-13_the_cost_table_carries_aliases_and_price_days", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + pricesYAML}))
+		tab := cfg.CostTable()
+		if got := tab.Normalize("opus"); got != "claude-opus-5-5" {
+			t.Errorf("Normalize(opus) = %q", got)
+		}
+		if len(tab.Prices) != 1 || tab.Prices[0].From.Format("2006-01-02") != "2026-11-01" {
+			t.Errorf("prices = %+v, want one from 2026-11-01", tab.Prices)
+		}
+	})
+
+	t.Run("OB-13_no_price_table_leaves_every_model_unpriced", func(t *testing.T) {
+		cfg, _ := mustLoad(t, baseTree())
+		if len(cfg.Prices) != 0 || len(cfg.Models.Aliases) != 0 {
+			t.Errorf("prices = %v, aliases = %v, want none", cfg.Prices, cfg.Models.Aliases)
+		}
+	})
+
+	price := func(extra string) string {
+		return "prices:\n  - model: opus\n    input: 1\n    cache_write: 1\n    cache_read: 1\n    output: 1\n" + extra
+	}
 	for _, tc := range []struct {
 		name, body, ptr string
 	}{
-		{"OB-9_negative_price", "prices:\n  opus: {input: -1, cache_write: 1, cache_read: 1, output: 1}\n",
-			"/prices/opus/input"},
-		{"OB-9_missing_kind", "prices:\n  opus: {input: 1, cache_write: 1, cache_read: 1}\n", "/prices/opus"},
-		{"OB-9_unknown_price_key", "prices:\n  opus: {input: 1, cache_write: 1, cache_read: 1, output: 1, " +
-			unknownKey + ": 2}\n", "/prices/opus"},
+		{"OB-13_negative_price", "prices:\n  - {model: m, from: 2026-11-01, input: -1, cache_write: 1, cache_read: 1, output: 1}\n",
+			"/prices/0/input"},
+		{"OB-13_missing_kind", "prices:\n  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1}\n",
+			"/prices/0"},
+		{"OB-13_missing_from", price(""), "/prices/0"},
+		{"OB-13_unknown_price_key", "prices:\n  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, " +
+			"output: 1, " + unknownKey + ": 2}\n", "/prices/0"},
+		{"OB-13_bad_date", "prices:\n  - {model: m, from: '1 Nov', input: 1, cache_write: 1, cache_read: 1, output: 1}\n",
+			"/prices/0/from"},
+		{"OB-13_impossible_date", "prices:\n  - {model: m, from: 2026-02-30, input: 1, cache_write: 1, cache_read: 1, output: 1}\n",
+			"/prices/0/from"},
+		{"OB-13_old_map_form", "prices:\n  opus: {input: 1, cache_write: 1, cache_read: 1, output: 1}\n", "/prices"},
+		{"OB-13_same_model_and_day_twice", "prices:\n" +
+			"  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, output: 1}\n" +
+			"  - {model: m, from: 2026-11-01, input: 2, cache_write: 2, cache_read: 2, output: 2}\n", "/prices/1/from"},
+		{"OB-13_price_for_an_alias", "models:\n  aliases: {opus: claude-opus-5-5}\nprices:\n" +
+			"  - {model: opus, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, output: 1}\n", "/prices/0/model"},
+		{"OB-12_alias_chain", "models:\n  aliases: {a: b, b: c}\n", "/models/aliases/a"},
+		{"OB-12_alias_to_itself", "models:\n  aliases: {a: a}\n", "/models/aliases/a"},
+		{"OB-12_empty_alias_target", "models:\n  aliases: {a: ''}\n", "/models/aliases/a"},
+		{"OB-12_unknown_models_key", "models:\n  " + unknownKey + ": 1\n", "/models"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + tc.body})))
