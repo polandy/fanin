@@ -61,7 +61,7 @@ var projectClasses = map[string]Class{
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
 	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
-	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
+	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "stop_requires_base": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
 	"pre_go_check": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
 	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "todo_file": ClassNextRun,
 	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,

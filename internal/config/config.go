@@ -95,6 +95,12 @@ const (
 	PostMergeFailStopAll    = "stop_all"
 )
 
+// stop_requires_base values: whether a run with an open PR may stop while behind the base (SCENARIOS GD-9).
+const (
+	StopRequiresBaseAlways  = "always"
+	StopRequiresBaseOverlap = "overlap"
+)
+
 // loop values: who drives a project's workers.
 const (
 	LoopBash  = "bash"
@@ -244,6 +250,9 @@ type Project struct {
 	OCMerge         string   `yaml:"oc_merge"`
 	Loop            string   `yaml:"loop"`
 	PostMergeHook   string   `yaml:"post_merge_hook,omitempty"`
+	// StopRequiresBase is always or overlap: whether the stop hook refuses a branch behind the base only when the PR
+	// overlaps the base's changes or conflicts (SCENARIOS GD-9).
+	StopRequiresBase string `yaml:"stop_requires_base"`
 	// PostMergeFail is hold_merges or stop_all (SCENARIOS MG-9).
 	PostMergeFail string `yaml:"post_merge_fail"`
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).
