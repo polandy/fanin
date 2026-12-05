@@ -538,6 +538,76 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/promote:
+    post:
+      summary: Queue a backlog task so the scheduler may pick it
+      operationId: post_tasks_id_promote
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/drop:
+    post:
+      summary: Drop a backlog task for good (it ends canceled)
+      operationId: post_tasks_id_drop
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/lift:
     post:
       summary: Lift a hold
@@ -1257,7 +1327,7 @@ components:
       type: object
       description: >-
         BoardProject is the board of one project (SCENARIOS ST-2).
-      required: [project, done, next, waiting, ready, holds, decisions, running, gating, failed]
+      required: [project, done, next, waiting, ready, holds, decisions, running, gating, failed, backlog]
       properties:
         project:
           type: string
@@ -1302,6 +1372,11 @@ components:
         failed:
           $ref: '#/components/schemas/BoardFailed'
           description: 'Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).'
+        backlog:
+          type: array
+          items:
+            $ref: '#/components/schemas/BoardTask'
+          description: 'Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason (SCENARIOS CH-16).'
     BoardReady:
       type: object
       description: >-
@@ -1806,7 +1881,7 @@ components:
       type: object
       description: >-
         ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of
-        /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
+        /expedite, where the reason is required, and of /promote and /drop, where it is optional (SCENARIOS OA-11, OA-12, OA-32, CH-14).
       properties:
         reason:
           type: string
@@ -2127,6 +2202,9 @@ components:
         fix_for:
           type: string
           description: 'FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).'
+        backlog:
+          type: boolean
+          description: 'Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).'
     TaskTokens:
       type: object
       description: >-

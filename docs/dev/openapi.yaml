@@ -542,6 +542,7 @@ paths:
     post:
       summary: Queue a backlog task so the scheduler may pick it
       operationId: post_tasks_id_promote
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -576,6 +577,7 @@ paths:
     post:
       summary: Drop a backlog task for good (it ends canceled)
       operationId: post_tasks_id_drop
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
