@@ -129,7 +129,7 @@ func validate(schemas map[string]any, s map[string]any, v any, at string) string
 		return at + ": null where the schema is not nullable"
 	}
 	switch s["type"] {
-	case "string":
+	case kindString:
 		str, ok := v.(string)
 		if !ok {
 			return fmt.Sprintf("%s: %T, want string", at, v)
@@ -137,12 +137,12 @@ func validate(schemas map[string]any, s map[string]any, v any, at string) string
 		if _, err := time.Parse(time.RFC3339, str); s["format"] == kindDateTime && err != nil {
 			return fmt.Sprintf("%s: %q is no date-time", at, str)
 		}
-	case "integer", "number":
+	case kindInteger, "number":
 		n, ok := v.(float64)
 		if !ok {
 			return fmt.Sprintf("%s: %T, want number", at, v)
 		}
-		if s["type"] == "integer" && n != float64(int64(n)) {
+		if s["type"] == kindInteger && n != float64(int64(n)) {
 			return fmt.Sprintf("%s: %v is no integer", at, n)
 		}
 	case "boolean":
@@ -244,9 +244,9 @@ func TestResponsesMatchSchemasAP3(t *testing.T) {
 	fill(t, e)
 	schemas := specSchemas(t)
 	for path, schema := range map[string]string{
-		"/api/v1/snapshot":  "Snapshot",
-		"/api/v1/tasks":     "Tasks",
-		"/api/v1/questions": "Questions",
+		apiPrefix + "snapshot":  "Snapshot",
+		apiPrefix + "tasks":     "Tasks",
+		apiPrefix + "questions": "Questions",
 	} {
 		t.Run(schema, func(t *testing.T) {
 			resp := e.do(t, http.MethodGet, path, ownerToken, nil)
