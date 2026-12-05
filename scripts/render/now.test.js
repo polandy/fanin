@@ -42,7 +42,7 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('the phone opens on Now with the five sections in the fixed order', async () => {
     const { context, page, errors } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Stuck', 'Merged today', 'Projects']);
+      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Being fixed', 'Merged today', 'Projects']);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -59,23 +59,23 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('Running shows project, state and duration; Stuck holds the non-owner attention', async () => {
+  await t.test('Running shows project, state and duration; Being fixed holds the non-owner attention', async () => {
     const { context, page } = await open();
     try {
       const running = await texts(page, '#now-running .now-row');
       assert.strictEqual(running.length, 3, running.join(' | ')); // running, gating, merging (red CI is stuck)
       assert.match(running.find((r) => r.includes('run1')), /z .*running .*12m/);
       assert.ok(running.some((r) => /mrg/.test(r) && /merging/.test(r)));
-      const stuck = await texts(page, '#now-stuck .now-row');
+      const stuck = await texts(page, '#now-watch .now-row');
       assert.ok(stuck.some((r) => /red/.test(r) && /CI red/.test(r)), stuck.join(' | '));
       assert.ok(stuck.some((r) => /down/.test(r) && /will not finish/.test(r)), stuck.join(' | '));
     } finally { await context.close(); }
   });
 
-  await t.test('a red gate names its cause in the Stuck rows: review open, conflict, CI red', async () => {
+  await t.test('a red gate names its cause in the Being fixed rows: review open, conflict, CI red', async () => {
     const { context, page } = await open();
     try {
-      const stuck = await texts(page, '#now-stuck .now-row');
+      const stuck = await texts(page, '#now-watch .now-row');
       const row = (id) => stuck.find((r) => r.includes('Task ' + id));
       assert.match(row('g-review'), /review open/);
       assert.match(row('g-review'), /Review not ready yet/);
@@ -100,14 +100,31 @@ test('UI-R13 the phone start page Now', async (t) => {
     live.snap = () => H.snapshotOf({ projects: ['p'] });
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-empty'), ['Nothing needs you', 'Nothing is running', 'Nothing is stuck', 'Nothing merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-empty'), ['Nothing needs you', 'Nothing is running', 'Nothing is being fixed', 'Nothing merged today']);
     } finally { live.snap = snapshotOf; await context.close(); }
+  });
+
+  await t.test('no element says Stuck, the section and tile use the warn tone with 4.5:1 contrast in both schemes', async () => {
+    const { context, page } = await open();
+    try {
+      assert.strictEqual(await page.getByText('Stuck', { exact: true }).count(), 0);
+      const warn = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--warn)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      assert.strictEqual(await page.locator('.now-tile[data-section="watch"] b').evaluate((n) => getComputedStyle(n).color), warn);
+      assert.strictEqual(await page.locator('#now-watch .now-state').first().evaluate((n) => getComputedStyle(n).color), warn);
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const sel of ['.now-tile[data-section="watch"] b', '#now-watch .now-state']) {
+          const ratio = await H.contrastOf(page, sel);
+          assert.ok(ratio >= 4.5, `${sel} ${scheme} ${ratio}`);
+        }
+      }
+    } finally { await context.close(); }
   });
 
   await t.test('a summary tile jumps to its section', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '5 Stuck', '2 Merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '5 Being fixed', '2 Merged today']);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.locator('.now-tile[data-section="needs"]').tap();
       await page.waitForFunction(() => document.getElementById('now-needs').getBoundingClientRect().top < 100);

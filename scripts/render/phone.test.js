@@ -55,13 +55,38 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     try {
       assert.deepStrictEqual(await page.locator('.mproj').evaluateAll((ns) => ns.map((n) => n.dataset.project)), ['p', 'z']);
       assert.deepStrictEqual(await page.locator('.mproj-h').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-expanded'))), ['true', 'false']);
-      assert.strictEqual(await summary(page, 'p'), '3 need you 1 stuck 1 running 3 done');
+      assert.strictEqual(await summary(page, 'p'), '3 need you 1 being fixed 1 running 3 done');
       assert.strictEqual(await summary(page, 'z'), '1 running 1 in gate 1 queued');
       assert.strictEqual(await page.locator('.canvas').count(), 0, 'no zoomable canvas on a phone');
       assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 0, 'a collapsed card lists no row');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways');
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
+  });
+
+  await t.test('a worker-owned problem reads being fixed in the warn colour with 4.5:1 contrast in both schemes', async () => {
+    const { context, page } = await open(browser, daemon);
+    try {
+      const mc = '.mproj[data-project="p"] .mc.stuck';
+      assert.strictEqual(await page.locator(mc).innerText(), '1 being fixed');
+      const warn = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--warn)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      const style = await page.locator(mc).evaluate((n) => { const s = getComputedStyle(n); return { color: s.color, weight: s.fontWeight }; });
+      assert.deepStrictEqual(style, { color: warn, weight: '600' });
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'needs attention');
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        const ratio = await H.contrastOf(page, mc);
+        assert.ok(ratio >= 4.5, `${scheme} ${ratio}`);
+      }
+    } finally { await context.close(); }
+  });
+
+  await t.test('a chain without an owner-stage task says being fixed, not needs attention', async () => {
+    daemon.live.snap = () => H.snapshotOf({ projects: ['p'], tasks: [...H.redGateTasks('p').slice(2), task('x', 'p', 'queued', { after: ['g-ci'], created_at: at(60) })] });
+    const { context, page } = await open(browser, daemon);
+    try {
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'being fixed');
+    } finally { daemon.live.snap = snapshotOf; await context.close(); }
   });
 
   await t.test('an open card shows rows with the action only on rows that wait for the owner, done tasks fold', async () => {
