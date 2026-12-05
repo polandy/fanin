@@ -30,15 +30,17 @@
 
 **SF-5**
 - `UpdateStats` re-derives every task with an event after the watermark `last_seq` and moves the watermark to the
-  last event read, in one transaction: the facts and the watermark commit together or not at all. A run that
+  last event read, in one transaction; it rebuilds instead (SF-6) when the stored `facts_version` differs from
+  `stats.FactsVersion`: the facts and the watermark commit together or not at all. A run that
   stopped between an event and the watermark derives the same rows again. An unreadable event is an error and
   leaves facts and watermark as they were.
 - Source: —. Test: `internal/store/stats_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-6**
 - `RebuildStats` recomputes the facts of every task that has events from the event log and the ledger and gives the
-  same rows as the incremental update; facts of a task whose events are gone are kept. `EnsureStats` rebuilds when
-  the stored `facts_version` differs from `stats.FactsVersion` and otherwise only updates.
+  same rows as the incremental update; facts of a task whose events are gone are kept. A stored
+  `facts_version` that differs from `stats.FactsVersion` (every database before the first update) makes
+  `UpdateStats` rebuild; at the current version it only updates.
 - Source: —. Test: `internal/store/stats_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-7**
@@ -47,6 +49,6 @@
 - Source: —. Test: `internal/api/stats_route_test.go`, `cmd/fanin/cmd_stats_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-8**
-- fanind updates the facts when an event is committed, not on a timer: it starts with `EnsureStats` and runs
-  `UpdateStats` after each committed transition.
+- fanind updates the facts when an event is committed, not on a timer: it runs `UpdateStats` at start and
+  after each committed transition.
 - Source: —. Test: `cmd/fanind/stats_test.go`. Mark: CHANGES (metrics M03).

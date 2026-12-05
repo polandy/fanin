@@ -101,6 +101,8 @@ type Config struct {
 	Owner Owner
 	// Reports records worker reports; without it the worker routes answer 500 and record nothing.
 	Reports Reports
+	// Stats rebuilds the metrics facts; without it POST /api/v1/stats/rebuild answers 500 and rebuilds nothing.
+	Stats StatsRebuilder
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.

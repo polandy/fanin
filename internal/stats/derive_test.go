@@ -113,8 +113,8 @@ func TestDeriveTask(t *testing.T) {
 		}{
 			{"merged", []model.Event{merged(5), state(6, model.TaskGating, model.TaskDone)}, OutcomeMerged, at(5)},
 			{"done without merge", []model.Event{state(5, model.TaskRunning, model.TaskDone)}, OutcomeDone, at(5)},
-			{"failed", []model.Event{state(5, model.TaskRunning, model.TaskFailed)}, OutcomeFailed, at(5)},
-			{"canceled", []model.Event{state(5, model.TaskRunning, model.TaskCanceled)}, OutcomeCanceled, at(5)},
+			{"failed task", []model.Event{state(5, model.TaskRunning, model.TaskFailed)}, OutcomeFailed, at(5)},
+			{"canceled task", []model.Event{state(5, model.TaskRunning, model.TaskCanceled)}, OutcomeCanceled, at(5)},
 			{"open", []model.Event{state(5, model.TaskQueued, model.TaskRunning)}, OutcomeOpen, time.Time{}},
 			{"reopened after fail", []model.Event{state(5, model.TaskRunning, model.TaskFailed),
 				state(6, model.TaskFailed, model.TaskQueued)}, OutcomeOpen, time.Time{}},
@@ -173,30 +173,32 @@ func TestDeriveTask(t *testing.T) {
 
 // TestDeriveRuns covers SCENARIOS SF-3.
 func TestDeriveRuns(t *testing.T) {
-	in := Input{
-		Task:   tid,
-		Events: []model.Event{started(1, run1), started(2, run2)},
-		Runs: []RunInfo{
-			{ID: run1, Host: "h1", State: model.RunRolledOver, StartedAt: at(1), EndedAt: at(9)},
-			{ID: run2, Host: "h2", State: model.RunWorking, StartedAt: at(10)},
-		},
-		Ledger: []LedgerRow{
-			{RunID: run1, Phase: model.PhaseImplementation, Model: "small", Count: model.TokenCount{Input: 100}, USD: usd(1)},
-			{RunID: run1, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 900}, USD: usd(2)},
-			{RunID: run1, Phase: model.PhaseFix, Model: "big", Count: model.TokenCount{Input: 50}, USD: usd(0.5)},
-			{RunID: run1, Phase: model.PhaseNudge, Model: "big", Count: model.TokenCount{Output: 10}, USD: usd(0.25)},
-			{RunID: run2, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 7}},
-		},
-	}
-	_, got := Derive(in)
-	want := []RunFacts{
-		{RunID: run1, TaskID: tid, Project: proj, Host: "h1", Model: "big", StartedAt: at(1), EndedAt: at(9),
-			State: model.RunRolledOver, Implementation: 1000, Fix: 50, Nudge: 50, BillableTokens: 1100, USDEq: usd(3.75),
-			Version: FactsVersion},
-		{RunID: run2, TaskID: tid, Project: proj, Host: "h2", Model: "big", StartedAt: at(10), State: model.RunWorking,
-			Implementation: 7, BillableTokens: 7, Version: FactsVersion},
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("run facts (-want +got):\n%s", diff)
-	}
+	t.Run("SF-3_run_facts_split_tokens_by_phase", func(t *testing.T) {
+		in := Input{
+			Task:   tid,
+			Events: []model.Event{started(1, run1), started(2, run2)},
+			Runs: []RunInfo{
+				{ID: run1, Host: "h1", State: model.RunRolledOver, StartedAt: at(1), EndedAt: at(9)},
+				{ID: run2, Host: "h2", State: model.RunWorking, StartedAt: at(10)},
+			},
+			Ledger: []LedgerRow{
+				{RunID: run1, Phase: model.PhaseImplementation, Model: "small", Count: model.TokenCount{Input: 100}, USD: usd(1)},
+				{RunID: run1, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 900}, USD: usd(2)},
+				{RunID: run1, Phase: model.PhaseFix, Model: "big", Count: model.TokenCount{Input: 50}, USD: usd(0.5)},
+				{RunID: run1, Phase: model.PhaseNudge, Model: "big", Count: model.TokenCount{Output: 10}, USD: usd(0.25)},
+				{RunID: run2, Phase: model.PhaseImplementation, Model: "big", Count: model.TokenCount{Input: 7}},
+			},
+		}
+		_, got := Derive(in)
+		want := []RunFacts{
+			{RunID: run1, TaskID: tid, Project: proj, Host: "h1", Model: "big", StartedAt: at(1), EndedAt: at(9),
+				State: model.RunRolledOver, Implementation: 1000, Fix: 50, Nudge: 50, BillableTokens: 1100, USDEq: usd(3.75),
+				Version: FactsVersion},
+			{RunID: run2, TaskID: tid, Project: proj, Host: "h2", Model: "big", StartedAt: at(10), State: model.RunWorking,
+				Implementation: 7, BillableTokens: 7, Version: FactsVersion},
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("run facts (-want +got):\n%s", diff)
+		}
+	})
 }

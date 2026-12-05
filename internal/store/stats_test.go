@@ -171,32 +171,32 @@ func TestRebuildStats(t *testing.T) {
 			t.Errorf("TaskFacts after the events are gone = %v, %v; want the row kept", ok, err)
 		}
 	})
-	t.Run("SF-6_ensure_rebuilds_on_a_new_facts_version", func(t *testing.T) {
+	t.Run("SF-6_update_rebuilds_on_a_new_facts_version", func(t *testing.T) {
 		s := statsRig(t)
-		if _, err := s.EnsureStats(ctx); err != nil {
+		if _, err := s.UpdateStats(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE stats_state SET facts_version = 0;
 			UPDATE task_facts SET runs = 9`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.EnsureStats(ctx); err != nil {
+		if _, err := s.UpdateStats(ctx); err != nil {
 			t.Fatal(err)
 		}
 		tf, _ := factsOf(t, s)
 		if _, ver, _ := s.StatsState(ctx); ver != stats.FactsVersion || tf.Runs != 1 {
-			t.Errorf("after EnsureStats: version %d, runs %d; want %d, 1", ver, tf.Runs, stats.FactsVersion)
+			t.Errorf("after the update: version %d, runs %d; want %d, 1", ver, tf.Runs, stats.FactsVersion)
 		}
 	})
-	t.Run("SF-6_ensure_only_updates_at_the_current_version", func(t *testing.T) {
+	t.Run("SF-6_update_does_not_rebuild_at_the_current_version", func(t *testing.T) {
 		s := statsRig(t)
-		if _, err := s.EnsureStats(ctx); err != nil {
+		if _, err := s.UpdateStats(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE task_facts SET runs = 9`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.EnsureStats(ctx); err != nil {
+		if _, err := s.UpdateStats(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if tf, _ := factsOf(t, s); tf.Runs != 9 {

@@ -67,6 +67,7 @@ fanin decision overturn d1 --text "use a table"  # correct it: sent to the runni
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
+fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
@@ -582,6 +583,16 @@ session is told its branch, base and open PR.
   a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
+
+## Metrics facts
+
+fanind derives one `task_facts` row per task and one `run_facts` row per run from the event log and the token
+ledger (cycle times, nudges, questions, reviews, red gates, tokens and their USD equivalent, zero-touch). The facts
+hold nothing the log does not: after each committed transition fanind re-derives the tasks it touched, and a
+watermark (`stats_state.last_seq`) records the last event they include. A new facts version, and every database
+before this feature, is rebuilt at the next start; old events without typed attributes are read from their text and
+marked `legacy`. `fanin stats rebuild` re-derives every fact on demand, for example after fixing the ledger. It is
+safe at any time and changes nothing but the two fact tables. Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
 
