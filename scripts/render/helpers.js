@@ -101,14 +101,15 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
-// in errors; context options (viewport, hasTouch, isMobile) pass through. Every request of the page names its client,
+// in errors; clock installs the fake clock before the page loads; context options (viewport, hasTouch, isMobile) pass through. Every request of the page names its client,
 // so the fixture's error switch answers this page only.
-async function openPage(browser, base, { hash = '', ready = '#main > *', viewport = { width: 1280, height: 700 }, ...ctx } = {}) {
+async function openPage(browser, base, { hash = '', ready = '#main > *', viewport = { width: 1280, height: 700 }, clock = false, ...ctx } = {}) {
   const client = crypto.randomUUID();
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce', extraHTTPHeaders: { [CLIENT_HEADER]: client }, ...ctx });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  if (clock) await page.clock.install(); // timers and Date.now are the test's: page.clock.runFor(ms) moves them
   await page.goto(base + '/' + hash);
   if (ready) await page.waitForSelector(ready);
   return { context, page, errors, client };
