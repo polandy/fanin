@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a id="skip" class="skip" href="#main">Skip to content</a>
 <header>
   <h1>fanin</h1>
   <nav>
@@ -24,15 +25,14 @@
 <p id="notice" class="notice" role="alert" hidden></p>
 <p id="loadnote" class="notice" role="status" hidden></p>
 <p id="done" class="notice done" role="status" hidden></p>
-<main id="main"></main>
+<main id="main" tabindex="-1"></main>
 <footer><small id="build-id" class="build-id"></small></footer>
 <nav id="tabbar" class="tabbar" aria-label="Views">
-  <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span></span></a>
+  <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span><span class="sr-only count-sr"> need you</span></span></a>
   <a class="tab" href="#projects" data-view="projects"><span class="tab-icon" aria-hidden="true" data-icon="▦"></span><span class="tab-label">Projects</span></a>
   <a id="tab-hosts" class="tab" href="#hosts" data-view="hosts" hidden><span class="tab-icon" aria-hidden="true" data-icon="▤"></span><span class="tab-label">Hosts</span></a>
 </nav>
-<div id="sheet-bg" class="sheet-bg" hidden></div>
-<aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
+<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>
 <script src="pipeline.js"></script>
 <script src="pipeline-view.js"></script>
 <script src="pipeline-phone.js"></script>

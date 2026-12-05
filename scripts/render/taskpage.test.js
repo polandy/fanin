@@ -171,7 +171,7 @@ test('UI-R10 the task page', async (t) => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
       await page.evaluate(() => document.querySelector('.node[data-id="ask"]').click());
-      await page.waitForSelector('#drawer:not([hidden])');
+      await page.waitForSelector('#drawer[open]');
       assert.strictEqual(await page.locator('#drawer').evaluate((n) => getComputedStyle(n).overscrollBehaviorY), 'contain');
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
       await page.keyboard.press('Escape');

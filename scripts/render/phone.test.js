@@ -132,7 +132,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('tabbar')).position), 'fixed');
       assert.strictEqual(Math.round(bar.bottom), PHONE.height);
       assert.deepStrictEqual(await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.replace(/\s+/g, ' ').trim())),
-        ['Now 4', 'Projects']);
+        ['Now 4 need you', 'Projects']);
       assert.strictEqual(await page.locator('#tabbar a[data-view="projects"]').getAttribute('aria-current'), 'page');
       assert.ok(!(await page.locator('body > header nav').isVisible()), 'the header nav is hidden');
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
