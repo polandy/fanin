@@ -66,7 +66,7 @@ test('UI-R05 the page loads its scripts in order and has the phone layout elemen
       await page.reload();
       await page.waitForSelector('#main > *');
       const scripts = await page.evaluate(() => [...document.scripts].map((s) => new URL(s.src).pathname.split('/').pop()));
-      assert.deepStrictEqual(scripts, ['pipeline.js', 'pipeline-view.js', 'pipeline-phone.js', 'pipeline-drawer.js', 'pipeline-review.js', 'app.js']);
+      assert.deepStrictEqual(scripts, ['pipeline.js', 'pipeline-view.js', 'pipeline-phone.js', 'pipeline-drawer.js', 'pipeline-review.js', 'confirm.js', 'app.js']);
       assert.deepStrictEqual(failed, []);
       assert.deepStrictEqual(errors, []);
     });

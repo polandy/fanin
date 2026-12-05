@@ -39,11 +39,11 @@ function phoneChainOrder(chain) {
   return out.reverse();
 }
 
-function phoneAction(t, ps) {
+// phoneGo labels the row's one button by where it leads: it only navigates, never acts.
+function phoneGo(t, ps) {
   if (t.state === 'needs_owner' && snap.questions.some((q) => q.task_id === t.id)) return 'Answer';
-  if (ps === 'ready') return 'Review & go';
-  if (t.state === 'failed' || t.state === 'paused') return 'Resume';
-  return '';
+  if (ps === 'ready' || t.state === 'failed' || t.state === 'paused' || t.state === 'canceled') return 'Review';
+  return 'Open';
 }
 
 function phoneReason(t, ps, byId, blocks) {
@@ -56,11 +56,10 @@ function phoneRow(t, byId, pos) {
   const bucket = t.state === 'done' ? 'done' : phoneBucket(t, byId);
   const attention = bucket === 'you' || bucket === 'stuck';
   const blocks = Pipeline.openDownstream(t.id, byId).length;
-  const action = attention ? phoneAction(t, ps) : '';
   const cls = ['mrow', pos, 'b-' + bucket];
   if (t.id === pipeSel) cls.push('sel');
   const color = 'var(--s-' + PIPE_STATE_COLOR[ps] + ')';
-  return el('button', { class: cls.join(' '), type: 'button', 'data-id': t.id, style: '--dc:' + color, onclick: () => pipeSelect(t.id) },
+  return el('div', { class: cls.join(' '), 'data-id': t.id, style: '--dc:' + color },
     el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
@@ -68,9 +67,8 @@ function phoneRow(t, byId, pos) {
         el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
         t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null,
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
-      attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks)) : null,
-      action ? el('span', { class: 'act' }, action) : null),
-    el('span', { class: 'chev' }, '›'));
+      attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks)) : null),
+    el('button', { class: 'mgo', type: 'button', onclick: () => pipeSelect(t.id) }, phoneGo(t, ps)));
 }
 
 // phoneRows renders a rail: first, middle and last rows differ in where the rail line starts and ends.
@@ -90,23 +88,20 @@ function phoneDoneFold(project, done, byId, nodes) {
   return open ? [...phoneRows(nodes, byId), stub] : [stub];
 }
 
+// phoneBanners say what holds a project; their one button opens the item in review, where the action sits.
 function phoneBanners(project, info) {
   const out = [];
+  const open = (key) => () => reviewOpenAt(key);
   for (const h of snap.holds.filter((x) => x.project === project)) {
-    const key = 'plift:' + h.id;
     out.push(el('div', { class: 'mbanner hold' }, el('span', {}, h.kind + ' hold · ' + h.reason),
-      el('button', { type: 'button', class: pipeArmed === key ? 'armed' : '', onclick: () => {
-        if (pipeArmed !== key) { pipeArmed = key; render(); return; }
-        pipeArmed = '';
-        pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift'));
-      } }, pipeArmed === key ? 'Tap again' : 'Lift')));
+      el('button', { type: 'button', onclick: open('hold:' + h.id) }, 'Open')));
   }
   for (const l of snap.locks.filter((x) => x.project === project)) {
     out.push(el('div', { class: 'mbanner lock' + (l.stale ? ' stale' : '') }, 'merge lock held by ' + l.holder + (l.stale ? ' (stale)' : '')));
   }
   if (info.paused) {
     out.push(el('div', { class: 'mbanner paused' }, el('span', {}, 'paused'),
-      el('button', { type: 'button', onclick: () => pipeDo('project resumed', () => post('/projects/' + encodeURIComponent(project) + '/resume')) }, 'Resume')));
+      el('button', { type: 'button', onclick: open('paused:' + project) }, 'Open')));
   }
   return out;
 }

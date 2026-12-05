@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-15 (pipeline), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16 and UI-R07 (pipeline, confirmation), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 Planned: the start splash ([web-splash](web-splash.md)); the terminal client is [tui](tui.md).
 
 ## Delivery
@@ -21,7 +21,7 @@ The nav has four views, chosen by the URL hash; the task page is the link target
 |---|---|
 | `#inbox` (default) | One card per open owner question: project, task link, the question and one button per option, the recommended one marked. A click calls `POST /api/v1/tasks/{id}/answer` with `{"answer": "<n>", "question_id": "<id>", "revision": <task_revision>}`, the same call as `fanin answer`, so the logged event is identical. A 409 `stale` refreshes the inbox (SCENARIOS OA-9). Only the task's newest open question has buttons; older open ones read "Superseded" (OA-31). A refused answer is shown at its question with the server message until dismissed; command errors without a question stay in the banner with a Dismiss button. A question with `allow_text` also has a free-text field. The nav badge counts open questions. |
 | `#board` | One card per project, in snapshot order, with the ST-2 sections below. |
-| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions the inbox and board send: answer (with `question_id` and `revision`), go, hold lift and cancel of a failed task (second click confirms) and task resume. "Needs you (n)" in the header opens the review mode (UI-15): a full-screen overlay that walks the triage queue (questions, ready for go, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, a clickable progress bar, an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch). The header is sticky and the drawer sits below it. Chain, runs, task facts and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. At 860 px and below (UI-16) the graph is replaced by one collapsible card per project (most urgent first, only that one open) with summary counts, rows grouped as chain rails and singles, a bottom sheet in place of the drawer with its actions pinned full-width, and a fixed tab bar (Needs you, Inbox, Board, Pipeline, Hosts) in place of the header nav; touch targets are at least 44 px; a card lists the moving and owner-bound tasks and folds the queued ones into "n queued · show". Without a hash the phone opens this view; task links work as `#task/<id>` and `#/task/<id>` (UI-17). |
+| `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use, host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks; finished tasks folded into an "n done" toggle per lane. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions the inbox and board send: answer (with `question_id` and `revision`), go, hold lift and cancel of a failed task (each through the one confirmation) and task resume. "Needs you (n)" in the header opens the review mode (UI-15): a full-screen overlay that walks the triage queue (questions, ready for go, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, progress as text and dots (no buttons), an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch, not from the screen edge). The header is sticky and the drawer sits below it. Chain, runs, task facts and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. At 860 px and below (UI-16) the graph is replaced by one collapsible card per project (most urgent first, only that one open) with summary counts, rows grouped as chain rails and singles (a row is no button; its one button on the right opens the detail), a bottom sheet in place of the drawer with its actions pinned full-width, and a fixed tab bar (Needs you, Inbox, Board, Pipeline, Hosts) in place of the header nav; touch targets are at least 44 px; a card lists the moving and owner-bound tasks and folds the queued ones into "n queued · show". Without a hash the phone opens this view; task links work as `#task/<id>` and `#/task/<id>` (UI-17). |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | An open task: title, project, shape, state, prompt, its runs and its events, which follow the stream live. A task that is not open says so. |
 
@@ -66,6 +66,29 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
   [api](api.md#host)). A host without projects shows "no slots" and an empty bar; `used` above `capacity` fills
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`).
+
+## Confirmation and answers (SCENARIOS UI-R07)
+
+`confirm.js` holds the one confirmation and the one answer pattern; every view uses them.
+
+- **Confirmation.** `confirmButton(key, label, armedLabel, send)` is a button that sends on the second click only. The
+  first click arms it (class `armed`, text "Confirm go · 4s", counting down each second); after `CONFIRM_MS` (4 s) it
+  disarms. One button is armed at a time: arming another, opening a task, leaving review or a re-render by a refresh
+  keeps or clears the state, never sends. Used by Go, Cancel task, hold Lift (board, drawer, sheet, review) and project
+  Resume. Lift and project Resume put the effect in the label ("Lift hold · 18 tasks start", "Resume project · 2 tasks
+  start"): the project's queued tasks that wait for no open task. Cancel task is in its own block under the Now box,
+  never in the action row or the sheet footer.
+- **Answers.** `answerUI` builds the options of a question. Mouse: an option is one click. Keyboard (review): a digit
+  marks the option (`picked`), Enter sends it. Touch (`pointer: coarse`): the options are radios, the recommended one is
+  preselected and labelled, and a button "Send: <choice>" sends; it sits in the sheet footer, the review footer or under
+  the inbox card. A tap on an option sends nothing. After an answer the phone sheet opens the next open question
+  (closing when none is left); review advances as before.
+- **Lists and banners never act.** A phone row and a card banner hold one real button (44 px, right) that navigates and
+  says where: Answer, Review or Open. Lift and Resume are in the detail footer. The hold detail links the fix task with its
+  state and age ("Fix task: fix · running · 5d old").
+- **Review footer.** Two rows: the item's main action full width, then Later and Open task. Previous and Next are buttons
+  in the header beside "3 of 8"; the dots under it are not buttons. A swipe that starts within 30 px of the screen edge
+  pages nothing.
 
 ## Sign-in and commands (SCENARIOS UI-R06)
 
@@ -143,6 +166,7 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 every event type, the script order (UI-R05).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
+`scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
 `scripts/render/review.test.js`: review mode in a real browser against a stub daemon: queue order and count, auto-advance after an action, later and the end state, items resolved elsewhere and appended, keys, swipe, exact view restore (UI-15).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.

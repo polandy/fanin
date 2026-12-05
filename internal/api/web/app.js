@@ -314,24 +314,14 @@ function renderInbox() {
         el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
         el('pre', {}, q.question), supersededNote());
     }
-    const opts = q.options.map((o, i) => el('button', {
-      class: i + 1 === q.recommended ? 'recommended' : '',
-      onclick: (ev) => { ev.target.closest('.card').querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        answer(q, String(i + 1)).then((ok) => { if (!ok) render(); }); },
-    }, (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : ''),
-    o.description ? el('small', {}, o.description) : null));
-    const free = q.allow_text ? el('form', {
-      class: 'free',
-      onsubmit: (ev) => {
-        ev.preventDefault();
-        const text = ev.target.elements.text.value.trim();
-        if (text) answer(q, text);
-      },
-    }, el('input', { name: 'text', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }),
-    el('button', { type: 'submit' }, 'Send')) : null;
+    const ui = answerUI(q, async (text) => {
+      const ok = await answer(q, text);
+      if (!ok) render();
+      return ok;
+    });
     return el('section', { class: 'card' },
       el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
-      el('pre', {}, q.question), el('div', { class: 'options' }, opts), free, ...questionNote(q));
+      el('pre', {}, q.question), ...ui.nodes, ui.send ? el('div', { class: 'acts' }, ui.send) : null, ...questionNote(q));
   });
 }
 
@@ -378,7 +368,7 @@ function renderBoard() {
     const holds = b.holds.length === 0 ? el('p', { class: 'muted' }, 'none') : el('ul', { class: 'plain' },
       b.holds.map((h) => el('li', { class: 'row warn-text' },
         el('strong', {}, h.kind + ' hold'), h.reason, h.fix_task ? el('span', {}, 'fix: ', taskLink(h.fix_task)) : null,
-        el('button', { onclick: () => post('/holds/' + encodeURIComponent(h.id) + '/lift') }, 'Lift'))));
+        liftButton(h))));
     return el('section', { class: 'card' }, el('h2', {}, b.project),
       el('h3', {}, 'Done (' + b.done.count + ')'), taskList(b.done.newest),
       el('h3', {}, 'Next'), taskList(b.next, (t) => (t.blocked ? el('span', { class: 'muted' }, t.reason || 'blocked') : null)),
