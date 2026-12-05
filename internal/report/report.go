@@ -28,8 +28,8 @@ var (
 	// ErrCommitRefused is a committed report from a worker kind that opens its own PR.
 	ErrCommitRefused = errors.New("report: committed refused")
 	// ErrUnchanged is a report that repeats the stored result or a recorded late result; nothing was written and
-	// the worker is answered 200 unchanged (SCENARIOS WD-18).
-	ErrUnchanged = errors.New("report: unchanged")
+	// the worker is answered 200 unchanged (SCENARIOS WD-18). It also matches ErrResultStands.
+	ErrUnchanged error = unchangedError{}
 	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
 	ErrResultStands = errors.New("report: the run already reported")
 )
@@ -119,7 +119,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
-			if run.Result.Normalize() == res.Normalize() {
+			if sameResult(*run.Result, res) {
 				return ErrUnchanged
 			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+

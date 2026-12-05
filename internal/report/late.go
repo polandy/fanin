@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -55,4 +56,20 @@ func unchanged(err error) error {
 		return ErrUnchanged
 	}
 	return err
+}
+
+// unchangedError is ErrUnchanged; errors.Is also matches ErrResultStands, so a result.json feeder that tolerates the
+// one tolerates the other.
+type unchangedError struct{}
+
+func (unchangedError) Error() string { return "report: unchanged" }
+
+func (unchangedError) Is(target error) bool { return target == ErrResultStands }
+
+// sameResult reports whether a and b are one result once Normalize and the trimming of Reason are applied.
+func sameResult(a, b model.Result) bool {
+	a, b = a.Normalize(), b.Normalize()
+	a.Reason = model.BlockedReason(strings.TrimSpace(string(a.Reason)))
+	b.Reason = model.BlockedReason(strings.TrimSpace(string(b.Reason)))
+	return a == b
 }

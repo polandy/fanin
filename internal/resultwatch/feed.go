@@ -87,7 +87,7 @@ func (f *Feeder) feed(ctx context.Context, run model.Run) error {
 	if err != nil {
 		return err
 	}
-	if err := f.Reports.Report(ctx, run.ID, file.Token, res); err != nil && !errors.Is(err, report.ErrResultStands) && !errors.Is(err, report.ErrUnchanged) {
+	if err := f.Reports.Report(ctx, run.ID, file.Token, res); err != nil && !errors.Is(err, report.ErrResultStands) {
 		return err
 	}
 	f.logger().InfoContext(ctx, "resultwatch: result.json reported", "task_id", run.TaskID, "run_id", run.ID,
