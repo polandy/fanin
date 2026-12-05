@@ -26,10 +26,11 @@ const (
 	TimerPoll = "gate_poll"
 )
 
-// The gate retry limits (see SCENARIOS GH-6).
+// The gate retry limits (see SCENARIOS GH-6): the first retry comes after RetryInterval, each later one after twice
+// the one before.
 const (
 	RetryInterval = 60 * time.Second
-	MaxReadErrors = 3
+	MaxReadErrors = 5
 )
 
 // WatchInterval is how often a GitHub wait reads pending checks again, like gh pr checks --watch (SCENARIOS GH-7).
@@ -136,10 +137,10 @@ func (w *Watcher) readFailed(st State, err error) Step {
 	}
 	st.ReadErrors++
 	if st.ReadErrors >= MaxReadErrors {
-		return Step{Final: true, State: st, Err: fmt.Errorf("%w: %d failed reads %s apart: %w", ErrUnreachable,
-			st.ReadErrors, RetryInterval, err)}
+		return Step{Final: true, State: st, Err: fmt.Errorf("%w: %d failed reads with backoff from %s: %w",
+			ErrUnreachable, st.ReadErrors, RetryInterval, err)}
 	}
-	return w.arm(st, TimerRetry, RetryInterval)
+	return w.arm(st, TimerRetry, RetryInterval<<(st.ReadErrors-1))
 }
 
 // githubNext waits on pending checks up to MaxWaits times of WatchTimeout each, reading every WatchInterval, then

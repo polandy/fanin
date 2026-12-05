@@ -12,12 +12,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// headUnreadable reads the head again after gate.RetryInterval while the error is transient, at most
+// headUnreadable reads the head again after a doubling gate.RetryInterval while the error is transient, at most
 // gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-28).
 func (s *Scheduler) headUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
 	s.headReads[run.TaskID]++
 	if forge.Transient(err) && s.headReads[run.TaskID] < gate.MaxReadErrors {
-		due := s.d.Clock.Now().Add(gate.RetryInterval)
+		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.headReads[run.TaskID] - 1))
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: head read failed, reading again", "pr", ref,
 			"reads", s.headReads[run.TaskID], "err", err)
 		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -45,4 +45,21 @@ func (s *Scheduler) fireHeadRetry(ctx context.Context, p config.Project, t store
 		return nil
 	}
 	return s.checkHead(ctx, p, run, run.Result.PR)
+}
+
+// filesUnreadable re-gates after a doubling gate.RetryInterval while the changed-files read fails transiently, at
+// most gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-29).
+func (s *Scheduler) filesUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
+	s.filesReads[run.TaskID]++
+	if forge.Transient(err) && s.filesReads[run.TaskID] < gate.MaxReadErrors {
+		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.filesReads[run.TaskID] - 1))
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: changed files read failed, gating again",
+			"pr", ref, "reads", s.filesReads[run.TaskID], "err", err)
+		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry, DueAt: due})
+			return err
+		})
+	}
+	delete(s.filesReads, run.TaskID)
+	return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+err.Error())
 }
