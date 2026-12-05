@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -79,7 +78,7 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 	log.InfoContext(ctx, "sched: "+detail)
 	s.unwatch(j.run.ID)
 	h := handle(j.p.Name, j.run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
@@ -114,7 +113,7 @@ func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Ru
 		return s.blockAnalysis(ctx, p, run, why)
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
 		if err == nil && merged {
 			err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))

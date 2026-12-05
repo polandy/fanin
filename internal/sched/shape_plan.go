@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/plan"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -122,7 +121,7 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 		Previous: prev.JSON, Feedback: feedback}
 	rev := prev.Revision + 1
 	log := s.logFor(p.Name, task.ID, "")
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		res, err := s.d.Planner.Plan(ctx, req)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {
@@ -247,5 +246,5 @@ func (s *Scheduler) endPlan(ctx context.Context, p config.Project, task model.Ta
 	log.WarnContext(ctx, "sched: plan task failed", "detail", detail)
 	s.end(ctx, task, detail, true)
 	note := notify.Note{Project: p.Name, TaskID: task.ID, Text: detail}
-	safego.Go(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{TaskID: task.ID}, note) })
+	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{TaskID: task.ID}, note) })
 }

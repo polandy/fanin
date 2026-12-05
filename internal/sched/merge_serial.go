@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
 )
@@ -214,7 +213,7 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 		return err
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		end := s.mergeOnce(ctx, j)
 		s.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
@@ -314,7 +313,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockRequest) (stop func()) {
 	done := make(chan struct{})
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		for {
 			select {
 			case <-done:

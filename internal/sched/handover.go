@@ -14,7 +14,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
@@ -162,7 +161,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if res := run.Result; pr == 0 && res != nil && res.Kind == model.ResultDonePR {
 		pr = res.PR
 	}
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		if err := s.d.Runtime.Stop(ctx, old); err != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "sched: cannot stop the spent worker; its pane stays open", "agent", old.Agent,
 				"err", err)
@@ -231,7 +230,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		"worktree", spec.Worktree)
 	sctx, cancel := context.WithCancel(ctx)
 	s.spawning[run.ID] = cancel
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
 		err := s.prepareTree(sctx, p, spec)
 		if err == nil {

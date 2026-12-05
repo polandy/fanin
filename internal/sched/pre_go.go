@@ -8,7 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 )
 
 // ready records the ready verdict of a PR that waits for the owner's go. With a pre_go_check the check runs first
@@ -34,7 +33,7 @@ func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, 
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		out, err := s.d.PreGo.Run(ctx, req)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {

@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -114,7 +113,7 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 		return s.nudge(ctx, p, run, prompt.NudgeContinue, func(b *model.Budget) { b.ContinueNudges++ })
 	}
 	h := handle(p.Name, run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		commits, err := []string(nil), ErrNoScan
 		if s.d.Unpushed != nil {
 			commits, err = s.d.Unpushed.Unpushed(ctx, p, run.Branch)
@@ -208,7 +207,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: nudging", "agent", run.Worker.Agent, "nudge", string(name))
 	h := handle(p.Name, run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		if failLog != nil {
 			if tail := failLog(ctx); tail != "" {
 				v.Log = tail
