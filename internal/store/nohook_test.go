@@ -1,4 +1,4 @@
-package main
+package store
 
 import (
 	"io/fs"
@@ -6,22 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/store"
 )
 
 // The only non-test sources that may name the write hook: its definition and the test helpers.
 var writeHookHomes = map[string]bool{"internal/store/store.go": true, "internal/storetest/storetest.go": true}
 
 // see SCENARIOS SQ-16
-func TestStoreOptions(t *testing.T) {
-	t.Run("SQ-16_fanind_opens_its_store_without_a_write_hook", func(t *testing.T) {
-		if store.WriteHooked(storeOptions(config.NewLive(config.Config{}))...) {
-			t.Error("fanind's store options set a write hook")
-		}
-	})
-
+func TestNoWriteHookInProduction(t *testing.T) {
 	t.Run("SQ-16_no_production_source_reaches_the_write_hook", func(t *testing.T) {
 		root := filepath.Join("..", "..")
 		for _, dir := range []string{"cmd", "internal", "pkg"} {

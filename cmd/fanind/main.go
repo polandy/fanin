@@ -137,7 +137,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
 			errNoOwnerToken, cfg.OwnerTokenEnv, *cfgPath)
 	}
-	st, err := store.Open(ctx, cfg.Store, d.clock, storeOptions(live)...)
+	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}
@@ -237,11 +237,6 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
-// storeOptions are the options fanind opens its store with; never a write hook (SCENARIOS SQ-16).
-func storeOptions(live *config.Live) []store.Option {
-	return []store.Option{store.WithCost(func() model.CostTable { return live.Current().CostTable() })}
-}
-
 func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})

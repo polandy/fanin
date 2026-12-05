@@ -80,6 +80,6 @@
 - Source: `docs/dev/spec/quality.md`. Test: `internal/storetest/storetest_test.go`. Mark: CHANGES (new).
 
 **SQ-16**
-- fanind opens its store without a write hook; no non-test source outside the store and `storetest` names
-  `WithWriteHook` or imports `storetest`.
-- Source: `docs/dev/spec/store.md`. Test: `cmd/fanind/storeopts_test.go`. Mark: CHANGES (new).
+- No non-test source outside the store and `storetest` names `WithWriteHook` or imports `storetest`, so fanind
+  never opens its store with a write hook.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/nohook_test.go`. Mark: CHANGES (new).
