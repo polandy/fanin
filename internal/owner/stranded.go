@@ -65,3 +65,34 @@ func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Tas
 	}
 	return out, nil
 }
+
+// openWaiters counts the open tasks of task's project that wait on task, directly or through another waiter.
+func openWaiters(ctx context.Context, tx *store.Tx, task model.Task) (int, error) {
+	all, err := tx.ProjectTasks(ctx, task.Project)
+	if err != nil {
+		return 0, err
+	}
+	waitersOf := make(map[model.TaskID][]model.TaskID)
+	for _, t := range all {
+		if t.State.Terminal() {
+			continue
+		}
+		for _, a := range t.After {
+			end, err := tx.ResolveAfter(ctx, a)
+			if err != nil {
+				return 0, err
+			}
+			waitersOf[end.ID] = append(waitersOf[end.ID], t.ID)
+		}
+	}
+	seen := map[model.TaskID]bool{task.ID: true}
+	for next := []model.TaskID{task.ID}; len(next) > 0; next = next[1:] {
+		for _, w := range waitersOf[next[0]] {
+			if !seen[w] {
+				seen[w] = true
+				next = append(next, w)
+			}
+		}
+	}
+	return len(seen) - 1, nil
+}
