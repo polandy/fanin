@@ -55,17 +55,17 @@ func TestRequiredCheckWhileRunActive(t *testing.T) {
 	ready := review(forge.CheckSuccess, 1, "")
 	tg := githubTarget()
 	tg.Required = []string{ciCheck}
-	t.Run("GH-29_an_active_run_holds_the_gate_past_required_wait_from_its_last_activity", func(t *testing.T) {
+	t.Run("GH-29_an_active_run_with_stale_activity_never_ends_never_started", func(t *testing.T) {
 		f := answer(openPR(codeql, ready))
-		f.runs = &forge.RunState{Active: true, LastActivity: start.Add(10 * time.Minute)}
+		f.runs = &forge.RunState{Active: true, LastActivity: start}
 		step, armed := drive(t, f, limits(), tg)
-		want := redFor(gate.CauseUnposted, "required check ci never started on "+headSHA)
+		want := redFor(gate.CauseUnposted, "required check ci never posted after 12 waits")
 		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}
-		if last := armed[len(armed)-1].DueAt.Sub(start); last < 25*time.Minute-gate.WatchInterval {
-			t.Errorf("held until %s, want 15m required_wait after the last run activity at 10m", last)
+		if last := armed[len(armed)-1].DueAt.Sub(start); last < 12*30*time.Minute-gate.WatchInterval {
+			t.Errorf("held until %s, want the full max_waits of watch_timeout", last)
 		}
 	})
 	t.Run("GH-29_a_finished_run_does_not_extend_required_wait", func(t *testing.T) {
