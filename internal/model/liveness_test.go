@@ -9,7 +9,7 @@ import (
 const (
 	waitsA1         = "waits (active PR #7 of a1)"
 	mergeA1         = "merge or close PR #7 of a1, or cancel a1"
-	waitsCeiling    = "waits (parked ceiling reached)"
+	waitsCeiling    = "waits (parked ceiling reached: PR #7 of a1, PR #8 of a3)"
 	resolveParked   = "resolve a parked PR: fix what it waits on, or cancel its task"
 	eventMergeA1    = "merge of PR #7 of a1"
 	eventOwnerParks = "unpark of PR #7 of a1 (owner), unpark of PR #8 of a3 (owner)"
