@@ -48,7 +48,7 @@ export function pipeSub(t, ps, byId, blocks) {
   const g = t.gate_verdict;
   if (t.attention && t.attention.owner && t.attention.kind !== 'go') return t.attention.reason;
   if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
-  if (ps === 'fixing') return 'CI red' + (blocks ? ' · blocks ' + blocks : '');
+  if (Pipeline.isGateRed(ps)) return stateLabel(ps) + (blocks ? ' · blocks ' + blocks : '');
   if (ps === 'ready') return 'your go';
   if (t.state === 'gating') return g ? g.state : 'waiting for the gate';
   if (t.state === 'post_merge') return 'merge in flight';
@@ -76,7 +76,7 @@ function pipeNode(n, byId, doneTop) {
   const blocks = Pipeline.openDownstream(t.id, byId).length;
   const cls = ['node', 'p-' + ps];
   if (n.col === 'done') cls.push('done');
-  if (Pipeline.isStuck(t) || ps === 'fixing') cls.push('stuck');
+  if (Pipeline.isStuck(t) || Pipeline.isGateRed(ps)) cls.push('stuck');
   if (t.id === pipeSel) cls.push('sel');
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
@@ -87,7 +87,7 @@ function pipeNode(n, byId, doneTop) {
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } } }, kids);
-  if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
+  if (blocks && (Pipeline.isStuck(t) || Pipeline.isGateRed(ps))) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
   return node;
 }
 
