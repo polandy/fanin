@@ -12,7 +12,7 @@ const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_K
 const NOW_SECTIONS = [
   { key: 'needs', title: 'Needs you', empty: 'Nothing needs you' },
   { key: 'running', title: 'Running', empty: 'Nothing is running' },
-  { key: 'stuck', title: 'Stuck', empty: 'Nothing is stuck' },
+  { key: 'watch', title: 'Being fixed', empty: 'Nothing is being fixed' },
   { key: 'merged', title: 'Merged today', empty: 'Nothing merged today' },
 ];
 
@@ -23,7 +23,7 @@ function nowGroups(s) {
   return {
     needs,
     running: open.filter((t) => NOW_RUN_STAGES.includes(t.stage)),
-    stuck: s.tasks.filter((t) => t.attention && !t.attention.owner),
+    watch: s.tasks.filter((t) => t.attention && !t.attention.owner),
     merged: s.merged_today || [],
   };
 }
@@ -63,9 +63,9 @@ function nowRows(key, g) {
     return g.running.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: t.stage, tone: t.stage,
       detail: nowDuration(t), onclick: open(t) }));
   }
-  if (key === 'stuck') {
-    return g.stuck.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
-      tone: 'stuck', detail: t.attention.reason, onclick: open(t) }));
+  if (key === 'watch') {
+    return g.watch.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
+      tone: 'watch', detail: t.attention.reason, onclick: open(t) }));
   }
   return g.merged.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: nowTime(m.merged_at) }));
 }
