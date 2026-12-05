@@ -138,7 +138,7 @@ These scenarios cover how a hung loop is detected and killed.
 - Then: the first result stands: `run.Result` is unchanged, the further one is kept as one `late_result` event (its
   kind as detail, WD-10) and the worker gets a refusal (409) saying the first result stands. The gate reads the PR
   and starts its review once. The reconciler adopts a late result only of a timed-out or handed-over run and only
-  while the task is running, never while it is gating. The stop hook refuses a stop only for a run without a
+  while the task is running, never while it is gating. A further result identical to the first is WD-18. The stop hook refuses a stop only for a run without a
   result, so it cannot trigger the second report. A run sent back to work reports again as before.
 - Source: journal (done_pr then blocked on one run overwrote done_pr, the gate never read the PR). Test:
   `internal/report/report_test.go`. Mark: NEW.

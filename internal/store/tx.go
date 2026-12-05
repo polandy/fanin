@@ -5,8 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -81,6 +85,10 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
 		model.CapField(ev.Actor), attrs)
 	if err != nil {
+		var se *sqlite.Error
+		if ev.Type == model.EventLateResult && errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+			return 0, fmt.Errorf("%w: run %q kind %q", ErrLateRecorded, ev.RunID, ev.Detail)
+		}
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
 	t.written = append(t.written, string(ev.Type))

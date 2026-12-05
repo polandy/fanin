@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -70,15 +71,27 @@ func TestLateResult(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-10_a_second_late_report_of_the_same_run_is_decided_again", func(t *testing.T) {
+	t.Run("WD-10_a_second_late_report_of_another_kind_is_decided_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		spent, _ := h.handedOver()
 		h.lateResult(spent, donePR)
 		h.advance(ReconcileEvery)
 		h.until(h.taskIn("a1", model.TaskGating))
-		h.lateResult(spent, model.Result{Kind: model.ResultDonePR, PR: prNumber + 1})
+		h.lateResult(spent, model.Result{Kind: model.ResultPushed, Branch: "feat/late"})
 		h.advance(ReconcileEvery)
 		h.until(reconciledWith(h, ReconcileLateSuperseded))
+	})
+
+	t.Run("WD-20_a_second_late_report_of_the_same_kind_is_refused_by_the_store", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		spent, _ := h.handedOver()
+		h.lateResult(spent, donePR)
+		err := h.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetLateResult(ctx, spent.ID, model.Result{Kind: model.ResultDonePR, PR: prNumber + 1})
+		})
+		if !errors.Is(err, store.ErrLateRecorded) {
+			t.Errorf("second SetLateResult = %v, want ErrLateRecorded", err)
+		}
 	})
 
 	t.Run("WD-10_a_late_result_with_a_newer_result_is_dropped", func(t *testing.T) {

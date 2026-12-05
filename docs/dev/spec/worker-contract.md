@@ -65,6 +65,13 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
+- A report is normalised (kind as a trimmed lower-case word, text fields cut to one line, the PR as its number) and
+  compared with the run's last recorded result. While the result is held (the run is `reported` or its task is
+  `gating`) or the run is timed out or handed over, an identical report is 200 `{"status":"unchanged"}`: no event,
+  no state change (SCENARIOS WD-18). A live run sent back to work reports as before. `late_result` is written at
+  most once per run and kind, enforced by a unique index on `events (run_id, detail)` for that type; the
+  violation is taken as already recorded and is 200 `unchanged` too (WD-20). A different result is handled as
+  before (WD-15, WD-19). A store error while checking is a 5xx, never `unchanged` (WD-21).
 - The review nudge asks the worker to answer each blocker in the `text` of its `done_pr`, one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`. The next review reads these lines as the worker's answers per blocker (OC-24).
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
@@ -102,6 +109,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | Case | Status |
 |---|---|
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
+| a report identical to the run's recorded result, or a late result of a kind already recorded | 200 `unchanged` |
 | a run that is not its task's current run, or has ended; a report of a timed-out or handed-over run is kept as a late result instead (see below) | 409 `conflict` |
 | an unknown run | 404 `not_found` |
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |

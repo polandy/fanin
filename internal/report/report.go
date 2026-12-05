@@ -29,6 +29,9 @@ var (
 	ErrCommitRefused = errors.New("report: committed refused")
 	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
 	ErrResultStands = errors.New("report: the run already reported")
+	// ErrUnchanged is a result identical to the run's last recorded one, or a late result already recorded for its
+	// kind; nothing was written and the worker is told 200 unchanged (WD-18, WD-20).
+	ErrUnchanged = errors.New("report: result unchanged")
 )
 
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
@@ -95,15 +98,20 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
 // late result (WD-10); pushed on a PR task whose PR is known is stored as done_pr for that PR (GH-18). A further
-// result on a reported run is a late result only and fails with ErrResultStands (WD-15).
+// result on a reported run is a late result only and fails with ErrResultStands (WD-15). A result identical to the
+// run's recorded one, or a late result of a kind already recorded, writes nothing and fails with ErrUnchanged (WD-18, WD-20).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
+	res = res.Normalize()
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {
 			if late, lerr := s.late(ctx, tx, id); lerr != nil || late {
 				if lerr != nil {
 					return lerr
+				}
+				if same, err := sameResult(ctx, tx, id, res); err != nil || same {
+					return unchanged(err, id)
 				}
 				return tx.SetLateResult(ctx, id, res)
 			}
@@ -116,6 +124,9 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
+			if run.Result.Normalize() == res {
+				return unchanged(nil, id)
+			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
 				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
 			return s.lateOfReported(ctx, tx, run, res)
@@ -132,10 +143,30 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+	if errors.Is(err, store.ErrLateRecorded) {
+		return fmt.Errorf("%w: run %q already has a late result of kind %s", ErrUnchanged, id, res.Kind)
+	}
 	if err != nil {
 		return err
 	}
 	return stands
+}
+
+// sameResult reports whether run id's stored result equals res.
+func sameResult(ctx context.Context, tx *store.Tx, id model.RunID, res model.Result) (bool, error) {
+	run, err := tx.Run(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return run.Result != nil && run.Result.Normalize() == res, nil
+}
+
+// unchanged is err when set, else ErrUnchanged for run id.
+func unchanged(err error, id model.RunID) error {
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: run %q already recorded this result", ErrUnchanged, id)
 }
 
 // refuseCommit fails for a run whose worker kind opens its own PR; the worker sees the message.
