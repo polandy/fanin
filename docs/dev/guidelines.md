@@ -261,7 +261,7 @@ lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
 scenario-check:  ; go run ./cmd/scenariocheck -strict   # every ID has a test, an exception or an open mark; no unknown IDs
-api-breaking:    ; scripts/check-api-breaking.sh origin/main docs/dev/openapi.yaml   # oasdiff, pinned in the flake
+api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oasdiff, pinned in the flake
 ```
 
 Notes on the targets:
