@@ -2103,7 +2103,7 @@ components:
         usd_eq:
           type: number
           nullable: true
-          description: 'USDEq sums the models'' USD-eq; null when Unpriced names a model without a price.'
+          description: 'USDEq sums the models'' USD-eq; null when Unpriced names a model without a price; each ledger row carries its own USD-eq (OB-13).'
         unpriced:
           type: array
           items:
@@ -2166,7 +2166,7 @@ components:
         usd_eq:
           type: number
           nullable: true
-          description: 'USDEq is the list-price equivalent in USD; null when the model has no configured price (SCENARIOS OB-9).'
+          description: 'USDEq is the list-price equivalent in USD; null when a row of the model has no price at its day (SCENARIOS OB-13).'
     VerifyInitRequest:
       type: object
       description: >-

@@ -162,9 +162,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		}
 	}
 	for _, g := range totals {
-		snap.Tokens = append(snap.Tokens, tokenDTO(g, s.prices()))
+		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
-	if snap.TaskTokens, err = taskTokens(ctx, src, s.prices()); err != nil {
+	if snap.TaskTokens, err = taskTokens(ctx, src); err != nil {
 		return wire.Snapshot{}, err
 	}
 	snap.Projects = projectOrder(s.Projects(), projects)

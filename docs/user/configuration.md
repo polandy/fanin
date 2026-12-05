@@ -34,8 +34,11 @@ redaction:                          # optional; added to the built-in filter of 
   hosts: [ci.example.com]              # host names replaced by <host>, also inside links
   patterns:                         # regular expressions, run after the built-in ones
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
-prices:                             # optional; USD per million tokens, for the USD-eq in fanin overview
-  claude-opus-4-1: {input: 15, cache_write: 18.75, cache_read: 1.5, output: 75}
+models:
+  aliases:                          # optional; name a worker reports -> canonical model name
+    opus: claude-opus-5-5
+prices:                             # optional; dated USD per million tokens, for the USD-eq
+  - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
@@ -46,8 +49,12 @@ addresses (`<private-ip>`) are always replaced, plus the `redaction.hosts` and `
 links and relative paths such as `internal/forge/x.go` stay. A pattern that does not compile stops `fanind` at
 start with the key named.
 
-`prices` keys are the model names the token ledger shows (`fanin overview`); a model without an entry shows
-`USD-eq unpriced`, never 0. Enter your own list prices; fanin ships none.
+`prices` entries name the canonical model the token ledger shows; `from` is the UTC day a price starts, and each
+booking is priced at the entry in force that day. Add a new entry on a price change; keep the old one. A model
+without an entry shows `USD-eq unpriced`, never 0. Enter your own list prices; fanin ships none. `models.aliases`
+maps the names workers report (and the empty name, which is `unknown`) to the canonical name; an alias may not point
+at another alias or at itself. Both are live; at start fanind renames and prices the existing ledger. The `prices`
+map of earlier versions (model to prices) is no longer read: convert it to the list, each entry with a `from` day.
 
 With `notify.kind: signal`, `fanind` sends a Signal note to your own number whenever a task asks a question: the
 prefix, the question and the link to the task page, at most 600 characters. `signal-cli` must be registered for
@@ -463,7 +470,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 

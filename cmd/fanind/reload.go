@@ -7,7 +7,6 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/reload"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
@@ -79,9 +78,4 @@ func projectsOf(src config.Source) func() []string {
 // placementOf lists the placement of the current config's projects (UI-9, CR-8).
 func placementOf(src config.Source) func() []api.ProjectPlacement {
 	return func() []api.ProjectPlacement { return placement(src.Current()) }
-}
-
-// pricesOf is the price table of the current config (OB-9).
-func pricesOf(src config.Source) func() map[string]model.Price {
-	return func() map[string]model.Price { return prices(src.Current()) }
 }

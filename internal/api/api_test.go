@@ -472,7 +472,7 @@ func TestSnapshotTokens(t *testing.T) {
 		want := []wire.TokenTotal{
 			{Project: projAlpha, Shape: "pr", Model: modelHaiku, Phase: "pick", Calls: 1, Input: 10, CacheCreation: 2,
 				CacheRead: 100, Output: 5, Billable: 47},
-			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "review", Calls: 1, Missing: 1},
+			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "review", Calls: 1, Missing: 1, USDEq: usdPtr(0)},
 			{Project: projAlpha, Shape: "pr", Model: modelOpus, Phase: "implementation", Calls: 1, Input: 40, Output: 4,
 				Billable: 60},
 		}
