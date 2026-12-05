@@ -65,8 +65,9 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 	return out, nil
 }
 
-// migrate applies every migration above the stored version, each in its own transaction.
-func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
+// migrate applies every migration above the stored version, each in its own transaction. Before it migrates an
+// existing schema it calls before; an error there applies nothing.
+func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, before func(from, to int) error) error {
 	ms, err := loadMigrations(fsys)
 	if err != nil {
 		return err
@@ -83,6 +84,11 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	if current > len(ms) {
 		return fmt.Errorf("%w: database schema version %d is newer than this build knows (%d); upgrade fanin",
 			ErrMigration, current, len(ms))
+	}
+	if current > 0 && current < len(ms) {
+		if err := before(current, len(ms)); err != nil {
+			return fmt.Errorf("%w: back up before migrating %d to %d: %w", ErrMigration, current, len(ms), err)
+		}
 	}
 	for _, m := range ms[current:] {
 		if err := apply(ctx, db, m); err != nil {

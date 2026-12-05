@@ -29,8 +29,8 @@ var (
 	ErrNotFound = errors.New("store: not found")
 	// ErrInvalid is returned for a record that misses a field the store needs.
 	ErrInvalid = errors.New("store: invalid record")
-	// ErrCorrupt is returned when a stored value cannot be read back.
-	ErrCorrupt = errors.New("store: corrupt row")
+	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.
+	ErrCorrupt = errors.New("store: corrupt data")
 	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
 	ErrStaleRevision = errors.New("store: stale task revision")
 	// ErrMigration is returned when the schema cannot be brought up to date.
@@ -44,6 +44,8 @@ type Store struct {
 	db    *sql.DB
 	cache *cacheConnector
 	clock clock.Clock
+	// readOnly is set by ReadOnly; Backup reads it.
+	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
 	cost func() model.CostTable
 
@@ -73,8 +75,8 @@ func ReadOnly() Option { return func(c *openConfig) { c.readOnly = true } }
 // WithCost sets where the ledger reads its model aliases and prices, per booking so a reload applies at once.
 func WithCost(f func() model.CostTable) Option { return func(c *openConfig) { c.cost = f } }
 
-// Open opens or creates the database at path in WAL mode and applies every pending migration,
-// unless ReadOnly is given.
+// Open opens or creates the database at path in WAL mode, checks it with PRAGMA quick_check and applies every
+// pending migration after a backup to <path>.pre-<from>-to-<to>.bak, unless ReadOnly is given.
 func Open(ctx context.Context, path string, clk clock.Clock, opts ...Option) (*Store, error) {
 	return open(ctx, path, clk, migrationFS, opts...)
 }
@@ -104,7 +106,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, cache: cache, clock: clk, cost: cfg.cost, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	s := &Store{db: db, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -120,12 +122,17 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 	}
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
-		return fmt.Errorf("store: open %s: %w", path, err)
+		return corruptFile(path, err)
 	}
 	if mode != walMode {
 		return fmt.Errorf("store: open %s: journal mode %q, want %q; use a file on a local disk", path, mode, walMode)
 	}
-	return migrate(ctx, s.db, migrations)
+	if err := s.quickCheck(ctx, path); err != nil {
+		return err
+	}
+	return migrate(ctx, s.db, migrations, func(from, to int) error {
+		return s.Backup(ctx, preMigrationBackup(path, from, to))
+	})
 }
 
 // OnLockWait sets fn to be called each time WaitLock blocks; set it before the first WaitLock.

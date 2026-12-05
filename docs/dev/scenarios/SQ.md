@@ -34,3 +34,36 @@
 **SQ-7**
 - Every `store.Open` call under `cmd/fanin` passes `store.ReadOnly()`; fanind is the only caller that migrates.
 - Source: `docs/dev/spec/store.md`. Test: `cmd/fanin/store_readonly_test.go`. Mark: CHANGES (new).
+
+**SQ-8**
+- `Store.Backup(ctx, dest)` writes a consistent copy with `VACUUM INTO` and checks it with `PRAGMA integrity_check`
+  before renaming it to dest. A store with tasks in several states, runs, events, open questions and a decision,
+  backed up and opened as a fresh store, reads back every row unchanged.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/backup_test.go`. Mark: CHANGES (new).
+
+**SQ-9**
+- A backup that cannot be written (unwritable directory, failed rename) returns an error naming the path and
+  leaves no file behind; dest is never half written.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/backup_test.go`. Mark: CHANGES (new).
+
+**SQ-10**
+- A migrating `Open` runs `PRAGMA quick_check`; a damaged or non-SQLite file is `store.ErrCorrupt` naming the file
+  and the restore section of `docs/user/operation.md`, and fanind does not start.
+- Source: `docs/user/operation.md`. Test: `internal/store/backup_test.go`, `cmd/fanind/main_test.go`.
+  Mark: CHANGES (new).
+
+**SQ-11**
+- Before a migrating `Open` applies pending migrations from version N to M (N > 0) it writes
+  `<db>.pre-N-to-M.bak` with `Backup`. When that backup fails, no migration runs, `Open` returns the error and the
+  schema version is unchanged. Without pending migrations no backup is written.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/backup_test.go`. Mark: CHANGES (new).
+
+**SQ-12**
+- `fanin backup` opens the store read-only and writes `fanin-<UTC timestamp>.db` into `--dir`, by default
+  `backups/` next to the store file.
+- Source: `docs/user/operation.md`. Test: `cmd/fanin/cmd_backup_test.go`. Mark: CHANGES (new).
+
+**SQ-13**
+- After a backup, `fanin backup --keep N` (default 7, at least 1) deletes all but the newest N files named
+  `fanin-<UTC timestamp>.db` in the directory; every other file is left alone.
+- Source: `docs/user/operation.md`. Test: `cmd/fanin/cmd_backup_test.go`. Mark: CHANGES (new).
