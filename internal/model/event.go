@@ -76,6 +76,11 @@ const (
 	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
 	// changed keys by class (SCENARIOS CR-1).
 	EventConfigReloaded EventType = "config_reloaded"
+	// EventWorkerDecided records a routine question a worker decided itself through fanin_decide; its detail is the
+	// question and the chosen option, and the task state stays as it was (SCENARIOS OA-40).
+	EventWorkerDecided EventType = "worker_decided"
+	// EventDecisionReviewed records the owner's confirm or overturn of a worker decision (SCENARIOS OA-42, OA-43).
+	EventDecisionReviewed EventType = "decision_reviewed"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -106,7 +111,8 @@ var AllEventTypes = []EventType{
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
-	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult,
+	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
+	EventDecisionReviewed,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

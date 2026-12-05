@@ -31,7 +31,7 @@ const (
 	testBranch   = "fix/7-fix-it"
 )
 
-var vars = Vars{Repo: testRepo, Base: testBase, Hint: "fix it", Worktree: testWorktree, Branch: testBranch}
+var vars = Vars{Repo: testRepo, Base: testBase, Hint: "fix it", Worktree: testWorktree, Branch: testBranch, NonRoutine: faninmcp.NonRoutineText()}
 
 func mustRender(t *testing.T, n Name, v Vars) string {
 	t.Helper()
@@ -77,7 +77,7 @@ func TestPrompt(t *testing.T) {
 
 	t.Run("SP-7_hint_is_literal", func(t *testing.T) {
 		hint := `a & b | \1 {{REPO}} {{INCLUDE:owner-input}} $x`
-		out := mustRender(t, Worker, Vars{Repo: testRepo, Base: testBase, Hint: hint})
+		out := mustRender(t, Worker, Vars{Repo: testRepo, Base: testBase, Hint: hint, NonRoutine: faninmcp.NonRoutineText()})
 		if !strings.Contains(out, "(may be empty): "+hint+"\n") {
 			t.Errorf("hint changed in %q", out)
 		}

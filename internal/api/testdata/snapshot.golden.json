@@ -213,6 +213,7 @@
       "detail": "run 1"
     }
   ],
+  "worker_decisions": [],
   "board": [
     {
       "project": "gamma",

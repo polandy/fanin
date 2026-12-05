@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 type workerVariant struct {
@@ -96,6 +97,20 @@ func TestWorkerVariants(t *testing.T) {
 				"`env_broken`", "`verify_red_outside_diff`"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("%s: %s missing", w.name, want)
+				}
+			}
+		}
+	})
+
+	t.Run("OA-40_prompt_names_the_routine_and_non_routine_rule", func(t *testing.T) {
+		for _, w := range workerVariants {
+			out := renderVariant(t, w)
+			if !strings.Contains(out, "`fanin_decide`") {
+				t.Errorf("%s: `fanin_decide` missing", w.name)
+			}
+			for _, class := range faninmcp.NonRoutineClasses {
+				if !strings.Contains(out, class) {
+					t.Errorf("%s: non-routine class %q missing; the prompt reads faninmcp.NonRoutineClasses", w.name, class)
 				}
 			}
 		}

@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
@@ -318,7 +319,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, Handover: handover}
+		Instructions: rules, Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}

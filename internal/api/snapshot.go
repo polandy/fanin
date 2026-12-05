@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -69,10 +70,15 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read the project pause flags: %w", err)
 	}
+	decisions, err := workerDecisions(ctx, s)
+	if err != nil {
+		return wire.Snapshot{}, err
+	}
 	snap := wire.Snapshot{
-		Version: version.Version,
-		Commit:  version.CommitID(),
-		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
+		WorkerDecisions: decisions,
+		Version:         version.Version,
+		Commit:          version.CommitID(),
+		Tasks:           []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 	}
@@ -345,4 +351,20 @@ func holdDTO(h model.Hold) wire.Hold {
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
 		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev), Actor: ev.Actor}
+}
+
+// workerDecisions reads every recorded worker decision; a daemon without the review has none.
+func workerDecisions(ctx context.Context, s *Server) ([]wire.Decision, error) {
+	out := []wire.Decision{}
+	if s.cfg.Decisions == nil {
+		return out, nil
+	}
+	ds, err := s.cfg.Decisions.Decisions(ctx, false)
+	if err != nil {
+		return nil, fmt.Errorf("read worker decisions: %w", err)
+	}
+	for _, d := range ds {
+		out = append(out, decisionDTO(d))
+	}
+	return out, nil
 }

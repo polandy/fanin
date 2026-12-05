@@ -105,6 +105,10 @@ type Config struct {
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.
 	Ask Asker
+	// Decide records a worker's routine decision; without it POST /api/v1/runs/{id}/decide answers 500.
+	Decide Decider
+	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
+	Decisions DecisionReview
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.

@@ -21,6 +21,7 @@ import (
 	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/notify"
@@ -171,6 +172,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		defer stop()
 	}
 	in := intake.New(live, st)
+	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
 	if err != nil {
 		return err
@@ -195,6 +197,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	decider, err := decide.New(decide.Deps{Runs: reports, Store: st, Log: log})
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	proxy, err := trustedProxy(cfg)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -206,7 +212,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
-		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
+		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(live), Prices: pricesOf(live), TrustedProxy: proxy, OIDC: oidc,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {

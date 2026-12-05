@@ -163,3 +163,26 @@ func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task
 func (c *Client) ConfigReload(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/config/reload")
 }
+
+// Decisions calls GET /api/v1/decisions; openOnly lists only those still waiting for the owner's review.
+func (c *Client) Decisions(ctx context.Context, openOnly bool) (wire.Decisions, error) {
+	var ds wire.Decisions
+	path := "/api/v1/decisions"
+	if openOnly {
+		path += "?open=true"
+	}
+	err := c.do(ctx, http.MethodGet, path, nil, &ds)
+	return ds, err
+}
+
+// ConfirmDecision calls POST /api/v1/decisions/{id}/confirm.
+func (c *Client) ConfirmDecision(ctx context.Context, id string) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/confirm")
+}
+
+// OverturnDecision calls POST /api/v1/decisions/{id}/overturn with the owner's correction.
+func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/overturn", wire.OverturnRequest{Text: text}, &ack)
+	return ack, err
+}
