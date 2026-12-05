@@ -352,6 +352,12 @@ func TestPRPushed(t *testing.T) {
 	})
 }
 
+// untilHeadRetry waits until the n-th head read failed and its retry timer is armed.
+func (r *mergeRig) untilHeadRetry(n int) {
+	r.t.Helper()
+	r.until(func() bool { _, ok := r.timers("a1")[TimerHeadRetry]; return ok && r.f.prReads() == n })
+}
+
 func TestPRHead(t *testing.T) {
 	onBase := greenPR()
 	onBase.HeadBranch = baseMain
@@ -399,13 +405,34 @@ func TestPRHead(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-14_FP-6_an_unreadable_head_is_a_named_error_never_a_verdict", func(t *testing.T) {
+	t.Run("GH-28_a_transient_head_read_is_read_again_without_a_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.f.prs, r.f.errs = []forge.PR{greenPR(), greenPR()}, []error{forge.ErrNetwork}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.untilHeadRetry(1)
+		r.advance(gate.RetryInterval)
+		r.until(r.hasEvent("a1", model.EventGateVerdict))
+		if got := r.task("a1").State; got == model.TaskNeedsOwner {
+			t.Errorf("task state = %s, want no question after a transient read", got)
+		}
+	})
+
+	t.Run("GH-28_a_head_read_that_stays_transient_asks_the_owner_with_the_last_error", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.prs, r.f.errs = nil, []error{forge.ErrNetwork}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
+		for n := 1; n < gate.MaxReadErrors; n++ {
+			r.untilHeadRetry(n)
+			r.advance(gate.RetryInterval)
+		}
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.f.prReads(); got != gate.MaxReadErrors {
+			t.Errorf("PR reads = %d, want %d", got, gate.MaxReadErrors)
+		}
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail+"#42: ") ||
 			!strings.Contains(got, forge.ErrNetwork.Error()) {
 			t.Errorf("task detail = %q, want %s#42 with the cause", got, GateErrorDetail)
@@ -414,6 +441,27 @@ func TestPRHead(t *testing.T) {
 			t.Errorf("verdicts = %q, want none", v)
 		}
 		r.noMerge()
+	})
+
+	t.Run("GH-28_a_permanent_head_read_error_asks_the_owner_at_once", func(t *testing.T) {
+		for _, cause := range []error{forge.ErrAuth, forge.ErrNotFound} {
+			t.Run(cause.Error(), func(t *testing.T) {
+				r := prRig(t, mergeConfig())
+				r.f.prs, r.f.errs = nil, []error{cause}
+				r.start()
+				run := r.startPR("a1", "")
+				r.report(run, donePR)
+				r.until(r.taskIn("a1", model.TaskNeedsOwner))
+				if got := r.f.prReads(); got != 1 {
+					t.Errorf("PR reads = %d, want 1", got)
+				}
+				if got := r.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail+"#42: ") ||
+					!strings.Contains(got, cause.Error()) {
+					t.Errorf("task detail = %q, want %s#42 with the cause", got, GateErrorDetail)
+				}
+				r.noMerge()
+			})
+		}
 	})
 
 	t.Run("FP-6_a_gate_without_a_reader_is_a_named_error", func(t *testing.T) {

@@ -225,3 +225,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-04 (#211, head 6e3bbbb: GREEN, then `gh pr merge` refused by the base branch
   policy). Test: `internal/gate/required_test.go`, `internal/forge/github/required_test.go`,
   `cmd/fanind/required_test.go`, `internal/sched/merge_serial_test.go`. Mark: CHANGES.
+
+**GH-28**
+- Given: the first read of a reported PR's head (before the gate) fails.
+- Then: a transient error (`forge.ErrNetwork`: transport failure, HTTP 5xx, gh's `GraphQL: Something went wrong while
+  executing your query`) reads the head again after 60 s on the injected clock, at most 3 reads in all; the last error
+  then goes to `needs_owner`. A permanent error (`forge.ErrAuth`, `forge.ErrNotFound`, anything unclassified) goes to
+  `needs_owner` at once. Only the forge API read is repeated, never CI checks or tests.
+- Source: owner addition 2026-12-05 (#257). Test: `internal/sched/shape_pr_test.go`,
+  `internal/forge/github/read_test.go`. Mark: CHANGES.
