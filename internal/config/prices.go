@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/polandy/fanin/internal/cost"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // Models is the model name handling of fanin.yaml (SCENARIOS OB-12).
@@ -26,11 +26,11 @@ type Price struct {
 }
 
 // CostTable is the config's aliases and prices as the cost package reads them. Load has checked every date.
-func (c Config) CostTable() cost.Table {
-	t := cost.Table{Aliases: c.Models.Aliases, Prices: make([]cost.Price, 0, len(c.Prices))}
+func (c Config) CostTable() model.CostTable {
+	t := model.CostTable{Aliases: c.Models.Aliases, Prices: make([]model.ListPrice, 0, len(c.Prices))}
 	for _, p := range c.Prices {
-		from, _ := time.Parse(cost.DateLayout, p.From)
-		t.Prices = append(t.Prices, cost.Price{Model: p.Model, From: from, Input: p.Input, CacheWrite: p.CacheWrite,
+		from, _ := time.Parse(model.PriceDateLayout, p.From)
+		t.Prices = append(t.Prices, model.ListPrice{Model: p.Model, From: from, Input: p.Input, CacheWrite: p.CacheWrite,
 			CacheRead: p.CacheRead, Output: p.Output})
 	}
 	return t
@@ -54,7 +54,7 @@ func (t tree) checkCost(c Config) error {
 			return refErr(path, pointer("/prices", ptr, "model"), p.Model, ruleAlias,
 				"an alias, not a normalised name", "price "+to+" instead")
 		}
-		if _, err := time.Parse(cost.DateLayout, p.From); err != nil {
+		if _, err := time.Parse(model.PriceDateLayout, p.From); err != nil {
 			return refErr(path, pointer("/prices", ptr, "from"), p.From, rulePriceDate, "not a calendar day",
 				"write the first day the price holds as YYYY-MM-DD")
 		}

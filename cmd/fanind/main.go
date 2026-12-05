@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/polandy/fanin/internal/cost"
 	"io"
 	"log/slog"
 	"net"
@@ -25,6 +24,7 @@ import (
 	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
@@ -134,7 +134,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
 			errNoOwnerToken, cfg.OwnerTokenEnv, *cfgPath)
 	}
-	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithCost(func() cost.Table { return live.Current().CostTable() }))
+	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}

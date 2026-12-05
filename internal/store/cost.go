@@ -7,14 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/polandy/fanin/internal/cost"
 	"github.com/polandy/fanin/internal/model"
 )
 
 // costTable is the alias and price table now; empty without WithCost.
-func (s *Store) costTable() cost.Table {
+func (s *Store) costTable() model.CostTable {
 	if s.cost == nil {
-		return cost.Table{}
+		return model.CostTable{}
 	}
 	return s.cost()
 }
@@ -84,7 +83,7 @@ func (s *Store) BackfillCost(ctx context.Context) (CostBackfill, error) {
 }
 
 // renameRow gives r the normalised model name, or merges it into the worker row that holds that key already.
-func renameRow(ctx context.Context, tx *sql.Tx, tab cost.Table, r ledgerRow, name string, res *CostBackfill) error {
+func renameRow(ctx context.Context, tx *sql.Tx, tab model.CostTable, r ledgerRow, name string, res *CostBackfill) error {
 	res.Renamed++
 	merged, err := mergeRow(ctx, tx, tab, r, name, res)
 	if err != nil || merged {
@@ -97,7 +96,7 @@ func renameRow(ctx context.Context, tx *sql.Tx, tab cost.Table, r ledgerRow, nam
 }
 
 // priceRows prices every row without usd_eq that has a price.
-func priceRows(ctx context.Context, tx *sql.Tx, tab cost.Table, res *CostBackfill) error {
+func priceRows(ctx context.Context, tx *sql.Tx, tab model.CostTable, res *CostBackfill) error {
 	rows, err := tx.QueryContext(ctx, ledgerRowSQL+` WHERE usd_eq IS NULL ORDER BY id`)
 	if err != nil {
 		return fmt.Errorf("store: read the unpriced token ledger: %w", err)
@@ -120,7 +119,7 @@ func priceRows(ctx context.Context, tx *sql.Tx, tab cost.Table, res *CostBackfil
 }
 
 // priced is r's usd_eq, or the price of its tokens at the day it was last booked when it has none.
-func priced(tab cost.Table, name string, r ledgerRow) sql.NullFloat64 {
+func priced(tab model.CostTable, name string, r ledgerRow) sql.NullFloat64 {
 	if r.usd.Valid {
 		return r.usd
 	}
@@ -130,7 +129,7 @@ func priced(tab cost.Table, name string, r ledgerRow) sql.NullFloat64 {
 
 // mergeRow adds a worker row into the row that already holds its normalised key and deletes it; false when no
 // such row exists. Each side is priced at its own day first, so the merged usd_eq is the sum of both.
-func mergeRow(ctx context.Context, tx *sql.Tx, tab cost.Table, r ledgerRow, name string, res *CostBackfill) (bool, error) {
+func mergeRow(ctx context.Context, tx *sql.Tx, tab model.CostTable, r ledgerRow, name string, res *CostBackfill) (bool, error) {
 	if !isWorkerPhase(r.phase) {
 		return false, nil
 	}

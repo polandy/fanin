@@ -1,21 +1,19 @@
 // Package cost normalises model names and prices token counts at the list price in force on the day (SCENARIOS
 // OB-12, OB-13). It reads and writes nothing.
-package cost
+package model
 
 import (
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
-// DateLayout is the form of a price's from date.
-const DateLayout = time.DateOnly
+// PriceDateLayout is the form of a price's from date.
+const PriceDateLayout = time.DateOnly
 
-// Unknown is the normalised name of a ledger row without a model name.
-const Unknown = "unknown"
+// UnknownModel is the normalised name of a ledger row without a model name.
+const UnknownModel = "unknown"
 
-// Price is a model's list price in USD per million tokens of each kind, in force from a UTC day.
-type Price struct {
+// ListPrice is a model's list price in USD per million tokens of each kind, in force from a UTC day.
+type ListPrice struct {
 	Model      string
 	From       time.Time
 	Input      float64
@@ -24,18 +22,18 @@ type Price struct {
 	Output     float64
 }
 
-// Table is the operator's model aliases and dated prices.
-type Table struct {
+// CostTable is the operator's model aliases and dated prices.
+type CostTable struct {
 	// Aliases maps a model name the transcript reports to its normalised name.
 	Aliases map[string]string
 	// Prices are the dated list prices by normalised model name.
-	Prices []Price
+	Prices []ListPrice
 }
 
-// Normalize is the normalised name of name: its alias target, Unknown when empty, else name itself.
-func (t Table) Normalize(name string) string {
+// Normalize is the normalised name of name: its alias target, UnknownModel when empty, else name itself.
+func (t CostTable) Normalize(name string) string {
 	if name == "" {
-		return Unknown
+		return UnknownModel
 	}
 	if to, ok := t.Aliases[name]; ok {
 		return to
@@ -44,13 +42,13 @@ func (t Table) Normalize(name string) string {
 }
 
 // USD is the list-price equivalent of c for name at time at, priced with the latest price of the normalised model
-// whose day has begun. It is false when no such price exists; a count without tokens costs 0 whatever the model.
-func (t Table) USD(name string, at time.Time, c model.TokenCount) (float64, bool) {
+// whose day has begun. It is false when no such price exists; a count without tokens costs 0 whatever the
+func (t CostTable) USD(name string, at time.Time, c TokenCount) (float64, bool) {
 	if c.Total() == 0 {
 		return 0, true
 	}
 	name = t.Normalize(name)
-	var best *Price
+	var best *ListPrice
 	for i := range t.Prices {
 		p := &t.Prices[i]
 		if p.Model == name && !p.From.After(at) && (best == nil || p.From.After(best.From)) {
@@ -60,6 +58,6 @@ func (t Table) USD(name string, at time.Time, c model.TokenCount) (float64, bool
 	if best == nil {
 		return 0, false
 	}
-	return c.USD(model.Price{Input: best.Input, CacheWrite: best.CacheWrite, CacheRead: best.CacheRead,
+	return c.USD(Price{Input: best.Input, CacheWrite: best.CacheWrite, CacheRead: best.CacheRead,
 		Output: best.Output}), true
 }

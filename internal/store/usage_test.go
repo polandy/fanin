@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"github.com/polandy/fanin/internal/cost"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -74,7 +73,7 @@ func TestTokenUsage(t *testing.T) {
 		s := usageRig(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: usageTask, Model: usageModelA,
-				Phase: model.PhasePlan, Label: "plan", Missing: 1})
+				Phase: model.PhasePlan, Label: costPlan, Missing: 1})
 		})
 		want := []model.TokenTotal{{Project: project, Shape: model.ShapePR, Model: usageModelA, Phase: model.PhasePlan,
 			Calls: 1, Missing: 1, USDEq: usdOf(0)}}
@@ -104,11 +103,11 @@ func TestTokenUsage(t *testing.T) {
 			return tx.AddWorkerTokens(ctx, "r1", 5, 1)
 		})
 		want := []model.TokenTotal{
-			{Project: project, Shape: model.ShapePR, Model: cost.Unknown, Phase: model.PhaseFix, Calls: 1,
+			{Project: project, Shape: model.ShapePR, Model: model.UnknownModel, Phase: model.PhaseFix, Calls: 1,
 				TokenCount: model.TokenCount{Input: 50, Output: 5}},
-			{Project: project, Shape: model.ShapePR, Model: cost.Unknown, Phase: model.PhaseImplementation, Calls: 1,
+			{Project: project, Shape: model.ShapePR, Model: model.UnknownModel, Phase: model.PhaseImplementation, Calls: 1,
 				TokenCount: model.TokenCount{Input: 100, Output: 10}},
-			{Project: project, Shape: model.ShapePR, Model: cost.Unknown, Phase: model.PhaseNudge, Calls: 1,
+			{Project: project, Shape: model.ShapePR, Model: model.UnknownModel, Phase: model.PhaseNudge, Calls: 1,
 				TokenCount: model.TokenCount{Input: 5, Output: 1}},
 		}
 		got := totals(t, s)

@@ -7,13 +7,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/polandy/fanin/internal/cost"
 	"io/fs"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
 
 	"modernc.org/sqlite"
 )
@@ -43,7 +43,7 @@ type Store struct {
 	cache *cacheConnector
 	clock clock.Clock
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
-	cost func() cost.Table
+	cost func() model.CostTable
 
 	mu       sync.Mutex
 	released chan struct{}
@@ -57,14 +57,14 @@ type Option func(*openConfig)
 
 type openConfig struct {
 	unsynced bool
-	cost     func() cost.Table
+	cost     func() model.CostTable
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
 func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
 
 // WithCost sets where the ledger reads its model aliases and prices, per booking so a reload applies at once.
-func WithCost(f func() cost.Table) Option { return func(c *openConfig) { c.cost = f } }
+func WithCost(f func() model.CostTable) Option { return func(c *openConfig) { c.cost = f } }
 
 // Open opens or creates the database at path in WAL mode and applies every pending migration.
 func Open(ctx context.Context, path string, clk clock.Clock, opts ...Option) (*Store, error) {

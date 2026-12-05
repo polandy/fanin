@@ -8,6 +8,12 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const (
+	costOpusName = "claude-opus-5-5"
+	pricesPath   = "/prices/0"
+	aliasPath    = "/models/aliases/a"
+)
+
 const pricesYAML = "models:\n  aliases:\n    opus: claude-opus-5-5\n" +
 	"prices:\n  - model: claude-opus-5-5\n    from: 2026-11-01\n    input: 4\n    cache_write: 5\n" +
 	"    cache_read: 0.2\n    output: 20\n"
@@ -15,11 +21,11 @@ const pricesYAML = "models:\n  aliases:\n    opus: claude-opus-5-5\n" +
 func TestLoadPrices(t *testing.T) {
 	t.Run("OB-13_dated_prices_in_usd_per_million_tokens", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + pricesYAML}))
-		want := []Price{{Model: "claude-opus-5-5", From: "2026-11-01", Input: 4, CacheWrite: 5, CacheRead: 0.2, Output: 20}}
+		want := []Price{{Model: costOpusName, From: "2026-11-01", Input: 4, CacheWrite: 5, CacheRead: 0.2, Output: 20}}
 		if diff := cmp.Diff(want, cfg.Prices); diff != "" {
 			t.Errorf("prices (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff(map[string]string{"opus": "claude-opus-5-5"}, cfg.Models.Aliases); diff != "" {
+		if diff := cmp.Diff(map[string]string{modelOpus: costOpusName}, cfg.Models.Aliases); diff != "" {
 			t.Errorf("aliases (-want +got):\n%s", diff)
 		}
 	})
@@ -27,7 +33,7 @@ func TestLoadPrices(t *testing.T) {
 	t.Run("OB-13_the_cost_table_carries_aliases_and_price_days", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + pricesYAML}))
 		tab := cfg.CostTable()
-		if got := tab.Normalize("opus"); got != "claude-opus-5-5" {
+		if got := tab.Normalize(modelOpus); got != costOpusName {
 			t.Errorf("Normalize(opus) = %q", got)
 		}
 		if len(tab.Prices) != 1 || tab.Prices[0].From.Format("2006-01-02") != "2026-11-01" {
@@ -51,10 +57,10 @@ func TestLoadPrices(t *testing.T) {
 		{"OB-13_negative_price", "prices:\n  - {model: m, from: 2026-11-01, input: -1, cache_write: 1, cache_read: 1, output: 1}\n",
 			"/prices/0/input"},
 		{"OB-13_missing_kind", "prices:\n  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1}\n",
-			"/prices/0"},
-		{"OB-13_missing_from", price(""), "/prices/0"},
+			pricesPath},
+		{"OB-13_missing_from", price(""), pricesPath},
 		{"OB-13_unknown_price_key", "prices:\n  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, " +
-			"output: 1, " + unknownKey + ": 2}\n", "/prices/0"},
+			"output: 1, " + unknownKey + ": 2}\n", pricesPath},
 		{"OB-13_bad_date", "prices:\n  - {model: m, from: '1 Nov', input: 1, cache_write: 1, cache_read: 1, output: 1}\n",
 			"/prices/0/from"},
 		{"OB-13_impossible_date", "prices:\n  - {model: m, from: 2026-02-30, input: 1, cache_write: 1, cache_read: 1, output: 1}\n",
@@ -65,9 +71,9 @@ func TestLoadPrices(t *testing.T) {
 			"  - {model: m, from: 2026-11-01, input: 2, cache_write: 2, cache_read: 2, output: 2}\n", "/prices/1/from"},
 		{"OB-13_price_for_an_alias", "models:\n  aliases: {opus: claude-opus-5-5}\nprices:\n" +
 			"  - {model: opus, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, output: 1}\n", "/prices/0/model"},
-		{"OB-12_alias_chain", "models:\n  aliases: {a: b, b: c}\n", "/models/aliases/a"},
-		{"OB-12_alias_to_itself", "models:\n  aliases: {a: a}\n", "/models/aliases/a"},
-		{"OB-12_empty_alias_target", "models:\n  aliases: {a: ''}\n", "/models/aliases/a"},
+		{"OB-12_alias_chain", "models:\n  aliases: {a: b, b: c}\n", aliasPath},
+		{"OB-12_alias_to_itself", "models:\n  aliases: {a: a}\n", aliasPath},
+		{"OB-12_empty_alias_target", "models:\n  aliases: {a: ''}\n", aliasPath},
 		{"OB-12_unknown_models_key", "models:\n  " + unknownKey + ": 1\n", "/models"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

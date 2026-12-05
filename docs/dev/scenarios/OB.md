@@ -96,7 +96,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: every ledger row is written under the canonical name; a name without an alias stays as it is and an empty
   name becomes `unknown`. An alias chain, an alias to itself or a price listed under an alias stops fanind at start
   with the key named.
-- Source: —. Test: `internal/cost/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`.
+- Source: —. Test: `internal/model/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`.
   Mark: CHANGES (C-CONFIG).
 
 **OB-13**
@@ -104,7 +104,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: each booked delta is priced at the booking day's list price (an entry applies from its UTC day) and stored as
   `usd_eq` on the ledger row. Zero tokens cost 0; tokens of a model without a price give `null`, never 0, and a sum
   over a `null` row is `null`. A negative price, a duplicate model and day or a bad date stops fanind at start.
-- Source: —. Test: `internal/cost/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`,
+- Source: —. Test: `internal/model/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`,
   `internal/api/tokens_test.go`. Mark: CHANGES (C-CONFIG).
 
 **OB-14**

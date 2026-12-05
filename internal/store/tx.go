@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/polandy/fanin/internal/cost"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -19,7 +18,7 @@ type Tx struct {
 	// actor is the context actor of the transition, stamped on each event that names none.
 	actor string
 	// cost is the alias and price table at the start of the transition.
-	cost cost.Table
+	cost model.CostTable
 }
 
 // Now is the time the transaction stamps on its rows and events.
