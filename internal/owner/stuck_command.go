@@ -15,7 +15,7 @@ func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d
 	asked []askedQuestion, err error) {
 	switch d.Text {
 	case StuckResume:
-		return nil, resumeTx(ctx, tx, q.TaskID, reason)
+		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckRelease:
 		return nil, releaseTx(ctx, tx, q.TaskID, "", reason)
 	case StuckReleaseDependents:
