@@ -1,0 +1,94 @@
+package store
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/ledger"
+	"github.com/polandy/fanin/internal/model"
+)
+
+func blocker(id string, class model.BlockerClass, status model.BlockerStatus) model.Blocker {
+	return model.Blocker{ID: id, Class: class, Summary: "s " + id, Evidence: "x.go:1", Acceptance: "a " + id,
+		Status: status}
+}
+
+// TestBlockerLedger covers SCENARIOS OC-25 to OC-28: the ledger and its progress are stored per PR and a
+// follow-up blocker becomes a queued task in the same transaction.
+func TestBlockerLedger(t *testing.T) {
+	ctx := context.Background()
+	parent := model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}
+	t.Run("OC-25_a_PR_without_a_ledger_reads_empty", func(t *testing.T) {
+		s, _ := newStore(t)
+		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)
+		if err != nil || len(got) != 0 || prog != (model.BlockerProgress{}) {
+			t.Fatalf("BlockerLedger = %+v, %+v, %v; want empty", got, prog, err)
+		}
+	})
+	t.Run("OC-25_the_ledger_and_progress_are_stored_per_PR", func(t *testing.T) {
+		s, _ := newStore(t)
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{
+			blocker("B1", model.BlockerMustFix, model.BlockerOpen)})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			_, err := tx.SaveBlockers(ctx, parent, 7, out)
+			return err
+		})
+		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)
+		if err != nil {
+			t.Fatalf("BlockerLedger: %v", err)
+		}
+		if diff := cmp.Diff(out.Ledger[0].ID, got[0].ID); diff != "" || prog != out.Progress {
+			t.Errorf("ledger %+v progress %+v, want %+v %+v", got, prog, out.Ledger, out.Progress)
+		}
+		if other, _, err := s.BlockerLedger(ctx, cursorAlpha, 8); err != nil || len(other) != 0 {
+			t.Errorf("PR 8 ledger = %+v, %v; want none", other, err)
+		}
+	})
+	t.Run("OC-28_a_follow_up_becomes_a_queued_task_in_the_same_transaction", func(t *testing.T) {
+		s, _ := newStore(t)
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{
+			blocker("B1", model.BlockerMustFix, model.BlockerOpen), blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+		var ids []model.TaskID
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			var err error
+			ids, err = tx.SaveBlockers(ctx, parent, 7, out)
+			return err
+		})
+		if len(ids) != 1 {
+			t.Fatalf("follow-up tasks = %v, want 1", ids)
+		}
+		task, err := s.Task(ctx, ids[0])
+		if err != nil || task.State != model.TaskQueued || task.Project != cursorAlpha || task.Shape != model.ShapePR {
+			t.Fatalf("Task = %+v, %v; want a queued PR task of the project", task, err)
+		}
+	})
+	t.Run("OC-28_a_failed_save_leaves_neither_ledger_nor_task", func(t *testing.T) {
+		s, _ := newStore(t)
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+		bad := parent
+		bad.Project = ""
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			if _, err := tx.SaveBlockers(ctx, bad, 7, out); err != nil {
+				return err
+			}
+			return nil
+		})
+		if err == nil {
+			t.Fatal("SaveBlockers with no project succeeded, want an error")
+		}
+		if got, _, err := s.BlockerLedger(ctx, cursorAlpha, 7); err != nil || len(got) != 0 {
+			t.Errorf("ledger = %+v, %v; want none", got, err)
+		}
+	})
+}
