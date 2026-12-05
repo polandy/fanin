@@ -156,7 +156,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(t.Context(), path, clk)
+	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}

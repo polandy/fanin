@@ -181,7 +181,7 @@ func TestReconfigure(t *testing.T) {
 			t.Error("alpha left the scheduler although the store failed")
 		}
 		h.stop()
-		st, err := store.Open(t.Context(), h.path, h.clk)
+		st, err := store.Open(t.Context(), h.path, h.clk, store.WithoutSync())
 		if err != nil {
 			t.Fatal(err)
 		}
