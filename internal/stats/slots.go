@@ -37,10 +37,10 @@ type SlotHour struct {
 }
 
 // SlotHours computes the occupancy of every host and hour from the start of the hour of from up to to (SCENARIOS
-// SF-10). changes must be in time order; a host has no available time before its first change. A run without an
+// SF-10); from reaches back no further than the first change or run. changes must be in time order; a host has no available time before its first change. A run without an
 // end lasts until to. Hours and hosts without any time are left out.
 func SlotHours(changes []CapacityChange, runs []RunSpan, from, to time.Time) []SlotHour {
-	from = from.Truncate(time.Hour)
+	from = maxTime(from, firstTime(changes, runs)).Truncate(time.Hour)
 	byHost := map[string][]CapacityChange{}
 	for _, c := range changes {
 		byHost[c.Host] = append(byHost[c.Host], c)
@@ -58,6 +58,9 @@ func SlotHours(changes []CapacityChange, runs []RunSpan, from, to time.Time) []S
 	hosts := make([]string, 0, len(byHost))
 	for h := range byHost {
 		hosts = append(hosts, h)
+	}
+	if len(hosts) == 0 {
+		return nil
 	}
 	slices.Sort(hosts)
 	var out []SlotHour
@@ -86,6 +89,22 @@ func SlotHours(changes []CapacityChange, runs []RunSpan, from, to time.Time) []S
 		}
 	}
 	return out
+}
+
+// firstTime is the earliest change or run start; the zero time when there are none.
+func firstTime(changes []CapacityChange, runs []RunSpan) time.Time {
+	var first time.Time
+	for _, c := range changes {
+		if first.IsZero() || c.At.Before(first) {
+			first = c.At
+		}
+	}
+	for _, r := range runs {
+		if first.IsZero() || r.Start.Before(first) {
+			first = r.Start
+		}
+	}
+	return first
 }
 
 // SortChanges orders changes by time, then host, so equal times give a stable timeline.

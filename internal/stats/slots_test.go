@@ -69,3 +69,19 @@ func TestSlotHours(t *testing.T) {
 		}
 	})
 }
+
+// TestSlotHoursZeroFrom covers SCENARIOS SF-10: a zero from starts at the first change or run, not at year 1.
+func TestSlotHoursZeroFrom(t *testing.T) {
+	changes := []CapacityChange{{Host: "h1", At: slotAt(30), Slots: 1, Reachable: true}}
+	runs := []RunSpan{{Host: "h1", Start: slotAt(45), End: slotAt(75)}}
+	want := SlotHours(changes, runs, slotAt(0), slotAt(120))
+	if len(want) == 0 {
+		t.Fatal("SlotHours with a bounded from = no rows, want some")
+	}
+	if d := cmp.Diff(want, SlotHours(changes, runs, time.Time{}, slotAt(120))); d != "" {
+		t.Errorf("zero from differs from the first hour (-bounded +zero):\n%s", d)
+	}
+	if got := SlotHours(nil, nil, time.Time{}, slotAt(120)); got != nil {
+		t.Errorf("SlotHours without changes or runs = %v, want nil", got)
+	}
+}
