@@ -612,3 +612,40 @@ read-only and refuses a schema that is not the one its own build expects:
 - Newer schema (`upgrade fanin and fanind together`): the CLI is older than the database. Upgrade `fanin`.
 
 Install `fanin` and `fanind` from the same build, so a rollback of the binaries never meets a schema it refuses.
+
+## Backup and restore
+
+The store is one SQLite file in WAL mode. Never copy it with `cp` while `fanind` runs: the copy can miss the
+`-wal` file and be inconsistent. Take a backup with the CLI instead; it is safe while `fanind` runs:
+
+```sh
+fanin --config /etc/fanin backup                       # /var/lib/fanin/backups/fanin-<UTC time>.db
+fanin --config /etc/fanin backup --dir /srv/b --keep 30
+```
+
+- `fanin backup` opens the store read-only, writes a consistent copy with `VACUUM INTO`, checks it with
+  `PRAGMA integrity_check` and only then renames it to `fanin-<UTC time>.db` (for example
+  `fanin-20261205T030405Z.db`). A failed backup leaves no file.
+- `--dir` defaults to `backups/` next to the store file. `--keep N` (default 7, at least 1) then deletes all but
+  the newest N `fanin-<UTC time>.db` files in that directory; other files there are left alone.
+- `fanin-backup.timer` runs it daily, and after a missed run at the next boot (`Persistent=true`); see
+  [Install](install.md#enable-the-unit). Copy the backups off the host yourself if you need that.
+- Before `fanind` applies pending migrations it writes `<store>.pre-<from>-to-<to>.bak` next to the store (for
+  example `fanin.db.pre-41-to-42.bak`). If that backup fails, no migration runs and `fanind` does not start. Delete
+  old `.bak` files by hand once the new version runs well.
+- On every start `fanind` runs `PRAGMA quick_check`. A damaged file stops the start with
+  `store: corrupt data: <file>: ...; stop fanind and restore a backup, see
+  docs/user/operation.md#backup-and-restore`.
+
+Restore a backup (a `fanin-*.db` or a `.pre-*.bak`):
+
+```sh
+sudo systemctl stop fanind
+sudo -u fanin cp /var/lib/fanin/backups/fanin-20261205T030405Z.db /var/lib/fanin/fanin.db
+sudo rm -f /var/lib/fanin/fanin.db-wal /var/lib/fanin/fanin.db-shm
+sudo systemctl start fanind
+```
+
+Remove the `-wal` and `-shm` files: they belong to the replaced database, and SQLite would apply the old WAL to the
+restored file. Everything written after the backup's time is lost. A `.pre-*.bak` holds the older schema, so restore it only together with the `fanind` build that
+matches it.

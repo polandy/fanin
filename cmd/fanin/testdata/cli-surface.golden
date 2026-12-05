@@ -2,6 +2,7 @@
 
 commands:
   answer
+  backup
   config
   decision
   deploy
@@ -27,6 +28,8 @@ flags (file function: --name kind):
 cmd_answer.go runAnswer: --question string
 cmd_answer.go runAnswer: --revision int64
 cmd_answer.go runAnswer: --text string
+cmd_backup.go runBackup: --dir string
+cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
 cmd_decision.go runDecisionList: --open bool
 cmd_decision.go runDecisionOverturn: --text string
