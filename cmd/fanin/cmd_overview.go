@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -93,6 +94,10 @@ func renderBoard(b wire.BoardProject) string {
 // renderDecisions renders the project's open worker decisions with the commands that review them (SCENARIOS OA-42).
 func renderDecisions(ds []wire.Decision, project string) string {
 	var lines []string
+	// A stable sort keeps the daemon's order inside each group.
+	ds = slices.SortedStableFunc(slices.Values(ds), func(a, b wire.Decision) int {
+		return cmp.Compare(boolRank(b.Important), boolRank(a.Important))
+	})
 	for _, d := range ds {
 		if d.Project != project || d.State != string(model.DecisionOpen) {
 			continue
@@ -101,8 +106,12 @@ func renderDecisions(ds []wire.Decision, project string) string {
 		if d.Chosen >= 1 && d.Chosen <= len(d.Options) {
 			chosen = d.Options[d.Chosen-1].Label
 		}
-		lines = append(lines, fmt.Sprintf("%s %s: %s -> %s (%s); fanin decision confirm %s | overturn %s --text ...",
-			d.ID, d.TaskID, d.Question, chosen, d.Why, d.ID, d.ID))
+		line := fmt.Sprintf("%s %s: %s -> %s (%s); fanin decision confirm %s | overturn %s --text ...",
+			d.ID, d.TaskID, d.Question, chosen, d.Why, d.ID, d.ID)
+		if d.Important {
+			line = decisionImportant + " " + line
+		}
+		lines = append(lines, line)
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%sworker decisions to review (%d):\n", overviewIndent, len(lines))
@@ -113,6 +122,13 @@ func renderDecisions(ds []wire.Decision, project string) string {
 		sb.WriteString(overviewIndent + overviewIndent + l + "\n")
 	}
 	return sb.String()
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func taskLines(tasks []wire.BoardTask) []string {

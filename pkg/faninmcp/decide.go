@@ -5,18 +5,58 @@ import (
 	"strings"
 )
 
-// NonRoutineClasses are the questions a worker never decides itself: it asks the owner with fanin_ask. The worker
-// prompt and the validation of fanin_decide both read this list.
-var NonRoutineClasses = []string{
-	"the change would leave the task's stated scope, or contradict its spec or an earlier owner decision",
-	"a wrong decision needs costly rework",
-	"it touches secrets, credentials, deletion of data, a release or a deploy",
-	"it changes a public API, schema or stored format incompatibly",
-	"you have no clear recommendation",
+// Keys of the owner-only question classes; fanin_ask names one in its class argument.
+const (
+	ClassSecret       = "secret"
+	ClassDelete       = "delete"
+	ClassRelease      = "release"
+	ClassDeploy       = "deploy"
+	ClassIrreversible = "irreversible"
+)
+
+// NonRoutineClass is a question only the owner answers.
+type NonRoutineClass struct {
+	Key  string
+	Text string
+}
+
+// NonRoutineClasses are the questions a worker never decides itself: it asks the owner with fanin_ask. Every other
+// question it decides and records with fanin_decide. The worker prompts, fanin_ask and fanin_decide read this list.
+var NonRoutineClasses = []NonRoutineClass{
+	{ClassSecret, "it needs a secret or credential"},
+	{ClassDelete, "it deletes data"},
+	{ClassRelease, "it is a release"},
+	{ClassDeploy, "it is a prod deploy"},
+	{ClassIrreversible, "it is an irreversible step outside your worktree"},
 }
 
 // NonRoutineText renders NonRoutineClasses as one sentence part.
-func NonRoutineText() string { return strings.Join(NonRoutineClasses, "; ") }
+func NonRoutineText() string {
+	texts := make([]string, 0, len(NonRoutineClasses))
+	for _, c := range NonRoutineClasses {
+		texts = append(texts, c.Text)
+	}
+	return strings.Join(texts, "; ")
+}
+
+// NonRoutineKeys renders the class keys for a tool description.
+func NonRoutineKeys() string {
+	keys := make([]string, 0, len(NonRoutineClasses))
+	for _, c := range NonRoutineClasses {
+		keys = append(keys, c.Key)
+	}
+	return strings.Join(keys, ", ")
+}
+
+// IsNonRoutine reports whether key names an owner-only class.
+func IsNonRoutine(key string) bool {
+	for _, c := range NonRoutineClasses {
+		if c.Key == key {
+			return true
+		}
+	}
+	return false
+}
 
 // DecideRefusalHint tells the worker what to do with a question fanin_decide refuses.
 const DecideRefusalHint = "ask the owner with fanin_ask instead"
@@ -26,11 +66,12 @@ func DecidePath(run string) string { return "/api/v1/runs/" + url.PathEscape(run
 
 // Decide is the input of fanin_decide: a routine question the worker decided with its own recommendation.
 type Decide struct {
-	Question string      `json:"question" jsonschema:"the routine question, with the context the owner needs to review it"`
-	Options  []AskOption `json:"options" jsonschema:"2 to 4 answers you considered"`
-	Chosen   int         `json:"chosen" jsonschema:"the number of the option you took, counted from 1"`
-	Why      string      `json:"why" jsonschema:"one line on why you took it"`
-	Routine  bool        `json:"routine" jsonschema:"true confirms that none of the non-routine classes applies; otherwise use fanin_ask"`
+	Question  string      `json:"question" jsonschema:"the routine question, with the context the owner needs to review it"`
+	Options   []AskOption `json:"options" jsonschema:"2 to 4 answers you considered"`
+	Chosen    int         `json:"chosen" jsonschema:"the number of the option you took, counted from 1"`
+	Why       string      `json:"why" jsonschema:"one line on why you took it"`
+	Routine   bool        `json:"routine" jsonschema:"true confirms that none of the owner-only classes applies; otherwise use fanin_ask"`
+	Important bool        `json:"important,omitempty" jsonschema:"true flags a decision the owner should review first: scope, a spec contradiction, costly rework, an incompatible API or schema change, or no clear recommendation"`
 }
 
 // DecideAnswer is fanind's answer to a decide call.

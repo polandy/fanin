@@ -13,6 +13,7 @@ type Decision struct {
 	Options    []Option  `json:"options"`
 	Chosen     int       `json:"chosen"`
 	Why        string    `json:"why"`
+	Important  bool      `json:"important,omitempty"`
 	State      string    `json:"state"`
 	Text       string    `json:"text,omitempty"`
 	FollowUp   string    `json:"follow_up,omitempty"`
@@ -20,7 +21,7 @@ type Decision struct {
 	ResolvedAt time.Time `json:"resolved_at,omitzero"`
 }
 
-// Decisions is the body of GET /api/v1/decisions, oldest first.
+// Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
 type Decisions struct {
 	Decisions []Decision `json:"decisions"`
 }

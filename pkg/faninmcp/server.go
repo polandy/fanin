@@ -73,7 +73,9 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 	})
 	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolAsk,
-		Description: "Ask the owner a decision you cannot make yourself and wait for the answer; it may take hours. " +
+		Description: "Ask the owner and wait for the answer; it may take hours. Only for a question of an owner-only " +
+			"class: " + NonRoutineText() + "; name it in class (" + NonRoutineKeys() + "). Any other question you " +
+			"decide yourself with fanin_decide; fanin_ask opens no question for it. " +
 			"Give 2 to 4 options and the number of the one you recommend. Use it instead of asking in your reply " +
 			"text. The answer is the picked option, the owner's free text when allow_text is true, or a note " +
 			"that fanin closed the question; then decide yourself or report blocked.",
@@ -88,7 +90,8 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Name: ToolDecide,
 		Description: "Record a routine question you decided yourself with your own recommendation, and go on without " +
 			"waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. " +
-			"Never use it when: " + NonRoutineText() + "; then use fanin_ask.",
+			"Decide every question yourself except: " + NonRoutineText() + "; those use fanin_ask. Set important for " +
+			"scope, a spec contradiction, costly rework, an incompatible API or schema change or no clear recommendation.",
 	}, "Record a routine decision", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Decide) (*mcp.CallToolResult, any, error) {
 		res, err := c.Decide(ctx, in)
 		if err != nil {
