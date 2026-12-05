@@ -97,8 +97,11 @@ func TestUIR09MigrationDropsRunUsageEvents(t *testing.T) {
 			('token_usage', 'alpha', 't1', 'r1', 2, '250 tokens'),
 			('token_usage', 'alpha', 't1', '', 3, 'pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)'),
 			('task_created', 'alpha', 't1', '', 4, 'x')`,
-		`INSERT INTO tasks (id, project, title, shape, state, created_at, updated_at) VALUES ('t1', 'alpha', 'x', 'pr', 'running', 1, 1)`,
-		`INSERT INTO runs (id, task_id, number, state, total_tokens, started_at) VALUES ('r1', 't1', 1, 'working', 250, 1)`,
+		`INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task, after_ids, owner_model, project_model,
+			picked_model, created_at, updated_at) VALUES ('t1', 'alpha', 'x', '', 'pr', 'running', 0, '', '', '', '', 1, 1)`,
+		`INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
+			output_tokens, total_tokens, state, result, started_at, ended_at)
+			VALUES ('r1', 't1', 1, 0, '', '', 0, 0, 0, 0, 0, 250, 'working', '', 1, 0)`,
 	} {
 		if _, err := old.db.ExecContext(ctx, q); err != nil {
 			t.Fatalf("seed: %v\n%s", err, q)
