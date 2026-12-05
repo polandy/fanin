@@ -18,6 +18,7 @@ const (
 	flagCommit    = "--commit"
 	flagLogFailed = "--log-failed"
 	runID         = 4711
+	notJSON       = "not json"
 )
 
 var (
@@ -43,7 +44,7 @@ func TestLatestRun(t *testing.T) {
 	}{
 		{"DR-2_no_run_yet_is_not_found", testutil.Reply{Stdout: `[]`}, forge.ErrNotFound},
 		{"DR-2_network_failure", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
-		{"DR-2_unreadable_answer", testutil.Reply{Stdout: `not json`}, nil},
+		{"DR-2_unreadable_answer", testutil.Reply{Stdout: notJSON}, nil},
 		{"DR-2_zero_run_id", testutil.Reply{Stdout: `[{"databaseId":0}]`}, nil},
 	}
 	for _, tc := range cases {
@@ -161,7 +162,7 @@ func TestRuns(t *testing.T) {
 		want  error
 	}{
 		{"GH-29_network_failure", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
-		{"GH-29_unreadable_answer", testutil.Reply{Stdout: `not json`}, forge.ErrUnreadable},
+		{"GH-29_unreadable_answer", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
 		{"GH-29_run_without_status", testutil.Reply{Stdout: `[{"updatedAt":"2026-11-25T10:00:00Z"}]`}, forge.ErrUnreadable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

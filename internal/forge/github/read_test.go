@@ -333,7 +333,7 @@ func TestCommits(t *testing.T) {
 	})
 	t.Run("MG-6_an_unreadable_answer_is_an_error", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "not json"})
+		r.Expect(argv, testutil.Reply{Stdout: notJSON})
 		if _, err := c.Commits(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("Commits = %v, want ErrUnreadable", err)
 		}
