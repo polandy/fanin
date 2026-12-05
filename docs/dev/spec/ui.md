@@ -71,6 +71,26 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`).
 
+## Focus, dialogs and names (SCENARIOS UI-R14a)
+
+- **Drawer.** The task drawer is a `<dialog>` labelled by its title. On the desktop it opens non-modal (`show()`), so the
+  graph stays usable beside it; the phone sheet opens modal (`showModal()`) over a backdrop, and a tap on the backdrop
+  closes it. Opening it, or picking another node while it is open, moves focus to the title; Esc and the close button
+  close it and give focus back to the node (or the phone row's button), and to `main` when that node is gone.
+- **Review pass.** `#needs` stays a routed page (UI-R13b), not a dialog. Entering it moves focus to the item heading,
+  and every repaint that takes focus from inside it does the same; Esc or the phone's close button gives focus back to
+  the control that opened it ("Needs you", "Review all"), or `main` when that control is gone. Focus never lands on a
+  hidden button.
+- **Names.** A pipeline node's accessible name comes from its content: the visible title first, then state and id (and
+  "blocks n") from visually hidden text; the pill and the ring only repeat that and are hidden from assistive tech.
+  The phone tab reads "Now 3 need you". Nodes are inserted in reading order: each lane head, then its nodes by column,
+  top to bottom.
+- **Skip link and titles.** "Skip to content" is the first tab stop and moves focus to `main` without a route change.
+  Every view sets `document.title` to `(n) <View> · fanin` with the owner counter (no prefix at zero); the task page
+  uses the task title.
+- **Gate.** `scripts/render/a11y.test.js` runs axe-core (exact version in `package.json`) on every view of the render
+  fixture at 1280 px and on the phone views at 390 px, the drawer open included, and fails on any violation.
+
 ## Confirmation and answers (SCENARIOS UI-R07)
 
 `confirm.js` holds the one confirmation and the one answer pattern; every view uses them.
@@ -178,6 +198,7 @@ also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or 
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
 `scripts/render/waiting.test.js`: a queued task shows `waiting.short` in its row and `waiting.text` in the drawer, the lane head shows `why_nothing`, and "Starts on the next tick" appears only for a task without a reason (UI-R15).
+`scripts/render/a11y.test.js`: axe-core over every fixture view (desktop and phone) with zero violations; the drawer as a dialog (focus to its title, Esc, focus back to the node), focus into and out of the review pass, the tab counter text, node names, DOM order, the skip link and the per-view titles (UI-R14a).
 `scripts/render/review.test.js`: review mode in a real browser against a stub daemon: queue order and count, auto-advance after an action, later and the end state, items resolved elsewhere and appended, keys, swipe, exact view restore (UI-15).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
