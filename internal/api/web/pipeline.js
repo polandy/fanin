@@ -268,6 +268,7 @@ const Pipeline = (() => {
     const then = Date.parse(iso);
     if (!then) return '';
     const min = Math.max(0, Math.floor((nowMs - then) / 60000));
+    if (min < 1) return 'just now';
     if (min < 60) return min + ' min ago';
     if (min < 1440) return Math.floor(min / 60) + ' h ago';
     return Math.floor(min / 1440) + ' d ago';

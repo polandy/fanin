@@ -342,3 +342,23 @@ input, textarea, select { font-size: max(16px, 1rem); }
   .tp-ev { grid-template-columns: minmax(0, 1fr) auto; }
   .tp-ev .tp-detail { grid-column: 1 / -1; }
 }
+
+/* decisions */
+.dsec > h3, .dsec > summary { margin: 1rem 0 .4rem; font-size: .95rem; font-weight: 700; color: var(--fg); }
+.dsec > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; }
+.dcard { font-size: 15px; overflow-wrap: anywhere; }
+.dcard p { margin: .3rem 0; }
+.dmeta { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; font-size: 13px; color: var(--muted); }
+.dmeta .pill { font-size: 13px; }
+.dproj { border-left: 4px solid var(--pc); padding-left: 6px; color: var(--fg); font-weight: 600; }
+.dcard a, .dcard button { min-height: 24px; }
+.dcard a { display: inline-flex; align-items: center; }
+.dq { font-weight: 600; }
+.dchose .pill { color: var(--fg); background: var(--line); }
+.dreview button { text-align: center; }
+@media (max-width: 600px) {
+  .dreview { flex-direction: column; }
+}
+@media (pointer: coarse), (max-width: 860px) {
+  .dcard a, .dcard button, .dsec > summary { min-height: 44px; }
+}
