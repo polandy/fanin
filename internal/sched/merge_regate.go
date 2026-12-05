@@ -22,6 +22,10 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 			return mergeEnd{moved: true}, "", true
 		case res.Verdict.IsGreen():
 			return mergeEnd{}, res.Head, false
+		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "" && res.Head != j.goHead:
+			return mergeEnd{moved: true}, "", true
+		case res.Wait == gate.WaitNoChecks && res.Head != "":
+			return mergeEnd{}, res.Head, false // the go was for a Gitea PR without CI (GT-8, MG-20)
 		case res.Verdict == gate.Pending:
 			return mergeEnd{pending: true}, "", true
 		}

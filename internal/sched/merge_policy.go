@@ -1,6 +1,8 @@
 package sched
 
 import (
+	"context"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -22,21 +24,19 @@ const (
 	FilesUnreadDetail = "file list "
 )
 
-// goRule applies merge.policy go to the merge rule auto and note of res: only a PR whose files all match
-// merge.auto_paths still merges on its own, any other waits for a go bound to res.Head.
-func (s *Scheduler) goRule(p config.Project, id model.TaskID, res gate.Result, auto bool, note string,
-	files []string) (bool, string) {
+// goRule applies merge.policy go to the merge rule auto and note: only a PR whose files all match merge.auto_paths
+// still merges on its own, any other waits for a go bound to the verdict's head.
+func goRule(p config.Project, auto bool, note string, files []string) (bool, string) {
 	switch {
 	case auto && autoPaths(p, files):
 		return true, AutoPathsNote
 	case auto:
-		auto, note = false, GoPolicyNote
+		return false, GoPolicyNote
 	}
-	s.bindReady(id, res.Head)
 	return auto, note
 }
 
-// bindReady marks head as the one the ready verdict of task id is for; a standing go for another head is dropped.
+// bindReady marks head as the one the green verdict of task id is for; a standing go for another head is dropped.
 func (s *Scheduler) bindReady(id model.TaskID, head string) {
 	if g := s.goHead[id]; g != "" && g != head {
 		delete(s.goAgain, id)
@@ -47,6 +47,21 @@ func (s *Scheduler) bindReady(id model.TaskID, head string) {
 		return
 	}
 	s.readyHead[id] = head
+}
+
+// ownerGo applies the owner's go on task id: a PR task's go is for the head of the ready verdict.
+func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID) error {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s for its go: %w", id, err)
+	}
+	if h := s.readyHead[id]; h != "" && task.Shape != model.ShapeAnalysis {
+		s.goHead[id] = h
+	}
+	if err := s.closeGated(ctx, id); err != nil {
+		return err
+	}
+	return s.startMerge(ctx, p, id, false)
 }
 
 // needsFiles reports whether the gate reads the PR's changed files with a final verdict v: a green analysis PR
