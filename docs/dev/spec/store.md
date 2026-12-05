@@ -63,7 +63,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `CreateRun` | `run_started` |
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
-| `SetRunBudget` | `token_usage` |
+| `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
 | `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
 | `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |

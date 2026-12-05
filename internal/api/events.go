@@ -41,8 +41,27 @@ func cursor(r *http.Request) (int64, error) {
 	return n, nil
 }
 
+// pageLimit reads ?limit=N, the events one replay sends before the page event: the default wire.EventPageSize,
+// at most wire.EventPageMax.
+func pageLimit(raw string) (int, error) {
+	if raw == "" {
+		return wire.EventPageSize, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("limit %q is not a page size; pass limit=<n> with n >= 1 (at most %d)", raw,
+			wire.EventPageMax)
+	}
+	return min(n, wire.EventPageMax), nil
+}
+
 func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 	last, err := cursor(r)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
+		return
+	}
+	limit, err := pageLimit(r.URL.Query().Get("limit"))
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 		return
@@ -59,8 +78,8 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
-	for {
-		events, err := src.EventsAfter(ctx, last, eventBatch)
+	for sent := 0; ; {
+		events, err := src.EventsAfter(ctx, last, min(eventBatch, limit-sent))
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -74,8 +93,24 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 			}
 			last = ev.Seq
 		}
+		sent += len(events)
 		if len(events) > 0 {
 			flusher.Flush()
+		}
+		if sent == limit {
+			more, err := src.EventsAfter(ctx, last, 1)
+			if err != nil {
+				if ctx.Err() == nil {
+					s.Logger().ErrorContext(ctx, "api: read events", "after", last, "err", err)
+				}
+				return
+			}
+			if len(more) > 0 {
+				writePage(w, last)
+				flusher.Flush()
+				return
+			}
+			sent = 0
 		}
 		if len(events) == eventBatch {
 			continue
@@ -105,4 +140,10 @@ func writeEvent(w http.ResponseWriter, ev model.Event) error {
 		return fmt.Errorf("write event %d: %w", ev.Seq, err)
 	}
 	return nil
+}
+
+// writePage ends a replay: the next cursor, and a retry hint so an EventSource reconnects at once.
+func writePage(w http.ResponseWriter, next int64) {
+	data, _ := json.Marshal(wire.EventPage{Next: next})
+	_, _ = fmt.Fprintf(w, "retry: 100\nid: %d\nevent: %s\ndata: %s\n\n", next, wire.EventPageType, data)
 }
