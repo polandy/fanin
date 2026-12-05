@@ -106,9 +106,10 @@ func (s *Scheduler) checkHead(ctx context.Context, p config.Project, run model.R
 				return
 			}
 			if err == nil {
+				delete(s.headReads, run.TaskID)
 				err = s.headRead(ctx, p, run, pr, head)
 			} else {
-				err = s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+				err = s.headUnreadable(ctx, p, run, ref, err)
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: check the head of %s of %s: %w", ref, run.TaskID, err))

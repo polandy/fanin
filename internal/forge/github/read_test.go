@@ -123,7 +123,10 @@ func TestPRUnreadable(t *testing.T) {
 	}{
 		{"GH-5_pr_not_found", testutil.Reply{ExitCode: 1, Stderr: "GraphQL: Could not resolve to a PullRequest"}, forge.ErrNotFound},
 		{"GH-5_pr_network_failure", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
-		{"GH-5_pr_view_fails", testutil.Reply{ExitCode: 4, Stderr: "gh: To get started with GitHub CLI, please run: gh auth login"}, nil},
+		{"GH-5_pr_view_fails", testutil.Reply{ExitCode: 4, Stderr: "gh: To get started with GitHub CLI, please run: gh auth login"}, forge.ErrAuth},
+		{"GH-28_pr_graphql_error", testutil.Reply{ExitCode: 1, Stderr: "GraphQL: Something went wrong while executing your query."}, forge.ErrNetwork},
+		{"GH-28_pr_http_500", testutil.Reply{ExitCode: 1, Stderr: "HTTP 500: Internal Server Error"}, forge.ErrNetwork},
+		{"GH-28_pr_bad_credentials", testutil.Reply{ExitCode: 1, Stderr: "HTTP 401: Bad credentials"}, forge.ErrAuth},
 		{"GH-5_empty_json", testutil.Reply{Stdout: ""}, forge.ErrUnreadable},
 		{"GH-5_broken_json", testutil.Reply{Stdout: `{"number": 42,`}, forge.ErrUnreadable},
 		{"GH-5_trailing_json", testutil.Reply{Stdout: marshal(t, prDoc()) + "{}"}, forge.ErrUnreadable},

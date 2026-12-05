@@ -14,6 +14,8 @@ var (
 	ErrNetwork = errors.New("forge: network failure")
 	// ErrNotFound is a repo, PR or branch the forge does not know.
 	ErrNotFound = errors.New("forge: not found")
+	// ErrAuth is a forge that refuses the credentials: a retry cannot help, the owner must fix the login or token.
+	ErrAuth = errors.New("forge: authentication failed")
 	// ErrUnreadable is an answer that cannot be parsed or misses a required field.
 	ErrUnreadable = errors.New("forge: unreadable answer")
 	// ErrChecksUnreadable is a readable PR whose checks or statuses cannot be read; a gate reads it as pending.
@@ -241,4 +243,10 @@ type Artifacts interface {
 	Artifact(ctx context.Context, repo, sha, name string) (Artifact, error)
 	// DownloadArtifact unpacks a into dir, which it creates.
 	DownloadArtifact(ctx context.Context, repo string, a Artifact, dir string) error
+}
+
+// Transient reports whether a forge read that failed with err may succeed when read again: a network failure or a
+// forge-side 5xx. Auth, not found and every unclassified error are permanent.
+func Transient(err error) bool {
+	return errors.Is(err, ErrNetwork)
 }

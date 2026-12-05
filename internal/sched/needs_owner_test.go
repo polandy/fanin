@@ -87,7 +87,7 @@ func TestNeedsOwnerAsks(t *testing.T) {
 			want: worked, text: "a1 is needs_owner: blocked a1-1: no access to the repo"},
 		{name: "OA-16_FP-6_a_gate_error_offers_retry_gate",
 			run: func(r *mergeRig) model.Run {
-				r.f.prs, r.f.errs = nil, []error{forge.ErrNetwork}
+				r.f.prs, r.f.errs = nil, []error{forge.ErrAuth}
 				run := r.startPR("a1", "")
 				r.report(run, donePR)
 				return run
@@ -135,7 +135,7 @@ func TestNeedsOwnerAsks(t *testing.T) {
 func TestNeedsOwnerAnswers(t *testing.T) {
 	t.Run("OA-17_retry_gate_gates_the_PR_again_and_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), forge.PR{}, greenPR())
-		r.f.errs = []error{forge.ErrNetwork}
+		r.f.errs = []error{forge.ErrAuth}
 		svc := r.withOwner()
 		r.start()
 		run := r.startPR("a1", "")
