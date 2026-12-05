@@ -166,3 +166,29 @@ func TestUIR13SlotsNote(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS UI-R13: a red gate names its real cause, not always CI red.
+func TestUIR13RedGateKind(t *testing.T) {
+	tests := []struct {
+		summary string
+		kind    string
+		reason  string
+	}{
+		{"RED: review: not ready", wire.AttentionReviewOpen, "Review not ready yet: the reviewer or the worker continues"},
+		{"RED: no review for head abc123", wire.AttentionReviewOpen, "Review not ready yet: the reviewer or the worker continues"},
+		{"RED: CONFLICTING", wire.AttentionConflict, "Merge conflict: the worker rebases"},
+		{"RED: failed: checks failure", wire.AttentionCIRed, "CI red: the worker fixes it"},
+		{"RED: something the gate never said", wire.AttentionCIRed, "CI red: the worker fixes it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.summary, func(t *testing.T) {
+			task := wire.Task{ID: "a", State: string(model.TaskGating),
+				GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed), Summary: tt.summary}}
+			got := attentionOf(task, &wire.Snapshot{}, nil)
+			want := &wire.Attention{Kind: tt.kind, Reason: tt.reason}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("attentionOf mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

@@ -272,3 +272,11 @@ test('UI-R13 an open question wins over blocked in the pill', () => {
   const L = Pipeline.layout(snapOf(['p'], [task('a', 'p', 'running'), blocked]));
   assert.strictEqual(Pipeline.pillState(L.byId.get('b'), L.byId), 'asks');
 });
+
+test('UI-R13 pillState names the red cause and one table holds the labels', () => {
+  const red = (id, kind) => ({ ...task(id, 'p', 'gating'), attention: { kind, owner: false } });
+  const L = Pipeline.layout(snapOf(['p'], [red('a', 'review_open'), red('b', 'conflict'), red('c', 'ci_red')]));
+  assert.deepStrictEqual(['a', 'b', 'c'].map((id) => Pipeline.pillState(L.byId.get(id), L.byId)), ['reviewing', 'conflict', 'fixing']);
+  assert.deepStrictEqual(Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, v]) => [k, [v.label, v.color]])),
+    { review_open: ['review open', 'gating'], conflict: ['conflict', 'paused'], ci_red: ['CI red', 'failed'] });
+});

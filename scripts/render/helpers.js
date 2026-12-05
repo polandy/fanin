@@ -22,6 +22,12 @@ const task = (id, project, state, extra = {}) => ({
   id, project, title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3, created_at: at(0), ...extra,
 });
 
+// redGateTasks is one gating task per kind of red gate, with the summaries the gate writes (internal/gate/github.go).
+const redGateTasks = (project = 'p') => [
+  ['g-review', 'RED: review: not ready'], ['g-conflict', 'RED: CONFLICTING'], ['g-ci', 'RED: failed: checks failure'],
+].map(([id, summary], i) => task(id, project, 'gating', { pr: 40 + i, created_at: at(30 + i),
+  gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 40 + i, head: 'abc1234def5678', summary } }));
+
 const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] });
 
 // withStages gives each task without a stage the stage and attention the daemon would deliver (internal/api/attention.go
@@ -201,5 +207,5 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
+  apiError, at, task, redGateTasks, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
 };
