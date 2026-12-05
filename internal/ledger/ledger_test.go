@@ -1,0 +1,154 @@
+package ledger_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/ledger"
+	"github.com/polandy/fanin/internal/model"
+)
+
+func blk(id string, class model.BlockerClass, status model.BlockerStatus) model.Blocker {
+	return model.Blocker{ID: id, Class: class, Summary: id, Evidence: "a.go:1", Acceptance: "fixed", Status: status}
+}
+
+func open(id string) model.Blocker { return blk(id, model.BlockerMustFix, model.BlockerOpen) }
+func done(id string) model.Blocker { return blk(id, model.BlockerMustFix, model.BlockerDone) }
+
+func ids(bs []model.Blocker) []string {
+	var out []string
+	for _, b := range bs {
+		out = append(out, b.ID)
+	}
+	return out
+}
+
+// see SCENARIOS OC-26
+func TestApplyBudget(t *testing.T) {
+	tests := []struct {
+		name        string
+		prev        []model.Blocker
+		st          model.BlockerProgress
+		reported    []model.Blocker
+		wantCounted bool
+		want        model.BlockerProgress
+		wantEsc     ledger.Escalation
+	}{
+		{name: "OC-26_round_one_is_the_baseline", reported: []model.Blocker{open("B1"), open("B2")},
+			want: model.BlockerProgress{Rounds: 1}},
+		{name: "OC-26_a_shrinking_ledger_uses_no_budget", prev: []model.Blocker{open("B1"), open("B2")},
+			st: model.BlockerProgress{Rounds: 1}, reported: []model.Blocker{done("B1"), open("B2")},
+			want: model.BlockerProgress{Rounds: 2}},
+		{name: "OC-26_progress_resets_the_stalled_count", prev: []model.Blocker{open("B1"), open("B2")},
+			st: model.BlockerProgress{Rounds: 2, Stalled: 1}, reported: []model.Blocker{done("B1"), open("B2")},
+			want: model.BlockerProgress{Rounds: 3}},
+		{name: "OC-27_the_same_open_set_counts", prev: []model.Blocker{open("B1")},
+			st: model.BlockerProgress{Rounds: 1}, reported: []model.Blocker{open("B1")}, wantCounted: true,
+			want: model.BlockerProgress{Rounds: 2, Stalled: 1}},
+		{name: "OC-27_two_rounds_without_progress_escalate", prev: []model.Blocker{open("B1")},
+			st: model.BlockerProgress{Rounds: 2, Stalled: 1}, reported: []model.Blocker{open("B1")}, wantCounted: true,
+			want: model.BlockerProgress{Rounds: 3, Stalled: 2}, wantEsc: ledger.EscalationStalled},
+		{name: "OC-27_a_swapped_blocker_is_no_progress", prev: []model.Blocker{open("B1")},
+			st:       model.BlockerProgress{Rounds: 1},
+			reported: []model.Blocker{done("B1"), withDiff(open("B2"))}, wantCounted: true,
+			want: model.BlockerProgress{Rounds: 2, Stalled: 1}},
+		{name: "OC-27_the_sixth_round_with_open_blockers_escalates", prev: []model.Blocker{open("B1"), open("B2")},
+			st: model.BlockerProgress{Rounds: 5}, reported: []model.Blocker{done("B1"), open("B2")},
+			want: model.BlockerProgress{Rounds: 6}, wantEsc: ledger.EscalationCap},
+		{name: "OC-27_the_sixth_round_that_clears_the_ledger_does_not_escalate", prev: []model.Blocker{open("B1")},
+			st: model.BlockerProgress{Rounds: 5}, reported: []model.Blocker{done("B1")},
+			want: model.BlockerProgress{Rounds: 6}},
+		{name: "OC-27_a_clean_round_never_escalates", prev: []model.Blocker{done("B1")},
+			st: model.BlockerProgress{Rounds: 3, Stalled: 1}, reported: []model.Blocker{done("B1")},
+			want: model.BlockerProgress{Rounds: 4, Stalled: 1}},
+		{name: "OC-26_an_unmentioned_open_blocker_stays_open", prev: []model.Blocker{open("B1")},
+			st: model.BlockerProgress{Rounds: 1}, reported: nil, wantCounted: true,
+			want: model.BlockerProgress{Rounds: 2, Stalled: 1}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ledger.Apply(tc.prev, tc.st, tc.reported)
+			if got.Counted != tc.wantCounted {
+				t.Errorf("Counted = %v, want %v", got.Counted, tc.wantCounted)
+			}
+			if diff := cmp.Diff(tc.want, got.Progress); diff != "" {
+				t.Errorf("Progress mismatch (-want +got):\n%s", diff)
+			}
+			if got.Escalate != tc.wantEsc {
+				t.Errorf("Escalate = %q, want %q", got.Escalate, tc.wantEsc)
+			}
+		})
+	}
+}
+
+func withDiff(b model.Blocker) model.Blocker {
+	b.InFixDiff = true
+	return b
+}
+
+// see SCENARIOS OC-25
+func TestApplyLateFindings(t *testing.T) {
+	prev := []model.Blocker{open("B1")}
+	st := model.BlockerProgress{Rounds: 1}
+	tests := []struct {
+		name       string
+		late       model.Blocker
+		wantClass  model.BlockerClass
+		wantDemote bool
+	}{
+		{name: "OC-25_outside_the_fix_diff_becomes_follow_up", late: open("B2"),
+			wantClass: model.BlockerFollowUp, wantDemote: true},
+		{name: "OC-25_in_the_fix_diff_is_admitted", late: withDiff(open("B2")), wantClass: model.BlockerMustFix},
+		{name: "OC-25_critical_is_admitted", late: blk("B2", model.BlockerCritical, model.BlockerOpen),
+			wantClass: model.BlockerCritical},
+		{name: "OC-25_a_quoted_project_rule_is_admitted", late: func() model.Blocker {
+			b := open("B2")
+			b.RuleQuote = "No `_ = f()` on an error that matters."
+			return b
+		}(), wantClass: model.BlockerMustFix},
+		{name: "OC-25_an_owner_decision_outside_the_diff_becomes_follow_up",
+			late:      blk("B2", model.BlockerOwnerDecision, model.BlockerOpen),
+			wantClass: model.BlockerFollowUp, wantDemote: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ledger.Apply(prev, st, []model.Blocker{open("B1"), tc.late})
+			var late model.Blocker
+			for _, b := range got.Ledger {
+				if b.ID == "B2" {
+					late = b
+				}
+			}
+			if late.Class != tc.wantClass {
+				t.Errorf("class of B2 = %q, want %q", late.Class, tc.wantClass)
+			}
+			if got := slices.Contains(got.Demoted, "B2"); got != tc.wantDemote {
+				t.Errorf("B2 demoted = %v, want %v", got, tc.wantDemote)
+			}
+		})
+	}
+	t.Run("OC-25_round_one_admits_every_class", func(t *testing.T) {
+		got := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{open("B1"),
+			blk("B2", model.BlockerOwnerDecision, model.BlockerOpen), blk("B3", model.BlockerFollowUp, model.BlockerOpen)})
+		if len(got.Demoted) != 0 {
+			t.Errorf("Demoted = %v, want none", got.Demoted)
+		}
+		if diff := cmp.Diff([]string{"B2"}, ids(got.Decisions)); diff != "" {
+			t.Errorf("Decisions (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{"B3"}, ids(got.FollowUps)); diff != "" {
+			t.Errorf("FollowUps (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("OC-25_a_known_blocker_keeps_its_class", func(t *testing.T) {
+		got := ledger.Apply(prev, st, []model.Blocker{blk("B1", model.BlockerFollowUp, model.BlockerDone)})
+		if got.Ledger[0].Class != model.BlockerMustFix || got.Ledger[0].Status != model.BlockerDone {
+			t.Errorf("B1 = %+v, want must-fix and done", got.Ledger[0])
+		}
+		if len(got.FollowUps) != 0 {
+			t.Errorf("FollowUps = %v, want none for a known blocker", ids(got.FollowUps))
+		}
+	})
+}
