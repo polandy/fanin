@@ -148,6 +148,9 @@ type harness struct {
 	// storeOpts are added to each reopen of the store; faults, when set, is the write fault the store's hook injects.
 	storeOpts []store.Option
 	faults    *faultState
+	// passAt is the due time of the next pass at the previous wait; passed says a pass ran since (WD-25).
+	passAt time.Time
+	passed bool
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
