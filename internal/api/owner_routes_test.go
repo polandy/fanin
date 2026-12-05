@@ -894,14 +894,15 @@ func TestExpediteRoute(t *testing.T) {
 		_, err := e.c.ExpediteTask(ctx, "t1", why)
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
-	t.Run("OA-32_expedite_with_a_busy_lane_is_a_conflict_naming_the_holder", func(t *testing.T) {
+	t.Run("CH-21_expedite_with_a_busy_lane_queues_instead_of_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
 		task(t, e, "t3", true)
-		_, err := e.c.ExpediteTask(ctx, "t2", why)
-		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
-		if err == nil || !strings.Contains(err.Error(), "t3") {
-			t.Errorf("error = %v, want it to name t3", err)
+		if _, err := e.c.ExpediteTask(ctx, "t2", why); err != nil {
+			t.Fatalf("expedite = %v, want it queued", err)
+		}
+		if got, err := e.st.Task(ctx, "t2"); err != nil || !got.FixLane {
+			t.Errorf("t2 = lane %v %v, want the fix lane", got.FixLane, err)
 		}
 	})
 	t.Run("OA-32_expedite_without_a_reason_is_a_bad_request", func(t *testing.T) {

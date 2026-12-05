@@ -26,6 +26,7 @@ settings:
   max_parallel: 2 # projects/alpha.yaml:7
   max_active_prs: 1 # default
   max_parked_prs: 2 # default
+  fix_lane_slots: 2 # default
   budgets:
     fix_rounds_per_run: 2 # projects/alpha.yaml:9
     rollover_pct: 75 # default

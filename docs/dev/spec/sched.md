@@ -81,8 +81,11 @@ task and the fix lane. A chain task (`after`) has no exemption. An unreadable ta
 the step and spawns nothing.
 
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
-fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slot (`ciFixSlots`), one task at a
-time (`fixLaneBusy`). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past
+`max_parallel`), and `fixLaneBusy` holds a task back once that many other lane tasks run, are gating or are being
+picked; a parked one (paused, `needs_owner`, failed) holds no slot (CH-19, CH-20). Waiting lane tasks start in lane
+order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
+never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 `model.Admit` lets a `high` task through the parked ceiling, and the ceiling reason lists the parked PRs that hold it.

@@ -50,6 +50,7 @@
     "/settings/budgets/max_runs_per_task": "fanin.yaml:11",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
+    "/settings/fix_lane_slots": "default",
     "/settings/forge": "projects/beta.yaml:3",
     "/settings/gate/gitea/max_polls": "projects/beta.yaml:10",
     "/settings/gate/gitea/noci_after_polls": "default",
@@ -103,6 +104,7 @@
       "max_tokens_per_run": 3000000,
       "rollover_pct": 75
     },
+    "fix_lane_slots": 2,
     "forge": "gitea",
     "gate": {
       "gitea": {

@@ -27,7 +27,7 @@ func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.Ta
 		return 0, err
 	}
 	if fixes[id] {
-		return p.MaxParallel + ciFixSlots, nil
+		return p.MaxParallel + laneSlots(p), nil
 	}
 	return p.MaxParallel, nil
 }

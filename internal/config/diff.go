@@ -53,7 +53,7 @@ var topLevel = []struct {
 var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
-	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "budgets": ClassLive,
+	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "budgets": ClassLive,
 	"merge": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 
