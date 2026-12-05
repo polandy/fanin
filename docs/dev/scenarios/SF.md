@@ -1,4 +1,4 @@
-## 45. Stats facts
+## 46. Stats facts
 
 **SF-1**
 - `stats.Derive` turns one task's events, its runs and its ledger rows into one `task_facts` row and one `run_facts`
