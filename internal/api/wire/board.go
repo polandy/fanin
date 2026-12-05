@@ -65,6 +65,9 @@ type BoardProject struct {
 	Gating []BoardGate `json:"gating"`
 	// Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).
 	Failed BoardFailed `json:"failed"`
+	// Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason
+	// (SCENARIOS CH-16).
+	Backlog []BoardTask `json:"backlog"`
 }
 
 // BoardRun is a running task with its latest run; the run fields are empty while no run exists.

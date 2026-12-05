@@ -30,6 +30,8 @@ const (
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
 	detailExpedited     = "in the fix lane"
+	detailDropped       = "dropped from the backlog"
+	detailPromoted      = "queued from the backlog"
 )
 
 // The body shapes a bodyError names.
@@ -74,6 +76,8 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
 	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
+	cmd("POST /api/v1/tasks/{id}/drop", withReason(detailDropped, Owner.Drop))
+	cmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -238,7 +242,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrFixLaneBusy),
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrFixLaneBusy),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):

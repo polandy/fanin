@@ -22,6 +22,8 @@ type TaskRequest struct {
 	Upgrade bool     `json:"upgrade,omitempty"`
 	// FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor string `json:"fix_for,omitempty"`
+	// Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).
+	Backlog bool `json:"backlog,omitempty"`
 }
 
 // VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.
