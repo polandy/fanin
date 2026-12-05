@@ -4,10 +4,11 @@
   "description": "Renders the web UI views from the fixture fanind for the render check (docs/dev/spec/ui.md).",
   "scripts": {
     "test": "node --test pipeline.test.js viewports.test.js",
-    "test:ui": "node --test --test-concurrency=1 selfcheck.test.js confirm.test.js drawer.test.js review.test.js phone.test.js now.test.js needs.test.js ownerview.test.js actions.test.js auth.test.js app-errors.test.js app-requests.test.js waiting.test.js taskpage.test.js freshness.test.js drafts.test.js redgate.test.js",
+    "test:ui": "node --test --test-concurrency=1 selfcheck.test.js a11y.test.js confirm.test.js drawer.test.js review.test.js phone.test.js now.test.js needs.test.js ownerview.test.js actions.test.js auth.test.js app-errors.test.js app-requests.test.js waiting.test.js taskpage.test.js freshness.test.js drafts.test.js redgate.test.js",
     "shoot": "node shoot.js"
   },
   "dependencies": {
+    "axe-core": "4.14.1",
     "playwright": "1.65.1"
   }
 }

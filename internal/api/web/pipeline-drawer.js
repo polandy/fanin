@@ -24,12 +24,28 @@ function pipeSelect(id) {
   pipeSel = id;
   confirmDisarm();
   renderDrawer();
+  pipeFocus(document.getElementById('drawer-title'));
   pipeReveal(id);
+}
+
+// pipeFocus moves focus without scrolling; the drawer and the restore keep their own scroll.
+function pipeFocus(target) {
+  if (target) target.focus({ preventScroll: true });
+}
+
+// pipeFocusNode gives focus back to the node of id, or to the main content when the node is gone or not shown.
+function pipeFocusNode(id) {
+  const sel = '[data-id="' + CSS.escape(id) + '"]';
+  const node = document.querySelector('.node' + sel + ', .mrow' + sel + ' .mgo');
+  pipeFocus(node && node.getClientRects().length ? node : main);
 }
 
 // pipeClose restores the scroll from before the drawer opened, unless the zoom changed meanwhile.
 function pipeClose() {
   const saved = pipeSaved;
+  const closed = pipeSel;
+  const drawer = document.getElementById('drawer');
+  const had = drawer.contains(document.activeElement) || document.activeElement === document.body;
   pipeSel = null;
   pipeSaved = null;
   confirmDisarm();
@@ -39,6 +55,7 @@ function pipeClose() {
     pipe.scrollLeft = saved.left;
     window.scrollTo(saved.x, saved.y);
   }
+  if (closed && had) pipeFocusNode(closed);
 }
 
 // pipeReveal scrolls by the smallest amount that uncovers the node: the page for the viewport, the graph for the drawer.
@@ -179,26 +196,44 @@ function renderDrawer() {
   for (const n of document.querySelectorAll('.node.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
   const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"], .mrow[data-id="' + CSS.escape(pipeSel) + '"]');
   if (node) node.classList.add('sel');
-  drawer.hidden = !t;
+  const fresh = pipeShow(drawer, !!t);
   document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
-  document.getElementById('sheet-bg').hidden = !t;
   if (!t) { drawer.replaceChildren(); return; }
+  const had = drawer.contains(document.activeElement);
   const ps = Pipeline.pillState(t, pipeTasks);
   const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
   drawer.replaceChildren(
-    el('header', { class: 'dh' },
+    el('div', { class: 'dh' },
       el('div', { class: 'handle' }),
       el('div', { class: 'row' },
         el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
         el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : '')),
         el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×')),
-      el('h2', {}, t.title || t.id),
+      el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),
       el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
     el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
+  if (fresh || (had && !drawer.contains(document.activeElement))) pipeFocus(document.getElementById('drawer-title'));
 }
 
-document.getElementById('sheet-bg').addEventListener('click', pipeClose);
+// pipeShow opens the drawer dialog beside the graph on the desktop and as a modal sheet on the phone; it reports
+// whether it opened the dialog now.
+function pipeShow(drawer, open) {
+  const modal = pipePhone();
+  if (drawer.open && (!open || drawer.matches(':modal') !== modal)) drawer.close();
+  if (!open || drawer.open) return false;
+  if (modal) drawer.showModal(); else drawer.show();
+  return true;
+}
+
+const pipeDrawer = document.getElementById('drawer');
+// A click on the sheet's backdrop lands on the dialog itself; the browser's own Escape close goes through pipeClose.
+pipeDrawer.addEventListener('click', (ev) => {
+  const r = pipeDrawer.getBoundingClientRect();
+  const out = ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  if (ev.target === pipeDrawer && out) pipeClose();
+});
+pipeDrawer.addEventListener('cancel', (ev) => { ev.preventDefault(); if (!review) pipeClose(); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && pipeSel !== null && !review) pipeClose(); });

@@ -117,13 +117,13 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('the tab bar has Now, Projects and Hosts only with host data; 13 px labels, icons', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 3', 'Projects']);
+      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 3 need you', 'Projects']);
       assert.strictEqual(await page.locator('.tabbar a:visible .tab-icon').count(), 2);
       assert.strictEqual(await page.locator('.tabbar a .tab-label').first().evaluate((n) => getComputedStyle(n).fontSize), '13px');
       live.snap = () => H.snapshotOf({ hosts: [{ name: 'h1', state: 'up' }] });
       await page.reload();
       await page.waitForSelector('.now');
-      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 0', 'Projects', 'Hosts']);
+      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 0 need you', 'Projects', 'Hosts']);
     } finally { live.snap = snapshotOf; await context.close(); }
   });
 
