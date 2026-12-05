@@ -16,6 +16,8 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 	res, err := s.readGate(ctx, j)
 	if err == nil {
 		switch {
+		case res.Verdict.IsGreen() && res.Draft:
+			return mergeEnd{draft: true}, "", true
 		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
 			return mergeEnd{moved: true}, "", true
 		case res.Verdict.IsGreen():

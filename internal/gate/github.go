@@ -70,6 +70,7 @@ func GitHub(pr forge.PR, t Target) Result {
 		return res
 	}
 	res := green(Green, pr.Title, pr.HeadSHA)
+	res.Draft = pr.Draft
 	res.Reviewer, res.Advisory = ReviewContext, adv
 	return res
 }
