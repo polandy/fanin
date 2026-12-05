@@ -45,8 +45,8 @@ type fakeReviewer struct {
 	verdict model.ReviewVerdict
 	// blockers are the blockers the i-th review returns; a review past the list returns none.
 	blockers [][]model.Blocker
-	hold    chan struct{}
-	held    chan struct{}
+	hold     chan struct{}
+	held     chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
