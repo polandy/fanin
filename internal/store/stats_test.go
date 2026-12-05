@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -259,7 +260,7 @@ func TestStatsStoreFailures(t *testing.T) {
 			t.Error("RunFacts on a closed store = nil, want an error")
 		}
 	})
-	for _, table := range []string{"stats_state", "stats_dirty", "task_facts", "run_facts", "events", "runs", statsLedgerTable} {
+	for _, table := range append(strings.Fields("stats_state stats_dirty task_facts run_facts events runs"), statsLedgerTable) {
 		t.Run("SF-5_an_unreadable_"+table+"_fails_the_update", func(t *testing.T) {
 			s := statsRig(t)
 			if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+table+` RENAME TO `+table+`_gone`); err != nil {
