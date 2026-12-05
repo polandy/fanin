@@ -64,6 +64,13 @@ func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.A
 	return ack, err
 }
 
+// WidenScope calls POST /api/v1/tasks/{id}/scope with the globs to add to allowed_paths (SCENARIOS SC-3).
+func (c *Client) WidenScope(ctx context.Context, task string, add []string, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/scope", wire.ScopeRequest{Add: add, Reason: reason}, &ack)
+	return ack, err
+}
+
 // ExpediteTask calls POST /api/v1/tasks/{id}/expedite with the owner's reason (SCENARIOS OA-32).
 func (c *Client) ExpediteTask(ctx context.Context, task, reason string) (wire.Ack, error) {
 	var ack wire.Ack

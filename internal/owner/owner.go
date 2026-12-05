@@ -178,6 +178,9 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 
 // AskRun asks a run's tool question once and supersedes the run's other open tool questions (see SCENARIOS AW-24).
 func (s *Service) AskRun(ctx context.Context, q model.OwnerQuestion) (string, error) {
+	if err := scopeQuestionPaths(q); err != nil {
+		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
+	}
 	id, err := s.askOnce(ctx, q, SupersededQuestionAnswer)
 	if err != nil {
 		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
@@ -227,7 +230,7 @@ func (s *Service) askOnce(ctx context.Context, q model.OwnerQuestion, superseded
 // sameQuestion reports whether open asks what q asks.
 func sameQuestion(open, q model.OwnerQuestion) bool {
 	return open.Question == q.Question && slices.Equal(open.Options, q.Options) && open.AllowText == q.AllowText &&
-		open.Recommended == q.Recommended
+		open.Recommended == q.Recommended && slices.Equal(open.WidenPaths, q.WidenPaths)
 }
 
 // WaitAnswer blocks until question id is closed and returns it; a canceled ctx leaves it open (see SCENARIOS AW-24).
@@ -329,6 +332,11 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		}
 		if err := closeRunPermissions(ctx, tx, q); err != nil {
 			return err
+		}
+		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
+			if err := widenScopeTx(ctx, tx, task, q.WidenPaths, answeredDetail+" question "+q.ID); err != nil {
+				return err
+			}
 		}
 		err := resumeTaskAt(ctx, tx, q, seen.Revision)
 		if errors.Is(err, store.ErrStaleRevision) {

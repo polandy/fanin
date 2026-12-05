@@ -66,6 +66,8 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_scope.go runTaskScope: --add value
+cmd_task_scope.go runTaskScope: --reason string
 cmd_verify.go runVerify: --app string
 cmd_wait.go runWait: --after int64
 cmd_wait.go runWait: --owner bool

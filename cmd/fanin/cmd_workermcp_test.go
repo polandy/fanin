@@ -36,7 +36,7 @@ func TestWorkerMCP(t *testing.T) {
 		})
 	}
 	t.Run("usage_error_with_arguments", func(t *testing.T) {
-		err := runWorkerMCP(context.Background(), workerGlobals(full), cli.Output{}, []string{"extra"})
+		err := runWorkerMCP(context.Background(), workerGlobals(full), cli.Output{}, []string{argExtra})
 		if !errors.Is(err, cli.ErrUsage) {
 			t.Errorf("runWorkerMCP = %v, want a usage error", err)
 		}
