@@ -207,8 +207,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		r = &headReader{Reader: r, head: head}
 	}
 	tap := &ciTap{Reader: r}
-	r = tap
-	w := gate.NewWatcher(r, s.d.Clock, p.Gate, p.Name, run.TaskID, target)
+	w := gate.NewWatcher(tap, s.d.Clock, p.Gate, p.Name, run.TaskID, target)
 	st := s.gates[run.TaskID]
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseGate, ref, func(ctx context.Context) error {
 		delete(s.busy, run.TaskID)
@@ -222,11 +221,10 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	safego.Go(actx, log, func(ctx context.Context) {
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
-		obs, seen := tap.observation(p.Name, run.TaskID)
 		var files []string
 		var filesErr error
 		if err == nil && step.Final && step.Err == nil && needsFiles(p, task, step.Result.Verdict) {
-			files, filesErr = r.Files(ctx, target.Repo, target.Number)
+			files, filesErr = tap.Files(ctx, target.Repo, target.Number)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {
@@ -237,7 +235,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if s.gone(ctx, run.TaskID) {
 				return
 			}
-			s.recordCI(ctx, p, run, obs, seen)
+			s.recordCI(ctx, p, run, tap)
 			if err == nil {
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}

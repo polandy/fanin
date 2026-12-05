@@ -84,7 +84,8 @@ func ciRunOf(c forge.Check) (model.CIRun, bool) {
 }
 
 // recordCI stores what a gate read saw; a failed write is logged and never changes the verdict (SCENARIOS CI-5).
-func (s *Scheduler) recordCI(ctx context.Context, p config.Project, run model.Run, obs model.CIObservation, ok bool) {
+func (s *Scheduler) recordCI(ctx context.Context, p config.Project, run model.Run, tap *ciTap) {
+	obs, ok := tap.observation(p.Name, run.TaskID)
 	if !ok {
 		return
 	}
