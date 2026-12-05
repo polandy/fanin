@@ -58,7 +58,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 		return reloadParts{}, nil, err
 	}
 	sweepReviews(ctx, faninProjects(cfg), runnerOf(d), log)
-	// The loop outlives the stop signal: it drains and ends on its own (SCENARIOS RP-9).
+	// The loop outlives the stop signal: it drains and ends on its own (SCENARIOS RP-13).
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan struct{})
 	safego.Go(loopCtx, log, func(c context.Context) {

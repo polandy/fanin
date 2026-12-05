@@ -43,7 +43,7 @@ func (h *harness) loopEnded() error {
 	}
 }
 
-// see SCENARIOS RP-8
+// see SCENARIOS RP-12
 func TestDrainRefusesNewWork(t *testing.T) {
 	t.Run("RP-8_in_drain_a_finished_run_takes_no_gate_lease", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
@@ -87,7 +87,7 @@ func TestDrainRefusesNewWork(t *testing.T) {
 	})
 }
 
-// see SCENARIOS RP-9
+// see SCENARIOS RP-13
 func TestDrainStopWaitsForActivity(t *testing.T) {
 	t.Run("RP-9_a_stop_during_a_review_lets_it_post_before_the_loop_ends", func(t *testing.T) {
 		release := make(chan struct{})
@@ -128,7 +128,7 @@ func TestDrainStopWaitsForActivity(t *testing.T) {
 	})
 }
 
-// see SCENARIOS RP-10
+// see SCENARIOS RP-14
 func TestDrainDeadlineCuts(t *testing.T) {
 	t.Run("RP-10_the_deadline_cancels_a_review_and_records_it_as_cut", func(t *testing.T) {
 		release := released(t)

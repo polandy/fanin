@@ -96,7 +96,7 @@ type Deps struct {
 	Beat func()
 	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
 	Stats *metrics.Loop
-	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-8).
+	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-12).
 	Drain *drain.State
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
@@ -209,13 +209,13 @@ type Scheduler struct {
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time
-	// applied counts the runtime events and stream ends the loop handled.
-	applied atomic.Int64
-	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-8).
+	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
+	applied, background atomic.Int64
+	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-12).
 	refused    atomic.Int64
 	drainStart <-chan struct{}
 	drainStop  <-chan struct{}
-	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-9, RP-10).
+	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-13, RP-14).
 	drainUntil time.Time
 }
 

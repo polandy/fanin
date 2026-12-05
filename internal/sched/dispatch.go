@@ -14,7 +14,6 @@ import (
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -162,7 +161,7 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {

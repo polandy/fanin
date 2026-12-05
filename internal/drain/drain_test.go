@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 )
 
-// see SCENARIOS RP-12: the switch is one-way, a stop also drains, verify runs are counted until they end.
+// see SCENARIOS RP-16: the switch is one-way, a stop also drains, verify runs are counted until they end.
 func TestState(t *testing.T) {
 	s := drain.New()
 	if s.On() {

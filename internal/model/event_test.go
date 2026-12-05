@@ -2,7 +2,7 @@ package model
 
 import "testing"
 
-// TestEventTypeDaemonCR1 covers SCENARIOS CR-1, RP-8: only config_reloaded and drain_started are events of fanind
+// TestEventTypeDaemonCR1 covers SCENARIOS CR-1, RP-12: only config_reloaded and drain_started are events of fanind
 // itself.
 func TestEventTypeDaemonCR1(t *testing.T) {
 	for _, typ := range AllEventTypes {

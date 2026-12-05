@@ -84,10 +84,10 @@ const (
 	EventWorkerDecided EventType = "worker_decided"
 	// EventDecisionReviewed records the owner's confirm or overturn of a worker decision (SCENARIOS OA-42, OA-43).
 	EventDecisionReviewed EventType = "decision_reviewed"
-	// EventDrainStarted records that fanind went into drain for a restart, so it has no project (SCENARIOS RP-8).
+	// EventDrainStarted records that fanind went into drain for a restart, so it has no project (SCENARIOS RP-12).
 	EventDrainStarted EventType = "drain_started"
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
-	// (SCENARIOS RP-10).
+	// (SCENARIOS RP-14).
 	EventActivityCut EventType = "activity_cut"
 )
 

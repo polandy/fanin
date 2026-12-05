@@ -139,7 +139,7 @@ type Config struct {
 	TrustedProxy *TrustedProxy
 	// OIDC adds browser sign-in through an identity provider (SCENARIOS UI-R06); nil leaves it off.
 	OIDC *OIDC
-	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-12).
+	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-16).
 	Drain *drain.State
 }
 
@@ -314,12 +314,12 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(append(body, '\n'))
 }
 
-// writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-12).
+// writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-16).
 func writeDraining(w http.ResponseWriter) {
 	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
 }
 
-// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-12).
+// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-16).
 func (s *Server) refuseInDrain(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.Drain.On() {

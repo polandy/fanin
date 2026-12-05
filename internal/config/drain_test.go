@@ -13,7 +13,7 @@ import (
 // unitFile is the systemd unit whose stop settings StopTimeout mirrors.
 var unitFile = filepath.Join("..", "..", "deploy", "systemd", "fanind.service")
 
-// see SCENARIOS RP-11
+// see SCENARIOS RP-15
 func TestDrainTimeout(t *testing.T) {
 	t.Run("RP-11_default_is_40m", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
@@ -48,7 +48,7 @@ func TestDrainTimeout(t *testing.T) {
 	})
 }
 
-// see SCENARIOS RP-11: the unit drains instead of killing the children, and its stop timeout is StopTimeout.
+// see SCENARIOS RP-15: the unit drains instead of killing the children, and its stop timeout is StopTimeout.
 func TestUnitStopSettings(t *testing.T) {
 	f, err := os.Open(unitFile)
 	if err != nil {

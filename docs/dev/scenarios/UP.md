@@ -92,7 +92,7 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`. Mark: CHANGES (new).
 
 **DP-7**
-- `fanin drain` puts fanind into drain without stopping it (RP-8, RP-12) and prints what is still in flight, or
+- `fanin drain` puts fanind into drain without stopping it (RP-12, RP-16) and prints what is still in flight, or
   `drained`; an unreachable fanind fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
   failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).

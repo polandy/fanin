@@ -14,7 +14,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -95,7 +94,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
@@ -264,7 +263,7 @@ func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run
 	}
 	s.catchingUp[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		cur, err := r.PR(ctx, target.Repo, target.Number)
 		var rep hygiene.Report
 		if err == nil {

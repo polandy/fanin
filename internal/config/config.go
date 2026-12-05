@@ -48,7 +48,7 @@ const (
 // DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
 const DefaultSignalCLI = "signal-cli"
 
-// DefaultDrainTimeout is drain_timeout when unset: the 30m default review plus margin (SCENARIOS RP-11).
+// DefaultDrainTimeout is drain_timeout when unset: the 30m default review plus margin (SCENARIOS RP-15).
 const DefaultDrainTimeout = 40 * time.Minute
 
 // StopTimeout mirrors TimeoutStopSec of deploy/systemd/fanind.service; drain_timeout must stay below it.

@@ -2140,7 +2140,7 @@ components:
           description: 'Leases are the daemon-owned activities in flight: reviews, gate reads, hooks, picker and plan runs (DP-6).'
         drain:
           $ref: '#/components/schemas/Drain'
-          description: 'Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-12, DP-6).'
+          description: 'Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-16, DP-6).'
         last_seq:
           type: integer
     Task:

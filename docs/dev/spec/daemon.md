@@ -38,7 +38,7 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    Without a `loop: fanin` project there is no scheduler, and a reload that adds one is refused naming the restart
    (CR-10).
 6. The root context comes from `signal.NotifyContext` (SIGINT, SIGTERM). On stop fanind first drains
-   (`drainDaemon`, RP-9 to RP-12): `drain.Stop` on the shared `drain.State`, then it waits for the scheduler loop,
+   (`drainDaemon`, RP-13 to RP-16): `drain.Stop` on the shared `drain.State`, then it waits for the scheduler loop,
    whose ctx does not end with the signal, to end on its own, then for the `fanin_verify` runs in flight
    (`VerifyIdle`), all within one `drain_timeout` (default 40m, on the injected clock). The API keeps serving
    meanwhile: reads and worker reports go on, and the routes marked `StartsWork` (go, task and project resume,
@@ -48,7 +48,7 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    `activity_cut` event per activity cut. Without a scheduler the drain waits for the verify runs alone.
 7. The systemd unit sets `KillMode=mixed` (SIGTERM to fanind alone, its children keep running through the drain)
    and `TimeoutStopSec=45min`: the longest activity is a review (30m default), `drain_timeout` adds margin, and 5m
-   remain for the cut and the exit. `config.StopTimeout` mirrors the unit and a test reads the unit file (RP-11).
+   remain for the cut and the exit. `config.StopTimeout` mirrors the unit and a test reads the unit file (RP-15).
 
 ## Snapshot additions
 

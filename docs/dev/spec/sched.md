@@ -833,7 +833,7 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
 
-### Drain (RP-8 to RP-12)
+### Drain (RP-12 to RP-16)
 
 `Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
@@ -842,13 +842,13 @@ drains and then ends `Run`.
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
 - In drain the dispatcher spawns nothing and `takeLease` refuses every new lease with `drain.ErrDraining`, logged
   as `sched: drain refused a new activity`, so no gate read, review, pre-go check, pick, plan or merge starts
-  (RP-8). An event whose handler is refused holds its project without counting a failure or quarantining it: its
+  (RP-12). An event whose handler is refused holds its project without counting a failure or quarantining it: its
   cursor stays, so the event is applied again after the restart.
 - Activities in flight run to completion or to their lease and post their results as usual.
-- After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-9). `drain_timeout` (default 40m,
+- After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-13). `drain_timeout` (default 40m,
   validated below `config.StopTimeout`, the unit's `TimeoutStopSec`) bounds the wait on the injected clock: on
   expiry every activity left is recorded as an `activity_cut` daemon event (`<kind> <subject> cut by the drain
-  deadline`, with its task), cancelled and its lease ended; the loop then returns (RP-10). A cut activity is not
+  deadline`, with its task), cancelled and its lease ended; the loop then returns (RP-14). A cut activity is not
   resumed: the next start runs it again from the loop state, as after a crash.
 
 ### Activity leases (WD-9)

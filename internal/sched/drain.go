@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The lines a drain leaves (SCENARIOS RP-8 to RP-10).
+// The lines a drain leaves (SCENARIOS RP-12 to RP-14).
 const (
 	// DrainRefusedLog is logged when drain refuses the lease of an activity that would start.
 	DrainRefusedLog = "sched: draining, background work not started"
@@ -39,7 +39,7 @@ func (s *Scheduler) startDrain(ctx context.Context) {
 }
 
 // drained reports whether a stop's drain is over: nothing is in flight, or the deadline passed and what was left
-// is cut (SCENARIOS RP-9, RP-10).
+// is cut (SCENARIOS RP-13, RP-14).
 func (s *Scheduler) drained(ctx context.Context) bool {
 	if s.drainUntil.IsZero() {
 		return false
@@ -55,7 +55,7 @@ func (s *Scheduler) drained(ctx context.Context) bool {
 }
 
 // cutAll cancels every activity and worker start in flight and records each activity as cut; its lease stays for
-// the next start to drop (SCENARIOS RP-10).
+// the next start to drop (SCENARIOS RP-14).
 func (s *Scheduler) cutAll(ctx context.Context) {
 	for token, a := range s.inflight {
 		l := a.lease

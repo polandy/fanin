@@ -79,7 +79,7 @@ func snapshotOf(t *testing.T, srv *httptest.Server) wire.Snapshot {
 	return snap
 }
 
-// see SCENARIOS RP-12
+// see SCENARIOS RP-16
 func TestDrainRoute(t *testing.T) {
 	t.Run("RP-12_drain_switches_fanind_into_drain_and_reads_keep_serving", func(t *testing.T) {
 		ds := drain.New()

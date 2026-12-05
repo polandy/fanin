@@ -78,7 +78,7 @@ type deps struct {
 	hangups <-chan os.Signal
 	// secrets are the variable names no child process gets; serveDaemon sets them from the config (SP-25).
 	secrets []string
-	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-8 to RP-12).
+	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-12 to RP-16).
 	drain *drain.State
 }
 
@@ -242,7 +242,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 }
 
 // drainDaemon drains fanind once it is told to stop: the scheduler takes no new lease and ends once its activities
-// have, then the verify runs in flight finish; drain_timeout bounds the whole wait (SCENARIOS RP-9, RP-10).
+// have, then the verify runs in flight finish; drain_timeout bounds the whole wait (SCENARIOS RP-13, RP-14).
 func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, d deps) {
 	timeout := cmp.Or(live.Current().DrainTimeout.Std(), config.DefaultDrainTimeout)
 	log.Info("fanind: draining before the stop", "drain_timeout", timeout)

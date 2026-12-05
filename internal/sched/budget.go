@@ -8,7 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -131,7 +130,7 @@ func (s *Scheduler) compact(ctx context.Context, p config.Project, run model.Run
 	log.InfoContext(ctx, "sched: compacting the context", "agent", run.Worker.Agent,
 		"context_pct", run.Budget.ContextPct)
 	h := handle(p.Name, run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Prompt(ctx, h, CompactCommand)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
