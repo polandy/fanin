@@ -17,11 +17,11 @@ func TestMetricsRoute(t *testing.T) {
 			t.Fatalf("New: %v", err)
 		}
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		h.ServeHTTP(rec, bearerGet("/metrics", "tok"))
 		return rec
 	}
 
-	t.Run("OB-1_metrics_route_serves_the_configured_handler_without_a_token", func(t *testing.T) {
+	t.Run("OB-1_metrics_route_serves_the_configured_handler_with_the_token", func(t *testing.T) {
 		rec := serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("fanin_tasks 1\n"))
 		}))

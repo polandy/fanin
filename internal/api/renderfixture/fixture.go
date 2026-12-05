@@ -190,5 +190,16 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
-	return &errorSwitch{next: h}, nil
+	return &errorSwitch{next: asOwner(token, h)}, nil
+}
+
+// asOwner sends every request that carries no credential as the owner: the fixture serves fake data to a browser
+// that has no session.
+func asOwner(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		next.ServeHTTP(w, r)
+	})
 }

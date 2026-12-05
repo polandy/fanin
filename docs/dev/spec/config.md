@@ -64,6 +64,12 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `prices` | map of model to `{input, cache_write, cache_read, output}` | none | USD per million tokens for the USD-eq of the snapshot and `fanin overview`; all four kinds required, each ≥ 0; an unpriced model shows no USD-eq, see [observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9) |
 | `trusted_proxy.cidrs` | list of CIDRs, ≥ 1 | none | addresses of a reverse proxy that authenticates the user; a prefix of length 0 is refused (`proxy-cidr`), see [api](api.md#trusted-proxy-scenarios-pa-1pa-5) |
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
+| `oidc.issuer` | https URL | none | the OIDC provider; http only for a loopback host; the block enables web sign-in, see [api](api.md#web-sign-in-scenarios-ui-r06); restart-only |
+| `oidc.client_id` | string | required with `oidc` | the client registered at the provider |
+| `oidc.client_secret_file` | path | required with `oidc` | file holding the client secret; read at start, trimmed, never logged; empty is refused |
+| `oidc.redirect_url` | URL | required with `oidc` | `https://<host>/auth/callback`; its scheme decides the cookies' `Secure`; the path must be `/auth/callback` |
+| `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
+| `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml

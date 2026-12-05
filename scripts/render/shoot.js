@@ -1,6 +1,6 @@
 'use strict';
 // Renders the web UI views against the fixture fanind (docs/dev/spec/ui.md "Render check"). It only reads pages:
-// it presses no answer, go, cancel or hold button and sends the fixture token only.
+// it presses no answer, go, cancel or hold button and sends nothing but reads.
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -17,8 +17,6 @@ const VIEWPORTS = [
 const PHONE_VIEWPORTS = ['390', '360', '320', '844x390'];
 // Only these get the dark shot and the mock-up beside them.
 const COMPARE_VIEWPORTS = ['1280', '390'];
-const FIXTURE_TOKEN = 'render-fixture-token';
-const TOKEN_KEY = 'fanin-owner-token';
 const EVENTS_PATH = '/api/v1/events';
 const READY_TIMEOUT_MS = 15000;
 const VIEWS = [
@@ -89,11 +87,10 @@ function sidewaysScroll({ root, body, inner }) {
   return null;
 }
 
-async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'light', token = '', ready = '#main > *', check = null }) {
+async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'light', ready = '#main > *', check = null }) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme });
   const problems = [];
   try {
-    if (token) await context.addInitScript(([k, v]) => sessionStorage.setItem(k, v), [TOKEN_KEY, token]);
     const page = await context.newPage();
     page.on('pageerror', (err) => problems.push(`page error: ${err.message}`));
     page.on('response', (resp) => {
@@ -144,9 +141,9 @@ async function main(argv) {
       for (const vp of VIEWPORTS.filter((x) => (v.viewports || VIEWPORTS.map((y) => y.name)).includes(x.name))) {
         const url = `${base}/ui/${v.hash}`;
         const { width, height } = vp;
-        await shoot(`${v.name}-${vp.name}.png`, { url, width, height, token: FIXTURE_TOKEN, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
+        await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
         if (!compare.has(v.name) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
-        await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark', token: FIXTURE_TOKEN }, `${v.name} dark at ${vp.name}`);
+        await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark' }, `${v.name} dark at ${vp.name}`);
         await shoot(`mock-${v.name}-${vp.name}.png`, { url: pathToFileURL(mock).href + v.hash, width, height }, `mock ${v.name} at ${vp.name}`);
       }
     }

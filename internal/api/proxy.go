@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-
-	"github.com/polandy/fanin/internal/api/wire"
 )
 
 // ErrBadTrustedProxy is returned by New for a trusted proxy without prefixes or user header, or one that trusts
@@ -70,14 +68,4 @@ func (s *Server) proxyUser(r *http.Request) string {
 func crossOrigin(r *http.Request) bool {
 	site := r.Header.Get(secFetchSite)
 	return site != "" && site != secFetchSameOrigin
-}
-
-func init() { RegisterBuiltin(registerWhoAmI) }
-
-func registerWhoAmI(r *Registry) {
-	r.Add(Route{Pattern: "GET /api/v1/whoami", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			WriteJSON(w, http.StatusOK, wire.WhoAmI{ProxyUser: s.proxyUser(r)})
-		})
-	}})
 }

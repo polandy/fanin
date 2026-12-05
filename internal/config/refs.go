@@ -22,6 +22,9 @@ func (t tree) checkRefs(c Config) error {
 	if err := t.checkTrustedProxy(c.TrustedProxy); err != nil {
 		return err
 	}
+	if err := t.checkOIDC(c.OIDC); err != nil {
+		return err
+	}
 	kindsPath := t.path(fileWorkerKinds)
 	for _, name := range slices.Sorted(maps.Keys(c.WorkerKinds)) {
 		k := c.WorkerKinds[name]

@@ -65,6 +65,8 @@ const (
 	ruleAllowRule = "allow-rule"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.
 	ruleProxyCIDR = "proxy-cidr"
+	// ruleOIDC is an oidc block with an issuer that is not https, a relative secret file or a wrong redirect_url.
+	ruleOIDC = "oidc"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
@@ -212,6 +214,7 @@ type faninFile struct {
 	Prices        map[string]Price `yaml:"prices"`
 	Defaults      map[string]any   `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy    `yaml:"trusted_proxy"`
+	OIDC          *OIDC            `yaml:"oidc"`
 }
 
 type hostsFile struct {
@@ -236,7 +239,7 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Prices: f.Prices, TrustedProxy: f.TrustedProxy,
+		Prices: f.Prices, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)

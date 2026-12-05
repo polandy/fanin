@@ -1,79 +1,95 @@
 'use strict';
-// SCENARIOS PA-5: behind a trusted proxy the UI sends commands without a token and never prompts; otherwise the token flow stays.
+// SCENARIOS UI-R06: the page signs in through the daemon's OIDC routes and holds no token.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
-const { snapshotOf, task, question, startDaemon } = require('./helpers.js');
+const { snapshotOf, task, question, startDaemon, openPage } = require('./helpers.js');
 
-const TOKEN = 'auth-test-token';
+const OIDC_USER = { user: 'owner@example.com', oidc: true, session: true };
 
-const world = { user: '' };
-const stubDaemon = () => startDaemon({
+const stubDaemon = (whoami) => startDaemon({
   snapshot: () => snapshotOf({ tasks: [task('ask', 'p', 'needs_owner')], questions: [question('q1', 'ask')] }),
-  whoami: () => world.user,
-  command: ({ auth }) => (auth === 'Bearer ' + TOKEN || (!auth && world.user) ? null
-    : { status: 401, body: { error: { code: 'unauthorized', message: 'command endpoints need the owner token' } } }),
+  whoami,
 });
 
-// open loads the inbox; every token prompt is recorded and answered with reply.
-async function open(browser, daemon, user, reply) {
-  world.user = user;
-  daemon.state.whoamiCalls = 0;
-  daemon.posts.length = 0;
-  const context = await browser.newContext({ viewport: { width: 1280, height: 700 } });
-  const page = await context.newPage();
-  const prompts = [];
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', async (d) => { prompts.push(d.message()); await (reply ? d.accept(reply) : d.dismiss()); });
-  await page.goto(daemon.base + '/#inbox');
-  await page.waitForSelector('#main button');
-  return { context, page, prompts, errors };
-}
+// answerNo clicks the inbox's "no" option.
+const answerNo = (page) => page.locator('#main button', { hasText: ') no' }).click();
 
-// answerNo clicks the inbox's "no" option and waits for the command's answer.
-const answerNo = (page) => Promise.all([
-  page.waitForResponse((r) => r.request().method() === 'POST'),
-  page.locator('#main button', { hasText: ') no' }).click(),
-]);
-
-test('PA-5 the UI behind a trusted proxy', async (t) => {
-  const daemon = await stubDaemon();
+test('UI-R06 the page signs in through OIDC', async (t) => {
   const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); daemon.close(); });
+  t.after(() => browser.close());
 
-  await t.test('behind the proxy a command goes without a token and without a prompt', async () => {
-    const { context, page, prompts, errors } = await open(browser, daemon, 'alice', null);
+  await t.test('the header shows the user and sign-out; there is no prompt and no token in the tab', async () => {
+    const daemon = await stubDaemon(OIDC_USER);
+    const { context, page, errors } = await openPage(browser, daemon.base, { hash: '#inbox' });
     try {
+      const prompts = [];
+      page.on('dialog', async (d) => { prompts.push(d.message()); await d.dismiss(); });
+      await page.waitForFunction(() => document.getElementById('who').textContent !== '');
+      assert.strictEqual(await page.locator('#who').innerText(), 'owner@example.com');
+      assert.strictEqual(await page.locator('#signout').isVisible(), true);
       await answerNo(page);
+      await page.waitForResponse((r) => r.request().method() === 'POST');
       assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['']);
       assert.deepStrictEqual(prompts, []);
+      assert.deepStrictEqual(await page.evaluate(() => Object.keys(sessionStorage)), []);
+      assert.deepStrictEqual(errors, []);
+    } finally { await context.close(); daemon.close(); }
+  });
+
+  await t.test('sign-out posts to the daemon and reloads', async () => {
+    const daemon = await stubDaemon(OIDC_USER);
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox' });
+    try {
+      await page.locator('#signout:not([hidden])').waitFor();
+      await Promise.all([page.waitForNavigation(), page.locator('#signout').click()]);
+      assert.strictEqual(daemon.state.logouts, 1);
+    } finally { await context.close(); daemon.close(); }
+  });
+
+  await t.test('an expired session leads to sign-in and back to the exact route', async () => {
+    const daemon = await stubDaemon(OIDC_USER);
+    daemon.state.signedIn = false;
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#board' });
+    try {
+      assert.deepStrictEqual(daemon.logins, ['/#board']);
+      assert.ok(page.url().endsWith('/#board'), page.url());
       assert.strictEqual(await page.locator('#notice').isHidden(), true);
-      assert.deepStrictEqual(errors, []);
-    } finally { await context.close(); }
+    } finally { await context.close(); daemon.close(); }
   });
 
-  await t.test('without proxy auth the token prompt and the bearer token stay', async () => {
-    const { context, page, prompts, errors } = await open(browser, daemon, '', TOKEN);
+  await t.test('a 401 during an action signs in and repeats the action once', async () => {
+    const daemon = await stubDaemon(OIDC_USER);
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox' });
     try {
+      daemon.state.signedIn = false;
+      const done = page.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 200);
       await answerNo(page);
-      assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['Bearer ' + TOKEN]);
-      assert.strictEqual(prompts.length, 1);
-      assert.deepStrictEqual(errors, []);
-    } finally { await context.close(); }
+      await done;
+      assert.deepStrictEqual(daemon.logins, ['/#inbox']);
+      assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/ask/answer', '/api/v1/tasks/ask/answer']);
+      assert.deepStrictEqual(daemon.posts[1].body, daemon.posts[0].body);
+    } finally { await context.close(); daemon.close(); }
   });
 
-  await t.test('a refused proxy command asks whoami again before the next command', async () => {
-    const { context, page, prompts } = await open(browser, daemon, 'alice', TOKEN);
+  await t.test('a sign-in that comes back refused does not loop', async () => {
+    const daemon = await stubDaemon(OIDC_USER);
+    daemon.state.signedIn = false;
+    daemon.state.loginSignsIn = false;
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox', ready: '#notice:not([hidden])' });
     try {
-      await page.evaluate(() => post('/tasks/ask/go', {}));
-      world.user = '';
-      await page.evaluate(() => post('/tasks/ask/go', {}));
-      assert.match(await page.locator('#notice').innerText(), /owner token/);
-      await page.evaluate(() => post('/tasks/ask/go', {}));
-      assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['', '', 'Bearer ' + TOKEN]);
-      assert.strictEqual(daemon.state.whoamiCalls, 2);
-      assert.strictEqual(prompts.length, 1);
-    } finally { await context.close(); }
+      assert.match(await page.locator('#notice').innerText(), /still refuses/);
+      assert.strictEqual(daemon.logins.length, 1);
+    } finally { await context.close(); daemon.close(); }
+  });
+
+  await t.test('without a configured sign-in a 401 says so and stays put', async () => {
+    const daemon = await stubDaemon({});
+    daemon.state.signedIn = false;
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox', ready: '#notice:not([hidden])' });
+    try {
+      assert.match(await page.locator('#notice').innerText(), /no sign-in configured/);
+      assert.deepStrictEqual(daemon.logins, []);
+    } finally { await context.close(); daemon.close(); }
   });
 });

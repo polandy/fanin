@@ -5,7 +5,6 @@ const assert = require('node:assert');
 const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
-const TOKEN = 'review-test-token';
 const { at } = H;
 const task = (id, state, extra = {}) => H.task(id, 'p', state, extra);
 const question = (id, taskID, n) => H.question(id, taskID, { question: 'Question ' + id + '?', asked_at: at(n) });
@@ -54,7 +53,7 @@ async function stubDaemon() {
 async function open(browser, daemon, viewport = { width: 1280, height: 700 }, extra = {}) {
   daemon.world.snap = snapshotOf();
   daemon.posts.length = 0;
-  const opened = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', token: TOKEN, viewport, ...extra });
+  const opened = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', viewport, ...extra });
   await opened.page.waitForFunction(() => document.querySelector('#needs-btn .badge').textContent === '7');
   return opened;
 }
