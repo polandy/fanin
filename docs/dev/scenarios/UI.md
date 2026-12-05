@@ -172,6 +172,20 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C6, A7, E5) and the phone review (M5, M6, M19). Test:
   `internal/api/renderfixture/fixture_test.go`, `scripts/render/*.test.js`. Mark: CHANGES (new).
 
+**UI-R16**
+- First load, messages and freshness. A failed first snapshot is retried on the backoff 1, 2, 5, 10 s (the last step
+  repeats) while the event stream connects on its own; the page shows "fanind does not answer. Next try in N s." with a
+  "Load now" button and never claims last data when there is none. Action messages and load messages are apart: an
+  action error (`#notice`, role alert) stays until closed or the next action succeeds, a success is confirmed briefly
+  (`#done`, "Answer sent"), a read error is a note over a view that stays readable. The error body is read defensively
+  (`{error:{code,message}}`, a string error, or a non-JSON body falls back to the status line); the stubs build it with
+  `apiError` in `helpers.js`. On `visibilitychange` (visible) and `online` the snapshot is read and the stream reopens.
+  The header reads "live · updated 8 s ago"; after 60 s without data (stream down or reads failing) a band says "State of
+  11:42, reconnecting" and the action buttons are disabled with that reason. A failed send keeps the input and offers
+  Retry (not for a refusal that sending again cannot change).
+- Source: the owner-approved web UI review of 2026-12-02 (U1, U2, C3) and the phone review (M20). Test:
+  `scripts/render/freshness.test.js`, `scripts/render/app-errors.test.js`. Mark: CHANGES (new).
+
 **UI-R06**
 - Every read and every command needs the owner; only `GET /api/v1/health`, `whoami`, the static page and the sign-in
   routes are open. The owner signs in through OIDC (authorization code with PKCE) against the configured issuer; fanind

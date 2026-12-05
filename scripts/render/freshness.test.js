@@ -205,7 +205,7 @@ test('UI-R16 the freshness of the data', async (t) => {
         }
         assert.ok(await page.locator('#main > *').count() > 0, 'stale stays readable');
       } finally { daemon.state.eventsStatus = 200; daemon.state.snapshotStatus = 200; }
-      await Promise.all([page.waitForResponse(SNAPSHOT), page.clock.runFor(10000)]);
+      await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(() => refresh())]);
       await page.locator('#band').waitFor({ state: 'hidden' });
       for (const b of await page.locator('#review button[data-act]').all()) assert.strictEqual(await b.isEnabled(), true);
     });

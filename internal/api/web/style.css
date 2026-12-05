@@ -31,6 +31,8 @@ h3 { font-size: .95rem; margin: 1rem 0 .4rem; color: var(--muted); }
 .who { font-size: .8rem; color: var(--muted); }
 .signout { font-size: .8rem; padding: .2rem .6rem; }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
+.band { position: sticky; top: 0; z-index: 5; }
+.notice.done { background: var(--ok); }
 .options { display: flex; flex-direction: column; gap: .4rem; margin-top: .6rem; }
 button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg);
   border-radius: 6px; padding: .4rem .7rem; text-align: left; }
