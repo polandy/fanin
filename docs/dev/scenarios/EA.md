@@ -53,8 +53,8 @@
 **EA-9**
 - A `progress` event of a verify run carries `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`,
   `timeout` or `busy`). The handover reads the failing step from them; a reworded `detail`, or a step named like an
-  outcome, does not change the result.
-- Source: —. Test: `internal/verify/verify_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+  outcome, does not change the result. Until the verify service writes them, every verify note takes the legacy parse.
+- Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-10**
 - An event written before attrs (no attrs at all) goes through one fallback parse per reader, in a function named

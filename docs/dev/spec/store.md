@@ -90,7 +90,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9) |
+| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover reads them, the verify service does not write them yet |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
