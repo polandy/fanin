@@ -518,7 +518,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
    `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
    model, or opencode in the sandbox).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, LN-6)
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -542,9 +542,14 @@ runs at a time:
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
   that fails logs `task_id` and `run_id`. A MERGED read of a PR whose merge fanind did not make asks the owner.
-- `Deps.Merger.Merge` squash-merges the PR bound to a head (MG-6): the head of a green re-gate, else the go's head,
-  else the PR's head when fanind reads it before the merge. `merged` is logged and the task moves to `post_merge`
-  with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
+- `Deps.Merger.Merge` squash-merges the PR bound to a head (MG-6, MG-20), never to an empty one: the go's head,
+  else the head of a green re-gate, else the ready head. Every green verdict records its head as the ready head
+  (`task_loop.ready_head`), so a merge on its own, after a go or after a restart is bound to the head the gate
+  passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
+  ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
+  the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
+  verdict (GT-8) carries its head; the re-gate after its go also accepts "no checks" on exactly the go's head.
+  `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
   merge goes to the owner.
 - The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
@@ -929,8 +934,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - A review run cut short by a stop is not resumed; the `gate_retry` armed before it starts it again.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
-- A merge without a go head and without a re-gate binds to the head fanind reads just before the merge, not to
-  the head the gate passed.
 - The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is
   not in flight, and a gating task with nothing in flight after a merge error; each needs the owner today.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.

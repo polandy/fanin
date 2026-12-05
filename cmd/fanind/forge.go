@@ -280,8 +280,13 @@ func (f *forges) ReviewText(ctx context.Context, p config.Project, pr int) (stri
 	return review.LatestText(comments)
 }
 
-// Merge squash-merges PR pr of p bound to head ("" is its current head) with p's merge trailers (SCENARIOS MG-6).
+// Merge squash-merges PR pr of p bound to head with p's merge trailers (SCENARIOS MG-6); an empty head is
+// forge.ErrNoHead before any forge call (SCENARIOS MG-20).
 func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head string) error {
+	if head == "" {
+		return fmt.Errorf("%w: %s PR #%d; gate the PR so its merge binds to the head the gate passed", forge.ErrNoHead,
+			p.Name, pr)
+	}
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
 		return err
@@ -297,7 +302,7 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 	if view.State == forge.StateMerged {
 		return nil
 	}
-	if head != "" && view.HeadSHA != head {
+	if view.HeadSHA != head {
 		return fmt.Errorf("%w: %s#%d: head is %s, the gate passed %s; gate the new head first", forge.ErrHeadMoved, repo, pr, view.HeadSHA, head)
 	}
 	var trailers []forge.Trailer

@@ -72,7 +72,9 @@ func Gitea(pr forge.PR, t Target) Result {
 		res.Unposted = missing
 		return res
 	case !hasCI(pr.Checks):
-		return pending(WaitNoChecks)
+		res := pending(WaitNoChecks)
+		res.Head = pr.HeadSHA
+		return res
 	case pr.Mergeable != forge.MergeableYes:
 		return pending(WaitMergeable)
 	}

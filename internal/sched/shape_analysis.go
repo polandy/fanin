@@ -309,6 +309,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR files unreadable; counted as code",
 			"pr", ref, "err", filesErr)
 	}
+	s.bindReady(run.TaskID, step.Result.Head)
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
 	return s.ready(ctx, p, run, v)

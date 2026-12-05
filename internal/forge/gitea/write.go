@@ -245,6 +245,10 @@ func (c *Client) DeleteBranch(ctx context.Context, repo, branch string) error {
 }
 
 func validMerge(req forge.MergeRequest) error {
+	if req.HeadSHA == "" {
+		return fmt.Errorf("%w (%w): merge %s#%d; build it with forge.NewSquash from the gated head", forge.ErrNoHead,
+			forge.ErrInvalidRequest, req.Repo, req.Number)
+	}
 	if req.Repo == "" || req.Number <= 0 || req.Subject == "" || req.HeadSHA == "" {
 		return fmt.Errorf("%w: merge repo %q PR %d subject %q head %q; build it with forge.NewSquash",
 			forge.ErrInvalidRequest, req.Repo, req.Number, req.Subject, req.HeadSHA)
