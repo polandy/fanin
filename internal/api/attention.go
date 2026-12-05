@@ -28,17 +28,21 @@ func setStages(snap *wire.Snapshot) {
 	}
 	for i := range snap.Tasks {
 		t := &snap.Tasks[i]
-		t.Stage = stageOf(*t, decisions[t.ID])
 		t.Attention = attentionOf(*t, snap, byID)
+		t.Stage = stageOf(*t, decisions[t.ID], t.Attention)
 	}
 }
 
-// stageOf is the pipeline column of a task; an open decision task is the owner's whatever its state.
-func stageOf(t wire.Task, decision bool) string {
+// stageOf is the pipeline column of a task; a task whose attention is the owner's (except a PR waiting for the go,
+// which keeps its gate position) or an open decision task is the owner's whatever its state.
+func stageOf(t wire.Task, decision bool, a *wire.Attention) string {
 	switch model.TaskState(t.State) {
 	case model.TaskDone, model.TaskCanceled:
 		return wire.StageDone
 	case model.TaskNeedsOwner, model.TaskPaused, model.TaskFailed:
+		return wire.StageOwner
+	}
+	if a != nil && a.Owner && a.Kind != wire.AttentionGo {
 		return wire.StageOwner
 	}
 	switch {
