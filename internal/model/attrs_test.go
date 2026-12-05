@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestEventAttrs: attrs carry only the keys and values their event type allows (SCENARIOS EA-1, EA-2).
+// TestEventAttrs: see SCENARIOS SF-9. Attrs carry only the keys and values their event type allows (SCENARIOS EA-1, EA-2).
 func TestEventAttrs(t *testing.T) {
 	ok := []struct {
 		name  string

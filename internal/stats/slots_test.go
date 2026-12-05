@@ -9,7 +9,7 @@ import (
 
 var slotT0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
-func at(min int) time.Time { return slotT0.Add(time.Duration(min) * time.Minute) }
+func slotAt(min int) time.Time { return slotT0.Add(time.Duration(min) * time.Minute) }
 
 // TestSlotHours covers SCENARIOS SF-10.
 func TestSlotHours(t *testing.T) {
@@ -22,36 +22,36 @@ func TestSlotHours(t *testing.T) {
 		want    []SlotHour
 	}{
 		{"SF-10_run_over_the_hour_boundary",
-			[]CapacityChange{{Host: "h1", At: at(0), Slots: 2, Reachable: true}},
-			[]RunSpan{{Host: "h1", Start: at(30), End: at(90)}},
-			at(120),
+			[]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 2, Reachable: true}},
+			[]RunSpan{{Host: "h1", Start: slotAt(30), End: slotAt(90)}},
+			slotAt(120),
 			[]SlotHour{
-				{Hour: at(0), Host: "h1", Busy: 1800, Available: 2 * hour},
-				{Hour: at(60), Host: "h1", Busy: 1800, Available: 2 * hour},
+				{Hour: slotAt(0), Host: "h1", Busy: 1800, Available: 2 * hour},
+				{Hour: slotAt(60), Host: "h1", Busy: 1800, Available: 2 * hour},
 			}},
 		{"SF-10_capacity_change_mid_hour",
-			[]CapacityChange{{Host: "h1", At: at(0), Slots: 2, Reachable: true}, {Host: "h1", At: at(30), Slots: 4, Reachable: true}},
-			nil, at(60),
-			[]SlotHour{{Hour: at(0), Host: "h1", Available: 1800*2 + 1800*4}}},
+			[]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 2, Reachable: true}, {Host: "h1", At: slotAt(30), Slots: 4, Reachable: true}},
+			nil, slotAt(60),
+			[]SlotHour{{Hour: slotAt(0), Host: "h1", Available: 1800*2 + 1800*4}}},
 		{"SF-10_unreachable_counts_as_available_and_is_kept_apart",
-			[]CapacityChange{{Host: "h1", At: at(0), Slots: 1, Reachable: true}, {Host: "h1", At: at(15), Slots: 1, Reachable: false},
-				{Host: "h1", At: at(45), Slots: 1, Reachable: true}},
-			nil, at(60),
-			[]SlotHour{{Hour: at(0), Host: "h1", Available: hour, Unreachable: 1800}}},
+			[]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 1, Reachable: true}, {Host: "h1", At: slotAt(15), Slots: 1, Reachable: false},
+				{Host: "h1", At: slotAt(45), Slots: 1, Reachable: true}},
+			nil, slotAt(60),
+			[]SlotHour{{Hour: slotAt(0), Host: "h1", Available: hour, Unreachable: 1800}}},
 		{"SF-10_open_run_ends_at_the_horizon_and_hosts_stay_apart",
-			[]CapacityChange{{Host: "h1", At: at(0), Slots: 1, Reachable: true}, {Host: "h2", At: at(0), Slots: 3, Reachable: true}},
-			[]RunSpan{{Host: "h2", Start: at(20)}}, at(50),
+			[]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 1, Reachable: true}, {Host: "h2", At: slotAt(0), Slots: 3, Reachable: true}},
+			[]RunSpan{{Host: "h2", Start: slotAt(20)}}, slotAt(50),
 			[]SlotHour{
-				{Hour: at(0), Host: "h1", Available: 50 * 60},
-				{Hour: at(0), Host: "h2", Busy: 30 * 60, Available: 3 * 50 * 60},
+				{Hour: slotAt(0), Host: "h1", Available: 50 * 60},
+				{Hour: slotAt(0), Host: "h2", Busy: 30 * 60, Available: 3 * 50 * 60},
 			}},
 		{"SF-10_capacity_before_the_window_carries_in",
-			[]CapacityChange{{Host: "h1", At: at(-300), Slots: 1, Reachable: true}},
-			nil, at(60),
-			[]SlotHour{{Hour: at(0), Host: "h1", Available: hour}}},
+			[]CapacityChange{{Host: "h1", At: slotAt(-300), Slots: 1, Reachable: true}},
+			nil, slotAt(60),
+			[]SlotHour{{Hour: slotAt(0), Host: "h1", Available: hour}}},
 		{"SF-10_no_capacity_event_means_no_available_time",
-			nil, []RunSpan{{Host: "h1", Start: at(0), End: at(10)}}, at(60),
-			[]SlotHour{{Hour: at(0), Host: "h1", Busy: 600}}},
+			nil, []RunSpan{{Host: "h1", Start: slotAt(0), End: slotAt(10)}}, slotAt(60),
+			[]SlotHour{{Hour: slotAt(0), Host: "h1", Busy: 600}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,8 +62,8 @@ func TestSlotHours(t *testing.T) {
 		})
 	}
 	t.Run("SF-10_from_is_cut_to_the_hour_and_later_hours_are_untouched", func(t *testing.T) {
-		got := SlotHours([]CapacityChange{{Host: "h1", At: at(0), Slots: 1, Reachable: true}}, nil, at(70), at(120))
-		want := []SlotHour{{Hour: at(60), Host: "h1", Available: hour}}
+		got := SlotHours([]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 1, Reachable: true}}, nil, slotAt(70), slotAt(120))
+		want := []SlotHour{{Hour: slotAt(60), Host: "h1", Available: hour}}
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("mismatch (-want +got):\n%s", d)
 		}

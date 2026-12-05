@@ -295,3 +295,30 @@ func TestReload(t *testing.T) {
 		e.st = st
 	})
 }
+
+// TestReloadAppliedSF12: the Applied callback gets the new config after a successful reload, and its error does
+// not undo the reload.
+func TestReloadAppliedSF12(t *testing.T) {
+	e := newEnv(t)
+	var got []config.Config
+	var failWith error
+	e.svc.Applied = func(_ context.Context, next config.Config) error {
+		got = append(got, next)
+		return failWith
+	}
+	write(t, e.dir, map[string]string{fileAlpha: strings.Replace(alphaYAML, "max_parallel: 1", "max_parallel: 3", 1)})
+	if _, err := e.svc.Reload(t.Context()); err != nil {
+		t.Fatalf("Reload: %v", err)
+	}
+	if len(got) != 1 || got[0].Projects[0].MaxParallel != 3 {
+		t.Errorf("Applied got %+v, want one call with max_parallel 3", got)
+	}
+	failWith = errors.New("record failed")
+	write(t, e.dir, map[string]string{fileAlpha: alphaYAML})
+	if _, err := e.svc.Reload(t.Context()); err != nil {
+		t.Errorf("Reload with a failing Applied = %v, want nil", err)
+	}
+	if e.live.Current().Projects[0].MaxParallel != 1 {
+		t.Error("the reload was undone")
+	}
+}

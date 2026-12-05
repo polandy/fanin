@@ -38,7 +38,7 @@ func slotRows(t *testing.T, s *Store) []stats.SlotHour {
 	return rows
 }
 
-// TestSlotHourlySF11: UpdateStats writes busy and available slot-seconds per hour and host, the next update
+// TestSlotHourlySF11: see SCENARIOS SF-11. UpdateStats writes busy and available slot-seconds per hour and host, the next update
 // extends the open hour, and a rebuild gives the same rows.
 func TestSlotHourlySF11(t *testing.T) {
 	ctx := context.Background()
@@ -89,7 +89,7 @@ func TestSlotHourlySF11(t *testing.T) {
 	}
 }
 
-// TestRecordCapacitySF12: an event is appended only for a host whose slots or reachability differ from its last
+// TestRecordCapacitySF12: see SCENARIOS SF-12. an event is appended only for a host whose slots or reachability differ from its last
 // event; an invalid host entry is an error and appends nothing.
 func TestRecordCapacitySF12(t *testing.T) {
 	ctx := context.Background()
