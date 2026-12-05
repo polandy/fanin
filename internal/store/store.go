@@ -35,6 +35,8 @@ var (
 	ErrStaleRevision = errors.New("store: stale task revision")
 	// ErrMigration is returned when the schema cannot be brought up to date.
 	ErrMigration = errors.New("store: migration failed")
+	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
+	ErrSchemaMismatch = errors.New("store: schema version mismatch")
 )
 
 // Store is an open fanin database. It is safe for concurrent use.
@@ -57,16 +59,22 @@ type Option func(*openConfig)
 
 type openConfig struct {
 	unsynced bool
+	readOnly bool
 	cost     func() model.CostTable
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
 func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
 
+// ReadOnly opens the database read-only and never migrates it: the schema must be this build's latest,
+// else Open returns ErrSchemaMismatch. Only fanind migrates; the CLI opens read-only.
+func ReadOnly() Option { return func(c *openConfig) { c.readOnly = true } }
+
 // WithCost sets where the ledger reads its model aliases and prices, per booking so a reload applies at once.
 func WithCost(f func() model.CostTable) Option { return func(c *openConfig) { c.cost = f } }
 
-// Open opens or creates the database at path in WAL mode and applies every pending migration.
+// Open opens or creates the database at path in WAL mode and applies every pending migration,
+// unless ReadOnly is given.
 func Open(ctx context.Context, path string, clk clock.Clock, opts ...Option) (*Store, error) {
 	return open(ctx, path, clk, migrationFS, opts...)
 }
@@ -81,6 +89,10 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	}
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"+
 		"&_txlock=immediate", path, BusyTimeout.Milliseconds())
+	if cfg.readOnly {
+		dsn = fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=query_only(1)",
+			path, BusyTimeout.Milliseconds())
+	}
 	if cfg.unsynced {
 		dsn += "&_pragma=synchronous(OFF)"
 	}
@@ -93,13 +105,19 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
 	s := &Store{db: db, cache: cache, clock: clk, cost: cfg.cost, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
-	if err := s.init(ctx, path, migrations); err != nil {
+	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return s, nil
 }
 
-func (s *Store) init(ctx context.Context, path string, migrations fs.FS) error {
+func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly bool) error {
+	if readOnly {
+		if err := checkSchema(ctx, s.db, migrations); err != nil {
+			return fmt.Errorf("store: open %s read-only: %w", path, err)
+		}
+		return nil
+	}
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 		return fmt.Errorf("store: open %s: %w", path, err)

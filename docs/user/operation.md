@@ -600,3 +600,15 @@ worktree that is clean and fully pushed. A dirty or unpushed one stays; fanind l
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
 when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then
 remove trees by hand with `git worktree remove`.
+
+## The CLI never migrates the database
+
+Only `fanind` migrates the database. A `fanin` command that reads it directly (such as `worktrees`) opens it
+read-only and refuses a schema that is not the one its own build expects:
+`store: schema version mismatch: database schema is version N, this build needs M`.
+
+- Older schema (`start fanind once to migrate`): the CLI is newer than the running `fanind`. Upgrade and restart
+  `fanind`; it migrates on start.
+- Newer schema (`upgrade fanin and fanind together`): the CLI is older than the database. Upgrade `fanin`.
+
+Install `fanin` and `fanind` from the same build, so a rollback of the binaries never meets a schema it refuses.
