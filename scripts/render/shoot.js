@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const HEIGHT = 900;
+const LARGE_VIEWPORT = '1440';
 // The desktop, the phone widths of the phone review (M5, M6) and the phone turned to landscape; below 860 px is the phone layout.
 const VIEWPORTS = [
   { name: '1280', width: 1280, height: HEIGHT },
@@ -60,11 +61,14 @@ async function checkPipeline(page) {
   if (info.edges === 0) problems.push('pipeline draws no dependency edge');
   if (!info.folds.some((f) => /^\d+ done/.test(f))) problems.push('pipeline has no "n done" toggle');
   const before = await page.locator('.node.done').count();
-  await page.locator('.node.fold').first().click();
+  await page.locator('.node.fold:not(.queued-fold)').first().click();
   await page.waitForSelector('.node.done');
   if ((await page.locator('.node.done').count()) <= before) problems.push('the "n done" toggle did not unfold the done tasks');
   return problems;
 }
+
+// viewportsOf is the viewports a view runs at: its own list, else every one but the large desktop.
+const viewportsOf = (v) => v.viewports || VIEWPORTS.map((x) => x.name).filter((n) => n !== LARGE_VIEWPORT);
 
 // checkPipelineLarge needs every lane head on the first screen: no vertical scrolling at 1440x900.
 async function checkPipelineLarge(page) {
@@ -166,7 +170,7 @@ async function main(argv) {
   };
   try {
     for (const v of VIEWS) {
-      for (const vp of VIEWPORTS.filter((x) => (v.viewports || VIEWPORTS.map((y) => y.name)).includes(x.name))) {
+      for (const vp of VIEWPORTS.filter((x) => viewportsOf(v).includes(x.name))) {
         const url = `${v.fixture === 'large' ? largeBase : base}/ui/${v.hash}`;
         const { width, height } = vp;
         await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
@@ -185,7 +189,7 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
+module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
 
 if (require.main === module) {
   main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });

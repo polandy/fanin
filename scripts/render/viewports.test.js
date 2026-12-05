@@ -2,7 +2,7 @@
 // SCENARIOS UI-R05: the render check's viewport matrix and its sideways-scroll verdict (pure Node, runs in make ci).
 const test = require('node:test');
 const assert = require('node:assert');
-const { VIEWPORTS, VIEWS, sidewaysScroll } = require('./shoot.js');
+const { VIEWPORTS, VIEWS, sidewaysScroll, viewportsOf } = require('./shoot.js');
 
 const byName = Object.fromEntries(VIEWPORTS.map((v) => [v.name, v]));
 
@@ -14,7 +14,7 @@ test('UI-R05 the matrix has the desktop, three phone widths and the phone in lan
 
 test('UI-R05 every view names known viewports, and the phone cards run at every phone viewport', () => {
   for (const v of VIEWS) {
-    for (const name of v.viewports || VIEWPORTS.map((x) => x.name)) assert.ok(byName[name], `${v.name}: unknown viewport ${name}`);
+    for (const name of viewportsOf(v)) assert.ok(byName[name], `${v.name}: unknown viewport ${name}`);
   }
   const phone = VIEWS.find((v) => v.name === 'pipeline-phone');
   assert.deepStrictEqual(phone.viewports, ['390', '360', '320', '844x390']);
@@ -27,4 +27,8 @@ test('UI-R05 the body scrolling sideways is a problem, the viewport width is not
   assert.strictEqual(sidewaysScroll({ root: 320, body: 320, inner: 320 }), null);
   assert.match(sidewaysScroll({ root: 400, body: 320, inner: 320 }), /scrollWidth 400 > innerWidth 320/);
   assert.match(sidewaysScroll({ root: 320, body: 335, inner: 320 }), /body scrollWidth 335 > innerWidth 320/);
+});
+
+test('UI-R12 only the large views run at 1440', () => {
+  assert.deepStrictEqual(VIEWS.filter((v) => viewportsOf(v).includes('1440')).map((v) => v.name), ['pipeline-large']);
 });

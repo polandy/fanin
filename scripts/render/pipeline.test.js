@@ -199,6 +199,19 @@ test('UI-R12 a lane without open work is one compact row with its last merge, an
   assert.ok(open.nodes.some((n) => n.fold === 'done' && n.project === 'idle'));
 });
 
+test('UI-R12 the last merge of a compact lane also comes from the merges of today', () => {
+  const s = { ...snapOf(['busy', 'idle', 'none'], [task('a', 'busy', 'running')]),
+    merged_today: [{ id: 'm1', project: 'idle', title: 'm1', merged_at: '2026-11-30T09:00:00Z' }, { id: 'm2', project: 'idle', title: 'm2', merged_at: '2026-11-30T10:00:00Z' }] };
+  const L = Pipeline.layout(s);
+  assert.deepStrictEqual(L.lanes.map((l) => [l.project, l.compact, l.lastMerge]), [['busy', false, ''], ['idle', true, '2026-11-30T10:00:00Z']]);
+});
+
+test('UI-R12 agoLabel names the age in the largest whole unit', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  assert.deepStrictEqual(['2026-11-30T11:30:00Z', '2026-11-30T07:00:00Z', '2026-11-27T12:00:00Z', ''].map((t) => Pipeline.agoLabel(t, now)),
+    ['30 min ago', '5 h ago', '3 d ago', '']);
+});
+
 // The render fixture's shape: 8 projects, one with about 120 open tasks (internal/api/testdata/render/large.json).
 const large = () => {
   const fx = require('../../internal/api/testdata/render/large.json');
