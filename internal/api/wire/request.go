@@ -1,0 +1,42 @@
+package wire
+
+// AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the
+// question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
+type AnswerRequest struct {
+	Answer string `json:"answer,omitempty"`
+	// Text is typed into a dialog's free-text option; Answer may name that option or stay empty.
+	Text       string `json:"text,omitempty"`
+	QuestionID string `json:"question_id,omitempty"`
+	Revision   int64  `json:"revision,omitempty"`
+}
+
+// CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
+// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
+type CancelRequest struct {
+	Reason      string `json:"reason,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
+}
+
+// ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of
+// /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
+type ReasonRequest struct {
+	Reason string `json:"reason,omitempty"`
+}
+
+// ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to
+// drop, empty drops them all (SCENARIOS OA-12).
+type ReleaseRequest struct {
+	Reason    string `json:"reason,omitempty"`
+	DropAfter string `json:"drop_after,omitempty"`
+}
+
+// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+type PriorityRequest struct {
+	Priority string `json:"priority"`
+}
+
+// CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
+type CIHoldRequest struct {
+	Fix    string `json:"fix"`
+	Reason string `json:"reason,omitempty"`
+}
