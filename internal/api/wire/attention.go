@@ -25,7 +25,12 @@ const (
 	AttentionDeadWait = "dead_wait"
 	AttentionPaused   = string(model.TaskPaused)
 	AttentionAsks     = "asks"
-	AttentionCIRed    = "ci_red"
+	// AttentionCIRed is a red gate whose checks failed.
+	AttentionCIRed = "ci_red"
+	// AttentionReviewOpen is a red gate whose review is missing or not ready.
+	AttentionReviewOpen = "review_open"
+	// AttentionConflict is a red gate whose PR does not merge cleanly.
+	AttentionConflict = "conflict"
 	AttentionHeld     = "held"
 )
 
