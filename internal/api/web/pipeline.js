@@ -15,13 +15,16 @@ const Pipeline = (() => {
   const DONE_STAGE = 'done';
   const NODE_W = 190;
   const DONE_W = 124;
-  const ROW_H = 86;
-  const LANE_HEAD = 46;
-  const LANE_PAD = 16;
+  const ROW_H = 76;
+  const LANE_HEAD = 40;
+  const LANE_PAD = 12;
+  const COMPACT_H = 32;
+  const QUEUED_FOLD_MIN = 5;
   const NODE_INSET = 12;
   const DEPTH_INDENT = 18;
   const DEAD_STATES = ['failed', 'canceled'];
   const FOLD_ID = 'fold:';
+  const QUEUED_FOLD_ID = 'fold-queued:';
 
   // stageOf is the column the daemon put the task in (task.stage); the browser only reads it.
   const stageOf = (task) => task.stage || STAGES[0];
@@ -34,8 +37,9 @@ const Pipeline = (() => {
     for (const t of snap.tasks || []) byId.set(t.id, { ...t, after: t.after || [] });
     const done = new Map();
     for (const b of snap.board || []) {
-      done.set(b.project, { count: b.done.count, ids: [] });
+      done.set(b.project, { count: b.done.count, ids: [], last: '' });
       for (const t of b.done.newest || []) {
+        if (t.updated_at && t.updated_at > done.get(b.project).last) done.get(b.project).last = t.updated_at;
         if (byId.has(t.id)) continue;
         byId.set(t.id, { ...t, project: b.project, after: [], state: 'done', stage: DONE_STAGE });
         done.get(b.project).ids.push(t.id);
@@ -123,10 +127,44 @@ const Pipeline = (() => {
     return rows;
   }
 
+  // placeSingles stacks the tasks without edges column-wise: each takes the first row whose cell in its column is
+  // free and not crossed by a chain edge. taken holds "col:row" cells and is updated; it returns the rows used.
+  function placeSingles(singles, taken, pos) {
+    let rows = 0;
+    for (const t of singles) {
+      const col = stageOf(t);
+      let row = 0;
+      while (taken.has(col + ':' + row)) row++;
+      taken.add(col + ':' + row);
+      pos.set(t.id, { id: t.id, col, row, depth: 0 });
+      rows = Math.max(rows, row + 1);
+    }
+    return rows;
+  }
+
+  // blockEdges marks every cell a chain edge runs through, so a single never sits under an arrow.
+  function blockEdges(chain, taken, pos) {
+    for (const t of chain) {
+      const me = pos.get(t.id);
+      taken.add(me.col + ':' + me.row);
+      for (const a of t.after) {
+        const up = pos.get(a);
+        if (!up || !chain.some((x) => x.id === a)) continue;
+        const [c0, c1] = [STAGES.indexOf(me.col), STAGES.indexOf(up.col)].sort((x, y) => x - y);
+        for (let r = Math.min(me.row, up.row); r <= Math.max(me.row, up.row); r++) {
+          for (let c = c0; c <= c1; c++) taken.add(STAGES[c] + ':' + r);
+        }
+      }
+    }
+  }
+
   // layout turns a snapshot into lanes, nodes and edges. opts.doneOpen is the set of projects whose done tasks are
-  // unfolded; every other lane shows one "n done" toggle in the done column.
+  // unfolded, opts.queuedOpen the projects whose queued column is unfolded (it folds above QUEUED_FOLD_MIN tasks)
+  // and opts.idleOpen the projects without open work that are shown as a full lane instead of one compact row.
   function layout(snap, opts) {
     const doneOpen = (opts && opts.doneOpen) || new Set();
+    const queuedOpen = (opts && opts.queuedOpen) || new Set();
+    const idleOpen = (opts && opts.idleOpen) || new Set();
     const { byId, done } = nodesOf(snap);
     const colX = {};
     let W = 0;
@@ -134,31 +172,60 @@ const Pipeline = (() => {
     const lanes = [];
     const nodes = [];
     const pos = new Map();
+    let hiddenQueued = 0;
     let y = 0;
     for (const project of snap.projects || []) {
-      const open = [...byId.values()].filter((t) => t.project === project && stageOf(t) !== DONE_STAGE);
-      const d = done.get(project) || { count: 0, ids: [] };
-      if (open.length === 0 && d.count === 0) continue;
+      const all = [...byId.values()].filter((t) => t.project === project && stageOf(t) !== DONE_STAGE);
+      const d = { ...(done.get(project) || { count: 0, ids: [], last: '' }) };
+      for (const m of snap.merged_today || []) if (m.project === project && m.merged_at > d.last) d.last = m.merged_at;
+      if (all.length === 0 && d.count === 0 && !d.last) continue;
+      if (all.length === 0 && !idleOpen.has(project)) {
+        lanes.push({ project, y, h: COMPACT_H, rows: 0, doneCount: d.count, doneOpen: false, compact: true, lastMerge: d.last });
+        y += COMPACT_H;
+        continue;
+      }
+      const queued = all.filter((t) => stageOf(t) === 'queued');
+      const queuedFolded = queued.length > QUEUED_FOLD_MIN && !queuedOpen.has(project);
+      const open = queuedFolded ? all.filter((t) => stageOf(t) !== 'queued') : all;
+      if (queuedFolded) hiddenQueued += queued.length;
+      const taken = new Set();
+      const chains = chainsOf(open);
       let rows = 0;
-      for (const chain of chainsOf(open)) rows += placeChain(chain, rows, pos);
+      for (const chain of chains.filter((c) => c.length > 1)) {
+        const used = placeChain(chain, rows, pos);
+        blockEdges(chain, taken, pos);
+        rows += used;
+      }
+      let stubRow = -1;
+      if (queued.length > QUEUED_FOLD_MIN) {
+        stubRow = 0;
+        while (taken.has('queued:' + stubRow)) stubRow++;
+        taken.add('queued:' + stubRow);
+        rows = Math.max(rows, stubRow + 1);
+      }
+      rows = Math.max(rows, placeSingles(chains.filter((c) => c.length === 1).flat(), taken, pos));
       const unfolded = doneOpen.has(project);
       rows = Math.max(rows, 1, unfolded ? d.ids.length + 1 : 1);
       const h = LANE_HEAD + rows * ROW_H + LANE_PAD;
       const top = y + LANE_HEAD;
       for (const t of open) {
         const p = pos.get(t.id);
-        nodes.push({ task: t, id: t.id, col: p.col, row: p.row, depth: p.depth, w: NODE_W,
+        nodes.push({ task: t, id: t.id, col: p.col, row: p.row, depth: p.depth, w: NODE_W, project,
           x: colX[p.col] + NODE_INSET + Math.min(p.depth, 1) * DEPTH_INDENT, y: top + p.row * ROW_H });
       }
+      if (stubRow >= 0) {
+        nodes.push({ fold: 'queued', id: QUEUED_FOLD_ID + project, project, count: queued.length, open: !queuedFolded, col: 'queued',
+          row: stubRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + stubRow * ROW_H });
+      }
       if (d.count > 0) {
-        nodes.push({ fold: true, id: FOLD_ID + project, project, count: d.count, open: unfolded, col: DONE_STAGE, row: 0,
+        nodes.push({ fold: 'done', id: FOLD_ID + project, project, count: d.count, open: unfolded, col: DONE_STAGE, row: 0,
           w: DONE_W, x: colX.done + NODE_INSET, y: top });
         if (unfolded) {
-          d.ids.forEach((id, i) => nodes.push({ task: byId.get(id), id, col: DONE_STAGE, row: i + 1, depth: 0, w: DONE_W,
+          d.ids.forEach((id, i) => nodes.push({ task: byId.get(id), id, project, col: DONE_STAGE, row: i + 1, depth: 0, w: DONE_W,
             x: colX.done + NODE_INSET, y: top + (i + 1) * ROW_H }));
         }
       }
-      lanes.push({ project, y, h, rows, doneCount: d.count, doneOpen: unfolded });
+      lanes.push({ project, y, h, rows, doneCount: d.count, doneOpen: unfolded, compact: false, lastMerge: d.last });
       y += h;
     }
     const placed = new Set(nodes.filter((n) => !n.fold).map((n) => n.id));
@@ -176,11 +243,21 @@ const Pipeline = (() => {
     }
     const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key],
       count: c.key === DONE_STAGE ? [...done.values()].reduce((s, v) => s + v.count, 0)
-        : nodes.filter((n) => !n.fold && n.col === c.key).length }));
+        : nodes.filter((n) => !n.fold && n.col === c.key).length + (c.key === 'queued' ? hiddenQueued : 0) }));
     return { W, H: y, cols, lanes, nodes, edges, byId };
   }
 
-  return { COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, FOLD_ID,
+  // agoLabel is how long before nowMs the ISO time iso lies, in the largest whole unit; empty when it is unknown.
+  function agoLabel(iso, nowMs) {
+    const then = Date.parse(iso);
+    if (!then) return '';
+    const min = Math.max(0, Math.floor((nowMs - then) / 60000));
+    if (min < 60) return min + ' min ago';
+    if (min < 1440) return Math.floor(min / 60) + ' h ago';
+    return Math.floor(min / 1440) + ' d ago';
+  }
+
+  return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID,
     stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
