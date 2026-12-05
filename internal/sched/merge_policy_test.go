@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -139,6 +140,18 @@ func TestMergePolicy(t *testing.T) {
 			t.Errorf("verdicts = %q, want none", v)
 		}
 		r.noMerge()
+	})
+	t.Run("GH-29_a_transient_file_list_error_gates_again_without_a_question", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyGo, []string{docsGlob}, forge.KindGitHub, docFile)
+		r.f.filesErr, r.f.filesFail = forge.ErrNetwork, 1
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerRetry]; return ok })
+		r.advance(gate.RetryInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.events("a1", model.EventTaskState); strings.Contains(strings.Join(got, "\n"), FilesUnreadDetail) {
+			t.Errorf("task states = %q, want no question after a transient read", got)
+		}
 	})
 	t.Run("MG-12_a_head_that_moved_before_the_merge_needs_a_new_go", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyGo, nil, forge.KindGitHub, codeFile)

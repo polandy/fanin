@@ -230,8 +230,9 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	if p.Merge.Policy == config.MergePolicyGo {
 		if auto && filesErr != nil {
-			return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+filesErr.Error())
+			return s.filesUnreadable(ctx, p, run, ref, filesErr)
 		}
+		delete(s.filesReads, run.TaskID)
 		auto, note = s.goRule(p, run.TaskID, res, auto, note, files)
 	}
 	if auto {
