@@ -365,7 +365,7 @@ an analysis. A final answer decides:
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
 | RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
-| RED, conflict | one `nudge-conflict` per task, from the same fix budget; a second conflict pauses the task |
+| RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
@@ -400,8 +400,8 @@ text when a review is among them and the failed CI log's digest when CI is. It c
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
-are used (see Budgets). A paused review or conflict reads `paused <agent>: #<n> RED <reasons>; review nudges
-spent: 3 of 3` or `…; still conflicting after 1 nudge; merge origin/<base> by hand`.
+are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
