@@ -269,7 +269,7 @@ async function refresh() {
     answerErrors.delete(id);
     notice('Not done: ' + err.msg);
   }
-  pruneDrafts(new Set(snap.questions.map((q) => q.id)));
+  pruneDrafts(new Set([...snap.questions.map((q) => q.id), ...(snap.worker_decisions || []).map((d) => 'decision-' + d.id)]));
   if (!same) render();
   paintFresh();
 }
