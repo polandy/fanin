@@ -13,9 +13,9 @@ const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
 // phoneBucket puts an open task in exactly one summary count.
 function phoneBucket(t, byId) {
   const ps = Pipeline.pillState(t, byId);
+  const kind = t.attention && t.attention.kind;
   if (Pipeline.stageOf(t) === 'owner' || ps === 'ready') return 'you';
-  const deadWait = t.state === 'queued' && t.after.some((a) => byId.has(a) && ['failed', 'canceled'].includes(byId.get(a).state));
-  if (ps === 'fixing' || deadWait) return 'stuck';
+  if (ps === 'fixing' || kind === 'dead_wait') return 'stuck';
   if (['running', 'gating', 'post_merge'].includes(t.state)) return 'moving';
   return 'queued';
 }
@@ -115,7 +115,6 @@ function phoneCard(project, ctx) {
   const counts = { you: 0, stuck: 0, moving: 0, queued: 0, done: done.count };
   for (const t of mine) counts[phoneBucket(t, byId)]++;
   const isOpen = phoneOpen.has(project);
-  const used = mine.filter((t) => Pipeline.SLOT_STATES.includes(t.state)).length;
   const holds = snap.holds.filter((h) => h.project === project).length;
   const marks = el('span', { class: 'mmarks' }, holds ? el('span', { class: 'bad' }, holds + ' hold') : null,
     snap.locks.some((l) => l.project === project) ? el('span', { class: 'lockmark' }, 'lock') : null,
@@ -126,7 +125,7 @@ function phoneCard(project, ctx) {
     if (phoneOpen.has(project)) phoneOpen.delete(project); else phoneOpen.add(project);
     render();
   } }, el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, project), marks, el('span', { class: 'grow' }),
-    el('span', { class: 'slotlbl' }, used + '/' + (info.max_parallel || 0)), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
+    slotsLabel(info, 'slotlbl'), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
   card.append(...phoneBanners(project, info));

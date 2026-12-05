@@ -82,7 +82,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - It says "unreadable" when no text can be read.
   - A numbered list in a normal reply is no dialog.
 - Source: `await.sh:116-126`, `loop.sh:565-571`. Test: `await.sh#26`, `loop.sh#41b`. Mark: CHANGES (C-LOOP).
-  It becomes an `owner_questions` row (`needs_owner`), shown in the UI inbox, and one note to the owner. The same
+  It becomes an `owner_questions` row (`needs_owner`), shown in the UI under Needs you, and one note to the owner. The same
   dialog again asks nothing new; a changed dialog supersedes the open question. An unreadable dialog only notes the
   owner (answer it in the pane).
 

@@ -139,13 +139,16 @@ test('UI-14 the detail drawer', async (t) => {
     try {
       daemon.posts.length = 0;
       daemon.state.refuse = true;
-      await page.goto(daemon.base + '/#inbox');
-      await page.locator('section.card', { hasText: 'Which store?' }).waitFor();
-      const old = page.locator('section.card', { hasText: 'Allow AskUserQuestion?' });
-      assert.strictEqual(await old.locator('button').count(), 0, 'the older question offers no answer');
-      assert.match(await old.innerText(), /Superseded/);
+      await page.reload();
+      await page.waitForSelector('#pipe[data-ready]');
+      await page.locator('#needs-btn').click();
+      const card = page.locator('#review .rcard');
+      await card.waitFor();
+      assert.strictEqual(await card.locator('button.opt').count(), 0, 'the older question offers no answer');
+      assert.match(await card.innerText(), /Superseded/);
       daemon.state.two = false;
-      const card = page.locator('section.card', { hasText: 'Which store?' });
+      await page.locator('#review .rnext').click();
+      await card.locator('button', { hasText: 'postgres' }).waitFor();
       const refreshed = page.waitForResponse((r) => r.url().endsWith('/snapshot'));
       await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), card.locator('button', { hasText: 'postgres' }).click()]);
       await refreshed;
