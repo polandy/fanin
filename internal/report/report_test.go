@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	oldToken = "token-of-run-1"
-	curToken = "token-of-run-2"
-	project  = "alpha"
-	branchX  = "feat/x"
-	wrongTok = "wrong run token"
+	oldToken  = "token-of-run-1"
+	curToken  = "token-of-run-2"
+	project   = "alpha"
+	branchX   = "feat/x"
+	textStuck = "stuck"
+	wrongTok  = "wrong run token"
 )
 
 var t0 = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
@@ -292,7 +293,7 @@ func TestReportPushedWithKnownPR(t *testing.T) {
 		{name: "GH-18_pushed_after_another_kind_stays_pushed",
 			setup: func(t *testing.T, e *env) {
 				if err := e.svc.Report(context.Background(), "r2", curToken,
-					model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "stuck"}); err != nil {
+					model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: textStuck}); err != nil {
 					t.Fatalf("Report blocked: %v", err)
 				}
 			},
@@ -541,7 +542,7 @@ func TestRefuseCommits(t *testing.T) {
 func TestSecondResultIsLate(t *testing.T) {
 	first := model.Result{Kind: model.ResultDonePR, PR: 42}
 	for _, second := range []model.Result{
-		{Kind: model.ResultBlocked, Text: "stuck", Reason: model.ReasonNeedsDecision},
+		{Kind: model.ResultBlocked, Text: textStuck, Reason: model.ReasonNeedsDecision},
 		{Kind: model.ResultPushed, Branch: branchX},
 		{Kind: model.ResultNothing, Text: "nothing to do"},
 	} {
@@ -604,7 +605,7 @@ func (e *env) gate(t *testing.T) {
 // TestIdenticalResultIsUnchanged: see SCENARIOS WD-18, WD-19: the same result again, also one that differs only
 // in whitespace, is ErrUnchanged with no event and no state change; a different one is handled as WD-15.
 func TestIdenticalResultIsUnchanged(t *testing.T) {
-	blocked := model.Result{Kind: model.ResultBlocked, Text: "stuck", Reason: model.ReasonNeedsDecision}
+	blocked := model.Result{Kind: model.ResultBlocked, Text: textStuck, Reason: model.ReasonNeedsDecision}
 	cases := []struct {
 		name          string
 		first, second model.Result

@@ -284,7 +284,11 @@ func TestReportRouteUnchanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		t.Cleanup(func() {
+			if err := resp.Body.Close(); err != nil {
+				t.Errorf("close body: %v", err)
+			}
+		})
 		var out wire.Ack
 		_ = json.NewDecoder(resp.Body).Decode(&out)
 		return resp.StatusCode, out.Status
