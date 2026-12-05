@@ -101,6 +101,11 @@ is still at `rev`; otherwise it returns `*store.StaleRevisionError` (task, expec
 `store.ErrStaleRevision`, and writes nothing (SCENARIOS OA-10). `SetTaskState` writes at the revision it reads.
 Questions are ordered by insertion (`rowid`), so two asked at the same instant keep their order.
 
+Tests inject faults with `store.WithWriteHook(func(n int, op string) error)`: the hook runs before each write
+commits, with the running write count and the op (the store method; `Transition` lists its event types), and an
+error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` and `storetest.CrashAt` build such
+hooks (SQ-15). fanind never sets one (SQ-16).
+
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
 

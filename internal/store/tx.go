@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -19,6 +20,8 @@ type Tx struct {
 	actor string
 	// cost is the alias and price table at the start of the transition.
 	cost model.CostTable
+	// written lists the event types appended, for the write hook's op.
+	written []string
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -27,8 +30,10 @@ func (t *Tx) Now() time.Time { return t.now }
 // Transition runs fn in one transaction. It commits when fn returns nil and rolls back every row and event
 // otherwise. fn reads and writes only through tx: a Store method called inside fn blocks on the one connection.
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()})
+	var t *Tx
+	err := s.inTx(ctx, func() string { return "Transition(" + strings.Join(t.written, ",") + ")" }, func(tx *sql.Tx) error {
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()}
+		return fn(ctx, t)
 	})
 	if err == nil {
 		s.signalChanged()
@@ -79,6 +84,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
+	t.written = append(t.written, string(ev.Type))
 	seq, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)

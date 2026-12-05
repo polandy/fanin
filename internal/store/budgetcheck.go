@@ -42,7 +42,7 @@ func (s *Store) BudgetChecks(ctx context.Context) ([]BudgetCheck, error) {
 // ClearBudgetCheck drops c once checked; a later report of the run (a higher Rev) keeps the check queued. It sends
 // no change signal.
 func (s *Store) ClearBudgetCheck(ctx context.Context, c BudgetCheck) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM budget_checks WHERE run_id = ? AND rev = ?`, string(c.RunID),
+	if _, err := s.exec(ctx, "ClearBudgetCheck", `DELETE FROM budget_checks WHERE run_id = ? AND rev = ?`, string(c.RunID),
 		c.Rev); err != nil {
 		return fmt.Errorf("store: clear the budget check of run %q: %w", c.RunID, err)
 	}

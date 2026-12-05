@@ -144,7 +144,7 @@ func (s *Scheduler) holdProject(ctx context.Context, project string, log *slog.L
 		return
 	}
 	// The retry is due before the line is out: a reader of the line sees it armed.
-	s.errHold[project] = s.d.Clock.Now().Add(RetryAfter)
+	s.errHold[project] = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
 	log.ErrorContext(ctx, "sched: step failed, retrying", "project", project, "err", err, "retry_in", RetryAfter)
 }
 
