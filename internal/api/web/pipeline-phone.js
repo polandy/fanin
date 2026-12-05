@@ -1,5 +1,5 @@
-import { PHONE_MAX_W, Pipeline, stateColor, stateLabel } from './pipeline.js';
-import { foldSet, pipeSub, slotsLabel } from './pipeline-view.js';
+import { PHONE_MAX_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
+import { foldSet, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { el, newestQuestion, render, snap } from './app.js';
@@ -30,6 +30,9 @@ function phoneBucket(t, byId) {
 
 const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'being fixed'], ['running', () => 'running'],
   ['gate', () => 'in gate'], ['queued', () => 'queued'], ['backlog', () => 'backlog'], ['done', () => 'done']];
+
+// prsLabel is the card's "PRs 4/4", warn-coloured at the limit; nothing without a limit.
+const prsLabel = (info) => (info.max_active_prs ? el('span', { class: 'slotlbl prslbl' + (prsFull(info) ? ' full' : '') }, prsText(info, false)) : null);
 
 // phoneChainOrder lists a chain with the task that waits above the task it waits for.
 function phoneChainOrder(chain) {
@@ -149,7 +152,7 @@ function phoneCard(project, ctx) {
     if (phoneOpen.has(project)) phoneOpen.delete(project); else phoneOpen.add(project);
     render();
   } }, el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, project), marks, el('span', { class: 'grow' }),
-    slotsLabel(info, 'slotlbl'), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
+    slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
   card.append(...phoneBanners(project, info));
@@ -168,7 +171,8 @@ function phoneCard(project, ctx) {
   if (counts.queued > 0) {
     card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showQueued),
       onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
-    el('span', { class: 'rail only' }, el('i')), counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'))));
+    el('span', { class: 'rail only' }, el('i')), el('span', { class: 'mstub-t' }, counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'),
+      showQueued ? null : el('span', { class: 'fold-why' }, whyText(queuedWhy(mine.filter((t) => phoneBucket(t, byId) === 'queued'))))))));
   }
   if (counts.backlog > 0) {
     card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showBacklog),

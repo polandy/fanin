@@ -97,6 +97,10 @@ main.wide { max-width: none; }
 .slots span { width: 9px; height: 13px; border-radius: 3px; background: var(--line); }
 .slots span.on { background: var(--pc); }
 .chip { padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; white-space: nowrap; }
+.chip.prs.full { border-color: var(--warn); color: var(--warn); }
+.node.fold .fold-why, .mstub .fold-why { display: block; font-size: 12px; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mstub-t { min-width: 0; flex: 1; text-align: left; }
+.slotlbl.prslbl.full { color: var(--warn); }
 .chip.lock { color: var(--s-merging); }
 .chip.stale, .chip.hold { color: var(--s-failed); background: var(--s-failed-bg); }
 .node { position: absolute; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 9px;

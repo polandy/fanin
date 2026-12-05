@@ -43,6 +43,26 @@ export function indexSnapshot(snap) {
   return { taskById, lastRunByTask };
 }
 
+// WHY_LABELS words a waiting.kind for the queued fold; any other kind shows itself with spaces, no waiting reads "ready".
+const WHY_LABELS = { active_pr: 'wait on PR limit', predecessor: 'in chains' };
+const WHY_READY = 'ready';
+const WHY_OTHER = 'other';
+const WHY_MAX_GROUPS = 3;
+
+// queuedWhy counts the tasks by cause, largest first; beyond WHY_MAX_GROUPS the smallest are summed as "other".
+export function queuedWhy(tasks) {
+  const counts = new Map();
+  for (const t of tasks) {
+    const key = t.waiting && t.waiting.kind ? t.waiting.kind : WHY_READY;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const groups = [...counts].map(([key, count]) => ({ key, count, label: WHY_LABELS[key] || key.replaceAll('_', ' ') }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  if (groups.length <= WHY_MAX_GROUPS) return groups;
+  const rest = groups.slice(WHY_MAX_GROUPS - 1).reduce((s, g) => s + g.count, 0);
+  return [...groups.slice(0, WHY_MAX_GROUPS - 1), { key: WHY_OTHER, label: WHY_OTHER, count: rest }];
+}
+
 export const Pipeline = (() => {
   // The stage columns, left to right; a task enters at queued and moves right until done.
   const COLUMNS = [
@@ -273,7 +293,7 @@ export const Pipeline = (() => {
           x: colX[p.col] + NODE_INSET + Math.min(p.depth, 1) * DEPTH_INDENT, y: top + p.row * ROW_H });
       }
       if (stubRow >= 0) {
-        nodes.push({ fold: 'queued', id: QUEUED_FOLD_ID + project, project, count: queued.length, open: !queuedFolded, col: 'queued',
+        nodes.push({ fold: 'queued', id: QUEUED_FOLD_ID + project, project, count: queued.length, why: queuedWhy(queued), open: !queuedFolded, col: 'queued',
           row: stubRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + stubRow * ROW_H });
       }
       if (backlogRow >= 0) {
