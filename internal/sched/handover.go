@@ -73,9 +73,9 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	return s.handOverAs(ctx, p, run, reason, why, fallback, false)
 }
 
-// handOverAs is handOver; a diagnosis run starts on the upgrade model and records its single use (AW-39).
-func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.Run, reason string,
-	why model.RolloverReason, fallback model.TaskState, diagnosis bool) error {
+// handOverWith is handOver with opts.
+func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
+	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -106,9 +106,10 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
-	if diagnosis {
-		task, ho.Open = diagnosisTask(task), append(ho.Open, DiagnosisNote)
+	if o.upgrade {
+		task = diagnosisTask(task)
 	}
+	ho.Open = append(ho.Open, o.notes...)
 	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
 	}
@@ -140,7 +141,7 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 			return err
 		}
 		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, model.Worker{Agent: AgentName(task.ID, n)}
-		if diagnosis {
+		if o.diagnosis {
 			ev := model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: task.ID, RunID: run.ID,
 				Detail: DiagnosisDetail, Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindDiagnosis)}}
 			if _, err := tx.AppendEvent(ctx, ev); err != nil {

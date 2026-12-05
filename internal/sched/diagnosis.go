@@ -28,15 +28,20 @@ func diagnosisTask(task model.Task) model.Task {
 	return task
 }
 
+// upgradeDiffers reports whether p names an upgrade model for task's kind that the task does not already run.
+func (s *Scheduler) upgradeDiffers(p config.Project, task model.Task) bool {
+	up := p.ModelRules.Upgrade
+	return up != "" && cmp.Or(task.WorkerKind, p.WorkerKind) != intake.KindOpencode && task.ChosenModel != up
+}
+
 // diagnose hands the red run over to one fresh run on the upgrade model, once per task and only while the task has
 // a run left and the upgrade model differs from the model it already runs; it reports whether it did.
 func (s *Scheduler) diagnose(ctx context.Context, p config.Project, run model.Run, reason string) (bool, error) {
-	up := p.ModelRules.Upgrade
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
-	if up == "" || cmp.Or(task.WorkerKind, p.WorkerKind) == intake.KindOpencode || task.ChosenModel == up {
+	if !s.upgradeDiffers(p, task) {
 		return false, nil
 	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)

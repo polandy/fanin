@@ -57,7 +57,7 @@ var projectClasses = map[string]Class{
 	"gate": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
-	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun,
+	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
 	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
 	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
