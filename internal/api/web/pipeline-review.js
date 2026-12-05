@@ -1,25 +1,33 @@
-'use strict';
+import { Pipeline } from './pipeline.js';
+import { pipePhone } from './pipeline-phone.js';
+import { pipeNow, pipeQuestion, pipeReduceMotion, pipeSelect, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
+import { ageText, answerPicks, confirmDisarm, focusedField, restoreFocus } from './confirm.js';
+import { actionLabel, actionLift, actionRelease, actionResumeProject } from './actions.js';
+import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, snapIndex, superseded } from './app.js';
 // The "Needs you" page (#needs, docs/dev/mockups/pipeline/concept.md "Review mode"): a routed view that walks every item
 // waiting for the owner, one at a time, under the shared header.
 
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
-const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
+export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
 
-let review = null;
+export let review = null;
 // reviewOpener finds the control that opened the walk again (focusKey); closing the walk focuses it.
 let reviewOpener = null;
 let reviewClicked = null;
+
+// stateOf is the state of a task in the snapshot; one that left it reads as gone.
+const stateOf = (id) => (snapIndex().taskById.get(id) || { state: 'gone' }).state;
 
 const reviewByTime = (a, b) => Date.parse(a) - Date.parse(b);
 
 // needsItems is what needs the owner, the one source of the counter, the Now card order and the review pass. Its order
 // is fixed: questions, go, failed, dead waits, holds, paused projects. The daemon decides which tasks need the owner
 // (task.attention.owner); this only orders and groups them.
-function needsItems(s) {
-  const byId = new Map(s.tasks.map((t) => [t.id, t]));
+export function needsItems(s) {
+  const byId = snapIndex().taskById;
   const tasks = [...s.tasks].sort((a, b) => reviewByTime(a.created_at, b.created_at) || (a.id < b.id ? -1 : 1));
   const asking = (kind) => tasks.filter((t) => t.attention && t.attention.owner && t.attention.kind === kind);
   const out = [];
@@ -38,10 +46,12 @@ function needsItems(s) {
   return out;
 }
 
-// reviewSync folds a fresh queue into the walk: new items append, vanished ones become resolved, none is dropped.
+// reviewSync folds a fresh queue into the walk: new items append, vanished ones become resolved, none is dropped. It
+// reports whether the current item's task left the snapshot, which is done, so the walk goes on to the next item.
 function reviewSync() {
   const live = new Map(needsItems(snap).map((i) => [i.key, i]));
   const cur = review.items[review.idx];
+  let vanished = false;
   for (const it of review.items) {
     const l = live.get(it.key);
     if (l) {
@@ -53,13 +63,15 @@ function reviewSync() {
       it.status = 'done';
       it.byMe = !!actionLabel && it === cur;
       it.label = it.byMe ? 'Resolved: ' + actionLabel : 'Resolved elsewhere';
+      if (it === cur && it.task && !snapIndex().taskById.has(it.task.id)) vanished = true;
     }
   }
   for (const l of live.values()) review.items.push({ ...l, status: 'pending', gone: false, label: '' });
+  return vanished;
 }
 
 // reviewOpen starts the walk, at the item with key when given, else at the first pending one.
-function reviewOpen(key) {
+export function reviewOpen(key) {
   reviewNoteOpener();
   review = { items: [], idx: 0, timer: 0, fresh: true };
   reviewSync();
@@ -69,12 +81,12 @@ function reviewOpen(key) {
   if (route().view === 'needs') renderReview(); else location.hash = '#needs';
 }
 
-function reviewOpenAt(key) {
+export function reviewOpenAt(key) {
   if (snap) reviewOpen(key);
 }
 
 // reviewDispose drops the walk without leaving the page.
-function reviewDispose() {
+export function reviewDispose() {
   if (!review) return;
   clearTimeout(review.timer);
   review = null;
@@ -99,7 +111,7 @@ function reviewNoteOpener() {
 }
 
 // reviewView is the routed page: the walk starts with it, and a repaint keeps it.
-function reviewView() {
+export function reviewView() {
   if (!review) { review = { items: [], idx: 0, timer: 0, fresh: true }; reviewSync(); review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending')); }
   return [el('section', { id: 'review', class: 'review', 'aria-label': 'Needs you', tabindex: '-1' })];
 }
@@ -122,7 +134,7 @@ function reviewAdvance(from) {
 }
 
 // reviewActed advances after an owner action resolved the current item; a refusal leaves the card as it is.
-function reviewActed() {
+export function reviewActed() {
   const at = review.idx;
   const it = review.items[at];
   if (!it || !it.byMe) return;
@@ -162,7 +174,7 @@ function reviewNow(it) {
   if (it.kind === 'dead') {
     const acts = it.dead.map((a) => actionRelease(t, a));
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
-      el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + it.dead.map((a) => a + ' (' + snap.tasks.find((x) => x.id === a).state + ')').join(', ') + '.'),
+      el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + it.dead.map((a) => a + ' (' + stateOf(a) + ')').join(', ') + '.'),
       el('div', { class: 'acts' }, acts));
   }
   if (it.kind === 'hold') {
@@ -263,8 +275,8 @@ function renderReview() {
 }
 
 // renderNeeds keeps the header count live and repaints an open review from the new snapshot.
-function renderNeeds() {
-  if (!['pipeline', 'projects'].includes(route().view)) pipeTasks = new Map(snap.tasks.map((t) => [t.id, t]));
+export function renderNeeds() {
+  if (!['pipeline', 'projects'].includes(route().view)) setPipeTasks(new Map(snap.tasks.map((t) => [t.id, t])));
   const n = needsItems(snap).length;
   for (const btn of document.querySelectorAll('#needs-btn, #needs-tab')) {
     btn.querySelector('.count').textContent = String(n);
@@ -273,9 +285,9 @@ function renderNeeds() {
   document.querySelector('#needs-tab .count-sr').textContent = n === 1 ? ' needs you' : ' need you';
   document.title = pageTitle(n);
   if (!review || !document.getElementById('review')) return;
-  reviewSync();
+  const vanished = reviewSync();
   if (review.idx > review.items.length) review.idx = review.items.length;
-  renderReview();
+  if (vanished) reviewAdvance(review.idx); else renderReview();
 }
 
 document.addEventListener('keydown', (ev) => {

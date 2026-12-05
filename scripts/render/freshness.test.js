@@ -83,7 +83,7 @@ test('UI-R16 action messages and load messages stay apart', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
   const busy = { status: 503, body: H.apiError('busy', 'the daemon is busy; retry in a moment') };
-  const go = (page) => page.evaluate(() => post('/tasks/t1/go', {}));
+  const go = (page) => page.evaluate(async () => (await import('./app.js')).post('/tasks/t1/go', {}));
 
   await t.test('an action error is an alert that stays through reads until closed', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ...view }, async ({ page }) => {
@@ -92,7 +92,7 @@ test('UI-R16 action messages and load messages stay apart', async (t) => {
       const note = page.locator('#notice');
       assert.strictEqual(await note.getAttribute('role'), 'alert');
       assert.match(await note.innerText(), /Not done: the daemon is busy/);
-      await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(() => refresh())]);
+      await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(async () => (await import('./app.js')).refresh())]);
       await page.clock.runFor(CONFIRM_MS * 10);
       assert.match(await note.innerText(), /daemon is busy/, 'a good read and time do not remove it');
       await note.locator('.dismiss').click();
@@ -121,7 +121,7 @@ test('UI-R16 action messages and load messages stay apart', async (t) => {
       await go(page);
       daemon.state.snapshotStatus = 503;
       try {
-        await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(() => refresh())]);
+        await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(async () => (await import('./app.js')).refresh())]);
         await page.locator('#loadnote:not([hidden])').waitFor();
         assert.match(await page.locator('#loadnote').innerText(), /Cannot read the snapshot: 503/);
         assert.match(await page.locator('#notice').innerText(), /daemon is busy/);
@@ -147,7 +147,7 @@ test('UI-R16 the error body is read defensively', async (t) => {
     await t.test(`${name} is shown as the message`, async () => {
       await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page, errors }) => {
         answers.push(answer);
-        await page.evaluate(() => post('/tasks/t1/go', {}));
+        await page.evaluate(async () => (await import('./app.js')).post('/tasks/t1/go', {}));
         assert.match(await page.locator('#notice').innerText(), want);
         assert.deepStrictEqual(errors, []);
       });
@@ -205,7 +205,7 @@ test('UI-R16 the freshness of the data', async (t) => {
         }
         assert.ok(await page.locator('#main > *').count() > 0, 'stale stays readable');
       } finally { daemon.state.eventsStatus = 200; daemon.state.snapshotStatus = 200; }
-      await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(() => refresh())]);
+      await Promise.all([page.waitForResponse(SNAPSHOT), page.evaluate(async () => (await import('./app.js')).refresh())]);
       await page.locator('#band').waitFor({ state: 'hidden' });
       for (const b of await page.locator('#review button[data-act]').all()) assert.strictEqual(await b.isEnabled(), true);
     });

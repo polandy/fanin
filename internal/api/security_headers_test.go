@@ -38,7 +38,7 @@ func TestUIR01PageHasNoInlineCode(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(body, "<script")[1:] {
-		if !strings.HasPrefix(strings.TrimSpace(line), "src=") {
+		if !strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), `type="module"`)), "src=") {
 			t.Errorf("inline <script%.30s", line)
 		}
 	}

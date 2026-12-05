@@ -1,8 +1,12 @@
-'use strict';
+import { PHONE_MAX_W, Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { foldSet, pipeSub, slotsLabel } from './pipeline-view.js';
+import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
+import { reviewOpenAt } from './pipeline-review.js';
+import { el, newestQuestion, render, snap } from './app.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
-const PHONE_QUERY = '(max-width: 860px)';
+const PHONE_QUERY = `(max-width: ${PHONE_MAX_W}px)`;
 const phoneOpen = new Set();
 const phoneDoneOpen = new Set();
 const phoneQueuedOpen = new Set();
@@ -10,7 +14,7 @@ const phoneBacklogOpen = new Set();
 const phoneChains = foldSet('phonechains');
 let phoneInitial = true;
 
-const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
+export const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
 
 // phoneBucket puts an open task in exactly one summary count.
 function phoneBucket(t, byId) {
@@ -62,13 +66,13 @@ function phoneRow(t, byId, pos) {
   const blocks = Pipeline.openDownstream(t.id, byId).length;
   const cls = ['mrow', pos, 'b-' + bucket];
   if (t.id === pipeSel) cls.push('sel');
-  const color = 'var(--s-' + PIPE_STATE_COLOR[ps] + ')';
+  const color = 'var(--s-' + stateColor(ps) + ')';
   return el('div', { class: cls.join(' '), 'data-id': t.id, style: '--dc:' + color },
     el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },
-        el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
+        el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
         t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null,
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
       attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks))
@@ -176,9 +180,9 @@ function phoneCard(project, ctx) {
 }
 
 // renderPipelinePhone lists the project cards, most urgent first; on the first visit only the first one is open.
-function renderPipelinePhone() {
+export function renderPipelinePhone() {
   const L = Pipeline.layout(snap);
-  pipeTasks = L.byId;
+  setPipeTasks(L.byId);
   const open = [...L.byId.values()].filter((t) => Pipeline.stageOf(t) !== 'done');
   const boards = new Map(snap.board.map((b) => [b.project, b]));
   const weight = (p) => {

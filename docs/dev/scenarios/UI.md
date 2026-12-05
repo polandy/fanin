@@ -332,6 +332,17 @@
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
 
+**UI-R11**
+- The scripts are ES modules without a build step: one `<script type="module" src="app.js">`, explicit imports, no
+  global script order. The state lists and the state table (label, colour, column) are exported once from
+  `pipeline.js`; the table has a row for every Go task state, `canceled` included. The phone and narrow breakpoints
+  and the lane head height are named constants that match `style.css`. The snapshot is indexed once (task by id, last
+  run by task). A task that vanished between two snapshots counts as "done, next" in the review. An unexpected error
+  or an unhandled rejection shows in the message line.
+- Source: the owner-approved web UI review of 2026-12-02 (A3, E7 option b, C7, C5, C10). Test:
+  `scripts/render/modules.test.js`, `scripts/render/pipeline.test.js`, `scripts/render/review.test.js`,
+  `scripts/render/app-errors.test.js`, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
 **UI-R10**
 - The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
