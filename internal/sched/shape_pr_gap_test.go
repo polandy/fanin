@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 func TestHeadRetryTimerSurvivesReconcile(t *testing.T) {
@@ -37,6 +40,25 @@ func TestHeadRetryTimerSurvivesReconcile(t *testing.T) {
 			if kind == TimerHeadRetry {
 				t.Errorf("stale timers = %q, want %s kept: it reads the reported PR's head again", stale, TimerHeadRetry)
 			}
+		}
+	})
+
+	t.Run("GH-28_a_task_that_moved_on_loses_its_retry_timer_without_a_read", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.f.errs = []error{forge.ErrNetwork}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.untilHeadRetry(1)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskDone, "by hand")
+		})
+		r.advance(gate.RetryInterval)
+		if _, ok := r.timers("a1")[TimerHeadRetry]; ok {
+			t.Errorf("timers = %v, want the retry timer gone", r.timers("a1"))
+		}
+		if got := r.f.prReads(); got != 1 {
+			t.Errorf("PR reads = %d, want 1: no read for a task that moved on", got)
 		}
 	})
 }

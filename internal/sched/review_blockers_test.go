@@ -184,3 +184,36 @@ func TestBlockerRoundCap(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-26
+func TestBlockerLedgerUnreadable(t *testing.T) {
+	t.Run("OC-26_an_unreadable_ledger_is_an_error_not_a_verdict", func(t *testing.T) {
+		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		r.start()
+		run := r.startPR("a1", "")
+		r.sql(`DROP TABLE blocker_ledgers`)
+		r.report(run, donePR)
+		r.until(r.logged(stepFailed))
+		if got := r.events("a1", model.EventReviewPosted); len(got) != 0 {
+			t.Errorf("review posted events = %q, want none while the ledger is unreadable", got)
+		}
+	})
+}
+
+// see SCENARIOS OC-28
+func TestBlockerLedgerWriteFails(t *testing.T) {
+	t.Run("OC-28_a_ledger_that_cannot_be_saved_records_no_review_result", func(t *testing.T) {
+		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerFollowUp)})
+		r.fault("blocker_ledgers", "INSERT")
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.logged(stepFailed))
+		if got := r.events("a1", model.EventReviewResult); len(got) != 0 {
+			t.Errorf("review results = %q, want none: the round is one transaction", got)
+		}
+		if got := r.events("a1", model.EventReviewPosted); len(got) != 0 {
+			t.Errorf("review posted = %q, want none: the round is one transaction", got)
+		}
+	})
+}
