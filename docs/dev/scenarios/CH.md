@@ -73,11 +73,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   - At `max_parked_prs` with a ready task refused for it, the owner gets one question that names each parked PR,
     its reason and its trigger; no ordinary task starts meanwhile and the question closes once a PR is unparked. A
     fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+  - The answer acts: any option but `Keep waiting` queues a parked fix-lane task for a fresh run (like
+    `fanin resume`); `Keep waiting` leaves it as it is, and the same question is not asked again until the task
+    changes.
   - The board, the snapshot and the overview list a waiting task under Next with `waits (active PR #<n> of
     <task>)`; `fanin status` counts it as `waits <n> (active PR #<n> of <task>)` instead of `ready`.
   - An unreadable task, run, hold or suspect row spawns nothing.
 - Source: owner decision 2026-12-02 (stage 1 of the no-deadlock design, replaces the one-open-PR cap of 2026-12-01,
-  ADR-0004). Test: `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
+  ADR-0004). Test: `internal/owner/parked_test.go`, `internal/sched/pileup_test.go`, `internal/model/pileup_test.go`,
   `internal/api/board_pileup_test.go`, `cmd/fanin/cmd_status_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
 **CH-9**
