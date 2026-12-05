@@ -83,6 +83,9 @@ const (
 	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
 	// changed keys by class (SCENARIOS CR-1).
 	EventConfigReloaded EventType = "config_reloaded"
+	// EventCapacityChanged records a change of one host's slots or reachability, so it has no project; its attrs
+	// carry host, slots and reachable (SCENARIOS SF-9).
+	EventCapacityChanged EventType = "capacity_changed"
 	// EventWorkerDecided records a routine question a worker decided itself through fanin_decide; its detail is the
 	// question and the chosen option, and the task state stays as it was (SCENARIOS OA-40).
 	EventWorkerDecided EventType = "worker_decided"
@@ -91,7 +94,7 @@ const (
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
-func (t EventType) Daemon() bool { return t == EventConfigReloaded }
+func (t EventType) Daemon() bool { return t == EventConfigReloaded || t == EventCapacityChanged }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
 const (
@@ -119,7 +122,7 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
-	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened,
+	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

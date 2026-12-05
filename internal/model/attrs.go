@@ -30,6 +30,12 @@ const (
 	AttrKind = "kind"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrHost is the host of a capacity_changed.
+	AttrHost = "host"
+	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
+	AttrSlots = "slots"
+	// AttrReachable says whether the host of a capacity_changed could be reached (true or false).
+	AttrReachable = "reachable"
 	// AttrReady marks a gate_verdict that says a PR waits for the owner's go; its value is AttrTrue.
 	AttrReady = "ready"
 	// AttrPR is the PR number of a ready gate_verdict.
@@ -181,6 +187,8 @@ func (b AnsweredBy) Answerer() Answerer {
 type attrSpec struct {
 	values  []string
 	integer bool
+	// zero lets an integer be 0.
+	zero bool
 }
 
 func valueSet[T ~string](all []T) attrSpec {
@@ -194,8 +202,12 @@ func valueSet[T ~string](all []T) attrSpec {
 func (s attrSpec) check(v string) error {
 	switch {
 	case s.integer:
-		if n, err := strconv.Atoi(v); err != nil || n < 1 {
-			return fmt.Errorf("value %q; use a whole number of 1 or more", v)
+		min := 1
+		if s.zero {
+			min = 0
+		}
+		if n, err := strconv.Atoi(v); err != nil || n < min {
+			return fmt.Errorf("value %q; use a whole number of %d or more", v, min)
 		}
 	case s.values != nil:
 		if !slices.Contains(s.values, v) {
@@ -218,12 +230,14 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
-	EventHoldSet:       holdSpec,
-	EventHoldLifted:    holdSpec,
-	EventProgress:      {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
-	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventWorkerNudged:  {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:      {AttrReason: {values: runReasonValues}},
+	EventHoldSet:      holdSpec,
+	EventHoldLifted:   holdSpec,
+	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
+	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
+		AttrReachable: {values: []string{"true", "false"}}},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
 	EventQuestionAnswered: {
 		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),

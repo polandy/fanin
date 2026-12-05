@@ -149,6 +149,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := backfillCost(ctx, st, log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	if err := recordCapacity(ctx, st, cfg, log); err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	if err := startStats(ctx, st, log, nil); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

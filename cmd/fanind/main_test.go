@@ -178,8 +178,14 @@ func TestDaemonCancelLeavesTasksAlone(t *testing.T) {
 	if err != nil || r.State != model.RunWorking {
 		t.Errorf("run r1 = %s, %v; want still working", r.State, err)
 	}
-	if after, err := st.LastEventSeq(ctx); err != nil || after != before {
-		t.Errorf("last event %d, %v; want %d: the shutdown wrote no event", after, err, before)
+	evs, err := st.EventsAfter(ctx, before, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range evs {
+		if ev.Type != model.EventCapacityChanged {
+			t.Errorf("event %d %s after the start; want only the start's capacity record: the shutdown wrote no event", ev.Seq, ev.Type)
+		}
 	}
 }
 

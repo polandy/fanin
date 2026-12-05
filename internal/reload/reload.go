@@ -48,6 +48,8 @@ type Service struct {
 	Sched Reconfigurer
 	// Hooks are checked before and applied after the scheduler, in order.
 	Hooks []Hook
+	// Applied, if set, runs after the new config is live; its error is logged and never undoes the reload.
+	Applied func(ctx context.Context, next config.Config) error
 	// Log records each reload and its outcome.
 	Log *slog.Logger
 	mu  sync.Mutex
@@ -127,6 +129,11 @@ func (s *Service) Reload(ctx context.Context) (Result, error) {
 	s.Live.Set(next)
 	for _, h := range s.Hooks {
 		h.Apply(next)
+	}
+	if s.Applied != nil {
+		if err := s.Applied(ctx, next); err != nil {
+			s.Log.WarnContext(ctx, "config reloaded, but a follow-up of the new config failed", "err", err)
+		}
 	}
 	detail := res.Detail()
 	s.Log.InfoContext(ctx, "config reloaded", "detail", detail)
