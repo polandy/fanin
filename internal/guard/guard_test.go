@@ -402,7 +402,7 @@ func TestForcePushGuard(t *testing.T) {
 		{"git push --force-with-lease origin", ownBranch},
 		{"git push --force-with-lease --all origin", ownBranch},
 		{"git push --force origin feat/x", ownBranch},
-		{"git push --force-with-lease origin", ""},
+		{"git push -u --force-with-lease origin", ""},
 	}
 	for _, c := range ready {
 		t.Run("GD-6_denial_names_the_ready_to_run_command_"+c.cmd+"_task_branch_"+c.task, func(t *testing.T) {

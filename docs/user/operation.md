@@ -528,7 +528,9 @@ passed once is not verified again. `push_verify_timeout` (default 45m) bounds th
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain
-`--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. The settings also deny
+`--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. A denied plain
+force or a lease push without a refspec names the command to run instead (`git push --force-with-lease origin <branch>`),
+which the worker prompt also states. The settings also deny
 pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
 session is told its branch, base and open PR.
 
