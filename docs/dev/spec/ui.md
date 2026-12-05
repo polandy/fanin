@@ -21,6 +21,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions and Hosts, an
 
 | Hash | View |
 |---|---|
+| `#needs` | The review pass (UI-R13b), a page like Hosts: the shared header with the nav link "Needs you" (count badge) active, the "n of m" counter with prev/next, a progress bar and one `.card` per item, in the main container width. Desktop actions follow the card; on the phone (tab "Now" stays active) a sticky action bar sits above the tab bar. Esc or leaving by any link ends the pass. Empty: one muted line. |
 | `#now` (phone default) | The phone start page, ordered by state, not by project (UI-R13): tiles at the top that jump to their section, then **Needs you** (the review queue: questions, ready for go, failed runs, dead waits, holds, paused projects; each a row that opens the detail, a "Review all" link opens the review pass), **Running** (running, gating, merging; project, state, duration), **Stuck** (hold, paused, failed, waiting without progress: every task whose `attention` is not the owner's), **Merged today** (`snapshot.merged_today`) and **Projects** (a link to `#projects`). An empty section shows one line ("Nothing needs you"). State is colour plus word: amber waits for you, blue running, violet gate, red stuck, green done, grey waiting; the project colour is a narrow bar beside the name. |
 | `#projects` | The phone project cards of `#pipeline`, plus the worker decisions. |
 | `#decisions` | Every worker decision with Confirm and Overturn (OA-42..OA-44); on the desktop a nav link, on the phone a section of `#projects`. |

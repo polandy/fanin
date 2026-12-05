@@ -155,9 +155,15 @@ async function withPage(browser, base, opts, fn) {
   try { return await fn(opened); } finally { await opened.context.close(); }
 }
 
+// openNeeds follows the header link to the Needs you page and waits for its first card or end state.
+async function openNeeds(page) {
+  await page.locator('#needs-btn').click();
+  await page.locator('#review .rcard, #review .rend').first().waitFor();
+}
+
 // reviewTo opens the review pass on desktop and steps to the card that shows text.
 async function reviewTo(page, text) {
-  await page.locator('#needs-btn').click();
+  await openNeeds(page);
   const card = page.locator('#review .rcard');
   await card.waitFor();
   for (let i = 0; i < 40 && !(await card.innerText()).includes(text); i++) await page.locator('#review .rnext').click();
@@ -176,5 +182,5 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, reviewTo, fixtureBase, armNextAnswer,
+  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
 };

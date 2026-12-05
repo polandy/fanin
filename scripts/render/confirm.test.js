@@ -93,6 +93,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
 
   const openReview = async (page) => {
     if (await page.locator('#needs-tab').isVisible()) { await page.locator('#needs-tab').tap(); await page.locator('a.now-review').tap(); } else await page.locator('#needs-btn').click();
+    await page.locator('#review .rcard').waitFor();
   };
   const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
   const review = async (page, key) => {

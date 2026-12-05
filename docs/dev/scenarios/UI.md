@@ -112,8 +112,8 @@
 - Source: concept "Detail panel". Test: `scripts/render/drawer.test.js` (a real browser against a stub daemon, the `render` CI job). Mark: CHANGES (new).
 
 **UI-15**
-- The web UI has a "Needs you (n)" header button, on every view, whose count is the length of the triage queue and
-  which stays at zero. It opens a full-screen review that walks the queue one item at a time in a fixed order:
+- The web UI has a "Needs you (n)" header link, on every view, whose count is the length of the triage queue and
+  which stays at zero. It opens the review page (UI-R13b) that walks the queue one item at a time in a fixed order:
   open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
   run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
   owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
@@ -215,6 +215,18 @@
 - Source: the owner-approved phone review of 2026-12-02 (M4), decision E-M11 option b. Test:
   `internal/model/waiting_test.go` (one case per kind, chain root, dead predecessor, cycle, project line),
   `internal/api/waiting_test.go`, `scripts/render/waiting.test.js`. Mark: CHANGES (new).
+
+**UI-R13b**
+- "Needs you" is a page like Pipeline and Hosts. Desktop: `#needs` is a routed view in the main container under the
+  one sticky header; "Needs you" with its count badge is a nav link beside Pipeline, Decisions and Hosts and is marked
+  active there. There is no overlay, no header button and no title bar or close button of its own; the "n of m"
+  counter and prev/next sit in the view body. The view, its progress bar and its action bar have the width of the main
+  container that Hosts uses; the item is a `.card` (one radius token) with no nested bordered box and no 13px text,
+  its heading is the global `h2` size, the kind label is the pipeline's small pill. The actions follow the content on
+  the desktop; the sticky action bar stays on the phone, which keeps the tab name "Now" and shows the same items in the
+  same order. An empty queue is one `.muted` line, as on Hosts.
+- Source: the owner's render review of 2026-12-05 (follow-up to UI-R13). Test: `scripts/render/ownerview.test.js`
+  (Needs you, Pipeline and Hosts at 1440x900 and 390x844, the empty state), `scripts/render/review.test.js`. Mark: CHANGES (new).
 
 **UI-R13**
 - One owner view. The snapshot delivers per open task its `stage` (queued, owner, running, gating, merging, done) and

@@ -15,6 +15,7 @@ const stubDaemon = (whoami) => startDaemon({
 // answerNo opens the review pass and clicks its "no" option.
 const answerNo = async (page) => {
   await page.locator('#needs-btn').click();
+  await page.locator('#review .rcard').waitFor();
   await page.locator('#review button', { hasText: ') no' }).click();
 };
 
@@ -69,7 +70,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
       const done = page.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 200);
       await answerNo(page);
       await done;
-      assert.deepStrictEqual(daemon.logins, ['/#pipeline']);
+      assert.deepStrictEqual(daemon.logins, ['/#needs']);
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/ask/answer', '/api/v1/tasks/ask/answer']);
       assert.deepStrictEqual(daemon.posts[1].body, daemon.posts[0].body);
     } finally { await context.close(); daemon.close(); }
