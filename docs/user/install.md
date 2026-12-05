@@ -39,7 +39,8 @@ sudo cp -r config/examples/. /etc/fanin/
   `forges.yaml` and `worker-kinds.yaml`, replace the example files in `projects/` with your own, delete
   `triggers.yaml` unless you use webhooks or cron, and set `store: /var/lib/fanin/fanin.db` in `fanin.yaml`.
   A project is driven by fanin only with `loop: fanin`.
-- `/var/lib/fanin` is created by the unit (`StateDirectory=fanin`) and holds the SQLite store.
+- `/var/lib/fanin` is created by the unit (`StateDirectory=fanin`) and holds the SQLite store and its
+  `backups/`.
 
 ```sh
 fanin config validate /etc/fanin   # prints ok with the project count
@@ -78,6 +79,16 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now fanind
 systemctl status fanind
 journalctl -u fanind -n 20      # shows "fanind: serving" with the address
+```
+
+Enable the daily backup of the store (see [Backup and restore](operation.md#backup-and-restore)); set `User=` and
+`Group=` in `fanin-backup.service` to the ones of `fanind.service`:
+
+```sh
+sudo cp deploy/systemd/fanin-backup.service deploy/systemd/fanin-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now fanin-backup.timer
+systemctl list-timers fanin-backup.timer
 ```
 
 systemd starts the unit with a bare environment: only `PATH` from the unit, the variables of the

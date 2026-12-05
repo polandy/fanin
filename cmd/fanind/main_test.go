@@ -183,6 +183,7 @@ func TestDaemonCancelLeavesTasksAlone(t *testing.T) {
 	}
 }
 
+// TestDaemonRefusesToStart: each bad setup stops the start, a corrupted store too; see SCENARIOS SQ-10.
 func TestDaemonRefusesToStart(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -202,6 +203,12 @@ func TestDaemonRefusesToStart(t *testing.T) {
 			return []string{flagConfig, writeConfig(t, dir, "256.0.0.1:1")}
 		}, map[string]string{tokenEnv: token}, errListen, "256.0.0.1:1"},
 		{"bad flag", func(string) []string { return []string{"--nope"} }, nil, errUsage, "nope"},
+		{"SQ-10 corrupted store", func(dir string) []string {
+			if err := os.WriteFile(filepath.Join(dir, "fanin.db"), bytes.Repeat([]byte("not sqlite "), 1000), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return []string{flagConfig, writeConfig(t, dir, "127.0.0.1:0")}
+		}, map[string]string{tokenEnv: token}, store.ErrCorrupt, store.RestoreDoc},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps := deps{getenv: func(k string) string { return tc.env[k] }, logOut: &bytes.Buffer{},
