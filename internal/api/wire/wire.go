@@ -189,15 +189,16 @@ type Option struct {
 
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID          string   `json:"id"`
-	TaskID      string   `json:"task_id"`
-	RunID       string   `json:"run_id"`
-	Project     string   `json:"project"`
-	Kind        string   `json:"kind"`
-	AllowText   bool     `json:"allow_text"`
-	Question    string   `json:"question"`
-	Options     []Option `json:"options"`
-	Recommended int      `json:"recommended"`
+	ID        string   `json:"id"`
+	TaskID    string   `json:"task_id"`
+	RunID     string   `json:"run_id"`
+	Project   string   `json:"project"`
+	Kind      string   `json:"kind"`
+	AllowText bool     `json:"allow_text"`
+	Question  string   `json:"question"`
+	Options   []Option `json:"options"`
+	// Recommended is the number of the recommended option, counted from 1 like an answer's option number.
+	Recommended int `json:"recommended"`
 	// WidenPaths are the globs a scope question's widen option adds to allowed_paths (SCENARIOS SC-3).
 	WidenPaths []string `json:"widen_paths,omitempty"`
 	// TaskRevision is the task's revision when the question was asked; an answer names it.
