@@ -87,7 +87,8 @@ time (`fixLaneBusy`). `--fix-for <task|pr|hold>` records a suspect test and a wa
 `model.Admit` lets a `high` task through the parked ceiling, and the ceiling reason lists the parked PRs that hold it.
 
 `watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
-and one per fix-lane task that parks, naming the chain it blocks; each closes once its cause is gone. The board
+and a parked PR that only the owner unparks has no open question of its own (`ownerParked`; the question names those
+PRs), and one per fix-lane task that parks, naming the chain it blocks; each closes once its cause is gone. The board
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
 comes first: it keeps even the tasks the limits let through.
 

@@ -95,8 +95,9 @@ fanin task expedite t3 --reason "unblocks the release"              # start t3 n
   it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
-  no ordinary task starts and you get one question that names each parked PR, why it is parked and what unparks
-  it. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
+  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. You get one question only for a
+  parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
+  hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, one task at a time: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
