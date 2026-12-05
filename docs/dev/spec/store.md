@@ -160,7 +160,7 @@ A restart opens the same file and reads:
 - `Ready(ctx, project)`: the queued tasks whose `After` tasks are all done, each resolved through `superseded_by`
   to its chain end first; a cycle or an overlong chain fails the read. A task that is not done holds back only
   the tasks that name it (SCENARIOS CH-2, CH-17). `ResolveAfter(ctx, id)` (and `Tx.ResolveAfter`) gives the chain
-  end; `Tx.SetTaskSupersededBy` writes `tasks.superseded_by` (migration 0038). `Tx.NextTaskID` gives the next free `<project>-<n>`.
+  end; `Tx.SetTaskSupersededBy` writes `tasks.superseded_by` (migration 0039). `Tx.NextTaskID` gives the next free `<project>-<n>`.
 - `ArmedTimers(ctx)` to re-arm every timer, and `DueTimers(ctx)` for those already due at the clock's now.
 - `OpenQuestions(ctx)` for the questions still waiting for the owner; `Tx.OpenRunQuestions(ctx, run)` for those of
   one run, oldest first.
