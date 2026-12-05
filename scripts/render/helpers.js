@@ -29,9 +29,10 @@ const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next
 function withStages(snap, force = false) {
   const byId = new Map(snap.tasks.map((t) => [t.id, t]));
   const decisions = new Set(snap.board.flatMap((b) => (b.decisions || []).map((d) => d.id)));
-  const stageOf = (t) => {
+  const stageOf = (t, attention) => {
     if (['done', 'canceled'].includes(t.state)) return 'done';
     if (['needs_owner', 'paused', 'failed'].includes(t.state) || decisions.has(t.id)) return 'owner';
+    if (attention && attention.owner && attention.kind !== 'go') return 'owner';
     return { post_merge: 'merging', gating: 'gating', running: 'running' }[t.state] || 'queued';
   };
   const attentionOf = (t) => {
@@ -52,7 +53,11 @@ function withStages(snap, force = false) {
     if (w && ['hold', 'project_paused', 'parked_ceiling'].includes(w.kind)) return { kind: 'held', owner: false, reason: w.short };
     return undefined;
   };
-  snap.tasks = snap.tasks.map((t) => (t.stage && !force ? t : { ...t, stage: stageOf(t), attention: attentionOf(t) }));
+  snap.tasks = snap.tasks.map((t) => {
+    if (t.stage && !force) return t;
+    const attention = attentionOf(t);
+    return { ...t, stage: stageOf(t, attention), attention };
+  });
   const used = (p) => snap.tasks.filter((t) => t.project === p && ['running', 'gating', 'needs_owner', 'post_merge'].includes(t.state)).length;
   snap.project_info = snap.project_info.map((i) => ({ ...i, slots_used: i.slots_used === undefined || force ? used(i.name) : i.slots_used }));
   return snap;
