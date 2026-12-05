@@ -1,7 +1,7 @@
 # Plan tasks
 
 Status: implemented in `internal/plan`, `internal/sched/shape_plan.go`, `internal/store/plan.go` and
-`fanin task add --plan`. Scenarios: PL-1 to PL-4.
+`fanin task add --plan`. Scenarios: PL-1 to PL-5.
 
 A plan task turns an owner goal into queued tasks. A short read-only headless run explores the repo and answers with a
 plan. The owner approves one revision of it through the owner channel, and fanind then queues the plan's tasks.
@@ -34,6 +34,14 @@ Unknown keys, no block, junk, a broken rule, a failed run or a timeout are `plan
 plan task ends `failed` with `plan failed: <cause>` and the owner gets a note. The same happens when a plan task
 breaks the config (an unknown model, say) or when `Deps.Planner` or `Deps.Owner` is nil (`sched.ErrNoPlanner`):
 fanind fails closed.
+
+## Soft size cap (PL-5)
+
+The planner prompt asks for tasks of at most about `plan.SoftMaxChangedLines` (400) changed lines and
+`plan.SoftMaxChangedFiles` (15) files, and to split a larger task into `after`-chained tasks, so a review chain
+delivers one finding cluster per PR. The cap is soft: validation and queueing never reject a larger task. The effect
+is measured on the merged PRs' size and review count (Stella baseline: median 1075 lines in 47 files, up to 14
+reviews per PR), not gated.
 
 ## The run (PL-3)
 
