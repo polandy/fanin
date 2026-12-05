@@ -33,6 +33,14 @@ func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (
 	return ack, err
 }
 
+// Supersede calls POST /api/v1/tasks/{id}/supersede: by takes over the waits on the failed or canceled task.
+func (c *Client) Supersede(ctx context.Context, task, by, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/supersede",
+		wire.SupersedeRequest{By: by, Reason: reason}, &ack)
+	return ack, err
+}
+
 // ResumeTask calls POST /api/v1/tasks/{id}/resume with the owner's reason.
 func (c *Client) ResumeTask(ctx context.Context, task, reason string) (wire.Ack, error) {
 	var ack wire.Ack

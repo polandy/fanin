@@ -104,6 +104,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	started := map[model.TaskID]bool{}
 	for _, t := range tasks {
 		dto := taskDTO(t)
+		s.resolveAfter(ctx, t, &dto)
 		reason, err := s.withVerdict(ctx, t, &dto)
 		if err != nil {
 			return wire.Snapshot{}, err

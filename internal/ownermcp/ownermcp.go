@@ -29,6 +29,7 @@ const (
 	ToolTaskAdd   = "fanin_task_add"
 	ToolTaskList  = "fanin_task_list"
 	ToolCancel    = "fanin_cancel"
+	ToolSupersede = "fanin_supersede"
 )
 
 // ServerName is the implementation name the server announces.
@@ -48,6 +49,13 @@ type CancelInput struct {
 	Confirm     bool   `json:"confirm,omitempty" jsonschema:"must be true: pass it only after the owner agreed"`
 }
 
+// SupersedeInput is the input of fanin_supersede.
+type SupersedeInput struct {
+	Task   string `json:"task" jsonschema:"id of the failed or canceled task"`
+	By     string `json:"by" jsonschema:"id of the task that replaces it"`
+	Reason string `json:"reason,omitempty" jsonschema:"why, for the log"`
+}
+
 // TaskAddInput is the input of fanin_task_add; it mirrors the body of POST /api/v1/tasks.
 type TaskAddInput struct {
 	ID           string   `json:"id,omitempty" jsonschema:"task id; empty lets the daemon pick one"`
@@ -65,6 +73,7 @@ type TaskAddInput struct {
 	Labels       []string `json:"labels,omitempty" jsonschema:"labels for the project's model rules"`
 	Upgrade      bool     `json:"upgrade,omitempty" jsonschema:"ask for the next stronger model"`
 	FixFor       string   `json:"fix_for,omitempty" jsonschema:"task, PR or hold this task fixes; joins the fix lane"`
+	Replaces     string   `json:"replaces,omitempty" jsonschema:"failed or canceled task the new task supersedes"`
 }
 
 // TaskListInput is the input of fanin_task_list.
@@ -160,6 +169,10 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolCancel,
 		Description: "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
 	}, "Cancel a task", true, false), s.cancel)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
+		Name:        ToolSupersede,
+		Description: "Point a failed or canceled task at the task that replaces it; every wait on the old task follows the new one.",
+	}, "Supersede a task", false, true), s.supersede)
 	return srv
 }
 
@@ -178,7 +191,8 @@ func (s *server) taskAdd(ctx context.Context, _ *mcp.CallToolRequest, in TaskAdd
 	}
 	t, err := s.c.AddTask(ctx, wire.TaskRequest{ID: in.ID, Project: in.Project, Task: in.Task, Analyze: in.Analyze,
 		Plan: in.Plan, Model: in.Model, Worker: in.Worker, After: in.After, AllowedPaths: in.AllowedPaths,
-		Branch: in.Branch, PR: in.PR, Priority: in.Priority, Labels: in.Labels, Upgrade: in.Upgrade, FixFor: in.FixFor})
+		Branch: in.Branch, PR: in.PR, Priority: in.Priority, Labels: in.Labels, Upgrade: in.Upgrade, FixFor: in.FixFor,
+		Replaces: in.Replaces})
 	if err != nil {
 		return s.fail(ToolTaskAdd, err), nil, nil
 	}
@@ -203,6 +217,19 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	ack, err := s.c.Cancel(ctx, in.Task, in.Replacement, in.Reason)
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
+	}
+	return textResult(in.Task + ": " + ack.Detail), nil, nil
+}
+
+// supersede is the handler of fanin_supersede (SCENARIOS OA-48).
+func (s *server) supersede(ctx context.Context, _ *mcp.CallToolRequest, in SupersedeInput) (*mcp.CallToolResult, any,
+	error) {
+	if in.Task == "" || in.By == "" {
+		return failText("%s needs task and by; pass the old and the new task id", ToolSupersede), nil, nil
+	}
+	ack, err := s.c.Supersede(ctx, in.Task, in.By, in.Reason)
+	if err != nil {
+		return s.fail(ToolSupersede+" "+in.Task, err), nil, nil
 	}
 	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }

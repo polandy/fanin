@@ -26,6 +26,7 @@ const (
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
 	detailCancelled     = "cancelled"
+	detailSuperseded    = "superseded"
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
@@ -36,9 +37,10 @@ const (
 
 // The body shapes a bodyError names.
 const (
-	shapeAnswer = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
-	shapeCancel = `{"reason": "<text>", "replacement": "<task id>"} or no body`
-	shapeReason = `{"reason": "<text>"} or no body`
+	shapeAnswer    = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
+	shapeCancel    = `{"reason": "<text>", "replacement": "<task id>"} or no body`
+	shapeReason    = `{"reason": "<text>"} or no body`
+	shapeSupersede = `{"by": "<task id>", "reason": "<text>"}`
 
 	shapePriority = `{"priority": "high|normal"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
@@ -72,6 +74,7 @@ func registerOwner(r *Registry) {
 		return wire.Ack{Detail: detailGo}, s.cfg.Owner.Go(r.Context(), model.TaskID(r.PathValue("id")))
 	})
 	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
+	cmd("POST /api/v1/tasks/{id}/supersede", supersede)
 	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
@@ -155,6 +158,23 @@ func cancel(s *Server, r *http.Request) (wire.Ack, error) {
 	}
 	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.Cancel(r.Context(), model.TaskID(r.PathValue("id")),
 		model.TaskID(req.Replacement), req.Reason)
+}
+
+// errNoReplacement is a supersede body without the replacing task.
+var errNoReplacement = errors.New("by is empty; name the task that replaces this one")
+
+// supersede points a failed or canceled task at its replacement with the wire.SupersedeRequest body (SCENARIOS
+// OA-48).
+func supersede(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.SupersedeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeSupersede, err: err}
+	}
+	if strings.TrimSpace(req.By) == "" {
+		return wire.Ack{}, &bodyError{shape: shapeSupersede, err: errNoReplacement}
+	}
+	return wire.Ack{Detail: detailSuperseded}, s.cfg.Owner.Supersede(r.Context(), model.TaskID(r.PathValue("id")),
+		model.TaskID(req.By), req.Reason)
 }
 
 // withReason runs a task command that takes an optional wire.ReasonRequest body (SCENARIOS OA-11, OA-12).
