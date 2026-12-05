@@ -116,10 +116,8 @@ type Config struct {
 	Notify Notify
 	// Redaction is the operator part of the filter on text posted to a forge.
 	Redaction Redaction
-	// Models is the model name handling: the aliases of the ledger's model names.
-	Models Models
-	// Prices are the dated model list prices; a model or day without one has no USD-equivalent.
-	Prices []Price
+	Models    Models  // Models holds the aliases of the ledger's model names.
+	Prices    []Price // Prices are the dated list prices; none means no USD-eq.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.
