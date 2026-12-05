@@ -98,10 +98,10 @@ func TestStuckOptionsExplainThemselves(t *testing.T) {
 			e.ciNothing(t)
 			return e.openOf(t, taskID)[0]
 		}, StuckLiftCIHold, nil},
-		{"AW-40_a_runaway_recommends_redirect", func(t *testing.T, e *env) model.OwnerQuestion {
+		{"AW-40_a_runaway_describes_cancel_and_redirect", func(t *testing.T, e *env) model.OwnerQuestion {
 			e.parkRunaway(t)
 			return e.openOf(t, taskID)[0]
-		}, StuckRedirect, nil},
+		}, StuckCancel, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)

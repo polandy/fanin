@@ -1,12 +1,10 @@
 package owner
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/store"
 )
 
 // The descriptions of the stuck options, in the owner's terms; the verbs are filled when the question is built.
@@ -21,6 +19,8 @@ const (
 	DescCancel = "Cancel this task; %d open tasks that wait on it get stuck too"
 	// DescCancelAlone describes StuckCancel when no open task waits on the task.
 	DescCancelAlone = "Cancel this task; nothing else waits on it"
+	// DescCancelUncounted describes StuckCancel where the question is built without a transaction to count in.
+	DescCancelUncounted = "Cancel this task; open tasks that wait on it get stuck too"
 	// DescRetryGate describes StuckRetryGate.
 	DescRetryGate = "Run the gate again on the same head"
 	// DescMarkDone describes StuckMarkDone.
@@ -87,19 +87,9 @@ func (f stuckFacts) options(recommend string, labels ...string) ([]model.Option,
 	return out, rec
 }
 
-// RunawayRecommended is the index of StuckRedirect in the options RunawayOptions returns.
-const RunawayRecommended = 1
-
-// RunawayOptions are the options of the question task id, parked on a repeated lead, asks; the redirect takes text.
-func RunawayOptions(ctx context.Context, tx *store.Tx, id model.TaskID) ([]model.Option, error) {
-	task, err := tx.Task(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	waiters, err := openWaiters(ctx, tx, task)
-	if err != nil {
-		return nil, err
-	}
-	opts, _ := stuckFacts{waiters: waiters}.options(StuckRedirect, StuckCancel, StuckRedirect)
-	return opts, nil
+// RunawayOptions are the options of the question a task parked on a repeated lead asks; the redirect takes text.
+func RunawayOptions() []model.Option {
+	opts, _ := stuckFacts{}.options(StuckCancel, StuckCancel, StuckRedirect)
+	opts[0].Description = DescCancelUncounted
+	return opts
 }
