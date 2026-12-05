@@ -190,4 +190,27 @@ printf 'path %s/%s/y\n' /home bob > "$pd/a.txt"
 expect pass "private-data --staged without --all ignores an unstaged change" pdcheck --staged
 expect fail "private-data --staged --all rejects a tracked change" pdcheck --staged --all
 
+# claude-shared: one source, per-project overlay, drift check
+cs=scripts/testdata/claude-shared
+csrender() { scripts/claude-shared.sh "$@"; }
+expect pass "claude-shared check accepts the rendered tree" csrender check $cs/source $cs/overlay $cs/good
+cp -r $cs/good "$tmp/cs-drift"
+printf 'extra\n' >> "$tmp/cs-drift/skills/pr-review/SKILL.md"
+expect fail "claude-shared check rejects a hand-edited skill" csrender check $cs/source $cs/overlay "$tmp/cs-drift"
+cp -r $cs/good "$tmp/cs-set"
+printf '{}\n' > "$tmp/cs-set/settings.json"
+expect fail "claude-shared check rejects drifted settings" csrender check $cs/source $cs/overlay "$tmp/cs-set"
+expect fail "claude-shared check rejects a missing rendered file" csrender check $cs/source $cs/overlay "$tmp/cs-none"
+csrender write $cs/source $cs/overlay "$tmp/cs-out" >/dev/null 2>&1
+expect pass "claude-shared write renders what check accepts" csrender check $cs/source $cs/overlay "$tmp/cs-out"
+mkdir -p "$tmp/cs-bad"
+printf 'project=demo\n<!-- slot:nope -->x<!-- /slot -->\n' > "$tmp/cs-bad/pr-review.md"
+expect fail "claude-shared rejects an overlay slot the source lacks" csrender check $cs/source "$tmp/cs-bad" $cs/good
+expect error "claude-shared rejects a missing source directory" csrender check scripts/testdata/nope $cs/overlay $cs/good
+cp -r $cs/source "$tmp/cs-up"
+printf 'x\n' >> "$tmp/cs-up/settings.base.json"
+expect fail "claude-shared check rejects a source that differs from upstream" env CLAUDE_SHARED_UPSTREAM="$tmp/cs-up" scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
+expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
+expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
+
 [ "$failures" -eq 0 ]
