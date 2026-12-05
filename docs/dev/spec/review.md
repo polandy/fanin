@@ -164,6 +164,28 @@ A comment without the header or without a verdict gets one retry with a correcti
 A second failure is `review.ErrUnreadable`. A run with no text is `runtime.ErrOddAnswer`; a run that stopped at a
 sudo password prompt is `review.ErrSudoPassword`, whose message names the fix.
 
+## The blocker ledger and the progress budget (SCENARIOS OC-23 to OC-29)
+
+Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` block: a JSON list of blockers, each
+`{id, class, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
+required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
+attempt as for the findings.
+
+- Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`. A Not ready verdict needs an open blocker of a class
+  other than `follow-up`; a Ready one has none.
+- A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
+  only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up.
+- **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
+  ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
+  open blocker `done` or `open` and must name all of them.
+- **Ledger.** `ledger.Apply` merges a round into the stored ledger and decides the budget: a round counts when
+  open must-fix and critical blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
+  in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
+- **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
+  progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
+  PR) and asks one `blocker` question with the options fix, accept and defer; the project keeps running. An
+  escalation moves the task to `needs_owner`. Pausing wins when both apply.
+
 ## The opencode review (SCENARIOS OC-4)
 
 `review.Opencode` reviews an opencode PR read-only in the sandbox; opencode answers, fanin posts. fanind runs it

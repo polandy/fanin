@@ -161,3 +161,55 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a worker of a PR task that opens its own PR (not opencode) reports `committed`, e.g. an interim report while its verify still runs in a background shell.
 - Then: the first such report sends one `nudge-pushed` (same budget as GH-16) and the run works again with its timers rearmed; no owner question. A `done_pr` after it is gated as usual. A further `committed` goes to the owner as the ERROR of OC-2.
 - Source: honeycomb-43, 2026-12-02. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
+
+**OC-23**
+- Given: fanin's review of a PR, and a Not ready verdict.
+- Then: the comment carries a `fanin-blockers` block next to `fanin-findings`: a JSON list with one entry per blocker,
+  each with a stable `id`, a `class` (`must-fix`, `follow-up`, `owner-decision`, `critical`), `evidence` (a file:line,
+  a quoted project rule or a concrete failure), an `acceptance` criterion, a `summary` and a `status`. The prompt asks
+  for them; the review's text and the project's review skill stay. A Not ready review without the block, with a
+  malformed one, a duplicate ID or a missing field, or without an open must-fix, critical or owner-decision blocker, is
+  unreadable and gets the one correction attempt of QL-13, then `review.ErrUnreadable`. A Ready review with an open
+  must-fix, critical or owner-decision blocker is unreadable too; a Ready review may carry follow-ups.
+- Source: the owner-approved review-convergence concept of 2026-12-02. Test: `internal/review/blockers_test.go`. Mark: CHANGES.
+
+**OC-24**
+- Given: a PR whose blocker ledger has an open blocker, reviewed again on a new head.
+- Then: the review is a delta review. Its prompt carries the ledger, the worker's report (the per-blocker answers of
+  the nudge) and the diff since the last reviewed head, and asks to set each open blocker `done` or `open`. The
+  comment must name every open ledger blocker; a Ready verdict needs all of them done.
+- Source: the same concept. Test: `internal/review/blockers_test.go`. Mark: CHANGES.
+
+**OC-25**
+- Given: a review round of round 2 or later that reports a blocker the ledger does not know.
+- Then: it is admitted only when it lies in the fix diff (`in_fix_diff`), is critical (security, data loss, access
+  control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up. fanind stores the ledger
+  and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status from the review and one
+  the review leaves out stays open.
+- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`. Mark: CHANGES.
+
+**OC-26**
+- Given: a PR with open must-fix blockers.
+- Then: a round counts against the budget only when the set of open must-fix and critical blockers did not shrink;
+  round 1 is the baseline and counts nothing. A round that shrinks the set resets the count of rounds without
+  progress.
+- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-27**
+- Given: a task whose last two review rounds made no progress (OC-26), or whose sixth review round still has an open
+  must-fix blocker.
+- Then: the task goes to `needs_owner` with the open blocker IDs in its detail and the stuck question; it is not
+  nudged again. The hard cap is 6 review rounds per task.
+- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-28**
+- Given: a review round with a follow-up blocker, or a late blocker that became one (OC-25).
+- Then: the same transaction that stores the round creates a queued PR task `follow-up: <summary>` of the project for
+  each; a failed save leaves neither the ledger nor a task.
+- Source: the same concept. Test: `internal/store/blockers_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-29**
+- Given: a review round with an open owner-decision blocker.
+- Then: the task is paused, which ends its run and counts as a parked PR, and the owner gets one question of kind
+  `blocker` naming the blocker with the options fix, accept and defer. The project keeps running.
+- Source: the same concept. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
