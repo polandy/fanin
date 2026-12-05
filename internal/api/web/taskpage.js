@@ -1,0 +1,208 @@
+'use strict';
+// The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
+// opens it as the route #task/<id>; the desktop keeps the side panel.
+
+const TP_TIMELINE = 5;
+const TP_REPORT_TYPES = ['progress', 'token_usage'];
+const TP_CLOSED = ['done', 'canceled'];
+const TP_MINUTE_MS = 60000;
+const TP_MINUTES_PER_HOUR = 60;
+const TP_HOURS_PER_DAY = 24;
+const TP_SEP = ' · ';
+
+// tpEntry is the last read of the page's task: {id, detail}, {id, missing}, or {id, error}.
+let tpEntry = null;
+let tpReads = 0;
+// tpList is the list a row was opened from, {hash, y}, so back restores its scroll.
+let tpList = null;
+let tpPrev = null;
+// The page restores list scroll itself; the browser would put it back at the wrong height before the list is drawn.
+try { history.scrollRestoration = 'manual'; } catch { /* a browser without it keeps its own */ }
+
+const tpNumber = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+// tpMinutes is a span as '38 min' or '2 h 5 min'.
+function tpMinutes(ms) {
+  const min = Math.max(0, Math.floor(ms / TP_MINUTE_MS));
+  return min < 2 * TP_MINUTES_PER_HOUR ? min + ' min' : Math.floor(min / TP_MINUTES_PER_HOUR) + ' h ' + (min % TP_MINUTES_PER_HOUR) + ' min';
+}
+
+function tpAgo(iso) {
+  const min = Math.floor((Date.now() - Date.parse(iso)) / TP_MINUTE_MS);
+  if (min < 1) return 'just now';
+  if (min < TP_MINUTES_PER_HOUR) return min + ' min ago';
+  if (min < TP_MINUTES_PER_HOUR * TP_HOURS_PER_DAY) return Math.floor(min / TP_MINUTES_PER_HOUR) + ' h ago';
+  return Math.floor(min / (TP_MINUTES_PER_HOUR * TP_HOURS_PER_DAY)) + ' d ago';
+}
+
+// tpClock is the 24 h clock time, with the date unless the day is today.
+function tpClock(iso) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time;
+}
+
+// tpTime is the clock time and the relative one; the tooltip holds the absolute time.
+function tpTime(iso) {
+  return el('time', { datetime: iso, title: new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' }) },
+    tpClock(iso), el('span', { class: 'muted' }, ' ' + tpAgo(iso)));
+}
+
+// tpJoin puts a separator between the parts that exist.
+function tpJoin(parts) {
+  return parts.filter(Boolean).flatMap((p, i) => (i ? [TP_SEP, p] : [p]));
+}
+
+function tpPRLink(t, pr) {
+  const label = 'PR #' + pr;
+  return t.pr_url && pr === t.pr ? el('a', { href: t.pr_url, target: '_blank', rel: 'noopener' }, label) : label;
+}
+
+function tpPill(t, open) {
+  const ps = open ? Pipeline.pillState(t, pipeTasks) : t.state;
+  const color = PIPE_STATE_COLOR[ps] || 'queued';
+  return el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, PIPE_STATE_LABEL[ps] || ps);
+}
+
+const tpLatestRun = (runs) => runs.reduce((a, b) => (!a || b.number > a.number ? b : a), null);
+
+function tpEventRow(e) {
+  return el('li', { class: 'tp-ev' }, tpTime(e.at), el('span', { class: 'pill tp-type' }, e.type.replace(/_/g, ' ')), el('span', { class: 'tp-detail' }, e.detail));
+}
+
+// tpFacts is the line under the state: context, tokens and the last sign of life.
+function tpFacts(d, run) {
+  const last = d.events.reduce((a, e) => (!a || Date.parse(e.at) > Date.parse(a) ? e.at : a), '');
+  const facts = [run && run.context_pct ? 'context ' + run.context_pct + '%' : '',
+    run && run.budget && run.budget.total_tokens ? tpNumber(run.budget.total_tokens) + ' tokens' : '',
+    last ? 'last sign of life ' + tpAgo(last) : ''].filter(Boolean);
+  return facts.length ? el('p', { class: 'tp-facts muted' }, facts.join(TP_SEP)) : null;
+}
+
+// tpNow is the Now box: the task's state, its numbers and what waits behind it. An open question is answered in it.
+function tpNow(d, open) {
+  const t = open || d.task;
+  const run = tpLatestRun(d.runs);
+  if (!open) {
+    const merged = d.events.filter((e) => e.type === 'merged').pop();
+    const pr = d.task.pr ? tpPRLink(d.task, d.task.pr) : null;
+    const parts = tpJoin([merged ? 'merged ' + tpClock(merged.at) : '', pr]);
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
+      el('p', {}, el('b', {}, t.state === 'done' ? 'Done' : 'Canceled'), parts.length ? TP_SEP : '', ...parts));
+  }
+  const box = pipeNow(t, Pipeline.pillState(t, pipeTasks));
+  if (t.state === 'running' && !newestQuestion(t.id)) {
+    box.querySelector('p').replaceWith(el('p', {}, el('b', {}, run ? 'Running for ' + tpMinutes(Date.now() - Date.parse(run.started_at)) : 'Starting'), run ? TP_SEP + 'run ' + run.number : ''));
+  }
+  const before = box.querySelector('.acts');
+  const extra = [tpFacts(d, run)];
+  const behind = Pipeline.openDownstream(t.id, pipeTasks);
+  if (behind.length) {
+    extra.push(el('div', { class: 'tp-behind' }, el('h4', {}, 'Waiting behind this'),
+      el('ul', { class: 'plain' }, behind.map((id) => el('li', {}, taskLink(id, (pipeTasks.get(id) || {}).title))))));
+  }
+  for (const x of extra.filter(Boolean)) box.insertBefore(x, before);
+  return box;
+}
+
+function tpActivity(d) {
+  const reports = d.events.filter((e) => TP_REPORT_TYPES.includes(e.type));
+  const rest = d.events.filter((e) => !TP_REPORT_TYPES.includes(e.type)).reverse();
+  const run = tpLatestRun(d.runs);
+  const out = [el('h3', {}, 'Activity'),
+    rest.length ? el('ul', { class: 'plain tp-timeline tp-recent' }, rest.slice(0, TP_TIMELINE).map(tpEventRow)) : el('p', { class: 'muted' }, 'none')];
+  if (rest.length > TP_TIMELINE) {
+    out.push(el('details', { class: 'tp-older' }, el('summary', {}, 'Earlier activity (' + (rest.length - TP_TIMELINE) + ')'),
+      el('ul', { class: 'plain tp-timeline' }, rest.slice(TP_TIMELINE).map(tpEventRow))));
+  }
+  if (reports.length) {
+    const tokens = run && run.budget && run.budget.total_tokens ? ', last ' + tpNumber(run.budget.total_tokens) + ' tokens' : '';
+    out.push(el('details', { class: 'tp-reports' }, el('summary', {}, reports.length + ' reports' + tokens),
+      el('ul', { class: 'plain tp-timeline' }, [...reports].reverse().map(tpEventRow))));
+  }
+  return out;
+}
+
+function tpRuns(d) {
+  if (!d.runs.length) return [el('h3', {}, 'Runs'), el('p', { class: 'muted' }, 'none')];
+  return [el('h3', {}, 'Runs'), el('ul', { class: 'plain' }, d.runs.map((x) => el('li', { class: 'row' },
+    ...tpJoin(['run ' + x.number, x.state, x.branch, x.result && x.result.pr ? tpPRLink(d.task, x.result.pr) : null]))))];
+}
+
+// tpBack goes back to the list the task was opened from, else to the start view.
+function tpBack(ev) {
+  if (!tpList) return;
+  ev.preventDefault();
+  history.back();
+}
+
+function tpBody(d) {
+  const open = snap.tasks.find((x) => x.id === d.task.id);
+  if (open) pipeTasks = Pipeline.layout(snap).byId;
+  const t = open || d.task;
+  return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
+    el('section', { class: 'card tp-head' },
+      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
+      el('h2', { class: 'tp-title' }, d.task.title || t.id),
+      el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, t.branch, t.pr ? tpPRLink(t, t.pr) : null]))),
+    open ? pipeStages(t) : null,
+    tpNow(d, open),
+    ...tpActivity(d),
+    el('details', { class: 'tp-prompt' }, el('summary', {}, 'Task text'), el('div', { class: 'tp-text' }, d.task.prompt)),
+    ...tpRuns(d)];
+}
+
+// tpPaint fills the page from the last read; a half-typed answer survives the repaint.
+function tpPaint(root, id) {
+  const drafts = inboxDrafts();
+  const e = tpEntry && tpEntry.id === id ? tpEntry : null;
+  if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
+  else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
+  else if (e.error) root.replaceChildren(el('p', { class: 'tp-missing qerr', role: 'alert' }, 'The task could not be read: ' + e.error));
+  else root.replaceChildren(...tpBody(e.detail));
+  if (e) root.setAttribute('data-ready', '');
+  restoreDrafts(drafts);
+  renderNeeds();
+}
+
+// tpLoad reads the task and repaints root when the page still shows it; the newest read wins.
+async function tpLoad(root, id) {
+  const mine = ++tpReads;
+  let entry;
+  try {
+    const resp = await fetch(API + '/tasks/' + encodeURIComponent(id));
+    if (resp.status === 401) { await needSignIn(); return; }
+    if (resp.status === 404) entry = { id, missing: true };
+    else if (!resp.ok) entry = { id, error: resp.status + ' ' + resp.statusText };
+    else entry = { id, detail: await resp.json() };
+  } catch (e) {
+    entry = { id, error: e.message };
+  }
+  if (mine !== tpReads || !root.isConnected) return;
+  tpEntry = entry;
+  tpPaint(root, id);
+}
+
+function renderTask(r) {
+  const root = el('div', { id: 'taskpage' });
+  tpPaint(root, r.id);
+  tpLoad(root, r.id);
+  return [root];
+}
+
+// tpOpen opens a task as a page from the list on screen, remembering where that list was scrolled.
+function tpOpen(id) {
+  tpList = { hash: location.hash, y: window.scrollY };
+  location.hash = '#task/' + encodeURIComponent(id);
+}
+
+// tpScroll starts a task page at the top and gives a list the scroll it had when a row left it; a refresh in place keeps it.
+function tpScroll(r) {
+  const key = r.view === 'task' ? 'task/' + r.id : location.hash;
+  if (key === tpPrev) return;
+  tpPrev = key;
+  if (r.view === 'task') { window.scrollTo(0, 0); return; }
+  if (tpList && tpList.hash === location.hash) window.scrollTo(0, tpList.y);
+  tpList = null;
+}

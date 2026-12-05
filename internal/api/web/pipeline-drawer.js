@@ -16,6 +16,7 @@ const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduc
 
 // pipeSelect opens the drawer on a node. The view is saved once, on open; the node scrolls into the uncovered part.
 function pipeSelect(id) {
+  if (pipePhone()) { tpOpen(id); return; }
   const pipe = document.getElementById('pipe');
   if (pipeSel === null && pipe) {
     pipeSaved = { left: pipe.scrollLeft, x: window.scrollX, y: window.scrollY, zoom: pipe.dataset.zoom };
@@ -181,6 +182,7 @@ function renderDrawer() {
   const typed = drawer.querySelector('input[name=text]');
   const draft = typed ? typed.value : '';
   drawer.hidden = !t;
+  document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
   document.getElementById('sheet-bg').hidden = !t;
   if (!t) { drawer.replaceChildren(); return; }
   const ps = Pipeline.pillState(t, pipeTasks);

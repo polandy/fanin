@@ -31,7 +31,7 @@ function snapshotOf() {
 const runEvents = () => [
   ev(1, 'task_created', '2026-12-04T09:00:00Z'),
   ev(2, 'run_started', '2026-12-05T10:22:00Z', 'run 1 on host a'),
-  ...Array.from({ length: 11 }, (_, i) => ev(3 + i, 'progress', `2026-12-05T10:${23 + i}:00Z`, 'working')),
+  ...Array.from({ length: 10 }, (_, i) => ev(3 + i, 'progress', `2026-12-05T10:${23 + i}:00Z`, 'working')),
   ev(14, 'token_usage', '2026-12-05T10:50:00Z', '320958 tokens'),
   ev(15, 'pr_opened', '2026-12-05T10:51:00Z', 'PR #7'),
   ev(16, 'gate_verdict', '2026-12-05T10:52:00Z', 'pending'),
@@ -74,10 +74,10 @@ test('UI-R10 the task page', async (t) => {
       assert.strictEqual(await page.locator('.tp-title').innerText(), LONG_TITLE, 'the title is whole');
       assert.ok(await page.locator('.tp-title').evaluate((n) => n.scrollHeight <= n.clientHeight + 1), 'and never cut');
 
-      const rows = page.locator('.tp-timeline li');
+      const rows = page.locator('.tp-recent li');
       assert.strictEqual(await rows.count(), 5, 'the last five events');
       const first = rows.first();
-      assert.strictEqual(await first.locator('.pill').innerText(), 'worker_nudged');
+      assert.strictEqual(await first.locator('.pill').innerText(), 'worker nudged');
       assert.strictEqual(await first.locator('.tp-detail').innerText(), 'nudge-fix', 'the detail has its own column');
       assert.match(await first.locator('time').innerText(), /^10:55\b/, 'a 24 h clock, today without a date');
       assert.match(await first.locator('time').innerText(), /5 min ago/);
@@ -123,7 +123,7 @@ test('UI-R10 the task page', async (t) => {
   await t.test('phone: a row opens the page route, back returns to the list at its scroll position', async () => {
     const { context, page } = await open(browser, daemon, '#projects', { ...TOUCH, ready: '.mrow' });
     try {
-      await page.evaluate(() => window.scrollTo(0, 700));
+      await page.locator('.mrow[data-id="bulk30"]').evaluate((n) => n.scrollIntoView({ block: 'center' }));
       const y = await page.evaluate(() => window.scrollY);
       assert.ok(y > 300, 'the list scrolls: ' + y);
       await page.locator('.mrow[data-id="bulk30"] button').tap();
