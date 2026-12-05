@@ -1,5 +1,5 @@
 // Package guard enforces the worker rules that Claude Code's hooks can check before a command runs and when a
-// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-5).
+// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-8).
 package guard
 
 import (
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/verify"
@@ -20,6 +21,13 @@ import (
 
 // gitTimeout bounds each git command the guard runs in a worktree.
 const gitTimeout = 30 * time.Second
+
+// The private-data check a commit is scanned with, its exit code for a hit, and the amend a refusal points to.
+const (
+	privateScript = "scripts/check-private-data.sh"
+	privateFound  = 1
+	amendCommit   = "git commit --amend"
+)
 
 // ErrDeps is a Service built without one of its collaborators.
 var ErrDeps = errors.New("guard: incomplete deps")
@@ -68,13 +76,14 @@ func New(d Deps) (*Service, error) {
 }
 
 // Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
-// when it is not green, a git commit on the base branch is denied, anything else passes.
+// when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or
+// with private data in its added lines is denied, anything else passes.
 func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
-	var push, commit bool
+	var push, commit, all bool
 	var pushes []gitCall
 	for _, c := range gitCalls(command) {
 		switch {
@@ -83,6 +92,7 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 			pushes = append(pushes, c)
 		case c.sub == subCommit:
 			commit = true
+			all = all || c.has("--all") || c.hasShort('a')
 		}
 	}
 	if !push && !commit {
@@ -99,6 +109,12 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
 	if commit {
 		if ans, deny := s.checkCommit(ctx, p, tree, log); deny {
+			return ans, nil
+		}
+		if ans, deny := s.checkSubject(ctx, command, log); deny {
+			return ans, nil
+		}
+		if ans, deny := s.checkPrivate(ctx, tree, all, log); deny {
 			return ans, nil
 		}
 	}
@@ -125,6 +141,51 @@ func (s *Service) checkCommit(ctx context.Context, p config.Project, tree string
 			"and commit there", p.Base)), true
 	}
 	return faninmcp.HookAnswer{}, false
+}
+
+// checkSubject denies a commit whose -m subject is not a Conventional Commit title: the title would fail PR
+// hygiene, and only an amend of the unpushed commit fixes it without a history rewrite.
+func (s *Service) checkSubject(ctx context.Context, command string, log *slog.Logger) (faninmcp.HookAnswer, bool) {
+	subject, ok := commitSubject(command)
+	if !ok || forge.ConventionalTitle(subject) {
+		return faninmcp.HookAnswer{}, false
+	}
+	log.WarnContext(ctx, "guard: commit with a non-conventional subject denied", "subject", subject)
+	return denyAnswer(fmt.Sprintf("fanin: the commit subject %q is not a Conventional Commit title "+
+		"(<type>[(scope)][!]: <subject>, type one of %s); commit again with a title in that form in the first "+
+		"line of the message, or fix an unpushed commit with %s before you push", subject,
+		strings.Join(forge.CommitTypes, "|"), amendCommit)), true
+}
+
+// checkPrivate denies a commit whose added lines match the project's private-data check (scripts/check-private-data.sh
+// --staged); a project without that script is not scanned, and a scan that cannot run is a denial.
+func (s *Service) checkPrivate(ctx context.Context, tree string, all bool, log *slog.Logger) (faninmcp.HookAnswer,
+	bool) {
+	var exit *runtime.ExitError
+	if _, err := s.git(ctx, tree, "cat-file", "-e", "HEAD:"+privateScript); errors.As(err, &exit) {
+		return faninmcp.HookAnswer{}, false
+	} else if err != nil {
+		log.WarnContext(ctx, "guard: cannot look up the private-data check", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: cannot look up %s (%v); fix the worktree and commit again", privateScript,
+			err)), true
+	}
+	args := []string{privateScript, "--staged"}
+	if all {
+		args = append(args, "--all")
+	}
+	_, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{"bash"}, args...), Dir: tree, Timeout: gitTimeout})
+	if err == nil {
+		return faninmcp.HookAnswer{}, false
+	}
+	if errors.As(err, &exit) && exit.Code == privateFound {
+		log.WarnContext(ctx, "guard: commit with private data denied")
+		return denyAnswer(fmt.Sprintf("fanin: the lines this commit adds hold private data:\n%s\nRemove it, stage the "+
+			"fix and commit again; fix an unpushed commit with %s before you push, never in a later commit (history "+
+			"checks scan every commit)", exit.StderrTail, amendCommit)), true
+	}
+	log.WarnContext(ctx, "guard: private-data check could not run", "err", err)
+	return denyAnswer(fmt.Sprintf("fanin: the private-data check could not run (%v); fix that and commit again",
+		err)), true
 }
 
 // checkForce lets a force push through only as a lease of the task's own branch: a plain force, the base branch and
