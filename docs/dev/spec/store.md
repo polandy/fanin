@@ -33,6 +33,24 @@ tags C-STORE and C-LOCK.
   such a store fails with SQLite's read-only error.
 - Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
+- Before a migrating `Open` applies pending migrations from version N > 0 to M, it writes
+  `<path>.pre-N-to-M.bak` with `Backup`. When that fails, no migration runs and `Open` returns the error wrapped in
+  `ErrMigration` (SQ-11). A fresh database (version 0) and a current one write no backup.
+
+## Backup and integrity
+
+- `Store.Backup(ctx, dest)` runs `VACUUM INTO` an empty temp file in dest's directory, checks the copy with
+  `PRAGMA integrity_check` through its own `immutable=1` connection, syncs it, renames it to dest and syncs the
+  directory. Any failure removes the temp file and returns a wrapped error; dest is never half written (SQ-8,
+  SQ-9). It works on a `ReadOnly()` store: `query_only` blocks `VACUUM INTO`, so `Backup` lifts it on its pinned
+  connection for the copy only and sets it back; `mode=ro` still keeps the database itself unwritable.
+- A migrating `Open` runs `PRAGMA quick_check` after the journal-mode check and before migrating. Anything but `ok`,
+  and a file SQLite reports as `SQLITE_CORRUPT` or `SQLITE_NOTADB`, is `store.ErrCorrupt` naming the file and
+  `store.RestoreDoc` (`docs/user/operation.md#backup-and-restore`); `fanind` does not start (SQ-10).
+- `fanin backup [--dir DIR] [--keep N]` (`cmd/fanin/cmd_backup.go`) opens the store read-only and writes
+  `fanin-<UTC time>.db` (`20060102T150405Z`) into DIR, by default `backups/` next to the store (SQ-12). It then deletes
+  all but the newest N (default 7) files whose name matches exactly that pattern (SQ-13).
+  `deploy/systemd/fanin-backup.{service,timer}` run it daily.
 
 ## Tables
 
