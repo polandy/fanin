@@ -1,8 +1,11 @@
-// Package storetest opens migrated test stores cheaply: it migrates one template database per process and copies it.
+// Package storetest opens migrated test stores cheaply (it migrates one template database per process and copies
+// it) and injects write faults and crashes through store.WithWriteHook.
 package storetest
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -43,6 +46,12 @@ func template() (string, error) {
 // Open returns a migrated store in a fresh t.TempDir, closed when the test ends.
 func Open(t testing.TB, clk clock.Clock) *store.Store {
 	t.Helper()
+	return OpenFile(t, Path(t), clk, nil)
+}
+
+// Path copies the migrated template to a fresh t.TempDir and returns the copy's path.
+func Path(t testing.TB) string {
+	t.Helper()
 	src, err := template()
 	if err != nil {
 		t.Fatalf("storetest: migrate template: %v", err)
@@ -55,9 +64,19 @@ func Open(t testing.TB, clk clock.Clock) *store.Store {
 	if err := os.WriteFile(dst, b, 0o600); err != nil {
 		t.Fatalf("storetest: write %s: %v", dst, err)
 	}
-	st, err := store.Open(context.Background(), dst, clk)
+	return dst
+}
+
+// OpenFile opens the store at path with the write hook, if not nil, and closes it when the test ends.
+func OpenFile(t testing.TB, path string, clk clock.Clock, hook func(int, string) error) *store.Store {
+	t.Helper()
+	var opts []store.Option
+	if hook != nil {
+		opts = append(opts, store.WithWriteHook(hook))
+	}
+	st, err := store.Open(context.Background(), path, clk, opts...)
 	if err != nil {
-		t.Fatalf("storetest: store.Open %s: %v", dst, err)
+		t.Fatalf("storetest: store.Open %s: %v", path, err)
 	}
 	t.Cleanup(func() {
 		if err := st.Close(); err != nil {
@@ -65,4 +84,29 @@ func Open(t testing.TB, clk clock.Clock) *store.Store {
 		}
 	})
 	return st
+}
+
+// ErrCrash is the write error of a simulated crash: the harness that sees it stops the scheduler without any
+// further write, reopens the same database file and starts a fresh scheduler.
+var ErrCrash = errors.New("storetest: simulated crash")
+
+// FailAt is a store.WithWriteHook hook that fails write n with err; every other write goes through.
+func FailAt(n int, err error) func(int, string) error {
+	return func(i int, op string) error {
+		if i == n {
+			return fmt.Errorf("fault at write %d (%s): %w", i, op, err)
+		}
+		return nil
+	}
+}
+
+// CrashAt is a store.WithWriteHook hook that fails write n and every later one with ErrCrash: a crashed process
+// writes nothing more.
+func CrashAt(n int) func(int, string) error {
+	return func(i int, op string) error {
+		if i >= n {
+			return fmt.Errorf("crash at write %d (%s): %w", i, op, ErrCrash)
+		}
+		return nil
+	}
 }

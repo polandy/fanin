@@ -61,7 +61,7 @@ func scanLedgerRow(sc scanner) (ledgerRow, error) {
 func (s *Store) BackfillCost(ctx context.Context) (CostBackfill, error) {
 	tab := s.costTable()
 	var res CostBackfill
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("BackfillCost"), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, ledgerRowSQL+` ORDER BY id`)
 		if err != nil {
 			return fmt.Errorf("store: read the token ledger: %w", err)

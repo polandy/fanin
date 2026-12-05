@@ -75,6 +75,8 @@ type orderWorld struct {
 	mu  sync.Mutex
 	prs map[int]forge.PR
 	log *mergeLog
+	// merged counts the merge calls per PR and head.
+	merged map[string]int
 }
 
 func (w *orderWorld) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -94,9 +96,10 @@ func (w *orderWorld) PR(_ context.Context, _ string, number int) (forge.PR, erro
 
 func (w *orderWorld) Files(context.Context, string, int) ([]string, error) { return nil, nil }
 
-func (w *orderWorld) Merge(_ context.Context, _ config.Project, number int, _ string) error {
+func (w *orderWorld) Merge(_ context.Context, _ config.Project, number int, head string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.merged[fmt.Sprintf("#%d@%s", number, head)]++
 	pr := w.prs[number]
 	pr.State = forge.StateMerged
 	w.prs[number] = pr
@@ -138,11 +141,13 @@ type orderDriver struct {
 	rep *report.Service
 	// dropStall disarms every stall timer after each step: the test-only fault the driver must catch.
 	dropStall bool
-	tasks     []model.TaskID
-	heads     int
-	trace     []string
-	mu        sync.Mutex
-	found     []string
+	// faults is the write fault of a crash or fault replay (crash_test.go); nil in a plain run.
+	faults *faultState
+	tasks  []model.TaskID
+	heads  int
+	trace  []string
+	mu     sync.Mutex
+	found  []string
 }
 
 // orderAction runs one action from two random draws and returns its trace line.
@@ -163,7 +168,7 @@ var orderActions = []orderAction{
 func newOrderDriver(t *testing.T, seed uint64) *orderDriver {
 	t.Helper()
 	r := newMergeRig(t, mergeConfig())
-	w := &orderWorld{prs: map[int]forge.PR{}, log: r.log}
+	w := &orderWorld{prs: map[int]forge.PR{}, log: r.log, merged: map[string]int{}}
 	r.gates, r.merger = w, w
 	d := &orderDriver{r: r, w: w, rng: rand.New(rand.NewPCG(seed, seed))}
 	r.onViolation = d.violation

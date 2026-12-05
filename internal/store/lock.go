@@ -70,7 +70,7 @@ func (s *Store) AcquireLock(ctx context.Context, req LockRequest) error {
 	if err := req.validate(); err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+	return s.inTx(ctx, named("AcquireLock"), func(tx *sql.Tx) error {
 		now := s.clock.Now()
 		var (
 			holder            string
@@ -130,7 +130,7 @@ func (s *Store) RenewLock(ctx context.Context, req LockRequest) error {
 		return err
 	}
 	now := s.clock.Now()
-	res, err := s.db.ExecContext(ctx, `UPDATE project_locks SET expires_at = ?
+	res, err := s.exec(ctx, "RenewLock", `UPDATE project_locks SET expires_at = ?
 		WHERE project = ? AND holder = ? AND expires_at > ?`,
 		toDB(now.Add(req.Lease)), req.Project, req.Holder, toDB(now))
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *Store) RenewLock(ctx context.Context, req LockRequest) error {
 
 // ReleaseLock frees the project lock held by holder and wakes every WaitLock of this store.
 func (s *Store) ReleaseLock(ctx context.Context, project, holder string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM project_locks WHERE project = ? AND holder = ?`, project, holder)
+	res, err := s.exec(ctx, "ReleaseLock", `DELETE FROM project_locks WHERE project = ? AND holder = ?`, project, holder)
 	if err != nil {
 		return fmt.Errorf("store: release lock of project %q: %w", project, err)
 	}

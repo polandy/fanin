@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
@@ -54,19 +55,39 @@ type Store struct {
 	changed  chan struct{}
 	// waiting is called each time WaitLock blocks; tests use it as their signal.
 	waiting func()
+	// writeHook and writes are WithWriteHook's hook and the count of the writes it saw.
+	writeHook func(n int, op string) error
+	writes    atomic.Int64
 }
 
 // Option tunes how Open sets up the database.
 type Option func(*openConfig)
 
 type openConfig struct {
-	unsynced bool
-	readOnly bool
-	cost     func() model.CostTable
+	unsynced  bool
+	readOnly  bool
+	cost      func() model.CostTable
+	writeHook func(n int, op string) error
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
 func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
+
+// WithWriteHook calls hook before each write transaction commits, with the running write count from 1 and the
+// name of the Store method that writes; a non-nil error aborts that write and is returned to the caller. For tests
+// only (internal/storetest); fanind never sets it.
+func WithWriteHook(hook func(n int, op string) error) Option {
+	return func(c *openConfig) { c.writeHook = hook }
+}
+
+// WriteHooked reports whether opts set a write hook.
+func WriteHooked(opts ...Option) bool {
+	var cfg openConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
+	return cfg.writeHook != nil
+}
 
 // ReadOnly opens the database read-only and never migrates it: the schema must be this build's latest,
 // else Open returns ErrSchemaMismatch. Only fanind migrates; the CLI opens read-only.
@@ -106,7 +127,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	s := &Store{db: db, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -153,13 +174,17 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// inTx runs fn in one write transaction and commits it when fn returns nil.
-func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+// inTx runs fn in one write transaction and commits it when fn returns nil; op names the write for the write hook.
+func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
 	}
-	if err := fn(tx); err != nil {
+	err = fn(tx)
+	if err == nil {
+		err = s.beforeWrite(op())
+	}
+	if err != nil {
 		if rbErr := tx.Rollback(); rbErr != nil {
 			return errors.Join(err, fmt.Errorf("store: rollback: %w", rbErr))
 		}
@@ -169,6 +194,28 @@ func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return fmt.Errorf("store: commit: %w", err)
 	}
 	return nil
+}
+
+// named is the op of a write named after its Store method.
+func named(op string) func() string { return func() string { return op } }
+
+// beforeWrite calls the write hook, if set, with the next write count.
+func (s *Store) beforeWrite(op string) error {
+	if s.writeHook == nil {
+		return nil
+	}
+	if err := s.writeHook(int(s.writes.Add(1)), op); err != nil {
+		return fmt.Errorf("store: write %s: %w", op, err)
+	}
+	return nil
+}
+
+// exec runs one write statement outside a transaction, after the write hook.
+func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Result, error) {
+	if err := s.beforeWrite(op); err != nil {
+		return nil, err
+	}
+	return s.db.ExecContext(ctx, query, args...)
 }
 
 func toDB(t time.Time) int64 {
@@ -222,3 +269,6 @@ func notFound(err error, what, id string) error {
 func corrupt(what, id string, err error) error {
 	return fmt.Errorf("%w: %s %q: %w", ErrCorrupt, what, id, err)
 }
+
+// op is the write hook's op of a transition: Transition with the event types it appended.
+func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
