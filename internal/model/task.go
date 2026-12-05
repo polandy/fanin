@@ -109,6 +109,8 @@ type Task struct {
 	Upgrade bool
 	// FixLane marks a task that fixes a red another PR waits on; it passes the PR limits and max_parallel (CH-8).
 	FixLane bool
+	// FixLaneSeq is the task's place in the fix lane's queue, set once when it joins; 0 outside the lane (CH-21).
+	FixLaneSeq int64
 	// ChosenModel is the worker model the model rules chose and ModelRule the rule that did; empty until the
 	// first run starts (see SCENARIOS MC-5).
 	ChosenModel string

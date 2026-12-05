@@ -231,8 +231,10 @@ type Project struct {
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs limit the project's unmerged PRs that run or wait on a trigger (SCENARIOS CH-8).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
+	MaxActivePRs int `yaml:"max_active_prs"`
+	MaxParkedPRs int `yaml:"max_parked_prs"`
+	// FixLaneSlots is how many running fix-lane tasks the project holds at once (SCENARIOS CH-19).
+	FixLaneSlots  int      `yaml:"fix_lane_slots"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
 	StallAfter    Duration `yaml:"stall_after"`

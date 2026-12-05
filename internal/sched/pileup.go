@@ -1,8 +1,10 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -95,40 +97,48 @@ func (s *Scheduler) fixLane(ctx context.Context, p config.Project) (map[model.Ta
 	return fixes, nil
 }
 
-// fixLaneBusy is true when a fix-lane task other than except is started or being picked: the lane holds one at a
-// time (SCENARIOS CH-8).
+// fixLaneBusy is true when fix_lane_slots fix-lane tasks other than except are started or being picked; a parked one
+// (paused, needs_owner, failed) holds no slot (SCENARIOS CH-19, CH-20).
 func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) (bool, error) {
+	held := 0
 	for id := range fixes {
 		if id == except {
 			continue
 		}
 		if _, ok := s.picking[id]; ok {
-			return true, nil
+			held++
+			continue
 		}
 		t, err := s.d.Store.Task(ctx, id)
 		if err != nil {
 			return false, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
 		}
-		if t.State.Terminal() || t.State == model.TaskPostMerge {
+		switch t.State {
+		case model.TaskPostMerge, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
 			continue
 		}
-		if t.State != model.TaskQueued {
-			return true, nil
+		if t.State.Terminal() {
+			continue
 		}
-		runs, err := s.d.Store.Runs(ctx, id)
-		if err != nil {
-			return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+		if t.State == model.TaskQueued {
+			runs, err := s.d.Store.Runs(ctx, id)
+			if err != nil {
+				return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+			}
+			if len(runs) == 0 {
+				continue
+			}
 		}
-		if len(runs) > 0 {
-			return true, nil
-		}
+		held++
 	}
-	return false, nil
+	return held >= laneSlots(p), nil
 }
 
-// ciFixSlots is how many slots past max_parallel the fix lane's task may take (see SCENARIOS MG-8, CH-8).
-const ciFixSlots = 1
+// laneSlots is the project's fix_lane_slots; a config built without the schema default reads as the default.
+func laneSlots(p config.Project) int {
+	return cmp.Or(p.FixLaneSlots, model.DefaultFixLaneSlots)
+}
 
 // fixLaneTask returns the ready fix-lane task that no picker holds, no hold blocks and no other fix-lane task keeps
 // waiting.
@@ -144,6 +154,7 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
+	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
 			continue

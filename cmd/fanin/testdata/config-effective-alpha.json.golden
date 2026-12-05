@@ -47,6 +47,7 @@
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
     "/settings/fallback": "projects/alpha.yaml:5",
+    "/settings/fix_lane_slots": "default",
     "/settings/forge": "projects/alpha.yaml:3",
     "/settings/gate/gitea/max_polls": "default",
     "/settings/gate/gitea/noci_after_polls": "default",
@@ -106,6 +107,7 @@
       "rollover_pct": 75
     },
     "fallback": "opencode",
+    "fix_lane_slots": 2,
     "forge": "github",
     "gate": {
       "gitea": {

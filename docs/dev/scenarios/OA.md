@@ -291,8 +291,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   then takes the fix-lane admission (CH-8): it passes `max_active_prs` and `max_parked_prs` and takes the lane slot
   past `max_parallel`, so the next dispatch pass spawns it. A stop hold or a merge hold still stops it; a running
   task is never preempted.
-- Then: a task that is running, gating, done, canceled or failed is refused with 409; a lane already held by another
-  unfinished fix-lane task of the project is refused with 409 naming that task; an empty reason with 400; an unknown
+- Then: a task that is running, gating, done, canceled or failed is refused with 409; a full lane queues the task
+  in lane order (CH-21), it is never refused; an empty reason with 400; an unknown
   task with 404; a call without the owner token with 401. Nothing changes and nothing is logged then.
 - The board, `fanin overview` and the snapshot mark the task as `fix_lane`.
 - Source: owner addition 2026-12-04 (also decision D5: re-mark old fix-like tasks). Test:

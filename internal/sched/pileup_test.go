@@ -451,8 +451,10 @@ func TestFixLane(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-8_one_fix_lane_task_at_a_time", func(t *testing.T) {
-		h := newHarness(t, testConfig())
+	t.Run("CH-19_fix_lane_slots_of_one_keeps_one_lane_task_at_a_time", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].FixLaneSlots = 1
+		h := newHarness(t, cfg)
 		h.seedFix("a1")
 		second := ownerTask("f2")
 		second.FixLane = true

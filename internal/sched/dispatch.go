@@ -51,7 +51,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		slot := load.free(p.MaxParallel)
 		next := s.nextTask
 		if slot == 0 {
-			if slot = load.free(p.MaxParallel + ciFixSlots); slot == 0 {
+			if slot = load.free(p.MaxParallel + laneSlots(p)); slot == 0 {
 				return nil
 			}
 			next = s.fixLaneTask
@@ -84,7 +84,8 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
-			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask))
+			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask),
+			laneOrder(a, b))
 	})
 	var ceiling model.TaskID
 	for _, t := range ready {
@@ -115,6 +116,14 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		}
 	}
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
+}
+
+// laneOrder orders two fix-lane tasks by their place in the lane's queue; any other pair ties (CH-21).
+func laneOrder(a, b model.Task) int {
+	if a.FixLaneSeq == 0 || b.FixLaneSeq == 0 {
+		return 0
+	}
+	return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq)
 }
 
 func boolOrder(b bool) int {

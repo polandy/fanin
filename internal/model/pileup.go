@@ -101,6 +101,8 @@ func ClassOf(state TaskState, mergeHeld bool) PRClass {
 const (
 	DefaultMaxActivePRs = 1
 	DefaultMaxParkedPRs = 2
+	// DefaultFixLaneSlots is fix_lane_slots when the config does not set it.
+	DefaultFixLaneSlots = 2
 )
 
 // Limits are a project's PR limits.

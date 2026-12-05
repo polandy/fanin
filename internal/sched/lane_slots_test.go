@@ -47,20 +47,6 @@ func TestFixLaneSlots(t *testing.T) {
 		h.until(h.runIn(RunID("f3", 1), model.RunWorking))
 	})
 
-	t.Run("CH-19_fix_lane_slots_of_one_keeps_one_lane_task_at_a_time", func(t *testing.T) {
-		cfg := laneConfig()
-		cfg.Projects[0].FixLaneSlots = 1
-		h := newHarness(t, cfg)
-		h.laneTask("f1")
-		h.laneTask("f2")
-		h.start()
-		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
-		h.quiet()
-		if runs := h.runs("f2"); len(runs) != 0 {
-			t.Errorf("f2 runs = %d, want none: the lane has one slot", len(runs))
-		}
-	})
-
 	t.Run("CH-20_a_parked_lane_task_frees_its_slot", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.laneTask("f1")
@@ -78,22 +64,22 @@ func TestFixLaneSlots(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.laneTask("f1")
 		h.laneTask("f2")
-		h.addTask(ownerTask("a4"))
-		h.addTask(ownerTask("a3"))
+		h.addTask(ownerTask("t4"))
+		h.addTask(ownerTask("t3"))
 		h.start()
 		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
 		h.until(h.runIn(RunID("f2", 1), model.RunWorking))
-		h.expedite("a3")
-		h.expedite("a4")
+		h.expedite("t3")
+		h.expedite("t4")
 		h.quiet()
-		if n := len(h.runs("a3")) + len(h.runs("a4")); n != 0 {
+		if n := len(h.runs("t3")) + len(h.runs("t4")); n != 0 {
 			t.Fatalf("expedited runs = %d, want none while the lane is full", n)
 		}
 		h.cancelTask("f1")
-		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
+		h.until(h.runIn(RunID("t3", 1), model.RunWorking))
 		h.quiet()
-		if runs := h.runs("a4"); len(runs) != 0 {
-			t.Errorf("a4 runs = %d, want none: a3 was expedited first", len(runs))
+		if runs := h.runs("t4"); len(runs) != 0 {
+			t.Errorf("t4 runs = %d, want none: t3 was expedited first", len(runs))
 		}
 	})
 
@@ -101,20 +87,20 @@ func TestFixLaneSlots(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.laneTask("f1")
 		h.laneTask("f2")
-		h.addTask(ownerTask("a4"))
-		h.addTask(ownerTask("a3"))
+		h.addTask(ownerTask("t4"))
+		h.addTask(ownerTask("t3"))
 		h.start()
 		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
 		h.until(h.runIn(RunID("f2", 1), model.RunWorking))
-		h.expedite("a3")
-		h.expedite("a4")
+		h.expedite("t3")
+		h.expedite("t4")
 		h.quiet()
 		h.restart()
 		h.cancelTask("f1")
-		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
+		h.until(h.runIn(RunID("t3", 1), model.RunWorking))
 		h.quiet()
-		if runs := h.runs("a4"); len(runs) != 0 {
-			t.Errorf("a4 runs = %d, want none: a3 holds the free slot", len(runs))
+		if runs := h.runs("t4"); len(runs) != 0 {
+			t.Errorf("t4 runs = %d, want none: t3 holds the free slot", len(runs))
 		}
 	})
 }

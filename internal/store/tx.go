@@ -135,6 +135,11 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		string(task.SupersededBy)); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
+	if task.FixLane {
+		if err := t.stampFixLane(ctx, task.ID); err != nil {
+			return err
+		}
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskCreated, Project: task.Project, TaskID: task.ID, Detail: task.Title,
 	})
