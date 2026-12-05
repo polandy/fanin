@@ -260,3 +260,38 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the head becomes the run's branch and, when the task names no branch, the task's, so the gate runs and the
   next run's worktree is prepared on that branch instead of failing `worktree: in use`.
 - Source: owner addition 2026-12-05 (#301). Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
+
+**GH-32**
+- Given: a PR task is running with a known PR (an earlier `done_pr` named it) and the worker pushes a new head
+  without any report.
+- Then: the next reconcile pass reads the PR head; a head other than the task's `gated_head` starts a gate turn on
+  it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
+  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing.
+- Source: owner addition 2026-12-05 (#460). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-33**
+- Given: a forge webhook delivers a `push` of a branch, and the reconcile pass then reads the same head.
+- Then: the push is only a trigger: fanind reads the head from the forge (never the payload sha) for each open PR
+  task of the webhook's project whose run branch is the pushed one, and starts one gate turn for the new head; the
+  reconcile pass on that head starts none, so the task has exactly one `gate_started` per head. A new head on a
+  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. Tag pushes and branch
+  deletions are ignored.
+- Source: owner addition 2026-12-05 (#460). Test: `internal/sched/head_gate_test.go`,
+  `internal/intake/push_test.go`. Mark: CHANGES.
+
+**GH-34**
+- Given: the gate was started on a head without a report, and the worker then reports `done_pr`.
+- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running.
+- Source: owner addition 2026-12-05 (#460). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-35**
+- Given: the head read of a head trigger fails (the forge or the gate target is unreadable).
+- Then: fanind logs an error and starts nothing; no verdict is recorded and the task keeps its state. The next
+  reconcile pass reads again.
+- Source: owner addition 2026-12-05 (#460). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-36**
+- Given: fanind restarts after a head-triggered gate start.
+- Then: `task_loop.gated_head` survives the restart, so the same head starts no second gate turn.
+- Source: owner addition 2026-12-05 (#460). Test: `internal/sched/head_gate_test.go`,
+  `internal/store/loop_test.go`. Mark: CHANGES.

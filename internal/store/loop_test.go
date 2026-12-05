@@ -62,6 +62,21 @@ func TestLoopState(t *testing.T) {
 			t.Errorf("LastEventSeq = %d after the loop writes, want %d: they append no event", after, before)
 		}
 	})
+	t.Run("GH-36_the_gated_head_survives_a_reopen", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		s := openStore(t, path, clock.NewManual(t0))
+		createTasks(t, s, holderA)
+		l := LoopState{TaskID: holderA, GatedHead: shaABC}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, l) })
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s = openStore(t, path, clock.NewManual(t0))
+		l.UpdatedAt = t0
+		if diff := cmp.Diff([]LoopState{l}, loopStates(t, s)); diff != "" {
+			t.Errorf("LoopStates after a reopen (-want +got):\n%s", diff)
+		}
+	})
 	t.Run("SP-18_drop_deletes_the_row_and_a_missing_one_is_fine", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, holderA, holderB)
