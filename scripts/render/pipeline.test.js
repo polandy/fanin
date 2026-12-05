@@ -50,11 +50,11 @@ test('UI-12 a chain reads as one row, a sibling drops one row', () => {
 });
 
 test('UI-12 chains are ordered by their earliest stage, then by creation', () => {
-  const tasks = [task('late', 'p', 'gating', [], 0), task('x', 'p', 'queued', [], 5), task('y', 'p', 'running', ['x'], 6),
-    task('ask', 'p', 'needs_owner', [], 9)];
+  const tasks = [task('c1', 'p', 'running', [], 0), task('c2', 'p', 'queued', ['c1'], 1), task('x', 'p', 'queued', [], 5),
+    task('y', 'p', 'running', ['x'], 6), task('z', 'p', 'gating', [], 7), task('w', 'p', 'queued', ['z'], 8)];
   const L = Pipeline.layout(snapOf(['p'], tasks));
   const rowOf = (id) => nodeOf(L, id).row;
-  assert.ok(rowOf('x') < rowOf('ask') && rowOf('ask') < rowOf('late'), 'queued chain, then owner, then gating');
+  assert.ok(rowOf('x') < rowOf('z'), 'the chain that starts queued comes before the one that starts at gating');
   assert.strictEqual(rowOf('y'), rowOf('x'), 'a chain stays on its rows');
 });
 
@@ -110,8 +110,8 @@ test('UI-12 done tasks fold into one n-done toggle per lane and unfold on reques
   assert.strictEqual(open.cols[5].count, 7);
 });
 
-test('UI-12 a project with only done tasks keeps its lane with the toggle', () => {
-  const L = Pipeline.layout(snapOf(['p'], [], [board('p', 3, ['d1'])]));
+test('UI-12 a project with only done tasks keeps its lane with the toggle once expanded', () => {
+  const L = Pipeline.layout(snapOf(['p'], [], [board('p', 3, ['d1'])]), { idleOpen: new Set(['p']) });
   assert.deepStrictEqual(L.lanes.map((l) => l.project), ['p']);
   assert.strictEqual(L.nodes.length, 1);
   assert.ok(L.nodes[0].fold);
@@ -135,4 +135,91 @@ test('UI-12 a dependency cycle still lays out', () => {
 test('UI-12 a task the daemon staged as owner sits in needs you', () => {
   const s = snapOf(['p'], [{ ...task('d', 'p', 'queued'), stage: 'owner' }]);
   assert.strictEqual(nodeOf(Pipeline.layout(s), 'd').col, 'owner');
+});
+
+const queuedOf = (L) => L.nodes.filter((n) => !n.fold && n.col === 'queued');
+const rowsOf = (n) => `${n.col}:${n.row}`;
+
+test('UI-R12 tasks without edges stack column-wise and share a row when the column is free', () => {
+  const tasks = [task('q1', 'p', 'queued', [], 0), task('q2', 'p', 'queued', [], 1), task('q3', 'p', 'queued', [], 2),
+    task('r1', 'p', 'running', [], 3), task('g1', 'p', 'gating', [], 4)];
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  assert.deepStrictEqual(['q1', 'q2', 'q3'].map((id) => nodeOf(L, id).row), [0, 1, 2]);
+  assert.strictEqual(nodeOf(L, 'r1').row, 0);
+  assert.strictEqual(nodeOf(L, 'g1').row, 0);
+  assert.strictEqual(L.lanes[0].rows, 3);
+  assert.strictEqual(new Set(L.nodes.map(rowsOf)).size, L.nodes.length, 'no two nodes share a cell');
+});
+
+test('UI-R12 a chain keeps its row, a single does not sit under its edge', () => {
+  const tasks = [task('a', 'p', 'queued', [], 0), task('b', 'p', 'gating', ['a'], 1), task('s', 'p', 'running', [], 2)];
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  assert.strictEqual(nodeOf(L, 'a').row, nodeOf(L, 'b').row);
+  assert.notStrictEqual(nodeOf(L, 's').row, nodeOf(L, 'a').row, 'the edge a-b crosses the running column');
+});
+
+test('UI-R12 the queued column collapses above five entries into one stub and unfolds on request', () => {
+  const five = Array.from({ length: 5 }, (_, i) => task('q' + i, 'p', 'queued', [], i));
+  assert.ok(!Pipeline.layout(snapOf(['p'], five)).nodes.some((n) => n.fold), 'five entries stay open');
+  const many = [...five, task('q5', 'p', 'queued', [], 5), task('r', 'p', 'running', [], 9)];
+  const folded = Pipeline.layout(snapOf(['p'], many));
+  assert.deepStrictEqual(queuedOf(folded), []);
+  const stub = folded.nodes.find((n) => n.fold === 'queued');
+  assert.deepStrictEqual([stub.project, stub.count, stub.open, stub.col], ['p', 6, false, 'queued']);
+  assert.strictEqual(folded.cols[0].count, 6, 'the column head still counts every queued task');
+  assert.ok(nodeOf(folded, 'r'), 'other stages are not folded');
+  const open = Pipeline.layout(snapOf(['p'], many), { queuedOpen: new Set(['p']) });
+  assert.strictEqual(queuedOf(open).length, 6);
+  assert.strictEqual(open.nodes.find((n) => n.fold === 'queued').open, true);
+  assert.ok(open.lanes[0].h > folded.lanes[0].h);
+});
+
+test('UI-R12 a collapsed queued column drops the edges to the hidden tasks', () => {
+  const tasks = [task('a', 'p', 'running', [], 0), task('b', 'p', 'queued', ['a'], 1),
+    ...Array.from({ length: 5 }, (_, i) => task('q' + i, 'p', 'queued', [], 2 + i))];
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  assert.strictEqual(L.edges.length, 0);
+  assert.strictEqual(nodeOf(L, 'b'), undefined);
+});
+
+test('UI-R12 a lane without open work is one compact row with its last merge, and expands on request', () => {
+  const s = snapOf(['busy', 'idle'], [task('a', 'busy', 'running')], [board('busy', 0),
+    { project: 'idle', done: { count: 4, newest: [{ id: 'd1', title: 'd1', state: 'done', updated_at: '2026-11-30T08:00:00Z' },
+      { id: 'd2', title: 'd2', state: 'done', updated_at: '2026-11-29T08:00:00Z' }] } }]);
+  const L = Pipeline.layout(s);
+  const idle = L.lanes.find((l) => l.project === 'idle');
+  assert.strictEqual(idle.compact, true);
+  assert.strictEqual(idle.lastMerge, '2026-11-30T08:00:00Z');
+  assert.ok(idle.h <= Pipeline.COMPACT_H && idle.h < L.lanes[0].h / 2);
+  assert.ok(!L.nodes.some((n) => n.project === 'idle' || (n.task && n.task.project === 'idle')), 'a compact lane draws no node');
+  const open = Pipeline.layout(s, { idleOpen: new Set(['idle']) });
+  const lane = open.lanes.find((l) => l.project === 'idle');
+  assert.strictEqual(lane.compact, false);
+  assert.ok(lane.h > Pipeline.COMPACT_H);
+  assert.ok(open.nodes.some((n) => n.fold === 'done' && n.project === 'idle'));
+});
+
+// The render fixture's shape: 8 projects, one with about 120 open tasks (internal/api/testdata/render/large.json).
+const large = () => {
+  const fx = require('../../internal/api/testdata/render/large.json');
+  const tasks = fx.tasks.map((t) => ({ id: t.ID, project: t.Project, title: t.Title, state: t.State, after: t.After,
+    stage: STAGE[t.State] || 'queued', created_at: t.CreatedAt }));
+  const boards = fx.projects.map((p) => {
+    const d = fx.done.filter((t) => t.Project === p);
+    return { project: p, done: { count: d.length * 3, newest: d.map((t) => ({ id: t.ID, title: t.Title, state: 'done', updated_at: t.UpdatedAt })) } };
+  });
+  return { fx, tasks, snap: snapOf(fx.projects, tasks, boards) };
+};
+const CHROME_H = 120; // page header and column head above the lanes
+
+test('UI-R12 the large fixture fits every lane head into 900 px without scrolling', () => {
+  const { fx, tasks, snap } = large();
+  assert.strictEqual(fx.projects.length, 8);
+  assert.ok(tasks.filter((t) => t.project === 'harbor').length >= 120);
+  const L = Pipeline.layout(snap);
+  assert.strictEqual(L.lanes.length, 8);
+  assert.ok(L.lanes.filter((l) => l.compact).length >= 4, 'the projects without open work are compact');
+  const lastHead = L.lanes[L.lanes.length - 1];
+  assert.ok(CHROME_H + lastHead.y + Pipeline.LANE_HEAD <= 900, `last lane head ends at ${CHROME_H + lastHead.y + Pipeline.LANE_HEAD}`);
+  assert.ok(CHROME_H + L.H <= 900, `the pipeline is ${CHROME_H + L.H} px tall`);
 });

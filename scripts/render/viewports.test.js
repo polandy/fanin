@@ -8,7 +8,7 @@ const byName = Object.fromEntries(VIEWPORTS.map((v) => [v.name, v]));
 
 test('UI-R05 the matrix has the desktop, three phone widths and the phone in landscape', () => {
   assert.deepStrictEqual(VIEWPORTS.map((v) => [v.name, v.width, v.height]), [
-    ['1280', 1280, 900], ['390', 390, 900], ['360', 360, 900], ['320', 320, 900], ['844x390', 844, 390],
+    ['1280', 1280, 900], ['1440', 1440, 900], ['390', 390, 900], ['360', 360, 900], ['320', 320, 900], ['844x390', 844, 390],
   ]);
 });
 
@@ -19,6 +19,8 @@ test('UI-R05 every view names known viewports, and the phone cards run at every 
   const phone = VIEWS.find((v) => v.name === 'pipeline-phone');
   assert.deepStrictEqual(phone.viewports, ['390', '360', '320', '844x390']);
   assert.deepStrictEqual(VIEWS.find((v) => v.name === 'pipeline').viewports, ['1280']);
+  assert.deepStrictEqual(VIEWS.find((v) => v.name === 'pipeline-large').viewports, ['1440']);
+  assert.deepStrictEqual(VIEWS.find((v) => v.name === 'pipeline-phone-large').viewports, ['390']);
 });
 
 test('UI-R05 the body scrolling sideways is a problem, the viewport width is not', () => {
