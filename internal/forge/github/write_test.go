@@ -139,6 +139,17 @@ func TestSquashMerge(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("MG-20_a_merge_without_a_head_is_ErrNoHead_before_any_gh_call", func(t *testing.T) {
+		c, r := newClient(t)
+		bad := squash
+		bad.HeadSHA = ""
+		if err := c.SquashMerge(context.Background(), bad); !errors.Is(err, forge.ErrNoHead) {
+			t.Errorf("err = %v, want ErrNoHead", err)
+		}
+		if n := len(r.Calls()); n != 0 {
+			t.Errorf("%d gh calls, want none", n)
+		}
+	})
 	t.Run("MG-6_already_merged_pr_is_not_merged_again", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, withState("MERGED"))})

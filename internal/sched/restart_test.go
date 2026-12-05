@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +31,10 @@ type blockingMerger struct {
 	calls int
 }
 
-func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, _ string) error {
+func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, head string) error {
+	if head == "" {
+		return fmt.Errorf("%w: PR #%d", forge.ErrNoHead, pr)
+	}
 	m.mu.Lock()
 	m.calls++
 	first := m.calls == 1
@@ -348,7 +352,10 @@ func TestRestart(t *testing.T) {
 		})
 		r.restartWith(func(*fakeRuntime) {})
 		r.until(func() bool { return len(r.events("a1", model.EventGateVerdict)) == 2 })
-		r.until(func() bool { return r.loopOf("a1").TaskID == "" })
+		r.until(func() bool { return r.loopOf("a1").Phase == "" })
+		if got := r.loopOf("a1").ReadyHead; got != greenPR().HeadSHA {
+			t.Errorf("ready head = %q, want %q: the read again binds the green head (MG-20)", got, greenPR().HeadSHA)
+		}
 	})
 
 	t.Run("SP-18_a_result_reported_while_fanind_is_down_is_taken_on_the_start", func(t *testing.T) {
