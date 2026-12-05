@@ -168,7 +168,7 @@ func TestExpedite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		t.Cleanup(func() { _ = db.Close() })
 		if _, err := db.ExecContext(ctx, `CREATE TRIGGER lane_fault BEFORE UPDATE OF fix_lane ON tasks
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
 			t.Fatal(err)
