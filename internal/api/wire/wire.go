@@ -102,17 +102,6 @@ type Task struct {
 	Waiting *Waiting `json:"waiting,omitempty"`
 }
 
-// Waiting is the reason one queued task waits (SCENARIOS UI-R15).
-type Waiting struct {
-	// Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question or fix_lane.
-	Kind string `json:"kind"`
-	// Short is the line of a row; Text is the full sentence of the detail.
-	Short string `json:"short"`
-	Text  string `json:"text"`
-	// Root is the task a chain member finally waits for; empty for the other kinds.
-	Root string `json:"root,omitempty"`
-}
-
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
 // detail.
 const VerdictUnparsed = "unparsed"
