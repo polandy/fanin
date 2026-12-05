@@ -338,3 +338,11 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   opencode task) the third red is a fix nudge as before.
 - Source: project-potential report 2026-12-02, measure 8: 17 tasks with four or more fix rounds used 57% of the
   measured tokens. Test: `internal/sched/diagnosis_test.go`. Mark: CHANGES (C-BUDGET).
+
+**AW-40**
+- Given: a working or stalled run whose worker has no MCP and writes `result.json` into its run directory.
+- Then: fanind reads it within 5 seconds and stores it like a `fanin_report` (same token check, same late-result
+  rule), then deletes the file. An unreadable file, an unknown kind or a wrong token is no result: the file stays
+  and the refusal is logged once. A reported or ended run's file is not read.
+- Source: concept D2, C-REPORT; worker-contract `result.json`. Test: `internal/resultwatch/feed_test.go`.
+  Mark: CHANGES (C-REPORT).

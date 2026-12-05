@@ -265,10 +265,15 @@ The fallback file is `result.json` in the run directory: one JSON object with th
 - A file that exists but cannot be read or parsed (half written, not one object, an unknown field, no token, no
   kind) is `resultwatch.ErrUnreadable`, never a result.
 - The parsed file goes through the same token check as the routes.
+- fanind runs one `resultwatch.Feeder` (`cmd/fanind/resultwatch.go`): every 5 s it reads the `result.json` of each
+  run of an open task that is neither ended nor `reported`, and hands it to `report.Service.Report`, the path of
+  `fanin_report`. The scheduler sees it as any `result_reported`. A stored result (or one kept as a late result)
+  deletes the file, so a run sent back to work does not report it again. A refused file (unreadable, unknown kind,
+  wrong token, a store error) stays for the worker to fix and is logged once per run until its error changes
+  (SCENARIOS AW-40).
 
 ## Open
 
-- Wiring `resultwatch` to `report.Service` belongs to the [scheduler](sched.md) and is still open there.
 - GH-14: the check that the PR's head is the run's branch belongs to the gate.
 - Whether a `progress` event moves a `stalled` run back to `working`, and how `stall_after` reads heartbeats
   (SCENARIOS AW-4), is decided with the await loop.
