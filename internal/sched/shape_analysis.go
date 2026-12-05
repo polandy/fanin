@@ -317,12 +317,6 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	return s.ready(ctx, p, run, v)
 }
 
-// greenVerdict is the verdict record of a green res on target; the caller sets its summary and readiness.
-func greenVerdict(target gate.Target, res gate.Result) model.GateVerdict {
-	return model.GateVerdict{Gate: string(target.Kind), State: model.VerdictGreen, PR: target.Number,
-		Repo: target.Repo, Head: res.Head, Reviewer: res.Reviewer}
-}
-
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
 func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error {
 	v.At = s.d.Clock.Now()

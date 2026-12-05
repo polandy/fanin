@@ -548,7 +548,8 @@ runs at a time:
   passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
   ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
-  verdict (GT-8) carries its head; the re-gate after its go also accepts "no checks" on exactly the go's head.
+  verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
+  binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
   merge goes to the owner.
