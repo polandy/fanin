@@ -31,6 +31,13 @@ func (c gitCall) has(flags ...string) bool {
 	return slices.ContainsFunc(c.args, func(a string) bool { return slices.Contains(flags, a) })
 }
 
+// hasShort reports whether the call has a short-flag group (-am) that holds flag.
+func (c gitCall) hasShort(flag rune) bool {
+	return slices.ContainsFunc(c.args, func(a string) bool {
+		return strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, flag)
+	})
+}
+
 // gitCalls lists the git invocations in a shell command line. It reads words, not shell syntax: a hook is a guard
 // rail for an honest worker, the sandbox is the wall.
 func gitCalls(command string) []gitCall {
@@ -61,6 +68,34 @@ func gitCalls(command string) []gitCall {
 		out = append(out, call)
 	}
 	return out
+}
+
+// commitStart finds a git commit in a raw command line, and messageFlag a -m or --message with its value.
+var (
+	commitStart = regexp.MustCompile(`\bgit\b[^;&|\n]*?\scommit\b`)
+	messageFlag = regexp.MustCompile(`(?:^|\s)(?:-[a-zA-Z]*m|--message)(?:=|\s+)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s"']+)`)
+	heredocBody = regexp.MustCompile(`^\$\(\s*cat\s*<<-?\s*['"]?\w+['"]?\n`)
+)
+
+// commitSubject returns the subject of the first -m message of the first git commit in command; ok is false when
+// the commit takes its message from elsewhere (-F, -C, the editor, --no-edit) or the message is not plain text.
+func commitSubject(command string) (subject string, ok bool) {
+	loc := commitStart.FindStringIndex(command)
+	if loc == nil {
+		return "", false
+	}
+	m := messageFlag.FindStringSubmatch(command[loc[1]:])
+	if m == nil {
+		return "", false
+	}
+	msg := unquote(m[1])
+	if body := heredocBody.FindString(msg); body != "" {
+		msg = strings.TrimPrefix(msg, body)
+	} else if strings.HasPrefix(msg, "$(") || strings.HasPrefix(msg, "`") {
+		return "", false
+	}
+	subject, _, _ = strings.Cut(msg, "\n")
+	return strings.TrimSpace(subject), true
 }
 
 func unquote(s string) string { return strings.Trim(s, `"'`) }

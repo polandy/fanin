@@ -256,7 +256,7 @@ func TestSlotWaitFailClosed(t *testing.T) {
 			t.Error("fill = nil, want the store error")
 		}
 		h.s.closeAllStale(ctx)
-		st, err := store.Open(ctx, h.path, h.clk)
+		st, err := store.Open(ctx, h.path, h.clk, store.WithoutSync())
 		if err != nil {
 			t.Fatal(err)
 		}

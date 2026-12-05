@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# Fails when the tree (or, with --history, any line ever added on any ref) contains private data.
+# Fails when the tree (or, with --history, any line ever added on any ref, or, with --staged, any line the next
+# commit adds; --staged --all also takes the tracked changes of the work tree) contains private data.
 set -uo pipefail
 
 die() { echo "check-private-data: $*" >&2; exit 2; }
 
 mode=tree
+all=
 case "${1:-}" in
   "") ;;
   --history) mode=history ;;
-  *) die "usage: $0 [--history]" ;;
+  --staged) mode=staged ;;
+  *) die "usage: $0 [--history | --staged [--all]]" ;;
+esac
+case "${2:-}" in
+  "") ;;
+  --all)
+    [[ $mode == staged ]] || die "usage: $0 [--history | --staged [--all]]"
+    all=1
+    ;;
+  *) die "usage: $0 [--history | --staged [--all]]" ;;
 esac
 
 top=$(git rev-parse --show-toplevel) || die "not inside a git repository"
@@ -41,7 +52,14 @@ fi
 
 # Prints candidate lines as "<where>:<text>": the tree as file:line, the history as commit:file.
 candidates() {
-  if [[ $mode == tree ]]; then
+  if [[ $mode == staged ]]; then
+    local against=(--cached)
+    [[ -n $all ]] && against=(HEAD)
+    git diff "${against[@]}" -U0 --no-color --no-ext-diff -- . ":!$self" ':!vendor' | awk '
+      /^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
+      /^\+/ { print "staged:" f ":" substr($0, 2) }'
+    [[ ${PIPESTATUS[0]} -eq 0 ]] || die "git diff failed"
+  elif [[ $mode == tree ]]; then
     git grep --untracked -nI -e '' -- . ":!$self" ':!.private-terms' ':!vendor'
     [[ $? -le 1 ]] || die "git grep failed"
   else
