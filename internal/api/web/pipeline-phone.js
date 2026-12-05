@@ -6,6 +6,7 @@ const PHONE_QUERY = '(max-width: 860px)';
 const phoneOpen = new Set();
 const phoneDoneOpen = new Set();
 const phoneQueuedOpen = new Set();
+const phoneBacklogOpen = new Set();
 const phoneChains = foldSet('phonechains');
 let phoneInitial = true;
 
@@ -19,11 +20,12 @@ function phoneBucket(t, byId) {
   if (ps === 'fixing' || kind === 'dead_wait') return 'stuck';
   if (t.state === 'running') return 'running';
   if (['gating', 'post_merge'].includes(t.state)) return 'gate';
+  if (t.state === 'backlog') return 'backlog';
   return 'queued';
 }
 
 const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'stuck'], ['running', () => 'running'],
-  ['gate', () => 'in gate'], ['queued', () => 'queued'], ['done', () => 'done']];
+  ['gate', () => 'in gate'], ['queued', () => 'queued'], ['backlog', () => 'backlog'], ['done', () => 'done']];
 
 // phoneChainOrder lists a chain with the task that waits above the task it waits for.
 function phoneChainOrder(chain) {
@@ -129,7 +131,7 @@ function phoneCard(project, ctx) {
   const mine = open.filter((t) => t.project === project);
   const done = { count: board ? board.done.count : 0 };
   const doneNodes = [...byId.values()].filter((t) => t.project === project && t.state === 'done');
-  const counts = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, done: done.count };
+  const counts = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, backlog: 0, done: done.count };
   for (const t of mine) counts[phoneBucket(t, byId)]++;
   const isOpen = phoneOpen.has(project);
   const holds = snap.holds.filter((h) => h.project === project).length;
@@ -147,7 +149,8 @@ function phoneCard(project, ctx) {
   if (!isOpen) return card;
   card.append(...phoneBanners(project, info));
   const showQueued = phoneQueuedOpen.has(project);
-  const shown = (t) => showQueued || phoneBucket(t, byId) !== 'queued';
+  const showBacklog = phoneBacklogOpen.has(project);
+  const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';
   const chains = Pipeline.chainsOf(mine);
   for (const c of chains.filter((x) => x.length > 1)) {
     const ordered = phoneChainOrder(c);
@@ -162,6 +165,11 @@ function phoneCard(project, ctx) {
       onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
     el('span', { class: 'rail only' }, el('i')), counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'))));
   }
+  if (counts.backlog > 0) {
+    card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showBacklog),
+      onclick: () => { if (showBacklog) phoneBacklogOpen.delete(project); else phoneBacklogOpen.add(project); render(); } },
+    el('span', { class: 'rail only' }, el('i')), counts.backlog + ' backlog · ' + (showBacklog ? 'hide' : 'show'))));
+  }
   if (done.count > 0) card.append(el('div', { class: 'chain singles' }, ...phoneDoneFold(project, done, byId, doneNodes)));
   return card;
 }
@@ -173,7 +181,7 @@ function renderPipelinePhone() {
   const open = [...L.byId.values()].filter((t) => Pipeline.stageOf(t) !== 'done');
   const boards = new Map(snap.board.map((b) => [b.project, b]));
   const weight = (p) => {
-    const c = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0 };
+    const c = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, backlog: 0 };
     for (const t of open.filter((x) => x.project === p)) c[phoneBucket(t, L.byId)]++;
     return c.you * 100 + c.stuck * 10 + c.running + c.gate;
   };

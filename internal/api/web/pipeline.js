@@ -25,6 +25,8 @@ const Pipeline = (() => {
   const DEAD_STATES = ['failed', 'canceled'];
   const FOLD_ID = 'fold:';
   const QUEUED_FOLD_ID = 'fold-queued:';
+  const BACKLOG_STAGE = 'backlog';
+  const BACKLOG_FOLD_ID = 'fold-backlog:';
 
   // stageOf is the column the daemon put the task in (task.stage); the browser only reads it.
   const stageOf = (task) => task.stage || STAGES[0];
@@ -165,6 +167,7 @@ const Pipeline = (() => {
     const doneOpen = (opts && opts.doneOpen) || new Set();
     const queuedOpen = (opts && opts.queuedOpen) || new Set();
     const idleOpen = (opts && opts.idleOpen) || new Set();
+    const backlogOpen = (opts && opts.backlogOpen) || new Set();
     const { byId, done } = nodesOf(snap);
     const colX = {};
     let W = 0;
@@ -175,11 +178,13 @@ const Pipeline = (() => {
     let hiddenQueued = 0;
     let y = 0;
     for (const project of snap.projects || []) {
-      const all = [...byId.values()].filter((t) => t.project === project && stageOf(t) !== DONE_STAGE);
+      const mine = [...byId.values()].filter((t) => t.project === project && stageOf(t) !== DONE_STAGE);
+      const backlog = mine.filter((t) => stageOf(t) === BACKLOG_STAGE);
+      const all = mine.filter((t) => stageOf(t) !== BACKLOG_STAGE);
       const d = { ...(done.get(project) || { count: 0, ids: [], last: '' }) };
       for (const m of snap.merged_today || []) if (m.project === project && m.merged_at > d.last) d.last = m.merged_at;
-      if (all.length === 0 && d.count === 0 && !d.last) continue;
-      if (all.length === 0 && !idleOpen.has(project)) {
+      if (all.length === 0 && backlog.length === 0 && d.count === 0 && !d.last) continue;
+      if (all.length === 0 && backlog.length === 0 && !idleOpen.has(project)) {
         lanes.push({ project, y, h: COMPACT_H, rows: 0, doneCount: d.count, doneOpen: false, compact: true, lastMerge: d.last });
         y += COMPACT_H;
         continue;
@@ -204,6 +209,9 @@ const Pipeline = (() => {
         rows = Math.max(rows, stubRow + 1);
       }
       rows = Math.max(rows, placeSingles(chains.filter((c) => c.length === 1).flat(), taken, pos));
+      const backlogRow = backlog.length > 0 ? rows : -1;
+      const backlogUnfolded = backlogOpen.has(project);
+      if (backlogRow >= 0) rows = backlogRow + 1 + (backlogUnfolded ? backlog.length : 0);
       const unfolded = doneOpen.has(project);
       rows = Math.max(rows, 1, unfolded ? d.ids.length + 1 : 1);
       const h = LANE_HEAD + rows * ROW_H + LANE_PAD;
@@ -216,6 +224,14 @@ const Pipeline = (() => {
       if (stubRow >= 0) {
         nodes.push({ fold: 'queued', id: QUEUED_FOLD_ID + project, project, count: queued.length, open: !queuedFolded, col: 'queued',
           row: stubRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + stubRow * ROW_H });
+      }
+      if (backlogRow >= 0) {
+        nodes.push({ fold: BACKLOG_STAGE, id: BACKLOG_FOLD_ID + project, project, count: backlog.length, open: backlogUnfolded,
+          col: 'queued', row: backlogRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + backlogRow * ROW_H });
+        if (backlogUnfolded) {
+          backlog.forEach((t, i) => nodes.push({ task: t, id: t.id, col: 'queued', row: backlogRow + 1 + i, depth: 0, w: NODE_W, project,
+            x: colX.queued + NODE_INSET, y: top + (backlogRow + 1 + i) * ROW_H }));
+        }
       }
       if (d.count > 0) {
         nodes.push({ fold: 'done', id: FOLD_ID + project, project, count: d.count, open: unfolded, col: DONE_STAGE, row: 0,
@@ -257,7 +273,7 @@ const Pipeline = (() => {
     return Math.floor(min / 1440) + ' d ago';
   }
 
-  return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID,
+  return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
     stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 

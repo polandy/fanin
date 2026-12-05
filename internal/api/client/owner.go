@@ -63,6 +63,20 @@ func (c *Client) ExpediteTask(ctx context.Context, task, reason string) (wire.Ac
 	return ack, err
 }
 
+// PromoteTask calls POST /api/v1/tasks/{id}/promote: the backlog task is queued (SCENARIOS CH-14).
+func (c *Client) PromoteTask(ctx context.Context, task, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/promote", wire.ReasonRequest{Reason: reason}, &ack)
+	return ack, err
+}
+
+// DropTask calls POST /api/v1/tasks/{id}/drop: the backlog task is canceled (SCENARIOS CH-15).
+func (c *Client) DropTask(ctx context.Context, task, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/drop", wire.ReasonRequest{Reason: reason}, &ack)
+	return ack, err
+}
+
 // LiftHold calls POST /api/v1/holds/{id}/lift.
 func (c *Client) LiftHold(ctx context.Context, id string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/holds/"+url.PathEscape(id)+"/lift")
