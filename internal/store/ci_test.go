@@ -11,6 +11,12 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const (
+	ciTitle     = "feat: x"
+	ciCheck     = "unit-tests"
+	ciRunsTable = "ci_runs"
+)
+
 func ciRun(check, head string, c model.CIConclusion, finished time.Time) model.CIRun {
 	return model.CIRun{Check: check, Head: head, Conclusion: c, Reason: model.ClassifyCI(check, c),
 		Branch: model.CIBranchPR, StartedAt: finished.Add(-time.Minute), FinishedAt: finished, Duration: time.Minute}
@@ -36,9 +42,9 @@ func ciRuns(t *testing.T, s *Store) []model.CIRun {
 func TestCIRunsStoredOnce(t *testing.T) {
 	t.Run("CI-1_a_run_is_stored_once", func(t *testing.T) {
 		s, _ := newStore(t)
-		red := ciRun("unit-tests", "h1", model.CIConclusionFailure, t0)
-		observe(t, s, "h1", "feat: x", red)
-		observe(t, s, "h1", "feat: x", red)
+		red := ciRun(ciCheck, "h1", model.CIConclusionFailure, t0)
+		observe(t, s, "h1", ciTitle, red)
+		observe(t, s, "h1", ciTitle, red)
 		got := ciRuns(t, s)
 		if len(got) != 1 {
 			t.Fatalf("CI-1: a re-read of the same run stored %d rows, want 1: %+v", len(got), got)
@@ -49,7 +55,7 @@ func TestCIRunsStoredOnce(t *testing.T) {
 		if diff := cmp.Diff(want, got[0]); diff != "" {
 			t.Errorf("CI-1: stored run (-want +got):\n%s", diff)
 		}
-		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionFailure, t0.Add(time.Hour)))
+		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0.Add(time.Hour)))
 		if n := len(ciRuns(t, s)); n != 2 {
 			t.Errorf("CI-1: a re-run of the check stored %d rows in all, want 2", n)
 		}
@@ -59,11 +65,11 @@ func TestCIRunsStoredOnce(t *testing.T) {
 func TestCIFlake(t *testing.T) {
 	t.Run("CI-3_green_after_red_on_one_head_is_a_flake", func(t *testing.T) {
 		s, _ := newStore(t)
-		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionFailure, t0))
-		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionSuccess, t0.Add(time.Hour)))
-		observe(t, s, "h2", "feat: x", ciRun("unit-tests", "h2", model.CIConclusionFailure, t0.Add(2*time.Hour)))
-		observe(t, s, "h3", "feat: x", ciRun("unit-tests", "h3", model.CIConclusionSuccess, t0.Add(3*time.Hour)))
-		observe(t, s, "h1", "feat: x", ciRun("lint", "h1", model.CIConclusionSuccess, t0.Add(4*time.Hour)))
+		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0))
+		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionSuccess, t0.Add(time.Hour)))
+		observe(t, s, "h2", ciTitle, ciRun(ciCheck, "h2", model.CIConclusionFailure, t0.Add(2*time.Hour)))
+		observe(t, s, "h3", ciTitle, ciRun(ciCheck, "h3", model.CIConclusionSuccess, t0.Add(3*time.Hour)))
+		observe(t, s, "h1", ciTitle, ciRun("lint", "h1", model.CIConclusionSuccess, t0.Add(4*time.Hour)))
 		flakes := map[string]bool{}
 		for _, r := range ciRuns(t, s) {
 			if r.Flake {
@@ -112,9 +118,9 @@ func TestCIRevert(t *testing.T) {
 func TestCIRetention(t *testing.T) {
 	t.Run("CI-5_rows_past_retention_are_deleted", func(t *testing.T) {
 		s, clk := newStore(t)
-		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionFailure, t0))
+		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0))
 		clk.Advance(model.CIRetention + time.Hour)
-		observe(t, s, "h2", "feat: y", ciRun("unit-tests", "h2", model.CIConclusionSuccess, clk.Now()))
+		observe(t, s, "h2", "feat: y", ciRun(ciCheck, "h2", model.CIConclusionSuccess, clk.Now()))
 		got := ciRuns(t, s)
 		if len(got) != 1 || got[0].Head != "h2" {
 			t.Errorf("CI-5: runs after retention = %+v, want only head h2", got)
@@ -139,17 +145,17 @@ func TestCIInvalid(t *testing.T) {
 
 func TestCIStoreFailures(t *testing.T) {
 	t.Run("CI-5_an_unreadable_table_is_an_error_and_rolls_back", func(t *testing.T) {
-		red := ciRun("unit-tests", "h1", model.CIConclusionFailure, t0)
-		green := ciRun("unit-tests", "h1", model.CIConclusionSuccess, t0.Add(time.Hour))
+		red := ciRun(ciCheck, "h1", model.CIConclusionFailure, t0)
+		green := ciRun(ciCheck, "h1", model.CIConclusionSuccess, t0.Add(time.Hour))
 		for _, tc := range []struct {
 			name, drop string
 			runs       []model.CIRun
 			title      string
 		}{
-			{"runs", "ci_runs", nil, "feat: x"},
-			{"reverts", "ci_reverts", nil, "feat: x"},
-			{"insert", "ci_runs", []model.CIRun{red}, "feat: x"},
-			{"flake", "ci_runs", []model.CIRun{green}, "feat: x"},
+			{"runs", ciRunsTable, nil, ciTitle},
+			{"reverts", "ci_reverts", nil, ciTitle},
+			{"insert", ciRunsTable, []model.CIRun{red}, ciTitle},
+			{"flake", ciRunsTable, []model.CIRun{green}, ciTitle},
 			{"events", "events", nil, "Revert \"feat: x (#3)\""},
 		} {
 			s, _ := newStore(t)
@@ -175,7 +181,7 @@ func TestCIStoreFailures(t *testing.T) {
 	})
 	t.Run("CI-1_a_cancelled_run_is_stored_without_a_flake_mark", func(t *testing.T) {
 		s, _ := newStore(t)
-		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionCancelled, t0))
+		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionCancelled, t0))
 		if got := ciRuns(t, s); len(got) != 1 || got[0].Flake {
 			t.Errorf("CI-1: cancelled run rows = %+v, want one without a flake mark", got)
 		}
