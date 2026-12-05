@@ -106,6 +106,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
 		return err
 	}
+	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil

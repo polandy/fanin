@@ -428,6 +428,28 @@ A ready PR waits gating for the owner's go. A red re-gate under the merge (see M
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
+## PR head trigger (GH-32 to GH-36)
+
+The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is
+`gating`, or `running` with a known PR (a `done_pr` result of an earlier run, and a latest run that works, stalls or
+was reported by a head move). Two triggers read it: a forge `push` webhook for the PR's branch (`sched.HeadSeen`,
+see [intake](intake.md#webhooks)) and each reconcile pass (`ReconcileEvery`) as the fallback. A task with a head
+read or a gate read in flight is read by the next pass.
+
+- head = `gated_head`: nothing.
+- head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
+  moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
+  and the gate starts on that head.
+- head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
+  unless a gate read, a merge or a hold is in flight; the next pass retries then.
+- head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error
+  level; nothing starts and no verdict is recorded.
+- an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
+
+`gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
+dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+already `gating` and its gate timers stay armed (GH-34).
+
 ## Review run (OC-3, concept D5)
 
 A GitHub head whose checks are all green and that has no `fanin/review` status is RED with cause `no_review` and

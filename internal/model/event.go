@@ -15,8 +15,10 @@ const (
 	EventTokenUsage     EventType = "token_usage"
 	EventResultReported EventType = "result_reported"
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
-	EventLateResult       EventType = "late_result"
-	EventGateVerdict      EventType = "gate_verdict"
+	EventLateResult  EventType = "late_result"
+	EventGateVerdict EventType = "gate_verdict"
+	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-32).
+	EventGateStarted      EventType = "gate_started"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"
 	EventHoldSet          EventType = "hold_set"
@@ -107,7 +109,7 @@ const (
 // AllEventTypes lists every EventType.
 var AllEventTypes = []EventType{
 	EventTaskCreated, EventTaskState, EventRunStarted, EventRunState, EventProgress, EventTokenUsage,
-	EventResultReported, EventGateVerdict, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
+	EventResultReported, EventGateVerdict, EventGateStarted, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,

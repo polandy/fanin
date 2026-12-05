@@ -108,7 +108,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for id := range s.busy {
 		ids[id] = true
 	}
-	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead} {
+	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead, s.heads.gated} {
 		for id := range m {
 			ids[id] = true
 		}
@@ -148,6 +148,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
 		Merging: s.inFlight(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		GatedHead:      s.heads.gated[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
 		Repairs: s.repairs[id]}
 	if st, ok := s.gates[id]; ok {
@@ -201,6 +202,9 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		}
 		if l.GoHead != "" {
 			s.goHead[t.ID] = l.GoHead
+		}
+		if l.GatedHead != "" {
+			s.heads.gated[t.ID] = l.GatedHead
 		}
 		if len(l.Repairs) > 0 {
 			s.repairs[t.ID] = l.Repairs

@@ -93,9 +93,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	return nil
 }
 
-// reported moves the run to reported and disarms the task's timers: the result is in.
+// reported moves the run to reported and disarms its timers (reportTimers): the result is in.
 func (s *Scheduler) reported(ctx context.Context, ev model.Event) error {
-	timers, err := s.taskTimers(ctx, ev.TaskID)
+	timers, err := s.reportTimers(ctx, ev.TaskID)
 	if err != nil {
 		return err
 	}
@@ -150,6 +150,8 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.reviewFails, id)
 		delete(s.readyHead, id)
 		delete(s.goHead, id)
+		delete(s.heads.gated, id)
+		delete(s.heads.moving, id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {

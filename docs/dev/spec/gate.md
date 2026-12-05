@@ -121,6 +121,14 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
+## Gate start (SCENARIOS GH-32 to GH-36)
+
+Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
+that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A
+turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched.md#pr-head-trigger-gh-32-to-gh-36)).
+A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
+`gate_started`. A head that cannot be read starts nothing and records no verdict.
+
 ## Task scope (SCENARIOS SC-1, SC-2)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each

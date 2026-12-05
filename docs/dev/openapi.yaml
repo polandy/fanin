@@ -1162,7 +1162,7 @@ paths:
   /api/v1/webhooks/{name}:
     post:
       summary: Receive a forge webhook delivery
-      description: Signed with the webhook secret instead of a token. 201 queued, 200 duplicate or ignored, 202 deploying.
+      description: Signed with the webhook secret instead of a token. 201 queued, 200 duplicate or ignored, 202 deploying or head_seen.
       operationId: post_webhooks_name
       x-fanin-auth: webhook
       security: []
@@ -2326,7 +2326,7 @@ components:
       properties:
         outcome:
           type: string
-          description: 'Outcome is queued, duplicate, ignored or deploying.'
+          description: 'Outcome is queued, duplicate, ignored, deploying or head_seen.'
         task:
           type: string
           description: 'Task is the queued or already queued task.'
