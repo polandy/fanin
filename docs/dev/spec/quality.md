@@ -80,6 +80,22 @@ once that seed passes, so the entry is removed with the fix. The same seed alway
 driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a
 fixed order.
 
+`TestCrashOrder` in `internal/sched/crash_test.go` replays seeds of the same driver on a store with a write hook
+(SCENARIOS RP-12): once per write index n with `storetest.CrashAt(n)` (write n and all later ones fail; the harness
+stops the scheduler, reopens the DB file and starts a fresh one) and once with `storetest.FailAt(n, err)` (write n
+alone fails). After the restart it checks the invariants plus at most one merge call per PR head, one hook run per
+merge and one green verdict per head. `make ci` runs 4 seeds of 40 steps with every index in its plain pass; the
+`-race` passes run 1 seed of 12 steps and every 4th index. `-sched.crash=all` replays every seed. A failure prints
+the replay command; replay one index with
+
+```sh
+go test ./internal/sched -run 'TestCrashOrder$/RP-12_seed_N$/crash_at_K$' -sched.seed=N -sched.crash=all -sched.write=K
+```
+
+(`fault_at_K` for the single failed write). A replay that needs more than a small fix goes into `knownCrashFailing`
+as `seed/mode/index` with a reason, under the same rule as `knownFailing`. `TestCrashMerge` crashes one merge at
+each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only; fanind never sets it (SQ-16).
+
 ## Behaviour (later tasks)
 
 - **Mirror** (QL-4, QL-11): the push hook and the gate run `mirror`; a red or unreadable run denies the push or

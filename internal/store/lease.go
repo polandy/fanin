@@ -61,7 +61,7 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 	now := s.clock.Now()
 	l := Lease{Project: req.Project, TaskID: req.TaskID, Kind: req.Kind, Token: rand.Text(), Subject: req.Subject,
 		TakenAt: now, ExpiresAt: now.Add(req.Term)}
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("TakeLease"), func(tx *sql.Tx) error {
 		var token string
 		err := tx.QueryRowContext(ctx, `SELECT token FROM leases WHERE task_id = ? AND kind = ?`,
 			string(req.TaskID), string(req.Kind)).Scan(&token)
@@ -147,7 +147,7 @@ func scanLease(sc scanner) (Lease, error) {
 // DropLeases deletes every lease of project, as a restart does for the activities of the process before it, and
 // returns how many it deleted.
 func (s *Store) DropLeases(ctx context.Context, project string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM leases WHERE project = ?`, project)
+	res, err := s.exec(ctx, "DropLeases", `DELETE FROM leases WHERE project = ?`, project)
 	if err != nil {
 		return 0, fmt.Errorf("store: drop leases of project %q: %w", project, err)
 	}
