@@ -1,6 +1,6 @@
 'use strict';
-// The "Needs you" review mode (docs/dev/mockups/pipeline/concept.md "Review mode"): a full-screen overlay that walks
-// every item waiting for the owner, one at a time. The view underneath keeps rendering and is never touched.
+// The "Needs you" page (#needs, docs/dev/mockups/pipeline/concept.md "Review mode"): a routed view that walks every item
+// waiting for the owner, one at a time, under the shared header.
 
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
@@ -62,26 +62,38 @@ function reviewOpen(key) {
   const at = key ? review.items.findIndex((i) => i.key === key) : -1;
   review.idx = at >= 0 ? at : Math.max(0, review.items.findIndex((i) => i.status === 'pending'));
   if (!review.items.length) review.idx = 0;
-  document.body.classList.add('reviewing');
-  const box = document.getElementById('review');
-  box.hidden = false;
-  renderReview();
-  box.focus();
+  if (route().view === 'needs') renderReview(); else location.hash = '#needs';
 }
 
 function reviewOpenAt(key) {
   if (snap) reviewOpen(key);
 }
 
-function reviewClose() {
+// reviewDispose drops the walk without leaving the page.
+function reviewDispose() {
   if (!review) return;
   clearTimeout(review.timer);
   review = null;
   confirmDisarm();
-  document.body.classList.remove('reviewing');
-  document.getElementById('review').hidden = true;
-  document.getElementById('review').replaceChildren();
-  document.getElementById('needs-btn').focus();
+}
+
+// reviewClose ends the walk and goes to hash, the start page by default.
+function reviewClose(hash) {
+  reviewDispose();
+  location.hash = '#' + (hash || defaultView());
+}
+
+// reviewStash keeps a half-typed free-text answer across the repaint of the main area.
+function reviewStash() {
+  const typed = review && document.querySelector('#review input[name=text]');
+  if (typed) review.draft = { value: typed.value, focus: typed === document.activeElement };
+}
+
+// reviewView is the routed page: the walk starts with it, and a repaint keeps it.
+function reviewView() {
+  reviewStash();
+  if (!review) { review = { items: [], idx: 0, timer: 0 }; reviewSync(); review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending')); }
+  return [el('section', { id: 'review', class: 'review', 'aria-label': 'Needs you' })];
 }
 
 function reviewGo(idx) {
@@ -123,7 +135,7 @@ function reviewShow() {
   const it = review.items[review.idx];
   if (!it) return;
   const id = it.task ? it.task.id : '';
-  reviewClose();
+  reviewDispose();
   location.hash = '#pipeline';
   render();
   if (id) requestAnimationFrame(() => { if (pipeTasks.has(id)) pipeSelect(id); });
@@ -176,7 +188,7 @@ function reviewCard(it) {
     el('h2', {}, title),
     el('div', { class: 'chips' }, [it.project, t && t.pr ? 'PR #' + t.pr : '', t && t.model].filter(Boolean).map((c) => el('span', { class: 'chip' }, c))));
   if (it.gone) {
-    return el('article', { class: 'rcard resolved', 'data-key': it.key }, head,
+    return el('article', { class: 'rcard card resolved', 'data-key': it.key }, head,
       el('section', { class: 'now' }, el('p', { class: 'ok' }, el('b', {}, it.label))));
   }
   const blocks = t ? Pipeline.openDownstream(t.id, pipeTasks).length : 0;
@@ -186,7 +198,7 @@ function reviewCard(it) {
   const go = now.querySelector('.acts .go');
   if (go) reviewKbd(go, 'g');
   const ctx = el('div', { class: 'ctx' }, el('span', { class: blocks ? 'warn-text' : 'muted' }, blocks ? 'Blocks ' + blocks + ' open task' + (blocks > 1 ? 's' : '') : 'Blocks nothing'));
-  return el('article', { class: 'rcard', 'data-key': it.key }, head, now, ctx);
+  return el('article', { class: 'rcard card', 'data-key': it.key }, head, now, ctx);
 }
 
 function reviewEnd() {
@@ -194,7 +206,7 @@ function reviewEnd() {
   const handled = items.filter((i) => i.status === 'done').length;
   const left = items.filter((i) => i.status !== 'done').length;
   let body;
-  if (!items.length) body = [el('h2', {}, 'Nothing needs you')];
+  if (!items.length) body = [el('p', { class: 'muted' }, 'Nothing needs you')];
   else if (!left) body = [el('h2', {}, 'All done · ' + handled + ' handled')];
   else {
     body = [el('h2', {}, 'Done for now · ' + handled + ' handled · ' + left + ' left for later'),
@@ -203,15 +215,16 @@ function reviewEnd() {
         reviewAdvance(items.length - 1);
       } }, 'Review the ' + left + ' left for later')];
   }
-  return el('section', { class: 'rend' }, ...body, el('button', { class: 'rleave', onclick: reviewClose }, 'Back to the pipeline'));
+  return el('section', { class: 'rend' }, ...body);
 }
 
-// renderReview paints the overlay from the walk; a half-typed free-text answer survives the repaint.
+// renderReview paints the page from the walk; a half-typed free-text answer survives the repaint.
 function renderReview() {
   const box = document.getElementById('review');
-  const typed = box.querySelector('input[name=text]');
-  const draft = typed ? typed.value : '';
-  const refocus = typed && typed === document.activeElement;
+  if (!box) return;
+  reviewStash();
+  const { value: draft = '', focus: refocus = false } = review.draft || {};
+  review.draft = null;
   const { items, idx } = review;
   const end = idx >= items.length;
   const bar = el('div', { class: 'bar', 'aria-hidden': 'true' }, items.map((it, i) => el('i', {
@@ -226,13 +239,12 @@ function renderReview() {
   const foot = el('footer', { class: 'rfoot' }, rmain,
     el('div', { class: 'rsub' }, step('rlater', 'Later', 'l', reviewLater, end || cur.status === 'done'),
       step('rshow', 'Open task', 'o', reviewShow, end || !cur.task)));
-  box.replaceChildren(
-    el('header', { class: 'rhead' }, el('h1', {}, 'Needs you'),
-      step('rprev', '‹', 'k', () => reviewGo(idx - 1), idx === 0, 'Previous'),
-      el('span', { class: 'pos', 'aria-live': 'polite' }, end ? 'Done' : (idx + 1) + ' of ' + items.length),
-      step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
-      el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to the pipeline', onclick: reviewClose }, '×', el('kbd', { 'aria-hidden': 'true' }, 'esc'))),
-    bar, el('div', { class: 'rbody' }, card), foot);
+  const nav = el('div', { class: 'rnav' },
+    step('rprev', '‹', 'k', () => reviewGo(idx - 1), idx === 0, 'Previous'),
+    el('span', { class: 'pos', 'aria-live': 'polite' }, end ? 'Done' : (idx + 1) + ' of ' + items.length),
+    step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
+    pipePhone() ? el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to Now', onclick: () => reviewClose() }, '×') : null);
+  box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card), foot);
   const input = box.querySelector('input[name=text]');
   if (input && draft) { input.value = draft; if (refocus) input.focus(); }
 }
@@ -245,13 +257,11 @@ function renderNeeds() {
     btn.querySelector('.count').textContent = String(n);
     btn.classList.toggle('quiet', n === 0);
   }
-  if (!review) return;
+  if (!review || !document.getElementById('review')) return;
   reviewSync();
   if (review.idx > review.items.length) review.idx = review.items.length;
   renderReview();
 }
-
-document.getElementById('needs-btn').addEventListener('click', () => { if (snap) reviewOpen(); });
 
 document.addEventListener('keydown', (ev) => {
   if (!review || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -283,13 +293,13 @@ document.addEventListener('keydown', (ev) => {
 });
 
 let reviewTouch = null;
-const reviewBox = document.getElementById('review');
-reviewBox.addEventListener('touchstart', (ev) => {
+document.addEventListener('touchstart', (ev) => {
+  if (!ev.target.closest || !ev.target.closest('#review')) { reviewTouch = null; return; }
   const t = ev.changedTouches[0];
   const edge = t.clientX < REVIEW_EDGE_PX || t.clientX > window.innerWidth - REVIEW_EDGE_PX;
   reviewTouch = ev.touches.length === 1 && !edge ? { x: t.clientX, y: t.clientY } : null;
 }, { passive: true });
-reviewBox.addEventListener('touchend', (ev) => {
+document.addEventListener('touchend', (ev) => {
   const start = reviewTouch;
   reviewTouch = null;
   if (!start || !review) return;

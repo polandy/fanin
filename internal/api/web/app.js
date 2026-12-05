@@ -10,7 +10,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts', 'needs'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
@@ -288,13 +288,15 @@ function render() {
   const h = location.hash.replace(/^#/, '');
   if (REDIRECTS.includes(h)) { location.replace('#' + defaultView()); return; }
   const r = route();
+  if (r.view !== 'needs') reviewDispose();
+  const tab = r.view === 'needs' && pipePhone() ? 'now' : r.view;
   for (const a of document.querySelectorAll('nav a')) {
-    a.classList.toggle('active', a.dataset.view === r.view);
-    if (a.dataset.view === r.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    a.classList.toggle('active', a.dataset.view === tab);
+    if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   main.classList.toggle('wide', r.view === 'pipeline');
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
-  const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, task: renderTask };
+  const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: renderTask };
   const drafts = inboxDrafts();
   main.replaceChildren(...views[r.view](r));
   tpScroll(r);
