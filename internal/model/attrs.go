@@ -30,7 +30,24 @@ const (
 	AttrKind = "kind"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrReady marks a gate_verdict that says a PR waits for the owner's go; its value is AttrTrue.
+	AttrReady = "ready"
+	// AttrPR is the PR number of a ready gate_verdict.
+	AttrPR = "pr"
+	// AttrSummary is the summary line of a ready gate_verdict.
+	AttrSummary = "summary"
+	// AttrHoldKind is the HoldKind of a hold_set or hold_lifted.
+	AttrHoldKind = "hold_kind"
+	// AttrHoldID is the id of the hold a hold_set or hold_lifted is about.
+	AttrHoldID = "hold_id"
+	// AttrVerifyStep is the verify step a progress event starts.
+	AttrVerifyStep = "verify_step"
+	// AttrVerifyOutcome is the outcome a verify run ends in, on its progress event.
+	AttrVerifyOutcome = "verify_outcome"
 )
+
+// AttrTrue is the value of a flag attr.
+const AttrTrue = "true"
 
 // GateReason says why a gate_verdict is red.
 type GateReason string
@@ -193,12 +210,17 @@ func (s attrSpec) check(v string) error {
 var (
 	verdictSpec     = valueSet([]Verdict{VerdictGreen, VerdictRed})
 	reviewSpec      = valueSet(AllReviewResults)
+	holdSpec        = map[string]attrSpec{AttrHoldKind: valueSet(AllHoldKinds), AttrHoldID: {}, AttrReason: {}}
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
-	EventGateVerdict:   {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons)},
+	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
+		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
+	EventHoldSet:       holdSpec,
+	EventHoldLifted:    holdSpec,
+	EventProgress:      {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventWorkerNudged:  {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:      {AttrReason: {values: runReasonValues}},

@@ -66,3 +66,20 @@ func (s *Scheduler) readyVerdict(ctx context.Context, p config.Project, run mode
 	}
 	return nil
 }
+
+// verdictAttrs are the attrs of the gate_verdict event of v: its state, and for a verdict that waits for the owner's
+// go the ready flag, PR and summary.
+func verdictAttrs(v model.GateVerdict) model.Attrs {
+	attrs := model.Attrs{}
+	if v.State != model.VerdictPending {
+		attrs[model.AttrVerdict] = string(v.State)
+	}
+	if v.Ready {
+		attrs[model.AttrReady] = model.AttrTrue
+		attrs[model.AttrPR] = strconv.Itoa(v.PR)
+		if v.Summary != "" {
+			attrs[model.AttrSummary] = v.Summary
+		}
+	}
+	return attrs
+}
