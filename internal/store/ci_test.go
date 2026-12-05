@@ -156,7 +156,7 @@ func TestCIStoreFailures(t *testing.T) {
 			{"reverts", "ci_reverts", nil, ciTitle},
 			{"insert", ciRunsTable, []model.CIRun{red}, ciTitle},
 			{"flake", ciRunsTable, []model.CIRun{green}, ciTitle},
-			{"events", "events", nil, "Revert \"feat: x (#3)\""},
+			{"revert-lookup", "events", nil, "Revert \"feat: x (#3)\""},
 		} {
 			s, _ := newStore(t)
 			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
