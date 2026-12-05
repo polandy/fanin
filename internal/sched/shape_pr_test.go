@@ -831,6 +831,7 @@ func TestPRRed(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.report(run, donePR)
+		r.repolled()
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff([]string{string(prompt.NudgeConflict)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges (-want +got):\n%s", diff)
@@ -844,6 +845,7 @@ func TestPRRed(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.report(run, donePR)
+		r.repolled()
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff([]string{string(prompt.NudgeConflict)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges (-want +got):\n%s", diff)
@@ -1090,4 +1092,11 @@ type containingBranches struct{ fakeBranchWork }
 
 func (*containingBranches) ContainsBase(context.Context, config.Project, string, string) (bool, error) {
 	return true, nil
+}
+
+// repolled waits for the re-gate timer a not confirmed conflict arms and fires it.
+func (r *mergeRig) repolled() {
+	r.t.Helper()
+	r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+	r.advance(ReviewRepoll)
 }

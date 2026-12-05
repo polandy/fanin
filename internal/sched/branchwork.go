@@ -44,6 +44,11 @@ type PRViews interface {
 	PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error)
 }
 
+// BaseContainers tells whether a branch already holds the base head; an optional part of a BranchWork.
+type BaseContainers interface {
+	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)
+}
+
 // GitBranchWork runs git in the run's worktree, through the runner.
 type GitBranchWork struct {
 	Runner runtime.Runner
@@ -102,4 +107,20 @@ func (g GitBranchWork) Log(ctx context.Context, p config.Project, tree string) (
 	}
 	l.Stat = strings.TrimRight(stat, "\n")
 	return l, nil
+}
+
+// ContainsBase fetches the base and the branch in tree and reports whether origin's branch holds origin's base head.
+func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error) {
+	if _, err := g.git(ctx, tree, "fetch", "origin", p.Base, branch); err != nil {
+		return false, err
+	}
+	out, err := g.git(ctx, tree, "rev-list", "--count", "origin/"+branch+"..origin/"+p.Base)
+	if err != nil {
+		return false, err
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out))
+	if convErr != nil {
+		return false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+	}
+	return n == 0, nil
 }

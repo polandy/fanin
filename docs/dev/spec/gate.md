@@ -186,7 +186,7 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   `git push origin HEAD:refs/heads/<branch>`. A refused push fetches again and runs the whole sequence once more
   before it is an error (PH-7). A branch without a worktree (an opencode sandbox) is skipped. A conflict, with the
   remote head or the base, is aborted and left to the gate, which reads `CONFLICTING` and sends the conflict nudge
-  (CF-1, CF-2); this is the only repair that ends in a worker nudge.
+  (CF-1, CF-2, CF-5, CF-6); this is the only repair that ends in a worker nudge.
 - **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
   any CI check PENDING `no checks`, never green.
 
