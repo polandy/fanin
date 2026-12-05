@@ -71,18 +71,18 @@ func scanTimer(sc scanner) (Timer, error) {
 	return tm, nil
 }
 
-// ArmedTimers returns every armed timer by due time, then in the order armed; a restart re-arms these.
+// ArmedTimers returns every armed timer by due time; a restart re-arms these.
 func (s *Store) ArmedTimers(ctx context.Context) ([]Timer, error) {
 	return s.timers(ctx, `disarmed_at = 0`)
 }
 
-// DueTimers returns the armed timers due at or before the store clock's now, by due time, then in the order armed.
+// DueTimers returns the armed timers due at or before the store clock's now, by due time.
 func (s *Store) DueTimers(ctx context.Context) ([]Timer, error) {
 	return s.timers(ctx, `disarmed_at = 0 AND due_at <= ?`, toDB(s.clock.Now()))
 }
 
 func (s *Store) timers(ctx context.Context, where string, args ...any) ([]Timer, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+timerColumns+` FROM timers WHERE `+where+` ORDER BY due_at, rowid`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+timerColumns+` FROM timers WHERE `+where+` ORDER BY due_at, id`,
 		args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read timers: %w", err)
