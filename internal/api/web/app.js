@@ -15,6 +15,19 @@ const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts', 'needs'];
 const REDIRECTS = ['inbox', 'board'];
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
+// RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
+const RETRY_MS = [1000, 2000, 5000, 10000];
+// STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
+const STALE_MS = 60 * 1000;
+const FRESH_TICK_MS = 1000;
+const DONE_MS = 4000;
+const SECONDS_PER_MINUTE = 60;
+const SECONDS_PER_HOUR = 3600;
+// DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
+const DONE_TEXT = {
+  answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
+  lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
+};
 
 let snap = null;
 let refreshTimer = null;
@@ -47,20 +60,27 @@ function el(tag, attrs, ...children) {
   return node;
 }
 
-// noticeKind is 'snapshot' for a read error that the next good read clears, 'command' for one that stays until dismissed.
-let noticeKind = '';
-
-function notice(msg, kind) {
+// notice shows an action message: it stays until dismissed or the next action succeeds; '' clears it.
+function notice(msg) {
   const n = document.getElementById('notice');
-  noticeKind = msg ? (kind || 'snapshot') : '';
   n.replaceChildren(msg || '');
-  if (msg && noticeKind === 'command') {
-    n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
-  }
+  if (msg) n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
   n.hidden = !msg;
 }
 
-// answerErrors holds the refusal of each question's answer, shown at the question until dismissed.
+let doneTimer = 0;
+
+// confirmed says briefly that an action went through.
+function confirmed(msg) {
+  const n = document.getElementById('done');
+  n.textContent = msg;
+  n.hidden = false;
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => { n.hidden = true; }, DONE_MS);
+}
+
+// answerErrors holds the refusal of each question's answer as {msg, retry}, shown at the question until dismissed;
+// retry sends the same answer again and is null for a refusal that sending again cannot change.
 const answerErrors = new Map();
 
 // newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
@@ -77,7 +97,8 @@ function questionNote(q) {
   const notes = [];
   const err = answerErrors.get(q.id);
   if (err) {
-    notes.push(el('p', { class: 'qerr', role: 'alert' }, 'Not done: ' + err + ' ',
+    notes.push(el('p', { class: 'qerr', role: 'alert' }, 'Not done: ' + err.msg + ' ',
+      err.retry ? el('button', { type: 'button', class: 'retry', onclick: err.retry }, 'Retry') : null,
       el('button', { type: 'button', class: 'dismiss', onclick: () => { answerErrors.delete(q.id); render(); } }, 'Dismiss')));
   }
   return notes;
@@ -161,50 +182,154 @@ async function signOut() {
   location.reload();
 }
 
+// readError reads the daemon's error body {error: {code, message}}; a string error is its message, and a body that is
+// not JSON or has no error falls back to the status line.
+async function readError(resp) {
+  let msg = resp.status + ' ' + resp.statusText;
+  let code = '';
+  try {
+    const e = (await resp.json()).error;
+    if (typeof e === 'string' && e) msg = e;
+    else if (e && typeof e === 'object') {
+      if (typeof e.message === 'string' && e.message) msg = e.message;
+      if (typeof e.code === 'string') code = e.code;
+    }
+  } catch (e) { /* keep the status line */ }
+  return { code, msg };
+}
+
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
 async function post(path, body, errorKey) {
-  const fail = (msg, kind) => {
-    if (errorKey) { answerErrors.set(errorKey, msg); render(); } else notice(msg, kind || 'command');
+  const fail = (msg, retryable) => {
+    if (errorKey) {
+      answerErrors.set(errorKey, { msg, retry: retryable ? () => post(path, body, errorKey) : null });
+      render();
+    } else notice(msg);
   };
+  if (frozenReason) { fail(frozenReason, false); return false; }
   const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
   let resp;
   try {
     resp = await fetch(API + path, init);
   } catch (e) {
-    fail('The daemon is unreachable: ' + e.message + '. Check that fanind runs, then retry.');
+    fail('The daemon is unreachable: ' + e.message + '. Check that fanind runs, then retry.', true);
     return false;
   }
-  if (resp.ok) { notice(''); answerErrors.delete(errorKey); await refresh(); return true; }
+  if (resp.ok) {
+    notice('');
+    answerErrors.delete(errorKey);
+    confirmed(DONE_TEXT[path.split('/').pop()] || 'Done');
+    await refresh();
+    return true;
+  }
   if (resp.status === 401) {
     await loadWho(true);
     if (signIn({ path, body: body || {}, errorKey })) return false;
   }
-  let msg = resp.status + ' ' + resp.statusText;
-  let code = '';
-  try { ({ code, message: msg } = (await resp.json()).error); } catch (e) { /* keep the status line */ }
-  fail(errorKey ? msg : 'Not done: ' + msg);
+  const { code, msg } = await readError(resp);
+  fail(errorKey ? msg : 'Not done: ' + msg, resp.status >= 500);
   if (code === 'stale') await refresh();
   return false;
 }
 
+// Freshness: lastDataAt is the last good snapshot or stream open; the view is stale once data is missing for STALE_MS.
+let loadFailures = 0;
+let retryAt = 0;
+let retryTimer = 0;
+let lastDataAt = 0;
+let loadNote = '';
+let frozenReason = '';
+
 async function refresh() {
+  clearTimeout(retryTimer);
   try {
     const resp = await fetch(API + '/snapshot');
     if (resp.status === 401) { await needSignIn(); return; }
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
     snap = await resp.json();
-    if (noticeKind === 'snapshot') notice('');
-    const open = new Set(snap.questions.map((q) => q.id));
-    for (const [id, msg] of answerErrors) {
-      if (open.has(id)) continue;
-      answerErrors.delete(id);
-      notice('Not done: ' + msg, 'command');
-    }
   } catch (e) {
-    notice('Cannot read the snapshot: ' + e.message + '. The view shows the last data.');
+    loadFailed(e);
     return;
   }
+  loadFailures = 0;
+  loadNote = '';
+  lastDataAt = Date.now();
+  if (!stream || streamBlind) openStream();
+  const open = new Set(snap.questions.map((q) => q.id));
+  for (const [id, err] of answerErrors) {
+    if (open.has(id)) continue;
+    answerErrors.delete(id);
+    notice('Not done: ' + err.msg);
+  }
   render();
+  paintFresh();
+}
+
+// loadFailed schedules the next try on the backoff and connects the event stream without waiting for a snapshot.
+function loadFailed(e) {
+  const delay = RETRY_MS[Math.min(loadFailures, RETRY_MS.length - 1)];
+  loadFailures++;
+  retryAt = Date.now() + delay;
+  retryTimer = setTimeout(refresh, delay);
+  loadNote = 'Cannot read the snapshot: ' + e.message + '. The view shows the last state.';
+  if (!stream) openStream();
+  paintFresh();
+}
+
+// agoText is a duration as one unit, e.g. "8 s".
+function agoText(ms) {
+  const secs = Math.max(0, Math.floor(ms / MS_PER_SECOND));
+  if (secs < SECONDS_PER_MINUTE) return secs + ' s';
+  if (secs < SECONDS_PER_HOUR) return Math.floor(secs / SECONDS_PER_MINUTE) + ' min';
+  return Math.floor(secs / SECONDS_PER_HOUR) + ' h';
+}
+
+// paintEmpty is the first-load state: no data to show, when the next try comes and a button to try now.
+function paintEmpty() {
+  let box = document.getElementById('firstload');
+  if (!box) {
+    box = el('section', { class: 'card', id: 'firstload' }, el('p', { id: 'firstload-text' }),
+      el('p', { class: 'muted', id: 'firstload-detail' }),
+      el('button', { type: 'button', onclick: () => refresh() }, 'Load now'));
+    main.replaceChildren(box);
+  }
+  const left = Math.max(1, Math.ceil((retryAt - Date.now()) / MS_PER_SECOND));
+  document.getElementById('firstload-text').textContent = 'fanind does not answer. Next try in ' + left + ' s.';
+  document.getElementById('firstload-detail').textContent = loadNote.replace(/ The view shows the last state\.$/, '');
+}
+
+// setFrozen disables the action buttons with the reason while the view is stale, and enables them again after.
+function setFrozen(reason) {
+  frozenReason = reason;
+  for (const b of document.querySelectorAll('[data-act]')) {
+    if (reason && !b.disabled) {
+      b.disabled = true;
+      b.title = reason;
+      b.dataset.frozen = '';
+    } else if (!reason && b.dataset.frozen !== undefined) {
+      b.disabled = false;
+      b.removeAttribute('title');
+      delete b.dataset.frozen;
+    }
+  }
+}
+
+// paintFresh shows the header mark, the load note, the stale band and the first-load state; it runs every second.
+function paintFresh() {
+  const now = Date.now();
+  const live = document.getElementById('live');
+  live.textContent = streamState + (lastDataAt ? ' · updated ' + agoText(now - lastDataAt) + ' ago' : '');
+  live.classList.toggle('on', streamState === 'live');
+  const note = document.getElementById('loadnote');
+  note.textContent = loadNote;
+  note.hidden = !(snap && loadNote);
+  const stale = snap !== null && (streamState !== 'live' || loadFailures > 0) && now - lastDataAt >= STALE_MS;
+  const since = new Date(lastDataAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const band = document.getElementById('band');
+  band.textContent = stale ? 'State of ' + since + ', reconnecting' : '';
+  band.hidden = !stale;
+  setFrozen(stale ? 'State of ' + since + ': reconnecting. Actions wait for fresh data.' : '');
+  if (!snap && loadFailures > 0) paintEmpty();
 }
 
 function scheduleRefresh() {
@@ -212,19 +337,47 @@ function scheduleRefresh() {
   refreshTimer = setTimeout(refresh, REFRESH_DELAY_MS);
 }
 
-function connect(after) {
-  const live = document.getElementById('live');
-  const es = new EventSource(API + '/events?after=' + after);
-  es.onopen = () => { live.textContent = 'live'; live.classList.add('on'); };
+let stream = null;
+// streamState is the header word: offline before the first open, then live or reconnecting.
+let streamState = 'offline';
+let streamFailures = 0;
+let streamTimer = 0;
+// streamBlind is true while the open stream started without a snapshot and so replays from the start of the log.
+let streamBlind = false;
+
+// openStream (re)opens the event stream from the snapshot's sequence; a closed stream is reopened on the backoff.
+function openStream() {
+  clearTimeout(streamTimer);
+  if (stream) stream.close();
+  streamBlind = snap === null;
+  const es = new EventSource(API + '/events?after=' + (snap ? snap.last_seq : 0));
+  stream = es;
+  es.onopen = () => {
+    if (stream !== es) return;
+    streamFailures = 0;
+    streamState = 'live';
+    lastDataAt = Date.now();
+    paintFresh();
+  };
   es.onerror = () => {
-    live.textContent = 'reconnecting';
-    live.classList.remove('on');
-    // A refused stream (401) is not retried by the browser; reading the snapshot leads to sign-in.
-    if (es.readyState === EventSource.CLOSED) refresh();
+    if (stream !== es) return;
+    streamState = 'reconnecting';
+    paintFresh();
+    // A refused stream (401, 5xx) is not retried by the browser: read the snapshot (it leads to sign-in) and reopen later.
+    if (es.readyState === EventSource.CLOSED) {
+      refresh();
+      streamTimer = setTimeout(openStream, RETRY_MS[Math.min(streamFailures++, RETRY_MS.length - 1)]);
+    }
   };
   es.onmessage = scheduleRefresh;
   // The server names each SSE event after its type; listen to every one.
   for (const type of EVENT_TYPES) es.addEventListener(type, scheduleRefresh);
+}
+
+// resync reads the snapshot and reopens the stream when the tab comes back or the network does.
+function resync() {
+  refresh();
+  openStream();
 }
 
 const EVENT_TYPES = [
@@ -303,6 +456,7 @@ function render() {
   restoreDrafts(drafts);
   renderDrawer();
   renderNeeds();
+  setFrozen(frozenReason);
 }
 
 // decisionList shows the project's worker decisions with their state; an open one can be confirmed or overturned.
@@ -320,7 +474,7 @@ function decisionList(project) {
       },
     }, actionConfirmDecision(d.id),
     el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
-    el('button', { type: 'submit' }, 'Overturn'));
+    el('button', { type: 'submit', 'data-act': true }, 'Overturn'));
     return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
       d.important ? el('strong', {}, 'important') : null,
       el('span', { class: 'muted' }, when(d.decided_at))),
@@ -382,12 +536,13 @@ function renderHosts() {
 }
 
 window.addEventListener('hashchange', render);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(); });
+window.addEventListener('online', resync);
+setInterval(paintFresh, FRESH_TICK_MS);
 document.getElementById('signout').addEventListener('click', signOut);
 loadWho();
 refresh().then(async () => {
-  if (!snap) return;
-  connect(snap.last_seq);
-  await replayPending();
+  if (snap) await replayPending();
 });
 
 async function showBuildID() {

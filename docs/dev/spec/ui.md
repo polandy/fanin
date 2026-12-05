@@ -169,6 +169,7 @@ by searching the source.
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).
 `scripts/render/auth.test.js`: the header user and sign-out, no prompt and no stored token, the return to the exact route,
 the repeated action, a refused sign-in without a loop, an unconfigured sign-in (UI-R06).
+`scripts/render/freshness.test.js`: the first-load backoff and empty state, action and load messages apart, the error body shapes, the freshness header, the stale band with disabled actions, resync on visible and online, Retry of a failed send; all on the injected clock (UI-R16).
 `scripts/render/app-requests.test.js`: the answer request without any Authorization header, a listener for
 every event type, the script order (UI-R05).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter

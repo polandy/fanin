@@ -28,7 +28,7 @@ function snapshotOf(two) {
   return snap;
 }
 
-const STALE = { status: 409, body: { error: { code: 'stale', message: 'stale: question qq0 is not its newest open one qq1; answer that one' } } };
+const STALE = { status: 409, body: H.apiError('stale', 'stale: question qq0 is not its newest open one qq1; answer that one') };
 
 async function stubDaemon() {
   const flags = { two: false, refuse: false };

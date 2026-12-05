@@ -13,6 +13,9 @@ const CLIENT_HEADER = 'X-Fixture-Client';
 const CLIENT_PARAM = 'client';
 const EVENT_TYPES_PATH = '/_fixture/event-types';
 
+// apiError is the daemon's error body (internal/api/wire ErrorBody); every stub builds its refusals here.
+const apiError = (code, message) => ({ error: { code, message } });
+
 const at = (n = 0) => new Date(T0 + n * 1000).toISOString();
 
 const task = (id, project, state, extra = {}) => ({
@@ -70,6 +73,7 @@ const question = (id, taskId, extra = {}) => ({
   options: [{ label: 'yes' }, { label: 'no' }], task_revision: 3, asked_at: at(1), ...extra,
 });
 
+// command(req) may answer {status, raw} for a body that is not JSON.
 // startDaemon serves the web tree and a stub API: snapshot() is read on every GET, command(req) answers a POST and
 // defaults to 200. posts records each command as {url, body} with the Authorization header as the hidden property auth.
 // whoami is the /whoami answer (or a function giving it). While state.signedIn is false every read and command
@@ -81,7 +85,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
-  const unauthorized = { error: { code: 'unauthorized', message: 'this endpoint needs the owner; sign in at /auth/login' } };
+  const unauthorized = apiError('unauthorized', 'this endpoint needs the owner; sign in at /auth/login');
   const server = http.createServer((req, res) => {
     const isAPI = req.url.startsWith('/api/v1/') && !['/api/v1/whoami', '/api/v1/health'].includes(req.url);
     if (req.url.startsWith('/auth/login')) {
@@ -98,7 +102,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
     } else if (isAPI && !state.signedIn && req.method !== 'POST') {
       json(res, 401, unauthorized);
     } else if (req.url === '/api/v1/snapshot') {
-      if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, { error: { code: 'internal', message: 'store unreadable' } });
+      if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, apiError('internal', 'store unreadable'));
       else json(res, 200, withStages({ merged_today: [], ...state.snapshot() }, true));
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
@@ -107,7 +111,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const open = snap.tasks.find((t) => t.id === id);
       const detail = state.details[id] || (open && { task: open, runs: snap.runs.filter((r) => r.task_id === id), questions: [], verdicts: [], events: state.events[id] || [] });
       if (detail) json(res, 200, { runs: [], questions: [], verdicts: [], events: [], ...detail });
-      else json(res, 404, { error: { code: 'not_found', message: `no task "${id}"; GET /api/v1/tasks lists the open ones` } });
+      else json(res, 404, apiError('not_found', `no task "${id}"; GET /api/v1/tasks lists the open ones`));
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
@@ -126,6 +130,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
         posts.push(entry);
         const answer = !state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null;
+        if (answer && answer.raw !== undefined) { res.writeHead(answer.status, { 'Content-Type': 'text/html' }); res.end(answer.raw); return; }
         json(res, answer ? answer.status : 200, answer ? answer.body : { status: 'ok' });
       });
     } else {
@@ -191,5 +196,5 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
+  apiError, at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
 };
