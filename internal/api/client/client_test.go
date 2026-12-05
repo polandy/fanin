@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -19,7 +20,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const token = "owner-secret"
+const (
+	token        = "owner-secret"
+	projectAlpha = "alpha"
+)
 
 func start(t *testing.T) (*store.Store, *httptest.Server) {
 	t.Helper()
@@ -53,7 +57,7 @@ func TestClientHealthAndSnapshot(t *testing.T) {
 	st, srv := start(t)
 	ctx := context.Background()
 	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "first", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projectAlpha, Title: "first", Shape: model.ShapePR})
 	})
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
@@ -101,7 +105,7 @@ func TestClientEventsStreamsStoreWrites(t *testing.T) {
 	})
 	<-ready
 	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "first", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projectAlpha, Title: "first", Shape: model.ShapePR})
 	})
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
@@ -112,5 +116,42 @@ func TestClientEventsStreamsStoreWrites(t *testing.T) {
 	cancel()
 	if err := <-errc; !errors.Is(err, context.Canceled) {
 		t.Errorf("Events after cancel = %v, want context.Canceled", err)
+	}
+}
+
+// UI-R09: a replay longer than a page continues at the page event's cursor; the caller sees every event once.
+func TestUIR09ClientEventsFollowsThePages(t *testing.T) {
+	st, srv := start(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const total = wire.EventPageSize + 5
+	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		for i := range total {
+			id := model.TaskID("t" + strconv.Itoa(i))
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projectAlpha, Title: "x", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Transition: %v", err)
+	}
+	var seqs []int64
+	stop := errors.New("stop")
+	err = client.New(srv.URL, token, srv.Client()).Events(ctx, 0, nil, func(ev wire.Event) error {
+		seqs = append(seqs, ev.Seq)
+		if len(seqs) == total {
+			return stop
+		}
+		return nil
+	})
+	if !errors.Is(err, stop) || len(seqs) != total {
+		t.Fatalf("Events = %v after %d events, want all %d across the page", err, len(seqs), total)
+	}
+	for i := 1; i < len(seqs); i++ {
+		if seqs[i] != seqs[i-1]+1 {
+			t.Fatalf("seq %d follows %d; the page boundary lost or repeated an event", seqs[i], seqs[i-1])
+		}
 	}
 }

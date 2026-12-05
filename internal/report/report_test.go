@@ -418,7 +418,7 @@ func (e *env) budget(t *testing.T, id model.RunID) model.Budget {
 func TestUsage(t *testing.T) {
 	ctx := context.Background()
 	first := model.Usage{InputTokens: 1000, OutputTokens: 100, ContextPct: 5}
-	t.Run("AW-14_each_new_response_adds_and_appends_token_usage", func(t *testing.T) {
+	t.Run("AW-14_each_new_response_adds_to_the_run_total", func(t *testing.T) {
 		e := newEnv(t)
 		for _, u := range []model.Usage{first, first, {InputTokens: 3000, OutputTokens: 200, ContextPct: 15}} {
 			if err := e.svc.Usage(ctx, "r2", curToken, u); err != nil {
@@ -431,9 +431,8 @@ func TestUsage(t *testing.T) {
 		if d := cmp.Diff(want, e.budget(t, "r2")); d != "" {
 			t.Errorf("budget (-want +got):\n%s", d)
 		}
-		got := e.events(t, model.EventTokenUsage)
-		if len(got) != 2 || got[1].Detail != "4300 tokens" || got[1].RunID != "r2" {
-			t.Errorf("token_usage events = %v, want two of r2, the last 4300 tokens; a repeat appends none", got)
+		if got := e.events(t, model.EventTokenUsage); len(got) != 0 {
+			t.Errorf("token_usage events = %v, want none; the total is on the run (UI-R09)", got)
 		}
 	})
 	t.Run("AW-14_usage_keeps_the_ladder_counts", func(t *testing.T) {
