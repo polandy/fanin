@@ -38,8 +38,9 @@ func (s *Scheduler) askAllStuck(ctx context.Context) {
 	}
 }
 
-// onStuck asks the owner about task id once it is stopped or stranded, and about the queued tasks that wait on it
-// once it is failed or canceled; else it closes their stale stuck questions (SCENARIOS OA-13, OA-14, OA-18).
+// onStuck asks the owner about task id once it is stopped or stranded, and about the queued tasks whose wait chain
+// ends in it once it is failed or canceled; else it closes their stale stuck questions (SCENARIOS OA-13, OA-14,
+// OA-18, CH-17).
 func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 	if s.d.Owner == nil {
 		return
@@ -60,14 +61,34 @@ func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 	}
 	dead := task.State == model.TaskFailed || task.State == model.TaskCanceled
 	for _, t := range tasks {
+		if t.State != model.TaskQueued {
+			continue
+		}
+		waits, err := s.waitsOn(ctx, t, id)
 		switch {
-		case t.State != model.TaskQueued || !slices.Contains(t.After, id):
+		case err != nil:
+			s.logFor(t.Project, t.ID, "").ErrorContext(ctx, stuckAskFailed, "err", err)
+		case !waits:
 		case dead:
 			s.askStuck(ctx, t)
 		default:
 			s.closeStale(ctx, t)
 		}
 	}
+}
+
+// waitsOn reports whether a wait of t resolves to task id through superseded_by (SCENARIOS CH-17).
+func (s *Scheduler) waitsOn(ctx context.Context, t model.Task, id model.TaskID) (bool, error) {
+	for _, a := range t.After {
+		end, err := s.d.Store.ResolveAfter(ctx, a)
+		if err != nil {
+			return false, err
+		}
+		if end == id {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // closeStale asks Owner to close the stuck questions of task once it is no longer stuck, logging a failure.

@@ -8,16 +8,23 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// Ready returns the queued tasks of a project whose After tasks are all done, oldest first. A task that is not
-// done holds back only the tasks that name it (see SCENARIOS CH-2).
+// Ready returns the queued tasks of a project whose After tasks are all done, oldest first. A failed or canceled
+// After task stands for the end of its superseded_by chain; a chain without an end fails Ready. A task that is not
+// done holds back only the tasks that name it (see SCENARIOS CH-2, CH-17).
 func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error) {
 	tasks, err := s.ProjectTasks(ctx, project)
 	if err != nil {
 		return nil, err
 	}
-	done := map[model.TaskID]bool{}
+	byID := make(map[model.TaskID]model.Task, len(tasks))
 	for _, t := range tasks {
-		done[t.ID] = t.State == model.TaskDone
+		byID[t.ID] = t
+	}
+	lookup := func(id model.TaskID) (model.Task, error) {
+		if t, ok := byID[id]; ok {
+			return t, nil
+		}
+		return s.Task(ctx, id)
 	}
 	var ready []model.Task
 	for _, t := range tasks {
@@ -26,13 +33,28 @@ func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error)
 		}
 		free := true
 		for _, dep := range t.After {
-			free = free && done[dep]
+			end, err := model.ResolveAfter(dep, lookup)
+			if err != nil {
+				return nil, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
+			}
+			free = free && end.State == model.TaskDone
 		}
 		if free {
 			ready = append(ready, t)
 		}
 	}
 	return ready, nil
+}
+
+// ResolveAfter returns the end of the superseded_by chain from task id (see SCENARIOS CH-17).
+func (s *Store) ResolveAfter(ctx context.Context, id model.TaskID) (model.TaskID, error) {
+	end, err := model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return s.Task(ctx, id) })
+	return end.ID, err
+}
+
+// ResolveAfter returns the end of the superseded_by chain from task id inside the transaction (CH-17).
+func (t *Tx) ResolveAfter(ctx context.Context, id model.TaskID) (model.Task, error) {
+	return model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return t.Task(ctx, id) })
 }
 
 // NextTaskID returns the first unused "<project>-<n>" ID, counting from the project's task count.

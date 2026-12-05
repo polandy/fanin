@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -63,6 +64,8 @@ type TaskRequest struct {
 	FixFor string
 	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
 	Backlog bool
+	// Replaces names a failed or canceled task the new task supersedes (SCENARIOS OA-49).
+	Replaces string
 }
 
 // Service queues requests in the store, checked against the config.
@@ -205,6 +208,14 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	}
 	if r.FixFor != "" {
 		if err := linkFix(ctx, tx, r, task.ID); err != nil {
+			return "", err
+		}
+	}
+	if old := model.TaskID(strings.TrimSpace(r.Replaces)); old != "" {
+		switch err := owner.SupersedeTx(ctx, tx, old, task.ID, ""); {
+		case errors.Is(err, owner.ErrBadReplacement):
+			return "", fmt.Errorf("%w: replaces: %w", ErrInvalid, err)
+		case err != nil:
 			return "", err
 		}
 	}

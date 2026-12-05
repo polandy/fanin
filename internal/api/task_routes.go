@@ -83,7 +83,7 @@ func registerTasks(r *Registry) {
 				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
 				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
 				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
-				Upgrade: req.Upgrade, FixFor: req.FixFor, Backlog: req.Backlog,
+				Upgrade: req.Upgrade, FixFor: req.FixFor, Backlog: req.Backlog, Replaces: req.Replaces,
 			})
 			if err != nil {
 				writeTaskError(s, w, r, err)
@@ -106,6 +106,7 @@ func registerTasks(r *Registry) {
 					continue
 				}
 				dto := taskDTO(t)
+				s.resolveAfter(r.Context(), t, &dto)
 				if _, err := s.withVerdict(r.Context(), t, &dto); err != nil {
 					writeOwnerError(s, w, r, err)
 					return
