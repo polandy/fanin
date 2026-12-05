@@ -82,3 +82,50 @@ test('UI-R13 one owner view', async (t) => {
     } finally { await context.close(); }
   });
 });
+
+// UI-R13: a queued task with an open question is in the Needs you column, visible without opening a fold.
+function askSnapshot() {
+  const queued = Array.from({ length: 6 }, (_, i) => H.task('w' + i, 'p', 'queued', { created_at: at(10 + i) }));
+  return H.snapshotOf({
+    projects: ['p'],
+    tasks: [H.task('ask', 'p', 'queued', { created_at: at(1) }), H.task('run', 'p', 'running', { created_at: at(0) }),
+      H.task('bad', 'p', 'failed', { created_at: at(3) }), H.task('rdy', 'p', 'gating', { pr: 7, gate_verdict: gate, created_at: at(2) }), ...queued],
+    project_info: [{ name: 'p', max_parallel: 2, color: 'blue' }],
+    questions: [H.question('q1', 'ask', { question: 'Which table?', asked_at: at(1) })],
+    board: [H.emptyBoard('p')],
+  });
+}
+
+test('UI-R13 a queued task with an open question is in the Needs you column', async (t) => {
+  const daemon = await H.startDaemon({ snapshot: askSnapshot });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  await t.test('desktop 1440x900: visible without a fold, pill "asks you", column count matches the header', async () => {
+    const d = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
+    try {
+      const node = d.page.locator('.node[data-id="ask"]');
+      await node.waitFor();
+      assert.ok(await node.isVisible());
+      assert.strictEqual(await node.locator('.pill').innerText(), 'asks you');
+      assert.strictEqual(await node.locator('.sub').innerText(), 'Which table?');
+      const header = Number(await d.page.locator('#needs-btn .count').innerText());
+      const items = await d.page.evaluate(() => needsItems(snap).map((i) => i.kind));
+      const head = d.page.locator('.colhead > div', { hasText: 'Needs you' });
+      const column = Number((await head.locator('.c').innerText()).trim());
+      assert.strictEqual(header, items.length);
+      assert.strictEqual(column, items.filter((k) => ['question', 'failed', 'paused', 'needs_owner'].includes(k)).length);
+      assert.strictEqual(await head.getAttribute('title'), `${header - column} more wait at the gate or project level`);
+    } finally { await d.context.close(); }
+  });
+
+  await t.test('phone 390x844: the task row is on the Projects tab without tapping show', async () => {
+    const p = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '.mproj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      const row = p.page.locator('.mproj [data-id="ask"]').first();
+      await row.waitFor();
+      assert.ok(await row.isVisible());
+      assert.match(await row.innerText(), /asks you/);
+    } finally { await p.context.close(); }
+  });
+});

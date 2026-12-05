@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	earlyID = "early"
-	lateID  = "late"
+	earlyID    = "early"
+	lateID     = "late"
+	askedTable = "Which table?"
 )
 
 func TestUIR13StageAndAttention(t *testing.T) {
@@ -39,6 +40,21 @@ func TestUIR13StageAndAttention(t *testing.T) {
 				{ID: "q2", TaskID: "a", Question: "Ship it?\nsecond line", AskedAt: asked.Add(time.Minute)},
 			}},
 			want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Ship it?"},
+		},
+		{
+			name: "UI-R13 queued task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskQueued)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
+		},
+		{
+			name: "UI-R13 running task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
+		},
+		{
+			name: "UI-R13 done task with a stale question stays done", task: wire.Task{ID: "a", State: string(model.TaskDone)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageDone, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
 		},
 		{
 			name: "needs_owner without a question is stuck", task: wire.Task{ID: "a", State: string(model.TaskNeedsOwner)}, stage: wire.StageOwner,
@@ -71,7 +87,7 @@ func TestUIR13StageAndAttention(t *testing.T) {
 			want: &wire.Attention{Kind: wire.AttentionPaused, Reason: "the task is paused"},
 		},
 		{
-			name: "a wait on a canceled task is the owner's to drop", stage: wire.StageQueued,
+			name: "a wait on a canceled task is the owner's to drop", stage: wire.StageOwner,
 			task: wire.Task{ID: "a", State: string(model.TaskQueued), After: []string{"b"}},
 			snap: wire.Snapshot{Tasks: []wire.Task{{ID: "b", State: string(model.TaskCanceled)}}},
 			want: &wire.Attention{Kind: wire.AttentionDeadWait, Owner: true, Dead: []string{"b"}, Reason: "waits for b, which will not finish"},
