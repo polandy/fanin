@@ -39,7 +39,7 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
 | `queued` | Unclaimed, RetryQueued | `running`, `canceled` |
 | `running` | Claimed + Running | `gating`, `queued`, `needs_owner`, `paused`, `done`, `failed`, `canceled` |
 | `gating` | — **fanin** (forge gates) | `running`, `post_merge`, `done`, `needs_owner`, `paused`, `failed`, `canceled` |
-| `post_merge` | — **fanin** (post-merge hooks) | `done` |
+| `post_merge` | — **fanin** (post-merge hooks) | `done`, `gating`, `needs_owner` |
 | `needs_owner` | — **fanin** | `queued`, `running`, `done`, `canceled` |
 | `paused` | — **fanin** (budget spent) | `queued`, `canceled` |
 | `failed` | Released (error) | `queued`, `canceled` |
@@ -50,6 +50,8 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
 - `gating -> running` is a fix round: CI or review is red and the worker is nudged.
 - `gating -> done` is a merge without a post-merge hook; `post_merge -> done` follows the hook whether it
   passes or fails, since a failed hook leaves a `merge` hold, not a failed task (SCENARIOS MG-4).
+- `post_merge -> gating` is the reconciliation pass finding the PR of a stranded `post_merge` task not merged;
+  `post_merge -> needs_owner` is that repair's bound (SCENARIOS WD-25).
 - Any change not in the table returns an error wrapping `model.ErrTransition`.
 
 ## Run states

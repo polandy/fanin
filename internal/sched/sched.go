@@ -169,6 +169,8 @@ type Scheduler struct {
 	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
+	// mergeErr marks a task whose last merge attempt ended in an error; prReading one whose PR the pass reads.
+	mergeErr, prReading map[model.TaskID]bool
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
 	policyRefused map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
@@ -222,6 +224,7 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
+		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
@@ -358,11 +361,6 @@ func (s *Scheduler) step(ctx context.Context) {
 // fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
 func (s *Scheduler) fail(ctx context.Context, err error) {
 	s.failWith(ctx, s.d.Log, err)
-}
-
-// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
-func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
-	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
 }
 
 func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
