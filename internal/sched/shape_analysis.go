@@ -217,6 +217,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	s.busy[run.TaskID] = turnRunning
+	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(actx, log, func(ctx context.Context) {
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)

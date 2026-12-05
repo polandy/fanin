@@ -148,6 +148,11 @@ func (s *Scheduler) holdProject(ctx context.Context, project string, log *slog.L
 	log.ErrorContext(ctx, "sched: step failed, retrying", "project", project, "err", err, "retry_in", RetryAfter)
 }
 
+// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
+func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
+	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
+}
+
 // errHeld reports whether a failed step holds project.
 func (s *Scheduler) errHeld(project string) bool {
 	_, ok := s.errHold[project]

@@ -113,11 +113,13 @@ const (
 	RolloverDiagnosis   RolloverReason = "diagnosis"
 	// RolloverArbiter is a fresh worker after the arbiter ruled on a stuck review (SCENARIOS OC-33).
 	RolloverArbiter RolloverReason = "arbiter"
+	// RolloverLost is a fresh worker after the pass found the run's pane gone (SCENARIOS WD-18).
+	RolloverLost RolloverReason = "lost"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string

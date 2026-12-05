@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -23,6 +25,10 @@ const (
 	ReconcileUnwatchedCode = "unwatched"
 	ReconcileNoTimersCode  = "no_timers"
 	ReconcileNoGateCode    = "no_gate"
+	// The bound codes of the WD-18 drivers.
+	ReconcileNoRunCode      = "no_run"
+	ReconcilePostMergeCode  = string(model.TaskPostMerge)
+	ReconcileMergeErrorCode = "merge_error"
 )
 
 // ReconcileLoopDetail is the detail of the move to the owner; the reason code and the repair count follow.
@@ -30,9 +36,12 @@ const ReconcileLoopDetail = "reconcile loop: repair %q ran %d times without effe
 
 // repairCodes maps a repair reason to its metric label.
 var repairCodes = map[string]string{
-	ReconcileUnwatched: ReconcileUnwatchedCode,
-	ReconcileNoTimers:  ReconcileNoTimersCode,
-	ReconcileNoGate:    ReconcileNoGateCode,
+	ReconcileUnwatched:  ReconcileUnwatchedCode,
+	ReconcileNoTimers:   ReconcileNoTimersCode,
+	ReconcileNoGate:     ReconcileNoGateCode,
+	ReconcileNoRun:      ReconcileNoRunCode,
+	ReconcilePostMerge:  ReconcilePostMergeCode,
+	ReconcileMergeError: ReconcileMergeErrorCode,
 }
 
 // repairStep is what the pass does about one repeated gap.
@@ -127,4 +136,148 @@ func (s *Scheduler) escalateLoop(ctx context.Context, p config.Project, t model.
 	s.d.Stats.ReconcileLoop(code)
 	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: reconcile loop escalated", "reason", code, "repairs", n)
 	return nil
+}
+
+// gateStranded reports whether gating task t waits on a gate that nothing reads again: no turn, held merge or
+// leased work (a check, merge or review) runs and no gate timer is armed.
+func (s *Scheduler) gateStranded(t model.Task, timers []store.Timer, leased bool) bool {
+	if _, waits := s.gates[t.ID]; !waits {
+		return false
+	}
+	return s.idleGating(t, timers, leased)
+}
+
+// idleGating reports whether gating task t has nothing in flight: no turn, held merge, leased work or gate timer.
+func (s *Scheduler) idleGating(t model.Task, timers []store.Timer, leased bool) bool {
+	if _, held := s.held[t.ID]; held || t.State != model.TaskGating || s.busy[t.ID] != turnIdle || leased {
+		return false
+	}
+	return !slices.ContainsFunc(timers, func(tm store.Timer) bool { return gateTimer(tm.Kind) })
+}
+
+// paneGone reports whether the observed pane of run id is gone and its stream ended.
+func (s *Scheduler) paneGone(id model.RunID) bool {
+	w := s.watched[id]
+	return w != nil && !w.streaming && w.last.Type == runtime.RunEventGone
+}
+
+// driveNoRun hands a gone pane over, requeues after an ended run, or asks the owner on a spent budget (WD-18).
+func (s *Scheduler) driveNoRun(ctx context.Context, p config.Project, t model.Task, runs []model.Run, live model.Run) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoRun); err != nil || !ok {
+		return err
+	}
+	if live.ID != "" {
+		if err := s.recordReconciled(ctx, p, t.ID, live.ID, ReconcileNoRun, nil); err != nil {
+			return err
+		}
+		return s.handOver(ctx, p, live, ReconcileNoRun, model.RolloverLost, model.TaskNeedsOwner)
+	}
+	var last model.Run
+	if len(runs) > 0 {
+		last = runs[len(runs)-1]
+	}
+	if limit := p.Budgets.MaxRunsPerTask; len(runs) >= limit && last.ID != "" {
+		return s.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %d of %d runs used", BlockedDetail,
+			last.Worker.Agent, ReconcileNoRun, len(runs), limit))
+	}
+	return s.recordReconciled(ctx, p, t.ID, last.ID, ReconcileNoRun, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskState(ctx, t.ID, model.TaskQueued, ReconcileNoRun); err != nil {
+			return err
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name, TaskID: t.ID,
+			RunID: last.ID, Detail: ReconcileNoRun})
+		return err
+	})
+}
+
+// drivePostMerge reads the PR of post_merge task t off the loop; postMergeRead applies the answer.
+func (s *Scheduler) drivePostMerge(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
+	if s.stepOf(t.ID, ReconcilePostMerge) == repairWait {
+		return nil
+	}
+	run, pr, ok := gatedPR(runs)
+	if !ok || s.d.Gates == nil {
+		return s.postMergeRead(ctx, p, t.ID, forge.PR{State: forge.StateMerged}, nil)
+	}
+	s.prReading[t.ID] = true
+	log := s.logFor(p.Name, t.ID, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		r, target, err := s.d.Gates.For(ctx, p, pr)
+		var got forge.PR
+		if err == nil {
+			got, err = r.PR(ctx, target.Repo, target.Number)
+		}
+		s.post(ctx, func(ctx context.Context) {
+			delete(s.prReading, t.ID)
+			if ctx.Err() != nil {
+				return
+			}
+			before, had := s.repairs[t.ID]
+			if err := s.postMergeRead(ctx, p, t.ID, got, err); err != nil {
+				if had {
+					s.repairs[t.ID] = before
+				} else {
+					delete(s.repairs, t.ID)
+				}
+				s.fail(ctx, fmt.Errorf("sched: reconcile task %s: %w", t.ID, err))
+			}
+		})
+	})
+	return nil
+}
+
+// postMergeRead finishes a merged PR's task, gates an unmerged one again and leaves an unreadable one alone.
+func (s *Scheduler) postMergeRead(ctx context.Context, p config.Project, id model.TaskID, pr forge.PR, readErr error) error {
+	t, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	if t.State != model.TaskPostMerge || s.inFlight(id, model.LeaseMerge) {
+		return nil
+	}
+	if readErr != nil {
+		s.logFor(p.Name, id, "").ErrorContext(ctx, reconcilePRUnread, "err", readErr)
+		return nil
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcilePostMerge); err != nil || !ok {
+		return err
+	}
+	run, num, ok := gatedPR(runs)
+	if pr.State == forge.StateMerged || !ok {
+		if err := s.recordReconciled(ctx, p, id, run.ID, ReconcilePostMerge, nil); err != nil {
+			return err
+		}
+		return s.resumePostMerge(ctx, p, t)
+	}
+	err = s.recordReconciled(ctx, p, id, run.ID, ReconcilePostMerge, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskState(ctx, id, model.TaskGating, ReconcilePostMerge)
+	})
+	if err != nil {
+		return err
+	}
+	return s.gateTurn(ctx, p, run, num)
+}
+
+// driveMergeError reads the gate again after a merge error; the owner's go stands, so green merges.
+func (s *Scheduler) driveMergeError(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileMergeError); err != nil || !ok {
+		return err
+	}
+	run, pr, ok := gatedPR(runs)
+	if !ok {
+		delete(s.mergeErr, t.ID)
+		if err := s.recordReconciled(ctx, p, t.ID, "", ReconcileMergeError, nil); err != nil {
+			return err
+		}
+		return s.ungated(ctx, p, t, runs)
+	}
+	if err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileMergeError, nil); err != nil {
+		return err
+	}
+	s.goAgain[t.ID] = true
+	return s.gateTurn(ctx, p, run, pr)
 }

@@ -154,15 +154,15 @@ func TestReconcileDriver(t *testing.T) {
 	t.Run("WD-18_a_post_merge_repair_without_effect_asks_the_owner_exactly_once", func(t *testing.T) {
 		r := strandedPostMerge(t)
 		r.f.answer(mergedPR())
-		r.advance(ReconcileEvery)
-		r.reconciled("a1", ReconcilePostMerge)
-		for _, wait := range []time.Duration{ReconcileBackoff[0], ReconcileBackoff[1]} {
-			n := len(r.events("a1", model.EventReconciled))
-			r.advance(wait)
-			r.until(func() bool { return len(r.events("a1", model.EventReconciled)) > n })
+		// Each failed hook holds the project, so the clock steps on the failure, not on a marker the hold keeps unread.
+		for i, wait := range []time.Duration{ReconcileEvery, ReconcileBackoff[0], ReconcileBackoff[1]} {
+			r.clk.Advance(wait)
+			r.until(func() bool { return strings.Count(r.logs.String(), "post-merge hook of a1") == i+2 })
 		}
-		r.until(func() bool { return r.repairCount("a1", ReconcilePostMerge) == ReconcileMaxRepairs })
-		r.advance(ReconcileBackoff[2])
+		if got := r.repairCount("a1", ReconcilePostMerge); got != ReconcileMaxRepairs {
+			t.Fatalf("repairs = %d, want %d", got, ReconcileMaxRepairs)
+		}
+		r.clk.Advance(ReconcileBackoff[2])
 		r.until(func() bool { return len(r.events("a1", model.EventReconcileLoop)) == 1 })
 		r.advance(ReconcileBackoff[2])
 		r.advance(ReconcileBackoff[2])
@@ -187,7 +187,7 @@ func TestReconcileDriver(t *testing.T) {
 		r.reconciled("a1", ReconcileMergeError)
 		r.until(func() bool { return r.f.prReads() > reads })
 		r.until(r.taskIn("a1", model.TaskDone))
-		if got := r.log.all(); !slices.Equal(got, []string{"merge #42", "hook #42"}) {
+		if got := r.log.all(); !slices.Equal(got, []string{merged42, "hook #42"}) {
 			t.Errorf("merges = %v, want one merge and its hook", got)
 		}
 	})
