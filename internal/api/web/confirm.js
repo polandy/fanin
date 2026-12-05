@@ -53,33 +53,6 @@ function confirmButton(key, label, armedLabel, send, cls) {
 
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
-// startable counts the project's queued tasks that wait for nothing open.
-function startable(project) {
-  const open = new Map(snap.tasks.map((t) => [t.id, t]));
-  return snap.tasks.filter((t) => t.project === project && t.state === 'queued'
-    && t.after.every((a) => !open.has(a) || open.get(a).state === 'done')).length;
-}
-
-function withEffect(label, effect) {
-  return effect ? label + ' · ' + effect : label;
-}
-
-function liftButton(h) {
-  const held = snap.tasks.filter((t) => t.project === h.project && t.state === 'post_merge').length;
-  const effect = h.kind === 'merge' ? (held ? plural(held, 'merge continues', 'merges continue') : '') : (() => {
-    const n = startable(h.project);
-    return n ? plural(n, 'task starts', 'tasks start') : '';
-  })();
-  return confirmButton('lift:' + h.id, withEffect('Lift hold', effect), 'Confirm lift',
-    () => pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift')), 'lift');
-}
-
-function resumeProjectButton(project) {
-  const n = startable(project);
-  return confirmButton('presume:' + project, withEffect('Resume project', n ? plural(n, 'task starts', 'tasks start') : ''), 'Confirm resume',
-    () => pipeDo('project resumed', () => post('/projects/' + encodeURIComponent(project) + '/resume')), 'resume');
-}
-
 // ageText is the time since iso as one unit, e.g. "5d".
 function ageText(iso) {
   const secs = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / MS_PER_SECOND));

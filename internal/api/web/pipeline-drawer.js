@@ -8,7 +8,6 @@ const DRAWER_STAGE_OF = { owner: 'running' };
 
 let pipeSel = null;
 let pipeSaved = null;
-let pipeActing = '';
 let pipeTasks = new Map();
 
 const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,15 +64,6 @@ function pipeHolds(t) {
   return snap.holds.filter((h) => h.project === t.project && (h.fix_task === t.id || (t.state === 'post_merge' && h.kind === 'merge')));
 }
 
-// pipeDo runs an owner action; review mode reads the label to say what resolved the item.
-async function pipeDo(label, fn) {
-  pipeActing = label;
-  const ok = await fn();
-  pipeActing = '';
-  if (ok && review) reviewActed();
-  return ok;
-}
-
 // pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
 function pipeNextQuestion(doneTask) {
   const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
@@ -84,7 +74,7 @@ function pipeNextQuestion(doneTask) {
 function pipeQuestion(q) {
   if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
-    const ok = await pipeDo('answered', () => answer(q, text));
+    const ok = await actionDo('answered', () => actionAnswer(q, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
     return ok;
   });
@@ -116,7 +106,7 @@ function pipeNow(t, ps) {
     acts.push(...ui.acts);
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
-    acts.push(confirmButton('go:' + t.id, 'Go', 'Confirm go', () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go')), 'go'));
+    acts.push(actionGo(t));
   } else if (ps === 'fixing') {
     parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
@@ -125,9 +115,9 @@ function pipeNow(t, ps) {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
-    acts.push(el('button', { class: 'resume', onclick: () => pipeDo('resumed', () => post('/tasks/' + encodeURIComponent(t.id) + '/resume')) }, 'Resume'));
+    acts.push(actionResumeTask(t));
     if (t.state === 'failed') {
-      dz.push(confirmButton('cancel:' + t.id, 'Cancel task', 'Confirm cancel', () => pipeDo('cancelled', () => post('/tasks/' + encodeURIComponent(t.id) + '/cancel')), 'danger'));
+      dz.push(actionCancel(t));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
@@ -148,7 +138,7 @@ function pipeNow(t, ps) {
   }
   for (const h of pipeHolds(t)) {
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
-    acts.push(liftButton(h));
+    acts.push(actionLift(h));
   }
   return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
     dz.length ? el('div', { class: 'dz' }, dz) : null);

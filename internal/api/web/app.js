@@ -186,12 +186,6 @@ async function post(path, body, errorKey) {
   return false;
 }
 
-// answer sends the question and task revision the card shows, so the daemon refuses it once they are stale.
-function answer(q, text) {
-  return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer',
-    { answer: text, question_id: q.id, revision: q.task_revision }, q.id);
-}
-
 async function refresh() {
   try {
     const resp = await fetch(API + '/snapshot');
@@ -315,7 +309,7 @@ function renderInbox() {
         el('pre', {}, q.question), supersededNote());
     }
     const ui = answerUI(q, async (text) => {
-      const ok = await answer(q, text);
+      const ok = await actionAnswer(q, text);
       if (!ok) render();
       return ok;
     });
@@ -344,15 +338,14 @@ function decisionList(project) {
   if (ds.length === 0) return el('p', { class: 'muted' }, 'none');
   return el('ul', { class: 'plain' }, ds.map((d) => {
     const chosen = d.options[d.chosen - 1];
-    const id = encodeURIComponent(d.id);
     const review = d.state !== 'open' ? null : el('form', {
       class: 'free',
       onsubmit: (ev) => {
         ev.preventDefault();
         const text = ev.target.elements.text.value.trim();
-        if (text) post('/decisions/' + id + '/overturn', { text });
+        if (text) actionOverturn(d.id, text);
       },
-    }, el('button', { type: 'button', onclick: () => post('/decisions/' + id + '/confirm') }, 'Confirm'),
+    }, actionConfirmDecision(d.id),
     el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
     el('button', { type: 'submit' }, 'Overturn'));
     return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
@@ -369,7 +362,7 @@ function renderBoard() {
     const holds = b.holds.length === 0 ? el('p', { class: 'muted' }, 'none') : el('ul', { class: 'plain' },
       b.holds.map((h) => el('li', { class: 'row warn-text' },
         el('strong', {}, h.kind + ' hold'), h.reason, h.fix_task ? el('span', {}, 'fix: ', taskLink(h.fix_task)) : null,
-        liftButton(h))));
+        actionLift(h))));
     return el('section', { class: 'card' }, el('h2', {}, b.project),
       el('h3', {}, 'Done (' + b.done.count + ')'), taskList(b.done.newest),
       el('h3', {}, 'Next'), taskList(b.next, (t) => (t.blocked ? el('span', { class: 'muted' }, t.reason || 'blocked') : null)),

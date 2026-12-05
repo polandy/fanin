@@ -52,8 +52,8 @@ function reviewSync() {
     } else if (!it.gone) {
       it.gone = true;
       it.status = 'done';
-      it.byMe = !!pipeActing && it === cur;
-      it.label = it.byMe ? 'Resolved: ' + pipeActing : 'Resolved elsewhere';
+      it.byMe = !!actionLabel && it === cur;
+      it.label = it.byMe ? 'Resolved: ' + actionLabel : 'Resolved elsewhere';
     }
   }
   for (const l of live.values()) review.items.push({ ...l, status: 'pending', gone: false, label: '' });
@@ -144,8 +144,7 @@ function reviewKbd(label, key) {
 function reviewNow(it) {
   const t = it.task;
   if (it.kind === 'dead') {
-    const acts = it.dead.map((a) => el('button', { class: 'release', onclick: () => pipeDo('released', () => post(
-      '/tasks/' + encodeURIComponent(t.id) + '/release', { drop_after: a })) }, 'Drop the wait on ' + a));
+    const acts = it.dead.map((a) => actionRelease(t, a));
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
       el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + it.dead.map((a) => a + ' (' + snap.tasks.find((x) => x.id === a).state + ')').join(', ') + '.'),
       el('div', { class: 'acts' }, acts));
@@ -158,12 +157,12 @@ function reviewNow(it) {
       h.fix_task ? el('p', {}, 'Fix task: ', el('a', { href: '#task/' + encodeURIComponent(h.fix_task) }, h.fix_task),
         t ? ' · ' + t.state + ' · ' + ageText(t.created_at) + ' old' : ' · not in the snapshot', '.') : null,
       held.length ? el('p', {}, 'Held: ' + held.map((x) => (x.pr ? 'PR #' + x.pr : x.id)).join(', ') + '.') : null,
-      el('div', { class: 'acts' }, liftButton(h)));
+      el('div', { class: 'acts' }, actionLift(h)));
   }
   if (it.kind === 'paused') {
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
       el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it.'),
-      el('div', { class: 'acts' }, resumeProjectButton(it.project)));
+      el('div', { class: 'acts' }, actionResumeProject(it.project)));
   }
   if (!t) {
     const ui = pipeQuestion(it.question);
