@@ -41,7 +41,7 @@ button.recommended { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button small { display: block; color: var(--muted); }
 form.free { display: flex; gap: .4rem; margin-top: .6rem; }
-form.free input { flex: 1; min-width: 0; font-family: inherit; padding: .4rem; border: 1px solid var(--line); border-radius: 6px;
+form.free textarea { flex: 1; min-width: 0; font-family: inherit; font-size: 16px; resize: vertical; padding: .4rem; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--fg); }
 ul.plain { list-style: none; padding: 0; margin: 0; }
 ul.plain li { padding: .25rem 0; border-bottom: 1px solid var(--line); }
@@ -281,7 +281,7 @@ button.send { text-align: center; border-color: var(--accent); background: var(-
   .drawer .body { flex: 1; overflow: auto; overscroll-behavior: contain; }
   .drawer .sheet-acts { flex: none; display: flex; gap: 8px; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); }
   .drawer .sheet-acts button { flex: 1; min-height: 46px; text-align: center; font-size: 14px; }
-  .now button, .now form.free input { min-height: 44px; }
+  .now button, .now form.free textarea { min-height: 44px; }
 }
 
 /* iOS zooms into a focused field under 16px */

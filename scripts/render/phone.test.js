@@ -218,7 +218,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     const { context, page } = await open(browser, daemon, '#now', '.now');
     try {
       await page.locator('a.now-review').tap();
-      await page.waitForSelector('#review input[name=text]');
+      await page.waitForSelector('#review textarea[name=text]');
       const sizes = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
       assert.ok(sizes.length > 0);
       assert.deepStrictEqual(sizes.filter((n) => n < 16), []);
