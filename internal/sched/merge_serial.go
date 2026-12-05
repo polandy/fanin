@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -41,7 +42,7 @@ const (
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
 
-// Merger squash-merges one green PR bound to head ("" is the current head); a moved head is forge.ErrHeadMoved.
+// Merger squash-merges one green PR bound to head; a moved head is forge.ErrHeadMoved, an empty one forge.ErrNoHead.
 type Merger interface {
 	Merge(ctx context.Context, p config.Project, pr int, head string) error
 }
@@ -100,6 +101,8 @@ type mergeJob struct {
 	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
 	goHead string
+	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
+	readyHead string
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -181,17 +184,6 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
 }
 
-// ownerGo applies the owner's go on task id: under merge.policy go it is for the head of the ready verdict.
-func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID) error {
-	if h := s.readyHead[id]; h != "" {
-		s.goHead[id] = h
-	}
-	if err := s.closeGated(ctx, id); err != nil {
-		return err
-	}
-	return s.startMerge(ctx, p, id, false)
-}
-
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease asks
 // the owner (SCENARIOS WD-9).
 func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
@@ -199,6 +191,11 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	delete(s.held, id)
 	delete(s.goAgain, id)
 	if j.goHead = s.goHead[id]; j.goHead != "" {
+		j.regate = true
+	}
+	if j.readyHead = s.readyHead[id]; j.readyHead == "" && !j.regate {
+		s.logFor(j.p.Name, id, j.run.ID).WarnContext(ctx, "sched: merge without a green head; it re-gates first",
+			"pr", j.ref())
 		j.regate = true
 	}
 	l, actx, err := s.takeLease(ctx, j.p, id, model.LeaseMerge, j.ref(), func(ctx context.Context) error {
@@ -287,13 +284,16 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if end, held := s.mergeHeld(ctx, j, through); held {
 		return end
 	}
-	head := j.goHead
+	head := cmp.Or(j.goHead, j.readyHead)
 	if regate {
 		end, green, stop := s.regate(ctx, j)
 		if stop {
 			return end
 		}
 		head = green
+	}
+	if head == "" {
+		return mergeEnd{owner: fmt.Sprintf("%s%s: %v", MergeErrorDetail, j.ref(), forge.ErrNoHead)}
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {

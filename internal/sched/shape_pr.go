@@ -200,6 +200,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		return s.redVerdict(ctx, p, run, v, res)
 	}
 	delete(s.slotWaits, run.TaskID)
+	s.bindReady(run.TaskID, res.Head)
 	if mockup := mockupOf(task, run, v.PR); mockup != "" {
 		approved, err := s.mockupApproved(ctx, run)
 		if err != nil {
@@ -218,14 +219,13 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	if auto && IsReleaseTitle(res.Title) {
 		auto, note = false, ReleaseNote
-		s.bindReady(run.TaskID, res.Head)
 	}
 	if p.Merge.Policy == config.MergePolicyGo {
 		if auto && filesErr != nil {
 			return s.filesUnreadable(ctx, p, run, ref, filesErr)
 		}
 		delete(s.filesReads, run.TaskID)
-		auto, note = s.goRule(p, run.TaskID, res, auto, note, files)
+		auto, note = goRule(p, auto, note, files)
 	}
 	if auto {
 		v.Summary = res.String() + " (" + note + ")"
