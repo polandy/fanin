@@ -45,6 +45,20 @@ func TestPR(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-19_view_reads_a_draft_PR", func(t *testing.T) {
+		d := prDoc()
+		d["isDraft"] = true
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		got, err := c.PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Draft {
+			t.Errorf("Draft = false, want true for isDraft true")
+		}
+	})
+
 	t.Run("check_states_are_normalised", func(t *testing.T) {
 		d := prDoc()
 		d["statusCheckRollup"] = []any{
