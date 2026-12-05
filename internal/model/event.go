@@ -84,6 +84,8 @@ const (
 	EventWorkerDecided EventType = "worker_decided"
 	// EventDecisionReviewed records the owner's confirm or overturn of a worker decision (SCENARIOS OA-42, OA-43).
 	EventDecisionReviewed EventType = "decision_reviewed"
+	// EventResourceKept records a dirty worktree the reaper keeps; its detail names the path (SCENARIOS SW-9).
+	EventResourceKept EventType = "resource_kept"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -115,7 +117,7 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
-	EventDecisionReviewed, EventArbiterRuled,
+	EventDecisionReviewed, EventArbiterRuled, EventResourceKept,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

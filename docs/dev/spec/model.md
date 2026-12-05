@@ -103,7 +103,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the
-  reason as its detail, see [sched](sched.md#reconciliation-wd-8). A store event the loop gave up on logs
+  reason as its detail, see [sched](sched.md#reconciliation-wd-8); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
   `event_quarantined`, see [sched](sched.md#reactor). A pick the model made because the todo file did not parse logs
   `pick_fallback`, see [headless picker](headless-picker.md#todo-picker).
 

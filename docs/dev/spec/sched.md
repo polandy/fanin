@@ -739,6 +739,25 @@ Any other open task is driven by its dependencies, a hold, the dispatcher, a sta
 merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
 failed owner ask or close is logged and tried again by the next pass.
 
+### Resource reaper (SW-6 to SW-11)
+
+`launch` registers each resource of a run before it creates any (`run_dir`, then `worktree` and `local_branch` when
+the task has a branch, then `pane`); a failed registration fails the start like a failed prepare and creates nothing
+(SW-10). Locators: the path for `worktree`, `review_worktree` and `run_dir`, `<checkout>:<branch>` for
+`local_branch` (git refuses `:` in a branch name), the agent name for `pane`. The review registers its own
+`review_worktree` (`internal/review`).
+
+At the end of each full pass the reaper reads the open resources of each project, panes and review worktrees first,
+and looks at no more than `ReapPerPass` (16) per pass. A resource is due when its task is `done` or `canceled`
+(a `run_dir` only `RunDirRetain`, 7 days, after the task's last change, so the logs live as long as the sweep keeps
+them), when its task is `failed` and it is a `pane` or `review_worktree` (a requeue keeps the branch and its tree), or
+when it is a `pane` or `review_worktree` of an ended run that is not the task's latest. A due resource is removed
+(`worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`, `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
+one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
+still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
+Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error ends the
+reaper for that pass; the reconcile pass itself never fails on it.
+
 The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
 failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a
 driver, a running task with a slot but no run or picker, or an open question that names no open task (nor the fix
@@ -940,7 +959,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
-  and never changes the merge record. A dirty worktree stays, with its local branch; a follow-up that adopts the
-  branch then fails with `ErrDirty` (SP-19). The fast-forward of a clean
+  and never changes the merge record. A dirty worktree stays, with its local branch; the reaper keeps
+  it registered with `last_error` `dirty`, reports it once as `resource_kept` (SW-9) and removes it once it is
+  clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19). The fast-forward of a clean
   checkout on the base is not done yet.
-- A stop between the end of an analysis and its pane close leaves the pane open.

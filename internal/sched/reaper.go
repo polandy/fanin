@@ -1,0 +1,197 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/worktree"
+)
+
+// The reaper's limits.
+const (
+	// ReapPerPass bounds the removals one reconcile pass tries, so a backlog never stalls the loop.
+	ReapPerPass = 16
+	// RunDirRetain is how long a done or canceled task keeps its run directories, the same week as sweep.RetainFor.
+	RunDirRetain = 7 * 24 * time.Hour
+	// branchSep joins a checkout and a branch in a local_branch locator; git refuses it in a branch name.
+	branchSep = ":"
+)
+
+// ErrBadLocator is an open resource the reaper cannot read; it stays open with the error (SCENARIOS SW-8).
+var ErrBadLocator = errors.New("sched: bad resource locator")
+
+// ReapTrees are the removals the reaper asks of Worktrees; *worktree.Maker is the real one.
+type ReapTrees interface {
+	// Remove removes the clean, pushed worktree at path; one gone is nil, a dirty one ErrDirty (SCENARIOS SW-6, SW-9).
+	Remove(ctx context.Context, p config.Project, path string) error
+	// RemoveDetached force-removes the detached review worktree at path; one gone is nil (SCENARIOS SW-6).
+	RemoveDetached(ctx context.Context, p config.Project, path string) error
+	// DeleteBranch deletes the pushed local branch; one gone is nil (SCENARIOS SW-6).
+	DeleteBranch(ctx context.Context, p config.Project, branch string) error
+}
+
+// BranchLocator is the locator of the local branch in the checkout at path.
+func BranchLocator(path, branch string) string {
+	return path + branchSep + branch
+}
+
+// register records each resource launch creates before any of them exists; an error creates none (SCENARIOS SW-10).
+func (s *Scheduler) register(ctx context.Context, p config.Project, run model.Run, spec runtime.RunSpec) error {
+	rs := []model.Resource{{Kind: model.ResourceRunDir, Locator: s.d.Files.RunDir(run.ID)}}
+	if spec.Branch != "" {
+		rs = append(rs, model.Resource{Kind: model.ResourceWorktree, Locator: spec.Worktree},
+			model.Resource{Kind: model.ResourceLocalBranch, Locator: BranchLocator(p.Path, spec.Branch)})
+	}
+	rs = append(rs, model.Resource{Kind: model.ResourcePane, Locator: spec.Agent})
+	for _, r := range rs {
+		r.Project, r.TaskID, r.RunID = p.Name, run.TaskID, run.ID
+		if err := s.d.Store.RegisterResource(ctx, r); err != nil {
+			return fmt.Errorf("sched: register the %s %s before creating it: %w", r.Kind, r.Locator, err)
+		}
+	}
+	return nil
+}
+
+// reapTask is what the reaper needs about the task of a resource.
+type reapTask struct {
+	task model.Task
+	runs map[model.RunID]model.Run
+	last model.RunID
+}
+
+// reap removes the open resources of finished tasks and ended runs and releases them; a failure is kept on the
+// resource and tried again next pass, never an error of the pass (SCENARIOS SW-6 to SW-9, SW-11).
+func (s *Scheduler) reap(ctx context.Context) {
+	budget := ReapPerPass
+	for _, p := range s.projects {
+		log := s.d.Log.With("project", p.Name)
+		open, err := s.d.Store.OpenResources(ctx, p.Name)
+		if err != nil {
+			log.ErrorContext(ctx, "sched: reaper: read the open resources", "err", err)
+			continue
+		}
+		slices.SortStableFunc(open, func(a, b model.Resource) int {
+			return slices.Index(model.AllResourceKinds, a.Kind) - slices.Index(model.AllResourceKinds, b.Kind)
+		})
+		tasks := map[model.TaskID]reapTask{}
+		for _, r := range open {
+			if budget == 0 {
+				return
+			}
+			s.reapScans++
+			rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
+			if err != nil {
+				s.reapFailed(ctx, p, r, err)
+				continue
+			}
+			if !s.reapDue(r, rt) {
+				continue
+			}
+			budget--
+			if err := s.remove(ctx, p, r, rt.runs[r.RunID]); err != nil {
+				s.reapFailed(ctx, p, r, err)
+				continue
+			}
+			if err := s.d.Store.ReleaseResource(ctx, r.ID); err != nil {
+				s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: release", "kind", r.Kind,
+					"locator", r.Locator, "err", err)
+			}
+		}
+	}
+}
+
+func (s *Scheduler) reapTaskOf(ctx context.Context, tasks map[model.TaskID]reapTask, id model.TaskID) (reapTask, error) {
+	if rt, ok := tasks[id]; ok {
+		return rt, nil
+	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return reapTask{}, fmt.Errorf("sched: reaper: read task %q: %w", id, err)
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return reapTask{}, fmt.Errorf("sched: reaper: read the runs of %s: %w", id, err)
+	}
+	rt := reapTask{task: task, runs: map[model.RunID]model.Run{}}
+	for _, run := range runs {
+		rt.runs[run.ID] = run
+		rt.last = run.ID
+	}
+	tasks[id] = rt
+	return rt, nil
+}
+
+// reapDue says whether r goes: every kind of a done or canceled task, the run directories a week later; the pane and
+// review worktree of a failed task or of an ended run that is not the task's latest. A failed task keeps its
+// worktree, branch and logs, since a requeue may need them.
+func (s *Scheduler) reapDue(r model.Resource, rt reapTask) bool {
+	runScoped := r.Kind == model.ResourcePane || r.Kind == model.ResourceReviewWorktree
+	switch rt.task.State {
+	case model.TaskDone, model.TaskCanceled:
+		return r.Kind != model.ResourceRunDir || !s.d.Clock.Now().Before(rt.task.UpdatedAt.Add(RunDirRetain))
+	case model.TaskFailed:
+		return runScoped
+	}
+	run, ok := rt.runs[r.RunID]
+	return runScoped && ok && run.State.Terminal() && run.ID != rt.last
+}
+
+// remove deletes r; one gone already is nil.
+func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resource, run model.Run) error {
+	wt := s.d.Worktrees
+	if wt == nil && r.Kind != model.ResourceRunDir && r.Kind != model.ResourcePane {
+		return fmt.Errorf("%w: %s %s of project %s; wire Deps.Worktrees", ErrNoWorktrees, r.Kind, r.Locator, p.Name)
+	}
+	switch r.Kind {
+	case model.ResourceWorktree:
+		return wt.Remove(ctx, p, r.Locator)
+	case model.ResourceReviewWorktree:
+		return wt.RemoveDetached(ctx, p, r.Locator)
+	case model.ResourceLocalBranch:
+		path, branch, ok := strings.Cut(r.Locator, branchSep)
+		if !ok || path != p.Path {
+			return fmt.Errorf("%w: local branch locator %q is not %s%s<branch>", ErrBadLocator, r.Locator, p.Path,
+				branchSep)
+		}
+		return wt.DeleteBranch(ctx, p, branch)
+	case model.ResourceRunDir:
+		return s.d.Files.RemoveRunDir(r.Locator)
+	case model.ResourcePane:
+		if run.Worker.Pane == "" {
+			return nil
+		}
+		return s.d.Runtime.Stop(ctx, handle(p.Name, run))
+	}
+	return fmt.Errorf("%w: resource %d has kind %q", ErrBadLocator, r.ID, r.Kind)
+}
+
+// reapFailed keeps r open with the failure; a dirty worktree is reported once as resource_kept (SCENARIOS SW-8, SW-9).
+func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Resource, cause error) {
+	log := s.logFor(p.Name, r.TaskID, r.RunID)
+	msg := cause.Error()
+	if errors.Is(cause, worktree.ErrDirty) {
+		msg = model.ResourceDirty
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		prev, err := tx.MarkResource(ctx, r.ID, msg)
+		if err != nil || msg != model.ResourceDirty || prev == model.ResourceDirty {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventResourceKept, Project: p.Name, TaskID: r.TaskID,
+			RunID: r.RunID, Detail: fmt.Sprintf("%s %s has uncommitted files; commit or clean them, the reaper "+
+				"removes it next pass", r.Kind, r.Locator)})
+		return err
+	})
+	log.WarnContext(ctx, "sched: reaper kept a resource", "kind", r.Kind, "locator", r.Locator, "err", cause)
+	if err != nil {
+		log.ErrorContext(ctx, "sched: reaper: record the failure", "kind", r.Kind, "locator", r.Locator, "err", err)
+	}
+}

@@ -64,11 +64,6 @@ type Picker interface {
 	Pick(ctx context.Context, req pick.Request) (pick.Result, error)
 }
 
-// RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files.
-type RunFiles interface {
-	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
-}
-
 // Deps are the scheduler's collaborators.
 type Deps struct {
 	Config  config.Config
@@ -202,6 +197,8 @@ type Scheduler struct {
 	// reconciliation pass found without a driver.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
+	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
+	reapScans int
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time

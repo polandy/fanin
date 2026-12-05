@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -129,13 +130,22 @@ func (r *Runtime) promptedSince(h runtime.RunHandle, t time.Time) bool {
 	return ok && !at.Before(t)
 }
 
-// Stop closes the run's pane, never its tab: the tab may hold other panes (SCENARIOS FP-7, MG-7).
+// Stop closes the run's pane, never its tab: the tab may hold other panes (SCENARIOS FP-7, MG-7). A failed close of
+// an agent herdr answered for and no longer lists is nil: the pane is gone already (SCENARIOS SW-11).
 func (r *Runtime) Stop(ctx context.Context, h runtime.RunHandle) error {
 	if h.Pane == "" {
 		return fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; close its pane by hand", runtime.ErrInvalidSpec, h.Agent)
 	}
-	if _, err := r.herdr(ctx, h.Host, "pane", "close", h.Pane); err != nil {
+	_, err := r.herdr(ctx, h.Host, "pane", "close", h.Pane)
+	if err == nil {
+		return nil
+	}
+	var exit *runtime.ExitError
+	if !errors.As(err, &exit) {
 		return fmt.Errorf("cannot close pane %s of %s: %w", h.Pane, h.Agent, err)
 	}
-	return nil
+	if st, stErr := r.agentState(ctx, h.Host, h.Agent); stErr == nil && st.Status == StatusGone {
+		return nil
+	}
+	return fmt.Errorf("cannot close pane %s of %s: %w", h.Pane, h.Agent, err)
 }
