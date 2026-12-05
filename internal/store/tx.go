@@ -358,6 +358,22 @@ func (t *Tx) SetRunBranch(ctx context.Context, id model.RunID, branch string) er
 	return t.setRun(ctx, id, "branch", `UPDATE runs SET branch = ? WHERE id = ?`, branch, string(id))
 }
 
+// SetTaskBranch stores the branch a task continues on, so the next run's worktree is prepared on it; it appends no
+// event and leaves the revision alone.
+func (t *Tx) SetTaskBranch(ctx context.Context, id model.TaskID, branch string) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE tasks SET branch = ? WHERE id = ?`, branch, string(id))
+	if err != nil {
+		return fmt.Errorf("store: set branch of task %q: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err != nil {
+			return fmt.Errorf("store: set branch of task %q: %w", id, err)
+		}
+		return fmt.Errorf("%w: task %q", ErrNotFound, id)
+	}
+	return nil
+}
+
 // setRun runs one UPDATE of a run row; a missing run is ErrNotFound.
 func (t *Tx) setRun(ctx context.Context, id model.RunID, what, query string, args ...any) error {
 	res, err := t.tx.ExecContext(ctx, query, args...)

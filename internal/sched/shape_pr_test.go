@@ -926,11 +926,12 @@ func TestPREnds(t *testing.T) {
 	}
 
 	t.Run("GH-14_a_PR_another_task_reported_is_blocked", func(t *testing.T) {
-		r := prRig(t, mergeConfig())
+		onBase := greenPR()
+		onBase.HeadBranch = baseMain
+		r := prRig(t, mergeConfig(), onBase, greenPR())
 		r.start()
 		other := r.startPR("b1", "")
 		run := r.startPR("a1", "")
-		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, other.ID, "feat/b1") })
 		r.report(other, donePR)
 		r.until(r.taskIn("b1", model.TaskNeedsOwner))
 		r.report(run, donePR)
