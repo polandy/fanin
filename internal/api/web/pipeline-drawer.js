@@ -28,7 +28,7 @@ export function pipeSelect(id) {
   if (pipePhone()) { tpOpen(id); return; }
   const pipe = document.getElementById('pipe');
   if (pipeSel === null && pipe) {
-    pipeSaved = { left: pipe.scrollLeft, x: window.scrollX, y: window.scrollY, zoom: pipe.dataset.zoom };
+    pipeSaved = { left: pipe.scrollLeft, x: window.scrollX, y: window.scrollY };
   }
   pipeSel = id;
   confirmDisarm();
@@ -49,7 +49,7 @@ function pipeFocusNode(id) {
   pipeFocus(node && node.getClientRects().length ? node : main);
 }
 
-// pipeClose restores the scroll from before the drawer opened, unless the zoom changed meanwhile.
+// pipeClose restores the scroll from before the drawer opened.
 function pipeClose() {
   const saved = pipeSaved;
   const closed = pipeSel;
@@ -60,7 +60,7 @@ function pipeClose() {
   confirmDisarm();
   renderDrawer();
   const pipe = document.getElementById('pipe');
-  if (saved && pipe && pipe.dataset.zoom === saved.zoom) {
+  if (saved && pipe) {
     pipe.scrollLeft = saved.left;
     window.scrollTo(saved.x, saved.y);
   }
