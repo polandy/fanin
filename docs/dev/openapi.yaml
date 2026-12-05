@@ -48,7 +48,11 @@ paths:
   /api/v1/events:
     get:
       summary: Server-sent event stream
-      description: Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the `after` cursor or the Last-Event-ID header.
+      description: >-
+        Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the `after` cursor or
+        the Last-Event-ID header. A replay sends at most `limit` events (default 500, at most 2000). When more are
+        waiting, the stream ends with a `page` event (id and data `EventPage.next`) and closes; reopen with
+        `after=<next>`. A replay that fits stays open for new events.
       operationId: get_events
       parameters:
         - name: after
@@ -57,6 +61,13 @@ paths:
           description: Event sequence to read after.
           schema:
             type: integer
+        - name: limit
+          in: query
+          required: false
+          description: Events one replay sends before the page event; default 500, at most 2000.
+          schema:
+            type: integer
+            minimum: 1
       responses:
         '200':
           description: ok
@@ -1480,6 +1491,15 @@ components:
       properties:
         error:
           $ref: '#/components/schemas/Error'
+    EventPage:
+      type: object
+      description: >-
+        EventPage is the data of the page event that ends a replay page: Next is the cursor to resume from.
+      required: [next]
+      properties:
+        next:
+          type: integer
+          format: int64
     Event:
       type: object
       description: >-

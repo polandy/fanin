@@ -490,3 +490,89 @@ func TestRunBudgets(t *testing.T) {
 		}
 	})
 }
+
+// UI-R09: a budget check stays queued while its step fails and runs again after the retry; it is cleared once done.
+func TestUIR09BudgetChecks(t *testing.T) {
+	pending := func(h *harness) int {
+		h.t.Helper()
+		got, err := h.st.BudgetChecks(h.t.Context())
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		return len(got)
+	}
+	t.Run("UI-R09_spent_budget_hands_over_and_clears_the_check", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{FixRounds: 3})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.quiet()
+		if n := pending(h); n != 0 {
+			t.Errorf("pending checks = %d, want none after the check ran", n)
+		}
+	})
+
+	t.Run("UI-R09_failed_handover_keeps_the_check_and_retries", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.fault("events", "INSERT")
+		h.spend(run.ID, model.Budget{FixRounds: 3})
+		h.until(h.logged(stepFailed))
+		if n := pending(h); n != 1 {
+			t.Fatalf("pending checks = %d, want the failed one kept", n)
+		}
+		h.clearFault("events", "INSERT")
+		h.clk.Advance(RetryAfter)
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.quiet()
+		if n := pending(h); n != 0 {
+			t.Errorf("pending checks = %d, want none after the retry", n)
+		}
+	})
+
+	t.Run("UI-R09_held_project_keeps_the_check_until_the_hold_ends", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.appendEvents(progressOf(projAlpha, run.TaskID, ghostRun))
+		h.until(func() bool { return h.failures() >= 1 })
+		h.spend(run.ID, model.Budget{FixRounds: 3})
+		// The retry fails on the ghost event again: a pass ran after the report and left the check alone.
+		h.clk.Advance(RetryAfter)
+		h.until(func() bool { return h.failures() >= 2 })
+		if got := h.run(run.ID).State; got == model.RunRolledOver || pending(h) != 1 {
+			t.Fatalf("run = %s with %d pending checks, want it untouched and its check kept while the project is held",
+				got, pending(h))
+		}
+		for n := 2; n < EventAttempts-1; n++ {
+			h.clk.Advance(RetryAfter)
+			h.until(func() bool { return h.failures() > n })
+		}
+		h.clk.Advance(RetryAfter) // the last attempt quarantines the ghost event and ends the hold
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+	})
+
+	t.Run("UI-R09_unreadable_queue_is_an_error_and_retried", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		// Report and break the queue in one loop step, so the loop first reads it broken.
+		h.onLoop(func(ctx context.Context) {
+			err := h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetRunBudget(ctx, run.ID, model.Budget{FixRounds: 3})
+			})
+			if err == nil {
+				err = h.exec(ctx, `ALTER TABLE budget_checks RENAME TO budget_checks_off`)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		})
+		h.until(h.logged("read the budget checks"))
+		h.sqlOnLoop(`ALTER TABLE budget_checks_off RENAME TO budget_checks`)
+		h.clk.Advance(RetryAfter)
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+	})
+}

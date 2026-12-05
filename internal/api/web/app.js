@@ -398,16 +398,25 @@ function renderTask(r) {
   el('h3', {}, 'Events'), history].filter(Boolean);
 }
 
-// watchTask lists the task's events from the whole log and follows new ones.
+// watchTask lists the task's events from the whole log, a page at a time, and follows new ones.
 function watchTask(id, list) {
   if (taskStream) taskStream.close();
-  taskStream = new EventSource(API + '/events?after=0');
   const add = (ev) => {
     const e = JSON.parse(ev.data);
     if (e.task_id !== id) return;
     list.append(el('li', { class: 'row' }, el('span', { class: 'muted' }, when(e.at)), e.type, e.detail));
   };
-  for (const type of EVENT_TYPES) taskStream.addEventListener(type, add);
+  const open = (after) => {
+    const es = new EventSource(API + '/events?after=' + after);
+    taskStream = es;
+    for (const type of EVENT_TYPES) es.addEventListener(type, add);
+    // The server ends a replay page with the cursor of the next one; reopen from there.
+    es.addEventListener('page', (ev) => {
+      es.close();
+      if (taskStream === es) open(JSON.parse(ev.data).next);
+    });
+  };
+  open(0);
 }
 
 window.addEventListener('hashchange', render);

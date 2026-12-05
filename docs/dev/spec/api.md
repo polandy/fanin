@@ -230,7 +230,13 @@ fix lane, the slots), never in a client.
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; `after` wins) streams the event log from the
-  event after `seq`, then each new one. No cursor means the whole log. A bad cursor is a 400.
+  event after `seq`, then each new one. No cursor means the log from the start, a page at a time. A bad cursor or
+  `limit` is a 400.
+- A replay is paged (UI-R09): `?limit=N` (default `wire.EventPageSize` = 500, at most `wire.EventPageMax` = 2000)
+  caps the events it sends. When more are waiting, the stream sends `event: page`, `id: <last seq>`,
+  `data: {"next": <last seq>}` (`wire.EventPage`) with `retry: 100` and closes; the client reopens with
+  `after=<next>`. A replay that fits stays open for new events. The Go client (`client.Events`) and the web UI's
+  task history follow the pages themselves.
 - One SSE event per log entry: `id: <seq>`, `event: <type>` (a `model.EventType`) and `data:` the `wire.Event` JSON.
 - The handler takes `Store.Changed()` before it reads, then waits on that channel, the request context and a
   keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition`.
