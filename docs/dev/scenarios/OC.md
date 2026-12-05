@@ -222,3 +222,50 @@ These scenarios cover sandboxed opencode workers and the PR review.
   (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
   on the same head instead of re-reading the PR until it pauses the task.
 - Source: the owner's task 422. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
+
+**OC-31**
+- Given: a project setting `arbiter` (`recommend` default, or `decide`) and `arbiter_model` (default `opus`).
+- Then: any other `arbiter` value is a config error naming the key, the value and the two accepted ones. The setting
+  takes effect on the next run (`next-run`).
+- Source: the arbiter and escalation ladder task (#265). Test: `internal/config/config_test.go`, `internal/arbiter/arbiter_test.go`. Mark: CHANGES.
+
+**OC-32**
+- Given: the arbiter ruled `downgraded` on a non-critical blocker.
+- Then: under `decide` the blocker becomes a follow-up, a follow-up task is queued and the `arbiter_ruled` event logs
+  it; under `recommend` nothing changes and the downgrade goes to the owner question as a recommendation. A ruling
+  never downgrades a critical blocker (`arbiter.ErrCriticalDowngrade`) and never sets a blocker done or the PR
+  ready.
+- Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-33**
+- Given: a ruling that left blocking blockers open after an escalation.
+- Then: the ladder is deterministic by the number of rulings: the first ruling hands the task to a fresh worker with
+  the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
+  task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
+  hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
+  `max_runs_per_task`; that parks instead.
+- Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-34**
+- Given: a worker report with a line `<id>: disputed: <reason>` for an open blocking blocker.
+- Then: the arbiter rules before any stall, with the report as the worker's position. A ruling that confirms the
+  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes.
+- Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-35**
+- Given: two review rounds in a row without progress, or the round cap, and an arbiter.
+- Then: the arbiter runs first, headless and read-only on `arbiter_model`, in a review lease and so in no worker slot;
+  the stall goes to the owner only after the ladder.
+- Source: the same task. Test: `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-36**
+- Given: the arbiter ruled `owner-decision` on a blocker, or a downgrade under `recommend`.
+- Then: the task is paused and the owner gets one `blocker` question with the blocker, the arbiter's reason and
+  acceptance test, and its recommendation (accept for downgrades, else fix).
+- Source: the same task. Test: `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-37**
+- Given: an arbiter run that fails, times out or answers unreadably.
+- Then: it is no verdict: an escalation goes to `needs_owner` as without an arbiter, with the arbiter's error in the
+  detail, and no `arbiter_ruled` event is written; a failed dispute is only logged.
+- Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.

@@ -37,6 +37,8 @@
     "/host/local": "built-in",
     "/host/name": "built-in",
     "/project": "projects/alpha.yaml",
+    "/settings/arbiter": "default",
+    "/settings/arbiter_model": "default",
     "/settings/auto_answer": "default",
     "/settings/auto_answer_grace": "default",
     "/settings/base": "projects/alpha.yaml:4",
@@ -91,6 +93,8 @@
   },
   "project": "alpha",
   "settings": {
+    "arbiter": "recommend",
+    "arbiter_model": "opus",
     "auto_answer": true,
     "auto_answer_grace": "5m0s",
     "base": "main",

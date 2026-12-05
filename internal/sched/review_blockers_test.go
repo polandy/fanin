@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
@@ -29,11 +30,17 @@ func doneBlocker(id string) model.Blocker {
 // i-th review returns rounds[i].
 func blockerRig(t *testing.T, rounds ...[]model.Blocker) (*mergeRig, *fakeReviewer) {
 	t.Helper()
+	return blockerRigCfg(t, mergeConfig(), rounds...)
+}
+
+// blockerRigCfg is blockerRig on the project config cfg.
+func blockerRigCfg(t *testing.T, cfg config.Config, rounds ...[]model.Blocker) (*mergeRig, *fakeReviewer) {
+	t.Helper()
 	var posts []forge.PR
 	for i := range rounds {
 		posts = append(posts, headed(reviewRedPR(), fmt.Sprintf("h%d", i+1)))
 	}
-	r, rv := reviewRig(t, mergeConfig(), noReviewPR("h1"), posts...)
+	r, rv := reviewRig(t, cfg, noReviewPR("h1"), posts...)
 	rv.verdict = model.ReviewNotReady
 	rv.blockers = rounds
 	return r, rv

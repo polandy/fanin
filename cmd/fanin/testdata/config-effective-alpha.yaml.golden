@@ -20,6 +20,8 @@ settings:
   review_skill: /pr-review # fanin.yaml:9
   review_model: sonnet # default
   review_kind: claude # default
+  arbiter: recommend # default
+  arbiter_model: opus # default
   review_timeout: 30m0s # default
   max_parallel: 2 # projects/alpha.yaml:7
   max_active_prs: 1 # default

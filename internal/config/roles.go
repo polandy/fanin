@@ -72,3 +72,16 @@ func (c Config) checkRoles(path string, p Project, kind WorkerKind) error {
 	}
 	return nil
 }
+
+// Roles are the per-project model overrides by role.
+type Roles struct {
+	Picker   Role `yaml:"picker,omitempty"`
+	Worker   Role `yaml:"worker,omitempty"`
+	Reviewer Role `yaml:"reviewer,omitempty"`
+	Planner  Role `yaml:"planner,omitempty"`
+}
+
+// Role is the model one role runs with.
+type Role struct {
+	Model string `yaml:"model,omitempty"`
+}

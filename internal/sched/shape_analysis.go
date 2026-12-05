@@ -270,6 +270,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	step gate.Step, files []string, filesErr error) error {
 	pr := target.Number
 	ref := "#" + strconv.Itoa(pr)
+	if skip, err := s.staleGate(ctx, run); err != nil || skip {
+		return err
+	}
 	if !step.Final {
 		prev := s.gates[run.TaskID]
 		s.gates[run.TaskID] = step.State
