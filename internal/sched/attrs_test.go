@@ -216,11 +216,13 @@ func TestGateReasonGuardedPath(t *testing.T) {
 	})
 }
 
+const looseningPatch = "@@ -1 +1 @@\n-\tgo vet ./...\n"
+
 func TestReadyVerdictAttrs(t *testing.T) {
 	t.Run("EA-7_a_ready_verdict_carries_ready_pr_and_summary", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.files = []string{guardedMakefile}
-		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: "@@ -1 +1 @@\n-\tgo vet ./...\n"}}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
 		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
 		r.start()
 		run := r.startPR("a1", "")

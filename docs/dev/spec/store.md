@@ -72,6 +72,26 @@ tags C-STORE and C-LOCK.
 | `ci_runs` | `id`, unique (`project`, `head`, `check_name`, `finished_at`) | one completed check run of a PR head (0037, SCENARIOS CI-1 to CI-3): task, PR, conclusion (`success`, `failure`, `cancelled`), red-CI `reason` (`model.CIReason`), `branch` (`pr`; `main` is reserved), start, finish, duration, `flake` (a green run after a red one of the same check on the same head). `Tx.RecordCI` writes it from the PR the gate already read, `Store.CIRuns` reads it; no log content is kept |
 | `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
 
+## Event attrs
+
+Each event type allows a fixed key set (`model.Attrs.Validate`; keys are `model.Attr*` constants). `detail` stays
+the text for people; a reader takes values from the attrs and never parses `detail`. An event written before its
+attrs existed has none, and its reader goes through one `legacy…` function that parses `detail`; a test
+(`internal/model/attrs_lint_test.go`) keeps every other `strings.Cut`, `Split`, `Fields` or `Sscanf` over a `Detail`
+out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malformed attr is an error wrapping
+`model.ErrInvalidAttrs`, never a zero value (EA-11).
+
+| Event type | Keys |
+|---|---|
+| `gate_verdict` | `verdict` (`green`, `red`), `reason` (a red one), and on a verdict that waits for the owner's go `ready` (`true`), `pr` (number) and `summary` (EA-7) |
+| `review_result` | `verdict`, `round`, `head` |
+| `worker_nudged` | `kind` |
+| `run_state` | `reason` (stall or rollover) |
+| `question_asked` | `kind` |
+| `question_answered` | `kind`, `answered_by` |
+| `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
+| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9) |
+
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
 

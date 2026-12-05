@@ -66,7 +66,7 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.f.files = []string{guardedMakefile}
-		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: "@@ -1 +1 @@\n-\tgo vet ./...\n"}}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
 		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
 		r.start()
 		run := r.startPR("a1", "")
@@ -98,7 +98,7 @@ func TestGuardLooseningWithoutOwner(t *testing.T) {
 	t.Run("MG-15_without_an_owner_service_the_loosening_is_still_ready_for_go", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.files = []string{guardedMakefile}
-		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: "@@ -1 +1 @@\n-\tgo vet ./...\n"}}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
 		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
 		r.start()
 		run := r.startPR("a1", "")

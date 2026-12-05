@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -134,43 +135,94 @@ func (r *Relay) note(ctx context.Context, ev model.Event) (Note, bool, error) {
 			return n, true, nil
 		}
 	case model.EventGateVerdict:
-		rest, ok := strings.CutPrefix(ev.Detail, model.ReadyVerdictPrefix)
-		if !ok {
-			return Note{}, false, nil
+		text, ok, err := readyText(ev)
+		if err != nil || !ok {
+			return Note{}, false, err
 		}
-		n.Priority, n.Key, n.State = PriorityDefault, taskKey, stateReady
-		if ref, verdict, found := strings.Cut(rest, ": "); found {
-			n.Text = fmt.Sprintf("PR %s is ready for your go: %s", ref, verdict)
-		} else {
-			n.Text = fmt.Sprintf("PR %s is ready for your go", rest)
-		}
+		n.Priority, n.Key, n.State, n.Text = PriorityDefault, taskKey, stateReady, text
 		return n, true, nil
 	case model.EventHoldSet, model.EventHoldLifted:
-		return holdNote(ev, n), true, nil
+		n, err := holdNote(ev, n)
+		return n, err == nil, err
 	}
 	return Note{}, false, nil
 }
 
-// holdNote words a hold event, whose detail is "<kind> hold <id>: <reason>" or "<kind> hold <id> lifted[: <why>]".
-func holdNote(ev model.Event, n Note) Note {
-	f := strings.Fields(ev.Detail)
-	kind, id := "", ""
-	if len(f) >= 3 {
-		kind, id = f[0], strings.TrimSuffix(f[2], ":")
+// readyText words the note of a gate_verdict that waits for the owner's go; ok is false for any other verdict.
+func readyText(ev model.Event) (string, bool, error) {
+	if len(ev.Attrs) == 0 {
+		ref, verdict, ok := legacyReady(ev.Detail)
+		return readyLine(ref, verdict), ok, nil
+	}
+	if ev.Attrs[model.AttrReady] != model.AttrTrue {
+		return "", false, nil
+	}
+	raw := ev.Attrs[model.AttrPR]
+	pr, err := strconv.Atoi(raw)
+	if err != nil || pr < 1 {
+		return "", false, fmt.Errorf("%w: gate_verdict of task %s has %s %q; use a whole number of 1 or more",
+			model.ErrInvalidAttrs, ev.TaskID, model.AttrPR, raw)
+	}
+	return readyLine("#"+raw, ev.Attrs[model.AttrSummary]), true, nil
+}
+
+func readyLine(ref, verdict string) string {
+	if verdict == "" {
+		return fmt.Sprintf("PR %s is ready for your go", ref)
+	}
+	return fmt.Sprintf("PR %s is ready for your go: %s", ref, verdict)
+}
+
+// legacyReady reads the PR reference and verdict of a gate_verdict detail written before attrs; ok is false when
+// the detail is no ready line.
+func legacyReady(detail string) (ref, verdict string, ok bool) {
+	rest, ok := strings.CutPrefix(detail, model.ReadyVerdictPrefix)
+	if !ok {
+		return "", "", false
+	}
+	if ref, verdict, found := strings.Cut(rest, ": "); found {
+		return ref, verdict, true
+	}
+	return rest, "", true
+}
+
+// holdNote words a hold event from its attrs.
+func holdNote(ev model.Event, n Note) (Note, error) {
+	kind, id, reason := "", "", ""
+	if len(ev.Attrs) == 0 {
+		kind, id, reason = legacyHold(ev)
+	} else {
+		kind, id, reason = ev.Attrs[model.AttrHoldKind], ev.Attrs[model.AttrHoldID], ev.Attrs[model.AttrReason]
+		if kind == "" || id == "" {
+			return Note{}, fmt.Errorf("%w: %s event of project %s has %s %q and %s %q; both need a value",
+				model.ErrInvalidAttrs, ev.Type, ev.Project, model.AttrHoldKind, kind, model.AttrHoldID, id)
+		}
 	}
 	n.Key = "hold/" + ev.Project + "/" + id
 	if ev.Type == model.EventHoldSet {
 		n.Priority, n.State = PriorityHigh, stateHoldSet
 		n.Text = kind + " hold set"
-		if _, reason, ok := strings.Cut(ev.Detail, id+": "); ok {
-			n.Text += ": " + reason
-		}
-		return n
+	} else {
+		n.Priority, n.State = PriorityLow, stateHoldLifted
+		n.Text = kind + " hold lifted"
 	}
-	n.Priority, n.State = PriorityLow, stateHoldLifted
-	n.Text = kind + " hold lifted"
-	if _, why, ok := strings.Cut(ev.Detail, "lifted: "); ok {
-		n.Text += ": " + why
+	if reason != "" {
+		n.Text += ": " + reason
 	}
-	return n
+	return n, nil
+}
+
+// legacyHold reads the kind, id and reason of a hold event detail written before attrs: "<kind> hold <id>: <reason>"
+// or "<kind> hold <id> lifted[: <why>]".
+func legacyHold(ev model.Event) (kind, id, reason string) {
+	f := strings.Fields(ev.Detail)
+	if len(f) >= 3 {
+		kind, id = f[0], strings.TrimSuffix(f[2], ":")
+	}
+	if ev.Type == model.EventHoldSet {
+		_, reason, _ = strings.Cut(ev.Detail, id+": ")
+		return kind, id, reason
+	}
+	_, reason, _ = strings.Cut(ev.Detail, "lifted: ")
+	return kind, id, reason
 }

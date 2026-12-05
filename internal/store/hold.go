@@ -37,8 +37,18 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldSet, Project: hold.Project, TaskID: hold.FixTask,
 		Detail: fmt.Sprintf("%s hold %s: %s", hold.Kind, hold.ID, hold.Reason),
+		Attrs:  holdAttrs(hold.Kind, hold.ID, hold.Reason),
 	})
 	return hold.ID, err
+}
+
+// holdAttrs are the attrs of a hold event; an empty reason adds none.
+func holdAttrs(kind model.HoldKind, id, reason string) model.Attrs {
+	a := model.Attrs{model.AttrHoldKind: string(kind), model.AttrHoldID: id}
+	if reason != "" {
+		a[model.AttrReason] = reason
+	}
+	return a
 }
 
 // markFixLane sets fix_lane on the fix task of a ci hold for good: lifting the hold does not take it back.
@@ -71,6 +81,7 @@ func (t *Tx) LiftHoldBecause(ctx context.Context, id, why string) error {
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldLifted, Project: hold.Project, TaskID: hold.FixTask, Detail: detail,
+		Attrs: holdAttrs(hold.Kind, id, why),
 	})
 	return err
 }
@@ -94,7 +105,8 @@ func (t *Tx) SetHoldFix(ctx context.Context, id string, task model.TaskID) error
 		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventHoldSet, Project: hold.Project, TaskID: task,
-		Detail: fmt.Sprintf("%s hold %s: fix task %s instead of %s", hold.Kind, id, task, hold.FixTask)})
+		Detail: fmt.Sprintf("%s hold %s: fix task %s instead of %s", hold.Kind, id, task, hold.FixTask),
+		Attrs:  holdAttrs(hold.Kind, id, fmt.Sprintf("fix task %s instead of %s", task, hold.FixTask))})
 	return err
 }
 

@@ -9,12 +9,18 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const (
+	relayTask     = "t-1"
+	readyAllGreen = "PR #7 is ready for your go: all green"
+	holdABC       = "abc"
+)
+
 func readyEvent(detail string, attrs model.Attrs) model.Event {
-	return model.Event{Type: model.EventGateVerdict, Project: "p", TaskID: "t-1", Detail: detail, Attrs: attrs}
+	return model.Event{Type: model.EventGateVerdict, Project: "p", TaskID: relayTask, Detail: detail, Attrs: attrs}
 }
 
 func holdEvent(typ model.EventType, detail string, attrs model.Attrs) model.Event {
-	return model.Event{Type: typ, Project: "p", TaskID: "t-1", Detail: detail, Attrs: attrs}
+	return model.Event{Type: typ, Project: "p", TaskID: relayTask, Detail: detail, Attrs: attrs}
 }
 
 // TestRelayReadsAttrs: the relay words a note from the typed attrs; a reworded detail changes nothing (SCENARIOS
@@ -27,9 +33,9 @@ func TestRelayReadsAttrs(t *testing.T) {
 		ev   model.Event
 		want string
 	}{
-		{"EA-7_ready_verdict_text_comes_from_attrs", readyEvent(`{"pr":7}`, ready), "PR #7 is ready for your go: all green"},
+		{"EA-7_ready_verdict_text_comes_from_attrs", readyEvent(`{"pr":7}`, ready), readyAllGreen},
 		{"EA-7_a_reworded_detail_does_not_change_the_ready_note", readyEvent("whatever else", ready),
-			"PR #7 is ready for your go: all green"},
+			readyAllGreen},
 		{"EA-8_hold_set_text_comes_from_attrs", holdEvent(model.EventHoldSet, "reworded", model.Attrs{
 			model.AttrHoldKind: string(model.HoldCI), model.AttrHoldID: "h1", model.AttrReason: "main red"}),
 			"ci hold set: main red"},
@@ -69,7 +75,7 @@ func TestRelayReadsAttrs(t *testing.T) {
 func TestRelayLegacyDetail(t *testing.T) {
 	t.Run("EA-10_ready_verdict_without_attrs_is_parsed_from_detail", func(t *testing.T) {
 		n, ok, err := (&Relay{}).note(t.Context(), readyEvent(model.ReadyVerdictPrefix+"#7: all green", nil))
-		if err != nil || !ok || n.Text != "PR #7 is ready for your go: all green" {
+		if err != nil || !ok || n.Text != readyAllGreen {
 			t.Errorf("note = %+v, %v, %v", n, ok, err)
 		}
 	})
@@ -89,9 +95,9 @@ func TestRelayLegacyDetail(t *testing.T) {
 			ev                 model.Event
 			kind, id, reasonIs string
 		}{
-			{holdEvent(model.EventHoldSet, "ci hold abc: main red", nil), "ci", "abc", "main red"},
-			{holdEvent(model.EventHoldLifted, "ci hold abc lifted: fixed", nil), "ci", "abc", "fixed"},
-			{holdEvent(model.EventHoldLifted, "ci hold abc lifted", nil), "ci", "abc", ""},
+			{holdEvent(model.EventHoldSet, "ci hold abc: main red", nil), "ci", holdABC, "main red"},
+			{holdEvent(model.EventHoldLifted, "ci hold abc lifted: fixed", nil), "ci", holdABC, "fixed"},
+			{holdEvent(model.EventHoldLifted, "ci hold abc lifted", nil), "ci", holdABC, ""},
 		} {
 			kind, id, reason := legacyHold(tc.ev)
 			if kind != tc.kind || id != tc.id || reason != tc.reasonIs {
@@ -101,7 +107,7 @@ func TestRelayLegacyDetail(t *testing.T) {
 	})
 	t.Run("EA-10_hold_without_attrs_goes_through_the_legacy_parse", func(t *testing.T) {
 		n, ok, err := (&Relay{}).note(t.Context(), holdEvent(model.EventHoldSet, "ci hold abc: main red", nil))
-		want := Note{Project: "p", TaskID: "t-1", Text: "ci hold set: main red", Priority: PriorityHigh,
+		want := Note{Project: "p", TaskID: relayTask, Text: "ci hold set: main red", Priority: PriorityHigh,
 			Key: "hold/p/abc", State: stateHoldSet}
 		if err != nil || !ok {
 			t.Fatalf("note = %v, %v", ok, err)
@@ -126,7 +132,7 @@ func TestRelayMalformedAttrs(t *testing.T) {
 		{"EA-11_a_hold_without_an_id", holdEvent(model.EventHoldSet, "ci hold abc: x", model.Attrs{
 			model.AttrHoldKind: string(model.HoldCI)})},
 		{"EA-11_a_hold_without_a_kind", holdEvent(model.EventHoldLifted, "ci hold abc lifted", model.Attrs{
-			model.AttrHoldID: "abc"})},
+			model.AttrHoldID: holdABC})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, ok, err := (&Relay{}).note(t.Context(), tc.ev)

@@ -12,6 +12,11 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+const (
+	verifyLint = "lint"
+	verifyPass = "pass"
+)
+
 func verifyEvent(detail string, attrs model.Attrs) model.Event {
 	return model.Event{Type: model.EventProgress, Detail: detail, Attrs: attrs}
 }
@@ -20,8 +25,8 @@ func verifyEvent(detail string, attrs model.Attrs) model.Event {
 // from its text (SCENARIOS EA-9, EA-10, EA-11).
 func TestVerifyProgressAttrs(t *testing.T) {
 	t.Run("EA-9_a_step_comes_from_the_attr_whatever_the_detail_says", func(t *testing.T) {
-		u, ok, err := verifyProgress(verifyEvent("reworded", model.Attrs{model.AttrVerifyStep: "lint"}))
-		if err != nil || !ok || u.step != "lint" || u.outcome != "" {
+		u, ok, err := verifyProgress(verifyEvent("reworded", model.Attrs{model.AttrVerifyStep: verifyLint}))
+		if err != nil || !ok || u.step != verifyLint || u.outcome != "" {
 			t.Errorf("verifyProgress = %+v, %v, %v; want step lint", u, ok, err)
 		}
 	})
@@ -32,8 +37,8 @@ func TestVerifyProgressAttrs(t *testing.T) {
 		}
 	})
 	t.Run("EA-9_a_step_named_like_an_outcome_stays_a_step", func(t *testing.T) {
-		u, ok, err := verifyProgress(verifyEvent("verify: pass", model.Attrs{model.AttrVerifyStep: "pass"}))
-		if err != nil || !ok || u.step != "pass" || u.outcome != "" {
+		u, ok, err := verifyProgress(verifyEvent("verify: pass", model.Attrs{model.AttrVerifyStep: verifyPass}))
+		if err != nil || !ok || u.step != verifyPass || u.outcome != "" {
 			t.Errorf("verifyProgress = %+v, %v, %v; want step pass", u, ok, err)
 		}
 	})
@@ -46,7 +51,7 @@ func TestVerifyProgressAttrs(t *testing.T) {
 	})
 	t.Run("EA-10_an_event_without_attrs_goes_through_the_legacy_parse", func(t *testing.T) {
 		u, ok, err := verifyProgress(verifyEvent("verify: lint", nil))
-		if err != nil || !ok || u.step != "lint" {
+		if err != nil || !ok || u.step != verifyLint {
 			t.Errorf("verifyProgress = %+v, %v, %v; want step lint", u, ok, err)
 		}
 		u, ok, err = verifyProgress(verifyEvent("verify: timeout", nil))
@@ -67,7 +72,7 @@ func TestVerifyProgressAttrs(t *testing.T) {
 		attrs model.Attrs
 	}{
 		{"EA-11_an_unknown_outcome", model.Attrs{model.AttrVerifyOutcome: "maybe"}},
-		{"EA-11_both_a_step_and_an_outcome", model.Attrs{model.AttrVerifyStep: "lint", model.AttrVerifyOutcome: "pass"}},
+		{"EA-11_both_a_step_and_an_outcome", model.Attrs{model.AttrVerifyStep: verifyLint, model.AttrVerifyOutcome: verifyPass}},
 	} {
 		t.Run(tc.name+"_is_an_error", func(t *testing.T) {
 			if _, ok, err := verifyProgress(verifyEvent("verify: x", tc.attrs)); ok || !errors.Is(err, model.ErrInvalidAttrs) {
@@ -84,7 +89,7 @@ func TestHandoverReadsVerifyAttrs(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		for _, a := range []model.Attrs{{model.AttrVerifyStep: "lint"}, {model.AttrVerifyStep: "test"},
+		for _, a := range []model.Attrs{{model.AttrVerifyStep: verifyLint}, {model.AttrVerifyStep: "test"},
 			{model.AttrVerifyOutcome: string(faninmcp.OutcomeFail)}} {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "a1",
