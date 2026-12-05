@@ -323,10 +323,7 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	var attrs model.Attrs
-	if v.State != model.VerdictPending {
-		attrs = model.Attrs{model.AttrVerdict: string(v.State)}
-	}
+	attrs := verdictAttrs(v)
 	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 

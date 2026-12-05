@@ -16,7 +16,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -185,10 +184,13 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 		Tail: lastLines(run.Tail, HandoverTailLines)}
 	var step string
 	for _, ev := range evs {
-		note, isVerify := strings.CutPrefix(ev.Detail, verify.ProgressPrefix)
+		u, isVerify, err := verifyProgress(ev)
+		if err != nil {
+			return prompt.Handover{}, fmt.Errorf("sched: read the verify progress of %s: %w", run.TaskID, err)
+		}
 		switch {
-		case ev.Type == model.EventProgress && isVerify:
-			step, h.FailedStep = verifyStep(note, step, h.FailedStep)
+		case isVerify:
+			step, h.FailedStep = verifyStep(u, step, h.FailedStep)
 			if ev.RunID == run.ID {
 				h.State = ev.Detail
 			}

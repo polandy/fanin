@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -211,6 +212,27 @@ func TestGateReasonGuardedPath(t *testing.T) {
 	t.Run("QL-6_an_unknown_cause_has_no_reason", func(t *testing.T) {
 		if _, err := gateReason(gate.Cause("nope")); !errors.Is(err, ErrNoGateReason) {
 			t.Fatalf("err = %v, want ErrNoGateReason", err)
+		}
+	})
+}
+
+const looseningPatch = "@@ -1 +1 @@\n-\tgo vet ./...\n"
+
+func TestReadyVerdictAttrs(t *testing.T) {
+	t.Run("EA-7_a_ready_verdict_carries_ready_pr_and_summary", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.f.files = []string{guardedMakefile}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.hasEvent("a1", model.EventGateVerdict))
+		v := r.greenVerdictOf("a1")
+		want := model.Attrs{model.AttrVerdict: string(model.VerdictGreen), model.AttrReady: model.AttrTrue,
+			model.AttrPR: strconv.Itoa(v.PR), model.AttrSummary: v.Summary}
+		if diff := cmp.Diff([]model.Attrs{want}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
+			t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
 		}
 	})
 }
