@@ -84,3 +84,15 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   idle, asking, gating or reviewing run does not: it survives the restart (RP-1 to RP-7), so a deploy no longer
   waits for live tasks to end.
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-6**
+- `fanin deploy ready` also names every daemon-owned activity in flight, one reason each, from the leases in the
+  snapshot (`review of task <id> is in flight`, likewise gate read, pre-go check, picker, plan and post-merge hook)
+  and every verify run (`verify of run <id> is in flight`).
+- Source: —. Test: `cmd/fanin/cmd_drain_test.go`. Mark: CHANGES (new).
+
+**DP-7**
+- `fanin drain` puts fanind into drain without stopping it (RP-8, RP-12) and prints what is still in flight, or
+  `drained`; an unreachable fanind fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
+  failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
+- Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).

@@ -1,0 +1,161 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/storetest"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+// tasksPath is the route that adds a task.
+const tasksPath = "/api/v1/tasks"
+
+// blockingVerifier signals in as a run starts and answers once release closes.
+type blockingVerifier struct {
+	in      chan struct{}
+	release chan struct{}
+}
+
+func (v *blockingVerifier) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
+	v.in <- struct{}{}
+	<-v.release
+	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
+}
+
+func newDrainServer(t *testing.T, ds *drain.State, v Verifier) *httptest.Server {
+	t.Helper()
+	st := storetest.Open(t, clock.NewManual(t0))
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
+		Projects: fixed(configured), Verify: v, Drain: ds})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// ownerCall sends method path with the owner token and decodes a JSON answer into out when it is not nil.
+func ownerCall(t *testing.T, srv *httptest.Server, method, path, body string, out any) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("%s %s: decode: %v", method, path, err)
+		}
+	}
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode
+}
+
+func snapshotOf(t *testing.T, srv *httptest.Server) wire.Snapshot {
+	t.Helper()
+	var snap wire.Snapshot
+	if code := ownerCall(t, srv, http.MethodGet, "/api/v1/snapshot", "", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot = %d", code)
+	}
+	return snap
+}
+
+// see SCENARIOS RP-12
+func TestDrainRoute(t *testing.T) {
+	t.Run("RP-12_drain_switches_fanind_into_drain_and_reads_keep_serving", func(t *testing.T) {
+		ds := drain.New()
+		srv := newDrainServer(t, ds, nil)
+		if snapshotOf(t, srv).Drain.Draining {
+			t.Fatal("snapshot says draining before the drain")
+		}
+		var ack wire.Ack
+		if code := ownerCall(t, srv, http.MethodPost, "/api/v1/drain", "", &ack); code != http.StatusOK ||
+			ack.Status != wire.StatusOK {
+			t.Fatalf("drain = %d %+v", code, ack)
+		}
+		if !ds.On() {
+			t.Error("drain state is off after POST /api/v1/drain")
+		}
+		if !snapshotOf(t, srv).Drain.Draining {
+			t.Error("snapshot does not say draining")
+		}
+		if code := ownerCall(t, srv, http.MethodPost, "/api/v1/drain", "", &ack); code != http.StatusOK {
+			t.Errorf("second drain = %d, want 200", code)
+		}
+	})
+
+	for _, tc := range []struct{ path, body string }{
+		{"/api/v1/tasks/a1/go", ""},
+		{"/api/v1/tasks/a1/resume", ""},
+		{"/api/v1/tasks/a1/promote", ""},
+		{"/api/v1/projects/alpha/resume", ""},
+		{tasksPath, `{"project": "alpha", "title": "x"}`},
+		{"/api/v1/projects/alpha/verify/init", ""},
+	} {
+		t.Run("RP-12_in_drain_"+tc.path+"_answers_503", func(t *testing.T) {
+			ds := drain.New()
+			ds.Start()
+			srv := newDrainServer(t, ds, nil)
+			var e struct{ Error wire.Error }
+			code := ownerCall(t, srv, http.MethodPost, tc.path, tc.body, &e)
+			if code != http.StatusServiceUnavailable || e.Error.Code != wire.CodeDraining ||
+				!strings.Contains(e.Error.Message, "draining") {
+				t.Errorf("POST %s = %d %+v, want 503 %s", tc.path, code, e.Error, wire.CodeDraining)
+			}
+		})
+	}
+
+	t.Run("RP-12_a_verify_run_in_flight_is_listed_and_a_new_one_refused_in_drain", func(t *testing.T) {
+		ds := drain.New()
+		v := &blockingVerifier{in: make(chan struct{}, 1), release: make(chan struct{})}
+		srv := newDrainServer(t, ds, v)
+		c, err := faninmcp.NewClient(srv.URL, "r2", runToken, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.Verify(context.Background())
+			done <- err
+		}()
+		<-v.in
+		if got := snapshotOf(t, srv).Drain.Verifying; len(got) != 1 || got[0] != "r2" {
+			t.Errorf("verifying = %v, want [r2]", got)
+		}
+		ds.Start()
+		c3, err := faninmcp.NewClient(srv.URL, "r3", runToken, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c3.Verify(context.Background()); err == nil || !strings.Contains(err.Error(), "draining") {
+			t.Errorf("verify in drain = %v, want a draining refusal", err)
+		}
+		close(v.release)
+		if err := <-done; err != nil {
+			t.Fatalf("verify in flight = %v", err)
+		}
+		<-ds.VerifyIdle()
+		if got := snapshotOf(t, srv).Drain.Verifying; len(got) != 0 {
+			t.Errorf("verifying after the run = %v, want none", got)
+		}
+	})
+}
