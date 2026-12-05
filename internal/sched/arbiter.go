@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The details and limits of the arbiter and its escalation ladder (SCENARIOS OC-30 to OC-36).
+// The details and limits of the arbiter and its escalation ladder (SCENARIOS OC-31 to OC-37).
 const (
 	// ArbiterParkedDetail is the task detail of a PR parked on the arbiter's ruling or after the last rung.
 	ArbiterParkedDetail = "parked on the arbiter's ruling: "
@@ -280,4 +280,18 @@ func (s *Scheduler) disputed(ctx context.Context, run model.Run, l []model.Block
 	}
 	n, err := s.arbiterRulings(ctx, run.TaskID)
 	return n < MaxDisputeRulings, err
+}
+
+// superseded reports whether run ended or a later run took over from it, as after a handover or a park while the
+// gate read was in flight.
+func (s *Scheduler) superseded(ctx context.Context, run model.Run) (bool, error) {
+	runs, err := s.d.Store.Runs(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if len(runs) == 0 {
+		return false, nil
+	}
+	last := runs[len(runs)-1]
+	return last.ID != run.ID || last.State.Terminal(), nil
 }

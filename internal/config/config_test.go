@@ -206,7 +206,7 @@ func TestLoad(t *testing.T) {
 			t.Errorf("beta review_kind %q, want %s (OC-11)", beta.ReviewKind, ReviewKindClaude)
 		}
 		if beta.Arbiter != "recommend" || beta.ArbiterModel != "opus" {
-			t.Errorf("beta arbiter %q model %q, want the defaults recommend and opus (OC-30)", beta.Arbiter, beta.ArbiterModel)
+			t.Errorf("beta arbiter %q model %q, want the defaults recommend and opus (OC-31)", beta.Arbiter, beta.ArbiterModel)
 		}
 		if beta.ReviewModel != "sonnet" || beta.ReviewTimeout != Duration(30*time.Minute) {
 			t.Errorf("beta review_model %q review_timeout %s, want sonnet and 30m (OC-3)", beta.ReviewModel,
@@ -323,7 +323,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			1)}, fileFanin, []string{"store"}},
 		{"OC-11_unknown_review_kind", map[string]string{alpha: alphaYAML + "review_kind: codex\n"}, alpha,
 			[]string{"/review_kind"}},
-		{"OC-30_unknown_arbiter_authority", map[string]string{alpha: alphaYAML + "arbiter: always\n"}, alpha,
+		{"OC-31_unknown_arbiter_authority", map[string]string{alpha: alphaYAML + "arbiter: always\n"}, alpha,
 			[]string{"/arbiter"}},
 		{"MG-9_unknown_post_merge_fail", map[string]string{alpha: alphaYAML + "post_merge_fail: retry\n"}, alpha,
 			[]string{"/post_merge_fail"}},

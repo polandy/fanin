@@ -73,24 +73,6 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	return s.handOverAs(ctx, p, run, reason, why, fallback, false)
 }
 
-// handOverAs is handOver; a diagnosis run starts on the upgrade model and records its single use (AW-39).
-func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.Run, reason string,
-	why model.RolloverReason, fallback model.TaskState, diagnosis bool) error {
-	var o handOpts
-	if diagnosis {
-		o = handOpts{diagnosis: true, upgrade: true, notes: []string{DiagnosisNote}}
-	}
-	return s.handOverWith(ctx, p, run, reason, why, fallback, o)
-}
-
-// handOpts shape a handover: the fresh run may start on the upgrade model, carry notes as open items, and a
-// diagnosis run records its single use.
-type handOpts struct {
-	diagnosis bool
-	upgrade   bool
-	notes     []string
-}
-
 // handOverWith is handOver with opts.
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {

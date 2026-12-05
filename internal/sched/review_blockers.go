@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -50,9 +51,11 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 		return err
 	}
 	if res.round == nil {
+		delete(s.descReview, run.TaskID)
 		return nil
 	}
 	o := res.round.out
+	s.noteDescription(run.TaskID, out.Description, o.Ledger)
 	var why string
 	switch o.Escalate {
 	case ledger.EscalationStalled:
@@ -105,4 +108,61 @@ func openIDs(l []model.Blocker) string {
 		}
 	}
 	return strings.Join(ids, ", ")
+}
+
+// DescriptionHint ends the review nudge of a review that blocks only on the PR title or body (OC-30).
+const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, no push needed; fanin reviews again " +
+	"when it changed."
+
+// noteDescription remembers the description the review saw when every open blocker of ledger rests on it.
+func (s *Scheduler) noteDescription(id model.TaskID, fingerprint string, ledger []model.Blocker) {
+	only := false
+	for _, b := range ledger {
+		if !b.Open() {
+			continue
+		}
+		if b.Class != model.BlockerDescription {
+			only = false
+			break
+		}
+		only = true
+	}
+	if only && fingerprint != "" {
+		s.descReview[id] = fingerprint
+		return
+	}
+	delete(s.descReview, id)
+}
+
+// descriptionChanged reports whether the live PR title or body differs from the one a description-only review saw.
+func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, run model.Run, pr int) bool {
+	seen, ok := s.descReview[run.TaskID]
+	if !ok || s.d.PRs == nil {
+		return false
+	}
+	live, err := s.d.PRs.PRView(ctx, p, pr)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR description unreadable; not reviewing again",
+			"pr", pr, "err", err)
+		return false
+	}
+	return review.Fingerprint(live) != seen
+}
+
+// descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
+func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
+	if _, only := s.descReview[id]; only {
+		return " " + DescriptionHint
+	}
+	return ""
+}
+
+// nudgesSpent parks the task on the owner once the review nudges are used up, naming the open blockers.
+func (s *Scheduler) nudgesSpent(ctx context.Context, p config.Project, run model.Run, pr int, paused string, spent int) error {
+	s.d.Stats.NudgeAvoided()
+	detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, spent, ReviewNudges)
+	if b := s.openBlockers(ctx, p, run, pr); b != "" {
+		detail += "; open blockers: " + b
+	}
+	return s.toOwner(ctx, p, run, model.TaskPaused, detail)
 }

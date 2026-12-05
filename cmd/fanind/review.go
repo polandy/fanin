@@ -72,7 +72,7 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		verdict = model.ReviewReady
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
-		Blockers: res.Blockers}, nil
+		Blockers: res.Blockers, Description: res.Description}, nil
 }
 
 // reviewConfig maps the project's review settings and review_checks to the review's config.

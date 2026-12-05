@@ -111,7 +111,7 @@ const (
 	RolloverStall       RolloverReason = "stall"
 	RolloverTimeout     RolloverReason = "timeout"
 	RolloverDiagnosis   RolloverReason = "diagnosis"
-	// RolloverArbiter is a fresh worker after the arbiter ruled on a stuck review (SCENARIOS OC-32).
+	// RolloverArbiter is a fresh worker after the arbiter ruled on a stuck review (SCENARIOS OC-33).
 	RolloverArbiter RolloverReason = "arbiter"
 )
 

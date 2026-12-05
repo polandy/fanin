@@ -1,6 +1,6 @@
 // Package arbiter rules on the blockers of a PR whose review does not converge: a fresh headless agent on a
 // stronger model, outside the worker slots, reads the task, the diff, the ledger and both positions and rules per
-// blocker (SCENARIOS OC-30 to OC-33). It never downgrades a critical blocker and never sets one done.
+// blocker (SCENARIOS OC-31 to OC-34). It never downgrades a critical blocker and never sets one done.
 package arbiter
 
 import (

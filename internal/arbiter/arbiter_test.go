@@ -21,7 +21,7 @@ func blocker(id string, class model.BlockerClass) model.Blocker {
 
 func fenced(body string) string { return "ruling:\n```" + Fence + "\n" + body + "\n```\n" }
 
-// see SCENARIOS OC-30
+// see SCENARIOS OC-31
 func TestParseAuthority(t *testing.T) {
 	for _, c := range []struct {
 		in   string
@@ -33,7 +33,7 @@ func TestParseAuthority(t *testing.T) {
 		{"decide", AuthorityDecide, false},
 		{"always", "", true},
 	} {
-		t.Run("OC-30_authority_"+c.in, func(t *testing.T) {
+		t.Run("OC-31_authority_"+c.in, func(t *testing.T) {
 			got, err := ParseAuthority(c.in)
 			if (err != nil) != c.err || got != c.want {
 				t.Errorf("ParseAuthority(%q) = %q, %v; want %q, error %v", c.in, got, err, c.want, c.err)
@@ -45,13 +45,13 @@ func TestParseAuthority(t *testing.T) {
 	}
 }
 
-// see SCENARIOS OC-30
+// see SCENARIOS OC-31
 func TestParseAndCheck(t *testing.T) {
 	ledger := []model.Blocker{blocker("B1", model.BlockerMustFix), blocker("B2", model.BlockerCritical)}
 	good := `{"independent": true, "rulings": [
 		{"id": "B1", "verdict": "downgraded", "reason": "style only"},
 		{"id": "B2", "verdict": "confirmed", "acceptance": "TestB2 passes", "reason": "data loss"}]}`
-	t.Run("OC-30_a_ruling_block_parses_and_checks", func(t *testing.T) {
+	t.Run("OC-31_a_ruling_block_parses_and_checks", func(t *testing.T) {
 		r, err := Parse(fenced(good))
 		if err != nil {
 			t.Fatal(err)
@@ -71,7 +71,7 @@ func TestParseAndCheck(t *testing.T) {
 		{"bad_json", fenced("{"), ErrUnreadable},
 		{"unknown_verdict", fenced(`{"rulings":[{"id":"B1","verdict":"ready"}]}`), ErrUnreadable},
 	} {
-		t.Run("OC-30_unparsable_"+c.name, func(t *testing.T) {
+		t.Run("OC-31_unparsable_"+c.name, func(t *testing.T) {
 			if _, err := Parse(c.text); !errors.Is(err, c.want) {
 				t.Errorf("Parse error = %v, want %v", err, c.want)
 			}
@@ -94,7 +94,7 @@ func TestParseAndCheck(t *testing.T) {
 			{ID: "B1", Verdict: VerdictOwnerDecision}, {ID: "B2", Verdict: VerdictConfirmed, Acceptance: "t"},
 			{ID: "B9", Verdict: VerdictOwnerDecision}}}, ErrUnknownBlocker},
 	} {
-		t.Run("OC-30_"+c.name, func(t *testing.T) {
+		t.Run("OC-31_"+c.name, func(t *testing.T) {
 			if err := Check(c.r, ledger); !errors.Is(err, c.want) {
 				t.Errorf("Check error = %v, want %v", err, c.want)
 			}
@@ -102,7 +102,7 @@ func TestParseAndCheck(t *testing.T) {
 	}
 }
 
-// see SCENARIOS OC-31
+// see SCENARIOS OC-32
 func TestApply(t *testing.T) {
 	ledger := []model.Blocker{blocker("B1", model.BlockerMustFix), blocker("B2", model.BlockerMustFix),
 		blocker("B3", model.BlockerMustFix)}
@@ -110,7 +110,7 @@ func TestApply(t *testing.T) {
 		{ID: "B1", Verdict: VerdictConfirmed, Acceptance: "TestB1 passes"},
 		{ID: "B2", Verdict: VerdictDowngraded, Reason: "nit"},
 		{ID: "B3", Verdict: VerdictOwnerDecision, Reason: "taste"}}}
-	t.Run("OC-31_recommend_changes_no_class_and_downgrades_nothing", func(t *testing.T) {
+	t.Run("OC-32_recommend_changes_no_class_and_downgrades_nothing", func(t *testing.T) {
 		a := Apply(AuthorityRecommend, ledger, r)
 		if len(a.Downgraded) != 0 {
 			t.Errorf("downgraded = %v, want none", a.Downgraded)
@@ -127,7 +127,7 @@ func TestApply(t *testing.T) {
 			t.Errorf("rulings for the owner = %v, want the downgrade as a recommendation and B3", got)
 		}
 	})
-	t.Run("OC-31_decide_downgrades_a_non_critical_blocker_and_never_sets_one_done", func(t *testing.T) {
+	t.Run("OC-32_decide_downgrades_a_non_critical_blocker_and_never_sets_one_done", func(t *testing.T) {
 		a := Apply(AuthorityDecide, ledger, r)
 		if len(a.Downgraded) != 1 || a.Downgraded[0].ID != "B2" || a.Downgraded[0].Class != model.BlockerFollowUp {
 			t.Fatalf("downgraded = %+v, want B2 as follow-up", a.Downgraded)
@@ -147,7 +147,7 @@ func TestApply(t *testing.T) {
 			t.Error("Apply changed its input ledger")
 		}
 	})
-	t.Run("OC-31_decide_still_keeps_a_critical_blocker", func(t *testing.T) {
+	t.Run("OC-32_decide_still_keeps_a_critical_blocker", func(t *testing.T) {
 		crit := []model.Blocker{blocker("C1", model.BlockerCritical)}
 		a := Apply(AuthorityDecide, crit, Result{Rulings: []Ruling{{ID: "C1", Verdict: VerdictDowngraded}}})
 		if len(a.Downgraded) != 0 || a.Ledger[0].Class != model.BlockerCritical {
@@ -164,7 +164,7 @@ func ids(l []Ruling) []string {
 	return out
 }
 
-// see SCENARIOS OC-32
+// see SCENARIOS OC-33
 func TestLadder(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -178,7 +178,7 @@ func TestLadder(t *testing.T) {
 		{"second_ruling_with_dependent_parts_parks", State{Rulings: 2, OpenBlocking: 3, RunsLeft: true}, RungPark},
 		{"third_ruling_parks", State{Rulings: 3, Independent: true, OpenBlocking: 3, RunsLeft: true}, RungPark},
 	} {
-		t.Run("OC-32_"+c.name, func(t *testing.T) {
+		t.Run("OC-33_"+c.name, func(t *testing.T) {
 			if got := Next(c.s); got != c.want {
 				t.Errorf("Next(%+v) = %s, want %s", c.s, got, c.want)
 			}
@@ -186,24 +186,24 @@ func TestLadder(t *testing.T) {
 	}
 }
 
-// see SCENARIOS OC-33
+// see SCENARIOS OC-34
 func TestDisputed(t *testing.T) {
 	ledger := []model.Blocker{blocker("B1", model.BlockerMustFix), blocker("B2", model.BlockerMustFix),
 		blocker("B3", model.BlockerFollowUp)}
 	claim := "B1: done in abc\nB2: disputed: the rule does not apply here\nB3: disputed: not mine\nB9: disputed: x"
 	if diff := cmp.Diff([]string{"B2"}, Disputed(claim, ledger)); diff != "" {
-		t.Errorf("OC-33 disputed blockers (-want +got):\n%s", diff)
+		t.Errorf("OC-34 disputed blockers (-want +got):\n%s", diff)
 	}
 }
 
-// see SCENARIOS OC-30
+// see SCENARIOS OC-31
 func TestPrompt(t *testing.T) {
 	p := Prompt(Input{Task: "task a1: add the thing", Base: "main", Claim: "B2: disputed: it is fine",
 		Ledger: []model.Blocker{blocker("B2", model.BlockerMustFix)}})
 	for _, want := range []string{"task a1: add the thing", "git diff origin/main...HEAD", "B2", "x.go:1", "done B2",
 		"B2: disputed: it is fine", "never downgrade a critical", Fence} {
 		if !strings.Contains(p, want) {
-			t.Errorf("OC-30 prompt lacks %q:\n%s", want, p)
+			t.Errorf("OC-31 prompt lacks %q:\n%s", want, p)
 		}
 	}
 }
@@ -219,13 +219,13 @@ func (f *fakeRunner) Run(_ context.Context, c runtime.Cmd) (runtime.Result, erro
 	return runtime.Result{Stdout: []byte(f.out)}, f.err
 }
 
-// see SCENARIOS OC-30
+// see SCENARIOS OC-31
 func TestRule(t *testing.T) {
 	ledger := []model.Blocker{blocker("B1", model.BlockerMustFix)}
 	answer := `{"is_error":false,"result":"` + strings.ReplaceAll(strings.ReplaceAll(
 		fenced(`{"rulings":[{"id":"B1","verdict":"confirmed","acceptance":"TestB1"}]}`), "\n", `\n`), "\"", `\"`) +
 		`","usage":{"input_tokens":3,"output_tokens":4}}`
-	t.Run("OC-30_the_arbiter_runs_headless_on_its_model_and_its_ruling_is_checked", func(t *testing.T) {
+	t.Run("OC-31_the_arbiter_runs_headless_on_its_model_and_its_ruling_is_checked", func(t *testing.T) {
 		f := &fakeRunner{out: answer}
 		a := New(headless.New(f))
 		got, _, err := a.Rule(t.Context(), Config{Model: "opus", Timeout: time.Minute}, "/wt",
@@ -240,7 +240,7 @@ func TestRule(t *testing.T) {
 			t.Errorf("run = %v in %s, want model opus in /wt", f.cmd.Argv, f.cmd.Dir)
 		}
 	})
-	t.Run("OC-30_an_unchecked_ruling_is_an_error_not_a_verdict", func(t *testing.T) {
+	t.Run("OC-31_an_unchecked_ruling_is_an_error_not_a_verdict", func(t *testing.T) {
 		f := &fakeRunner{out: answer}
 		_, _, err := New(headless.New(f)).Rule(t.Context(), Config{Model: "opus", Timeout: time.Minute}, "/wt",
 			Input{Task: "t", Base: "main", Ledger: []model.Blocker{blocker("B1", model.BlockerMustFix),
@@ -249,7 +249,7 @@ func TestRule(t *testing.T) {
 			t.Errorf("error = %v, want ErrUnruled", err)
 		}
 	})
-	t.Run("OC-30_a_failed_run_is_an_error", func(t *testing.T) {
+	t.Run("OC-31_a_failed_run_is_an_error", func(t *testing.T) {
 		boom := errors.New("boom")
 		_, _, err := New(headless.New(&fakeRunner{err: boom})).Rule(t.Context(),
 			Config{Model: "opus", Timeout: time.Minute}, "/wt", Input{Task: "t", Base: "main", Ledger: ledger})

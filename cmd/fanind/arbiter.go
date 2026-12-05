@@ -14,7 +14,7 @@ import (
 )
 
 // arbiters is the scheduler's arbiter seam: the arbiter agent on the project's arbiter model, in the project's
-// checkout (SCENARIOS OC-30).
+// checkout (SCENARIOS OC-31).
 type arbiters struct {
 	a      *arbiter.Arbiter
 	events storeEvents

@@ -219,7 +219,7 @@ type Project struct {
 	ReviewModel   string `yaml:"review_model"`
 	ReviewKind    string `yaml:"review_kind"`
 	// Arbiter is how far the arbiter agent of a stuck review reaches, recommend or decide; ArbiterModel is its model
-	// (SCENARIOS OC-30).
+	// (SCENARIOS OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
@@ -296,19 +296,6 @@ type VerifyRun struct {
 	Host    string   `yaml:"host"`
 	Timeout Duration `yaml:"timeout"`
 	// Model is the verify agent's model; empty means the worker's.
-	Model string `yaml:"model,omitempty"`
-}
-
-// Roles are the per-project model overrides by role.
-type Roles struct {
-	Picker   Role `yaml:"picker,omitempty"`
-	Worker   Role `yaml:"worker,omitempty"`
-	Reviewer Role `yaml:"reviewer,omitempty"`
-	Planner  Role `yaml:"planner,omitempty"`
-}
-
-// Role is the model one role runs with.
-type Role struct {
 	Model string `yaml:"model,omitempty"`
 }
 

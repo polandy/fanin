@@ -120,12 +120,9 @@ type Deps struct {
 	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
 	OCDeliver OCDelivery
 	OCReview  OCReviewer
-	// Reviewer reviews a PR head with green CI and no fanin/review status; nil leaves it to the worker's nudge
-	// (SCENARIOS OC-3, concept D5).
+	// Reviewer reviews a green PR head without fanin/review; nil leaves it to the worker's nudge (SCENARIOS OC-3, D5).
 	Reviewer PRReviewer
-	// Arbiter rules on the blockers of a review that stalled or that the worker disputes; nil leaves a stall to the
-	// owner and a dispute to the review (SCENARIOS OC-30 to OC-36).
-	Arbiter Arbiter
+	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes ScopeChecks
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
@@ -186,6 +183,7 @@ type Scheduler struct {
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
+	descReview   map[model.TaskID]string // OC-30
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
@@ -219,7 +217,7 @@ func New(d Deps) (*Scheduler, error) {
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}

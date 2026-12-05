@@ -54,7 +54,7 @@ const (
 	// EventReviewFinding records one finding of a posted review; its detail is the Finding as JSON (SCENARIOS QL-14).
 	EventReviewFinding EventType = "review_finding"
 	// EventArbiterRuled records one ruling of the arbiter on a task's blockers; its detail lists the rulings and the
-	// downgrades it applied (SCENARIOS OC-31).
+	// downgrades it applied (SCENARIOS OC-32).
 	EventArbiterRuled EventType = "arbiter_ruled"
 	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
 	EventReconciled EventType = "reconciled"
