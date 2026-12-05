@@ -3,7 +3,11 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -47,4 +51,13 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 		Type: typ, Project: project, TaskID: run.TaskID, RunID: id, Detail: string(res.Kind),
 	})
 	return err
+}
+
+// appendError wraps a failed insert of ev; a second late_result of a run and kind is ErrLateRecorded (WD-20).
+func appendError(ev model.Event, err error) error {
+	var se *sqlite.Error
+	if ev.Type == model.EventLateResult && errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return fmt.Errorf("%w: run %q kind %q", ErrLateRecorded, ev.RunID, ev.Detail)
+	}
+	return fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 }

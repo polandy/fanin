@@ -3,6 +3,7 @@ package report
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -46,4 +47,11 @@ func (s *Service) lateOfReported(ctx context.Context, tx *store.Tx, run model.Ru
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: task.Project, TaskID: run.TaskID,
 		RunID: run.ID, Detail: string(res.Kind)})
 	return err
+}
+
+// normalized is res with kind and reason as trimmed lower-case words and its text fields cut to one line.
+func normalized(res model.Result) model.Result {
+	res.Kind = model.ResultKind(strings.ToLower(strings.TrimSpace(string(res.Kind))))
+	res.Reason = model.BlockedReason(strings.ToLower(strings.TrimSpace(string(res.Reason))))
+	return res.Normalize()
 }
