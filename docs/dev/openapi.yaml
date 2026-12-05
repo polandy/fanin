@@ -638,6 +638,7 @@ paths:
       summary: Rebuild the metrics facts
       description: Re-derives task_facts and run_facts from the event log and the token ledger; the detail says how many rows were written.
       operationId: post_stats_rebuild
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       responses:
