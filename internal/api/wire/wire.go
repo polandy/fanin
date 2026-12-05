@@ -282,8 +282,8 @@ type ProjectInfo struct {
 	SlotsUsed int `json:"slots_used"`
 	// SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote string `json:"slots_note,omitempty"`
-	ActivePRs int `json:"active_prs"`
-	ParkedPRs int `json:"parked_prs"`
+	ActivePRs int    `json:"active_prs"`
+	ParkedPRs int    `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.

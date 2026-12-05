@@ -1,27 +1,31 @@
 package wire
 
-import "time"
+import (
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
 
 // The stages of Task.Stage, in pipeline order.
 const (
-	StageQueued  = "queued"
+	StageQueued  = string(model.TaskQueued)
 	StageOwner   = "owner"
-	StageRunning = "running"
-	StageGating  = "gating"
+	StageRunning = string(model.TaskRunning)
+	StageGating  = string(model.TaskGating)
 	StageMerging = "merging"
-	StageDone    = "done"
+	StageDone    = string(model.TaskDone)
 )
 
 // The kinds of Attention.Kind. The first four wait for the owner (Attention.Owner), the rest are stuck.
 const (
 	AttentionQuestion = "question"
 	AttentionGo       = "go"
-	AttentionFailed   = "failed"
+	AttentionFailed   = string(model.TaskFailed)
 	AttentionDeadWait = "dead_wait"
-	AttentionPaused   = "paused"
+	AttentionPaused   = string(model.TaskPaused)
 	AttentionAsks     = "asks"
 	AttentionCIRed    = "ci_red"
-	AttentionStalled  = "stalled"
+	AttentionHeld     = "held"
 )
 
 // Attention is why a task needs the owner (Owner) or is stuck without them (SCENARIOS UI-R13).
