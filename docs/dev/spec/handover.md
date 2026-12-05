@@ -28,6 +28,14 @@ billable figure of what the transcript booked; a reading without one takes the p
 response already had as cache reads and the rest as uncached input (`model.Budget.Add`). `total_tokens` still
 counts every processed token for the report.
 
+## A repeated red check (GH-32)
+
+Before a red CI verdict spends fix rounds or a handover, `repeatRed` reads the task's earlier `gate_verdict` events.
+A red verdict of another run with the same `head` and the same `red` checks makes this one a repeat: no run starts on
+that head. A check red on the base head too opens a ci hold on the adoptable or new fix task and pauses the task as a
+waiter on that fix; otherwise one fix round follows and the next repeat asks the owner. The scheduler stamps `Head`
+and `Failed` on the gate result from the PR it read (`ciTap.stampRed`).
+
 ## Compaction instead of a handover
 
 A full context alone (`context_pct >= rollover_pct`, tokens and fix rounds within their budgets) does not hand a

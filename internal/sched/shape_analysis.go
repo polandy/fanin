@@ -236,6 +236,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			}
 			s.recordCI(ctx, p, run, tap)
 			if err == nil {
+				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
 			if err == nil && again && !step.Final {
