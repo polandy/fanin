@@ -78,7 +78,7 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		{
 			name: "red verdict is stuck, not the owner's", stage: wire.StageGating,
 			task: wire.Task{ID: "a", State: string(model.TaskGating), GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed)}},
-			want: &wire.Attention{Kind: wire.AttentionCIRed, Reason: "CI red: the worker fixes it"},
+			want: &wire.Attention{Kind: wire.AttentionCIRed, Reason: reasonCIRed},
 		},
 		{name: "pending gate has no attention", stage: wire.StageGating,
 			task: wire.Task{ID: "a", State: string(model.TaskGating), GateVerdict: &wire.GateVerdict{State: "pending"}}},
@@ -162,6 +162,33 @@ func TestUIR13SlotsNote(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := slotsNote(tc.info, tc.tasks); got != tc.want {
 				t.Errorf("slotsNote = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS UI-R13: a red gate names its real cause, not always CI red.
+func TestUIR13RedGateKind(t *testing.T) {
+	tests := []struct {
+		summary string
+		kind    string
+		reason  string
+	}{
+		{"RED: review: not ready", wire.AttentionReviewOpen, reasonReviewOpen},
+		{"RED: no review for head abc123", wire.AttentionReviewOpen, reasonReviewOpen},
+		{"RED: review has no verdict", wire.AttentionReviewOpen, reasonReviewOpen},
+		{"RED: CONFLICTING", wire.AttentionConflict, reasonConflict},
+		{"RED: failed: checks failure", wire.AttentionCIRed, reasonCIRed},
+		{"RED: something the gate never said", wire.AttentionCIRed, reasonCIRed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.summary, func(t *testing.T) {
+			task := wire.Task{ID: "a", State: string(model.TaskGating),
+				GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed), Summary: tt.summary}}
+			got := attentionOf(task, &wire.Snapshot{}, nil)
+			want := &wire.Attention{Kind: tt.kind, Reason: tt.reason}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("attentionOf mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

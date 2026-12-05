@@ -18,7 +18,7 @@ function snapshotOf() {
     H.task('gate1', 'z', 'gating', { created_at: at(5), gate_verdict: { gate: 'github', state: 'pending', ready: false, pr: 8, head: 'def5678', summary: 'CI runs' } }),
     H.task('down', 'p', 'queued', { after: ['bad'], created_at: at(6) }), H.task('red', 'z', 'gating', { created_at: at(7),
       gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 9, head: '999aaaa', summary: 'CI red' } }),
-    H.task('mrg', 'z', 'post_merge', { created_at: at(8) }),
+    H.task('mrg', 'z', 'post_merge', { created_at: at(8) }), ...H.redGateTasks('z'),
   ];
   return H.snapshotOf({
     projects: ['z', 'p'], tasks,
@@ -72,6 +72,21 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
+  await t.test('a red gate names its cause in the Stuck rows: review open, conflict, CI red', async () => {
+    const { context, page } = await open();
+    try {
+      const stuck = await texts(page, '#now-stuck .now-row');
+      const row = (id) => stuck.find((r) => r.includes('Task ' + id));
+      assert.match(row('g-review'), /review open/);
+      assert.match(row('g-review'), /Review not ready yet/);
+      assert.match(row('g-conflict'), /conflict/);
+      assert.match(row('g-conflict'), /Merge conflict: the worker rebases/);
+      assert.match(row('g-ci'), /CI red/);
+      assert.deepStrictEqual(stuck.filter((r) => /CI red/.test(r)).map((r) => /Task (\w[\w-]*)/.exec(r)[1]).sort(), ['g-ci', 'red']);
+      assert.ok(stuck.every((r) => !/abc1234/.test(r)), 'no commit hash in a row');
+    } finally { await context.close(); }
+  });
+
   await t.test('Merged today lists the done tasks newest first', async () => {
     const { context, page } = await open();
     try {
@@ -92,7 +107,7 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('a summary tile jumps to its section', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '2 Stuck', '2 Merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '5 Stuck', '2 Merged today']);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.locator('.now-tile[data-section="needs"]').tap();
       await page.waitForFunction(() => document.getElementById('now-needs').getBoundingClientRect().top < 100);
