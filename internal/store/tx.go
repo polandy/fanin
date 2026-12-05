@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -31,7 +30,7 @@ func (t *Tx) Now() time.Time { return t.now }
 // otherwise. fn reads and writes only through tx: a Store method called inside fn blocks on the one connection.
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
-	err := s.inTx(ctx, func() string { return "Transition(" + strings.Join(t.written, ",") + ")" }, func(tx *sql.Tx) error {
+	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
 		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()}
 		return fn(ctx, t)
 	})

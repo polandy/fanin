@@ -269,3 +269,6 @@ func notFound(err error, what, id string) error {
 func corrupt(what, id string, err error) error {
 	return fmt.Errorf("%w: %s %q: %w", ErrCorrupt, what, id, err)
 }
+
+// op is the write hook's op of a transition: Transition with the event types it appended.
+func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
