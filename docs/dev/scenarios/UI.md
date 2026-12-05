@@ -260,6 +260,20 @@
 - Source: the owner's review of 2026-12-02 (U8, U9, M26) and the split of UI-R14 of 2026-12-05. Test:
   `scripts/render/a11y.test.js`. Mark: CHANGES (new).
 
+**UI-R14b**
+- Type scale and target sizes. One scale lives as custom properties next to the color tokens and every view uses it:
+  desktop font 12/13/15/18 px (12 px is the smallest and the pipeline is no longer zoomed, so it stays 12 px), phone
+  (860 px and below) in rem 13 (meta)/14 (secondary)/16 (body)/20 (titles) so the system font size applies, space
+  4/8/12/16/24, radius 6/10; form fields stay at 16 px against the iOS zoom. For a coarse pointer and up to 1100 px
+  width (a 1024 px tablet reports a coarse pointer only on some devices) every button, list link and field is at least
+  44 px high, the main action (review footer, Send, sheet actions) 52 px, with at least 8 px between two targets;
+  named: the task id links in Decisions, "Review all" on Now, "← Back" on the task page, the queued, done and backlog
+  fold buttons and the radio inputs of question options. Keyboard hints are hidden on `hover: none` and coarse
+  pointers; below 480 px height the header and the tab bar are 44 px and the review footer is one line. At 320 px
+  nothing scrolls sideways (render check, as does the landscape viewport).
+- Source: the owner's review of 2026-12-02 (D5, M13, M14, M17, M19, decision E-M4) and the split of UI-R14 of
+  2026-12-05. Test: `scripts/render/typescale.test.js`, `scripts/render/viewports.test.js` and the shooter. Mark: CHANGES (new).
+
 **UI-R17**
 - The Decisions view puts the owner's work first. `#decisions` has no per-project cards: the title "Decisions" with the
   open count, then "Open (n)" with every open decision across projects, important first, then oldest first ("No open
@@ -314,8 +328,8 @@
   share a row when their column is free there; chains keep their own rows because the edges carry the information. The
   queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
   counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
-  fold states are remembered. The minimum zoom is 0.85, below that the pipeline scrolls sideways under a fixed lane
-  head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  fold states are remembered. The pipeline is not zoomed (UI-R14b): when it is wider than the page it scrolls sideways under a
+  fixed lane head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
   opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
   state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
   (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,

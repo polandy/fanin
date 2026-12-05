@@ -2,7 +2,6 @@
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
-const PIPE_MIN_ZOOM = 0.85;
 const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
 const PIPE_STATE_LABEL = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
@@ -179,7 +178,7 @@ function renderPipeline() {
   return [pipe];
 }
 
-// pipeAfterRender scales the canvas to the page width and draws the edges once the nodes have their height.
+// pipeAfterRender sizes the canvas (no zoom: the text keeps its size) and draws the edges once the nodes have their height.
 function pipeAfterRender(pipe, scaler, canvas, svg, L, keep) {
   requestAnimationFrame(() => {
     const pos = new Map();
@@ -188,11 +187,8 @@ function pipeAfterRender(pipe, scaler, canvas, svg, L, keep) {
       pos.set(id, { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight });
     }
     for (const e of L.edges) if (pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
-    const zoom = Math.min(1, Math.max(PIPE_MIN_ZOOM, (pipe.clientWidth - 2) / L.W));
-    scaler.style.transform = 'scale(' + zoom + ')';
     scaler.style.width = L.W + 'px';
-    pipe.style.height = Math.ceil((L.H + 40) * zoom) + 'px';
-    pipe.dataset.zoom = String(zoom);
+    pipe.style.height = Math.ceil(L.H + 40) + 'px';
     if (keep) { pipe.scrollLeft = keep.left; window.scrollTo(keep.x, keep.y); }
     pipe.dataset.ready = 'true';
   });

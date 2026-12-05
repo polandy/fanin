@@ -10,6 +10,8 @@ const DESKTOP = { viewport: { width: 1280, height: 800 } };
 const TABLET = { viewport: { width: 1024, height: 768 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SHORT = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
+const DECISION = { id: 'd-1', task_id: 'p-1', run_id: 'r-1', project: 'p', question: 'Which?', options: [{ label: 'A', description: 'one' }, { label: 'B', description: '' }],
+  chosen: 1, why: 'Because.', state: 'open', decided_at: '2026-11-28T08:10:00Z' };
 const DESKTOP_SIZES = [12, 13, 15, 18];
 const PHONE_SIZES = [13, 14, 16, 20];
 const MIN_TARGET = 44;
@@ -20,7 +22,7 @@ const TARGET_GAP = 8;
 const sizesOf = (page) => page.evaluate(() => {
   const found = {};
   for (const e of document.body.querySelectorAll('*')) {
-    if (!e.getClientRects().length || e.closest('svg')) continue;
+    if (!e.getClientRects().length || e.closest('svg') || e.matches('input, textarea, select')) continue; // fields stay at 16 px against iOS zoom
     if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const px = parseFloat(getComputedStyle(e).fontSize);
     found[px] = found[px] || e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '');
@@ -40,7 +42,13 @@ const count = (page, selector) => page.locator(selector).count();
 
 test('UI-R14b the desktop views use only 12, 13, 15 and 18 px, and the pipeline is not zoomed', async (t) => {
   const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['p'], worker_decisions: [DECISION] }) });
+  t.after(async () => { await browser.close(); daemon.close(); });
+  await t.test('decisions with a card', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#main .dcard', ...DESKTOP }, async ({ page }) => {
+      assert.deepStrictEqual(await sizesOutside(page, DESKTOP_SIZES), []);
+    });
+  });
   for (const [name, hash, ready] of [['pipeline', '#pipeline', '#pipe[data-ready]'], ['decisions', '#decisions'], ['hosts', '#hosts'], ['needs', '#needs', '#review .rcard'], ['task', '#task/fanin-cutover-2', '#taskpage[data-ready]']]) {
     await t.test(name, async () => {
       await H.withPage(browser, FIXTURE_UI, { hash, ready, ...DESKTOP }, async ({ page }) => {
@@ -53,8 +61,9 @@ test('UI-R14b the desktop views use only 12, 13, 15 and 18 px, and the pipeline 
 
 test('UI-R14b the phone views use only 13, 14, 16 and 20 px, in rem so the system size applies', async (t) => {
   const browser = await chromium.launch();
-  t.after(() => browser.close());
-  for (const [name, hash, ready] of [['now', '#now', '.now'], ['projects', '#projects', '.mproj'], ['needs', '#needs', '#review .rcard'], ['task', '#task/fanin-cutover-2', '#taskpage[data-ready]'], ['decisions', '#decisions']]) {
+  const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['p'], worker_decisions: [DECISION] }) });
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [name, hash, ready] of [['now', '#now', '.now'], ['projects', '#projects', '.mproj'], ['needs', '#needs', '#review .rcard'], ['task', '#task/fanin-cutover-2', '#taskpage[data-ready]']]) {
     await t.test(name, async () => {
       await H.withPage(browser, FIXTURE_UI, { hash, ready, ...PHONE }, async ({ page }) => {
         assert.deepStrictEqual(await sizesOutside(page, PHONE_SIZES), []);
@@ -64,6 +73,11 @@ test('UI-R14b the phone views use only 13, 14, 16 and 20 px, in rem so the syste
       });
     });
   }
+  await t.test('decisions with a card', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#main .dcard', ...PHONE }, async ({ page }) => {
+      assert.deepStrictEqual(await sizesOutside(page, PHONE_SIZES), []);
+    });
+  });
 });
 
 test('UI-R14b every button, list link and field is 44 px high on a phone, the main action 52 px, targets 8 px apart', async (t) => {
@@ -92,9 +106,10 @@ test('UI-R14b every button, list link and field is 44 px high on a phone, the ma
 
 test('UI-R14b the 44 px rule also holds by width: a 1024 px window without a coarse pointer', async (t) => {
   const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['p'], worker_decisions: [DECISION] }) });
+  t.after(async () => { await browser.close(); daemon.close(); });
   await t.test('decisions: task id links, buttons and fields', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#decisions', ...TABLET }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { ready: '#main .dcard', hash: '#decisions', ...TABLET }, async ({ page }) => {
       assert.ok(await count(page, '.dcard a') > 0, 'the fixture has decision cards with task links');
       assert.deepStrictEqual(await small(page, '.dcard a, .dcard button, .dsec > summary'), []);
     });
