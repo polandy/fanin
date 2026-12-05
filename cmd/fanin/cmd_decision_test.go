@@ -30,25 +30,25 @@ func TestDecisionCommand(t *testing.T) {
 	t.Run("OA-42_list_shows_the_state_and_confirm_resolves_it", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
-		code, out, errOut := ownerRun(t, url, "decision", "list", "--open")
+		code, out, errOut := ownerRun(t, url, decisionCmd, "list", "--open")
 		if code != cli.ExitOK || !strings.Contains(out, "["+string(model.DecisionOpen)+"]") || !strings.Contains(out, "parse or read? -> read") {
 			t.Fatalf("list = %d, %q, %q; want the open decision with the chosen option", code, out, errOut)
 		}
-		if code, out, errOut := ownerRun(t, url, "decision", "confirm", id); code != cli.ExitOK || out != id+": confirmed\n" {
+		if code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", id); code != cli.ExitOK || out != id+": confirmed\n" {
 			t.Fatalf("confirm = %d, %q, %q", code, out, errOut)
 		}
-		if _, out, _ := ownerRun(t, url, "decision", "list", "--open"); out != decisionListEmpty+"\n" {
+		if _, out, _ := ownerRun(t, url, decisionCmd, "list", "--open"); out != decisionListEmpty+"\n" {
 			t.Errorf("open list after confirm = %q, want none", out)
 		}
-		if _, out, _ := ownerRun(t, url, "decision", "list"); !strings.Contains(out, "["+string(model.DecisionConfirmed)+"]") {
+		if _, out, _ := ownerRun(t, url, decisionCmd, "list"); !strings.Contains(out, "["+string(model.DecisionConfirmed)+"]") {
 			t.Errorf("full list = %q, want the confirmed decision", out)
 		}
 	})
 	t.Run("OA-43_overturn_of_a_confirmed_decision_exits_one", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
-		ownerRun(t, url, "decision", "confirm", id)
-		code, _, errOut := ownerRun(t, url, "decision", "overturn", id, "--text", "use read")
+		ownerRun(t, url, decisionCmd, "confirm", id)
+		code, _, errOut := ownerRun(t, url, decisionCmd, "overturn", id, "--text", "use read")
 		if code != cli.ExitError || !strings.Contains(errOut, "already resolved") {
 			t.Errorf("overturn = %d, %q; want a refusal", code, errOut)
 		}
@@ -56,7 +56,7 @@ func TestDecisionCommand(t *testing.T) {
 	t.Run("OA-44_overturn_without_a_follow_up_queue_is_refused_and_records_nothing", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
-		if code, _, errOut := ownerRun(t, url, "decision", "overturn", id, "--text", "use read"); code != cli.ExitError {
+		if code, _, errOut := ownerRun(t, url, decisionCmd, "overturn", id, "--text", "use read"); code != cli.ExitError {
 			t.Fatalf("overturn = %d, %q; want 1", code, errOut)
 		}
 		d, err := st.Decision(context.Background(), id)
@@ -67,8 +67,8 @@ func TestDecisionCommand(t *testing.T) {
 	t.Run("OA-42_usage_errors", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
 		for _, args := range [][]string{
-			{"decision"}, {"decision", "bogus"}, {"decision", "confirm"}, {"decision", "overturn", "d1"},
-			{"decision", "overturn"}, {"decision", "list", "extra"},
+			{decisionCmd}, {decisionCmd, "frobnicate"}, {decisionCmd, "confirm"}, {decisionCmd, "overturn", "d1"},
+			{decisionCmd, "overturn"}, {decisionCmd, "list", "surplus"},
 		} {
 			if code, _, errOut := ownerRun(t, url, args...); code != cli.ExitUsage {
 				t.Errorf("%v = %d, %q; want a usage error", args, code, errOut)
@@ -77,7 +77,7 @@ func TestDecisionCommand(t *testing.T) {
 	})
 	t.Run("OA-42_unknown_decision_exits_one", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
-		if code, _, errOut := ownerRun(t, url, "decision", "confirm", "nope"); code != cli.ExitError {
+		if code, _, errOut := ownerRun(t, url, decisionCmd, "confirm", "nope"); code != cli.ExitError {
 			t.Errorf("confirm = %d, %q; want 1", code, errOut)
 		}
 	})
@@ -88,7 +88,7 @@ func TestRenderDecisions(t *testing.T) {
 		{ID: "d1", TaskID: "a1", Project: projAlpha, Question: "parse or read?", State: string(model.DecisionOpen), Chosen: 2,
 			Why: "matches", Options: []wire.Option{{Label: "parse"}, {Label: "read"}}},
 		{ID: "d2", TaskID: "a1", Project: projAlpha, State: string(model.DecisionConfirmed)},
-		{ID: "d3", TaskID: "b1", Project: "beta", State: string(model.DecisionOpen)},
+		{ID: "d3", TaskID: "b1", Project: "gamma-two", State: string(model.DecisionOpen)},
 	}
 	t.Run("OA-42_overview_lists_only_the_open_decisions_of_the_project", func(t *testing.T) {
 		got := renderDecisions(ds, projAlpha)

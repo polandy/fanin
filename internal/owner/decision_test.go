@@ -10,6 +10,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// followUpID is the task ID the fake queues.
+const followUpID model.TaskID = "alpha-2"
+
 // fakeFollowUps records the follow-ups it queued and fails with err when set.
 type fakeFollowUps struct {
 	project, text string
@@ -23,7 +26,7 @@ func (f *fakeFollowUps) QueueFollowUp(_ context.Context, project, text string) (
 		return "", f.err
 	}
 	f.project, f.text = project, text
-	return "alpha-2", nil
+	return followUpID, nil
 }
 
 // decide stores one open decision on task t1 and returns its ID.
@@ -144,16 +147,16 @@ func TestDecisionReview(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OverturnDecision: %v", err)
 		}
-		if out.FollowUp != "alpha-2" || fu.project != proj || !strings.Contains(fu.text, "use parse") ||
+		if out.FollowUp != followUpID || fu.project != proj || !strings.Contains(fu.text, "use parse") ||
 			!strings.Contains(fu.text, "parse or read?") {
-			t.Errorf("follow-up = %q on %q with %q, want alpha-2 on %s with the question and the correction",
+			t.Errorf("follow-up = %q on %q with %q, want follow-up on %s with the question and the correction",
 				out.FollowUp, fu.project, fu.text, proj)
 		}
 		if len(e.del.got) != 0 {
 			t.Errorf("deliveries = %d, want none after the run", len(e.del.got))
 		}
-		if d := e.decision(t, id); d.State != model.DecisionOverturned || d.FollowUp != "alpha-2" {
-			t.Errorf("decision = %+v, want overturned and linked to alpha-2", d)
+		if d := e.decision(t, id); d.State != model.DecisionOverturned || d.FollowUp != followUpID {
+			t.Errorf("decision = %+v, want overturned and linked to the follow-up", d)
 		}
 	})
 	t.Run("OA-44_failures_record_nothing", func(t *testing.T) {

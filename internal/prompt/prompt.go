@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 //go:embed templates
@@ -89,6 +87,8 @@ type Vars struct {
 	Handover string
 	// Mirror, when set, is the project's quality.mirror for {{MIRROR}}: the worker prompt names it instead of guessing the CI mirror (QL-4).
 	Mirror string
+	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
+	NonRoutine string
 }
 
 // ReviewHeading leads the review comment a nudge carries besides its reasons.
@@ -143,9 +143,12 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	if left := unknownPlaceholder(p); left != "" {
 		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR, MIRROR, NON_ROUTINE or INCLUDE:<part>", ErrPlaceholder, left, name)
 	}
+	if strings.Contains(p, "{{NON_ROUTINE}}") && v.NonRoutine == "" {
+		return "", fmt.Errorf("%w: NON_ROUTINE in %s has no text; set Vars.NonRoutine", ErrPlaceholder, name)
+	}
 	// Placeholders are gone before the values go in, so a hint is never expanded.
 	out := strings.NewReplacer("{{REPO}}", v.Repo, "{{BASE}}", v.Base, "{{HINT}}", v.Hint, "{{WORKTREE}}", v.Worktree,
-		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", faninmcp.NonRoutineText(), "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
+		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", v.NonRoutine, "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
 	}

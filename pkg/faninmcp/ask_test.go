@@ -9,10 +9,13 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+// optLabel is the key of an option's label in the tool arguments.
+const optLabel = "label"
+
 // TestAskTool covers SCENARIOS AW-24: fanin_ask posts the question to the run's ask route and shows the answer.
 func TestAskTool(t *testing.T) {
 	args := map[string]any{"question": "ship?", "recommended": 1, "options": []any{
-		map[string]any{"label": "yes", "description": "merge today"}, map[string]any{"label": "no"}}}
+		map[string]any{optLabel: "yes", "description": "merge today"}, map[string]any{optLabel: "no"}}}
 	fake := &fakeDaemon{status: http.StatusOK, body: `{"question_id":"q1","answer":"no","option":2,"owner":true}`}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -67,7 +70,7 @@ func TestAskAnswerText(t *testing.T) {
 // TestDecideTool covers SCENARIOS OA-40, OA-41: fanin_decide posts to the decide route and a refusal is a tool error.
 func TestDecideTool(t *testing.T) {
 	args := map[string]any{"question": "name the helper?", "chosen": 1, "why": "matches the package", "routine": true,
-		"options": []any{map[string]any{"label": "parse"}, map[string]any{"label": "read"}}}
+		"options": []any{map[string]any{optLabel: "parse"}, map[string]any{optLabel: "read"}}}
 	t.Run("OA-40_records_and_goes_on", func(t *testing.T) {
 		fake := &fakeDaemon{status: http.StatusOK, body: `{"decision_id":"d1"}`}
 		srv := httptest.NewServer(fake)

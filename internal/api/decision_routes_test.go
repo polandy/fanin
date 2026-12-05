@@ -42,7 +42,7 @@ func newDecisionServer(t *testing.T, d Decider) (*client.Client, string, string)
 	svc.SetFollowUps(queuedFollowUps{})
 	var id string
 	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "compile", Shape: model.ShapePR}); err != nil {
 			return err
 		}
 		var err error

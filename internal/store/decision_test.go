@@ -17,7 +17,7 @@ func TestDecisions(t *testing.T) {
 		t.Helper()
 		var id string
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			var err error
@@ -26,7 +26,7 @@ func TestDecisions(t *testing.T) {
 		})
 		return id
 	}
-	valid := model.Decision{TaskID: "t1", RunID: "r1", Project: "alpha", Question: "parse or read?",
+	valid := model.Decision{TaskID: "t1", RunID: "r1", Project: cursorAlpha, Question: "parse or read?",
 		Options: []model.Option{{Label: "parse"}, {Label: "read"}}, Chosen: 1, Why: "matches the package"}
 	t.Run("OA-40_add_stores_an_open_decision_and_one_event", func(t *testing.T) {
 		s, _ := newStore(t)
@@ -45,7 +45,7 @@ func TestDecisions(t *testing.T) {
 		bad := valid
 		bad.Why = ""
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			_, err := tx.AddDecision(ctx, bad)
@@ -86,7 +86,7 @@ func TestDecisions(t *testing.T) {
 			want  error
 		}{
 			"again":   {id, model.DecisionOverturned, ErrNotFound},
-			"unknown": {"nope", model.DecisionConfirmed, ErrNotFound},
+			"unknown": {usageUnknown, model.DecisionConfirmed, ErrNotFound},
 			"state":   {id, model.DecisionOpen, ErrInvalid},
 		} {
 			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
@@ -96,7 +96,7 @@ func TestDecisions(t *testing.T) {
 				t.Errorf("%s: err = %v, want %v", name, err, c.want)
 			}
 		}
-		if _, err := s.Decision(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		if _, err := s.Decision(ctx, usageUnknown); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Decision(nope) = %v, want ErrNotFound", err)
 		}
 		var viaTx model.Decision
