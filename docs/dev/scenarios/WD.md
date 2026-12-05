@@ -162,3 +162,29 @@ These scenarios cover how a hung loop is detected and killed.
   channel (`fanin wait --owner`) shows each result once. A different result, or a live run (also one the owner sent back with changes), reports as before.
 - Source: incident 2026-12-04 (`result_reported … done_pr` four times for a task done for hours). Test:
   `internal/store/tx_test.go`. Mark: NEW.
+
+**WD-18**
+- Given: a run whose result is held (the run is `reported` or its task is `gating`) and its worker repeats the same
+  result, or one that differs only in whitespace of its text fields.
+- Then: the report is normalised and compared with the run's last recorded result; identical is HTTP 200
+  `{"status":"unchanged"}` with no event and no state change. A live run sent back to work reports as before.
+- Source: arch review E34. Test: `internal/report/unchanged_test.go`, `internal/api/report_routes_test.go`.
+  Mark: CHANGES (new).
+
+**WD-19**
+- Given: a held run whose worker reports a different result.
+- Then: it is handled as WD-15: the first result stands, one `late_result` event, a 409 for the worker.
+- Source: arch review E34. Test: `internal/report/unchanged_test.go`. Mark: CHANGES (new).
+
+**WD-20**
+- Given: a run that already has a `late_result` event of a kind (a held run's further result, or a result of a timed-out or
+  handed-over run) and its worker reports that kind again.
+- Then: a unique index on (run, kind) of `late_result` events refuses the second event; the violation is taken as
+  already recorded: 200 `unchanged`, nothing written, the first late result kept.
+- Source: arch review E34. Test: `internal/report/unchanged_test.go`. Mark: CHANGES (new).
+
+**WD-21**
+- Given: the store fails while a report is checked against the run's result.
+- Then: the worker gets a 5xx, never 200 `unchanged`.
+- Source: arch review E34. Test: `internal/report/unchanged_test.go`, `internal/api/report_routes_test.go`.
+  Mark: CHANGES (new).
