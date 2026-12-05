@@ -67,3 +67,28 @@
 - After a backup, `fanin backup --keep N` (default 7, at least 1) deletes all but the newest N files named
   `fanin-<UTC timestamp>.db` in the directory; every other file is left alone.
 - Source: `docs/user/operation.md`. Test: `cmd/fanin/cmd_backup_test.go`. Mark: CHANGES (new).
+
+**SQ-14**
+- A telemetry row (`heartbeat`, `hook_progress`, `token_usage`) is written in a quiet transaction: it appends no
+  event, keeps the event seq and does not signal `Changed`. A quiet transaction refuses an event, a row of an
+  unknown kind is `model.ErrUnknownValue`. A headless call's token reading (pick, plan, review, arbiter) is a
+  `token_usage` telemetry row with label, model and counts, never an event.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
+
+**SQ-15**
+- `PruneTelemetry(before)` rolls every telemetry row older than `before` into `telemetry_daily` (per UTC day: the
+  liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows, in one
+  transaction. Newer rows stay; a later pass adds to an existing day. Events are never deleted.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
+
+**SQ-16**
+- A retention pass that fails returns the error and rolls back: every telemetry row stays and no daily sum is
+  written.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
+
+**SQ-17**
+- Migration 0039 moves the `progress` events `hook` and `heartbeat` and every `token_usage` event into `telemetry`
+  (time, project, task, run kept; a moved `token_usage` keeps its summary line as `detail`). Every other event stays
+  with its seq; the gaps stay and nothing renumbers.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`, `internal/store/budgetcheck_test.go`.
+  Mark: CHANGES (new).

@@ -8,8 +8,23 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
+
+// kinds lists the kinds of e's telemetry rows of task t1.
+func (e *env) kinds(t *testing.T) []model.TelemetryKind {
+	t.Helper()
+	rows, err := e.st.TaskTelemetry(context.Background(), "t1")
+	if err != nil {
+		t.Fatalf("TaskTelemetry: %v", err)
+	}
+	var out []model.TelemetryKind
+	for _, r := range rows {
+		out = append(out, r.Kind)
+	}
+	return out
+}
 
 // details lists the details of e's events of typ.
 func (e *env) details(t *testing.T, typ model.EventType) []string {
@@ -41,8 +56,46 @@ func TestHook(t *testing.T) {
 		if ans := e.hook(t, tool); ans.Block {
 			t.Errorf("answer = %+v, want no block", ans)
 		}
-		if diff := cmp.Diff([]string{model.ProgressHook, model.ProgressHook}, e.details(t, model.EventProgress)); diff != "" {
+		want := []model.TelemetryKind{model.TelemetryHookProgress, model.TelemetryHookProgress}
+		if diff := cmp.Diff(want, e.kinds(t)); diff != "" {
+			t.Errorf("telemetry (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("OB-15_heartbeat_writes_telemetry_no_event_and_no_change", func(t *testing.T) {
+		e := newEnv(t)
+		e.hook(t, faninmcp.Hook{Event: faninmcp.HookTool})
+		changed := e.st.Changed()
+		e.clk.Advance(HookEvery)
+		e.hook(t, faninmcp.Hook{Event: faninmcp.HookTool})
+		e.clk.Advance(HookEvery / 2)
+		e.hook(t, faninmcp.Hook{Event: faninmcp.HookTool})
+		select {
+		case <-changed:
+			t.Error("a heartbeat signalled a store change, which wakes the scheduler and the SSE stream")
+		default:
+		}
+		if got := e.events(t, model.EventProgress); len(got) != 0 {
+			t.Errorf("progress events = %+v, want none", got)
+		}
+		if got := e.kinds(t); len(got) != 2 {
+			t.Errorf("telemetry = %v, want two hook heartbeats", got)
+		}
+	})
+
+	t.Run("OB-15_heartbeat_of_a_stalled_run_is_an_event", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, "r2", model.RunStalled, "stalled: quiet")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e.hook(t, faninmcp.Hook{Event: faninmcp.HookTool})
+		if diff := cmp.Diff([]string{model.ProgressHook}, e.details(t, model.EventProgress)); diff != "" {
 			t.Errorf("progress (-want +got):\n%s", diff)
+		}
+		if got := e.kinds(t); len(got) != 0 {
+			t.Errorf("telemetry = %v, want none; the event moves the run back", got)
 		}
 	})
 
@@ -98,7 +151,8 @@ func TestHook(t *testing.T) {
 				if !errors.Is(err, tc.want) {
 					t.Fatalf("Hook = %v, want %v", err, tc.want)
 				}
-				if got := len(e.events(t, model.EventProgress)) + len(e.events(t, model.EventWorkerStopped)); got != 0 {
+				if got := len(e.events(t, model.EventProgress)) + len(e.events(t, model.EventWorkerStopped)) +
+					len(e.kinds(t)); got != 0 {
 					t.Errorf("%d events recorded, want none", got)
 				}
 			})

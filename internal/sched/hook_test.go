@@ -16,9 +16,14 @@ import (
 // quietIgnored is logged when a hooked run's quiet pane is not taken as a stall.
 const quietIgnored = "quiet pane ignored"
 
-// beat appends the progress event the worker's hooks send for a tool call.
+// beat records a worker heartbeat: a tool-call beat is telemetry (OB-16), any other detail a progress event.
 func (h *harness) beat(run model.Run, detail string) {
 	h.t.Helper()
+	if detail == model.ProgressHook {
+		h.telemetry(run, model.TelemetryHookProgress)
+		h.quiet()
+		return
+	}
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail})
