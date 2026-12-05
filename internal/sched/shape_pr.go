@@ -42,7 +42,7 @@ const (
 const (
 	// ReviewNudges is how many review reds of one run get a nudge; the next one pauses the task.
 	ReviewNudges = 3
-	// ConflictNudges is how many conflicts of one task get a nudge; the next one pauses the task.
+	// ConflictNudges is how many conflicts of one task are nudged before the PR is read again to confirm the conflict.
 	ConflictNudges = 1
 )
 
@@ -328,9 +328,13 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			return err
 		}
 		if n >= ConflictNudges {
-			s.d.Stats.NudgeAvoided()
-			return s.toOwner(ctx, p, run, model.TaskPaused, fmt.Sprintf("%s; still conflicting after %d nudge; "+
-				"merge origin/%s by hand", paused, n, p.Base))
+			stale, err := s.staleConflict(ctx, p, run, pr)
+			if err != nil {
+				return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+			}
+			if stale {
+				return s.repoll(ctx, p, run, pr, paused+"; conflict not confirmed")
+			}
 		}
 		name = prompt.NudgeConflict
 	}

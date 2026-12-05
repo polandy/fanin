@@ -40,6 +40,22 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
+	t.Run("CF-6_a_branch_behind_the_base_does_not_hold_it_and_a_garbled_count_is_an_error", func(t *testing.T) {
+		for _, tc := range []struct {
+			out     string
+			want    bool
+			wantErr bool
+		}{{"0\n", true, false}, {"3\n", false, false}, {"x\n", false, true}} {
+			r := testutil.NewRecordingRunner(t)
+			r.Expect(git("fetch", "origin", p.Base, branchA1), testutil.Reply{})
+			r.Expect(git("rev-list", "--count", "origin/"+branchA1+"..origin/"+p.Base), testutil.Reply{Stdout: tc.out})
+			got, err := GitBranchWork{Runner: r}.ContainsBase(t.Context(), p, treeA1, branchA1)
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("ContainsBase(count %q) = %v, %v; want %v, error %v", tc.out, got, err, tc.want, tc.wantErr)
+			}
+		}
+	})
+
 	t.Run("AW-36_a_failed_push_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{Stdout: " M parse.go\n"})

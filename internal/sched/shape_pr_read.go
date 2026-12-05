@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -56,4 +57,37 @@ func issueRef(res model.Result) string {
 		return res.IssueURL
 	}
 	return "#" + strconv.Itoa(res.Issue)
+}
+
+// staleConflict reads the PR again and reports a conflict that is not confirmed: the forge no longer says
+// CONFLICTING (it recomputes lazily), or the branch already holds the base head. Without a gate forge or a
+// BaseContainers the forge's answer alone decides.
+func (s *Scheduler) staleConflict(ctx context.Context, p config.Project, run model.Run, pr int) (bool, error) {
+	if s.d.Gates == nil {
+		return false, nil
+	}
+	r, target, err := s.d.Gates.For(ctx, p, pr)
+	if err != nil {
+		return false, err
+	}
+	fresh, err := r.PR(ctx, target.Repo, target.Number)
+	if err != nil {
+		return false, fmt.Errorf("sched: read #%d again: %w", pr, err)
+	}
+	if fresh.Mergeable != forge.MergeableConflicted {
+		return true, nil
+	}
+	bc, ok := s.d.Branches.(BaseContainers)
+	if !ok {
+		return false, nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	tree, hasTree := WorktreeOf(p, task, run.Hint)
+	if !hasTree {
+		return false, nil
+	}
+	return bc.ContainsBase(ctx, p, tree, fresh.HeadBranch)
 }
