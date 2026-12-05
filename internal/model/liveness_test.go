@@ -46,7 +46,7 @@ func TestEvaluate(t *testing.T) {
 				Detail: waitsCeiling, Action: resolveParked}}},
 		{name: "WD-14_an_active_pr_is_a_live_self_reason", in: LivenessInput{Ready: ready, Limits: lim, Open: []OpenPR{act}},
 			want: []Skip{{Task: "a2", Kind: SkipActivePR, Class: ReasonSelf, Event: eventMergeA1, Live: true,
-				Detail: waitsA1, Action: mergeA1}}},
+				Detail: waitsA1, Action: mergeA1, Wait: act}}},
 		{name: "WD-14_a_ceiling_of_owner_parks_with_no_question_is_a_deadlock", dead: true,
 			in: LivenessInput{Ready: ready, Limits: lim, Open: []OpenPR{park("a1", 7, UnparkOwner), park("a3", 8, UnparkOwner)}},
 			want: []Skip{{Task: "a2", Kind: SkipParkedCeiling, Class: ReasonOwner,
@@ -94,7 +94,7 @@ func TestEvaluate(t *testing.T) {
 			Ready: []Task{{ID: "a2", Shape: ShapePR}, {ID: "a3", Shape: ShapePR, PR: 7}}, Limits: lim,
 			Open: []OpenPR{act}},
 			want: []Skip{{Task: "a2", Kind: SkipActivePR, Class: ReasonSelf, Event: eventMergeA1, Live: true,
-				Detail: waitsA1, Action: mergeA1}}, go_: true},
+				Detail: waitsA1, Action: mergeA1, Wait: act}}, go_: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

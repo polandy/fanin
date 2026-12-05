@@ -1,0 +1,197 @@
+package model
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
+
+// WaitKind names why a queued task does not start (SCENARIOS UI-R15).
+type WaitKind string
+
+// The wait kinds.
+const (
+	WaitActivePR      WaitKind = "active_pr"
+	WaitParkedCeiling WaitKind = "parked_ceiling"
+	WaitProjectPaused WaitKind = "project_paused"
+	WaitHold          WaitKind = "hold"
+	WaitSlotsBusy     WaitKind = "slots_busy"
+	WaitPredecessor   WaitKind = "predecessor"
+	WaitOwnerQuestion WaitKind = "owner_question"
+	WaitFixLane       WaitKind = "fix_lane"
+)
+
+// Waiting is the reason one queued task waits: a kind, a short line for a row and the full text for the detail.
+type Waiting struct {
+	Kind  WaitKind
+	Short string
+	Text  string
+	// Root is the task a chain member finally waits for; empty for the other kinds.
+	Root TaskID
+}
+
+// WaitInput is what WaitingOf reads about the project of a queued task.
+type WaitInput struct {
+	// Open are the open tasks, by ID; Done holds the IDs of the done ones.
+	Open map[TaskID]Task
+	Done map[TaskID]bool
+	// Skips are the pile-up and hold skips of the queued tasks (see Evaluate).
+	Skips map[TaskID]Skip
+	// Asked holds the tasks with an open owner question.
+	Asked map[TaskID]bool
+	// Started holds the queued tasks that already have a run.
+	Started map[TaskID]bool
+	// Paused is true while the project is paused; Slots of MaxParallel are used.
+	Paused      bool
+	Slots       int
+	MaxParallel int
+	// ActiveLimit is max_active_prs of the project.
+	ActiveLimit int
+}
+
+// WaitingOf says why queued task t does not start, in the order the scheduler's rules apply: its predecessors, an
+// open question, a paused project, the PR limits and holds (Admit, Evaluate), the fix lane, then the slots. It reports
+// false when nothing holds t back, so the next tick starts it.
+func WaitingOf(t Task, in WaitInput) (Waiting, bool) {
+	if t.State != TaskQueued {
+		return Waiting{}, false
+	}
+	if w, ok := waitingOnChain(t, in); ok {
+		return w, true
+	}
+	return ownWaiting(t, in)
+}
+
+// ownWaiting is WaitingOf without the predecessors.
+func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
+	switch sk, skipped := in.Skips[t.ID]; {
+	case in.Asked[t.ID]:
+		return Waiting{Kind: WaitOwnerQuestion, Short: "waits for your answer", Text: "waits for your answer"}, true
+	case in.Paused:
+		return Waiting{Kind: WaitProjectPaused, Short: "project paused",
+			Text: "project paused: resume it to start queued tasks"}, true
+	case skipped:
+		return skipWaiting(sk, in), true
+	}
+	if id, busy := fixLaneHolder(t, in); busy {
+		return Waiting{Kind: WaitFixLane, Short: "after fix task " + string(id),
+			Text: fmt.Sprintf("waits for fix task %s: the fix lane runs one at a time", id)}, true
+	}
+	if !t.FixLane && in.MaxParallel > 0 && in.Slots >= in.MaxParallel {
+		return Waiting{Kind: WaitSlotsBusy, Short: fmt.Sprintf("all %d slots busy", in.MaxParallel),
+			Text: fmt.Sprintf("all %d slots busy: starts when a worker finishes", in.MaxParallel)}, true
+	}
+	return Waiting{}, false
+}
+
+func skipWaiting(sk Skip, in WaitInput) Waiting {
+	switch sk.Kind {
+	case SkipActivePR:
+		limit := "one open PR per project"
+		if in.ActiveLimit > 1 {
+			limit = fmt.Sprintf("at most %d open PRs per project", in.ActiveLimit)
+		}
+		return Waiting{Kind: WaitActivePR, Short: "waits on PR " + sk.Wait.Label(),
+			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit)}
+	case SkipParkedCeiling:
+		return Waiting{Kind: WaitParkedCeiling, Short: "parked PRs at the ceiling", Text: sk.Detail}
+	}
+	return Waiting{Kind: WaitHold, Short: "held", Text: sk.Detail}
+}
+
+// waitingOnChain names the root of t's chain when a task in After is not done.
+func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
+	first, ok := openAfter(t, in)
+	if !ok {
+		return Waiting{}, false
+	}
+	root, seen := first, map[TaskID]bool{t.ID: true, first: true}
+	for {
+		rt, open := in.Open[root]
+		if !open || rt.State != TaskQueued {
+			break
+		}
+		next, ok := openAfter(rt, in)
+		if !ok || seen[next] {
+			break
+		}
+		root, seen[next] = next, true
+	}
+	var why string
+	rt, open := in.Open[root]
+	switch {
+	case !open:
+		why = "is canceled"
+	case rt.State == TaskQueued:
+		if w, ok := ownWaiting(rt, in); ok {
+			why = w.Text
+		} else {
+			why = "is queued"
+		}
+	default:
+		why = stateWord(rt.State)
+	}
+	return Waiting{Kind: WaitPredecessor, Root: root, Short: "after " + string(root),
+		Text: fmt.Sprintf("waits for %s, which %s", root, why)}, true
+}
+
+// openAfter returns the first task in t.After that is not done.
+func openAfter(t Task, in WaitInput) (TaskID, bool) {
+	i := slices.IndexFunc(t.After, func(id TaskID) bool { return !in.Done[id] })
+	if i < 0 {
+		return "", false
+	}
+	return t.After[i], true
+}
+
+func stateWord(s TaskState) string {
+	switch s {
+	case TaskRunning:
+		return "is running"
+	case TaskGating:
+		return "is in the gate"
+	case TaskPostMerge:
+		return "is merging"
+	case TaskNeedsOwner:
+		return "waits for your answer"
+	case TaskPaused:
+		return "is paused"
+	case TaskFailed:
+		return "failed"
+	}
+	return "is " + string(s)
+}
+
+// fixLaneHolder is the fix-lane task that keeps fix task t waiting: the lane holds one started task at a time (CH-8).
+func fixLaneHolder(t Task, in WaitInput) (TaskID, bool) {
+	if !t.FixLane {
+		return "", false
+	}
+	var ids []TaskID
+	for id, o := range in.Open {
+		if !o.FixLane || id == t.ID || o.Project != t.Project || o.State.Terminal() || o.State == TaskPostMerge {
+			continue
+		}
+		if o.State != TaskQueued || in.Started[id] {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return "", false
+	}
+	return slices.MinFunc(ids, cmp.Compare[TaskID]), true
+}
+
+// WhyNothingStarts is the one line of a project whose ready tasks all wait while no worker runs; empty when a worker
+// runs, no task is ready or a ready task has no reason (it starts on the next tick). ready holds the reason of each
+// ready task.
+func WhyNothingStarts(ready []Waiting, worker bool) string {
+	if worker || len(ready) == 0 {
+		return ""
+	}
+	noun := "tasks wait"
+	if len(ready) == 1 {
+		noun = "task waits"
+	}
+	return fmt.Sprintf("%d ready %s, none starts: %s", len(ready), noun, ready[0].Text)
+}
