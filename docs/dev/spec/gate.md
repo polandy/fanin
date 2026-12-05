@@ -149,7 +149,7 @@ reached while a required check was never posted, GH-20). A conflict wins over fa
 `gate.DocsOnly(files)`: the list is non-empty and every path starts with `docs/` or ends in `.md`, except any
 `CLAUDE.md` and anything under a `.claude/` directory, which count as code.
 
-## Waits (SCENARIOS GH-6, GH-7, GH-20, GT-4)
+## Waits (SCENARIOS GH-6, GH-7, GH-20, GH-29, GT-4)
 
 `gate.NewWatcher(reader, clock, limits, project, task, target)` runs one task's gate with the `gate` limits of the
 project config. `Turn(ctx, timers, state)` reads once and returns a `Step`: a final result, a final error, or a
@@ -160,7 +160,7 @@ timer is due; every turn counts.
 
 | Case | Timer | Limit | Then |
 |---|---|---|---|
-| Read failed | `gate_retry`, 60 s | 3 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
+| Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |

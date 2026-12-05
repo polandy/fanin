@@ -37,7 +37,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-6**
 - Given: the gate itself fails or prints nothing.
-- Then: retry 3× at 60 s, then `ERROR: gate unreachable`. Nobody is nudged.
+- Then: retry with doubling backoff (60 s, 2 min, 4 min, 8 min; 5 reads in all), then `ERROR: gate unreachable`.
+  Nobody is nudged.
 - Source: `loop.sh:193-203`. Test: `loop.sh#34`. Mark: PARITY.
 
 **GH-7**
@@ -239,9 +240,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-28**
 - Given: the first read of a reported PR's head (before the gate) fails.
 - Then: a transient error (`forge.ErrNetwork`: transport failure, HTTP 5xx, gh's `GraphQL: Something went wrong while
-  executing your query`) reads the head again after 60 s on the injected clock, at most 3 reads in all; the last error
+  executing your query`) reads the head again on the injected clock with doubling backoff (60 s, 2 min, …), at most 5 reads in all; the last error
   then goes to `needs_owner`. A permanent error (`forge.ErrAuth`, `forge.ErrNotFound`, anything unclassified) goes to
   `needs_owner` at once. Only the forge API read is repeated, never CI checks or tests. The reconcile pass never disarms the retry timer of
   a reported run.
 - Source: owner addition 2026-12-05 (#257). Test: `internal/sched/shape_pr_test.go`,
   `internal/sched/shape_pr_gap_test.go`, `internal/forge/github/read_test.go`. Mark: CHANGES.
+
+**GH-29**
+- Given: the changed-files read of a green PR (merge policy `go`) fails.
+- Then: a transient error (`forge.ErrNetwork`) gates the task again with the GH-28 doubling backoff, at most 5 reads
+  in all; the last error then goes to `needs_owner`. A permanent error goes to `needs_owner` at once.
+- Source: owner addition 2026-12-05 (#421). Test: `internal/sched/merge_policy_test.go`. Mark: CHANGES.
