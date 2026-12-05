@@ -7,7 +7,7 @@ COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
 .PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
-	check-file-size docs-check skills-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
+	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
 # The local CI mirror: green before every push.
@@ -18,7 +18,7 @@ fast: fmt-check vet lint
 ci-lint: fast
 ci-test: build test test-shuffle
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test ui-unit check-no-sleeps check-file-size docs-check skills-check vendor-check \
+ci-checks: shell-check workflow-lint script-test ui-unit check-no-sleeps check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking
 ci: fast ci-checks ci-test ci-coverage
 
@@ -88,6 +88,10 @@ docs-check:
 
 skills-check:
 	scripts/check-skills.sh
+
+# The committed skills and settings equal source plus overlay (docs/dev/claude-shared.md).
+claude-shared-check:
+	scripts/claude-shared.sh check shared/claude .claude/overlay .claude
 
 private-check:
 	scripts/check-private-data.sh
