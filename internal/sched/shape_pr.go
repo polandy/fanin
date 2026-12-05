@@ -143,32 +143,6 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	return s.scopeOrGate(ctx, p, run, task, pr, head)
 }
 
-// adoptHead records the PR's head as the run's branch and, when the run had another branch and the next run's
-// worktree would not be on the head, as the task's, so a worker that opened its PR from a new branch is resumed there (SCENARIOS GH-31).
-func (s *Scheduler) adoptHead(ctx context.Context, p config.Project, run model.Run, task model.Task, head string) error {
-	setRun := run.Branch != head
-	tree, ok := treeOf(p, task, run.Hint)
-	setTask := ok && task.Branch == "" && run.Branch != "" && tree.Branch != head
-	if !setRun && !setTask {
-		return nil
-	}
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if setRun {
-			if err := tx.SetRunBranch(ctx, run.ID, head); err != nil {
-				return err
-			}
-		}
-		if setTask {
-			return tx.SetTaskBranch(ctx, task.ID, head)
-		}
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("sched: adopt the head of %s: %w", run.ID, err)
-	}
-	return nil
-}
-
 // headClaim names why the PR may not be gated for run, or "" when its head may be adopted as the run's branch. A task that
 // continues a branch or PR accepts only that one (SCENARIOS GH-15).
 func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
