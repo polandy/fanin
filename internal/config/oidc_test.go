@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-const oidcYAML = "oidc:\n  issuer: https://id.example.com\n  client_id: fanin\n" +
+const oidcYAML = "oidc:\n  issuer: https://id.example.com\n  client_id: fanin-web\n" +
 	"  client_secret_file: /etc/fanin/oidc-secret\n  redirect_url: https://fanin.example.com/auth/callback\n"
 
 func TestOIDC(t *testing.T) {
@@ -21,7 +21,7 @@ func TestOIDC(t *testing.T) {
 	t.Run("UI-R06_block_is_read", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + oidcYAML +
 			"  allowed_subjects: [abc]\n  allowed_emails: [a@example.com]\n"}))
-		want := &OIDC{Issuer: "https://id.example.com", ClientID: "fanin", ClientSecretFile: "/etc/fanin/oidc-secret",
+		want := &OIDC{Issuer: "https://id.example.com", ClientID: "fanin-web", ClientSecretFile: "/etc/fanin/oidc-secret",
 			RedirectURL: "https://fanin.example.com/auth/callback", AllowedSubjects: []string{"abc"},
 			AllowedEmails: []string{"a@example.com"}}
 		if diff := cmp.Diff(want, cfg.OIDC); diff != "" {
