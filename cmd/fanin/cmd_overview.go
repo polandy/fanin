@@ -93,7 +93,7 @@ func renderBoard(b wire.BoardProject) string {
 		for i := range ideas {
 			ideas[i].State = ""
 		}
-		section("backlog", len(ideas), taskLines(ideas))
+		section(string(model.TaskBacklog), len(ideas), taskLines(ideas))
 	}
 	return sb.String()
 }
