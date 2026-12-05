@@ -60,8 +60,10 @@ async function open(browser, daemon, viewport = { width: 1280, height: 700 }, ex
 
 const pos = (page) => page.locator('#review .pos').innerText();
 const cardKey = (page) => page.locator('#review .rcard').getAttribute('data-key');
-const segs = (page) => page.locator('#review .bar button').evaluateAll((bs) => bs.map((b) => b.className.replace('seg', '').trim()));
+const segs = (page) => page.locator('#review .bar i').evaluateAll((bs) => bs.map((b) => b.className.replace('seg', '').trim()));
 const refresh = (page) => page.evaluate(() => refresh());
+// walk moves the review to item n (0-based) with the keys; the progress dots are no buttons.
+const walk = async (page, n) => { while ((await pos(page)) !== (n + 1) + ' of 7') await page.keyboard.press('j'); };
 
 test('UI-15 the Needs you review mode', async (t) => {
   const daemon = await stubDaemon();
@@ -109,6 +111,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.strictEqual((await segs(page))[0], 'later');
       // answer q1 (key 1), then everything after it is acted on or put off until the end
       await page.keyboard.press('1');
+      await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.querySelector('#review .rcard').dataset.key === 'go:rdy');
       for (let i = 0; i < 4; i++) await page.keyboard.press('l');
       await page.waitForFunction(() => document.querySelector('#review .rcard').dataset.key === 'paused:z');
@@ -141,7 +144,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       daemon.world.snap.holds.push({ id: 'h2', project: 'p', kind: 'merge', reason: 'merge held', created_at: at(1) });
       await refresh(page);
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '2 of 8');
-      assert.strictEqual((await page.locator('#review .bar button').count()), 8);
+      assert.strictEqual((await page.locator('#review .bar i').count()), 8);
       assert.strictEqual(await cardKey(page), 'q:q1');
     } finally { await context.close(); }
   });
@@ -163,15 +166,15 @@ test('UI-15 the Needs you review mode', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('keys: go needs a second press, the progress bar jumps, o shows in the pipeline, Esc restores the view', async () => {
+  await t.test('keys: go needs a second press, the keys walk the queue, o shows in the pipeline, Esc restores the view', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('#needs-btn').click();
-      await page.locator('#review .bar button').nth(2).click();
+      await walk(page, 2);
       assert.strictEqual(await cardKey(page), 'go:rdy');
       await page.keyboard.press('g');
       assert.deepStrictEqual(daemon.posts, [], 'the first g sends nothing');
-      assert.match(await page.locator('#review .now button.go').innerText(), /Confirm/);
+      assert.match(await page.locator('#review .rmain button.go').innerText(), /Confirm/);
       await page.keyboard.press('g');
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '4 of 7');
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/rdy/go']);
@@ -196,7 +199,7 @@ test('UI-15 the Needs you review mode', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('#needs-btn').click();
-      await page.locator('#review .bar button').nth(4).click();
+      await walk(page, 4);
       assert.strictEqual(await cardKey(page), 'dead:dw');
       await page.keyboard.press('1');
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '6 of 7');
@@ -205,6 +208,8 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.strictEqual(daemon.posts.length, 1, 'lift needs a second press');
       await page.keyboard.press('1');
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '7 of 7');
+      await page.keyboard.press('1');
+      assert.strictEqual(daemon.posts.length, 2, 'project resume needs a second press');
       await page.keyboard.press('1');
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '1 of 7');
       assert.deepStrictEqual(daemon.posts, [

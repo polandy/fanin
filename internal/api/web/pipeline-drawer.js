@@ -3,15 +3,11 @@
 // reflows the graph. The owner actions are the same POSTs the inbox and board send.
 
 const DRAWER_PAD = 16;
-const DRAWER_ARMED_GO = 'go:';
-const DRAWER_ARMED_LIFT = 'lift:';
-const DRAWER_ARMED_CANCEL = 'cancel:';
 const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
 const DRAWER_STAGE_OF = { owner: 'running' };
 
 let pipeSel = null;
 let pipeSaved = null;
-let pipeArmed = '';
 let pipeActing = '';
 let pipeTasks = new Map();
 
@@ -24,7 +20,7 @@ function pipeSelect(id) {
     pipeSaved = { left: pipe.scrollLeft, x: window.scrollX, y: window.scrollY, zoom: pipe.dataset.zoom };
   }
   pipeSel = id;
-  pipeArmed = '';
+  confirmDisarm();
   renderDrawer();
   pipeReveal(id);
 }
@@ -34,7 +30,7 @@ function pipeClose() {
   const saved = pipeSaved;
   pipeSel = null;
   pipeSaved = null;
-  pipeArmed = '';
+  confirmDisarm();
   renderDrawer();
   const pipe = document.getElementById('pipe');
   if (saved && pipe && pipe.dataset.zoom === saved.zoom) {
@@ -69,16 +65,6 @@ function pipeHolds(t) {
   return snap.holds.filter((h) => h.project === t.project && (h.fix_task === t.id || (t.state === 'post_merge' && h.kind === 'merge')));
 }
 
-// pipeArm turns an action into a two-click one: the first click arms it, the second sends it.
-function pipeArm(key, send) {
-  return () => {
-    if (pipeArmed === key) { pipeArmed = ''; send(); return; }
-    pipeArmed = key;
-    renderDrawer();
-    if (review) renderReview();
-  };
-}
-
 // pipeDo runs an owner action; review mode reads the label to say what resolved the item.
 async function pipeDo(label, fn) {
   pipeActing = label;
@@ -88,22 +74,21 @@ async function pipeDo(label, fn) {
   return ok;
 }
 
+// pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
+function pipeNextQuestion(doneTask) {
+  const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
+  if (next) pipeSelect(next.task_id); else pipeClose();
+}
+
+// pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
 function pipeQuestion(q) {
-  if (superseded(q)) return [el('p', { class: 'qtext' }, q.question), supersededNote()];
-  const opts = q.options.map((o, i) => el('button', {
-    class: 'opt' + (i + 1 === q.recommended ? ' recommended' : ''),
-    onclick: async (ev) => {
-      const buttons = ev.target.closest('.now').querySelectorAll('button');
-      buttons.forEach((b) => { b.disabled = true; });
-      if (!(await pipeDo('answered', () => answer(q, String(i + 1))))) buttons.forEach((b) => { b.disabled = false; });
-    },
-  }, (i + 1) + ') ' + o.label + (i + 1 === q.recommended ? ' (recommended)' : ''), o.description ? el('small', {}, o.description) : null));
-  const free = q.allow_text ? el('form', { class: 'free', onsubmit: (ev) => {
-    ev.preventDefault();
-    const text = ev.target.elements.text.value.trim();
-    if (text) pipeDo('answered', () => answer(q, text));
-  } }, el('input', { name: 'text', placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit' }, 'Send')) : null;
-  return [el('p', { class: 'qtext' }, q.question), el('div', { class: 'options' }, opts), free, ...questionNote(q)];
+  if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
+  const ui = answerUI(q, async (text) => {
+    const ok = await pipeDo('answered', () => answer(q, text));
+    if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
+    return ok;
+  });
+  return { parts: [el('p', { class: 'qtext' }, q.question), ...ui.nodes, ...questionNote(q)], acts: ui.send ? [ui.send] : [] };
 }
 
 // HEAD_CHARS is the length a commit id is cut to.
@@ -124,13 +109,14 @@ function pipeNow(t, ps) {
   const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
   const parts = [];
   const acts = [];
+  const dz = [];
   if (q) {
-    parts.push(...pipeQuestion(q));
+    const ui = pipeQuestion(q);
+    parts.push(...ui.parts);
+    acts.push(...ui.acts);
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
-    acts.push(el('button', { class: 'go' + (pipeArmed === DRAWER_ARMED_GO + t.id ? ' armed' : ''),
-      onclick: pipeArm(DRAWER_ARMED_GO + t.id, () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go'))) },
-    pipeArmed === DRAWER_ARMED_GO + t.id ? 'Confirm go' : 'Go'));
+    acts.push(confirmButton('go:' + t.id, 'Go', 'Confirm go', () => pipeDo('go sent', () => post('/tasks/' + encodeURIComponent(t.id) + '/go')), 'go'));
   } else if (ps === 'fixing') {
     parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
@@ -141,10 +127,7 @@ function pipeNow(t, ps) {
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
     acts.push(el('button', { class: 'resume', onclick: () => pipeDo('resumed', () => post('/tasks/' + encodeURIComponent(t.id) + '/resume')) }, 'Resume'));
     if (t.state === 'failed') {
-      const key = DRAWER_ARMED_CANCEL + t.id;
-      acts.push(el('button', { class: 'danger' + (pipeArmed === key ? ' armed' : ''),
-        onclick: pipeArm(key, () => pipeDo('cancelled', () => post('/tasks/' + encodeURIComponent(t.id) + '/cancel'))) },
-      pipeArmed === key ? 'Confirm cancel' : 'Cancel task'));
+      dz.push(confirmButton('cancel:' + t.id, 'Cancel task', 'Confirm cancel', () => pipeDo('cancelled', () => post('/tasks/' + encodeURIComponent(t.id) + '/cancel')), 'danger'));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
@@ -162,12 +145,11 @@ function pipeNow(t, ps) {
     parts.push(el('p', {}, el('b', {}, 'Done.')));
   }
   for (const h of pipeHolds(t)) {
-    const key = DRAWER_ARMED_LIFT + h.id;
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
-    acts.push(el('button', { class: 'lift' + (pipeArmed === key ? ' armed' : ''),
-      onclick: pipeArm(key, () => pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift'))) }, pipeArmed === key ? 'Confirm lift' : 'Lift hold'));
+    acts.push(liftButton(h));
   }
-  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null);
+  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
+    dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 
 function pipeStages(stage) {
@@ -180,7 +162,7 @@ function pipeStages(stage) {
 function renderDrawer() {
   const drawer = document.getElementById('drawer');
   const pipe = document.getElementById('pipe');
-  if (route().view !== 'pipeline') { pipeSel = null; pipeSaved = null; pipeArmed = ''; }
+  if (route().view !== 'pipeline') { pipeSel = null; pipeSaved = null; confirmDisarm(); }
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);

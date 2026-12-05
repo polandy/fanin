@@ -107,8 +107,8 @@
   close button or Escape) restores the exact scroll from before it opened. The drawer's "Now" box explains the
   node's state and offers the owner actions through the existing owner API: an open question's options and free
   text (answer with `question_id` and `revision`), go on a ready PR, lift on the hold a task is the fix for or a
-  held merge, and resume on a failed or paused task, cancel on a failed one. Go, lift and cancel send nothing on the first click; the
-  second click confirms.
+  held merge, and resume on a failed or paused task, cancel on a failed one. Go, lift and cancel use the one confirmation (UI-R07).
+  Cancel sits apart from Resume.
 - Source: concept "Detail panel". Test: `scripts/render/drawer.test.js` (a real browser against a stub daemon, the `render` CI job). Mark: CHANGES (new).
 
 **UI-15**
@@ -118,25 +118,26 @@
   run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
   owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
   item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
-  until the end; the progress bar has one clickable segment per item (done, later, current, pending); the end state
+  until the end; progress is the text "3 of 8" and one dot per item (done, later, current, pending), the dots are no buttons; the end state
   is "Nothing needs you", "All done · n handled" or "Done for now · n handled · m left for later" with a button that
   reopens the later items. An item that vanishes on a refresh is shown as "Resolved elsewhere", new items append,
   and the position never changes by itself. Keys: `j` `→` `↓` `n` next, `k` `←` `↑` `p` previous, `1`-`9` the
-  numbered option or action, `g` go (second press confirms), `l` later, `o` show in the pipeline, `Esc` leave
-  (Enter too at the end); a horizontal swipe moves on touch. Leaving restores the view underneath unchanged.
+  numbered option or action, `g` go (second press confirms), `l` later, `o` open the task in the pipeline, `Esc` leave
+  (Enter too at the end); a digit on an answer only selects it and Enter sends it; a horizontal swipe moves on touch,
+  but not when it starts within 30 px of the screen edge. Leaving restores the view underneath unchanged.
 - Source: concept "Review mode". Test: `scripts/render/review.test.js` (a real browser against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
 **UI-16**
 - At a phone width (860 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
   most urgent project first (needs you, then stuck, then moving), only the first card open. The card header is one
   tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
-  stuck, moving, queued and done. An open card shows the hold, lock and pause banners with their actions, each chain
+  stuck, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
   as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
-  "n done · show". A row carries the title, state pill and PR number; the reason, the "blocks n" count and the inline
-  action only when the task waits for the owner or is stuck. Tapping a row opens the detail as a bottom sheet over a
+  "n done · show". A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
+  Its one button opens the detail (UI-R07) as a bottom sheet over a
   dimmed backdrop (tap closes it) whose actions are pinned full-width at the bottom. A fixed tab bar with Needs you
   (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
-  least 44 px high. The review mode works at that width with big Previous, Later and Next buttons. Widening the
+  least 44 px high. The review mode works at that width with the main action full width over Later and Open task. Widening the
   window switches back to the desktop graph.
 - Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
@@ -183,3 +184,19 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C1 part 2, E1 option b, U11, A6), phone review M21, decision E-M5.
   Test: `internal/api/oidc_test.go` (`TestUIR06*`), `internal/config/oidc_test.go`, `cmd/fanind/oidc_test.go`,
   `scripts/render/auth.test.js`. Mark: CHANGES (new, breaking for unauthenticated readers).
+
+**UI-R07**
+- One confirmation and one answer pattern in every view (inbox, board, drawer, sheet, review). Go (merge), Cancel,
+  hold Lift and project Resume send nothing on the first click: the button arms, says "Confirm <action> · 4s" and
+  counts down, the second click within 4 seconds sends it, and after 4 seconds (or on any other arm, selection or
+  navigation) it disarms. Lift and project Resume name their effect in the button ("Lift hold · 18 tasks start"). Answers:
+  with a mouse an option is one click; with a keyboard a digit only selects and Enter sends; on touch
+  (`pointer: coarse`) the options are radios with the recommended one preselected and labelled, and a footer button
+  "Send: <choice>" sends. After an answer the sheet opens the next open question, review advances. Lists and
+  banners never act: a phone row has one 44 px button on the right that only navigates and says where (Answer,
+  Review, Open); the banners' one button opens the item. Lift and Resume are in the detail footer, the hold detail
+  links its fix task with state and age, Cancel never sits next to Resume. The review footer is two rows (main
+  action full width; Later and Open task) and a swipe from the screen edge pages nothing.
+- Source: the phone review of 2026-12-02 (one confirmation, select-then-send, one-button rows). Test:
+  `scripts/render/confirm.test.js` (injected clock, a real browser against a stub daemon), `drawer.test.js`,
+  `review.test.js`, `phone.test.js`. Mark: CHANGES (new).

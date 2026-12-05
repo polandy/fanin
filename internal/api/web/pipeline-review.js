@@ -7,7 +7,7 @@ const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
 const REVIEW_DEAD_STATES = ['failed', 'canceled'];
 const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
-const REVIEW_ARMED_HOLD = 'rlift:';
+const REVIEW_EDGE_PX = 30;
 
 let review = null;
 
@@ -59,10 +59,12 @@ function reviewSync() {
   for (const l of live.values()) review.items.push({ ...l, status: 'pending', gone: false, label: '' });
 }
 
-function reviewOpen() {
+// reviewOpen starts the walk, at the item with key when given, else at the first pending one.
+function reviewOpen(key) {
   review = { items: [], idx: 0, timer: 0 };
   reviewSync();
-  review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending'));
+  const at = key ? review.items.findIndex((i) => i.key === key) : -1;
+  review.idx = at >= 0 ? at : Math.max(0, review.items.findIndex((i) => i.status === 'pending'));
   if (!review.items.length) review.idx = 0;
   document.body.classList.add('reviewing');
   const box = document.getElementById('review');
@@ -71,11 +73,15 @@ function reviewOpen() {
   box.focus();
 }
 
+function reviewOpenAt(key) {
+  if (snap) reviewOpen(key);
+}
+
 function reviewClose() {
   if (!review) return;
   clearTimeout(review.timer);
   review = null;
-  pipeArmed = '';
+  confirmDisarm();
   document.body.classList.remove('reviewing');
   document.getElementById('review').hidden = true;
   document.getElementById('review').replaceChildren();
@@ -84,7 +90,7 @@ function reviewClose() {
 
 function reviewGo(idx) {
   clearTimeout(review.timer);
-  pipeArmed = '';
+  confirmDisarm();
   review.idx = Math.max(0, Math.min(review.items.length, idx));
   renderReview();
 }
@@ -128,6 +134,7 @@ function reviewShow() {
 }
 
 function reviewKbd(label, key) {
+  if (label.dataset.confirm) { label.title = 'Shortcut: ' + key; return; }
   const b = el('kbd', {}, key);
   b.setAttribute('aria-hidden', 'true');
   label.append(b);
@@ -145,24 +152,22 @@ function reviewNow(it) {
   }
   if (it.kind === 'hold') {
     const h = it.hold;
-    const key = REVIEW_ARMED_HOLD + h.id;
     const held = snap.tasks.filter((x) => x.project === h.project && h.kind === 'merge' && x.state === 'post_merge');
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
       el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason),
-      h.fix_task ? el('p', {}, 'Fix task: ' + h.fix_task + (t ? ' (' + t.state + ')' : '') + '.') : null,
+      h.fix_task ? el('p', {}, 'Fix task: ', el('a', { href: '#task/' + encodeURIComponent(h.fix_task) }, h.fix_task),
+        t ? ' · ' + t.state + ' · ' + ageText(t.created_at) + ' old' : ' · not in the snapshot', '.') : null,
       held.length ? el('p', {}, 'Held: ' + held.map((x) => (x.pr ? 'PR #' + x.pr : x.id)).join(', ') + '.') : null,
-      el('div', { class: 'acts' }, el('button', { class: 'lift' + (pipeArmed === key ? ' armed' : ''),
-        onclick: pipeArm(key, () => pipeDo('hold lifted', () => post('/holds/' + encodeURIComponent(h.id) + '/lift'))) },
-      pipeArmed === key ? 'Confirm lift' : 'Lift hold')));
+      el('div', { class: 'acts' }, liftButton(h)));
   }
   if (it.kind === 'paused') {
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
       el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it.'),
-      el('div', { class: 'acts' }, el('button', { class: 'resume',
-        onclick: () => pipeDo('project resumed', () => post('/projects/' + encodeURIComponent(it.project) + '/resume')) }, 'Resume project')));
+      el('div', { class: 'acts' }, resumeProjectButton(it.project)));
   }
   if (!t) {
-    return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...pipeQuestion(it.question));
+    const ui = pipeQuestion(it.question);
+    return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...ui.parts, ui.acts.length ? el('div', { class: 'acts' }, ui.acts) : null);
   }
   return pipeNow(t, Pipeline.pillState(t, pipeTasks));
 }
@@ -181,12 +186,11 @@ function reviewCard(it) {
   }
   const blocks = t ? Pipeline.openDownstream(t.id, pipeTasks).length : 0;
   const now = reviewNow(it);
-  const picks = [...now.querySelectorAll('.opt, .acts button:not(.go):not(.danger)')];
+  const picks = [...now.querySelectorAll('.opt, .acts button:not(.go):not(.danger):not(.send)')];
   picks.forEach((b, i) => { b.dataset.n = String(i + 1); reviewKbd(b, String(i + 1)); });
   const go = now.querySelector('.acts .go');
   if (go) reviewKbd(go, 'g');
-  const ctx = el('div', { class: 'ctx' }, el('span', { class: blocks ? 'warn-text' : 'muted' }, blocks ? 'Blocks ' + blocks + ' open task' + (blocks > 1 ? 's' : '') : 'Blocks nothing'),
-    t ? el('button', { class: 'show', onclick: reviewShow }, 'Show in the pipeline', el('kbd', { 'aria-hidden': 'true' }, 'o')) : null);
+  const ctx = el('div', { class: 'ctx' }, el('span', { class: blocks ? 'warn-text' : 'muted' }, blocks ? 'Blocks ' + blocks + ' open task' + (blocks > 1 ? 's' : '') : 'Blocks nothing'));
   return el('article', { class: 'rcard', 'data-key': it.key }, head, now, ctx);
 }
 
@@ -215,21 +219,25 @@ function renderReview() {
   const refocus = typed && typed === document.activeElement;
   const { items, idx } = review;
   const end = idx >= items.length;
-  const bar = el('div', { class: 'bar', role: 'group', 'aria-label': 'progress' }, items.map((it, i) => el('button', {
-    class: 'seg' + (i === idx && it.status === 'pending' ? '' : ' ' + it.status) + (i === idx ? ' cur' : ''), type: 'button', 'data-key': it.key,
-    'aria-label': 'Item ' + (i + 1) + ': ' + REVIEW_KIND_LABEL[it.kind] + (it.status === 'done' ? ', handled' : it.status === 'later' ? ', later' : ''),
-    onclick: () => reviewGo(i),
-  })));
-  const step = (cls, label, key, fn, disabled) => el('button', { class: cls, type: 'button', disabled, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
-  const foot = el('footer', { class: 'rfoot' },
-    step('rprev', 'Previous', 'k', () => reviewGo(idx - 1), idx === 0),
-    step('rlater', 'Later', 'l', reviewLater, end || items[idx].status === 'done'),
-    step('rnext', 'Next', 'j', () => reviewGo(idx + 1), end));
+  const bar = el('div', { class: 'bar', 'aria-hidden': 'true' }, items.map((it, i) => el('i', {
+    class: 'seg' + (i === idx && it.status === 'pending' ? '' : ' ' + it.status) + (i === idx ? ' cur' : ''), 'data-key': it.key })));
+  const card = end ? reviewEnd() : reviewCard(items[idx]);
+  const cur = end ? null : items[idx];
+  const acts = card.querySelector && card.querySelector('.now .acts');
+  const rmain = el('div', { class: 'rmain' });
+  if (acts) rmain.append(...acts.children);
+  if (acts) acts.remove();
+  const step = (cls, label, key, fn, disabled, aria) => el('button', { class: cls, type: 'button', disabled, 'aria-label': aria || label, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
+  const foot = el('footer', { class: 'rfoot' }, rmain,
+    el('div', { class: 'rsub' }, step('rlater', 'Later', 'l', reviewLater, end || cur.status === 'done'),
+      step('rshow', 'Open task', 'o', reviewShow, end || !cur.task)));
   box.replaceChildren(
     el('header', { class: 'rhead' }, el('h1', {}, 'Needs you'),
+      step('rprev', '‹', 'k', () => reviewGo(idx - 1), idx === 0, 'Previous'),
       el('span', { class: 'pos', 'aria-live': 'polite' }, end ? 'Done' : (idx + 1) + ' of ' + items.length),
+      step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
       el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to the pipeline', onclick: reviewClose }, '×', el('kbd', { 'aria-hidden': 'true' }, 'esc'))),
-    bar, el('div', { class: 'rbody' }, end ? reviewEnd() : reviewCard(items[idx])), foot);
+    bar, el('div', { class: 'rbody' }, card), foot);
   const input = box.querySelector('input[name=text]');
   if (input && draft) { input.value = draft; if (refocus) input.focus(); }
 }
@@ -260,16 +268,22 @@ document.addEventListener('keydown', (ev) => {
     j: 1, n: 1, ArrowRight: 1, ArrowDown: 1, k: -1, p: -1, ArrowLeft: -1, ArrowUp: -1,
   }[ev.key];
   if (act) { ev.preventDefault(); reviewGo(review.idx + act); return; }
-  if (ev.key === 'Enter' && end && !(ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); reviewClose(); return; }
+  const onButton = ev.target.closest && ev.target.closest('button');
+  if (ev.key === 'Enter' && end && !onButton) { ev.preventDefault(); reviewClose(); return; }
   if (end) return;
-  if (ev.key === 'l') reviewLater();
+  if (ev.key === 'Enter' && !onButton) {
+    const picked = document.querySelector('#review .rcard button.opt.picked');
+    if (picked) { ev.preventDefault(); picked.click(); }
+  } else if (ev.key === 'l') reviewLater();
   else if (ev.key === 'o') reviewShow();
   else if (ev.key === 'g') {
-    const go = document.querySelector('#review .now .acts .go');
+    const go = document.querySelector('#review .rmain .go');
     if (go) go.click();
   } else if (/^[1-9]$/.test(ev.key)) {
-    const b = document.querySelector('#review .rcard [data-n="' + ev.key + '"]');
-    if (b && !b.disabled) b.click();
+    const b = document.querySelector('#review [data-n="' + ev.key + '"]');
+    if (!b || b.disabled) return;
+    // A digit on an answer only marks it; Enter sends. Other picks act at once.
+    if (b.matches('button.opt')) { answerPicks.set(b.dataset.qid, Number(ev.key)); renderReview(); } else b.click();
   }
 });
 
@@ -277,7 +291,8 @@ let reviewTouch = null;
 const reviewBox = document.getElementById('review');
 reviewBox.addEventListener('touchstart', (ev) => {
   const t = ev.changedTouches[0];
-  reviewTouch = ev.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+  const edge = t.clientX < REVIEW_EDGE_PX || t.clientX > window.innerWidth - REVIEW_EDGE_PX;
+  reviewTouch = ev.touches.length === 1 && !edge ? { x: t.clientX, y: t.clientY } : null;
 }, { passive: true });
 reviewBox.addEventListener('touchend', (ev) => {
   const start = reviewTouch;

@@ -70,11 +70,11 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       const rows = await page.locator('.mproj[data-project="p"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
       assert.deepStrictEqual([...rows].sort(), ['ask', 'bad', 'down', 'fix', 'rdy']);
       assert.ok(rows.indexOf('down') < rows.indexOf('bad'), 'the task that waits sits above the task it waits for');
-      assert.match(await page.locator('.mrow[data-id="ask"] .act').innerText(), /Answer/);
-      assert.match(await page.locator('.mrow[data-id="rdy"] .act').innerText(), /Review & go/);
-      assert.match(await page.locator('.mrow[data-id="bad"] .act').innerText(), /Resume/);
+      assert.strictEqual(await page.locator('.mrow[data-id="ask"] button').innerText(), 'Answer');
+      assert.strictEqual(await page.locator('.mrow[data-id="rdy"] button').innerText(), 'Review');
+      assert.strictEqual(await page.locator('.mrow[data-id="bad"] button').innerText(), 'Review');
       assert.match(await page.locator('.mrow[data-id="down"] .ms').innerText(), /blocked/);
-      assert.strictEqual(await page.locator('.mrow[data-id="fix"] .act').count(), 0);
+      assert.strictEqual(await page.locator('.mrow[data-id="fix"] .why').count(), 0);
       assert.match(await page.locator('.mrow[data-id="bad"] .ms').innerText(), /blocks 1/);
       assert.strictEqual(await page.locator('.mproj[data-project="p"] .mbanner').count(), 1, 'the CI hold has a banner');
       await page.locator('.mstub').tap();
@@ -97,7 +97,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
   await t.test('a row opens a bottom sheet with the primary action pinned, the backdrop closes it', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('.mrow[data-id="ask"]').tap();
+      await page.locator('.mrow[data-id=\"ask\"] button').tap();
       await page.waitForSelector('#drawer:not([hidden])');
       const sheet = await box(page, '#drawer');
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('drawer')).position), 'fixed');
@@ -109,7 +109,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       await page.locator('#sheet-bg').tap({ position: { x: 10, y: 10 } });
       await page.waitForSelector('#drawer', { state: 'hidden' });
 
-      await page.locator('.mrow[data-id="rdy"]').tap();
+      await page.locator('.mrow[data-id=\"rdy\"] button').tap();
       await page.waitForSelector('#drawer:not([hidden])');
       const go = await box(page, '#drawer .sheet-acts .go');
       const sheet2 = await box(page, '#drawer');
@@ -127,8 +127,10 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
   await t.test('a question is answered from the sheet', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('.mrow[data-id="ask"]').tap();
-      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer button', { hasText: 'postgres' }).tap()]);
+      await page.locator('.mrow[data-id=\"ask\"] button').tap();
+      await page.locator('#drawer label', { hasText: 'postgres' }).tap();
+      assert.deepStrictEqual(daemon.posts, [], 'a tap on an option only selects it');
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .sheet-acts .send').tap()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
     } finally { await context.close(); }
@@ -154,8 +156,8 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
   await t.test('every touch target is at least 44 px high', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('.mrow[data-id="ask"]').tap();
-      const small = await page.evaluate((min) => [...document.querySelectorAll('.mproj-h, .mrow, .mstub, #tabbar > *, #drawer button, .mbanner button')]
+      await page.locator('.mrow[data-id=\"ask\"] button').tap();
+      const small = await page.evaluate((min) => [...document.querySelectorAll('.mproj-h, .mrow button, .mstub, #tabbar > *, #drawer button, .mbanner button')]
         .filter((n) => n.offsetParent !== null || getComputedStyle(n).position === 'fixed')
         .filter((n) => n.getBoundingClientRect().height < min)
         .map((n) => n.className + ' ' + n.getBoundingClientRect().height), TOUCH_MIN);
@@ -181,8 +183,8 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.strictEqual(await page.locator('#review .rcard').getAttribute('data-key'), 'failed:bad');
       await page.locator('#review .rprev').tap();
       assert.strictEqual(await page.locator('#review .rcard').getAttribute('data-key'), 'go:rdy');
-      await page.locator('#review .now button', { hasText: 'Go' }).first().tap();
-      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#review .now button', { hasText: 'Confirm go' }).tap()]);
+      await page.locator('#review .rmain button.go').tap();
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#review .rmain button.go', { hasText: 'Confirm go' }).tap()]);
       await page.waitForFunction(() => document.getElementById('notice').hidden);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/rdy/go', body: {} }]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the review does not scroll sideways');
