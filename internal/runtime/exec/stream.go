@@ -23,6 +23,8 @@ const (
 type Streamer struct {
 	// Log receives the reader goroutine's panics and the process's end; nil means slog.Default.
 	Log *slog.Logger
+	// Secrets are the variable names no child gets, unless a Cmd allows one for its call.
+	Secrets []string
 }
 
 // Stream starts cmd in its own process group; the group is killed when ctx ends. The channel closes once the
@@ -40,9 +42,7 @@ func (s Streamer) Stream(ctx context.Context, cmd runtime.Cmd) (<-chan string, e
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	c.WaitDelay = killWaitDelay
 	c.Dir = cmd.Dir
-	if len(cmd.Env) > 0 {
-		c.Env = append(os.Environ(), cmd.Env...)
-	}
+	c.Env = cmd.Environ(os.Environ(), s.Secrets)
 	out, err := c.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stream %q: %w", cmd.Argv[0], err)

@@ -89,12 +89,12 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	workers := d.workers
 	if workers == nil {
 		workers = func(cfg config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
-			return realWorkers(cfg, d.clock, log)
+			return realWorkers(cfg, d.clock, log, d.secrets)
 		}
 	}
 	runner := d.runner
 	if runner == nil {
-		runner = exec.Runner{}
+		runner = exec.Runner{Secrets: d.secrets}
 	}
 	fg, err := newForges(cfg, runner, d.getenv, d.clock, log)
 	if err != nil {
@@ -109,7 +109,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
 	}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
-		Unpushed: sched.GitUnpushed{Runner: exec.Runner{}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
+		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
@@ -118,17 +118,17 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
 		Hygiene:   fg,
-		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock}), 0),
+		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil
 }
 
 // realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless picker.
-func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger, secrets []string) (runtime.WorkerRuntime, sched.Picker) {
 	oc := opencode.DefaultConfig()
 	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
 	return runtime.Switch{
-			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
-			runtime.RuntimeHC:    hc.New(exec.Runner{}, exec.Streamer{Log: log}, clk, log, hc.DefaultConfig()),
+			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{Secrets: secrets}, clk, log, herdr.DefaultConfig()), exec.Runner{Secrets: secrets}, oc),
+			runtime.RuntimeHC:    hc.New(exec.Runner{Secrets: secrets}, exec.Streamer{Log: log, Secrets: secrets}, clk, log, hc.DefaultConfig()),
 		},
-		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
+		pick.New(headless.New(exec.Runner{Clock: clk, Secrets: secrets}), pick.Config{Model: cfg.Picker.Model})
 }
