@@ -98,4 +98,22 @@ test('UI-R03 drafts survive rendering', async (t) => {
       assert.strictEqual(await page.locator(FIELD).inputValue(), 'survives the drop', 'a reload keeps the draft');
     } finally { await context.close(); }
   });
+
+  await t.test('UI-R03 a decision correction draft survives a changed snapshot', async () => {
+    const withDecision = (version) => snapshotOf({ version, worker_decisions: [{ id: 'd1', project: 'p', task_id: 'one', state: 'open', question: 'Which store?',
+      options: [{ label: 'sqlite' }, { label: 'postgres' }], chosen: 1, why: 'simple', decided_at: new Date(T0).toISOString() }] });
+    daemon.state.snapshot = () => withDecision('a');
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#decisions' });
+    try {
+      const field = page.locator('textarea[aria-label="Correction for d1"]');
+      await field.fill('use postgres');
+      daemon.state.snapshot = () => withDecision('b');
+      await page.evaluate(() => refresh());
+      await page.waitForFunction(() => document.getElementById('live').textContent.includes('updated'));
+      assert.strictEqual(await field.inputValue(), 'use postgres');
+      await page.reload();
+      await page.waitForSelector('#main > *');
+      assert.strictEqual(await field.inputValue(), 'use postgres', 'a reload keeps it');
+    } finally { await context.close(); daemon.state.snapshot = () => snapshotOf(); }
+  });
 });
