@@ -133,6 +133,8 @@ type harness struct {
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
 	idle atomic.Bool
+	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
+	held atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
@@ -207,6 +209,7 @@ func (h *harness) start() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
+			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.checkProgress(ctx)
 			select {
 			case h.waiting <- struct{}{}:

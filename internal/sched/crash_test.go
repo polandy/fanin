@@ -32,8 +32,6 @@ const (
 	crashAll        = "all"
 	// drainRounds bounds the yields that wait for a stopped scheduler's goroutines to end.
 	drainRounds = 1_000_000
-	// retryLog is the line of a failed step that holds the loop or a project for RetryAfter.
-	retryLog = "sched: step failed, retrying"
 )
 
 // The extra invariants a crash or fault replay checks after its last restart.
@@ -65,8 +63,6 @@ type faultState struct {
 	fired     string
 	crashed   chan struct{}
 	crashOnce sync.Once
-	// logAt is how far retryHeld read the log.
-	logAt int
 	// inject sees no write before arm; base is the count of writes before it, so inject numbers from 1.
 	armed bool
 	base  int
@@ -163,14 +159,9 @@ func (f *faultState) writes() []string {
 	return slices.Clone(f.ops[f.base:])
 }
 
-// retryHeld moves the clock past RetryAfter once a fault made a step fail, so the held loop runs again.
+// retryHeld moves the clock past RetryAfter while a failed step held the loop or a project at its latest wait.
 func (f *faultState) retryHeld(h *harness) {
-	if f == nil {
-		return
-	}
-	logged, n := h.logs.since(f.logAt)
-	f.logAt = n
-	if f.firedAt() != "" && strings.Contains(logged, retryLog) {
+	if f != nil && h.held.Load() {
 		h.clk.Advance(RetryAfter)
 	}
 }
