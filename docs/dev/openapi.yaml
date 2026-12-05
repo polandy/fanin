@@ -633,6 +633,23 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/rebuild:
+    post:
+      summary: Rebuild the metrics facts
+      description: Re-derives task_facts and run_facts from the event log and the token ledger; the detail says how many rows were written.
+      operationId: post_stats_rebuild
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
