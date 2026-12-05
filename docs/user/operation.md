@@ -107,7 +107,9 @@ fanin task expedite t3 --reason "unblocks the release"              # start t3 n
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
   is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
-  Without a replacement each waiting task gets a question at once: `release` (recommended) or `cancel`.
+  Without a replacement, the one other open task of the project with the same title takes the waits as if you had
+  named it; with none, several, or one that would make the waits circular, each waiting task gets a question at
+  once: `release` (recommended) or `cancel`.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent

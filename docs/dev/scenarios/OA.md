@@ -393,3 +393,12 @@ These scenarios cover how owner answers reach workers and what the owner session
   and important decisions are listed before the others.
 - Source: owner addition 2026-12-05 (fanin-412). Test: `internal/store/decision_test.go`,
   `internal/decide/decide_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES.
+
+**OA-47**
+- Given: the owner cancels a task that queued tasks wait on, without `--replacement`, and exactly one other open
+  task (not done, failed, canceled or merged) of the project has the same title.
+- Then: that task is the replacement as in OA-22: the waits move to it in the same transaction, `task_cancelled`
+  records `<reason>; replaced by <id> for <tasks>`, and no question is asked. With no such task, two or more, or a
+  candidate that is refused (a wait cycle), the dependents are asked as in OA-22.
+- Source: owner addition 2026-12-05 (fanin-273; 'waits on canceled' was 44% of owner questions, and the
+  no-deadlock work did not change it). Test: `internal/owner/cancel_test.go`. Mark: CHANGES.
