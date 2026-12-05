@@ -330,6 +330,38 @@
    "Branch": "",
    "CreatedAt": "2026-11-28T08:10:00Z",
    "UpdatedAt": "2026-11-28T11:50:00Z"
+  },
+  {
+   "ID": "stella-review-5",
+   "Project": "Stella",
+   "Title": "Review still open on the nav rewrite",
+   "Prompt": "Review still open on the nav rewrite.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 32,
+   "Branch": "fix/stella-review-5",
+   "CreatedAt": "2026-11-28T09:00:00Z",
+   "UpdatedAt": "2026-11-28T11:56:00Z"
+  },
+  {
+   "ID": "stella-merge-6",
+   "Project": "Stella",
+   "Title": "Rebase the footer links onto main",
+   "Prompt": "Rebase the footer links onto main.",
+   "Shape": "pr",
+   "State": "gating",
+   "OwnerTask": false,
+   "After": [],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 33,
+   "Branch": "fix/stella-merge-6",
+   "CreatedAt": "2026-11-28T09:00:00Z",
+   "UpdatedAt": "2026-11-28T11:56:00Z"
   }
  ],
  "done": [
@@ -708,6 +740,24 @@
    "RunID": "",
    "At": "2026-11-28T11:40:00Z",
    "Detail": "green #91: CI 6/6 green, review approve (sonnet), scope ok (docs only)"
+  },
+  {
+   "Seq": 17,
+   "Type": "gate_verdict",
+   "Project": "Stella",
+   "TaskID": "stella-review-5",
+   "RunID": "",
+   "At": "2026-11-28T11:57:00Z",
+   "Detail": "{\"gate\":\"github\",\"state\":\"red\",\"ready\":false,\"pr\":32,\"summary\":\"RED: review: not ready\",\"at\":\"2026-11-28T11:57:00Z\"}"
+  },
+  {
+   "Seq": 18,
+   "Type": "gate_verdict",
+   "Project": "Stella",
+   "TaskID": "stella-merge-6",
+   "RunID": "",
+   "At": "2026-11-28T11:57:00Z",
+   "Detail": "{\"gate\":\"github\",\"state\":\"red\",\"ready\":false,\"pr\":33,\"summary\":\"RED: CONFLICTING\",\"at\":\"2026-11-28T11:57:00Z\"}"
   }
  ],
  "hosts": [

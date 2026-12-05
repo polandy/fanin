@@ -50,12 +50,21 @@ const Pipeline = (() => {
     return { byId, done };
   }
 
-  // pillState is the state shown on the node: asks, blocked, ready for go and CI red refine queued and gating.
+  // RED_KINDS is the one label table of a red gate (attention.kind): the pill state, its word and its colour key.
+  const RED_KINDS = {
+    review_open: { state: 'reviewing', label: 'review open', color: 'gating' },
+    conflict: { state: 'conflict', label: 'conflict', color: 'paused' },
+    ci_red: { state: 'fixing', label: 'CI red', color: 'failed' },
+  };
+  const RED_STATES = Object.values(RED_KINDS).map((r) => r.state);
+  const isGateRed = (ps) => RED_STATES.includes(ps);
+
+  // pillState is the state shown on the node: asks, blocked, ready for go and a red gate's cause refine queued and gating.
   function pillState(task, byId) {
     if (task.attention && task.attention.kind === 'question') return 'asks';
     if (task.state === 'queued' && task.after.some((a) => byId.has(a) && stageOf(byId.get(a)) !== DONE_STAGE)) return 'blocked';
     const kind = task.attention && task.attention.kind;
-    if (kind === 'ci_red') return 'fixing';
+    if (RED_KINDS[kind]) return RED_KINDS[kind].state;
     if (kind === 'go') return 'ready';
     return task.state;
   }
@@ -276,7 +285,7 @@ const Pipeline = (() => {
   }
 
   return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
-    stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
+    RED_KINDS, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
 if (typeof module !== 'undefined') module.exports = Pipeline;
