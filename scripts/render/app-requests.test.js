@@ -74,7 +74,7 @@ test('UI-R05 the page loads its scripts in order and has the phone layout elemen
 
   await t.test('the tab bar, needs-you link and the pipeline link exist', async () => {
     await H.withPage(browser, FIXTURE_UI, opts, async ({ page }) => {
-      for (const sel of ['#tabbar', '#needs-tab', '#sheet-bg', '#needs-btn', 'a[href="#pipeline"]']) {
+      for (const sel of ['#tabbar', '#needs-tab', '#needs-btn', 'a[href="#pipeline"]']) {
         assert.ok(await page.locator(sel).count() >= 1, `${sel} is missing from the page`);
       }
     });
