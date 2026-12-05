@@ -38,6 +38,7 @@ var topLevel = []struct {
 	{"redaction", ClassRestart, func(c Config) any { return c.Redaction }},
 	{"trusted_proxy", ClassRestart, func(c Config) any { return c.TrustedProxy }},
 	{"oidc", ClassRestart, func(c Config) any { return c.OIDC }},
+	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
 	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},

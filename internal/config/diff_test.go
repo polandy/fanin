@@ -24,7 +24,7 @@ func TestDiffCR1(t *testing.T) {
 		{"restart_only_project_key", map[string]string{fileBeta: strings.Replace(betaYAML, "/path/to/beta", "/elsewhere", 1)},
 			[]Change{{Key: "projects.beta.path", Class: ClassRestart}}},
 		{"top_level_mix", map[string]string{
-			fileFanin: strings.Replace(faninYAML, "127.0.0.1:7420", "127.0.0.1:7421", 1) + "prices:\n  sonnet: {input: 3, cache_write: 3, cache_read: 1, output: 15}\n",
+			fileFanin: strings.Replace(faninYAML, "127.0.0.1:7420", "127.0.0.1:7421", 1) + "prices:\n  - {model: sonnet, from: 2026-11-01, input: 3, cache_write: 3, cache_read: 1, output: 15}\n",
 			fileHosts: hostsYAML + "  host-b:\n    address: host-b.example.com\n",
 		}, []Change{{Key: "listen", Class: ClassRestart}, {Key: "prices", Class: ClassLive}, {Key: "hosts", Class: ClassLive}}},
 		{"project_added_and_removed", map[string]string{fileBeta: "", "projects/gamma.yaml": alphaYAML},

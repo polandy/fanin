@@ -67,9 +67,16 @@ const (
 	ruleProxyCIDR = "proxy-cidr"
 	// ruleOIDC is an oidc block with an issuer that is not https, a relative secret file or a wrong redirect_url.
 	ruleOIDC = "oidc"
+	// ruleAlias is a model alias that points to itself or to an alias, or a price listed under an alias.
+	ruleAlias = "model-alias"
+	// rulePriceDate is a price whose from is no calendar day, or a second price of a model for one day.
+	rulePriceDate = "price-date"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
+
+// yamlMidnight is what the YAML parser leaves after an unquoted date such as 2026-11-01.
+const yamlMidnight = "T00:00:00Z"
 
 // doc is one parsed, schema-valid config file.
 type doc struct {
@@ -211,7 +218,8 @@ type faninFile struct {
 	OwnerTokenEnv string           `yaml:"owner_token_env"`
 	Notify        Notify           `yaml:"notify"`
 	Redaction     Redaction        `yaml:"redaction"`
-	Prices        map[string]Price `yaml:"prices"`
+	Models        Models           `yaml:"models"`
+	Prices        []Price          `yaml:"prices"`
 	Defaults      map[string]any   `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy    `yaml:"trusted_proxy"`
 	OIDC          *OIDC            `yaml:"oidc"`
@@ -239,8 +247,11 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Prices: f.Prices, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
+		Models: f.Models, Prices: f.Prices, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+	for i := range cfg.Prices {
+		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
+	}
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)
 	}
