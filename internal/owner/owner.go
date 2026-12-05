@@ -311,6 +311,10 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		d.Note, err = s.answerStuck(ctx, q, d, false)
 		return d, err
 	}
+	if q.Kind == model.QuestionParked {
+		d.Note, err = s.answerParked(ctx, q, d)
+		return d, err
+	}
 	if q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject) {
 		d.Note, err = s.answerMockup(ctx, q, d)
 		return d, err

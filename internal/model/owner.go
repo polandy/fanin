@@ -54,8 +54,8 @@ const (
 	// QuestionStalled asks the owner about a project whose loop sat idle with ready tasks; the answer only
 	// acknowledges it (see SCENARIOS WD-13).
 	QuestionStalled QuestionKind = "stalled"
-	// QuestionParked asks the owner about the parked PR ceiling or a parked fix-lane task; the answer only
-	// acknowledges it (see SCENARIOS CH-8).
+	// QuestionParked asks the owner about the parked PR ceiling or a parked fix-lane task; any answer but
+	// ParkedKeep queues the parked fix-lane task (see SCENARIOS CH-8).
 	QuestionParked QuestionKind = "parked"
 	// QuestionMockup asks the owner to approve a mockup before its PR merges; approve and reject run owner commands,
 	// request changes prompts the worker with the owner's text (see SCENARIOS MG-13).
