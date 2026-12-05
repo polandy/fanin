@@ -107,7 +107,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   task) and `cancel`. A task with an open question gets no second one. On start the loop asks for every such task
   that has none.
 - Each option of every `stuck` question (OA-13, OA-14, OA-16, MG-8, MG-17, AW-40) carries a one-sentence description
-  from one table in `internal/owner/stuck.go`, filled in the transaction that builds the question: `resume` "Queue it
+  from one table in `internal/owner/stuck_describe.go`, filled in the transaction that builds the question: `resume` "Queue it
   for a fresh run", `release` "Start it without waiting for <dead task ids>", `release dependents` "Let the <n> tasks
   that wait on this one start without it", `cancel` "Cancel this task; <n> open tasks that wait on it get stuck too"
   (n counts the open tasks that wait on it, also through another waiter; with none: "Cancel this task; nothing else
