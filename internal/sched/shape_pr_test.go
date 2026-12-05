@@ -427,7 +427,7 @@ func TestPRHead(t *testing.T) {
 		r.report(run, donePR)
 		for n := 1; n < gate.MaxReadErrors; n++ {
 			r.untilHeadRetry(n)
-			r.advance(gate.RetryInterval)
+			r.advance(gate.RetryInterval << (n - 1))
 		}
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.f.prReads(); got != gate.MaxReadErrors {
