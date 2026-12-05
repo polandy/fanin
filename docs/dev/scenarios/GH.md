@@ -253,3 +253,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: a transient error (`forge.ErrNetwork`) gates the task again with the GH-28 doubling backoff, at most 5 reads
   in all; the last error then goes to `needs_owner`. A permanent error goes to `needs_owner` at once.
 - Source: owner addition 2026-12-05 (#421). Test: `internal/sched/merge_policy_test.go`. Mark: CHANGES.
+
+**GH-31**
+- Given: a worker reports `done_pr` for a PR whose head is a branch other than the run's (it opened the PR from a new
+  branch and switched its worktree to it), and no other live task claims the PR.
+- Then: the head becomes the run's branch and, when the task names no branch, the task's, so the gate runs and the
+  next run's worktree is prepared on that branch instead of failing `worktree: in use`.
+- Source: owner addition 2026-12-05 (#301). Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
