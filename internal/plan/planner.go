@@ -14,6 +14,12 @@ import (
 // DefaultTimeout bounds one plan run.
 const DefaultTimeout = 600 * time.Second
 
+// Soft task-size cap: a planner splits a task above these, but no gate enforces it (SCENARIOS PL-5).
+const (
+	SoftMaxChangedLines = 400
+	SoftMaxChangedFiles = 15
+)
+
 // Tools are the plan run's tools: it reads the repo and changes nothing (SCENARIOS PL-3).
 var Tools = []string{"Read", "Glob", "Grep"}
 
@@ -89,6 +95,9 @@ func Prompt(req Request) string {
 	b.WriteString("Each task is one pull request: a key (lowercase, digits, dashes), a title, the worker's prompt, " +
 		"allowed_paths (repo-relative paths or globs it may touch), checks (commands or acceptance points the worker " +
 		"must pass) and after (keys of earlier tasks it waits for).\n\n")
+	fmt.Fprintf(&b, "Keep each task small, a soft cap and no gate: at most about %d changed lines and at most about %d "+
+		"files. Split a larger task into tasks chained with after, so a review chain delivers one finding cluster per "+
+		"PR; keep a task above the cap only where a split would break it.\n", SoftMaxChangedLines, SoftMaxChangedFiles)
 	b.WriteString(routineRule + "\n\n")
 	fmt.Fprintf(&b, "Owner's task:\n%s\n", strings.TrimSpace(req.Text))
 	if req.Feedback != "" {

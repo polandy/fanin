@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(make ci:*)"
+    ],
+    "deny": [
+      "Edit(go.sum)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": []
+  }
+}
