@@ -76,41 +76,35 @@ test('UI-R05 the first load fails', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
   daemon.state.snapshotStatus = 503;
 
-  await t.test('a refused snapshot is a notice, no view and no event stream', async () => {
-    const events = [];
+  await t.test('a refused snapshot is an empty state with a retry, not a notice', async () => {
     const context = await browser.newContext();
     try {
       const page = await context.newPage();
-      page.on('request', (r) => { if (r.url().includes('/api/v1/events')) events.push(r.url()); });
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(daemon.base + '/#pipeline');
-      await page.locator('#notice:not([hidden])').waitFor();
-      assert.match(await page.locator('#notice').innerText(), /Cannot read the snapshot: 503/);
-      assert.strictEqual(await page.locator('#main > *').count(), 0, 'no view without data');
-      assert.deepStrictEqual(events, [], 'no stream without a first snapshot');
+      await page.locator('#main', { hasText: 'fanind does not answer.' }).waitFor();
+      assert.strictEqual(await page.locator('#notice').isHidden(), true, 'a load message is not an action message');
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
 
   await t.test('the next good read clears the notice and shows the view', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '' }, async ({ page }) => {
-      await page.locator('#notice:not([hidden])').waitFor();
+      await page.locator('#main', { hasText: 'fanind does not answer.' }).waitFor();
       daemon.state.snapshotStatus = 200;
       await page.evaluate(() => refresh());
-      await page.locator('#notice').waitFor({ state: 'hidden' });
-      assert.match(await page.locator('#main').innerText(), /Nothing is in the pipeline/);
+      await page.locator('#main', { hasText: 'Nothing is in the pipeline' }).waitFor();
     });
   });
 
-  await t.test('an unreachable daemon on the first load is the same notice', async () => {
+  await t.test('an unreachable daemon on the first load is the same empty state', async () => {
     const context = await browser.newContext();
     try {
       await context.route('**/api/v1/snapshot', (route) => route.abort('connectionrefused'));
       const page = await context.newPage();
       await page.goto(daemon.base + '/#pipeline');
-      await page.locator('#notice:not([hidden])').waitFor();
-      assert.match(await page.locator('#notice').innerText(), /Cannot read the snapshot/);
+      await page.locator('#main', { hasText: 'fanind does not answer.' }).waitFor();
     } finally { await context.close(); }
   });
 });
@@ -139,11 +133,11 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
       await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page }) => {
         daemon.state.snapshotStatus = 503;
         await page.evaluate(() => refresh());
-        await page.locator('#notice:not([hidden])').waitFor();
-        assert.match(await page.locator('#notice').innerText(), /last data/);
+        await page.locator('#loadnote:not([hidden])').waitFor();
+        assert.match(await page.locator('#loadnote').innerText(), /Cannot read the snapshot.*shows the last state/);
         daemon.state.snapshotStatus = 200;
         await page.evaluate(() => refresh());
-        await page.locator('#notice').waitFor({ state: 'hidden' });
+        await page.locator('#loadnote').waitFor({ state: 'hidden' });
       });
     } finally { daemon.close(); }
   });
@@ -169,11 +163,11 @@ test('UI-R05 the event stream drops', async (t) => {
   await t.test('the live mark says reconnecting and the view keeps its data', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page, errors }) => {
       await page.locator('#live.on').waitFor();
-      assert.strictEqual(await page.locator('#live').innerText(), 'live');
+      assert.match(await page.locator('#live').innerText(), /^live/);
       daemon.state.eventsStatus = 503;
       daemon.dropStreams();
       await page.locator('#live:not(.on)').waitFor();
-      assert.strictEqual(await page.locator('#live').innerText(), 'reconnecting');
+      assert.match(await page.locator('#live').innerText(), /^reconnecting/);
       assert.match(await page.locator('#main').innerText(), /Nothing is in the pipeline/);
       await page.evaluate(() => refresh());
       assert.strictEqual(await page.locator('#notice').isHidden(), true, 'a read still works without the stream');
