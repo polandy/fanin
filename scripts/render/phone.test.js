@@ -55,8 +55,8 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     try {
       assert.deepStrictEqual(await page.locator('.mproj').evaluateAll((ns) => ns.map((n) => n.dataset.project)), ['p', 'z']);
       assert.deepStrictEqual(await page.locator('.mproj-h').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-expanded'))), ['true', 'false']);
-      assert.strictEqual(await summary(page, 'p'), '3 need you 1 stuck 1 moving 3 done');
-      assert.strictEqual(await summary(page, 'z'), '2 moving 1 queued');
+      assert.strictEqual(await summary(page, 'p'), '3 need you 1 stuck 1 running 3 done');
+      assert.strictEqual(await summary(page, 'z'), '1 running 1 in gate 1 queued');
       assert.strictEqual(await page.locator('.canvas').count(), 0, 'no zoomable canvas on a phone');
       assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 0, 'a collapsed card lists no row');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the page does not scroll sideways');
@@ -67,6 +67,8 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
   await t.test('an open card shows rows with the action only on rows that wait for the owner, done tasks fold', async () => {
     const { context, page } = await open(browser, daemon);
     try {
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-fold').count(), 1);
+      await page.locator('.mproj[data-project="p"] .chain-fold').click();
       const rows = await page.locator('.mproj[data-project="p"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
       assert.deepStrictEqual([...rows].sort(), ['ask', 'bad', 'down', 'fix', 'rdy']);
       assert.ok(rows.indexOf('down') < rows.indexOf('bad'), 'the task that waits sits above the task it waits for');
@@ -233,6 +235,20 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       const sizes = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
       assert.ok(sizes.length > 0);
       assert.deepStrictEqual(sizes.filter((n) => n < 16), []);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-R12 a chain folds into one row and the fold is remembered per project', async () => {
+    const { context, page } = await open(browser, daemon);
+    try {
+      const fold = page.locator('.mproj[data-project="p"] .chain-fold');
+      assert.strictEqual((await fold.locator('span').first().innerText()).trim(), 'Chain · 2 tasks · next: Task bad');
+      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 0, 'a folded chain lists no member');
+      await fold.click();
+      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 1, 'a tap shows the members');
+      await page.reload();
+      await page.waitForSelector('.mproj');
+      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 1, 'the fold state survives a reload');
     } finally { await context.close(); }
   });
 

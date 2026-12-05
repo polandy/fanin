@@ -6,6 +6,7 @@ const PHONE_QUERY = '(max-width: 860px)';
 const phoneOpen = new Set();
 const phoneDoneOpen = new Set();
 const phoneQueuedOpen = new Set();
+const phoneChains = foldSet('phonechains');
 let phoneInitial = true;
 
 const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
@@ -16,12 +17,13 @@ function phoneBucket(t, byId) {
   const kind = t.attention && t.attention.kind;
   if (Pipeline.stageOf(t) === 'owner' || ps === 'ready') return 'you';
   if (ps === 'fixing' || kind === 'dead_wait') return 'stuck';
-  if (['running', 'gating', 'post_merge'].includes(t.state)) return 'moving';
+  if (t.state === 'running') return 'running';
+  if (['gating', 'post_merge'].includes(t.state)) return 'gate';
   return 'queued';
 }
 
-const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'stuck'], ['moving', () => 'moving'],
-  ['queued', () => 'queued'], ['done', () => 'done']];
+const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'stuck'], ['running', () => 'running'],
+  ['gate', () => 'in gate'], ['queued', () => 'queued'], ['done', () => 'done']];
 
 // phoneChainOrder lists a chain with the task that waits above the task it waits for.
 function phoneChainOrder(chain) {
@@ -67,7 +69,8 @@ function phoneRow(t, byId, pos) {
         el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
         t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null,
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
-      attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks)) : null),
+      attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks))
+        : t.waiting && t.waiting.short ? el('span', { class: 'why wait' }, t.waiting.short) : null),
     el('button', { class: 'mgo', type: 'button', onclick: () => pipeSelect(t.id) }, phoneGo(t, ps)));
 }
 
@@ -78,6 +81,20 @@ function phoneRows(tasks, byId) {
     const last = i === tasks.length - 1;
     return phoneRow(t, byId, first && last ? 'only' : first ? 'first' : last ? 'last' : '');
   });
+}
+
+// phoneChain folds a chain into one row, 'Chain · n tasks · next: <title>'; a tap lists its members (remembered per project).
+function phoneChain(project, ordered, rows, byId) {
+  const key = project + ':' + ordered[0].id;
+  const open = phoneChains.set.has(key);
+  const next = [...ordered].reverse().find((t) => phoneBucket(t, byId) === 'queued') || ordered[ordered.length - 1];
+  const need = ordered.some((t) => ['you', 'stuck'].includes(phoneBucket(t, byId)));
+  const head = el('button', { class: 'chain-h chain-fold', type: 'button', 'aria-expanded': String(open),
+    onclick: () => { phoneChains.toggle(key); render(); } },
+  el('span', {}, 'Chain · ' + ordered.length + ' tasks · next: ' + (next.title || next.id)),
+  need ? el('span', { class: 'bad' }, 'needs attention') : null,
+  el('span', { class: 'chev' + (open ? ' open' : '') }, '›'));
+  return el('div', { class: 'chain' }, head, ...(open ? phoneRows(rows, byId) : []));
 }
 
 function phoneDoneFold(project, done, byId, nodes) {
@@ -112,7 +129,7 @@ function phoneCard(project, ctx) {
   const mine = open.filter((t) => t.project === project);
   const done = { count: board ? board.done.count : 0 };
   const doneNodes = [...byId.values()].filter((t) => t.project === project && t.state === 'done');
-  const counts = { you: 0, stuck: 0, moving: 0, queued: 0, done: done.count };
+  const counts = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, done: done.count };
   for (const t of mine) counts[phoneBucket(t, byId)]++;
   const isOpen = phoneOpen.has(project);
   const holds = snap.holds.filter((h) => h.project === project).length;
@@ -133,10 +150,10 @@ function phoneCard(project, ctx) {
   const shown = (t) => showQueued || phoneBucket(t, byId) !== 'queued';
   const chains = Pipeline.chainsOf(mine);
   for (const c of chains.filter((x) => x.length > 1)) {
-    const rows = phoneChainOrder(c).filter(shown);
+    const ordered = phoneChainOrder(c);
+    const rows = ordered.filter(shown);
     if (!rows.length) continue;
-    card.append(el('div', { class: 'chain' }, el('div', { class: 'chain-h' }, el('span', {}, 'Chain'),
-      el('span', { class: 'prog' }, c.length + ' tasks')), ...phoneRows(rows, byId)));
+    card.append(phoneChain(project, ordered, rows, byId));
   }
   const singles = chains.filter((x) => x.length === 1).flat().filter(shown).sort((a, b) => Pipeline.STAGES.indexOf(Pipeline.stageOf(a)) - Pipeline.STAGES.indexOf(Pipeline.stageOf(b)));
   if (singles.length) card.append(el('div', { class: 'chain singles' }, ...singles.map((t) => phoneRow(t, byId, 'only'))));
@@ -156,9 +173,9 @@ function renderPipelinePhone() {
   const open = [...L.byId.values()].filter((t) => Pipeline.stageOf(t) !== 'done');
   const boards = new Map(snap.board.map((b) => [b.project, b]));
   const weight = (p) => {
-    const c = { you: 0, stuck: 0, moving: 0, queued: 0 };
+    const c = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0 };
     for (const t of open.filter((x) => x.project === p)) c[phoneBucket(t, L.byId)]++;
-    return c.you * 100 + c.stuck * 10 + c.moving;
+    return c.you * 100 + c.stuck * 10 + c.running + c.gate;
   };
   const projects = L.lanes.map((l) => l.project).sort((a, b) => weight(b) - weight(a));
   if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
