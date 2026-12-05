@@ -40,6 +40,22 @@ func TestDecisions(t *testing.T) {
 			t.Errorf("events = %+v, %v; want task_created then worker_decided", evs, err)
 		}
 	})
+	t.Run("OA-46_important_decisions_are_listed_first_and_keep_the_flag", func(t *testing.T) {
+		s, _ := newStore(t)
+		first := add(t, s, valid)
+		imp := valid
+		imp.Important = true
+		var second string
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			var err error
+			second, err = tx.AddDecision(ctx, imp)
+			return err
+		})
+		ds, err := s.Decisions(ctx, true)
+		if err != nil || len(ds) != 2 || ds[0].ID != second || !ds[0].Important || ds[1].ID != first || ds[1].Important {
+			t.Errorf("Decisions = %+v, %v; want the important one first", ds, err)
+		}
+	})
 	t.Run("OA-40_an_invalid_decision_is_refused_and_stores_nothing", func(t *testing.T) {
 		s, _ := newStore(t)
 		bad := valid

@@ -71,7 +71,7 @@ func newEnv(t *testing.T) *env {
 }
 
 func question(text bool) faninmcp.Ask {
-	return faninmcp.Ask{Question: "ship the cache now?", Recommended: 1, AllowText: text,
+	return faninmcp.Ask{Question: "ship the cache now?", Recommended: 1, AllowText: text, Class: faninmcp.ClassRelease,
 		Options: []faninmcp.AskOption{{Label: optShip, Description: "merge today"}, {Label: optWait}}}
 }
 
@@ -185,6 +185,65 @@ func TestAsk(t *testing.T) {
 		}
 		if open, err := e.st.OpenQuestions(ctx); err != nil || len(open) != 0 {
 			t.Errorf("open questions %+v %v, want none", open, err)
+		}
+	})
+}
+
+// TestAskClasses covers SCENARIOS OA-45: a routine question is refused with the fanin_decide instruction and opens
+// nothing; each owner-only class still reaches the owner.
+func TestAskClasses(t *testing.T) {
+	ctx := context.Background()
+	t.Run("OA-45_routine_question_opens_no_question_and_moves_no_task", func(t *testing.T) {
+		e := newEnv(t)
+		in := question(false)
+		in.Class = ""
+		before, err := e.st.Events(ctx, taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := e.svc.Ask(ctx, runID, testToken, in)
+		if err != nil || !a.Routine || a.Owner || !strings.Contains(a.Answer, "fanin_decide") || a.QuestionID != "" {
+			t.Fatalf("Ask = %+v, %v; want a routine refusal naming fanin_decide", a, err)
+		}
+		if qs, err := e.st.OpenQuestions(ctx); err != nil || len(qs) != 0 {
+			t.Errorf("open questions = %+v, %v; want none", qs, err)
+		}
+		if qs, err := e.st.TaskQuestions(ctx, taskID); err != nil || len(qs) != 0 {
+			t.Errorf("stored questions = %+v, %v; want none", qs, err)
+		}
+		if task, err := e.st.Task(ctx, taskID); err != nil || task.State != model.TaskRunning {
+			t.Errorf("task = %s, %v; want running", task.State, err)
+		}
+		if after, err := e.st.Events(ctx, taskID); err != nil || len(after) != len(before) {
+			t.Errorf("events = %d, %v; want the %d from before", len(after), err, len(before))
+		}
+	})
+	for _, c := range faninmcp.NonRoutineClasses {
+		t.Run("OA-45_class_"+c.Key+"_reaches_the_owner", func(t *testing.T) {
+			e := newEnv(t)
+			in := question(false)
+			in.Class = c.Key
+			id, ch := e.askAsync(t, in)
+			if q, err := e.st.Question(ctx, id); err != nil || q.Answer != "" {
+				t.Fatalf("question = %+v, %v; want it open", q, err)
+			}
+			if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); err != nil {
+				t.Fatalf("Answer: %v", err)
+			}
+			if r := <-ch; r.err != nil || !r.a.Owner || r.a.Routine {
+				t.Errorf("Ask = %+v, %v; want the owner's answer", r.a, r.err)
+			}
+		})
+	}
+	t.Run("OA-45_unknown_class_is_refused_and_opens_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		in := question(false)
+		in.Class = "scope"
+		if _, err := e.svc.Ask(ctx, runID, testToken, in); !errors.Is(err, model.ErrInvalidQuestion) {
+			t.Fatalf("Ask = %v, want ErrInvalidQuestion", err)
+		}
+		if qs, err := e.st.TaskQuestions(ctx, taskID); err != nil || len(qs) != 0 {
+			t.Errorf("stored questions = %+v, %v; want none", qs, err)
 		}
 	})
 }

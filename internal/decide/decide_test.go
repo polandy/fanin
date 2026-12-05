@@ -160,6 +160,28 @@ func TestDecide(t *testing.T) {
 	})
 }
 
+// TestDecideImportant covers SCENARIOS OA-46: the important flag reaches the stored decision.
+func TestDecideImportant(t *testing.T) {
+	ctx := context.Background()
+	st, svc := newEnv(t)
+	in := routine()
+	in.Important = true
+	res, err := svc.Decide(ctx, runID, testToken, in)
+	if err != nil {
+		t.Fatalf("Decide: %v", err)
+	}
+	if d, err := st.Decision(ctx, res.DecisionID); err != nil || !d.Important {
+		t.Errorf("decision = %+v, %v; want important", d, err)
+	}
+	plain, err := svc.Decide(ctx, runID, testToken, routine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.Decision(ctx, plain.DecisionID); err != nil || d.Important {
+		t.Errorf("decision = %+v, %v; want not important", d, err)
+	}
+}
+
 func TestDecisionsListByState(t *testing.T) {
 	ctx := context.Background()
 	st, svc := newEnv(t)
