@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -20,20 +22,50 @@ const modelHaiku = "haiku"
 // titleFirst is the title of the fixture's task t1.
 const titleFirst = "first"
 
-// haikuPrice prices the fixture's haiku pick; opus stays unpriced.
-var haikuPrice = map[string]model.Price{modelHaiku: {Input: 1, CacheWrite: 1.25, CacheRead: 0.1, Output: 5}}
+// taskTokensFixed is the store with a fixed per-task ledger, as the ledger's USD-eq column would answer it.
+type taskTokensFixed struct {
+	*store.Store
+	tasks []model.TaskTokens
+}
+
+func (f taskTokensFixed) TaskTokens(context.Context, int) ([]model.TaskTokens, error) {
+	return f.tasks, nil
+}
+
+func usdPtr(v float64) *float64 { return &v }
+
+func fixedTasks(t *testing.T, tasks []model.TaskTokens) wire.Snapshot {
+	t.Helper()
+	e := newEnv(t)
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: taskTokensFixed{e.st, tasks}, OwnerToken: ownerToken, Clock: clock.NewManual(t0),
+		Registry: reg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, ownerGet("/api/v1/snapshot"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var snap wire.Snapshot
+	if err := json.Unmarshal(rec.Body.Bytes(), &snap); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	return snap
+}
+
+func tokenTask(models ...model.TokenTotal) model.TaskTokens {
+	return model.TaskTokens{Project: projAlpha, TaskID: "t1", Title: titleFirst, Shape: model.ShapePR, PR: 7,
+		ByModel: models, Quality: model.TaskQuality{FirstReview: model.ReviewNotReady, RedCI: 1}}
+}
 
 func TestSnapshotTaskTokens(t *testing.T) {
-	t.Run("OB-9_per_task_tokens_priced_by_model_and_unpriced_flagged", func(t *testing.T) {
-		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, fixed(haikuPrice) })
-		fill(t, e)
-		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.NoteFirstReview(ctx, "t1", model.ReviewNotReady); err != nil {
-				return err
-			}
-			return tx.CountRedCI(ctx, "t1")
-		})
-		snap := snapshot(t, e)
+	t.Run("OB-9_per_task_tokens_carry_the_ledgers_usd_eq_and_unpriced_flagged", func(t *testing.T) {
+		snap := fixedTasks(t, []model.TaskTokens{tokenTask(
+			model.TokenTotal{Model: modelHaiku, USDEq: usdPtr(47.5e-6), TokenCount: model.TokenCount{Input: 10}},
+			model.TokenTotal{Model: modelOpus, TokenCount: model.TokenCount{Input: 10}})})
 		if len(snap.TaskTokens) != 1 {
 			t.Fatalf("task tokens = %+v, want t1 alone", snap.TaskTokens)
 		}
@@ -60,11 +92,11 @@ func TestSnapshotTaskTokens(t *testing.T) {
 	})
 
 	t.Run("OB-9_a_fully_priced_task_has_its_usd_sum", func(t *testing.T) {
-		prices := map[string]model.Price{modelHaiku: haikuPrice[modelHaiku], modelOpus: {Input: 1, Output: 1}}
-		e := newEnvConfig(t, func(c *Config) { c.Kinds, c.Prices = testKinds, fixed(prices) })
-		fill(t, e)
-		got := snapshot(t, e).TaskTokens[0]
-		if got.USDEq == nil || math.Abs(*got.USDEq-(47.5e-6+44e-6)) > 1e-12 || len(got.Unpriced) != 0 {
+		snap := fixedTasks(t, []model.TaskTokens{tokenTask(
+			model.TokenTotal{Model: modelHaiku, USDEq: usdPtr(47.5e-6)},
+			model.TokenTotal{Model: modelOpus, USDEq: usdPtr(44e-6)})})
+		got := snap.TaskTokens[0]
+		if got.USDEq == nil || math.Abs(*got.USDEq-91.5e-6) > 1e-12 || len(got.Unpriced) != 0 {
 			t.Errorf("task = %+v, want usd 91.5e-6 and nothing unpriced", got)
 		}
 	})
