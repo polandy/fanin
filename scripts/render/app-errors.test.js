@@ -7,8 +7,8 @@ const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
-const CDN = 'section.card:has-text("images are 40 %")';
-const LOADER = 'section.card:has-text("cold start")';
+const CDN = '#review .rcard';
+const LOADER = '#review .rcard';
 const ANSWER_PATH = '/api/v1/tasks/stella-cdn-1/answer';
 const isCommand = (r) => r.request().method() === 'POST' && r.url().includes('/api/v1/tasks/');
 
@@ -22,8 +22,8 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a stale answer is shown at its question and the inbox is read again', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors, client }) => {
-      await page.locator(CDN).waitFor();
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, errors, client }) => {
+      await H.reviewTo(page, 'images are 40 %');
       await H.armNextAnswer('stale', client);
       const snapshot = page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot'));
       const [resp] = await answerCdn(page);
@@ -35,8 +35,8 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   });
 
   await t.test('a command of another client does not take the answer armed for this page', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
-      await page.locator(CDN).waitFor();
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, client }) => {
+      await H.reviewTo(page, 'images are 40 %');
       await H.armNextAnswer('stale', client);
       const foreign = await foreignCommand();
       assert.notStrictEqual(foreign.status, 409, 'the other client gets its own answer');
@@ -48,8 +48,8 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
 
   for (const [answer, status, want] of [['409', 409, /cannot take this command/], ['503', 503, /daemon is busy/]]) {
     await t.test(`a ${answer} answer is shown at the question and the options stay usable`, async () => {
-      await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
-        await page.locator(CDN).waitFor();
+      await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, client }) => {
+        await H.reviewTo(page, 'images are 40 %');
         await H.armNextAnswer(answer, client);
         const [resp] = await answerCdn(page);
         assert.strictEqual(resp.status(), status);
@@ -60,8 +60,8 @@ test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   }
 
   await t.test('an unreachable daemon is a notice that says to check fanind', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ context, page }) => {
-      await page.locator(CDN).waitFor();
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ context, page }) => {
+      await H.reviewTo(page, 'images are 40 %');
       await context.route('**/api/v1/tasks/**', (route) => route.abort('connectionrefused'));
       await page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click();
       await page.locator(`${CDN} .qerr`).waitFor();
@@ -84,7 +84,7 @@ test('UI-R05 the first load fails', async (t) => {
       page.on('request', (r) => { if (r.url().includes('/api/v1/events')) events.push(r.url()); });
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(daemon.base + '/#inbox');
+      await page.goto(daemon.base + '/#pipeline');
       await page.locator('#notice:not([hidden])').waitFor();
       assert.match(await page.locator('#notice').innerText(), /Cannot read the snapshot: 503/);
       assert.strictEqual(await page.locator('#main > *').count(), 0, 'no view without data');
@@ -94,12 +94,12 @@ test('UI-R05 the first load fails', async (t) => {
   });
 
   await t.test('the next good read clears the notice and shows the view', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#inbox', ready: '' }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '' }, async ({ page }) => {
       await page.locator('#notice:not([hidden])').waitFor();
       daemon.state.snapshotStatus = 200;
       await page.evaluate(() => refresh());
       await page.locator('#notice').waitFor({ state: 'hidden' });
-      assert.match(await page.locator('#main').innerText(), /Nothing waits for you/);
+      assert.match(await page.locator('#main').innerText(), /Nothing is in the pipeline/);
     });
   });
 
@@ -108,7 +108,7 @@ test('UI-R05 the first load fails', async (t) => {
     try {
       await context.route('**/api/v1/snapshot', (route) => route.abort('connectionrefused'));
       const page = await context.newPage();
-      await page.goto(daemon.base + '/#inbox');
+      await page.goto(daemon.base + '/#pipeline');
       await page.locator('#notice:not([hidden])').waitFor();
       assert.match(await page.locator('#notice').innerText(), /Cannot read the snapshot/);
     } finally { await context.close(); }
@@ -120,8 +120,8 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   t.after(() => browser.close());
 
   await t.test('a command message stays through a good refresh until dismissed', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, client }) => {
-      await page.locator(CDN).waitFor();
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, client }) => {
+      await H.reviewTo(page, 'images are 40 %');
       await H.armNextAnswer('503', client);
       await page.evaluate(() => post('/tasks/stella-cdn-1/go', {}));
       await page.locator('#notice:not([hidden])').waitFor();
@@ -136,7 +136,7 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   await t.test('a read error clears on the next good read', async () => {
     const daemon = await H.startDaemon();
     try {
-      await H.withPage(browser, daemon.base, { hash: '#inbox' }, async ({ page }) => {
+      await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page }) => {
         daemon.state.snapshotStatus = 503;
         await page.evaluate(() => refresh());
         await page.locator('#notice:not([hidden])').waitFor();
@@ -149,7 +149,8 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   });
 
   await t.test('a typed free-text draft survives a refresh', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page }) => {
+      await H.reviewTo(page, 'cold start');
       const input = page.locator(`${LOADER} input[name="text"]`);
       await input.fill('ship it, but measure first');
       await input.focus();
@@ -166,14 +167,14 @@ test('UI-R05 the event stream drops', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
 
   await t.test('the live mark says reconnecting and the view keeps its data', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#inbox' }, async ({ page, errors }) => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page, errors }) => {
       await page.locator('#live.on').waitFor();
       assert.strictEqual(await page.locator('#live').innerText(), 'live');
       daemon.state.eventsStatus = 503;
       daemon.dropStreams();
       await page.locator('#live:not(.on)').waitFor();
       assert.strictEqual(await page.locator('#live').innerText(), 'reconnecting');
-      assert.match(await page.locator('#main').innerText(), /Nothing waits for you/);
+      assert.match(await page.locator('#main').innerText(), /Nothing is in the pipeline/);
       await page.evaluate(() => refresh());
       assert.strictEqual(await page.locator('#notice').isHidden(), true, 'a read still works without the stream');
       assert.deepStrictEqual(errors, []);

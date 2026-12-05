@@ -5,7 +5,6 @@
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
-const REVIEW_DEAD_STATES = ['failed', 'canceled'];
 const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
 
@@ -13,35 +12,32 @@ let review = null;
 
 const reviewByTime = (a, b) => Date.parse(a) - Date.parse(b);
 
-// reviewQueue derives the triage queue from the snapshot in its fixed order: questions, go, failed, dead waits, holds, paused.
-function reviewQueue(s) {
+// needsItems is what needs the owner, the one source of the counter, the Now card order and the review pass. Its order
+// is fixed: questions, go, failed, dead waits, holds, paused projects. The daemon decides which tasks need the owner
+// (task.attention.owner); this only orders and groups them.
+function needsItems(s) {
   const byId = new Map(s.tasks.map((t) => [t.id, t]));
   const tasks = [...s.tasks].sort((a, b) => reviewByTime(a.created_at, b.created_at) || (a.id < b.id ? -1 : 1));
+  const asking = (kind) => tasks.filter((t) => t.attention && t.attention.owner && t.attention.kind === kind);
   const out = [];
   for (const q of [...s.questions].sort((a, b) => reviewByTime(a.asked_at, b.asked_at))) {
-    out.push({ key: 'q:' + q.id, kind: 'question', task: byId.get(q.task_id), question: q, project: q.project });
+    out.push({ key: 'q:' + q.id, kind: 'question', task: byId.get(q.task_id), question: q, project: q.project, reason: q.question });
   }
-  for (const t of tasks) {
-    if (Pipeline.pillState(t, byId) === 'ready') out.push({ key: 'go:' + t.id, kind: 'go', task: t, project: t.project });
+  for (const t of asking('go')) out.push({ key: 'go:' + t.id, kind: 'go', task: t, project: t.project, reason: t.attention.reason });
+  for (const t of asking('failed')) out.push({ key: 'failed:' + t.id, kind: 'failed', task: t, project: t.project, reason: t.attention.reason });
+  for (const t of asking('dead_wait')) {
+    out.push({ key: 'dead:' + t.id, kind: 'dead', task: t, dead: t.attention.dead, project: t.project, reason: t.attention.reason });
   }
-  const failed = tasks.filter((t) => t.state === 'failed');
-  for (const t of failed) out.push({ key: 'failed:' + t.id, kind: 'failed', task: t, project: t.project });
-  const failedIds = new Set(failed.map((t) => t.id));
-  for (const t of tasks) {
-    if (t.state !== 'queued') continue;
-    const dead = t.after.filter((a) => byId.has(a) && REVIEW_DEAD_STATES.includes(byId.get(a).state) && !failedIds.has(a));
-    if (dead.length) out.push({ key: 'dead:' + t.id, kind: 'dead', task: t, dead, project: t.project });
-  }
-  for (const h of s.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', hold: h, task: byId.get(h.fix_task), project: h.project });
+  for (const h of s.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', hold: h, task: byId.get(h.fix_task), project: h.project, reason: h.reason });
   for (const p of s.project_info || []) {
-    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name });
+    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name, reason: 'the project is paused' });
   }
   return out;
 }
 
 // reviewSync folds a fresh queue into the walk: new items append, vanished ones become resolved, none is dropped.
 function reviewSync() {
-  const live = new Map(reviewQueue(snap).map((i) => [i.key, i]));
+  const live = new Map(needsItems(snap).map((i) => [i.key, i]));
   const cur = review.items[review.idx];
   for (const it of review.items) {
     const l = live.get(it.key);
@@ -164,7 +160,7 @@ function reviewNow(it) {
       el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it.'),
       el('div', { class: 'acts' }, actionResumeProject(it.project)));
   }
-  if (!t) {
+  if (!t || (it.kind === 'question' && superseded(it.question))) {
     const ui = pipeQuestion(it.question);
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...ui.parts, ui.acts.length ? el('div', { class: 'acts' }, ui.acts) : null);
   }
@@ -243,10 +239,10 @@ function renderReview() {
 
 // renderNeeds keeps the header count live and repaints an open review from the new snapshot.
 function renderNeeds() {
-  if (route().view !== 'pipeline') pipeTasks = new Map(snap.tasks.map((t) => [t.id, t]));
-  const n = reviewQueue(snap).length;
+  if (!['pipeline', 'projects'].includes(route().view)) pipeTasks = new Map(snap.tasks.map((t) => [t.id, t]));
+  const n = needsItems(snap).length;
   for (const btn of document.querySelectorAll('#needs-btn, #needs-tab')) {
-    btn.querySelector('.badge').textContent = String(n);
+    btn.querySelector('.count').textContent = String(n);
     btn.classList.toggle('quiet', n === 0);
   }
   if (!review) return;
@@ -255,7 +251,7 @@ function renderNeeds() {
   renderReview();
 }
 
-for (const btn of document.querySelectorAll('#needs-btn, #needs-tab')) btn.addEventListener('click', () => { if (snap) reviewOpen(); });
+document.getElementById('needs-btn').addEventListener('click', () => { if (snap) reviewOpen(); });
 
 document.addEventListener('keydown', (ev) => {
   if (!review || ev.ctrlKey || ev.metaKey || ev.altKey) return;

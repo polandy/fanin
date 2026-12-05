@@ -7,8 +7,8 @@ const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
-const CDN = 'section.card:has-text("images are 40 %")';
-const opts = { hash: '#inbox' };
+const CDN = '#review .rcard';
+const opts = { hash: '#pipeline' };
 
 test('UI-R05 the request the inbox sends', async (t) => {
   const browser = await chromium.launch();
@@ -16,7 +16,7 @@ test('UI-R05 the request the inbox sends', async (t) => {
 
   await t.test('an answer carries the question id and revision it shows, and no token of its own', async () => {
     await H.withPage(browser, FIXTURE_UI, opts, async ({ page }) => {
-      await page.locator(CDN).waitFor();
+      await H.reviewTo(page, 'images are 40 %');
       const [req] = await Promise.all([
         page.waitForRequest((r) => r.method() === 'POST'),
         page.locator(`${CDN} button`, { hasText: 'Self-hosted imgproxy' }).click(),
@@ -39,7 +39,7 @@ test('UI-R05 the page listens to every event type', async (t) => {
     EventSource.prototype.addEventListener = function (type, ...rest) { window.__listened.push(type); return add.call(this, type, ...rest); };
   };
 
-  for (const [name, hash] of [['the board stream', '#inbox'], ['the task stream', '#task/stella-cdn-1']]) {
+  for (const [name, hash] of [['the board stream', '#pipeline'], ['the task stream', '#task/stella-cdn-1']]) {
     await t.test(name, async () => {
       const context = await browser.newContext();
       try {
@@ -61,12 +61,12 @@ test('UI-R05 the page loads its scripts in order and has the phone layout elemen
 
   await t.test('every script loads, pipeline.js first and app.js last, with no page error', async () => {
     const failed = [];
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, errors }) => {
       page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
       await page.reload();
       await page.waitForSelector('#main > *');
       const scripts = await page.evaluate(() => [...document.scripts].map((s) => new URL(s.src).pathname.split('/').pop()));
-      assert.deepStrictEqual(scripts, ['pipeline.js', 'pipeline-view.js', 'pipeline-phone.js', 'pipeline-drawer.js', 'pipeline-review.js', 'confirm.js', 'actions.js', 'app.js']);
+      assert.deepStrictEqual(scripts, ['pipeline.js', 'pipeline-view.js', 'pipeline-phone.js', 'pipeline-drawer.js', 'pipeline-review.js', 'now.js', 'confirm.js', 'actions.js', 'app.js']);
       assert.deepStrictEqual(failed, []);
       assert.deepStrictEqual(errors, []);
     });

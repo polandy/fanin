@@ -20,8 +20,8 @@ const COMPARE_VIEWPORTS = ['1280', '390'];
 const EVENTS_PATH = '/api/v1/events';
 const READY_TIMEOUT_MS = 15000;
 const VIEWS = [
-  { name: 'inbox', hash: '#inbox' },
-  { name: 'board', hash: '#board' },
+  { name: 'now', hash: '#now', ready: '.now', viewports: PHONE_VIEWPORTS },
+  { name: 'decisions', hash: '#decisions' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
   { name: 'hosts', hash: '#hosts' },
   // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.

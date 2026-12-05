@@ -7,7 +7,7 @@ const H = require('./helpers.js');
 
 const { at } = H;
 const PHONE = { width: 390, height: 844 };
-const run = (task, number, extra = {}) => ({ id: task + '-r' + number, task_id: task, number, state: 'running', started_at: new Date(H.T0 - 12 * 60000).toISOString(), ...extra });
+const run = (task, number, extra = {}) => ({ id: task + '-r' + number, task_id: task, number, state: 'running', started_at: new Date(Date.now() - 12 * 60000 - 5000).toISOString(), ...extra });
 
 // A live-shaped day: a question, a go, a failed run, running and gating work, a dead wait, a hold, merged work.
 function snapshotOf() {
@@ -30,7 +30,7 @@ function snapshotOf() {
   });
 }
 
-const texts = (page, sel) => page.locator(sel).evaluateAll((ns) => ns.map((n) => n.innerText.replace(/\s+/g, ' ').trim()));
+const texts = (page, sel) => page.locator(sel).evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.innerText.replace(/\s+/g, ' ').trim()));
 
 test('UI-R13 the phone start page Now', async (t) => {
   const live = { snap: snapshotOf };
@@ -93,8 +93,9 @@ test('UI-R13 the phone start page Now', async (t) => {
     const { context, page } = await open();
     try {
       assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '2 Stuck', '2 Merged today']);
-      await page.locator('.now-tile[data-section="merged"]').tap();
-      await page.waitForFunction(() => document.getElementById('now-merged').getBoundingClientRect().top < window.innerHeight / 2);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator('.now-tile[data-section="needs"]').tap();
+      await page.waitForFunction(() => document.getElementById('now-needs').getBoundingClientRect().top < 100);
     } finally { await context.close(); }
   });
 
@@ -102,12 +103,12 @@ test('UI-R13 the phone start page Now', async (t) => {
     const { context, page } = await open();
     try {
       assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 3', 'Projects']);
-      assert.strictEqual(await page.locator('.tabbar a .tab-icon').count(), 2);
+      assert.strictEqual(await page.locator('.tabbar a:visible .tab-icon').count(), 2);
       assert.strictEqual(await page.locator('.tabbar a .tab-label').first().evaluate((n) => getComputedStyle(n).fontSize), '13px');
       live.snap = () => H.snapshotOf({ hosts: [{ name: 'h1', state: 'up' }] });
       await page.reload();
       await page.waitForSelector('.now');
-      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now', 'Projects', 'Hosts']);
+      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 0', 'Projects', 'Hosts']);
     } finally { live.snap = snapshotOf; await context.close(); }
   });
 
@@ -127,5 +128,32 @@ test('UI-R13 the phone start page Now', async (t) => {
       const { context, page } = await open(hash);
       try { assert.strictEqual(await page.evaluate(() => location.hash), '#now', hash); } finally { await context.close(); }
     }
+  });
+
+  await t.test('UI-R13 U7 the drawer stage bar shows where a failed task stopped, with the failure as its own marker', async () => {
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects', ready: '.mproj', viewport: PHONE, hasTouch: true, isMobile: true });
+    try {
+      await page.locator('.mrow[data-id="bad"] button').tap();
+      await page.locator('#drawer .stages').waitFor();
+      assert.strictEqual(await page.locator('#drawer .stages div.on').innerText(), 'queued');
+      assert.match(await page.locator('#drawer .stage-warn').innerText(), /failed/);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-R13 D9 slots over capacity take the warning color and name the reason', async () => {
+    live.snap = () => {
+      const s = snapshotOf();
+      s.project_info[1].slots_note = '2 workers run but max_parallel is 1';
+      return s;
+    };
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height: 800 } });
+    try {
+      const over = page.locator('.slots.over, .muted.over').first();
+      await over.waitFor();
+      assert.strictEqual(await over.getAttribute('title'), '2 workers run but max_parallel is 1');
+      const color = await over.evaluate((n) => getComputedStyle(n).color);
+      const warn = await page.evaluate(() => { const n = document.createElement('i'); n.style.color = getComputedStyle(document.documentElement).getPropertyValue('--warn'); document.body.append(n); const c = getComputedStyle(n).color; n.remove(); return c; });
+      assert.strictEqual(color, warn);
+    } finally { live.snap = snapshotOf; await context.close(); }
   });
 });

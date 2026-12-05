@@ -1,10 +1,12 @@
 'use strict';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
-// reflows the graph. The owner actions are the same POSTs the inbox and board send.
+// reflows the graph. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
 const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
-const DRAWER_STAGE_OF = { owner: 'running' };
+
+// PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
+const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
 
 let pipeSel = null;
 let pipeSaved = null;
@@ -144,17 +146,32 @@ function pipeNow(t, ps) {
     dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 
-function pipeStages(stage) {
-  const at = DRAWER_STAGES.indexOf(DRAWER_STAGE_OF[stage] || stage);
-  return el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
-    { class: i === at ? 'on' : (i < at ? 'past' : '') }, s)));
+// drawerStage is the stage bar position of a task: the daemon's stage, and for a task the owner holds (paused, failed,
+// waiting) the stage its last run reached, so the bar shows where it stopped.
+function drawerStage(t) {
+  const stage = Pipeline.stageOf(t);
+  if (stage !== 'owner') return stage;
+  if (t.state === 'post_merge') return 'merging';
+  if (t.pr || t.gate_verdict) return 'gating';
+  return snap.runs.some((r) => r.task_id === t.id) ? 'running' : 'queued';
+}
+
+// pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
+function pipeStages(t) {
+  const at = DRAWER_STAGES.indexOf(drawerStage(t));
+  const stuck = Pipeline.stageOf(t) === 'owner';
+  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
+    { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s)));
+  if (!stuck) return bar;
+  const why = t.attention ? t.attention.reason : t.state;
+  return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));
 }
 
 // renderDrawer fills the drawer from the snapshot; it keeps a half-typed free-text answer across refreshes.
 function renderDrawer() {
   const drawer = document.getElementById('drawer');
   const pipe = document.getElementById('pipe');
-  if (route().view !== 'pipeline') { pipeSel = null; pipeSaved = null; confirmDisarm(); }
+  if (!PIPE_DRAWER_VIEWS.includes(route().view)) { pipeSel = null; pipeSaved = null; confirmDisarm(); }
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);
@@ -177,7 +194,7 @@ function renderDrawer() {
         el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×')),
       el('h2', {}, t.title || t.id),
       el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
-    el('div', { class: 'body' }, pipeStages(Pipeline.stageOf(t)), pipeNow(t, ps)));
+    el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }

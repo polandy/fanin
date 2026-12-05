@@ -23,7 +23,7 @@ const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next
 
 // withStages gives each task without a stage the stage and attention the daemon would deliver (internal/api/attention.go
 // owns the rules and their tests; this stub only keeps the fixtures shaped like a real snapshot).
-function withStages(snap) {
+function withStages(snap, force = false) {
   const byId = new Map(snap.tasks.map((t) => [t.id, t]));
   const decisions = new Set(snap.board.flatMap((b) => (b.decisions || []).map((d) => d.id)));
   const stageOf = (t) => {
@@ -49,9 +49,9 @@ function withStages(snap) {
     if (w && ['hold', 'project_paused', 'parked_ceiling'].includes(w.kind)) return { kind: 'held', owner: false, reason: w.short };
     return undefined;
   };
-  snap.tasks = snap.tasks.map((t) => (t.stage ? t : { ...t, stage: stageOf(t), attention: attentionOf(t) }));
+  snap.tasks = snap.tasks.map((t) => (t.stage && !force ? t : { ...t, stage: stageOf(t), attention: attentionOf(t) }));
   const used = (p) => snap.tasks.filter((t) => t.project === p && ['running', 'gating', 'needs_owner', 'post_merge'].includes(t.state)).length;
-  snap.project_info = snap.project_info.map((i) => ({ slots_used: used(i.name), ...i }));
+  snap.project_info = snap.project_info.map((i) => ({ ...i, slots_used: i.slots_used === undefined || force ? used(i.name) : i.slots_used }));
   return snap;
 }
 
@@ -99,7 +99,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       json(res, 401, unauthorized);
     } else if (req.url === '/api/v1/snapshot') {
       if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, { error: { code: 'internal', message: 'store unreadable' } });
-      else json(res, 200, state.snapshot());
+      else json(res, 200, withStages({ merged_today: [], ...state.snapshot() }, true));
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
@@ -155,6 +155,15 @@ async function withPage(browser, base, opts, fn) {
   try { return await fn(opened); } finally { await opened.context.close(); }
 }
 
+// reviewTo opens the review pass on desktop and steps to the card that shows text.
+async function reviewTo(page, text) {
+  await page.locator('#needs-btn').click();
+  const card = page.locator('#review .rcard');
+  await card.waitFor();
+  for (let i = 0; i < 40 && !(await card.innerText()).includes(text); i++) await page.locator('#review .rnext').click();
+  return card;
+}
+
 // fixtureBase is the render fixture server the browser tests that need real API answers run against.
 const fixtureBase = () => (process.env.FIXTURE_BASE || 'http://127.0.0.1:7421').replace(/\/$/, '');
 
@@ -167,5 +176,5 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, fixtureBase, armNextAnswer,
+  at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, reviewTo, fixtureBase, armNextAnswer,
 };
