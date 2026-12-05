@@ -107,6 +107,8 @@ type Result struct {
 	Reviewer string
 	// Unposted names the required checks nobody posted yet, set for a PENDING verdict (SCENARIOS GH-20, GH-22).
 	Unposted []string
+	// Runs is the workflow run state of the head, read only while a required check has not started (GH-29).
+	Runs forge.RunState
 	// Queued and Running count the pending checks by phase, with the age of the oldest (SCENARIOS GH-22).
 	Queued, Running Jobs
 	// Pending names the pending checks of a PENDING verdict, in forge order.
@@ -209,7 +211,17 @@ func read(ctx context.Context, r Reader, t Target) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 		}
-		return GitHub(pr, t), nil
+		res := GitHub(pr, t)
+		if res.Wait == WaitRequired && len(res.Unposted) > 0 {
+			if rr, ok := r.(forge.RunReader); ok {
+				runs, err := rr.Runs(ctx, t.Repo, pr.HeadSHA)
+				if err != nil {
+					return Result{}, fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
+				}
+				res.Runs = runs
+			}
+		}
+		return res, nil
 	case forge.KindGitea:
 		if t.Mirror != nil {
 			return readGiteaMirror(ctx, r, t)

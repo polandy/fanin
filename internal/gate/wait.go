@@ -163,7 +163,11 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 		if st.RequiredSince.IsZero() {
 			st.RequiredSince = now
 		}
-		if !now.Before(st.RequiredSince.Add(lim.RequiredWait.Std())) {
+		since := st.RequiredSince
+		if res.Runs.Active && res.Runs.LastActivity.After(since) {
+			since = res.Runs.LastActivity
+		}
+		if !now.Before(since.Add(lim.RequiredWait.Std())) {
 			return Step{Final: true, State: st, Result: neverStarted(res)}
 		}
 	} else {
