@@ -65,7 +65,7 @@ func TestAnswerText(t *testing.T) {
 			{"text_without_a_free_text_option", []string{optCards, "Table"}, "", "x", "no free-text option"},
 			{"text_with_a_plain_option", []string{optCards, typeSomething}, "1", "x", "not a free-text option"},
 			{"free_text_option_without_text", []string{optCards, typeSomething}, "2", "", "--text"},
-			{"free_text_in_the_answer", []string{optCards, typeSomething}, "hello", "", "takes only an option number"},
+			{"free_text_in_the_answer", []string{optCards, typeSomething}, "hello", "", "is no option number"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				e := newEnv(t)

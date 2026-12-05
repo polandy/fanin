@@ -41,8 +41,22 @@ func ParseText(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 	if raw != "" && q.AllowText {
 		return Delivery{Question: q, Mode: DeliverPrompt, Text: raw}, nil
 	}
-	return Delivery{}, fmt.Errorf("%w: %q to question %q takes only an option number; pick one of %s",
-		ErrInvalidAnswer, raw, q.ID, optionList(q))
+	return Delivery{}, fmt.Errorf("%w: %q to question %q is no option number; %s", ErrInvalidAnswer, raw, q.ID,
+		acceptedForm(q))
+}
+
+// acceptedForm names the answer forms q takes, for an error.
+func acceptedForm(q model.OwnerQuestion) string {
+	form := "answer with an option number, one of " + optionList(q)
+	if q.Kind == model.QuestionStuck {
+		form += fmt.Sprintf("; to resume with a note: %d --text NOTE", resumeNumber(q))
+	}
+	return form
+}
+
+// resumeNumber is the option number of the resume option of q, or 0.
+func resumeNumber(q model.OwnerQuestion) int {
+	return slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == StuckResume }) + 1
 }
 
 // parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
@@ -55,8 +69,11 @@ func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 		if raw == "" && q.AllowText {
 			return Delivery{Question: q, Mode: DeliverPrompt, Text: text}, nil
 		}
-		return Delivery{}, fmt.Errorf("%w: question %q takes text as its answer, not --text with %q; pick one of %s",
-			ErrInvalidAnswer, q.ID, raw, optionList(q))
+		if q.Kind == model.QuestionStuck {
+			return parseStuckNote(q, raw, text)
+		}
+		return Delivery{}, fmt.Errorf("%w: question %q takes no text, got %q with answer %q; %s",
+			ErrInvalidAnswer, q.ID, text, raw, acceptedForm(q))
 	}
 	n := 0
 	switch {
@@ -102,4 +119,14 @@ func parseMockupText(q model.OwnerQuestion, raw, text string) (Delivery, error) 
 	}
 	return Delivery{}, fmt.Errorf("%w: %q to question %q takes no text; only %q does, pick one of %s",
 		ErrInvalidAnswer, raw, q.ID, MockupChanges, optionList(q))
+}
+
+// parseStuckNote reads text as the note that goes with the resume option of a stuck question.
+func parseStuckNote(q model.OwnerQuestion, raw, text string) (Delivery, error) {
+	n := resumeNumber(q)
+	if n == 0 || raw != strconv.Itoa(n) {
+		return Delivery{}, fmt.Errorf("%w: a note (--text %q) goes only on resume, with its option number; "+
+			"got answer %q for question %q; %s", ErrInvalidAnswer, text, raw, q.ID, acceptedForm(q))
+	}
+	return Delivery{Question: q, Mode: DeliverPrompt, Option: n, Text: StuckResume, Typed: text}, nil
 }

@@ -716,3 +716,48 @@ func (e *env) setState(t *testing.T, id model.TaskID, state model.TaskState) {
 		t.Fatal(err)
 	}
 }
+
+func TestAnswerStuckNote(t *testing.T) {
+	ctx := context.Background()
+	t.Run("OA-15_resume_takes_a_note_with_text_and_the_option_number", func(t *testing.T) {
+		e := newEnv(t)
+		q1, _ := e.askStuck(t)
+		if _, err := e.svc.AnswerText(ctx, taskID, "1", "retry with the new fixture", Ref{QuestionID: q1}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("task state = %s, want %s", got, model.TaskQueued)
+		}
+		if d := cmp.Diff([]string{ResumeDetail + ": retry with the new fixture"},
+			e.events(t, model.EventTaskResumed)); d != "" {
+			t.Errorf("task_resumed events (-want +got):\n%s", d)
+		}
+	})
+	t.Run("OA-15_failure_paths_name_the_accepted_form_and_the_text_received", func(t *testing.T) {
+		for _, c := range []struct {
+			name, raw, text string
+			wantMsg         []string
+		}{
+			{"note_with_cancel", "2", "x", []string{"--text", "only on resume", `"x"`}},
+			{"text_without_an_option", "", "x", []string{"option number", "--text NOTE", `"x"`}},
+			{"positional_text", "go on", "", []string{"option number", "--text NOTE", `"go on"`}},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				e := newEnv(t)
+				q1, _ := e.askStuck(t)
+				_, err := e.svc.AnswerText(ctx, taskID, c.raw, c.text, Ref{QuestionID: q1})
+				if !errors.Is(err, ErrInvalidAnswer) {
+					t.Fatalf("AnswerText = %v, want ErrInvalidAnswer", err)
+				}
+				for _, w := range c.wantMsg {
+					if !strings.Contains(err.Error(), w) {
+						t.Errorf("error %q lacks %q", err, w)
+					}
+				}
+				if got := e.state(t); got != model.TaskFailed {
+					t.Errorf("task state = %s, want it left %s", got, model.TaskFailed)
+				}
+			})
+		}
+	})
+}

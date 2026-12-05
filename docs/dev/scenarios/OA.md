@@ -123,6 +123,9 @@ These scenarios cover how owner answers reach workers and what the owner session
   `release` is `ReleaseTask`, `release dependents` releases each queued task that waits on this one, `cancel` is
   `Cancel`, each with the reason `owner answered question <id>`. The commands close the question. A command that
   is refused (the task moved on) is the answer's error and the question stays open.
+  `fanin answer <task> --question <id> --text NOTE <resume number>` resumes with NOTE as the resume reason; a note
+  with any other option, or text without the resume number, is refused with 400 naming the accepted form
+  (`answer with an option number ...; to resume with a note: N --text NOTE`) and the text it received.
 - Source: owner addition 2026-11-29. Test: `internal/owner/stuck_test.go`. Mark: CHANGES.
 
 **OA-16**
