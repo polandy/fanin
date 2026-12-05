@@ -150,7 +150,7 @@ func TestStart(t *testing.T) {
 		f := newFixture(t)
 		f.setup()
 		f.runner.Expect(startArgv, testutil.Reply{Stderr: "timed out", ExitCode: 1})
-		f.runner.Expect(getArgv, testutil.Reply{Stderr: "no such agent", ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
 		f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
 		f.runner.Expect(trustArgv, testutil.Reply{Stdout: " Do you trust this folder?\n ❯ 1. Yes, proceed\n"})
 
@@ -323,6 +323,8 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(startArgv, testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{Stderr: "agent not ready", ExitCode: 1})
 		f.runner.Expect(closeArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stderr: serverGone, ExitCode: 1})
 
 		_, _, err := f.start(t, spec)
 		if !errors.Is(err, runtime.ErrPromptRefused) {

@@ -197,6 +197,37 @@ func (brokenSource) EventCounts(context.Context) ([]store.Count, error) { return
 func (brokenSource) FindingCounts(context.Context) ([]store.FindingCount, error) {
 	return nil, errBroken
 }
+func (brokenSource) ResourceCounts(context.Context) ([]store.Count, error) { return nil, errBroken }
+
+// resourceBroken reads everything but the open resources.
+type resourceBroken struct{ metrics.Source }
+
+func (resourceBroken) ResourceCounts(context.Context) ([]store.Count, error) { return nil, errBroken }
+
+// see SCENARIOS SW-6: fanin_resources_open counts the open resources per kind, a failed read is a 500.
+func TestMetricsResources(t *testing.T) {
+	t.Run("SW-6_open_resources_per_kind", func(t *testing.T) {
+		st := openStore(t)
+		for _, r := range []model.Resource{{Kind: model.ResourcePane, Locator: "a", Project: projAlpha},
+			{Kind: model.ResourcePane, Locator: "b", Project: "beta"}} {
+			if err := st.RegisterResource(context.Background(), r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, _, body := scrape(t, st)
+		for _, want := range []string{"# TYPE fanin_resources_open gauge", `fanin_resources_open{kind="pane"} 2`,
+			`fanin_resources_open{kind="worktree"} 0`} {
+			if !hasLine(body, want) {
+				t.Errorf("metrics lack %q:\n%s", want, body)
+			}
+		}
+	})
+	t.Run("SW-6_an_unreadable_resource_count_is_a_500", func(t *testing.T) {
+		if code, _, _ := scrape(t, resourceBroken{openStore(t)}); code != http.StatusInternalServerError {
+			t.Errorf("GET /metrics = %d, want 500", code)
+		}
+	})
+}
 
 // findingBroken reads everything but the findings.
 type findingBroken struct{ metrics.Source }
