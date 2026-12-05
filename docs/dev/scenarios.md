@@ -85,7 +85,6 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`CR`](scenarios/CR.md): 42. Config reload
 - [`TU`](scenarios/TU.md): 43. TUI
 - [`EA`](scenarios/EA.md): 44. Event attrs
-- [`AP`](scenarios/AP.md): 45. API spec
 
 ## Adding a scenario
 

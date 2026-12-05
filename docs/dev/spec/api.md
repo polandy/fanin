@@ -262,8 +262,8 @@ answers and error codes, and one schema per `internal/api/wire` type. Three chec
 
 ## OpenAPI spec
 
-`GET /api/v1/openapi.yaml` serves `docs/dev/openapi.yaml` with no token (SCENARIOS AP-1). The file is embedded by the
-`docs/dev` package (`docs/dev/embed.go`), so `docs/` stays the only source. Each operation carries `x-fanin-auth`;
+`GET /api/v1/openapi.yaml` serves `docs/dev/openapi.yaml` with no token (SCENARIOS AP-1). `go:embed` cannot reach `docs/`, so `internal/api/openapi.yaml` is a committed copy;
+AP-1 compares it with `docs/dev/openapi.yaml`, so `docs/` stays the source (`cp docs/dev/openapi.yaml internal/api/`). Each operation carries `x-fanin-auth`;
 `internal/api/openapi_contract_test.go` compares the `(method, path)` set and the tier of each with the registry, so a
 route without a spec entry fails (AP-2), and validates the real snapshot, tasks and questions answers against the
 spec's schemas with a validator for the subset the file uses (AP-3). A schema keyword outside the subset fails the

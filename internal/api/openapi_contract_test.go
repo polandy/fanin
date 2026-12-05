@@ -78,7 +78,7 @@ func TestOpenAPIServedWithoutTokenAP1(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(resp.Body) != string(want) {
-		t.Errorf("GET %s body differs from %s; embed the file as it is", specPath, openAPIPath)
+		t.Errorf("GET %s body differs from %s; run cp docs/dev/openapi.yaml internal/api/", specPath, openAPIPath)
 	}
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/yaml") {
 		t.Errorf("Content-Type = %q, want application/yaml", ct)
