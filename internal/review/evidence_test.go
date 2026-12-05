@@ -173,6 +173,18 @@ type renderSetup struct {
 	s   *setup
 	dir string
 	wt  string
+	// onAdd runs when git adds the worktree, as the checkout of the head fills it.
+	onAdd func()
+}
+
+// checkoutRunner runs the setup's onAdd on the worktree add, then answers from the script.
+type checkoutRunner struct{ r *renderSetup }
+
+func (c checkoutRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if len(cmd.Argv) > 4 && strings.Join(cmd.Argv[3:5], " ") == gitWorktree+" add" && c.r.onAdd != nil {
+		c.r.onAdd()
+	}
+	return c.r.rr.Run(ctx, cmd)
 }
 
 func newRenderSetup(t *testing.T, comments ...[]forge.Comment) *renderSetup {
@@ -182,10 +194,11 @@ func newRenderSetup(t *testing.T, comments ...[]forge.Comment) *renderSetup {
 	f := newForge(comments...)
 	f.artifact = forge.Artifact{ID: 7, RunID: 70, Name: artifactName, Size: 1000}
 	f.files = map[string][]byte{shotWide: png("wide"), shotNarrow: png("narrow")}
-	s := newSetup(rr, f)
-	s.cfg.Render = []review.RenderCheck{{Artifact: artifactName, Widths: []int{1280, 390}, MaxFiles: 20,
+	r := &renderSetup{rr: rr, f: f, dir: dir, wt: review.Worktree(dir, number)}
+	r.s = newSetup(checkoutRunner{r}, f)
+	r.s.cfg.Render = []review.RenderCheck{{Artifact: artifactName, Widths: []int{1280, 390}, MaxFiles: 20,
 		MaxBytes: 20 << 20}}
-	return &renderSetup{rr: rr, f: f, s: s, dir: dir, wt: review.Worktree(dir, number)}
+	return r
 }
 
 // script queues fetch, worktree, the claude replies and the removal; a render check never asks for the parents.
@@ -283,8 +296,10 @@ func TestReviewRenderFailuresOC10(t *testing.T) {
 		{"artifact_over_max_bytes", func(r *renderSetup) { r.f.artifact.Size = 20<<20 + 1 }, review.ErrEvidence, true},
 		{"failed_download", func(r *renderSetup) { r.f.dlErr = forge.ErrNetwork }, forge.ErrNetwork, false},
 		{"directory_already_there", func(r *renderSetup) {
-			if err := os.MkdirAll(filepath.Join(r.wt, ".fanin-render", artifactName), 0o755); err != nil {
-				panic(err)
+			r.onAdd = func() {
+				if err := os.MkdirAll(filepath.Join(r.wt, ".fanin-render", artifactName), 0o755); err != nil {
+					panic(err)
+				}
 			}
 		}, review.ErrEvidence, true},
 		{"width_without_a_file", func(r *renderSetup) { delete(r.f.files, shotNarrow) }, review.ErrEvidence, false},
