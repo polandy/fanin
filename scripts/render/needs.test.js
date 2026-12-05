@@ -71,7 +71,7 @@ function askSnapshot() {
   const queued = Array.from({ length: 6 }, (_, i) => H.task('w' + i, 'p', 'queued', { created_at: at(10 + i) }));
   return H.snapshotOf({
     projects: ['p'],
-    tasks: [H.task('ask', 'p', 'queued', { after: ['run'], created_at: at(1) }), H.task('run', 'p', 'running', { created_at: at(0) }),
+    tasks: [H.task('ask', 'p', 'queued', { created_at: at(1) }), H.task('run', 'p', 'running', { created_at: at(0) }),
       H.task('bad', 'p', 'failed', { created_at: at(3) }), H.task('rdy', 'p', 'gating', { pr: 7, gate_verdict: gate, created_at: at(2) }), ...queued],
     project_info: [{ name: 'p', max_parallel: 2, color: 'blue' }],
     questions: [H.question('q1', 'ask', { question: 'Which table?', asked_at: at(1) })],

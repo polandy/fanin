@@ -86,7 +86,7 @@ func TestUIR13StageAndAttention(t *testing.T) {
 			want: &wire.Attention{Kind: wire.AttentionPaused, Reason: "the task is paused"},
 		},
 		{
-			name: "a wait on a canceled task is the owner's to drop", stage: wire.StageQueued,
+			name: "a wait on a canceled task is the owner's to drop", stage: wire.StageOwner,
 			task: wire.Task{ID: "a", State: string(model.TaskQueued), After: []string{"b"}},
 			snap: wire.Snapshot{Tasks: []wire.Task{{ID: "b", State: string(model.TaskCanceled)}}},
 			want: &wire.Attention{Kind: wire.AttentionDeadWait, Owner: true, Dead: []string{"b"}, Reason: "waits for b, which will not finish"},
