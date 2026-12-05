@@ -13,7 +13,6 @@ import (
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -87,7 +86,7 @@ func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.
 			"and review the branch by hand", GateErrorDetail, res.Branch, cmp.Or(p.ReviewKind, config.ReviewKindClaude)))
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		pr, err := s.d.OCDeliver.Deliver(ctx, p, res.Branch)
 		if err == nil && sandbox {
 			err = s.d.OCReview.Review(ctx, p, pr)
