@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"fmt"
+	"strings"
 )
 
 // PRClass says how a project's unmerged PR counts against its PR limits (SCENARIOS CH-8). It is derived from the
@@ -116,24 +117,32 @@ type Admission struct {
 	Wait OpenPR
 	// Ceiling is true when the refusal is the parked ceiling; Wait is then empty.
 	Ceiling bool
+	// Parked are the parked PRs that hold the ceiling, set with Ceiling.
+	Parked []OpenPR
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	if a.Ceiling {
-		return "waits (parked ceiling reached)"
+		labels := make([]string, len(a.Parked))
+		for i, o := range a.Parked {
+			labels[i] = "PR " + o.Label()
+		}
+		return "waits (parked ceiling reached: " + strings.Join(labels, ", ") + ")"
 	}
 	return a.Wait.WaitReason()
 }
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
-// continues a held PR (its own, or one it names by PR or branch) start whatever the counts. Any other task needs
-// fewer active PRs than limits.Active and fewer parked ones than limits.Parked; the active limit is checked first.
+// continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
+// parked ceiling but not the active limit. Any other task needs fewer active PRs than limits.Active and fewer parked
+// ones than limits.Parked; the active limit is checked first.
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
-	var active, parked int
+	var active int
+	var parked []OpenPR
 	var first OpenPR
 	for _, o := range prs {
 		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
@@ -146,14 +155,14 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 			}
 			active++
 		case ClassParked:
-			parked++
+			parked = append(parked, o)
 		}
 	}
 	switch {
 	case active >= limits.Active:
 		return Admission{Wait: first}
-	case parked >= limits.Parked:
-		return Admission{Ceiling: true}
+	case len(parked) >= limits.Parked && t.Priority != PriorityHigh:
+		return Admission{Ceiling: true, Parked: parked}
 	}
 	return Admission{Admit: true}
 }
