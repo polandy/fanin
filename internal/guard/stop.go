@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -14,7 +15,7 @@ import (
 const remote = "origin"
 
 // Stop returns why the run may not stop yet, empty when it may: a run with an open PR needs a clean worktree,
-// nothing unpushed and a branch that is not behind its base. A git answer it cannot read counts as unmet.
+// nothing unpushed and a branch that is not behind its base where the PR overlaps it (stop_requires_base). A git answer it cannot read counts as unmet.
 func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (string, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -35,7 +36,7 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 	if !ok {
 		return "", nil
 	}
-	unmet := s.unmet(ctx, p, tree)
+	unmet := s.unmet(ctx, p, tree, pr)
 	if len(unmet) == 0 {
 		return "", nil
 	}
@@ -46,7 +47,7 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 }
 
 // unmet lists the stop conditions the worktree does not meet.
-func (s *Service) unmet(ctx context.Context, p config.Project, tree string) []string {
+func (s *Service) unmet(ctx context.Context, p config.Project, tree string, pr int) []string {
 	var out []string
 	switch dirty, err := s.git(ctx, tree, "status", "--porcelain"); {
 	case err != nil:
@@ -65,10 +66,61 @@ func (s *Service) unmet(ctx context.Context, p config.Project, tree string) []st
 	} else if n, err := s.count(ctx, tree, "HEAD.."+remote+"/"+p.Base); err != nil {
 		out = append(out, unreadable(err))
 	} else if n > 0 {
-		out = append(out, fmt.Sprintf("the branch is %d commit(s) behind %s; git merge %s/%s, run the checks and push",
-			n, p.Base, remote, p.Base))
+		out = append(out, s.behind(ctx, p, tree, pr, n)...)
 	}
 	return out
+}
+
+// behind names why a branch n commits behind its base blocks the stop: always under stop_requires_base always,
+// otherwise only when the PR conflicts or touches a file the base changed. An unreadable answer blocks too.
+func (s *Service) behind(ctx context.Context, p config.Project, tree string, pr, n int) []string {
+	merge := fmt.Sprintf("the branch is %d commit(s) behind %s; git merge %s/%s, run the checks and push",
+		n, p.Base, remote, p.Base)
+	if p.StopRequiresBase == config.StopRequiresBaseAlways || s.d.PRs == nil {
+		return []string{merge}
+	}
+	overlap, err := s.overlaps(ctx, p, tree, pr)
+	switch {
+	case err != nil:
+		return []string{merge + " (cannot tell whether the PR overlaps it: " + err.Error() + ")"}
+	case overlap != "":
+		return []string{merge + " (" + overlap + ")"}
+	}
+	return nil
+}
+
+// overlaps says why the PR needs the base merged, empty when it conflicts with nothing the base changed.
+func (s *Service) overlaps(ctx context.Context, p config.Project, tree string, pr int) (string, error) {
+	view, err := s.d.PRs.PRView(ctx, p, pr)
+	if err != nil {
+		return "", fmt.Errorf("read PR #%d: %w", pr, err)
+	}
+	if view.Mergeable == forge.MergeableConflicted {
+		return "the forge reports the PR as conflicting", nil
+	}
+	files, err := s.d.PRs.PRFiles(ctx, p, pr)
+	if err != nil {
+		return "", fmt.Errorf("read the files of PR #%d: %w", pr, err)
+	}
+	base := remote + "/" + p.Base
+	mb, err := s.git(ctx, tree, "merge-base", "HEAD", base)
+	if err != nil {
+		return "", err
+	}
+	changed, err := s.git(ctx, tree, "diff", "--name-only", "--no-renames", strings.TrimSpace(mb)+".."+base)
+	if err != nil {
+		return "", err
+	}
+	mine := make(map[string]bool, len(files))
+	for _, f := range files {
+		mine[f] = true
+	}
+	for _, f := range strings.Split(changed, "\n") {
+		if f = strings.TrimSpace(f); mine[f] {
+			return "the base changed " + f + ", which the PR changes too", nil
+		}
+	}
+	return "", nil
 }
 
 // count is the number of commits in a git rev range.

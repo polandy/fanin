@@ -57,6 +57,7 @@ settings:
   oc_merge: auto # default
   loop: bash # default
   post_merge_hook: /path/to/repo/scripts/deploy.sh # projects/alpha.yaml:10
+  stop_requires_base: overlap # default
   post_merge_fail: hold_merges # default
   post_merge_hook_timeout: 30m0s # default
   verify: # projects/alpha.yaml:11

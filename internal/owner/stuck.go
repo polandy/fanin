@@ -246,7 +246,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
 		}
-		labels := []string{StuckResume}
+		waiters, err := openWaiters(ctx, tx, task)
+		if err != nil {
+			return q, false, err
+		}
+		facts := stuckFacts{waiters: waiters}
+		labels, rec := []string{StuckResume}, StuckResume
 		if task.State == model.TaskNeedsOwner {
 			run, err := tx.LatestRun(ctx, task.ID)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -256,11 +261,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				return q, false, err
 			} else if ok && reportedNothing(run) {
 				q.Question = fmt.Sprintf("%s found no code defect for %s hold %s: %s", task.ID, h.Kind, h.ID, h.Reason)
-				q.Options = ciNothingOptions()
+				q.Options, q.Recommended = facts.options(StuckLiftCIHold, StuckLiftCIHold, StuckRequeueCIFix,
+					StuckKeepCIHold)
 				return q, true, nil
 			}
 			if reportedPR(run) {
-				labels = []string{StuckRetryGate, StuckResume}
+				labels, rec = []string{StuckRetryGate, StuckResume}, StuckRetryGate
 			}
 			labels = append(labels, StuckMarkDone)
 		}
@@ -269,23 +275,29 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			if err != nil {
 				return q, false, err
 			}
-			if len(deps) > 0 {
+			if facts.dependents = len(deps); facts.dependents > 0 {
 				labels = append(labels, StuckReleaseDependents)
 			}
 		}
-		q.Options = options(append(labels, StuckCancel)...)
+		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)
 		return q, true, nil
 	case model.TaskQueued:
 		dead, err := strandedOn(ctx, tx, task)
 		if err != nil || len(dead) == 0 {
 			return q, false, err
 		}
+		waiters, err := openWaiters(ctx, tx, task)
+		if err != nil {
+			return q, false, err
+		}
+		facts := stuckFacts{waiters: waiters}
 		waits := make([]string, 0, len(dead))
 		for _, d := range dead {
 			waits = append(waits, fmt.Sprintf("%s %s", d.end.State, d.end.ID))
+			facts.dead = append(facts.dead, string(d.end.ID))
 		}
 		q.Question = fmt.Sprintf("%s waits on %s", task.ID, strings.Join(waits, ", "))
-		q.Options = options(StuckRelease, StuckCancel)
+		q.Options, q.Recommended = facts.options(StuckRelease, StuckRelease, StuckCancel)
 		return q, true, nil
 	case model.TaskCanceled:
 		h, ok, err := ciHoldOf(ctx, tx, task.ID)
@@ -293,7 +305,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			return q, false, err
 		}
 		q.Question = fmt.Sprintf("%s is %s; %s hold %s still stands: %s", task.ID, task.State, h.Kind, h.ID, h.Reason)
-		q.Options = options(StuckKeepCIHold, StuckLiftCIHold)
+		// requeue fix cannot resume a canceled task, so keeping the hold is the only safe choice
+		q.Options, q.Recommended = stuckFacts{}.options(StuckKeepCIHold, StuckKeepCIHold, StuckLiftCIHold)
 		return q, true, nil
 	}
 	return q, false, nil
@@ -317,23 +330,6 @@ func ciHoldOf(ctx context.Context, tx *store.Tx, task model.TaskID) (model.Hold,
 	return model.Hold{}, false, nil
 }
 
-// ciNothingOptions are the options of a ci fix task that reported nothing; lifting is the recommended first one.
-func ciNothingOptions() []model.Option {
-	return []model.Option{
-		{Label: StuckLiftCIHold, Description: "lift the hold; the next merge clears a red base no code fix can"},
-		{Label: StuckRequeueCIFix, Description: "queue the fix task again with your hint as text", FreeText: true},
-		{Label: StuckKeepCIHold, Description: "keep the hold as it is"},
-	}
-}
-
-func options(labels ...string) []model.Option {
-	out := make([]model.Option, 0, len(labels))
-	for _, l := range labels {
-		out = append(out, model.Option{Label: l})
-	}
-	return out
-}
-
 // withReason appends the trimmed reason to base after ": ", or returns base when there is none.
 func withReason(base, reason string) string {
 	if reason = strings.TrimSpace(reason); reason != "" {
@@ -348,11 +344,3 @@ const (
 	MockupChanges = "request changes"
 	MockupReject  = "reject"
 )
-
-// RunawayOptions are the options of the question a task parked on a repeated lead asks; the redirect takes text.
-func RunawayOptions() []model.Option {
-	return []model.Option{
-		{Label: StuckCancel, Description: "cancel the task"},
-		{Label: StuckRedirect, Description: "resume the task with your text as the way out of the repeated lead", FreeText: true},
-	}
-}

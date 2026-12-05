@@ -42,7 +42,14 @@ type Verifier interface {
 	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
 }
 
-// Deps are the Service's collaborators; all but Log are required.
+// PRs reads a PR of a project from its forge for the stop rule (SCENARIOS GD-9).
+type PRs interface {
+	PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error)
+	// PRFiles lists the paths the PR changes.
+	PRFiles(ctx context.Context, p config.Project, pr int) ([]string, error)
+}
+
+// Deps are the Service's collaborators; all but PRs and Log are required.
 type Deps struct {
 	Config config.Source
 	Runs   Runs
@@ -50,6 +57,8 @@ type Deps struct {
 	Runner runtime.Runner
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
 	Tree func(p config.Project, task model.Task, hint string) (string, bool)
+	// PRs lets a run stop behind its base when the PR does not overlap it; nil means every behind branch refuses.
+	PRs PRs
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }

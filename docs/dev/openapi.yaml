@@ -1958,6 +1958,7 @@ components:
             $ref: '#/components/schemas/Option'
         recommended:
           type: integer
+          description: 'Recommended is the number of the recommended option, counted from 1 like an answer''s option number.'
         task_revision:
           type: integer
           description: 'TaskRevision is the task''s revision when the question was asked; an answer names it.'

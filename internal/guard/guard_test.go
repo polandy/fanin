@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/verify"
@@ -18,10 +19,11 @@ import (
 )
 
 const (
-	testRun   = model.RunID("a1-run-1")
-	testToken = "secret"
-	testTree  = "/work/a1"
-	testBase  = "main"
+	testRun     = model.RunID("a1-run-1")
+	testToken   = "secret"
+	testTree    = "/work/a1"
+	testBase    = "main"
+	testProject = "alpha"
 )
 
 type fakeRuns struct {
@@ -70,16 +72,35 @@ func (f *fakeGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	return runtime.Result{Stdout: []byte(out)}, nil
 }
 
+// fakePRs answers the forge reads of the stop rule.
+type fakePRs struct {
+	pr       forge.PR
+	prErr    error
+	files    []string
+	filesErr error
+}
+
+func (f *fakePRs) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	return f.pr, f.prErr
+}
+
+func (f *fakePRs) PRFiles(context.Context, config.Project, int) ([]string, error) {
+	return f.files, f.filesErr
+}
+
 const (
-	keyUnpushed = "rev-list --count @{u}..HEAD"
-	dirtyOut    = " M a.go\n"
-	stepUnit    = "unit"
+	keyBehind    = "rev-list --count HEAD..origin/main"
+	keyMergeBase = "merge-base HEAD origin/main"
+	keyBaseDiff  = "diff --name-only --no-renames mb1..origin/main"
+	keyUnpushed  = "rev-list --count @{u}..HEAD"
+	dirtyOut     = " M a.go\n"
+	stepUnit     = "unit"
 )
 
 func cleanGit() *fakeGit {
 	return &fakeGit{out: map[string]string{
 		"branch --show-current": "feat/x\n", "rev-parse HEAD": "abc\n", "status --porcelain": "",
-		keyUnpushed: "0\n", "fetch origin main": "", "rev-list --count HEAD..origin/main": "0\n",
+		keyUnpushed: "0\n", "fetch origin main": "", keyBehind: "0\n", keyMergeBase: "mb1\n", keyBaseDiff: "b.go\n",
 	}, errs: map[string]error{keyHasScript: &runtime.ExitError{Argv: []string{"git"}, Code: 128}}}
 }
 
@@ -88,15 +109,16 @@ type rig struct {
 	runs   *fakeRuns
 	verify *fakeVerify
 	git    *fakeGit
+	prs    *fakePRs
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{runs: &fakeRuns{run: model.Run{ID: testRun}, task: model.Task{ID: "a1", Project: "alpha"}},
+	r := &rig{runs: &fakeRuns{run: model.Run{ID: testRun}, task: model.Task{ID: "a1", Project: testProject}},
 		verify: &fakeVerify{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{"lint"}}},
-		git:    cleanGit()}
-	cfg := config.Config{Projects: []config.Project{{Name: "alpha", Base: testBase}}}
-	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git,
+		git:    cleanGit(), prs: &fakePRs{pr: forge.PR{Mergeable: forge.MergeableYes}, files: []string{"a.go"}}}
+	cfg := config.Config{Projects: []config.Project{{Name: testProject, Base: testBase}}}
+	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git, PRs: r.prs,
 		Tree: func(config.Project, model.Task, string) (string, bool) { return testTree, true }})
 	if err != nil {
 		t.Fatal(err)
@@ -479,7 +501,6 @@ func TestStop(t *testing.T) {
 		"unpushed": {key: keyUnpushed, out: "2\n", want: "2 commit(s) are not pushed"},
 		"no_upstream": {key: keyUnpushed, err: errors.New("no upstream"),
 			want: "no readable upstream"},
-		"behind":       {key: "rev-list --count HEAD..origin/main", out: "3\n", want: "3 commit(s) behind main"},
 		"fetch_failed": {key: "fetch origin main", err: errors.New("offline"), want: "offline"},
 	} {
 		t.Run("GD-2_"+name+"_blocks_the_stop", func(t *testing.T) {
@@ -496,6 +517,81 @@ func TestStop(t *testing.T) {
 			}
 		})
 	}
+
+	behind := func(r *rig) {
+		prOpen(r)
+		r.git.out[keyBehind] = "3\n"
+	}
+	refused := func(t *testing.T, r *rig, want string) {
+		t.Helper()
+		reason, err := r.svc.Stop(t.Context(), testRun, testToken)
+		if err != nil || !strings.Contains(reason, want) || !strings.Contains(reason, "PR #7") {
+			t.Errorf("Stop = %q, %v, want a refusal naming %q", reason, err, want)
+		}
+	}
+
+	t.Run("GD-9_disjoint_files_may_stop_while_behind", func(t *testing.T) {
+		r := newRig(t)
+		behind(r)
+		reason, err := r.svc.Stop(t.Context(), testRun, testToken)
+		if err != nil || reason != "" {
+			t.Errorf("Stop = %q, %v, want it allowed", reason, err)
+		}
+	})
+
+	t.Run("GD-9_one_overlapping_file_refuses", func(t *testing.T) {
+		r := newRig(t)
+		behind(r)
+		r.prs.files = []string{"a.go", "b.go"}
+		refused(t, r, "3 commit(s) behind main")
+	})
+
+	t.Run("GD-9_conflicting_pr_refuses", func(t *testing.T) {
+		r := newRig(t)
+		behind(r)
+		r.prs.pr.Mergeable = forge.MergeableConflicted
+		refused(t, r, "3 commit(s) behind main")
+	})
+
+	t.Run("GD-9_unreadable_git_answer_refuses", func(t *testing.T) {
+		for name, key := range map[string]string{"merge_base": keyMergeBase, "base_diff": keyBaseDiff} {
+			t.Run(name, func(t *testing.T) {
+				r := newRig(t)
+				behind(r)
+				r.git.errs[key] = errors.New("bad object")
+				refused(t, r, "bad object")
+			})
+		}
+	})
+
+	t.Run("GD-9_unreadable_forge_answer_refuses", func(t *testing.T) {
+		for name, set := range map[string]func(*fakePRs){
+			"pr":    func(f *fakePRs) { f.prErr = errors.New("forge down") },
+			"files": func(f *fakePRs) { f.filesErr = errors.New("forge down") },
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := newRig(t)
+				behind(r)
+				set(r.prs)
+				refused(t, r, "forge down")
+			})
+		}
+	})
+
+	t.Run("GD-9_without_a_forge_reader_behind_refuses", func(t *testing.T) {
+		r := newRig(t)
+		behind(r)
+		r.svc.d.PRs = nil
+		refused(t, r, "3 commit(s) behind main")
+	})
+
+	t.Run("GD-9_always_refuses_while_behind", func(t *testing.T) {
+		r := newRig(t)
+		behind(r)
+		r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase,
+			StopRequiresBase: config.StopRequiresBaseAlways}}}
+		refused(t, r, "3 commit(s) behind main")
+	})
 
 	t.Run("GD-2_all_unmet_conditions_are_named_at_once", func(t *testing.T) {
 		r := newRig(t)

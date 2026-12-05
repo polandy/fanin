@@ -204,7 +204,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
