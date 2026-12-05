@@ -31,7 +31,7 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    that stops on an error (an unreadable store while it resumes) stops fanind with `fanind: scheduler stopped`
    and exit 1.
 4. Serves the API (`api.New`) with the configured project order. Every consumer of a live or next-run key (the
-   API's project list, placement and prices, intake, verify, guard, permissions, the sweep) reads the current config
+   API's project list, placement and cost table, intake, verify, guard, permissions, the sweep) reads the current config
    through `config.Source`, so a reload reaches it without a restart ([config](config.md#runtime-reload)).
 5. SIGHUP (`deps.hangups`) and `POST /api/v1/config/reload` run the same `reload.Service` over the config
    directory: the result or the refusal is logged, and the `config_reloaded` event records what changed (CR-9).

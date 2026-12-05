@@ -64,8 +64,8 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   Mark: CHANGES (C-BUDGET).
 
 **OB-9**
-- Given: a `prices` table in `fanin.yaml` (USD per million tokens of input, cache write, cache read, output per
-  model).
+- Given: a dated `prices` list in `fanin.yaml` (USD per million tokens of input, cache write, cache read, output per
+  model and start day, OB-13).
 - Then: the snapshot's `task_tokens` lists the newest 50 tasks with tokens: per model the totals, model calls, late
   calls, subagent tokens and USD-eq, and per task the PR, the USD-eq sum and the unpriced models. A model without a
   price has USD-eq `null` and is named in `unpriced`, never counted as 0. `fanin overview` prints one line per task
@@ -73,7 +73,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - A price table with a negative price, a missing kind or an unknown key stops fanind at start; an unreadable ledger
   fails the snapshot.
 - Source: —. Test: `internal/config/prices_test.go`, `internal/store/transcript_test.go`,
-  `internal/api/tokens_test.go`, `cmd/fanin/cmd_overview_test.go`, `cmd/fanind/prices_test.go`.
+  `internal/api/tokens_test.go`, `cmd/fanin/cmd_overview_test.go`.
   Mark: CHANGES (C-BUDGET).
 
 **OB-10**
@@ -90,3 +90,26 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   (a review, conflict or fix nudge withheld for a spent budget) and `fanin_oldest_gate_episode_seconds` (age at
   scrape time). Each is 0 without a loop or without the condition.
 - Source: —. Test: `internal/metrics/loop_test.go`, `internal/sched/loopstats_test.go`. Mark: CHANGES (new).
+
+**OB-12**
+- Given: `models.aliases` in `fanin.yaml` (alias to canonical model name).
+- Then: every ledger row is written under the canonical name; a name without an alias stays as it is and an empty
+  name becomes `unknown`. An alias chain, an alias to itself or a price listed under an alias stops fanind at start
+  with the key named.
+- Source: —. Test: `internal/cost/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`.
+  Mark: CHANGES (C-CONFIG).
+
+**OB-13**
+- Given: a price list with entries from different days for one model.
+- Then: each booked delta is priced at the booking day's list price (an entry applies from its UTC day) and stored as
+  `usd_eq` on the ledger row. Zero tokens cost 0; tokens of a model without a price give `null`, never 0, and a sum
+  over a `null` row is `null`. A negative price, a duplicate model and day or a bad date stops fanind at start.
+- Source: —. Test: `internal/cost/cost_test.go`, `internal/config/prices_test.go`, `internal/store/cost_test.go`,
+  `internal/api/tokens_test.go`. Mark: CHANGES (C-CONFIG).
+
+**OB-14**
+- Given: ledger rows written before the cost table, under other names or without `usd_eq`.
+- Then: at start fanind renames them to the canonical name (merging into an existing row, each side priced at its
+  own day) and prices every unpriced row that now has a price. A second run changes nothing; a ledger that cannot be
+  read or written stops the start.
+- Source: —. Test: `internal/store/cost_test.go`, `cmd/fanind/cost_test.go`. Mark: CHANGES (C-STORE).
