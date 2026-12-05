@@ -78,7 +78,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - Before each held merge and on a timer the hold is read again: a green base head lifts it with an event that
     names the green SHA, cancels a fix task that never started and nudges the live workers with `NUDGE_CI_FIXED`.
   - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
-    hold`, `lift ci hold`).
+    hold` (recommended: `requeue fix` cannot resume a canceled task), `lift ci hold`).
   - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
   - A base that went red on its own (a CI job timeout, no fanind merge) has no hold. The owner opens one by hand:
     `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
