@@ -21,14 +21,48 @@ const task = (id, project, state, extra = {}) => ({
 
 const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] });
 
+// withStages gives each task without a stage the stage and attention the daemon would deliver (internal/api/attention.go
+// owns the rules and their tests; this stub only keeps the fixtures shaped like a real snapshot).
+function withStages(snap) {
+  const byId = new Map(snap.tasks.map((t) => [t.id, t]));
+  const decisions = new Set(snap.board.flatMap((b) => (b.decisions || []).map((d) => d.id)));
+  const stageOf = (t) => {
+    if (['done', 'canceled'].includes(t.state)) return 'done';
+    if (['needs_owner', 'paused', 'failed'].includes(t.state) || decisions.has(t.id)) return 'owner';
+    return { post_merge: 'merging', gating: 'gating', running: 'running' }[t.state] || 'queued';
+  };
+  const attentionOf = (t) => {
+    const qs = snap.questions.filter((q) => q.task_id === t.id);
+    if (qs.length) return { kind: 'question', owner: true, reason: qs[qs.length - 1].question };
+    const g = t.gate_verdict;
+    if (t.state === 'failed') return { kind: 'failed', owner: true, reason: 'the run failed' };
+    if (t.state === 'gating' && g && g.ready) return { kind: 'go', owner: true, reason: 'ready for your go: ' + (g.summary || '') };
+    if (t.state === 'gating' && g && g.state === 'red') return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+    if (t.state === 'paused') return { kind: 'paused', owner: false, reason: 'the task is paused' };
+    if (t.state === 'needs_owner') return { kind: 'asks', owner: false, reason: 'asks you, but no open question is recorded' };
+    if (t.state !== 'queued') return undefined;
+    const dead = t.after.filter((a) => byId.has(a) && ['failed', 'canceled'].includes(byId.get(a).state));
+    if (dead.length) {
+      return { kind: 'dead_wait', owner: dead.some((a) => byId.get(a).state === 'canceled'), dead, reason: 'waits for ' + dead.join(', ') + ', which will not finish' };
+    }
+    const w = t.waiting;
+    if (w && ['hold', 'project_paused', 'parked_ceiling'].includes(w.kind)) return { kind: 'held', owner: false, reason: w.short };
+    return undefined;
+  };
+  snap.tasks = snap.tasks.map((t) => (t.stage ? t : { ...t, stage: stageOf(t), attention: attentionOf(t) }));
+  const used = (p) => snap.tasks.filter((t) => t.project === p && ['running', 'gating', 'needs_owner', 'post_merge'].includes(t.state)).length;
+  snap.project_info = snap.project_info.map((i) => ({ slots_used: used(i.name), ...i }));
+  return snap;
+}
+
 // snapshotOf is a quiet daemon with the given projects; a test overrides what it needs.
 function snapshotOf(over = {}) {
   const projects = over.projects || ['p'];
-  return {
-    version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [],
+  return withStages({
+    version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [], merged_today: [],
     project_info: projects.map((name) => ({ name, max_parallel: 1, paused: false, color: 'blue' })),
     board: projects.map(emptyBoard), ...over,
-  };
+  });
 }
 
 const question = (id, taskId, extra = {}) => ({
