@@ -115,3 +115,61 @@ func TestRecordCapacitySF12(t *testing.T) {
 		t.Error("RecordCapacity(empty host) = nil, want an error")
 	}
 }
+
+// TestSlotHourlySF11BackdatedAndFailures: see SCENARIOS SF-11. A capacity event that carries an earlier time than
+// the horizon and a run that started before the last event still give the rebuild's rows, and unreadable input is
+// an error.
+func TestSlotHourlySF11BackdatedAndFailures(t *testing.T) {
+	ctx := context.Background()
+	t.Run("SF-11_backdated_capacity_and_early_run_equal_a_rebuild", func(t *testing.T) {
+		s, advance := slotRig(t)
+		advance(3 * time.Hour)
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventCapacityChanged, At: t0.Add(30 * time.Minute),
+				Attrs: model.Attrs{model.AttrHost: "h1", model.AttrSlots: "8", model.AttrReachable: "true"}})
+			return err
+		})
+		createTasks(t, s, "t2")
+		advance(time.Minute)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, "t2", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.CreateRun(ctx, model.Run{ID: "t2-1", TaskID: "t2", Number: 1, Worker: model.Worker{Host: "h2"}})
+		})
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		inc := slotRows(t, s)
+		if _, err := s.RebuildStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if d := cmp.Diff(inc, slotRows(t, s)); d != "" {
+			t.Errorf("incremental differs from rebuild (-inc +rebuild):\n%s", d)
+		}
+	})
+	t.Run("SF-11_corrupt_capacity_event_is_an_error", func(t *testing.T) {
+		s, _ := slotRig(t)
+		if _, err := s.db.ExecContext(ctx, `UPDATE events SET attrs = '{"host":"h1","slots":"x"}' WHERE type = 'capacity_changed'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateStats(ctx); err == nil {
+			t.Error("UpdateStats with an unreadable capacity event = nil, want an error")
+		}
+	})
+	t.Run("SF-11_closed_store_is_an_error", func(t *testing.T) {
+		s, _ := slotRig(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RecordCapacity(ctx, []stats.HostCapacity{{Host: "h1", Slots: 1}}); err == nil {
+			t.Error("RecordCapacity on a closed store = nil, want an error")
+		}
+		if _, err := s.SlotHourly(ctx, time.Time{}, t0); err == nil {
+			t.Error("SlotHourly on a closed store = nil, want an error")
+		}
+	})
+}
