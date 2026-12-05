@@ -353,11 +353,11 @@ func TestPRPushed(t *testing.T) {
 }
 
 // untilHeadRetry waits until the retry timer after the n-th failed head read is armed: its due time is the
-// n-th retry interval after the epoch, durable state that no later read or fire can pass unseen. The read count
+// sum of the n doubling retry intervals after the epoch, durable state that no later read or fire can pass unseen. The read count
 // is checked once the timer shows it.
 func (r *mergeRig) untilHeadRetry(n int) {
 	r.t.Helper()
-	due := epoch.Add(time.Duration(n) * gate.RetryInterval)
+	due := epoch.Add(time.Duration(1<<n-1) * gate.RetryInterval)
 	r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(due) })
 	if got := r.f.prReads(); got != n {
 		r.t.Fatalf("PR reads = %d with the retry timer of read %d armed, want %d", got, n, n)
