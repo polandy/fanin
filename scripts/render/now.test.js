@@ -135,9 +135,9 @@ test('UI-R13 the phone start page Now', async (t) => {
     try {
       await page.locator('.chain-fold').first().tap();
       await page.locator('.mrow[data-id="bad"] button').tap();
-      await page.locator('#drawer .stages').waitFor();
-      assert.strictEqual(await page.locator('#drawer .stages div.on').innerText(), 'queued');
-      assert.match(await page.locator('#drawer .stage-warn').innerText(), /failed/);
+      await page.locator('#taskpage .stages').waitFor();
+      assert.strictEqual(await page.locator('#taskpage .stages div.on').innerText(), 'queued');
+      assert.match(await page.locator('#taskpage .stage-warn').innerText(), /failed/);
     } finally { await context.close(); }
   });
 
