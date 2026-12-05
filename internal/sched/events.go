@@ -7,7 +7,6 @@ import (
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -134,7 +133,7 @@ func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, cause error)
 	log := s.logFor(ev.Project, ev.TaskID, ev.RunID)
 	log.ErrorContext(ctx, QuarantineLog, "seq", ev.Seq, "type", ev.Type, "err", cause)
 	note := notify.Note{Project: ev.Project, TaskID: ev.TaskID, Text: detail}
-	safego.Go(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{TaskID: ev.TaskID}, note) })
+	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, model.Run{TaskID: ev.TaskID}, note) })
 	return nil
 }
 

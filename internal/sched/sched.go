@@ -171,8 +171,8 @@ type Scheduler struct {
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
 	held    map[model.TaskID]mergeJob
 	goAgain map[model.TaskID]bool
-	// readyHead is the head a ready verdict under merge.policy go is for, goHead the head the owner's go was
-	// given for: only that head merges on the go (SCENARIOS MG-12).
+	// readyHead is the head of a task's last green verdict, the head its merge binds to (SCENARIOS MG-20); goHead
+	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
@@ -207,8 +207,8 @@ type Scheduler struct {
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time
-	// applied counts the runtime events and stream ends the loop handled.
-	applied atomic.Int64
+	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
+	applied, background atomic.Int64
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.

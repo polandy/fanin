@@ -49,3 +49,27 @@ again, no second worker is started, no second run exists.
 - Then: after the start they are applied once: one gate verdict, one merge, one hook run, no second run or worker.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
 
+
+**RP-8**
+- Given: the random-order driver: each step one seeded action (a task added, a worker result of any shape, a new
+  head, CI green/red/pending, a review verdict, an owner answer, the clock moved by a multiple of the reconcile
+  interval, a fanind restart), then the loop settles; 32 fixed seeds of 200 steps each.
+- Then: the scheduler invariants hold after every step of every seed, except the seeds `knownFailing` lists with a
+  reason; a failure names the seed and prints the step trace, one line per action.
+- Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
+
+**RP-9**
+- Given: the driver with a test-only fault that disarms every stall timer after each step.
+- Then: the invariant checker reports the running task without a timer, and the seed counts as broken.
+- Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
+
+**RP-10**
+- Given: one seed driven twice.
+- Then: both runs give the same trace; another seed gives a different one.
+- Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
+
+**RP-11**
+- Given: a seed `knownFailing` lists.
+- Then: while it still breaks an invariant the test passes; once it holds, the test fails and asks to remove the
+  entry. Every entry carries a reason.
+- Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).

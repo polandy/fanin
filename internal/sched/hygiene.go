@@ -9,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 )
 
 // HygieneFailedDetail leads the question of a PR whose title or branch could not be repaired.
@@ -31,7 +30,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
 		next := head
 		if err == nil && rep.Changed() {

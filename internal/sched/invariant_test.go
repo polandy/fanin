@@ -283,5 +283,9 @@ func (h *harness) violated(v string) {
 		return
 	}
 	h.seen[v] = true
+	if h.onViolation != nil {
+		h.onViolation(v)
+		return
+	}
 	h.t.Errorf("progress invariant after a step at %s: %s", h.clk.Now().Format("15:04:05"), v)
 }
