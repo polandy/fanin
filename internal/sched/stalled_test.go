@@ -152,6 +152,8 @@ func TestStalledLoopUnreadableStore(t *testing.T) {
 		t.Run("WD-13_an_unreadable_"+table+"_table_fails_the_watch", func(t *testing.T) {
 			h := stalledRig(t)
 			h.clk.Advance(stallLimit)
+			// The alarm is the tick's own signal: it settled, so it cannot meet the renamed table.
+			h.until(func() bool { return h.stats.StallAlarms() == 1 })
 			h.quiet()
 			var err, aside, back error
 			// One loop turn, so no step runs against the renamed table and error-holds the project first.

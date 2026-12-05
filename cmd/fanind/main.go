@@ -199,11 +199,15 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	oidc, err := oidcOf(cfg)
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(live), Prices: pricesOf(live), TrustedProxy: proxy,
+		PRLinks: prLinks(live), Prices: pricesOf(live), TrustedProxy: proxy, OIDC: oidc,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)

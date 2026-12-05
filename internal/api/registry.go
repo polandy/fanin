@@ -6,21 +6,24 @@ import (
 	"sync"
 )
 
-// Auth is who may call a command endpoint.
+// Auth is who may call an endpoint.
 type Auth int
 
-// The command endpoint guards; the zero value is the owner token.
+// The endpoint guards; the zero value is the owner.
 const (
-	// AuthOwner needs the owner token.
+	// AuthOwner needs the owner: the owner token, a signed-in session or a trusted proxy user.
 	AuthOwner Auth = iota
 	// AuthRun needs a bearer token that the handler checks against the run in the path.
 	AuthRun
 	// AuthWebhook needs no token: the handler checks the delivery's HMAC signature.
 	AuthWebhook
+	// AuthPublic needs nothing: the page's own files, the health check and the sign-in routes. Any route that
+	// answers data to the owner uses another value; a GET is guarded by default.
+	AuthPublic
 )
 
 // Route is one endpoint: a Go 1.22 mux pattern ("GET /api/v1/health") and the handler built for a Server.
-// A pattern whose method is not GET or HEAD is a command endpoint and always needs the token Auth names.
+// A GET needs the owner unless Auth is AuthPublic; any other method is a command endpoint and needs the token Auth names.
 type Route struct {
 	Pattern string
 	Handler func(*Server) http.Handler

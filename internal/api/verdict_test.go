@@ -106,7 +106,7 @@ func taskOf(t *testing.T, tasks []wire.Task, id string) wire.Task {
 
 func openTasks(t *testing.T, e *env) []wire.Task {
 	t.Helper()
-	resp := e.do(t, http.MethodGet, "/api/v1/tasks", "", nil)
+	resp := e.do(t, http.MethodGet, "/api/v1/tasks", ownerToken, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /api/v1/tasks = %d, want 200", resp.StatusCode)
 	}

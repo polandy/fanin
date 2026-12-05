@@ -22,7 +22,8 @@ paths:
                 $ref: '#/components/schemas/Health'
   /api/v1/whoami:
     get:
-      summary: The user a trusted proxy vouches for
+      summary: Who the request is signed in as, and whether sign-in is available
+      description: Needs no credentials, so the web UI can tell whether to sign in; every other GET needs the owner.
       operationId: get_whoami
       responses:
         '200':
@@ -906,7 +907,7 @@ components:
     ownerToken:
       type: http
       scheme: bearer
-      description: The owner token of fanind; behind a configured trusted proxy the user header replaces it.
+      description: The owner token of fanind. Every GET except health and whoami needs it too, or the signed-in session cookie; behind a configured trusted proxy the user header replaces it.
     runToken:
       type: http
       scheme: bearer
@@ -1945,10 +1946,20 @@ components:
     WhoAmI:
       type: object
       description: >-
-        WhoAmI is the answer of GET /api/v1/whoami: the user a trusted proxy vouches for, empty without one.
+        WhoAmI is the answer of GET /api/v1/whoami, which needs no credentials so the UI can tell whether to sign in (SCENARIOS PA-5, UI-R06).
       properties:
         proxy_user:
           type: string
+          description: 'ProxyUser is the user a trusted proxy vouches for on this request, empty without one.'
+        user:
+          type: string
+          description: 'User is the authenticated actor: "owner" for the owner token, else the signed-in or proxy user; empty when the request is not authenticated.'
+        oidc:
+          type: boolean
+          description: 'OIDC is true when sign-in through an identity provider is configured.'
+        session:
+          type: boolean
+          description: 'Session is true when the request is signed in by the session cookie, so sign-out applies.'
     Worker:
       type: object
       description: >-

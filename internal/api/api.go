@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -130,6 +129,8 @@ type Config struct {
 	Reload Reloader
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
+	// OIDC adds browser sign-in through an identity provider (SCENARIOS UI-R06); nil leaves it off.
+	OIDC *OIDC
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -152,7 +153,10 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
-	mu        sync.Mutex
+	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
+	sessionKey []byte
+	oidc       *oidcClient
+	mu         sync.Mutex
 	// unparsed are the seqs of the unreadable gate verdicts already logged.
 	unparsed map[int64]bool
 	// seen is when a snapshot last read each host reachable.
@@ -207,11 +211,18 @@ func New(cfg Config) (http.Handler, error) {
 			return nil, err
 		}
 	}
+	var oc *oidcClient
+	if cfg.OIDC != nil {
+		var err error
+		if oc, err = newOIDCClient(*cfg.OIDC); err != nil {
+			return nil, err
+		}
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	s := &Server{cfg: cfg, tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
-		seen: map[string]time.Time{}}
+	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
+		seen: map[string]time.Time{}, oidc: oc}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -219,8 +230,12 @@ func New(cfg Config) (http.Handler, error) {
 	})
 	for _, rt := range cfg.Registry.Routes() {
 		h := rt.Handler(s)
-		if isCommand(rt.Pattern) {
+		switch {
+		case rt.Auth == AuthPublic:
+		case isCommand(rt.Pattern):
 			h = s.guard(rt.Auth, h)
+		default:
+			h = s.readGuard(h)
 		}
 		mux.Handle(rt.Pattern, h)
 	}
@@ -244,16 +259,15 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
 		switch auth {
 		case AuthRun:
-			if !ok || got == "" {
+			if got, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix); !ok || got == "" {
 				WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
 					"worker endpoints need the run token; send $"+faninmcp.EnvRunToken+" as 'Authorization: Bearer <token>'")
 				return
 			}
 		default:
-			actor := s.ownerActor(w, r, got, ok)
+			actor := s.ownerActor(w, r, true)
 			if actor == "" {
 				return
 			}
@@ -267,32 +281,6 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
-}
-
-// ownerActor returns who a command acts for: the owner for the owner token, else the user a trusted proxy vouches
-// for. It writes the refusal and returns empty otherwise; a wrong token is never rescued by the proxy.
-func (s *Server) ownerActor(w http.ResponseWriter, r *http.Request, token string, hasToken bool) string {
-	if hasToken {
-		sum := sha256.Sum256([]byte(token))
-		if subtle.ConstantTimeCompare(sum[:], s.tokenHash[:]) == 1 {
-			return model.ActorOwner
-		}
-		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
-			"the owner token is wrong; send the configured one as 'Authorization: Bearer <token>'")
-		return ""
-	}
-	user := s.proxyUser(r)
-	if user == "" {
-		WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
-			"command endpoints need the owner token; send it as 'Authorization: Bearer <token>'")
-		return ""
-	}
-	if crossOrigin(r) {
-		WriteError(w, http.StatusForbidden, wire.CodeForbidden, "a proxy-authenticated command must come from the "+
-			"web UI's own origin; send it from the UI or use the owner token")
-		return ""
-	}
-	return user
 }
 
 func hasWebhookHeader(h http.Header) bool {

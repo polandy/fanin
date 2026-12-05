@@ -5,7 +5,6 @@ const assert = require('node:assert');
 const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
-const TOKEN = 'phone-test-token';
 const { at } = H;
 const PHONE = { width: 390, height: 844 };
 const TOUCH_MIN = 44;
@@ -40,7 +39,7 @@ async function stubDaemon() {
 
 async function open(browser, daemon, hash = '#pipeline', ready = '.mproj') {
   daemon.posts.length = 0;
-  return H.openPage(browser, daemon.base, { hash, ready, token: TOKEN, viewport: PHONE, hasTouch: true, isMobile: true });
+  return H.openPage(browser, daemon.base, { hash, ready, viewport: PHONE, hasTouch: true, isMobile: true });
 }
 
 const box = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height }; });

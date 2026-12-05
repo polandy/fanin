@@ -23,8 +23,8 @@ func registerWeb(r *Registry) {
 	}
 	r.Add(Route{Pattern: "GET /{$}", Handler: func(*Server) http.Handler {
 		return http.RedirectHandler(uiPath, http.StatusFound)
-	}})
+	}, Auth: AuthPublic})
 	r.Add(Route{Pattern: "GET " + uiPath, Handler: func(*Server) http.Handler {
 		return http.StripPrefix(uiPath, http.FileServerFS(files))
-	}})
+	}, Auth: AuthPublic})
 }

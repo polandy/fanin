@@ -43,3 +43,19 @@
   stays pinned to the head with `--match-head-commit`.
 - Source: owner decision 2026-12-04, issue #389. Test: `internal/guard/guard_test.go`,
   `internal/gate/github_test.go`, `internal/sched/deny_test.go`. Mark: CHANGES (new).
+
+**GD-7**
+- Given: a Claude worker runs `git commit` with a `-m`/`--message` (also a heredoc `-m "$(cat <<'EOF' ...)"`) whose
+  subject, the first line, is not a Conventional Commit title (`<type>[(scope)][!]: <subject>`, the types of PR hygiene).
+- Then: the guard hook denies the commit and tells the worker to commit again with a title in that form, or to fix an
+  unpushed commit with `git commit --amend` before pushing. `git commit --amend -m "<conventional title>"` and a
+  commit whose message is not given inline (`-F`, `-C`, `--no-edit`, the editor) pass.
+- Source: issue #409. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-8**
+- Given: a Claude worker runs `git commit` in a project whose tree tracks `scripts/check-private-data.sh`.
+- Then: the guard hook runs `scripts/check-private-data.sh --staged` (with `--all` for `-a`) in the worktree. A hit
+  denies the commit with the hits and the instruction to fix them before pushing, with `git commit --amend` for an
+  unpushed commit, so no later commit has to repair history. A scan that cannot run, or a lookup of the script that
+  fails other than by its absence, denies too (fail closed); a project without the script is not scanned.
+- Source: issue #409. Test: `internal/guard/guard_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).

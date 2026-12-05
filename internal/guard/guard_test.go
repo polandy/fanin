@@ -80,7 +80,7 @@ func cleanGit() *fakeGit {
 	return &fakeGit{out: map[string]string{
 		"branch --show-current": "feat/x\n", "rev-parse HEAD": "abc\n", "status --porcelain": "",
 		keyUnpushed: "0\n", "fetch origin main": "", "rev-list --count HEAD..origin/main": "0\n",
-	}, errs: map[string]error{}}
+	}, errs: map[string]error{keyHasScript: &runtime.ExitError{Argv: []string{"git"}, Code: 128}}}
 }
 
 type rig struct {
@@ -103,6 +103,12 @@ func newRig(t *testing.T) *rig {
 	}
 	r.svc = svc
 	return r
+}
+
+// withScript makes the project track the private-data script.
+func (r *rig) withScript() {
+	delete(r.git.errs, keyHasScript)
+	r.git.out[keyHasScript] = ""
 }
 
 func (r *rig) command(t *testing.T, cmd string) faninmcp.HookAnswer {
@@ -223,7 +229,7 @@ func TestCommitGuard(t *testing.T) {
 	t.Run("GD-4_commit_on_the_base_branch_is_denied", func(t *testing.T) {
 		r := newRig(t)
 		r.git.out["branch --show-current"] = "main\n"
-		for _, c := range []string{`git commit -m x`, `git add . && git -C . commit -am "x"`} {
+		for _, c := range []string{`git commit -m "fix: x"`, `git add . && git -C . commit -am "fix: x"`} {
 			ans := r.command(t, c)
 			if !ans.Deny || !strings.Contains(ans.Reason, "never commit on main") {
 				t.Errorf("%q: answer = %+v, want a denial", c, ans)
@@ -233,7 +239,7 @@ func TestCommitGuard(t *testing.T) {
 
 	t.Run("GD-4_commit_on_a_feature_branch_passes", func(t *testing.T) {
 		r := newRig(t)
-		if ans := r.command(t, "git commit -m x"); ans.Deny {
+		if ans := r.command(t, `git commit -m "fix: x"`); ans.Deny {
 			t.Errorf("answer = %+v, want it let through", ans)
 		}
 	})
@@ -241,8 +247,94 @@ func TestCommitGuard(t *testing.T) {
 	t.Run("GD-4_unreadable_branch_denies_the_commit", func(t *testing.T) {
 		r := newRig(t)
 		r.git.errs["branch --show-current"] = errors.New("boom")
-		if ans := r.command(t, "git commit -m x"); !ans.Deny {
+		if ans := r.command(t, `git commit -m "fix: x"`); !ans.Deny {
 			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
+}
+
+const (
+	keyHasScript = "cat-file -e HEAD:scripts/check-private-data.sh"
+	keyScan      = "scripts/check-private-data.sh --staged"
+	amendHint    = "git commit --amend"
+	heredocBad   = "git commit -m \"$(cat <<'EOF'\nx\n\nfeat(worker): the real title\nEOF\n)\""
+	heredocGood  = "git commit -m \"$(cat <<'EOF'\nfix(worker): stop it\n\nbody: text\nEOF\n)\""
+)
+
+func TestCommitSubjectGuard(t *testing.T) {
+	for _, c := range []string{`git commit -m x`, `git commit -m "x"`, `git commit -am 'wip'`, `git commit --message="Fix: x"`,
+		`git add . && git commit -m "update things"`, heredocBad, `git commit --amend -m "x"`} {
+		t.Run("GD-7_non_conventional_subject_is_denied_"+c, func(t *testing.T) {
+			r := newRig(t)
+			ans := r.command(t, c)
+			if !ans.Deny || !strings.Contains(ans.Reason, "Conventional Commit") || !strings.Contains(ans.Reason, amendHint) {
+				t.Errorf("answer = %+v, want a denial that names the Conventional Commit form and the amend", ans)
+			}
+		})
+	}
+	for _, c := range []string{`git commit -m "fix: x"`, `git commit -am 'feat(guard)!: y' -m "body"`, heredocGood,
+		`git commit --amend --no-edit`, `git commit -F msg.txt`, `git commit`, `git commit --amend -m "fix(worker): x"`} {
+		t.Run("GD-7_conventional_or_unread_subject_passes_"+c, func(t *testing.T) {
+			r := newRig(t)
+			if ans := r.command(t, c); ans.Deny {
+				t.Errorf("answer = %+v, want it let through", ans)
+			}
+		})
+	}
+}
+
+func TestCommitPrivateDataGuard(t *testing.T) {
+	const good = `git commit -m "fix: x"`
+	hit := func(code int, tail string) error {
+		return &runtime.ExitError{Argv: []string{"bash"}, Code: code, StderrTail: tail}
+	}
+	t.Run("GD-8_added_private_data_is_denied_with_the_hits", func(t *testing.T) {
+		r := newRig(t)
+		r.withScript()
+		r.git.errs[keyScan] = hit(1, "staged:a_test.go:LEAK-1")
+		ans := r.command(t, good)
+		if !ans.Deny || !strings.Contains(ans.Reason, "LEAK-1") || !strings.Contains(ans.Reason, "before you push") {
+			t.Errorf("answer = %+v, want a denial with the hit and the instruction to fix it before pushing", ans)
+		}
+	})
+	t.Run("GD-8_commit_all_scans_the_tracked_changes_too", func(t *testing.T) {
+		r := newRig(t)
+		r.withScript()
+		r.git.errs[keyScan+" --all"] = hit(1, "hit")
+		if ans := r.command(t, `git commit -am "fix: x"`); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
+	t.Run("GD-8_clean_staged_lines_pass_and_the_amend_after_a_denial_passes", func(t *testing.T) {
+		r := newRig(t)
+		r.withScript()
+		r.git.out[keyScan] = "no private data found (staged)\n"
+		if ans := r.command(t, `git commit --amend -m "fix: x"`); ans.Deny {
+			t.Errorf("answer = %+v, want the amend let through", ans)
+		}
+		if !slices.Contains(r.git.ran, keyScan) {
+			t.Errorf("git calls = %q, want the staged scan to have run", r.git.ran)
+		}
+	})
+	t.Run("GD-8_a_scan_that_cannot_run_denies", func(t *testing.T) {
+		r := newRig(t)
+		r.withScript()
+		r.git.errs[keyScan] = hit(2, "git failed")
+		if ans := r.command(t, good); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial (fail closed)", ans)
+		}
+	})
+	t.Run("GD-8_a_project_without_the_script_is_not_scanned", func(t *testing.T) {
+		r := newRig(t)
+		if ans := r.command(t, good); ans.Deny || slices.Contains(r.git.ran, keyScan) {
+			t.Errorf("answer = %+v after %q, want a pass without a scan", ans, r.git.ran)
+		}
+	})
+	t.Run("GD-8_an_unreadable_script_lookup_denies", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs[keyHasScript] = errors.New("boom")
+		if ans := r.command(t, good); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial (fail closed)", ans)
 		}
 	})
 }

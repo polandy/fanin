@@ -407,7 +407,29 @@ Anything that can connect from those addresses acts as the owner, so:
 - make the proxy set or overwrite `user_header` on every request and drop a client's own copy of it;
 - keep `listen` unreachable for other hosts on that address.
 
-Without the block, commands need the token.
+Without the block, commands need the token or an [OIDC sign-in](#web-sign-in-oidc).
+
+## Web sign-in (OIDC)
+
+The web UI signs the owner in through an OpenID Connect provider (Authentik, Keycloak, Authelia, Google, ...). No
+provider is built in:
+
+```yaml
+oidc:
+  issuer: https://auth.example.com/application/o/fanin/   # discovery at <issuer>/.well-known/openid-configuration
+  client_id: fanin
+  client_secret_file: /etc/fanin/oidc-secret              # the client secret alone, mode 0600
+  redirect_url: https://fanin.example.com/auth/callback   # the path must be /auth/callback
+  allowed_emails: [me@example.com]                        # a verified email, and/or:
+  allowed_subjects: [4f1c0a52-...]                        # the provider's sub
+```
+
+At least one of `allowed_emails` and `allowed_subjects` is required. `issuer` must be https (http only for
+`localhost` or a loopback address); the secret file must not be empty. The block is restart-only.
+
+Register fanin at the provider as a confidential client with the authorization code flow (PKCE is used), the redirect
+URI above, and the scopes `openid email`. Serve fanind over HTTPS (reverse proxy); the session cookie is `Secure`
+when `redirect_url` is https. See [Operation](operation.md#web-sign-in).
 
 ## Listening
 
@@ -441,7 +463,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

@@ -181,7 +181,7 @@ func TestWhoAmI(t *testing.T) {
 		want wire.WhoAmI
 	}{
 		{"PA-5_trusted_peer_with_the_header_names_the_user", trusting(loopback),
-			map[string]string{proxyUserHeader: proxyUser}, wire.WhoAmI{ProxyUser: proxyUser}},
+			map[string]string{proxyUserHeader: proxyUser}, wire.WhoAmI{ProxyUser: proxyUser, User: proxyUser}},
 		{"PA-5_trusted_peer_without_the_header", trusting(loopback), nil, wire.WhoAmI{}},
 		{"PA-5_untrusted_peer", trusting(elsewhere), map[string]string{proxyUserHeader: proxyUser}, wire.WhoAmI{}},
 		{"PA-5_block_off", nil, map[string]string{proxyUserHeader: proxyUser}, wire.WhoAmI{}},

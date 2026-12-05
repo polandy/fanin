@@ -28,6 +28,8 @@ h3 { font-size: .95rem; margin: 1rem 0 .4rem; color: var(--muted); }
 .badge { background: var(--accent); color: var(--bg); border-radius: 999px; padding: 0 .45rem; font-size: .8rem; }
 .live { font-size: .8rem; color: var(--bad); }
 .live.on { color: var(--ok); }
+.who { font-size: .8rem; color: var(--muted); }
+.signout { font-size: .8rem; padding: .2rem .6rem; }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
 .options { display: flex; flex-direction: column; gap: .4rem; margin-top: .6rem; }
 button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg);
