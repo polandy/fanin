@@ -75,6 +75,20 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
+	t.Run("GD-6_the_worker_is_told_the_lease_push_with_its_own_refspec", func(t *testing.T) {
+		for _, n := range []Name{Worker, WorkerGitea} {
+			out := mustRender(t, n, vars)
+			for _, want := range []string{"`git push --force-with-lease origin " + testBranch + "`", "rebase your own branch"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: %q missing", n, want)
+				}
+			}
+			if strings.Contains(out, "`git push --force-with-lease`") {
+				t.Errorf("%s: still shows the lease push without a refspec, which the guard denies", n)
+			}
+		}
+	})
+
 	t.Run("SP-7_hint_is_literal", func(t *testing.T) {
 		hint := `a & b | \1 {{REPO}} {{INCLUDE:owner-input}} $x`
 		out := mustRender(t, Worker, Vars{Repo: testRepo, Base: testBase, Hint: hint, NonRoutine: faninmcp.NonRoutineText()})
