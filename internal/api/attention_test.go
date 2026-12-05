@@ -41,6 +41,21 @@ func TestUIR13StageAndAttention(t *testing.T) {
 			want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Ship it?"},
 		},
 		{
+			name: "UI-R13 queued task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskQueued)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+		},
+		{
+			name: "UI-R13 running task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+		},
+		{
+			name: "UI-R13 done task with a stale question stays done", task: wire.Task{ID: "a", State: string(model.TaskDone)},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
+			stage: wire.StageDone, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+		},
+		{
 			name: "needs_owner without a question is stuck", task: wire.Task{ID: "a", State: string(model.TaskNeedsOwner)}, stage: wire.StageOwner,
 			want: &wire.Attention{Kind: wire.AttentionAsks, Reason: "asks you, but no open question is recorded"},
 		},
