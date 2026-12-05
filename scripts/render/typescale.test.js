@@ -96,7 +96,7 @@ test('UI-R14b every button, list link and field is 44 px high on a phone, the ma
       assert.deepStrictEqual(await small(page, '.review .rmain button, button.send', MAIN_TARGET), []);
       if (await count(page, 'label.opt.radio input')) assert.deepStrictEqual(await small(page, 'label.opt.radio input'), []);
       const gap = await page.evaluate(() => {
-        const r = [...document.querySelectorAll('.review .rsub button')].map((b) => b.getBoundingClientRect());
+        const r = [...document.querySelectorAll('.review .rfoot button')].map((b) => b.getBoundingClientRect());
         return r.length > 1 ? r[1].left - r[0].right : null;
       });
       if (gap !== null) assert.ok(gap >= TARGET_GAP, 'gap ' + gap);
@@ -150,7 +150,7 @@ test('UI-R14b on a short phone screen the keyboard hints are gone and header and
     const box = await page.evaluate(() => ({ header: document.querySelector('header').getBoundingClientRect().height, tabs: document.querySelector('.tabbar').getBoundingClientRect().height }));
     assert.ok(box.header <= MIN_TARGET, 'header ' + box.header);
     assert.ok(box.tabs < MAIN_TARGET, 'tab bar ' + box.tabs);
-    assert.deepStrictEqual(await small(page, '.tab, .review .rmain button, .review .rsub button'), []);
+    assert.deepStrictEqual(await small(page, '.tab, .review .rfoot button'), []);
     const lines = await page.evaluate(() => { const f = document.querySelector('.review .rfoot'); return f.getBoundingClientRect().height; });
     assert.ok(lines <= 2 * MAIN_TARGET, 'review footer on one line, height ' + lines);
   });

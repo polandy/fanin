@@ -186,7 +186,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       await page.waitForSelector('#review:not([hidden])');
       assert.deepStrictEqual(daemon.posts, [], 'the banner button sent nothing');
       assert.strictEqual(await page.locator('#review .rcard').getAttribute('data-key'), 'hold:h1');
-      const fix = page.locator('#review .rcard a[href="#task/fix"]');
+      const fix = page.locator('#review .rcard .now a[href="#task/fix"]');
       assert.strictEqual(await fix.innerText(), 'fix');
       assert.match(await text(page.locator('#review .rcard .now')), /running · \d+[smhd] old/, 'the fix task shows its state and age');
       await confirms(page, daemon, page.locator('#review .rmain button.lift'),
@@ -290,7 +290,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('review footer: the main action on top, then Later and Open task; progress is text and dots, not buttons', async () => {
+  await t.test('review footer: one row in the card: the main action, Later, Show in the pipeline; progress is text and dots, not buttons', async () => {
     const { context, page } = await open(browser, daemon, { viewport: PHONE, ...TOUCH });
     try {
       await openReview(page);
@@ -300,14 +300,12 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       assert.strictEqual(await page.locator('#review .bar button').count(), 0, 'the dots are no buttons');
       assert.strictEqual(await page.locator('#review .bar i').count(), 6);
       const box = (sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, w: r.width, h: r.height }; });
-      const main = await box('#review .rmain button.go');
-      const later = await box('#review .rsub .rlater');
-      const open_ = await box('#review .rsub .rshow');
-      assert.ok(main.w > PHONE.width - 40, 'the main action is full width');
-      assert.ok(main.bottom <= later.top, 'Later and Open task are the second row');
-      assert.ok(Math.abs(later.top - open_.top) < 2, 'Later and Open task share a row');
-      assert.ok(main.h >= TOUCH_MIN && later.h >= TOUCH_MIN && open_.h >= TOUCH_MIN);
-      assert.strictEqual(await text(page.locator('#review .rsub .rshow')), 'Open task');
+      const main = await box('#review .rfoot button.go');
+      const later = await box('#review .rfoot .rlater');
+      const show = await box('#review .rfoot .rshow');
+      assert.ok(main.h >= TOUCH_MIN && later.h >= TOUCH_MIN && show.h >= TOUCH_MIN);
+      assert.strictEqual(await text(page.locator('#review .rfoot .rshow')), 'Show in the pipeline');
+      assert.strictEqual(await page.locator('#review .rfoot').evaluate((e) => getComputedStyle(e).position), 'static');
     } finally { await context.close(); }
   });
 

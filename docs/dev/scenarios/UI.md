@@ -136,7 +136,7 @@
   "n done · show". A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
   Its one button opens the task page (UI-R10) as route `#task/<id>`; there is no bottom sheet on a phone. A fixed tab bar with Needs you
   (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
-  least 44 px high. The review mode works at that width with the main action full width over Later and Open task. Widening the
+  least 44 px high. The review mode works at that width with the actions in the card's one row (UI-R13c). Widening the
   window switches back to the desktop graph.
 - Source: concept "Mobile (390 px)". Test: `scripts/render/phone.test.js` (a real browser at 390 px against a stub daemon), `scripts/render/shoot.js` (the fixture at 390 px), both in the `render` CI job, `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
@@ -217,8 +217,8 @@
   "Send: <choice>" sends. After an answer the sheet opens the next open question, review advances. Lists and
   banners never act: a phone row has one 44 px button on the right that only navigates and says where (Answer,
   Review, Open); the banners' one button opens the item. Lift and Resume are in the detail footer, the hold detail
-  links its fix task with state and age, Cancel never sits next to Resume. The review footer is two rows (main
-  action full width; Later and Open task) and a swipe from the screen edge pages nothing.
+  links its fix task with state and age, Cancel never sits next to Resume. The review footer is one row in the card (main
+  action, Later, Show in the pipeline) and a swipe from the screen edge pages nothing.
 - Source: the phone review of 2026-12-02 (one confirmation, select-then-send, one-button rows). Test:
   `scripts/render/confirm.test.js` (injected clock, a real browser against a stub daemon), `drawer.test.js`,
   `review.test.js`, `phone.test.js`. Mark: CHANGES (new).
@@ -244,11 +244,23 @@
   active there. There is no overlay, no header button and no title bar or close button of its own; the "n of m"
   counter and prev/next sit in the view body. The view, its progress bar and its action bar have the width of the main
   container that Hosts uses; the item is a `.card` (one radius token) with no nested bordered box and no 13px text,
-  its heading is the global `h2` size, the kind label is the pipeline's small pill. The actions follow the content on
-  the desktop; the sticky action bar stays on the phone, which keeps the tab name "Now" and shows the same items in the
+  its heading is the card's `h2` (UI-R13c), the kind label is the pipeline's small pill. The actions follow the content on
+  the desktop; the phone keeps the tab name "Now" and shows the same items in the
   same order. An empty queue is one `.muted` line, as on Hosts.
 - Source: the owner's render review of 2026-12-05 (follow-up to UI-R13). Test: `scripts/render/ownerview.test.js`
   (Needs you, Pipeline and Hosts at 1440x900 and 390x844, the empty state), `scripts/render/review.test.js`. Mark: CHANGES (new).
+
+**UI-R13c**
+- One card for every item of the Needs you page, at most 720 px wide and centred (padding 20 px, 16 px at 860 px and
+  below). Row 1: kind pill (fit-content, never stretched), project and task id as a link to `#task/<id>`. Row 2: the
+  question (for a question) or the title as `h2`, 18 px, in full. Row 3, only when the task blocks others: "Blocks:
+  <id>, <id>, <id> +N more" (at most three ids, each a link to `#task/<id>`). Row 4: the options, at least 44 px high at
+  860 px and below and with a coarse pointer, radio inputs 22 px. Row 5, 16 px under the options, one row: the main
+  action (Send on touch), Later, and the link "Show in the pipeline" (it replaces "Open task"). The keyboard hints
+  ("1-9 answer, J/K next/previous") follow on one line and are hidden with a coarse pointer. No action sits at the
+  bottom of the viewport.
+- Source: the owner's measurement of the question card at 1440x900 and 390x844. Test: `scripts/render/review.test.js`
+  (question card at 1440, 1024 and 390). Mark: CHANGES (new).
 
 **UI-R14a**
 - Focus, dialogs and names. The task drawer is a `<dialog>` labelled by its title (non-modal on the desktop, modal

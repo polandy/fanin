@@ -133,7 +133,7 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
 - **Lists and banners never act.** A phone row and a card banner hold one real button (44 px, right) that navigates and
   says where: Answer, Review or Open. Lift and Resume are in the Now box of the detail. The hold detail links the fix task with its
   state and age ("Fix task: fix · running · 5d old").
-- **Review footer.** Two rows: the item's main action full width, then Later and Open task. Previous and Next are buttons
+- **Review footer.** One flex row inside the card, directly under the options: the item's main action, Later, and the link "Show in the pipeline". Previous and Next are buttons
   in the header beside "3 of 8"; the dots under it are not buttons. A swipe that starts within 30 px of the screen edge
   pages nothing.
 
