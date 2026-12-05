@@ -1,0 +1,105 @@
+package owner
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// The descriptions of the stuck options, in the owner's terms; the verbs are filled when the question is built.
+const (
+	// DescResume describes StuckResume.
+	DescResume = "Queue it for a fresh run"
+	// DescRelease describes StuckRelease with the dead task IDs it waits on.
+	DescRelease = "Start it without waiting for %s"
+	// DescReleaseDependents describes StuckReleaseDependents with the number of tasks it releases.
+	DescReleaseDependents = "Let the %d tasks that wait on this one start without it"
+	// DescCancel describes StuckCancel with the number of open tasks that transitively wait on the task.
+	DescCancel = "Cancel this task; %d open tasks that wait on it get stuck too"
+	// DescCancelAlone describes StuckCancel when no open task waits on the task.
+	DescCancelAlone = "Cancel this task; nothing else waits on it"
+	// DescRetryGate describes StuckRetryGate.
+	DescRetryGate = "Run the gate again on the same head"
+	// DescMarkDone describes StuckMarkDone.
+	DescMarkDone = "Treat it as done without a merge"
+	// DescKeepCIHold describes StuckKeepCIHold.
+	DescKeepCIHold = "Keep the project on hold until CI is fixed"
+	// DescLiftCIHold describes StuckLiftCIHold.
+	DescLiftCIHold = "Let the project run although CI is red"
+	// DescRequeueCIFix describes StuckRequeueCIFix.
+	DescRequeueCIFix = "Queue the CI fix task again with your hint"
+	// DescRedirect describes StuckRedirect.
+	DescRedirect = "Resume it with your text as the instruction for the next run"
+)
+
+// stuckDescriptions maps each stuck option label to its description template.
+var stuckDescriptions = map[string]string{
+	StuckResume:            DescResume,
+	StuckRelease:           DescRelease,
+	StuckReleaseDependents: DescReleaseDependents,
+	StuckCancel:            DescCancel,
+	StuckRetryGate:         DescRetryGate,
+	StuckMarkDone:          DescMarkDone,
+	StuckKeepCIHold:        DescKeepCIHold,
+	StuckLiftCIHold:        DescLiftCIHold,
+	StuckRequeueCIFix:      DescRequeueCIFix,
+	StuckRedirect:          DescRedirect,
+}
+
+// stuckFacts are the counts and IDs the option descriptions of one stuck question name.
+type stuckFacts struct {
+	dead       []string
+	dependents int
+	waiters    int
+}
+
+// describe returns the description of the stuck option label, filled from f.
+func (f stuckFacts) describe(label string) string {
+	tmpl := stuckDescriptions[label]
+	switch label {
+	case StuckRelease:
+		return fmt.Sprintf(tmpl, strings.Join(f.dead, ", "))
+	case StuckReleaseDependents:
+		return fmt.Sprintf(tmpl, f.dependents)
+	case StuckCancel:
+		if f.waiters == 0 {
+			return DescCancelAlone
+		}
+		return fmt.Sprintf(tmpl, f.waiters)
+	}
+	return tmpl
+}
+
+// options returns the options labelled labels, each described from f, and the index of recommend among them.
+func (f stuckFacts) options(recommend string, labels ...string) ([]model.Option, int) {
+	out := make([]model.Option, 0, len(labels))
+	rec := 0
+	for i, l := range labels {
+		if l == recommend {
+			rec = i
+		}
+		out = append(out, model.Option{Label: l, Description: f.describe(l),
+			FreeText: l == StuckRequeueCIFix || l == StuckRedirect})
+	}
+	return out, rec
+}
+
+// RunawayRecommended is the index of StuckRedirect in the options RunawayOptions returns.
+const RunawayRecommended = 1
+
+// RunawayOptions are the options of the question task id, parked on a repeated lead, asks; the redirect takes text.
+func RunawayOptions(ctx context.Context, tx *store.Tx, id model.TaskID) ([]model.Option, error) {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	waiters, err := openWaiters(ctx, tx, task)
+	if err != nil {
+		return nil, err
+	}
+	opts, _ := stuckFacts{waiters: waiters}.options(StuckRedirect, StuckCancel, StuckRedirect)
+	return opts, nil
+}

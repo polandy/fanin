@@ -354,7 +354,7 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description, FreeText: o.FreeText})
 	}
 	return wire.Question{ID: q.ID, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
-		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended,
+		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended + 1,
 		TaskRevision: q.TaskRevision, AskedAt: q.AskedAt}
 }
 

@@ -98,7 +98,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   run around a run, not after a merge.
 - **Owner questions** (`needs_owner`): a question that stands on its own, 2 to 4 options with distinct labels (a `dialog` takes up to
   `MaxDialogOptions` = 9, its keys 1-9),
-  and the index of the recommended option (`OwnerQuestion.Validate`). Its `Kind` is `dialog`, `transcript`, `plan`
+  and the index of the recommended option (`OwnerQuestion.Validate`; the API sends it counted from 1). Its `Kind` is `dialog`, `transcript`, `plan`
   or `stuck` (a stopped task, OA-13);
   only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and

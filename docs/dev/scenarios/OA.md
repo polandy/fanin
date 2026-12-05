@@ -106,13 +106,24 @@ These scenarios cover how owner answers reach workers and what the owner session
   fresh run with the handover of the last run), `release dependents` (only when queued tasks wait on a failed
   task) and `cancel`. A task with an open question gets no second one. On start the loop asks for every such task
   that has none.
-- Source: owner addition 2026-11-29 (no silent stall). Test: `internal/sched/stuck_test.go`,
-  `internal/owner/stuck_test.go`. Mark: CHANGES.
+- Each option of every `stuck` question (OA-13, OA-14, OA-16, MG-8, MG-17, AW-40) carries a one-sentence description
+  from one table in `internal/owner/stuck.go`, filled in the transaction that builds the question: `resume` "Queue it
+  for a fresh run", `release` "Start it without waiting for <dead task ids>", `release dependents` "Let the <n> tasks
+  that wait on this one start without it", `cancel` "Cancel this task; <n> open tasks that wait on it get stuck too"
+  (n counts the open tasks that wait on it, also through another waiter; with none: "Cancel this task; nothing else
+  waits on it"), `retry gate` "Run the gate again on the same head", `mark done` "Treat it as done without a merge",
+  `keep ci hold` "Keep the project on hold until CI is fixed", `lift ci hold` "Let the project run although CI is
+  red", `requeue fix` "Queue the CI fix task again with your hint", `redirect` "Resume it with your text as the
+  instruction for the next run". The labels stay the command names; questions asked before keep their texts. The
+  API sends `recommended` counted from 1, so the UI marks it "(recommended)" and preselects it on touch.
+- Source: owner addition 2026-11-29 (no silent stall); descriptions 2026-12-05 (fanin-516). Test:
+  `internal/sched/stuck_test.go`, `internal/owner/stuck_test.go`, `internal/owner/stuck_describe_test.go`,
+  `scripts/render/needs.test.js`. Mark: CHANGES.
 
 **OA-14**
 - Given: a queued task waits (`after`) on a task that ended `failed` or `canceled`.
 - Then: the waiting task gets its own `stuck` question: `<task> waits on failed <id>` with the options `release`
-  (recommended) and `cancel`. A wait on a paused task is not stranded: the paused task has its own question. Once
+  (recommended; "Start it without waiting for <id>") and `cancel` (OA-13 descriptions). A wait on a paused task is not stranded: the paused task has its own question. Once
   the waiting task starts (the task it waited on got done), its open question closes with `task started`.
 - Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`, `internal/store/question_test.go`.
   Mark: CHANGES.
