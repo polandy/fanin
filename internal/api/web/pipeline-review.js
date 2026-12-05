@@ -218,7 +218,7 @@ function reviewEnd() {
   return el('section', { class: 'rend' }, ...body);
 }
 
-// renderReview paints the overlay from the walk; a half-typed free-text answer survives the repaint.
+// renderReview paints the page from the walk; a half-typed free-text answer survives the repaint.
 function renderReview() {
   const box = document.getElementById('review');
   if (!box) return;
