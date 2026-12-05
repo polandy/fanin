@@ -107,7 +107,7 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('a summary tile jumps to its section', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '2 Stuck', '2 Merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '5 Stuck', '2 Merged today']);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.locator('.now-tile[data-section="needs"]').tap();
       await page.waitForFunction(() => document.getElementById('now-needs').getBoundingClientRect().top < 100);

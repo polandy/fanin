@@ -6,12 +6,16 @@ const PIPE_MIN_ZOOM = 0.85;
 const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
 const PIPE_STATE_LABEL = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
-  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red', backlog: 'backlog', asks: 'asks you',
+  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', backlog: 'backlog', asks: 'asks you',
 };
 const PIPE_STATE_COLOR = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
-  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed', backlog: 'done', asks: 'owner',
+  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', backlog: 'done', asks: 'owner',
 };
+for (const r of Object.values(Pipeline.RED_KINDS)) {
+  PIPE_STATE_LABEL[r.state] = r.label;
+  PIPE_STATE_COLOR[r.state] = r.color;
+}
 
 // foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
 function foldSet(name) {
@@ -53,7 +57,7 @@ function pipeSub(t, ps, byId, blocks) {
   const g = t.gate_verdict;
   if (t.attention && t.attention.owner && t.attention.kind !== 'go') return t.attention.reason;
   if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
-  if (ps === 'fixing') return 'CI red' + (blocks ? ' · blocks ' + blocks : '');
+  if (Pipeline.isGateRed(ps)) return PIPE_STATE_LABEL[ps] + (blocks ? ' · blocks ' + blocks : '');
   if (ps === 'ready') return 'your go';
   if (t.state === 'gating') return g ? g.state : 'waiting for the gate';
   if (t.state === 'post_merge') return 'merge in flight';
@@ -81,7 +85,7 @@ function pipeNode(n, byId, doneTop) {
   const blocks = Pipeline.openDownstream(t.id, byId).length;
   const cls = ['node', 'p-' + ps];
   if (n.col === 'done') cls.push('done');
-  if (Pipeline.isStuck(t) || ps === 'fixing') cls.push('stuck');
+  if (Pipeline.isStuck(t) || Pipeline.isGateRed(ps)) cls.push('stuck');
   if (t.id === pipeSel) cls.push('sel');
   const top = el('div', { class: 'top' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
@@ -91,7 +95,7 @@ function pipeNode(n, byId, doneTop) {
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } },
     'aria-label': t.id + ' ' + (t.title || '') + ', ' + (PIPE_STATE_LABEL[ps] || ps) + (blocks ? ', blocks ' + blocks : '') }, kids);
-  if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks' }, blocks));
+  if (blocks && (Pipeline.isStuck(t) || Pipeline.isGateRed(ps))) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks' }, blocks));
   return node;
 }
 

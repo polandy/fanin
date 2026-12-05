@@ -47,7 +47,11 @@ function withStages(snap, force = false) {
     const g = t.gate_verdict;
     if (t.state === 'failed') return { kind: 'failed', owner: true, reason: 'the run failed' };
     if (t.state === 'gating' && g && g.ready) return { kind: 'go', owner: true, reason: 'ready for your go: ' + (g.summary || '') };
-    if (t.state === 'gating' && g && g.state === 'red') return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+    if (t.state === 'gating' && g && g.state === 'red') {
+      if ((g.summary || '').includes('CONFLICTING')) return { kind: 'conflict', owner: false, reason: 'Merge conflict: the worker rebases' };
+      if (/review: not ready|no review for head/.test(g.summary || '')) return { kind: 'review_open', owner: false, reason: 'Review not ready yet: the reviewer or the worker continues' };
+      return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+    }
     if (t.state === 'paused') return { kind: 'paused', owner: false, reason: 'the task is paused' };
     if (t.state === 'needs_owner') return { kind: 'asks', owner: false, reason: 'asks you, but no open question is recorded' };
     if (t.state !== 'queued') return undefined;

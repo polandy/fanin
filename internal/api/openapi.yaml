@@ -2460,7 +2460,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is question, go, failed, dead_wait, paused, asks, ci_red or held.'
+          description: 'Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict or held.'
         reason:
           type: string
         owner:

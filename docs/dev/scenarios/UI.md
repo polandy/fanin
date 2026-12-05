@@ -255,11 +255,18 @@
   Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that
   waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
+- A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
+  `review_open` (summary has "review: not ready" or "no review for head"; reason "Review not ready yet: the reviewer
+  or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") or `ci_red` (anything
+  else; "CI red: the worker fixes it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
+  "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows
+  "CI red", and a pill never cuts in a commit hash (UI-R13 tests: `attention_test.go` `TestUIR13RedGateKind`,
+  `scripts/render/pipeline.test.js`, `redgate.test.js`, `now.test.js`, `taskpage.test.js`).
 - One owner view. The snapshot delivers per open task its `stage` (queued, owner, running, gating, merging, done) and
   its `attention` (`kind`, `reason`, `owner`, and `dead` for a dead wait), derived in Go; per project `slots_used`
   and, above `max_parallel`, `slots_note` naming the cause (a fix-lane task passes the limit, or the limit was
   lowered below the runs in flight); and `merged_today`, the done tasks of the clock's day, newest first. The attention
-  kinds `question`, `go`, `failed` and `dead_wait` (on a canceled task) are the owner's; `paused`, `asks`, `ci_red`,
+  kinds `question`, `go`, `failed` and `dead_wait` (on a canceled task) are the owner's; `paused`, `asks`, `ci_red`, `review_open`, `conflict`,
   `held` and the other dead waits are stuck. The browser only draws: one function "what needs the owner" (the
   questions, the tasks with an owner attention, the holds and the paused projects) feeds the counter, the order of the
   cards and the review pass; one `actions.js` holds every owner action (request, confirmation, message), used by every

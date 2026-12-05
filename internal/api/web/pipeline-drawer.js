@@ -110,8 +110,8 @@ function pipeNow(t, ps) {
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
     acts.push(actionGo(t));
-  } else if (ps === 'fixing') {
-    parts.push(el('p', {}, el('b', {}, 'CI is red.'), ' The worker fixes it; nothing for you to do yet.'), ...pipeVerdict(t));
+  } else if (Pipeline.isGateRed(ps)) {
+    parts.push(el('p', {}, el('b', {}, t.attention.reason), ' Nothing for you to do yet.'), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
     parts.push(el('p', {}, el('b', {}, 'Waiting for the gate.')), ...pipeVerdict(t));
   } else if (t.state === 'failed' || t.state === 'paused') {

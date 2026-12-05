@@ -10,6 +10,20 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// The fragments of a red gate summary (internal/gate/github.go) that name its cause; the verdict has no field for it.
+const (
+	summaryReviewNotReady = "review: not ready"
+	summaryNoReview       = "no review for head"
+	summaryConflicting    = "CONFLICTING"
+)
+
+// The reasons of a red gate by kind.
+const (
+	reasonReviewOpen = "Review not ready yet: the reviewer or the worker continues"
+	reasonConflict   = "Merge conflict: the worker rebases"
+	reasonCIRed      = "CI red: the worker fixes it"
+)
+
 // reasonMax cuts a reason to the one line a row shows.
 const reasonMax = 120
 
@@ -75,7 +89,8 @@ func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *w
 		case g != nil && g.Ready:
 			return &wire.Attention{Kind: wire.AttentionGo, Owner: true, Reason: oneLine("ready for your go: " + g.Summary)}
 		case g != nil && g.State == string(model.VerdictRed):
-			return &wire.Attention{Kind: wire.AttentionCIRed, Reason: "CI red: the worker fixes it"}
+			kind, reason := gateRedKind(g)
+			return &wire.Attention{Kind: kind, Reason: reason}
 		}
 	case model.TaskPaused:
 		return &wire.Attention{Kind: wire.AttentionPaused, Reason: "the task is paused"}
@@ -85,6 +100,17 @@ func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *w
 		return queuedAttention(t, byID)
 	}
 	return nil
+}
+
+// gateRedKind is the attention kind and reason of a red verdict: a conflict, an open review, else failed checks.
+func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
+	switch {
+	case strings.Contains(g.Summary, summaryConflicting):
+		return wire.AttentionConflict, reasonConflict
+	case strings.Contains(g.Summary, summaryReviewNotReady), strings.Contains(g.Summary, summaryNoReview):
+		return wire.AttentionReviewOpen, reasonReviewOpen
+	}
+	return wire.AttentionCIRed, reasonCIRed
 }
 
 // queuedAttention is the attention of a queued task that waits for a dead task or behind a hold or pause.
