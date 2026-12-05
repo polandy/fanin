@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -40,6 +41,12 @@ func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d
 		return nil, markDoneTx(ctx, tx, q.TaskID, reason)
 	case StuckRequeueCIFix:
 		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
+	case StuckRedirect:
+		if strings.TrimSpace(d.Typed) == "" {
+			return nil, fmt.Errorf("%w: %q to stuck question %q needs your text; answer with --text", ErrInvalidAnswer,
+				d.Text, q.ID)
+		}
+		return nil, resumeTx(ctx, tx, q.TaskID, d.Typed)
 	case StuckKeepCIHold:
 		return nil, nil
 	case StuckLiftCIHold:
