@@ -58,7 +58,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - After a merge: delete the remote branch, worktree and local branch, and prune.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
-- Then close the pane (never the tab) and restore the tab title.
+- Then close the pane (never the tab). The bash tab title restore is not carried over.
 - Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `remote.sh#1-#5`. Mark: PARITY.
 
 **MG-8**
