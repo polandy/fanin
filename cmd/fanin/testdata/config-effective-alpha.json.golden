@@ -79,6 +79,7 @@
     "/settings/review_skill": "fanin.yaml:9",
     "/settings/review_timeout": "default",
     "/settings/stall_after": "default",
+    "/settings/stop_requires_base": "default",
     "/settings/unknown_status_limit": "default",
     "/settings/verify": "projects/alpha.yaml:11",
     "/settings/verify_timeout": "default",
@@ -157,6 +158,7 @@
     "review_skill": "/pr-review",
     "review_timeout": "30m0s",
     "stall_after": "15m0s",
+    "stop_requires_base": "overlap",
     "unknown_status_limit": "30m0s",
     "verify": [
       {

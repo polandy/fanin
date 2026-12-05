@@ -185,6 +185,11 @@ func TestLoad(t *testing.T) {
 			t.Errorf("beta fix_rounds_per_run = %d, want the daemon default 4", beta.Budgets.FixRoundsPerRun)
 		}
 	})
+	t.Run("GD-9_stop_requires_base_defaults_to_overlap", func(t *testing.T) {
+		if beta.StopRequiresBase != StopRequiresBaseOverlap {
+			t.Errorf("beta stop_requires_base = %q, want %q", beta.StopRequiresBase, StopRequiresBaseOverlap)
+		}
+	})
 	t.Run("ST-4_schema_defaults_fill_the_rest", func(t *testing.T) {
 		want := Budgets{FixRoundsPerRun: 4, RolloverPct: 75, MaxTokensPerRun: 3000000, MaxRunsPerTask: 3}
 		if diff := cmp.Diff(want, beta.Budgets); diff != "" {
@@ -325,6 +330,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/review_kind"}},
 		{"OC-31_unknown_arbiter_authority", map[string]string{alpha: alphaYAML + "arbiter: always\n"}, alpha,
 			[]string{"/arbiter"}},
+		{"GD-9_unknown_stop_requires_base", map[string]string{alpha: alphaYAML + "stop_requires_base: never\n"}, alpha,
+			[]string{"/stop_requires_base"}},
 		{"MG-9_unknown_post_merge_fail", map[string]string{alpha: alphaYAML + "post_merge_fail: retry\n"}, alpha,
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
