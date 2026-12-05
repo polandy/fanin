@@ -351,3 +351,11 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: consecutive runs of a task whose questions or blocked texts differ.
 - Then: handovers go on as before; only `max_runs_per_task` bounds them.
 - Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/runaway_test.go`. Mark: CHANGES (C-BUDGET)
+
+**AW-42**
+- Given: a working or stalled run whose worker has no MCP and writes `result.json` into its run directory.
+- Then: fanind reads it within 5 seconds and stores it like a `fanin_report` (same token check, same late-result
+  rule), then deletes the file. An unreadable file, an unknown kind or a wrong token is no result: the file stays
+  and the refusal is logged once. A reported or ended run's file is not read.
+- Source: concept D2, C-REPORT; worker-contract `result.json`. Test: `internal/resultwatch/feed_test.go`.
+  Mark: CHANGES (C-REPORT).
