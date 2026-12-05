@@ -21,6 +21,8 @@ const (
 	CodeDeliveryFailed = "delivery_failed"
 	// CodeStale is an answer to a question or task revision that is no longer open; nothing was sent.
 	CodeStale = "stale"
+	// CodeProviderDown is an identity provider that could not be read; nobody signed in.
+	CodeProviderDown = "provider_down"
 )
 
 // Error is the body of every non-2xx answer, wrapped as {"error": {...}}.
@@ -40,12 +42,6 @@ type WebhookResult struct {
 	Outcome string `json:"outcome"`
 	// Task is the queued or already queued task.
 	Task string `json:"task,omitempty"`
-}
-
-// WhoAmI is the answer of GET /api/v1/whoami: the user a trusted proxy vouches for on this request, empty when the
-// request goes through no trusted proxy and commands need the owner token (SCENARIOS PA-5).
-type WhoAmI struct {
-	ProxyUser string `json:"proxy_user,omitempty"`
 }
 
 // Health is the answer of GET /api/v1/health.

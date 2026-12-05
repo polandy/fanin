@@ -1,7 +1,14 @@
 'use strict';
 
 const API = '/api/v1';
-const TOKEN_KEY = 'fanin-owner-token';
+const LOGIN_PATH = '/auth/login';
+const LOGOUT_PATH = '/auth/logout';
+// PENDING_KEY holds a command a 401 interrupted (never a token); it is replayed once after sign-in.
+const PENDING_KEY = 'fanin-pending-command';
+const SIGNIN_KEY = 'fanin-signin-at';
+const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
+// SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
+const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
 const VIEWS = ['inbox', 'board', 'pipeline', 'hosts'];
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
@@ -10,8 +17,8 @@ const TASK_ROUTES = ['task/', '/task/'];
 let snap = null;
 let refreshTimer = null;
 let taskStream = null;
-// proxyUser is who a trusted proxy vouches for: null until asked, '' when commands need the owner token.
-let proxyUser = null;
+// who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
+let who = null;
 
 const main = document.getElementById('main');
 
@@ -86,31 +93,71 @@ function supersededNote() {
   return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
-function ownerToken() {
-  let t = '';
-  try { t = sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { /* storage blocked */ }
-  if (!t) {
-    t = (window.prompt('Owner token (kept for this tab only):') || '').trim();
-    if (t) {
-      try { sessionStorage.setItem(TOKEN_KEY, t); } catch (e) { /* storage blocked */ }
-    }
-  }
-  return t;
-}
-
-function forgetToken() {
-  try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* storage blocked */ }
-}
-
-// proxyAuth asks the daemon once whether a trusted proxy vouches for this tab; a failed read is asked again next time.
-async function proxyAuth() {
-  if (proxyUser !== null) return proxyUser;
+// loadWho asks the daemon who this tab is signed in as; a failed read leaves who as it was.
+async function loadWho(force) {
+  if (who !== null && !force) return who;
   try {
     const resp = await fetch(API + '/whoami');
-    if (!resp.ok) return '';
-    proxyUser = (await resp.json()).proxy_user || '';
-  } catch (e) { return ''; }
-  return proxyUser;
+    if (resp.ok) who = await resp.json();
+  } catch (e) { /* asked again next time */ }
+  showWho();
+  return who;
+}
+
+// showWho puts the signed-in user and the sign-out button in the header.
+function showWho() {
+  const name = document.getElementById('who');
+  const out = document.getElementById('signout');
+  name.textContent = who && who.user ? who.user : '';
+  name.hidden = !(who && who.user);
+  out.hidden = !(who && who.session);
+}
+
+function storeLocal(key, value) {
+  try { sessionStorage.setItem(key, value); } catch (e) { /* storage blocked */ }
+}
+
+function takeLocal(key) {
+  try {
+    const v = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    return v;
+  } catch (e) { return null; }
+}
+
+// signIn sends the browser to the provider and back to this exact route; pending, when given, is repeated once back.
+// It reports false when sign-in is not configured or a sign-in just came back refused.
+function signIn(pending) {
+  if (!who || !who.oidc) return false;
+  const last = Number(takeLocal(SIGNIN_KEY)) || 0;
+  if (Date.now() - last < SIGNIN_LOOP_MS) {
+    notice('Signed in, but the daemon still refuses this browser. Check that cookies are allowed for this site, then reload.');
+    return true;
+  }
+  if (pending) storeLocal(PENDING_KEY, JSON.stringify({ ...pending, at: Date.now() }));
+  storeLocal(SIGNIN_KEY, String(Date.now()));
+  location.assign(LOGIN_PATH + '?return=' + encodeURIComponent(location.pathname + location.search + location.hash));
+  return true;
+}
+
+// needSignIn handles a 401 on a read: sign in when the daemon offers it, else say what to do.
+async function needSignIn() {
+  await loadWho(true);
+  if (signIn(null)) return;
+  notice('Not signed in, and this daemon has no sign-in configured. Add an oidc block to fanin.yaml (docs/user/operation.md).');
+}
+
+// replayPending repeats the command a 401 interrupted before sign-in, once and only when it is recent.
+async function replayPending() {
+  let p = null;
+  try { p = JSON.parse(takeLocal(PENDING_KEY)); } catch (e) { return; }
+  if (!p || Date.now() - p.at > PENDING_MAX_AGE_MS) return;
+  await post(p.path, p.body, p.errorKey);
+}
+
+async function signOut() {
+  try { await fetch(LOGOUT_PATH, { method: 'POST' }); } catch (e) { /* reload shows the state */ }
+  location.reload();
 }
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
@@ -118,14 +165,7 @@ async function post(path, body, errorKey) {
   const fail = (msg, kind) => {
     if (errorKey) { answerErrors.set(errorKey, msg); render(); } else notice(msg, kind || 'command');
   };
-  const headers = { 'Content-Type': 'application/json' };
-  if (!(await proxyAuth())) {
-    const token = ownerToken();
-    if (!token) { fail('No owner token: the command was not sent.'); return false; }
-    headers.Authorization = 'Bearer ' + token;
-  }
-  const init = { method: 'POST', headers };
-  init.body = JSON.stringify(body || {});
+  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
   let resp;
   try {
     resp = await fetch(API + path, init);
@@ -134,7 +174,10 @@ async function post(path, body, errorKey) {
     return false;
   }
   if (resp.ok) { notice(''); answerErrors.delete(errorKey); await refresh(); return true; }
-  if (resp.status === 401) { forgetToken(); proxyUser = null; }
+  if (resp.status === 401) {
+    await loadWho(true);
+    if (signIn({ path, body: body || {}, errorKey })) return false;
+  }
   let msg = resp.status + ' ' + resp.statusText;
   let code = '';
   try { ({ code, message: msg } = (await resp.json()).error); } catch (e) { /* keep the status line */ }
@@ -152,6 +195,7 @@ function answer(q, text) {
 async function refresh() {
   try {
     const resp = await fetch(API + '/snapshot');
+    if (resp.status === 401) { await needSignIn(); return; }
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
     snap = await resp.json();
     if (noticeKind === 'snapshot') notice('');
@@ -177,7 +221,12 @@ function connect(after) {
   const live = document.getElementById('live');
   const es = new EventSource(API + '/events?after=' + after);
   es.onopen = () => { live.textContent = 'live'; live.classList.add('on'); };
-  es.onerror = () => { live.textContent = 'reconnecting'; live.classList.remove('on'); };
+  es.onerror = () => {
+    live.textContent = 'reconnecting';
+    live.classList.remove('on');
+    // A refused stream (401) is not retried by the browser; reading the snapshot leads to sign-in.
+    if (es.readyState === EventSource.CLOSED) refresh();
+  };
   es.onmessage = scheduleRefresh;
   // The server names each SSE event after its type; listen to every one.
   for (const type of EVENT_TYPES) es.addEventListener(type, scheduleRefresh);
@@ -383,7 +432,13 @@ function watchTask(id, list) {
 }
 
 window.addEventListener('hashchange', render);
-refresh().then(() => { if (snap) connect(snap.last_seq); });
+document.getElementById('signout').addEventListener('click', signOut);
+loadWho();
+refresh().then(async () => {
+  if (!snap) return;
+  connect(snap.last_seq);
+  await replayPending();
+});
 
 async function showBuildID() {
   try {

@@ -8,13 +8,13 @@ const H = require('./helpers.js');
 
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
 const CDN = 'section.card:has-text("images are 40 %")';
-const opts = { hash: '#inbox', token: H.FIXTURE_TOKEN };
+const opts = { hash: '#inbox' };
 
 test('UI-R05 the request the inbox sends', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
-  await t.test('an answer carries the question id and revision it shows, with the owner token', async () => {
+  await t.test('an answer carries the question id and revision it shows, and no token of its own', async () => {
     await H.withPage(browser, FIXTURE_UI, opts, async ({ page }) => {
       await page.locator(CDN).waitFor();
       const [req] = await Promise.all([
@@ -23,26 +23,7 @@ test('UI-R05 the request the inbox sends', async (t) => {
       ]);
       assert.strictEqual(new URL(req.url()).pathname, '/api/v1/tasks/stella-cdn-1/answer');
       assert.deepStrictEqual(req.postDataJSON(), { answer: '2', question_id: 'q-cdn-1', revision: 3 });
-      assert.strictEqual(req.headers().authorization, 'Bearer ' + H.FIXTURE_TOKEN);
-    });
-  });
-});
-
-test('UI-R05 the page asks for proxy auth before it would prompt for the token', async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-
-  await t.test('whoami is read before the first command, and the token prompt never shows', async () => {
-    const order = [];
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: '' }, async ({ page }) => {
-      const prompts = [];
-      page.on('dialog', async (d) => { prompts.push(d.message()); await d.dismiss(); });
-      page.on('request', (r) => { if (r.url().endsWith('/whoami') || r.method() === 'POST') order.push(new URL(r.url()).pathname); });
-      await page.locator(CDN).waitFor();
-      await page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click();
-      await page.locator('#notice:not([hidden]), .qerr').first().waitFor();
-      assert.strictEqual(order[0], '/api/v1/whoami');
-      assert.strictEqual(prompts.length, 1, 'the fixture has no proxy, so the token prompt follows the whoami read');
+      assert.strictEqual(req.headers().authorization, undefined, 'the page signs in with its cookie and never holds the token');
     });
   });
 });
@@ -80,7 +61,7 @@ test('UI-R05 the page loads its scripts in order and has the phone layout elemen
 
   await t.test('every script loads, pipeline.js first and app.js last, with no page error', async () => {
     const failed = [];
-    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox', token: H.FIXTURE_TOKEN }, async ({ page, errors }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#inbox' }, async ({ page, errors }) => {
       page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
       await page.reload();
       await page.waitForSelector('#main > *');

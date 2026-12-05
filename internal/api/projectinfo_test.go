@@ -125,7 +125,7 @@ func TestUI6_UnreadablePauseFlagsFailTheSnapshot(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/snapshot", nil))
+	h.ServeHTTP(rec, ownerGet("/api/v1/snapshot"))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
 	}
