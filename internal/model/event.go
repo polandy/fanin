@@ -37,7 +37,9 @@ const (
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
 	EventTaskReleased     EventType = "task_released"
-	EventTaskPrioritized  EventType = "task_prioritized"
+	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
+	EventTaskSuperseded  EventType = "task_superseded"
+	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
 	EventTaskExpedited  EventType = "task_expedited"
 	EventGateRetried    EventType = "gate_retried"
@@ -110,7 +112,7 @@ var AllEventTypes = []EventType{
 	EventResultReported, EventGateVerdict, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
-	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased,
+	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,

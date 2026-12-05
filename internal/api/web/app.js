@@ -232,7 +232,7 @@ const EVENT_TYPES = [
   'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled',
+  'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined',
   'pick_fallback', 'auto_answered', 'config_reloaded',

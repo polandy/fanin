@@ -87,8 +87,11 @@ type Task struct {
 	OwnerTask bool
 	// Priority ranks the task among the ready ones; the store reads an unset one as normal.
 	Priority Priority
-	// After lists the tasks that must be done before this one is dispatched.
+	// After lists the tasks that must be done before this one is dispatched; a failed or canceled one stands for
+	// the end of its superseded_by chain (see SCENARIOS CH-17).
 	After []TaskID
+	// SupersededBy names the task that replaces this failed or canceled one; empty when none does (OA-48).
+	SupersededBy TaskID
 	// WorkerKind is the worker kind the owner asked for; empty means the project's.
 	WorkerKind string
 	// AllowedPaths is the task's file scope for fanin/scope; empty means no scope (see SCENARIOS SC-1).

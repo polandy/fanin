@@ -30,21 +30,24 @@ const (
 	taskExpedite = "expedite"
 	taskPromote  = "promote"
 	taskDrop     = "drop"
+	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
+	taskSupersede = "supersede"
 )
 
 func init() {
 	register(Command{
 		Name: "task",
-		Summary: "queue, list, cancel, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|resume|release|priority|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
+		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
+			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskImport, taskCancel, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote, taskDrop)
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote,
+			taskDrop)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -55,6 +58,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskImport(ctx, g, out, args[1:])
 	case taskCancel:
 		return runTaskCancel(ctx, g, out, args[1:])
+	case taskSupersede:
+		return runTaskSupersede(ctx, g, out, args[1:])
 	case taskResume:
 		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
 			(*client.Client).ResumeTask)
@@ -71,8 +76,9 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
-		taskList, taskImport, taskCancel, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote, taskDrop)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
+		taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
+		taskPromote, taskDrop)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -133,6 +139,34 @@ func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string
 		return fmt.Errorf("task cancel %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runTaskSupersede runs fanin task supersede <old> <new> [--reason TEXT] (SCENARIOS OA-48).
+func runTaskSupersede(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task supersede needs the old and the new task: fanin task supersede <old> <new> [--reason TEXT]"
+	if len(args) < 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	old, by := args[0], args[1]
+	fs := flag.NewFlagSet("task supersede", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reason := fs.String("reason", "", "why the new task replaces the old one")
+	if err := parseTaskFlags(fs, args[2:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return cli.Usagef("%s", usage)
+	}
+	c, err := daemonClient(g, "task supersede")
+	if err != nil {
+		return err
+	}
+	ack, err := c.Supersede(ctx, old, by, *reason)
+	if err != nil {
+		return fmt.Errorf("task supersede %s %s: %w", old, by, err)
+	}
+	out.Println(old + ": " + ack.Detail + " by " + by)
 	return nil
 }
 
@@ -226,11 +260,12 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
 	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
+	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor}
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Replaces: *replaces}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
@@ -300,7 +335,7 @@ func (i importer) Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task
 		after = append(after, string(id))
 	}
 	_, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
-		After: after})
+		After: after, Replaces: r.Replaces})
 	var ce *client.Error
 	if errors.As(err, &ce) && ce.Status == http.StatusConflict {
 		return model.Task{}, fmt.Errorf("%w: %s", intake.ErrExists, ce.Message)

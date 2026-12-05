@@ -88,6 +88,9 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		Questions: make([]wire.Question, 0, len(questions)), Verdicts: []wire.Event{},
 		Events: make([]wire.Event, 0, len(events))}
 	d.Task.Title = wholeTitle(d.Task.Title, t.Prompt)
+	if err := s.resolveAfter(ctx, t, &d.Task); err != nil {
+		return wire.TaskDetail{}, err
+	}
 	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
 		return wire.TaskDetail{}, err
 	}

@@ -12,6 +12,7 @@ fanin's domain types follow OpenAI's Symphony SPEC, pinned at commit
 |---|---|---|
 | `Task` | §4.1.1 Issue | fanin owns its tasks in the store instead of reading a tracker. `ID` is the dispatch identity (`id`); `Title`, `Prompt` map to `title`, `description` |
 | `Task.After` | §4.1.1 `blocked_by` | Hard dependencies: a task is dispatched only after every listed task is `done` (SCENARIOS CH-1) |
+| `Task.SupersededBy` | — | **fanin**: the task that replaces a failed or canceled task. `ResolveAfter` follows it from a wait to the chain end, at most `MaxSupersedeHops` (16); a cycle is `ErrSupersedeCycle`, a longer chain `ErrSupersedeTooLong`, never a guess (SCENARIOS CH-17, OA-48) |
 | `Task.Shape` (`pr`, `analysis`, `decision`, `plan`) | — | **fanin**: how a task ends (a PR, a report, an owner decision, queued tasks) |
 | `Task.OwnerTask` | — | **fanin**: a task the owner named; its project loop ends after its first merge (SCENARIOS PK-6) |
 | `Task.Priority` | — | **fanin**: `high` or `normal` (default; `high` when intake gets a `PR`); the scheduler starts ready high tasks first, then tasks with a `PR` (SCENARIOS CH-6, CH-7, OA-20) |
@@ -99,7 +100,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `MaxDialogOptions` = 9, its keys 1-9),
   and the index of the recommended option (`OwnerQuestion.Validate`). Its `Kind` is `dialog`, `transcript`, `plan`
   or `stuck` (a stopped task, OA-13);
-  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
+  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the

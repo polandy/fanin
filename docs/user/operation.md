@@ -81,6 +81,8 @@ fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
+fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
+fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
@@ -111,9 +113,14 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
   is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
-  Without a replacement, the one other open task of the project with the same title takes the waits as if you had
-  named it; with none, several, or one that would make the waits circular, each waiting task gets a question at
-  once: `release` (recommended) or `cancel`.
+  The replacement is also recorded as the task's `superseded_by`. A title never names a replacement: without one,
+  each waiting task gets a question at once: `release` (recommended) or `cancel`.
+- `task supersede <old> <new>` records that the failed or canceled `old` is replaced by `new`, also after the
+  cancel. A wait on `old` follows `superseded_by` to the end of the chain (at most 16 hops): a done end counts as
+  done, an open end as waiting, and the open stuck questions it answers close. Unknown ids, `old` equal to `new`, a
+  done or still open `old`, a canceled `new`, another project or a cycle is refused naming the rule, and nothing
+  changes. `task add --replaces <old>`, `replaces` in an import and a last `|replaces=<id>` segment on a chain line
+  do the same when the new task is queued.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
@@ -474,6 +481,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
 - `fanin_go` (`task`, `confirm`): same as `fanin go`. Destructive: it refuses without `confirm: true`, which the agent passes after you agreed.
 - `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; destructive like `fanin_go`.
+- `fanin_supersede` (`task`, `by`, optional `reason`): same as `fanin task supersede`.
 - `fanin_task_add` (`project` and one of `task`, `analyze`, `plan`, plus the optional fields of `fanin task add`): queues a task and answers with it.
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.

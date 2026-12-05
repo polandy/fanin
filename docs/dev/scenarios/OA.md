@@ -395,10 +395,30 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/decide/decide_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES.
 
 **OA-47**
-- Given: the owner cancels a task that queued tasks wait on, without `--replacement`, and exactly one other open
-  task (not done, failed, canceled or merged) of the project has the same title.
-- Then: that task is the replacement as in OA-22: the waits move to it in the same transaction, `task_cancelled`
-  records `<reason>; replaced by <id> for <tasks>`, and no question is asked. With no such task, two or more, or a
-  candidate that is refused (a wait cycle), the dependents are asked as in OA-22.
-- Source: owner addition 2026-12-05 (fanin-273; 'waits on canceled' was 44% of owner questions, and the
-  no-deadlock work did not change it). Test: `internal/owner/cancel_test.go`. Mark: CHANGES.
+- Given: the owner cancels a task that queued tasks wait on, without `--replacement`, and another open task of the
+  project has the same title.
+- Then: the title names no replacement: no code compares titles, the dependents are asked as in OA-22, and only
+  `superseded_by` (OA-48, OA-49) makes a task the replacement.
+- Source: owner addition 2026-12-05 (fanin-273); rewritten by owner decision 2026-12-05 (fanin-453: a title match
+  guessed). Test: `internal/owner/cancel_test.go`. Mark: CHANGES.
+
+**OA-48**
+- Given: a failed or canceled task whose dependents are asked as stuck.
+- When: the owner runs `fanin task supersede <old> <new>` (`POST /api/v1/tasks/{id}/supersede`, MCP
+  `fanin_supersede`).
+- Then: `old.superseded_by` is `new`, `task_superseded` records `<old> superseded by <new>[: <reason>]` with the
+  actor, and each wait on old resolves to the end of the chain: a done end counts as done, an open end as waiting
+  without a stuck question, so the open stuck questions close. Unknown ids, old equal to new, an old task that is
+  not failed or canceled, a canceled or foreign new task, and a chain or wait cycle are refused (400) naming the rule
+  and change nothing.
+- Source: owner decision 2026-12-05 (fanin-453). Test: `internal/owner/supersede_test.go`,
+  `internal/api/supersede_route_test.go`, `cmd/fanin/supersede_test.go`. Mark: CHANGES.
+
+**OA-49**
+- Given: a replacement named on another write.
+- When: `fanin task cancel <t> --replacement <r>`, `fanin task add --replaces <old>` or a task import with
+  `replaces`.
+- Then: the same rules as OA-48 set `superseded_by` in the same transaction and append `task_superseded` with the
+  actor; cancel still moves the waits as in OA-22. A refused pair fails the whole write.
+- Source: owner decision 2026-12-05 (fanin-453). Test: `internal/owner/supersede_test.go`,
+  `internal/intake/replaces_test.go`. Mark: CHANGES.

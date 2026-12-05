@@ -51,6 +51,7 @@ cmd_task.go runTaskAdd: --model string
 cmd_task.go runTaskAdd: --plan string
 cmd_task.go runTaskAdd: --pr int
 cmd_task.go runTaskAdd: --priority string
+cmd_task.go runTaskAdd: --replaces string
 cmd_task.go runTaskAdd: --task string
 cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string
@@ -59,6 +60,7 @@ cmd_task.go runTaskCancel: --replacement string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
+cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
 cmd_verify.go runVerify: --app string
 cmd_wait.go runWait: --after int64
