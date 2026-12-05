@@ -181,7 +181,8 @@ These scenarios cover how a hung loop is detected and killed.
   handed-over run) and its worker reports that kind again.
 - Then: a unique index on (run, kind) of `late_result` events refuses the second event; the violation is taken as
   already recorded: 200 `unchanged`, nothing written, the first late result kept.
-- Source: arch review E34. Test: `internal/report/unchanged_test.go`. Mark: CHANGES (new).
+- Source: arch review E34. Test: `internal/report/unchanged_test.go`, `internal/store/tx_test.go`,
+  `internal/sched/late_result_test.go`. Mark: CHANGES (new).
 
 **WD-21**
 - Given: the store fails while a report is checked against the run's result.
