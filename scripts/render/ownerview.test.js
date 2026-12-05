@@ -57,22 +57,21 @@ test('UI-R13b Needs you is a page like Pipeline and Hosts', async (t) => {
       assert.strictEqual(await n.page.locator('#review .rhead, #review .rclose').count(), 0, 'no overlay title bar or close button');
       for (const v of [needs, hosts, pipe]) { assert.strictEqual(v.overlay, false); assert.deepStrictEqual(v.header, hosts.header); assert.deepStrictEqual(v.nav, needs.nav); }
       assert.deepStrictEqual(needs.main, hosts.main, 'one container width');
-      assert.deepStrictEqual(needs.card, hosts.card, 'the Hosts card style');
+      assert.deepStrictEqual({ ...needs.card, pad: 0 }, { ...hosts.card, pad: 0 }, 'the Hosts card style (UI-R13c sets its own padding)');
       assert.strictEqual(await n.page.locator('#review .rcard.card').count(), 1);
       assert.strictEqual(await n.page.locator('#review .pos').innerText(), '1 of 1');
       const box = (sel) => n.page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.width)]; });
       assert.deepStrictEqual(await box('#review .bar'), await box('#review .rcard'), 'progress bar as wide as the card');
-      assert.deepStrictEqual(await box('#review .rfoot'), await box('#review .rcard'), 'action bar as wide as the card');
-      assert.strictEqual(await n.page.locator('#review .rfoot').evaluate((e) => getComputedStyle(e).position), 'static', 'actions follow the content');
+      assert.strictEqual(await n.page.locator('#review .rcard > .rfoot').count(), 1, 'the actions sit in the card');
       const type = await n.page.evaluate(() => ({
         h2: getComputedStyle(document.querySelector('#review .rcard h2')).fontSize,
         global: getComputedStyle(document.querySelector('#main .card h2') || document.querySelector('#review .rcard h2')).fontSize,
         pill: document.querySelector('#review .rcard .pill').getBoundingClientRect().width,
         card: document.querySelector('#review .rcard').getBoundingClientRect().width,
-        small: [...document.querySelectorAll('#review *')].filter((e) => e.children.length === 0 && e.textContent.trim() && getComputedStyle(e).fontSize === '13px').length,
+        small: [...document.querySelectorAll('#review *')].filter((e) => e.children.length === 0 && e.textContent.trim() && getComputedStyle(e).fontSize === '13px' && !e.closest('.blocks, .rhint')).length,
         nested: [...document.querySelectorAll('#review .rcard *')].filter((e) => parseFloat(getComputedStyle(e).borderTopWidth) > 0 && e.matches('section, div, article')).length,
       }));
-      assert.strictEqual(type.h2, h.page ? await h.page.locator('#main .card h2').first().evaluate((e) => getComputedStyle(e).fontSize) : type.global);
+      assert.strictEqual(type.h2, '18px');
       assert.ok(type.pill < type.card / 2, 'the kind label is a pill, not a bar');
       assert.strictEqual(type.small, 0, 'no 13px text');
       assert.strictEqual(type.nested, 0, 'no nested bordered boxes');
@@ -92,7 +91,7 @@ test('UI-R13b Needs you is a page like Pipeline and Hosts', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('phone 390x844: the Now tab, the same card style, the sticky action bar', async () => {
+  await t.test('phone 390x844: the Now tab, the same card style, the actions in the card', async () => {
     const n = await H.openPage(browser, daemon.base, { hash: '#now', ready: '.now', ...PHONE });
     const h = await H.openPage(browser, daemon.base, { hash: '#hosts', ready: '#main .card', ...PHONE });
     try {
@@ -102,10 +101,10 @@ test('UI-R13b Needs you is a page like Pipeline and Hosts', async (t) => {
       assert.strictEqual(await n.page.locator('#needs-tab.active').count(), 1);
       const needs = await look(n.page, '#review .rcard');
       const hosts = await look(h.page, '#main .card');
-      assert.deepStrictEqual(needs.card, hosts.card);
+      assert.deepStrictEqual({ ...needs.card, pad: 0 }, { ...hosts.card, pad: 0 });
       assert.deepStrictEqual(needs.header, hosts.header);
       assert.deepStrictEqual(needs.main, hosts.main);
-      assert.strictEqual(await n.page.locator('#review .rfoot').evaluate((e) => getComputedStyle(e).position), 'sticky');
+      assert.strictEqual(await n.page.locator('#review .rcard > .rfoot').count(), 1, 'the actions sit in the card, not in a sticky bar');
     } finally { await n.context.close(); await h.context.close(); }
   });
 

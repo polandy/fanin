@@ -160,7 +160,7 @@ label.opt.radio { display: flex; gap: .6rem; align-items: flex-start; min-height
   border-radius: 6px; background: var(--card); cursor: pointer; }
 label.opt.radio.recommended { border-color: var(--accent); }
 label.opt.radio:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); }
-label.opt.radio input { margin-top: .2rem; width: 1.2rem; height: 1.2rem; flex: none; }
+label.opt.radio input { margin-top: .2rem; width: 22px; height: 22px; flex: none; }
 label.opt.radio small { display: block; color: var(--muted); }
 button.send { text-align: center; border-color: var(--accent); background: var(--accent); color: var(--bg); min-height: 44px; }
 .card > .acts { margin-top: .6rem; display: flex; }
@@ -180,23 +180,25 @@ button.send { text-align: center; border-color: var(--accent); background: var(-
 .review .seg.later { background: repeating-linear-gradient(45deg, var(--warn) 0 4px, var(--line) 4px 8px); }
 .review .seg.cur { border-color: var(--fg); background-color: var(--accent); }
 .review .seg.done.cur { background: var(--ok); }
-.review .rcard { margin: 0; }
-.review .rh { display: grid; gap: 6px; }
-.review .rh > .pill, .review .rh > .tid { justify-self: start; }
-.review .rh h2 { margin: 0; }
-.review .rh .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.review { max-width: 720px; margin: 0 auto; }
+.review .rcard { margin: 0; padding: 20px; }
+.review .rh { display: grid; gap: 8px; }
+.review .rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.review .rmeta .pill { display: inline-flex; width: fit-content; align-self: flex-start; }
+.review .rmeta .rproj { font-weight: 600; }
+.review .rh h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.review .blocks { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .review .rcard .now { padding: 0; border: 0; border-radius: 0; background: none; font-size: inherit; margin-top: .6rem; }
 .review .rcard .now h3 { font-size: .8rem; }
-.review .rcard .now .qtext { font-size: inherit; }
-.review .ctx { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: .8rem; }
 .review .rend { display: grid; gap: 1rem; justify-items: start; }
 .review .rend p { margin: 0; }
-.review .rfoot { display: grid; gap: .6rem; padding: .6rem 0; }
-.review .rmain { display: flex; gap: .6rem; flex-wrap: wrap; }
-.review .rmain:empty { display: none; }
-.review .rmain button { flex: 1 1 100%; text-align: center; min-height: 48px; }
-.review .rsub { display: flex; gap: .6rem; }
-.review .rsub button { flex: 1; text-align: center; min-height: 44px; }
+.review .rfoot { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 16px; }
+.review .rmain { display: contents; }
+.review .rfoot button { text-align: center; }
+.review .rshow { display: inline-flex; align-items: center; padding: 0 .4rem; }
+.review .rhint { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+@media (pointer: coarse) { .review .rhint { display: none; } }
+@media (pointer: coarse) { .review .rfoot button, .review .rshow, .review button.opt { min-height: 44px; } }
 .now button.danger { color: var(--bad); }
 .now button.danger.armed { background: var(--bad); color: var(--bg); }
 @media (max-width: 600px) {
@@ -209,7 +211,9 @@ button.send { text-align: center; border-color: var(--accent); background: var(-
 @media (max-width: 860px) {
   body > header nav, #needs-btn { display: none; }
   main { padding-bottom: 5.5rem; }
-  .review .rfoot { position: sticky; bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 20; background: var(--bg); border-top: 1px solid var(--line); }
+  .review .rcard { padding: 16px; }
+  .review .rfoot button, .review .rshow, .review button.opt, label.opt.radio { min-height: 44px; }
+  .review .rmain button { flex: 1 1 auto; }
   .tabbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
     background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0;

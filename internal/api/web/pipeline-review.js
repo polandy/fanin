@@ -12,6 +12,8 @@ const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
 export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
+const REVIEW_BLOCKS_SHOWN = 3;
+const REVIEW_HINT = '1-9 answer, J/K next/previous';
 
 export let review = null;
 // reviewOpener finds the control that opened the walk again (focusKey); closing the walk focuses it.
@@ -201,24 +203,30 @@ function reviewNow(it) {
 
 function reviewCard(it) {
   const t = it.task;
-  const title = t ? (t.title || t.id) : (it.kind === 'paused' ? it.project : it.hold.reason);
+  const asks = it.kind === 'question' && !superseded(it.question);
+  const title = asks ? it.question.question : t ? (t.title || t.id) : (it.kind === 'paused' ? it.project : it.hold.reason);
+  const tid = t ? el('a', { class: 'tid', href: '#task/' + encodeURIComponent(t.id) }, t.id + (t.revision ? ' · rev ' + t.revision : '')) : null;
   const head = el('header', { class: 'rh' },
-    el('span', { class: 'pill', style: '--sc:var(--s-owner);--sb:var(--s-owner-bg)' }, REVIEW_KIND_LABEL[it.kind]),
-    el('span', { class: 'tid' }, t ? t.id + (t.revision ? ' · rev ' + t.revision : '') : it.project),
-    el('h2', {}, title),
-    el('div', { class: 'chips' }, [it.project, t && t.pr ? 'PR #' + t.pr : '', t && t.model].filter(Boolean).map((c) => el('span', { class: 'chip' }, c))));
+    el('div', { class: 'rmeta' },
+      el('span', { class: 'pill', style: '--sc:var(--s-owner);--sb:var(--s-owner-bg)' }, REVIEW_KIND_LABEL[it.kind]),
+      el('span', { class: 'rproj' }, it.project), tid,
+      ...[t && t.pr ? 'PR #' + t.pr : '', t && t.model].filter(Boolean).map((c) => el('span', { class: 'chip' }, c))),
+    el('h2', {}, title));
   if (it.gone) {
     return el('article', { class: 'rcard card resolved', 'data-key': it.key }, head,
       el('section', { class: 'now' }, el('p', { class: 'ok' }, el('b', {}, it.label))));
   }
-  const blocks = t ? Pipeline.openDownstream(t.id, pipeTasks).length : 0;
+  const down = t ? Pipeline.openDownstream(t.id, pipeTasks) : [];
   const now = reviewNow(it);
+  if (asks) now.querySelector('.qtext')?.remove();
   const picks = [...now.querySelectorAll('.opt, .acts button:not(.go):not(.danger):not(.send)')];
   picks.forEach((b, i) => { b.dataset.n = String(i + 1); reviewKbd(b, String(i + 1)); });
   const go = now.querySelector('.acts .go');
   if (go) reviewKbd(go, 'g');
-  const ctx = el('div', { class: 'ctx' }, el('span', { class: blocks ? 'warn-text' : 'muted' }, blocks ? 'Blocks ' + blocks + ' open task' + (blocks > 1 ? 's' : '') : 'Blocks nothing'));
-  return el('article', { class: 'rcard card', 'data-key': it.key }, head, now, ctx);
+  const blocks = down.length ? el('p', { class: 'blocks' }, 'Blocks: ',
+    ...down.slice(0, REVIEW_BLOCKS_SHOWN).flatMap((id, i) => [i ? ', ' : '', el('a', { href: '#task/' + encodeURIComponent(id) }, id)]),
+    down.length > REVIEW_BLOCKS_SHOWN ? ' +' + (down.length - REVIEW_BLOCKS_SHOWN) + ' more' : '') : null;
+  return el('article', { class: 'rcard card', 'data-key': it.key }, head, blocks, now);
 }
 
 function reviewEnd() {
@@ -255,15 +263,15 @@ function renderReview() {
   if (acts) rmain.append(...acts.children);
   if (acts) acts.remove();
   const step = (cls, label, key, fn, disabled, aria) => el('button', { class: cls, type: 'button', disabled, 'aria-label': aria, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
-  const foot = el('footer', { class: 'rfoot' }, rmain,
-    el('div', { class: 'rsub' }, step('rlater', 'Later', 'l', reviewLater, end || cur.status === 'done'),
-      step('rshow', 'Open task', 'o', reviewShow, end || !cur.task)));
+  const showLink = cur && cur.task ? el('a', { class: 'rshow', href: '#pipeline', title: 'Shortcut: o', onclick: (ev) => { ev.preventDefault(); reviewShow(); } }, 'Show in the pipeline') : null;
+  const foot = el('footer', { class: 'rfoot' }, rmain, step('rlater', 'Later', 'l', reviewLater, cur && cur.status === 'done'), showLink);
+  if (!end) card.append(foot, el('p', { class: 'rhint' }, REVIEW_HINT));
   const nav = el('div', { class: 'rnav' },
     step('rprev', '‹', 'k', () => reviewGo(idx - 1), idx === 0, 'Previous'),
     el('span', { class: 'pos', 'aria-live': 'polite' }, end ? 'Done' : (idx + 1) + ' of ' + items.length),
     step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
     pipePhone() ? el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to Now', onclick: () => reviewClose() }, '×') : null);
-  box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card), foot);
+  box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card));
   restoreFocus(focus);
   // On open, and when a repaint took the focused control away, focus moves to the item's heading.
   if (review.fresh || (had && !box.contains(document.activeElement))) {
