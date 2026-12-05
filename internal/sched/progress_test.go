@@ -288,3 +288,26 @@ func TestReconcile(t *testing.T) {
 		}
 	})
 }
+
+func TestHeadRetryTimerSurvivesReconcile(t *testing.T) {
+	s := &Scheduler{}
+	task := model.Task{ID: "a1", State: model.TaskRunning}
+	reported := []model.Run{{ID: "a1-run-1", State: model.RunReported}}
+	for _, tc := range []struct {
+		name      string
+		runs      []model.Run
+		kind      string
+		wantStale bool
+	}{
+		{"GH-28_the_head_retry_of_a_reported_run_is_kept", reported, TimerHeadRetry, false},
+		{"WD-8_a_stall_timer_of_a_reported_run_is_stale", reported, TimerStall, true},
+		{"GH-28_the_head_retry_of_a_task_without_a_live_run_is_stale", nil, TimerHeadRetry, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := s.gapsOf(task, tc.runs, []store.Timer{{ID: "t1", TaskID: "a1", Kind: tc.kind}}, false, false)
+			if got := len(g.stale) == 1; got != tc.wantStale {
+				t.Errorf("stale = %v, want %v for %s", g.stale, tc.wantStale, tc.kind)
+			}
+		})
+	}
+}
