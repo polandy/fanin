@@ -78,5 +78,7 @@ type TokenTotal struct {
 	ModelCalls int64
 	LateCalls  int64
 	Subagent   int64
+	// USDEq sums the entries' list-price equivalent; nil when any entry has no price (SCENARIOS OB-13).
+	USDEq *float64
 	TokenCount
 }

@@ -78,16 +78,30 @@ creation 1.25, cache read 0.1, output 5.
 
 ## Price table and per-task tokens (scenario OB-9)
 
-- **OB-9.1** `prices` in `fanin.yaml` maps a model name, as the ledger stores it, to USD per million tokens of
-  `input`, `cache_write`, `cache_read` and `output`. There are no built-in prices.
-- **OB-9.2** USD-eq is Σ count × price / 10⁶. A model without a price has USD-eq `null`; a task with one is listed
-  in `unpriced` and has no USD-eq sum.
+- **OB-9.1** `prices` in `fanin.yaml` is a dated list, see OB-13. There are no built-in prices.
+- **OB-9.2** USD-eq is Σ count × price / 10⁶, stored per ledger row (OB-13) and summed by the snapshot. A model
+  without a price has USD-eq `null`; a task with one is listed in `unpriced` and has no USD-eq sum.
 - **OB-9.3** The snapshot's `task_tokens` holds the 50 tasks with the newest ledger rows: project, task, title,
   shape, PR (from the latest run's result, else the task), the per-model totals with `usd_eq`, `unpriced` and the
   quality record. Each `tokens` entry carries `model_calls`, `late_calls`, `subagent` and `usd_eq` too.
 - **OB-9.4** `fanin overview` prints, after the token totals, `worker tokens per task:` with one line per task:
   `#<pr>` or `no PR`, task, title, tokens, USD-eq (`%.4f` or `unpriced (<models>)`), cache-read share of the input
   side, late of model calls, subagent share of all tokens, first review, fix rounds and red CI.
+
+## Model names, dated prices and backfill (scenarios OB-12 to OB-14)
+
+- **OB-12.1** `models.aliases` maps a name the worker reports to the canonical model name. The ledger stores the
+  canonical name; an empty name is `unknown`. An alias that points at another alias or at itself, or a price under
+  an alias, is a config error.
+- **OB-13.1** `prices` lists `{model, from, input, cache_write, cache_read, output}` (USD per million tokens). The
+  price of a row is the entry with the latest `from` (a UTC day) not after the booking day.
+- **OB-13.2** `token_usage.usd_eq` holds the price of each booked delta at the booking day. A growing row adds the
+  new delta's price; `null` stays `null` until the backfill. No price for a model with tokens is `null`, zero tokens
+  are 0. The snapshot sums `usd_eq`; the sum is `null` if any row is.
+- **OB-14.1** At start fanind runs `BackfillCost` in one transaction: it renames non-canonical rows (a worker-phase
+  row merges into the existing canonical row after both sides were priced at their own day), then prices all rows
+  with `usd_eq IS NULL` that have a price. It is idempotent. A change of `models` or `prices` applies live to new
+  rows; history follows at the next start. A failure stops the start.
 
 ## Quality record (scenario OB-10)
 

@@ -272,18 +272,6 @@ func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...st
 	return nil
 }
 
-func (r *Reviewer) addWorktree(ctx context.Context, dir, wt string, pr forge.PR) error {
-	if err := r.git(ctx, dir, lfsEnv, "worktree", "add", "-q", "--detach", wt, pr.HeadSHA); err != nil {
-		return fmt.Errorf("%w; a stale worktree goes with git -C %s worktree remove --force %s", err, dir, wt)
-	}
-	return nil
-}
-
-// removeWorktree runs even when ctx is cancelled, so a shutdown leaves no worktree behind.
-func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
-	return r.git(context.WithoutCancel(ctx), dir, nil, "worktree", "remove", "--force", wt)
-}
-
 // run runs the skill and reads its comment, once more with CorrectionNote when there is no comment or it has no
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
