@@ -106,6 +106,7 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		gitC := []string{"-C", betaPath}
 		bin.Fake(gitProgram).
 			On(append(gitC, "worktree", "list", "--porcelain")).
+			On(append(gitC, "worktree", "prune")).
 			OnPrefix(append(gitC, "show-ref"), fakebin.Answer{Exit: showRefMissing}).
 			OnPrefix(append(gitC, "fetch")).
 			OnPrefix(append(gitC, "worktree", "add", "-b"))

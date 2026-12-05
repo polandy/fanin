@@ -269,3 +269,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: it is no verdict: an escalation goes to `needs_owner` as without an arbiter, with the arbiter's error in the
   detail, and no `arbiter_ruled` event is written; a failed dispute is only logged.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
+
+**OC-38**
+- Given: a review worktree `.claude/worktrees/fanin-review-<n>` that a fanind restart left behind, registered with
+  git or as a bare directory.
+- Then: the next review of PR `<n>` removes it (`git worktree remove --force`, the directory, `git worktree prune`)
+  before its `worktree add` and runs as usual, so the gate gets its review and no hold; fanind also sweeps every
+  `fanin-review-*` worktree and prunes once per `loop: fanin` project at start, where a failure only warns.
+- Source: the same task. Test: `internal/review/leftover_test.go`, `internal/review/leftover_integration_test.go`,
+  `cmd/fanind/review_test.go`. Mark: CHANGES.
