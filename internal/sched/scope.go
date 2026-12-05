@@ -9,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -25,7 +24,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 	head forge.PR) error {
 	ref := "#" + strconv.Itoa(pr)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		state, err := s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task.AllowedPaths)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {

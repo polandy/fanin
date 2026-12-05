@@ -61,6 +61,25 @@ An absent `quality` changes nothing. The block is a project key only, never unde
 it is an error (QL-2). `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
 (`*config.Quality`), next to `ReviewChecks`; the defaults come from `project.schema.json`.
 
+## Random order (scheduler)
+
+`TestRandomOrder` in `internal/sched/random_test.go` drives the scheduler harness with seeded random actions (a
+worker result, a push, CI, a review verdict, an owner answer, the clock, a restart) and checks the scheduler
+invariants after every step (SCENARIOS RP-8 to RP-11). `make ci` runs 32 fixed seeds of 200 steps in its plain
+(coverage) pass; the `-race` passes run the first 4 seeds of 50 steps, since the race detector slows the driver tenfold. A failure prints
+the seed and the step trace; replay one seed with
+
+```sh
+go test ./internal/sched -run 'TestRandomOrder$' -sched.seed=N -sched.steps=M
+```
+
+`-sched.steps` defaults to that size; cut it down to the failing step to shorten the trace. `FuzzSchedOrder` feeds the
+seed through the same driver, with the 32 seeds as corpus: `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
+A seed whose violation needs more than a small fix goes into `knownFailing` with a one-line reason; the test fails
+once that seed passes, so the entry is removed with the fix. The same seed always gives the same trace (RP-10): the
+driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a
+fixed order.
+
 ## Behaviour (later tasks)
 
 - **Mirror** (QL-4, QL-11): the push hook and the gate run `mirror`; a red or unreadable run denies the push or

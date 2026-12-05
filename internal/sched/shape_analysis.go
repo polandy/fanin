@@ -13,7 +13,6 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -111,7 +110,7 @@ func (s *Scheduler) closeAnalysis(ctx context.Context, p config.Project, run mod
 	log.InfoContext(ctx, "sched: analysis ended", "agent", run.Worker.Agent, "detail", detail)
 	s.unwatch(run.ID)
 	h := handle(p.Name, run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
@@ -145,7 +144,7 @@ func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run mode
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail, Priority: notify.PriorityHigh,
 		Key: notify.TaskKey(run.TaskID), State: notify.StateNeedsOwner}
-	safego.Go(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
+	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
 	return nil
 }
 
@@ -207,7 +206,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	s.busy[run.TaskID] = turnRunning
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error

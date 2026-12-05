@@ -169,7 +169,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: read the due timers: %w", err)
 	}
-	for _, t := range timers {
+	for _, t := range inFiringOrder(timers) {
 		p, ok := s.project(t.Project)
 		if !ok || !ownTimer(t.Kind) || s.errHeld(p.Name) {
 			continue
