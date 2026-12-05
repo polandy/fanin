@@ -144,3 +144,13 @@ func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
 	}
 	return ""
 }
+
+// nudgesSpent parks the task on the owner once the review nudges are used up, naming the open blockers.
+func (s *Scheduler) nudgesSpent(ctx context.Context, p config.Project, run model.Run, pr int, paused string, spent int) error {
+	s.d.Stats.NudgeAvoided()
+	detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, spent, ReviewNudges)
+	if b := s.openBlockers(ctx, p, run, pr); b != "" {
+		detail += "; open blockers: " + b
+	}
+	return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+}

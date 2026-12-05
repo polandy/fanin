@@ -302,12 +302,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			return s.review(ctx, p, run, pr, res.Head)
 		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
-			s.d.Stats.NudgeAvoided()
-			detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, cur.Budget.ReviewNudges, ReviewNudges)
-			if b := s.openBlockers(ctx, p, run, pr); b != "" {
-				detail += "; open blockers: " + b
-			}
-			return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+			return s.nudgesSpent(ctx, p, run, pr, paused, cur.Budget.ReviewNudges)
 		}
 		if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 			return err
