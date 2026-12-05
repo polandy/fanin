@@ -1,0 +1,147 @@
+package api
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
+)
+
+func TestUIR13StageAndAttention(t *testing.T) {
+	asked := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	run := func(task, state string, res *wire.Result) wire.Run {
+		return wire.Run{ID: task + "-1", TaskID: task, Number: 1, State: state, Result: res}
+	}
+	tests := []struct {
+		name     string
+		task     wire.Task
+		snap     wire.Snapshot
+		decision bool
+		stage    string
+		want     *wire.Attention
+	}{
+		{name: "queued task moves on its own", task: wire.Task{ID: "a", State: "queued"}, stage: wire.StageQueued},
+		{name: "running task", task: wire.Task{ID: "a", State: "running"}, stage: wire.StageRunning},
+		{name: "post_merge is merging", task: wire.Task{ID: "a", State: "post_merge"}, stage: wire.StageMerging},
+		{name: "open decision task is the owner's", task: wire.Task{ID: "a", State: "running"}, decision: true, stage: wire.StageOwner},
+		{
+			name: "an open question comes first", task: wire.Task{ID: "a", State: "needs_owner"}, stage: wire.StageOwner,
+			snap: wire.Snapshot{Questions: []wire.Question{
+				{ID: "q1", TaskID: "a", Question: "old?", AskedAt: asked},
+				{ID: "q2", TaskID: "a", Question: "Ship it?\nsecond line", AskedAt: asked.Add(time.Minute)},
+			}},
+			want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Ship it?"},
+		},
+		{
+			name: "needs_owner without a question is stuck", task: wire.Task{ID: "a", State: "needs_owner"}, stage: wire.StageOwner,
+			want: &wire.Attention{Kind: wire.AttentionAsks, Reason: "asks you, but no open question is recorded"},
+		},
+		{
+			name: "failed names the run's result", task: wire.Task{ID: "a", State: "failed"}, stage: wire.StageOwner,
+			snap: wire.Snapshot{Runs: []wire.Run{run("a", "failed", &wire.Result{Text: "tests red"})}},
+			want: &wire.Attention{Kind: wire.AttentionFailed, Owner: true, Reason: "tests red"},
+		},
+		{
+			name: "failed without a result names the run state", task: wire.Task{ID: "a", State: "failed"}, stage: wire.StageOwner,
+			snap: wire.Snapshot{Runs: []wire.Run{run("a", "timed_out", nil)}},
+			want: &wire.Attention{Kind: wire.AttentionFailed, Owner: true, Reason: "run timed out"},
+		},
+		{
+			name: "ready verdict waits for the go", stage: wire.StageGating,
+			task: wire.Task{ID: "a", State: "gating", GateVerdict: &wire.GateVerdict{Ready: true, Summary: "GREEN fix"}},
+			want: &wire.Attention{Kind: wire.AttentionGo, Owner: true, Reason: "ready for your go: GREEN fix"},
+		},
+		{
+			name: "red verdict is stuck, not the owner's", stage: wire.StageGating,
+			task: wire.Task{ID: "a", State: "gating", GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed)}},
+			want: &wire.Attention{Kind: wire.AttentionCIRed, Reason: "CI red: the worker fixes it"},
+		},
+		{name: "pending gate has no attention", stage: wire.StageGating,
+			task: wire.Task{ID: "a", State: "gating", GateVerdict: &wire.GateVerdict{State: "pending"}}},
+		{
+			name: "paused task is stuck", task: wire.Task{ID: "a", State: "paused"}, stage: wire.StageOwner,
+			want: &wire.Attention{Kind: wire.AttentionPaused, Reason: "paused"},
+		},
+		{
+			name: "a wait on a canceled task is the owner's to drop", stage: wire.StageQueued,
+			task: wire.Task{ID: "a", State: "queued", After: []string{"b"}},
+			snap: wire.Snapshot{Tasks: []wire.Task{{ID: "b", State: "canceled"}}},
+			want: &wire.Attention{Kind: wire.AttentionDeadWait, Owner: true, Dead: []string{"b"}, Reason: "waits for b, which will not finish"},
+		},
+		{
+			name: "a wait on a failed task is stuck, the failed task is the item", stage: wire.StageQueued,
+			task: wire.Task{ID: "a", State: "queued", After: []string{"b"}},
+			snap: wire.Snapshot{Tasks: []wire.Task{{ID: "b", State: "failed"}}},
+			want: &wire.Attention{Kind: wire.AttentionDeadWait, Dead: []string{"b"}, Reason: "waits for b, which will not finish"},
+		},
+		{
+			name: "a held queued task is stalled", stage: wire.StageQueued,
+			task: wire.Task{ID: "a", State: "queued", Waiting: &wire.Waiting{Kind: string(model.WaitHold), Short: "held"}},
+			want: &wire.Attention{Kind: wire.AttentionStalled, Reason: "held"},
+		},
+		{name: "a task waiting for a slot is not stuck", stage: wire.StageQueued,
+			task: wire.Task{ID: "a", State: "queued", Waiting: &wire.Waiting{Kind: string(model.WaitSlotsBusy), Short: "all 1 slots busy"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := tc.snap
+			snap.Tasks = append([]wire.Task{tc.task}, snap.Tasks...)
+			if tc.decision {
+				snap.Board = []wire.BoardProject{{Decisions: []wire.BoardTask{{ID: tc.task.ID}}}}
+			}
+			setStages(&snap)
+			got := snap.Tasks[0]
+			if got.Stage != tc.stage {
+				t.Errorf("stage = %q, want %q", got.Stage, tc.stage)
+			}
+			if diff := cmp.Diff(tc.want, got.Attention); diff != "" {
+				t.Errorf("attention mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestUIR13MergedToday(t *testing.T) {
+	now := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)
+	done := []model.Task{
+		{ID: "old", Project: "p", Title: "yesterday", UpdatedAt: now.Add(-20 * time.Hour)},
+		{ID: "early", Project: "p", Title: "early", UpdatedAt: now.Add(-14 * time.Hour)},
+		{ID: "late", Project: "q", Title: "late", UpdatedAt: now.Add(-time.Hour)},
+	}
+	got := mergedToday(done, now)
+	var ids []string
+	for _, m := range got {
+		ids = append(ids, m.ID)
+	}
+	if diff := cmp.Diff([]string{"late", "early"}, ids); diff != "" {
+		t.Errorf("merged today (-want +got):\n%s", diff)
+	}
+	if got := mergedToday(nil, now); got == nil || len(got) != 0 {
+		t.Errorf("no done task must give an empty list, got %#v", got)
+	}
+}
+
+func TestUIR13SlotsNote(t *testing.T) {
+	info := wire.ProjectInfo{Name: "p", MaxParallel: 2, SlotsUsed: 3}
+	fix := []wire.Task{{ID: "f", Project: "p", State: "running", FixLane: true}}
+	for _, tc := range []struct {
+		name  string
+		info  wire.ProjectInfo
+		tasks []wire.Task
+		want  string
+	}{
+		{"within the limit", wire.ProjectInfo{Name: "p", MaxParallel: 2, SlotsUsed: 2}, nil, ""},
+		{"no limit configured", wire.ProjectInfo{Name: "p", SlotsUsed: 3}, nil, ""},
+		{"fix lane passes the limit", info, fix, "3 slots in use, limit 2: a fix-lane task passes max_parallel"},
+		{"limit lowered", info, nil, "3 slots in use, limit 2: max_parallel was lowered below the runs in flight; no new task starts until they end"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := slotsNote(tc.info, tc.tasks); got != tc.want {
+				t.Errorf("slotsNote = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

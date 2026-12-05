@@ -100,6 +100,10 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
+	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).
+	Stage string `json:"stage"`
+	// Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).
+	Attention *Attention `json:"attention,omitempty"`
 }
 
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
@@ -240,6 +244,8 @@ type Snapshot struct {
 	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
 	// (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
+	// MergedToday are the tasks done on the clock's current day, newest first (SCENARIOS UI-R13).
+	MergedToday []MergedTask `json:"merged_today"`
 	// Board is the owner board, one entry per project in Projects order.
 	Board []BoardProject `json:"board"`
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.
@@ -274,6 +280,8 @@ type ProjectInfo struct {
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`
+	// SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
+	SlotsNote string `json:"slots_note,omitempty"`
 	ActivePRs int `json:"active_prs"`
 	ParkedPRs int `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
