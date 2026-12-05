@@ -22,7 +22,8 @@ admits an ordinary task below `max_active_prs` (1) and `max_parked_prs` (2). The
 `--fix-for`) passes both limits and `max_parallel` through the one extra slot, one task at a time, marked by
 `tasks.fix_lane`. Chain tasks lose their exemption. A parked PR names its reason and unpark trigger: fix merged,
 hold lifted, or the owner. Reaching the parked ceiling and a parked fix-lane task are owner questions, never a
-silent wait.
+silent wait; the ceiling asks only about a parked PR that waits for the owner and has no question of its own, and
+otherwise stays a waiting reason.
 
 ## Consequences
 
