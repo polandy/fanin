@@ -30,8 +30,9 @@ var (
 	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
 	ErrResultStands = errors.New("report: the run already reported")
 	// ErrUnchanged is a result identical to the run's last recorded one, or a late result already recorded for its
-	// kind; nothing was written and the worker is told 200 unchanged (WD-18, WD-20).
-	ErrUnchanged = errors.New("report: result unchanged")
+	// kind; nothing was written and the worker is told 200 unchanged (WD-18, WD-20). It is an ErrResultStands, so
+	// the result watcher drops its file.
+	ErrUnchanged = fmt.Errorf("report: result unchanged: %w", ErrResultStands)
 )
 
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
@@ -102,7 +103,7 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 // run's recorded one, or a late result of a kind already recorded, writes nothing and fails with ErrUnchanged (WD-18, WD-20).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
-	res = res.Normalize()
+	res = normalized(res)
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {
@@ -124,7 +125,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
-			if run.Result.Normalize() == res {
+			if normalized(*run.Result) == res {
 				return unchanged(nil, id)
 			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
@@ -158,7 +159,7 @@ func sameResult(ctx context.Context, tx *store.Tx, id model.RunID, res model.Res
 	if err != nil {
 		return false, err
 	}
-	return run.Result != nil && run.Result.Normalize() == res, nil
+	return run.Result != nil && normalized(*run.Result) == res, nil
 }
 
 // unchanged is err when set, else ErrUnchanged for run id.
