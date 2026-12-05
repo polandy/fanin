@@ -235,3 +235,19 @@
 - Source: the owner-approved web UI review of 2026-12-02 (E2 option b, E8 option b, A4, A2, U6, U7, D9, D6) and the
   phone review and mockup (M1, M2, M10, M24, M27; E-M1, E-M7). Test: `internal/api/attention_test.go`,
   `scripts/render/now.test.js`, `scripts/render/needs.test.js`, `scripts/render/actions.test.js`. Mark: CHANGES (new).
+
+**UI-R12**
+- The pipeline is dense on the desktop and the phone. Desktop: tasks without edges stack column-wise inside a lane and
+  share a row when their column is free there; chains keep their own rows because the edges carry the information. The
+  queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
+  counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
+  fold states are remembered. The minimum zoom is 0.85, below that the pipeline scrolls sideways under a fixed lane
+  head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
+  state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
+  (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,
+  at 390 px the page stays within its budget.
+- Source: the owner-approved web UI review of 2026-12-02 (D1, D4, E4 option c) and phone review (M3, M23, M4), owner
+  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
+  `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
+  Mark: CHANGES (new).

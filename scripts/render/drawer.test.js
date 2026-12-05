@@ -36,8 +36,8 @@ async function stubDaemon() {
   return { ...daemon, state: flags };
 }
 
-async function open(browser, base) {
-  return H.openPage(browser, base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height: 600 } });
+async function open(browser, base, height = 600) {
+  return H.openPage(browser, base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height } });
 }
 
 const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
@@ -52,7 +52,7 @@ test('UI-14 the detail drawer', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
 
   await t.test('opening scrolls the node into view without moving the graph, closing restores the scroll', async () => {
-    const { context, page, errors } = await open(browser, daemon.base);
+    const { context, page, errors } = await open(browser, daemon.base, 200);
     try {
       await page.evaluate(() => window.scrollTo(0, 120));
       const before = await graph(page);
@@ -234,7 +234,7 @@ test('UI-14 the detail drawer', async (t) => {
   await t.test('Escape closes the drawer', async () => {
     const { context, page } = await open(browser, daemon.base);
     try {
-      await pick(page, 'q0');
+      await pick(page, 'fix');
       await page.waitForSelector('#drawer:not([hidden])');
       await page.keyboard.press('Escape');
       await page.waitForSelector('#drawer', { state: 'hidden' });

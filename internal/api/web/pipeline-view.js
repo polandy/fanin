@@ -2,7 +2,8 @@
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
-const PIPE_MIN_ZOOM = 0.55;
+const PIPE_MIN_ZOOM = 0.85;
+const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
 const PIPE_STATE_LABEL = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
   needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red',
@@ -11,12 +12,32 @@ const PIPE_STATE_COLOR = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
   paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed',
 };
-const pipeDoneOpen = new Set();
 
-// slotsLabel is used/max; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
+// foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
+function foldSet(name) {
+  const key = PIPE_FOLD_KEY + name;
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(key)) || []; } catch (e) { /* storage blocked or unreadable: start folded */ }
+  const set = new Set(Array.isArray(saved) ? saved : []);
+  const toggle = (project) => {
+    if (set.has(project)) set.delete(project); else set.add(project);
+    try { localStorage.setItem(key, JSON.stringify([...set])); } catch (e) { /* not remembered */ }
+  };
+  return { set, toggle };
+}
+const pipeDone = foldSet('done');
+const pipeQueued = foldSet('queued');
+const pipeIdle = foldSet('idle');
+
+// slotsText says "slots full" when every slot is taken, else "n of m slots".
+function slotsText(used, max) {
+  return max > 0 && used === max ? 'slots full' : used + ' of ' + max + ' slots';
+}
+
+// slotsLabel is slotsText; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
 function slotsLabel(info, cls) {
   const over = !!info.slots_note;
-  return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, (info.slots_used || 0) + '/' + (info.max_parallel || 0));
+  return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, slotsText(info.slots_used || 0, info.max_parallel || 0));
 }
 
 function pipeSvg(tag, attrs) {
@@ -45,9 +66,11 @@ function pipeSub(t, ps, byId, blocks) {
 function pipeNode(n, byId, doneTop) {
   const style = 'left:' + n.x + 'px;top:' + n.y + 'px;width:' + n.w + 'px';
   if (n.fold) {
-    return el('button', { class: 'node fold', style, 'aria-expanded': String(n.open), 'data-fold': n.project,
-      onclick: () => { if (pipeDoneOpen.has(n.project)) pipeDoneOpen.delete(n.project); else pipeDoneOpen.add(n.project); render(); } },
-    n.count + ' done', el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
+    const queued = n.fold === 'queued';
+    const fold = queued ? pipeQueued : pipeDone;
+    return el('button', { class: 'node fold' + (queued ? ' queued-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project,
+      'data-fold-id': n.id, onclick: () => { fold.toggle(n.project); render(); } },
+    (queued ? '+' + n.count + ' queued' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
   }
   const t = n.task;
   const ps = Pipeline.pillState(t, byId);
@@ -89,6 +112,16 @@ function pipeLaneHead(lane) {
   return head;
 }
 
+// pipeCompactLane is the one row of a project without open work: name, last merge, a click expands it.
+function pipeCompactLane(lane) {
+  const info = snap.project_info.find((p) => p.name === lane.project) || { name: lane.project };
+  const merged = lane.lastMerge ? 'last merge ' + Pipeline.agoLabel(lane.lastMerge, Date.now()) : 'nothing merged yet';
+  return el('div', { class: 'lane compact', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
+    el('button', { class: 'lanehead', type: 'button', 'aria-expanded': 'false', style: '--pc:var(--pal-' + (info.color || 'blue') + ')',
+      onclick: () => { pipeIdle.toggle(lane.project); render(); } },
+    el('h2', {}, lane.project), el('span', { class: 'muted' }, 'idle · ' + merged), el('span', { class: 'muted' }, ' · show')));
+}
+
 // pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.
 function pipeEdge(e, pos) {
   const me = pos.get(e.from);
@@ -109,7 +142,7 @@ function pipeEdge(e, pos) {
 
 function renderPipeline() {
   if (pipePhone()) return renderPipelinePhone();
-  const L = Pipeline.layout(snap, { doneOpen: pipeDoneOpen });
+  const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, idleOpen: pipeIdle.set });
   pipeTasks = L.byId;
   const old = document.getElementById('pipe');
   const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
@@ -117,6 +150,7 @@ function renderPipeline() {
   const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px' }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
   for (const lane of L.lanes) {
+    if (lane.compact) { canvas.append(pipeCompactLane(lane)); continue; }
     canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
       L.cols.map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
   }
@@ -141,7 +175,7 @@ function pipeAfterRender(pipe, scaler, canvas, svg, L, keep) {
   requestAnimationFrame(() => {
     const pos = new Map();
     for (const n of canvas.querySelectorAll('.node')) {
-      const id = n.dataset.fold ? Pipeline.FOLD_ID + n.dataset.fold : n.dataset.id;
+      const id = n.dataset.foldId || n.dataset.id;
       pos.set(id, { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight });
     }
     for (const e of L.edges) if (pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
