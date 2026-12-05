@@ -490,8 +490,10 @@ for each run; without them the command refuses to start and names the missing va
   worker's worktree; a `fanin_ask` for anything else opens no question and tells the worker to use `fanin_decide`.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
-A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file
-that cannot be parsed is an error, never a result.
+A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind
+looks for it every 5 seconds in each working or stalled run, takes it like a `fanin_report` and then deletes it. A
+file that cannot be parsed or carries a wrong token is an error, never a result: it stays and is logged once as
+`resultwatch: result.json refused`.
 
 `fanin report <kind> [--pr n] [--branch b] [--issue n] [--issue-url u] [--text t]` is the shell form of both. With
 `--dir <run directory>` it writes `result.json` atomically (the run token from `FANIN_RUN_TOKEN`); without it, with

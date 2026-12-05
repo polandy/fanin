@@ -920,7 +920,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
 - A review run cut short by a stop is not resumed; the `gate_retry` armed before it starts it again.
-- Wiring `resultwatch` to `report.Service`.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
 - A merge without a go head and without a re-gate binds to the head fanind reads just before the merge, not to
