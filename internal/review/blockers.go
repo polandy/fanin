@@ -144,8 +144,11 @@ func openLedger(ledger []model.Blocker) bool {
 }
 
 // deltaNote tells the run to review the diff since the last review against the ledger: the owner's late-finding
-// rule applies and each open blocker is set done or open (OC-24).
+// rule applies and each open blocker is set done or open (OC-24); a ledger without open blockers adds nothing.
 func deltaNote(ledger []model.Blocker, since, head string) string {
+	if !openLedger(ledger) {
+		return ""
+	}
 	raw, _ := json.Marshal(ledger)
 	var b strings.Builder
 	b.WriteString("\nDelta review: this is a later round on this PR. The blocker ledger is below. The worker's answer to " +
@@ -158,4 +161,13 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	b.WriteString(lateInstruction)
 	fmt.Fprintf(&b, "Blocker ledger:\n%s\n", cut(string(raw), EarlierLimit))
 	return b.String()
+}
+
+// readBlockers parses the blockers of a comment with verdict and checks them against the ledger the review was given.
+func readBlockers(body string, verdict Verdict, ledger []model.Blocker) ([]model.Blocker, error) {
+	blockers, err := ParseBlockers(body, verdict == NotReady || openLedger(ledger))
+	if err != nil || blockers == nil {
+		return blockers, err
+	}
+	return blockers, checkLedger(verdict, blockers, ledger)
 }

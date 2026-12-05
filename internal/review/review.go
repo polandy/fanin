@@ -288,9 +288,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
 	}
-	if openLedger(req.Ledger) {
-		base += deltaNote(req.Ledger, req.Since, pr.HeadSHA)
-	}
+	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA)
 	prompt := base
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
@@ -318,10 +316,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			res.Findings, err = ParseFindings(c.Body)
 		}
 		if err == nil {
-			res.Blockers, err = ParseBlockers(c.Body, verdict == NotReady || openLedger(req.Ledger))
-		}
-		if err == nil && res.Blockers != nil {
-			err = checkLedger(verdict, res.Blockers, req.Ledger)
+			res.Blockers, err = readBlockers(c.Body, verdict, req.Ledger)
 		}
 		if err == nil {
 			err = uninspected(c.Body, ev.files)
