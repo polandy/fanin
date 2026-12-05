@@ -83,15 +83,16 @@ function pipeNode(n, byId, doneTop) {
   if (n.col === 'done') cls.push('done');
   if (Pipeline.isStuck(t) || ps === 'fixing') cls.push('stuck');
   if (t.id === pipeSel) cls.push('sel');
-  const top = el('div', { class: 'top' },
+  // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
+  const top = el('div', { class: 'top', 'aria-hidden': 'true' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
     t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
-  const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id)];
+  const named = ', ' + (PIPE_STATE_LABEL[ps] || ps) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
+  const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, named))];
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
-    onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } },
-    'aria-label': t.id + ' ' + (t.title || '') + ', ' + (PIPE_STATE_LABEL[ps] || ps) + (blocks ? ', blocks ' + blocks : '') }, kids);
-  if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks' }, blocks));
+    onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } } }, kids);
+  if (blocks && (Pipeline.isStuck(t) || ps === 'fixing')) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
   return node;
 }
 
@@ -155,12 +156,14 @@ function renderPipeline() {
   const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',
     title: c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
+  // Each lane is followed by its nodes, column by column and top to bottom: the reading and tab order.
+  const order = (a, b) => a.x - b.x || a.y - b.y;
   for (const lane of L.lanes) {
     if (lane.compact) { canvas.append(pipeCompactLane(lane)); continue; }
     canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
       L.cols.map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
+    for (const n of L.nodes.filter((x) => x.project === lane.project).sort(order)) canvas.append(pipeNode(n, L.byId));
   }
-  for (const n of L.nodes) canvas.append(pipeNode(n, L.byId));
   const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
   const defs = pipeSvg('defs');
   for (const k of ['', 'hot', 'dead']) {
