@@ -386,19 +386,3 @@ func resumeTask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) error 
 	}
 	return resumeTaskAt(ctx, tx, q, task.Revision)
 }
-
-// resumeTaskAt is resumeTask for a task read at revision rev; a task written since is store.ErrStaleRevision.
-func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev int64) error {
-	task, err := tx.Task(ctx, q.TaskID)
-	if err != nil {
-		return err
-	}
-	if task.State != model.TaskNeedsOwner && task.Revision == rev {
-		return nil
-	}
-	to := model.TaskQueued
-	if q.RunID != "" {
-		to = model.TaskRunning
-	}
-	return tx.SetTaskStateAt(ctx, q.TaskID, rev, to, answeredDetail)
-}
