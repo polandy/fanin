@@ -29,6 +29,18 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 | `FANIN_RUN_ID` | the run's ID |
 | `FANIN_RUN_TOKEN` | the run's report token; never logged, never in the snapshot |
 
+## What reaches a child
+
+Every process fanind starts goes through `runtime/exec` (headless picker, plan, review, verify, hooks, hc, herdr,
+git, gh), and gets `runtime.ChildEnv`: only the `runtime.ChildEnvAllow` names of fanind's environment (`PATH`,
+`HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TZ`, `TERM`, `TMPDIR`, `XDG_*`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`, `GIT_*` but `GIT_ASKPASS`), then the command's own `Env` (SCENARIOS SP-22). The secrets list is
+built once at fanind's start: `owner_token_env`, every forge's `token_env`, every webhook's `secret_env`,
+`notify.webhook_header_env`, `notify.ntfy_token_env` and `GH_TOKEN` (SP-25). A name on it is stripped even from
+the command's own `Env`, unless the command's `Secrets` lets it through for that call (SP-23); only
+`internal/forge` sets `Secrets`: a GitHub forge's gh calls get its token as `GH_TOKEN` (SP-24). A worker that hc or
+herdr starts therefore never inherits the owner token or a forge token from fanind.
+
 ## Report fields
 
 | Field | Type | Rule |

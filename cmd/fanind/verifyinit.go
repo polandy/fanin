@@ -25,7 +25,7 @@ func newVerifyInit(cfg config.Source, st *store.Store, d deps, in *intake.Servic
 // runnerOf is d's runner, the real one when none is set.
 func runnerOf(d deps) runtime.Runner {
 	if d.runner == nil {
-		return exec.Runner{}
+		return exec.Runner{Secrets: d.secrets}
 	}
 	return d.runner
 }

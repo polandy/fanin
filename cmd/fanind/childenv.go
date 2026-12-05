@@ -1,0 +1,29 @@
+package main
+
+import (
+	"slices"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
+)
+
+// childSecrets are the variable names no child process of fanind gets (SCENARIOS SP-25): every secret the config
+// names and gh's GH_TOKEN, which only the forge calls pass.
+func childSecrets(cfg config.Config) []string {
+	names := append(cfg.SecretEnvNames(), github.TokenVar)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// projectForgeToken is the token of project's forge; empty when the project, its forge or the variable is unset.
+func projectForgeToken(cfg config.Config, project string, getenv func(string) string) forge.Secret {
+	p, ok := cfg.Project(project)
+	if !ok {
+		return forge.Secret{}
+	}
+	if env := cfg.Forges[p.Forge].TokenEnv; env != "" {
+		return forge.NewSecret(getenv(env))
+	}
+	return forge.Secret{}
+}
