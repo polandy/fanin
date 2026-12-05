@@ -150,6 +150,15 @@ func TestPlanner(t *testing.T) {
 		}
 	})
 
+	t.Run("PL-5_the_prompt_asks_for_tasks_under_the_soft_size_cap", func(t *testing.T) {
+		p := plan.Prompt(req)
+		for _, s := range []string{"at most about 400 changed lines", "at most about 15 files", "soft", "one finding cluster per PR"} {
+			if !strings.Contains(p, s) {
+				t.Errorf("prompt lacks %q:\n%s", s, p)
+			}
+		}
+	})
+
 	t.Run("PL-4_a_revision_prompt_carries_the_previous_plan_and_the_feedback", func(t *testing.T) {
 		rev := req
 		rev.Previous, rev.Feedback = `{"mode":"review"}`, "fewer tasks"
