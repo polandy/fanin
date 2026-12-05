@@ -43,7 +43,7 @@ type ErrorBody struct {
 
 // WebhookResult is the answer of POST /api/v1/webhooks/{name}.
 type WebhookResult struct {
-	// Outcome is queued, duplicate, ignored or deploying.
+	// Outcome is queued, duplicate, ignored, deploying or head_seen.
 	Outcome string `json:"outcome"`
 	// Task is the queued or already queued task.
 	Task string `json:"task,omitempty"`

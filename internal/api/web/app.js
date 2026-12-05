@@ -440,7 +440,7 @@ export function streamStatus(state) {
 // EVENT_TYPES lists every event type the server names on the wire.
 export const EVENT_TYPES = [
   'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
-  'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
+  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
   'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'scope_widened', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',

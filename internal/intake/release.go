@@ -79,6 +79,8 @@ const (
 	OutcomeNothing   Outcome = "nothing"
 	OutcomeIgnored   Outcome = "ignored"
 	OutcomeDeploying Outcome = "deploying"
+	// OutcomeHeadSeen handed a branch push to the scheduler (SCENARIOS GH-35).
+	OutcomeHeadSeen Outcome = "head_seen"
 )
 
 // Deployer turns a release into a bump task on the config repo (see SCENARIOS DR-1, DR-2).

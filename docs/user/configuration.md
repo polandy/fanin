@@ -432,7 +432,8 @@ release:
 ```
 
 - `forge`: point a GitHub or Gitea repository webhook (issue events, JSON) at the URL with the secret. Only people
-  who may set the label can start work.
+  who may set the label can start work. Add push events too, so a worker's push starts the gate at once instead
+  of on the next reconcile pass (at most a minute later).
 - `alert`: the sender must sign the JSON body with HMAC-SHA256 in `X-Hub-Signature-256: sha256=<hex>`. A firing
   alert queues an analysis; a repeat of the same firing queues nothing more.
 - `release`: a GitHub release webhook of the released project. `fanind` waits for the image build, reads its

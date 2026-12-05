@@ -170,18 +170,6 @@ func (s *Scheduler) note(ctx context.Context, log *slog.Logger, run model.Run, n
 	}
 }
 
-// startGate moves the task to gating and reads the gate of its PR, first from head when it is set (SCENARIOS GH-11).
-func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr))
-	})
-	if err != nil {
-		return fmt.Errorf("sched: gate task %s: %w", run.TaskID, err)
-	}
-	delete(s.gates, run.TaskID)
-	return s.gateRead(ctx, p, run, pr, head)
-}
-
 // gateTurn reads the gate once in the background; gated applies the answer on the loop.
 func (s *Scheduler) gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	return s.gateRead(ctx, p, run, pr, nil)
