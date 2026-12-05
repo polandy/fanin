@@ -88,6 +88,12 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 		return s.toOwner(ctx, p, run, fallback, fmt.Sprintf("%s%s: %s; %d of %d runs used", prefix,
 			run.Worker.Agent, reason, len(runs), limit))
 	}
+	if lead, ok, err := s.runaway(ctx, run.TaskID); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return s.parkRunaway(ctx, p, run, lead)
+	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)

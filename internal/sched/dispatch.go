@@ -135,6 +135,12 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 		if err != nil {
 			return err
 		}
+		if lead, ok, err := s.runaway(ctx, task.ID); err != nil || ok {
+			if err != nil {
+				return err
+			}
+			return s.parkRunaway(ctx, p, cont.last, lead)
+		}
 		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
 	}
 	if task.OwnerTask {
