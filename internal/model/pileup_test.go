@@ -66,6 +66,8 @@ func TestAdmit(t *testing.T) {
 		{"CH-8_a_task_naming_the_branch_continues", Task{ID: "a2", Shape: ShapePR, Branch: heldBranch}, []OpenPR{act}, lim, false, true, false},
 		{"CH-8_a_task_naming_another_pr_waits", Task{ID: "a2", Shape: ShapePR, PR: 8}, []OpenPR{act}, lim, false, false, false},
 		{"CH-8_a_chain_task_is_counted_like_any_other", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, []OpenPR{act}, lim, false, false, false},
+		{"CH-8_a_high_task_passes_the_parked_ceiling", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, true, false},
+		{"CH-8_a_high_task_still_waits_behind_the_active_pr", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, false, false},
 		{"CH-8_a_plan_starts", Task{ID: "a2", Shape: ShapePlan}, []OpenPR{act}, lim, false, true, false},
 	}
 	for _, c := range cases {
@@ -81,6 +83,14 @@ func TestAdmit(t *testing.T) {
 	}
 	if got, want := act.WaitReason(), waitsA1; got != want {
 		t.Errorf("WaitReason = %q, want %q", got, want)
+	}
+}
+
+func TestAdmitCeilingNamesParked(t *testing.T) {
+	prs := []OpenPR{{Task: "a1", PR: 7, Class: ClassParked}, {Task: "a3", Class: ClassParked}, {Task: "a4", PR: 9, Class: ClassActive}}
+	got := Admit(Task{ID: "a2", Shape: ShapePR}, prs[:2], Limits{Active: 1, Parked: 2}, false)
+	if want := "waits (parked ceiling reached: PR #7 of a1, PR of a3)"; got.Reason() != want {
+		t.Errorf("CH-8 Reason = %q, want %q", got.Reason(), want)
 	}
 }
 

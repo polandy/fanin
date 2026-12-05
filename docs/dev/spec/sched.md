@@ -84,6 +84,8 @@ fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra s
 time (`fixLaneBusy`). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
+`model.Admit` lets a `high` task through the parked ceiling, and the ceiling reason lists the parked PRs that hold it.
+
 `watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
 and one per fix-lane task that parks, naming the chain it blocks; each closes once its cause is gone. The board
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)

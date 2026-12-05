@@ -62,7 +62,9 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   - free: done, canceled or in `post_merge`.
 - Then: the scheduler starts an ordinary task only while the project has fewer than `max_active_prs` active PRs and
   fewer than `max_parked_prs` parked ones. Let through are the task itself (its resume, a fix nudge, a conflict
-  run), a task that continues a PR (same `pr` or `branch`), a plan task and the fix lane. A task added with
+  run), a task that continues a PR (same `pr` or `branch`), a plan task and the fix lane. A `high` task passes the
+  parked ceiling (not the active limit), so a priority fix is never stopped by parked PRs; the board and overview
+  reason of a task refused at the ceiling names each parked PR that holds it. A task added with
   `--after` has no exemption: it counts like any other once its predecessors are done.
   - The fix lane is the fix task of a ci hold, the suspect fix that `queueSuspectFix` creates and a task added with
     `task add --fix-for <task|pr|hold>`. It passes both limits and `max_parallel` through the one extra slot, and
