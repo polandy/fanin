@@ -181,6 +181,20 @@ type Workflows interface {
 	WatchRun(ctx context.Context, repo string, id int64) error
 }
 
+// RunState is what the workflow runs of one commit are doing (see SCENARIOS GH-29).
+type RunState struct {
+	// Active is set when a run is queued or in progress.
+	Active bool
+	// LastActivity is the newest update time of any run; zero without runs.
+	LastActivity time.Time
+}
+
+// RunReader reads the workflow runs of a commit.
+type RunReader interface {
+	// Runs returns the run state of sha. A read that fails is an error, never "no runs".
+	Runs(ctx context.Context, repo, sha string) (RunState, error)
+}
+
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
 // MG-8).
 type BranchChecks interface {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
@@ -17,6 +18,7 @@ const (
 	flagCommit    = "--commit"
 	flagLogFailed = "--log-failed"
 	runID         = 4711
+	notJSON       = "not json"
 )
 
 var (
@@ -42,7 +44,7 @@ func TestLatestRun(t *testing.T) {
 	}{
 		{"DR-2_no_run_yet_is_not_found", testutil.Reply{Stdout: `[]`}, forge.ErrNotFound},
 		{"DR-2_network_failure", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
-		{"DR-2_unreadable_answer", testutil.Reply{Stdout: `not json`}, nil},
+		{"DR-2_unreadable_answer", testutil.Reply{Stdout: notJSON}, nil},
 		{"DR-2_zero_run_id", testutil.Reply{Stdout: `[{"databaseId":0}]`}, nil},
 	}
 	for _, tc := range cases {
@@ -133,3 +135,42 @@ func TestFailedLog(t *testing.T) {
 }
 
 var _ forge.FailLogs = (*github.Client)(nil)
+
+func TestRuns(t *testing.T) {
+	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "20", flagJSON, "status,updatedAt"}
+	t.Run("GH-29_a_queued_run_is_active_and_the_newest_update_counts", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"status":"completed","updatedAt":"2026-11-25T10:05:00Z"},` +
+			`{"status":"queued","updatedAt":"2026-11-25T10:00:00Z"}]`})
+		got, err := c.Runs(context.Background(), repo, headSHA)
+		want := forge.RunState{Active: true, LastActivity: start.Add(5 * time.Minute)}
+		if err != nil || got != want {
+			t.Fatalf("Runs = %+v, %v; want %+v", got, err, want)
+		}
+	})
+	t.Run("GH-29_only_completed_runs_are_not_active", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"status":"completed","updatedAt":"2026-11-25T10:00:00Z"}]`})
+		got, err := c.Runs(context.Background(), repo, headSHA)
+		if err != nil || got.Active {
+			t.Fatalf("Runs = %+v, %v; want not active", got, err)
+		}
+	})
+	for _, tc := range []struct {
+		name  string
+		reply testutil.Reply
+		want  error
+	}{
+		{"GH-29_network_failure", testutil.Reply{ExitCode: 1, Stderr: netStderr}, forge.ErrNetwork},
+		{"GH-29_unreadable_answer", testutil.Reply{Stdout: notJSON}, forge.ErrUnreadable},
+		{"GH-29_run_without_status", testutil.Reply{Stdout: `[{"updatedAt":"2026-11-25T10:00:00Z"}]`}, forge.ErrUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(argv, tc.reply)
+			if _, err := c.Runs(context.Background(), repo, headSHA); !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v; want %v", err, tc.want)
+			}
+		})
+	}
+}

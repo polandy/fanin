@@ -69,7 +69,9 @@ checks of the base branch's rulesets (`rules/branches/<b>`) and branch protectio
 `gate.required_checks` in `Target.Required`, cached per project and base for 10 minutes. A failing read fails the
 gate read like any unreadable answer. A required check not started while nothing else runs ends RED `unposted`
 after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
-<sha>`, with `Result.Head` set; the pending result carries the head for it. A merge refused with
+<sha>`, with `Result.Head` set; the pending result carries the head for it. While a workflow run of the head is
+queued or in progress (`forge.RunReader`, `gh run list --commit`), `required_wait` counts from the run's last
+activity (GH-29). A merge refused with
 `forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)

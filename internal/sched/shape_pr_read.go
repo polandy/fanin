@@ -51,6 +51,15 @@ func (h *headReader) Patches(ctx context.Context, repo string, n int) ([]forge.F
 	return p.Patches(ctx, repo, n)
 }
 
+// Runs forwards the workflow run read; a forge without runs reports none, as gate.Read does for it.
+func (h *headReader) Runs(ctx context.Context, repo, sha string) (forge.RunState, error) {
+	r, ok := h.Reader.(forge.RunReader)
+	if !ok {
+		return forge.RunState{}, nil
+	}
+	return r.Runs(ctx, repo, sha)
+}
+
 // issueRef is the issue a result filed, by URL or number.
 func issueRef(res model.Result) string {
 	if res.IssueURL != "" {

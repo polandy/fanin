@@ -52,6 +52,8 @@ type ReviewOutcome struct {
 	Findings []model.Finding
 	// Blockers are the blockers of the comment's block; nil when it carried none.
 	Blockers []model.Blocker
+	// Description is the review.Fingerprint of the PR title and body the review saw.
+	Description string
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
