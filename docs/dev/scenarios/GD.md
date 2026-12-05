@@ -38,11 +38,13 @@
   branch (`HEAD` and `refs/heads/` count as it); a lease push with no refspec, `--all`, `--mirror`, `--tags` or `--prune`
   is denied. `--force`, `-f` (also in a
   short-flag group), a `+refspec`, the base branch and any other branch are denied with the cause, before verify
-  runs; an unreadable branch is a denial. `git rebase` is no longer denied. A rewritten head (the reviewed head no
+  runs; an unreadable branch is a denial. The denial of a plain force or of a lease push without an explicit
+  own-branch refspec ends with the ready-to-run command for the own branch (`git push --force-with-lease origin <branch>`),
+  and the worker prompt states that command and that rebasing the own branch is allowed. `git rebase` is no longer denied. A rewritten head (the reviewed head no
   longer an ancestor) has no review status, so the gate is RED `no review` until fanind has reviewed it; the merge
   stays pinned to the head with `--match-head-commit`.
-- Source: owner decision 2026-12-04, issue #389. Test: `internal/guard/guard_test.go`,
-  `internal/gate/github_test.go`, `internal/sched/deny_test.go`. Mark: CHANGES (new).
+- Source: owner decision 2026-12-04, issue #389, task fanin-436. Test: `internal/guard/guard_test.go`,
+  `internal/gate/github_test.go`, `internal/sched/deny_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES (new).
 
 **GD-7**
 - Given: a Claude worker runs `git commit` with a `-m`/`--message` (also a heredoc `-m "$(cat <<'EOF' ...)"`) whose

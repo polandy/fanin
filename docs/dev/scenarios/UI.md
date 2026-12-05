@@ -215,3 +215,23 @@
 - Source: the owner-approved phone review of 2026-12-02 (M4), decision E-M11 option b. Test:
   `internal/model/waiting_test.go` (one case per kind, chain root, dead predecessor, cycle, project line),
   `internal/api/waiting_test.go`, `scripts/render/waiting.test.js`. Mark: CHANGES (new).
+
+**UI-R13**
+- One owner view. The snapshot delivers per open task its `stage` (queued, owner, running, gating, merging, done) and
+  its `attention` (`kind`, `reason`, `owner`, and `dead` for a dead wait), derived in Go; per project `slots_used`
+  and, above `max_parallel`, `slots_note` naming the cause (a fix-lane task passes the limit, or the limit was
+  lowered below the runs in flight); and `merged_today`, the done tasks of the clock's day, newest first. The attention
+  kinds `question`, `go`, `failed` and `dead_wait` (on a canceled task) are the owner's; `paused`, `asks`, `ci_red`,
+  `held` and the other dead waits are stuck. The browser only draws: one function "what needs the owner" (the
+  questions, the tasks with an owner attention, the holds and the paused projects) feeds the counter, the order of the
+  cards and the review pass; one `actions.js` holds every owner action (request, confirmation, message), used by every
+  view. Desktop: Pipeline is the start page, "Needs you" replaces the Inbox, the Board is gone and `#inbox` and
+  `#board` redirect to `#pipeline`. Phone: the start page is "Now" with the sections Needs you, Running, Stuck, Merged
+  today and Projects in that order, an empty one saying so in one line, summary tiles that jump to their section, the
+  review pass as a link in Needs you; the tab bar has Now (with the one counter), Projects and Hosts (only with host
+  data). State is colour plus word; the project colour is a narrow bar beside the name. The drawer's stage bar derives
+  the stage from the last run and shows a pause or failure as its own warning marker; slots over capacity are drawn in
+  the warning colour with the note as tooltip.
+- Source: the owner-approved web UI review of 2026-12-02 (E2 option b, E8 option b, A4, A2, U6, U7, D9, D6) and the
+  phone review and mockup (M1, M2, M10, M24, M27; E-M1, E-M7). Test: `internal/api/attention_test.go`,
+  `scripts/render/now.test.js`, `scripts/render/needs.test.js`, `scripts/render/actions.test.js`. Mark: CHANGES (new).

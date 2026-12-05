@@ -136,20 +136,20 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('the tab bar is fixed at the bottom with Needs you first, the header nav is gone', async () => {
+  await t.test('the tab bar is fixed at the bottom with Now and Projects, the header nav is gone', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       const bar = await box(page, '#tabbar');
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('tabbar')).position), 'fixed');
       assert.strictEqual(Math.round(bar.bottom), PHONE.height);
-      assert.deepStrictEqual(await page.locator('#tabbar > *').evaluateAll((ns) => ns.map((n) => n.textContent.replace(/\s+/g, ' ').trim())),
-        ['Needs you 4', 'Inbox 1', 'Board', 'Pipeline', 'Hosts']);
-      assert.strictEqual(await page.locator('#tabbar a[data-view="pipeline"]').getAttribute('aria-current'), 'page');
+      assert.deepStrictEqual(await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.replace(/\s+/g, ' ').trim())),
+        ['Now 4', 'Projects']);
+      assert.strictEqual(await page.locator('#tabbar a[data-view="projects"]').getAttribute('aria-current'), 'page');
       assert.ok(!(await page.locator('body > header nav').isVisible()), 'the header nav is hidden');
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       assert.ok((await box(page, '.mproj:last-child')).bottom <= bar.top, 'the last card is not hidden behind the tab bar');
-      await page.locator('#tabbar a[data-view="board"]').tap();
-      await page.waitForFunction(() => location.hash === '#board');
+      await page.locator('#tabbar a[data-view="now"]').tap();
+      await page.waitForFunction(() => location.hash === '#now');
     } finally { await context.close(); }
   });
 
@@ -165,10 +165,10 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('the Needs you tab opens the review mode, its buttons are big and walk the queue', async () => {
-    const { context, page } = await open(browser, daemon);
+  await t.test('the review link in Needs you opens the review mode, its buttons are big and walk the queue', async () => {
+    const { context, page } = await open(browser, daemon, '#now', '.now');
     try {
-      await page.locator('#needs-tab').tap();
+      await page.locator('a.now-review').tap();
       await page.waitForSelector('#review:not([hidden])');
       assert.strictEqual(await page.locator('#review .pos').innerText(), '1 of 4');
       for (const b of ['.rprev', '.rlater', '.rnext']) {
@@ -190,44 +190,46 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the review does not scroll sideways');
       await page.locator('#review .rclose').tap();
       await page.waitForSelector('#review', { state: 'hidden' });
-      assert.ok(await page.locator('.mproj').count() > 0, 'leaving shows the phone view again');
+      assert.ok(await page.locator('.now').count() > 0, 'leaving shows Now again');
     } finally { await context.close(); }
   });
 
-  await t.test('UI-17 the phone opens on the pipeline, the desktop on the inbox', async () => {
-    const phone = await open(browser, daemon, '', '.mproj');
+  await t.test('UI-17 the phone opens on Now, the desktop on the pipeline', async () => {
+    const phone = await open(browser, daemon, '', '.now');
     try {
-      assert.strictEqual(await phone.page.locator('nav a.active, #tabbar .active').first().getAttribute('data-view'), 'pipeline');
+      assert.strictEqual(await phone.page.locator('nav a.active, #tabbar .active').first().getAttribute('data-view'), 'now');
     } finally { await phone.context.close(); }
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     try {
       const page = await context.newPage();
       await page.goto(daemon.base + '/');
-      await page.waitForSelector('main .card, main .muted');
-      assert.strictEqual(await page.locator('.mproj').count(), 0);
-      assert.strictEqual(await page.locator('.card .options').count(), 1, 'the inbox lists the question');
+      await page.waitForSelector('#pipe');
+      assert.strictEqual(await page.locator('.mproj, .now').count(), 0);
+      assert.strictEqual(await page.evaluate(() => document.querySelector('nav a.active').dataset.view), 'pipeline');
     } finally { await context.close(); }
   });
 
-  await t.test('UI-17 nothing waits for you only when the Needs you count is zero', async () => {
+  await t.test('UI-17 nothing needs you only when the Needs you count is zero', async () => {
     const calm = () => ({ ...snapshotOf(), questions: [], holds: [], tasks: [task('r1', 'z', 'running')] });
     const noQuestion = () => ({ ...snapshotOf(), questions: [], tasks: snapshotOf().tasks.filter((x) => x.id !== 'ask') });
     for (const [name, snap, quiet] of [['holds and failures but no question', noQuestion, false], ['nothing at all', calm, true]]) {
       daemon.live.snap = snap;
-      const { context, page } = await open(browser, daemon, '#inbox', 'main');
+      const { context, page } = await open(browser, daemon, '#now', '.now');
       try {
-        const badge = await page.locator('#needs-tab .badge').innerText();
-        const text = await page.locator('main').innerText();
-        assert.strictEqual(/Nothing waits for you/.test(text), quiet, `${name}: ${text}`);
+        const badge = await page.locator('#needs-tab .count').innerText();
+        const text = await page.locator('#now-needs').innerText();
+        assert.strictEqual(/Nothing needs you/.test(text), quiet, `${name}: ${text}`);
         assert.strictEqual(badge === '0', quiet, `${name}: badge ${badge}`);
-        if (!quiet) assert.match(text, new RegExp(badge + ' item'));
+        if (!quiet) assert.strictEqual(await page.locator('#now-needs .now-row').count(), Number(badge));
       } finally { await context.close(); daemon.live.snap = snapshotOf; }
     }
   });
 
   await t.test('UI-17 form fields stay at 16 px or more so iOS does not zoom on focus', async () => {
-    const { context, page } = await open(browser, daemon, '#inbox', '.card input[name=text]');
+    const { context, page } = await open(browser, daemon, '#now', '.now');
     try {
+      await page.locator('a.now-review').tap();
+      await page.waitForSelector('#review input[name=text]');
       const sizes = await page.evaluate(() => [...document.querySelectorAll('input, textarea, select')].map((n) => parseFloat(getComputedStyle(n).fontSize)));
       assert.ok(sizes.length > 0);
       assert.deepStrictEqual(sizes.filter((n) => n < 16), []);

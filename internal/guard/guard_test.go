@@ -397,6 +397,24 @@ func TestForcePushGuard(t *testing.T) {
 			}
 		})
 	}
+	ready := []struct{ cmd, task string }{
+		{"git push --force-with-lease", ownBranch},
+		{"git push --force-with-lease origin", ownBranch},
+		{"git push --force-with-lease --all origin", ownBranch},
+		{"git push --force origin feat/x", ownBranch},
+		{"git push -u --force-with-lease origin", ""},
+	}
+	for _, c := range ready {
+		t.Run("GD-6_denial_names_the_ready_to_run_command_"+c.cmd+"_task_branch_"+c.task, func(t *testing.T) {
+			r := newRig(t)
+			r.runs.task.Branch = c.task
+			ans := r.command(t, c.cmd)
+			want := "git push --force-with-lease origin " + ownBranch
+			if !ans.Deny || !slices.Contains(strings.Split(ans.Reason, "\n"), want) {
+				t.Errorf("%q: answer = %+v, want a denial with the line %q", c.cmd, ans, want)
+			}
+		})
+	}
 	t.Run("GD-6_own_branch_falls_back_to_the_current_branch", func(t *testing.T) {
 		r := newRig(t)
 		if ans := r.command(t, "git push --force-with-lease origin feat/x"); ans.Deny {

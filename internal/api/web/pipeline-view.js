@@ -13,6 +13,12 @@ const PIPE_STATE_COLOR = {
 };
 const pipeDoneOpen = new Set();
 
+// slotsLabel is used/max; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
+function slotsLabel(info, cls) {
+  const over = !!info.slots_note;
+  return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, (info.slots_used || 0) + '/' + (info.max_parallel || 0));
+}
+
 function pipeSvg(tag, attrs) {
   const n = document.createElementNS(PIPE_SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
@@ -64,11 +70,11 @@ function pipeNode(n, byId, doneTop) {
 
 function pipeLaneHead(lane) {
   const info = snap.project_info.find((p) => p.name === lane.project) || { name: lane.project };
-  const used = snap.tasks.filter((t) => t.project === lane.project && Pipeline.SLOT_STATES.includes(t.state)).length;
+  const used = info.slots_used || 0;
   const max = info.max_parallel || 0;
-  const slots = el('span', { class: 'slots', title: used + ' of ' + max + ' slots used' });
+  const slots = el('span', { class: 'slots' + (info.slots_note ? ' over' : ''), title: info.slots_note || used + ' of ' + max + ' slots used' });
   for (let i = 0; i < Math.max(max, used); i++) slots.append(el('span', { class: i < used ? 'on' : '' }));
-  const chips = [slots, el('span', { class: 'muted' }, used + '/' + max)];
+  const chips = [slots, slotsLabel(info, 'muted')];
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {
