@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,7 +75,13 @@ func TestRollupSF14(t *testing.T) {
 			Label: "pick", TokenCount: model.TokenCount{Input: 40}}); err != nil {
 			return err
 		}
+		if err := tx.SetTaskState(ctx, "t2", model.TaskRunning, ""); err != nil {
+			return err
+		}
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: "t2"}); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "t2", model.TaskGating, ""); err != nil {
 			return err
 		}
 		return tx.SetTaskState(ctx, "t2", model.TaskDone, "")
@@ -193,6 +201,13 @@ func TestRollupSF17(t *testing.T) {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: project, TaskID: "t1"})
 		return err
 	})
+	late := count()
+	if n, err := s.PruneEvents(ctx, farFuture); err != nil || n != 0 || count() != late {
+		t.Fatalf("PruneEvents with an event past the watermark = %d, %v, %d events left of %d; want none pruned", n, err, count(), late)
+	}
+	if _, err := s.UpdateStats(ctx); err != nil {
+		t.Fatal(err)
+	}
 	last, _, err := s.StatsState(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -205,17 +220,16 @@ func TestRollupSF17(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sawNew, sawCapacity, sawOpen bool
+	var sawCapacity, sawOpen bool
 	for _, ev := range evs {
 		if ev.TaskID == "t1" && ev.Seq <= last {
 			t.Errorf("event %+v of the finished task is left below the watermark %d", ev, last)
 		}
-		sawNew = sawNew || (ev.TaskID == "t1" && ev.Seq > last)
 		sawCapacity = sawCapacity || ev.Type == model.EventCapacityChanged
 		sawOpen = sawOpen || ev.TaskID == "open"
 	}
-	if !sawNew || !sawCapacity || !sawOpen {
-		t.Errorf("events = %+v; want the event after the watermark, the capacity change and the open task kept", evs)
+	if !sawCapacity || !sawOpen {
+		t.Errorf("events = %+v; want the capacity change and the open task kept", evs)
 	}
 	if _, err := s.RebuildStats(ctx); err != nil {
 		t.Fatalf("RebuildStats after pruning: %v", err)
@@ -223,4 +237,63 @@ func TestRollupSF17(t *testing.T) {
 	if tf, ok, err := s.TaskFacts(ctx, "t1"); err != nil || !ok || tf.Outcome != stats.OutcomeMerged {
 		t.Errorf("facts of the pruned task = %+v, %v, %v; want them kept", tf, ok, err)
 	}
+}
+
+// TestRollupSF14Failures: see SCENARIOS SF-14 to SF-17. A missing table or a closed store is an error, never an
+// empty answer, and a failed update leaves the facts it was writing as they were.
+func TestRollupSF14Failures(t *testing.T) {
+	ctx := context.Background()
+	for _, table := range strings.Fields("stats_hourly stats_daily slot_hourly task_facts token_usage stats_state events") {
+		for _, age := range []time.Duration{0, 100 * 24 * time.Hour} {
+			if table == "stats_daily" && age == 0 {
+				continue // only the compaction touches the daily rows
+			}
+			t.Run("SF-15_without_"+table+"_after_"+age.String()+"_the_update_fails", func(t *testing.T) {
+				s := statsRig(t)
+				if _, err := s.UpdateStats(ctx); err != nil {
+					t.Fatal(err)
+				}
+				clockOf(s).Advance(age)
+				if _, err := s.db.ExecContext(ctx, `ALTER TABLE `+table+` RENAME TO `+table+`_gone`); err != nil {
+					t.Fatalf("rename %s: %v", table, err)
+				}
+				if _, err := s.RebuildStats(ctx); err == nil {
+					t.Errorf("RebuildStats without %s = nil, want an error", table)
+				}
+				if slices.Contains(strings.Fields("events stats_state"), table) {
+					if n, err := s.PruneEvents(ctx, farFuture); err == nil {
+						t.Errorf("PruneEvents without %s = %d, nil; want an error", table, n)
+					}
+				}
+			})
+		}
+	}
+	t.Run("SF-16_without_run_facts_the_old_facts_cannot_be_deleted", func(t *testing.T) {
+		s := statsRig(t)
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		clockOf(s).Advance(401 * 24 * time.Hour)
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE run_facts RENAME TO run_facts_gone`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateStats(ctx); err == nil {
+			t.Error("UpdateStats without run_facts = nil, want an error")
+		}
+	})
+	t.Run("SF-14_the_readers_fail_on_a_closed_store", func(t *testing.T) {
+		s := statsRig(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.StatsHourly(ctx, time.Time{}, farFuture); err == nil {
+			t.Error("StatsHourly on a closed store = nil, want an error")
+		}
+		if _, err := s.StatsDaily(ctx, time.Time{}, farFuture); err == nil {
+			t.Error("StatsDaily on a closed store = nil, want an error")
+		}
+		if _, err := s.PruneEvents(ctx, farFuture); err == nil {
+			t.Error("PruneEvents on a closed store = nil, want an error")
+		}
+	})
 }

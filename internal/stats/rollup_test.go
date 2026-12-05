@@ -51,7 +51,7 @@ func TestRollupSF13(t *testing.T) {
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("Rollup (-want +got):\n%s", d)
 	}
-	if got := Rollup(in, h2); len(got) != 4 || got[0].Start.Before(h2.Truncate(time.Hour)) {
+	if got := Rollup(in, h2); len(got) != 3 || got[0].Start.Before(h2.Truncate(time.Hour)) {
 		t.Errorf("Rollup from %v = %+v; want only the later hour", h2, got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/stats"
@@ -48,7 +49,7 @@ func (s *Store) updateStats(ctx context.Context, beforeMark func() error) (Stats
 			last = 0
 		}
 		var err error
-		if res, err = deriveStats(ctx, tx, last, beforeMark); err != nil {
+		if res, err = deriveStats(ctx, tx, s.clock.Now(), last, beforeMark); err != nil {
 			return err
 		}
 		return nil
@@ -62,7 +63,7 @@ func (s *Store) RebuildStats(ctx context.Context) (StatsResult, error) {
 	var res StatsResult
 	err := s.inTx(ctx, named("RebuildStats"), func(tx *sql.Tx) error {
 		var err error
-		res, err = deriveStats(ctx, tx, 0, nil)
+		res, err = deriveStats(ctx, tx, s.clock.Now(), 0, nil)
 		return err
 	})
 	return res, err
@@ -70,7 +71,7 @@ func (s *Store) RebuildStats(ctx context.Context) (StatsResult, error) {
 
 // deriveStats derives the tasks with an event after seq and sets the watermark to the last event, with the
 // current version. It runs inside tx, so facts and watermark commit together.
-func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() error) (StatsResult, error) {
+func deriveStats(ctx context.Context, tx *sql.Tx, now time.Time, seq int64, beforeMark func() error) (StatsResult, error) {
 	var res StatsResult
 	var newLast int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&newLast); err != nil {
@@ -90,14 +91,18 @@ func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() e
 		return res, fmt.Errorf("store: list the tasks to derive: %w", err)
 	}
 	for _, id := range ids {
-		runs, err := deriveTask(ctx, tx, id, newLast)
+		runs, err := deriveTask(ctx, tx, now, id, newLast)
 		if err != nil {
 			return res, err
 		}
 		res.Tasks++
 		res.Runs += runs
 	}
-	if err := updateSlots(ctx, tx, seq, newLast, ids); err != nil {
+	slotSince, slotsRan, err := updateSlots(ctx, tx, seq, newLast, ids)
+	if err != nil {
+		return res, err
+	}
+	if err := updateRollup(ctx, tx, now, seq, ids, slotSince, slotsRan); err != nil {
 		return res, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM stats_dirty`); err != nil {
@@ -116,13 +121,16 @@ func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() e
 }
 
 // deriveTask replaces the fact rows of one task and returns how many run rows it wrote.
-func deriveTask(ctx context.Context, tx *sql.Tx, id model.TaskID, upTo int64) (int, error) {
+func deriveTask(ctx context.Context, tx *sql.Tx, now time.Time, id model.TaskID, upTo int64) (int, error) {
 	in, err := statsInput(ctx, tx, id, upTo)
 	if err != nil {
 		return 0, err
 	}
 	tf, rfs := stats.Derive(in)
 	tf.Version = stats.FactsVersion
+	if !tf.FinishedAt.IsZero() && tf.FinishedAt.Before(now.Add(-stats.FactsRetention)) {
+		return 0, nil
+	}
 	nudges, err := json.Marshal(tf.Nudges)
 	if err != nil {
 		return 0, fmt.Errorf("store: encode the nudges of task %q: %w", id, err)

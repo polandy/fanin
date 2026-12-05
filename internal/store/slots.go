@@ -87,22 +87,23 @@ func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.Capaci
 }
 
 // updateSlots recomputes slot_hourly from the first hour a change since seq can touch up to the time of the last
-// event, inside the stats transaction. Tasks are the ones just re-derived.
-func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model.TaskID) error {
+// event, inside the stats transaction, never before the compaction mark. Tasks are the ones just re-derived. It
+// returns the hour it recomputed from; false when there was nothing to compute.
+func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model.TaskID) (time.Time, bool, error) {
 	var prevNs, horizonNs int64
 	if err := tx.QueryRowContext(ctx, `SELECT slot_horizon FROM stats_state WHERE id = 1`).Scan(&prevNs); err != nil {
-		return fmt.Errorf("store: read the slot horizon: %w", err)
+		return time.Time{}, false, fmt.Errorf("store: read the slot horizon: %w", err)
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq <= ?`, upTo).Scan(&horizonNs); err != nil {
-		return fmt.Errorf("store: read the last event time: %w", err)
+		return time.Time{}, false, fmt.Errorf("store: read the last event time: %w", err)
 	}
 	horizon := fromDB(max(prevNs, horizonNs))
 	if horizon.IsZero() {
-		return nil
+		return time.Time{}, false, nil
 	}
 	changes, err := capacityChanges(ctx, tx, upTo)
 	if err != nil {
-		return err
+		return time.Time{}, false, err
 	}
 	stats.SortChanges(changes)
 	since := horizon
@@ -115,7 +116,7 @@ func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model
 		var firstNs int64
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM events WHERE type = ? AND seq > ? AND seq <= ?`,
 			string(model.EventCapacityChanged), seq, upTo).Scan(&firstNs); err != nil {
-			return fmt.Errorf("store: read the new capacity events: %w", err)
+			return time.Time{}, false, fmt.Errorf("store: read the new capacity events: %w", err)
 		}
 		if first := fromDB(firstNs); !first.IsZero() && first.Before(since) {
 			since = first
@@ -124,31 +125,35 @@ func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model
 			var started int64
 			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(started_at), 0) FROM run_facts WHERE task_id = ? AND started_at > 0`,
 				string(id)).Scan(&started); err != nil {
-				return fmt.Errorf("store: read the run starts of task %q: %w", id, err)
+				return time.Time{}, false, fmt.Errorf("store: read the run starts of task %q: %w", id, err)
 			}
 			if st := fromDB(started); !st.IsZero() && st.Before(since) {
 				since = st
 			}
 		}
 	}
-	hourStart := since.Truncate(time.Hour)
+	var compactedNs int64
+	if err := tx.QueryRowContext(ctx, `SELECT compacted_to FROM stats_state WHERE id = 1`).Scan(&compactedNs); err != nil {
+		return time.Time{}, false, fmt.Errorf("store: read the compaction mark: %w", err)
+	}
+	hourStart := maxTime(since.Truncate(time.Hour), fromDB(compactedNs))
 	spans, err := runSpans(ctx, tx, hourStart)
 	if err != nil {
-		return err
+		return time.Time{}, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM slot_hourly WHERE hour >= ?`, toDB(hourStart)); err != nil {
-		return fmt.Errorf("store: clear the slot hours: %w", err)
+		return time.Time{}, false, fmt.Errorf("store: clear the slot hours: %w", err)
 	}
 	for _, r := range stats.SlotHours(changes, spans, hourStart, horizon) {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO slot_hourly (hour, host, busy_seconds, available_seconds,
 			unreachable_seconds) VALUES (?, ?, ?, ?, ?)`, toDB(r.Hour), r.Host, r.Busy, r.Available, r.Unreachable); err != nil {
-			return fmt.Errorf("store: write the slot hour %s of host %q: %w", r.Hour.Format(time.RFC3339), r.Host, err)
+			return time.Time{}, false, fmt.Errorf("store: write the slot hour %s of host %q: %w", r.Hour.Format(time.RFC3339), r.Host, err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE stats_state SET slot_horizon = ? WHERE id = 1`, toDB(horizon)); err != nil {
-		return fmt.Errorf("store: move the slot horizon: %w", err)
+		return time.Time{}, false, fmt.Errorf("store: move the slot horizon: %w", err)
 	}
-	return nil
+	return hourStart, true, nil
 }
 
 // runSpans reads the runs that end at or after from, or have not ended.
