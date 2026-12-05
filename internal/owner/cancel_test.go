@@ -214,41 +214,25 @@ func (e *env) twin(t *testing.T, id model.TaskID, title string, after ...model.T
 	}
 }
 
-func TestCancelFindsTheReplacement(t *testing.T) {
-	t.Run("OA-47_a_single_live_task_of_the_same_title_takes_the_waits", func(t *testing.T) {
+func TestCancelNeverGuessesTheReplacement(t *testing.T) {
+	t.Run("OA-47_a_live_task_of_the_same_title_is_no_replacement", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.twin(t, replID, "build")
 		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]model.TaskID{replID}, e.task(t, nextID).After); d != "" {
+		if d := cmp.Diff([]model.TaskID{taskID}, e.task(t, nextID).After); d != "" {
 			t.Errorf("after of t2 (-want +got):\n%s", d)
 		}
-		if qs := e.openOf(t, nextID); len(qs) != 0 {
-			t.Errorf("open questions of t2 = %v, want none", qs)
+		if got := e.task(t, taskID).SupersededBy; got != "" {
+			t.Errorf("t1 superseded_by = %q, want none without an explicit replacement", got)
 		}
-		want := []string{cancelWhy + ReplacedDetail + "t5 for t2"}
-		if d := cmp.Diff(want, e.events(t, model.EventTaskCancelled)); d != "" {
+		if qs := e.openOf(t, nextID); len(qs) != 1 {
+			t.Errorf("open questions of t2 = %v, want one", qs)
+		}
+		if d := cmp.Diff([]string{cancelWhy}, e.events(t, model.EventTaskCancelled)); d != "" {
 			t.Errorf("task_cancelled events (-want +got):\n%s", d)
-		}
-	})
-	t.Run("OA-47_two_candidates_or_a_cycle_still_ask_the_owner", func(t *testing.T) {
-		for name, setup := range map[string]func(e *env){
-			"two": func(e *env) { e.twin(t, replID, "build"); e.twin(t, "t3", "build") },
-			"cycle": func(e *env) {
-				e.twin(t, replID, "build", nextID)
-			},
-		} {
-			e := newEnv(t)
-			e.dependent(t)
-			setup(e)
-			if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
-				t.Fatalf("%s: %v", name, err)
-			}
-			if qs := e.openOf(t, nextID); len(qs) != 1 {
-				t.Errorf("%s: open questions of t2 = %v, want one", name, qs)
-			}
 		}
 	})
 }

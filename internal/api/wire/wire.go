@@ -76,7 +76,10 @@ type Task struct {
 	// Priority is high or normal (SCENARIOS CH-6).
 	Priority string   `json:"priority"`
 	After    []string `json:"after"`
-	Model    string   `json:"model"`
+	// AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when
+	// they resolved (SCENARIOS CH-17).
+	AfterError string `json:"after_error,omitempty"`
+	Model      string `json:"model"`
 	// ModelRule is the rule that chose Model (owner, flag, label:x, path:glob, shape:x, project, picked, default);
 	// empty before the first run (SCENARIOS MC-5).
 	ModelRule string   `json:"model_rule,omitempty"`

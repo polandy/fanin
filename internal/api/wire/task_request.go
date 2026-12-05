@@ -24,6 +24,8 @@ type TaskRequest struct {
 	FixFor string `json:"fix_for,omitempty"`
 	// Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).
 	Backlog bool `json:"backlog,omitempty"`
+	// Replaces names the failed or canceled task the new task supersedes (SCENARIOS OA-49).
+	Replaces string `json:"replaces,omitempty"`
 }
 
 // VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.

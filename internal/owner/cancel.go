@@ -27,7 +27,8 @@ const replacedFor = " for "
 // Cancel ends a task for good with reason: its open run and question close, the task becomes canceled and
 // task_cancelled is appended last. A done, merged or canceled task is ErrNotCancellable (see SCENARIOS OA-8).
 // A non-empty replacement takes over the waits of the queued tasks that waited on it; without one each of them
-// is asked at once (see SCENARIOS OA-22), unless one other open task has its title (OA-47).
+// is asked at once (see SCENARIOS OA-22); a title never names a replacement (OA-47). The replacement also becomes
+// the superseded_by of the task (OA-49).
 func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reason string) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
@@ -66,10 +67,6 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 		if err := checkReplacement(ctx, tx, task, replacement, deps); err != nil {
 			return nil, err
 		}
-	} else if len(deps) > 0 {
-		if replacement, err = findReplacement(ctx, tx, task, deps); err != nil {
-			return nil, err
-		}
 	}
 	if err := cancelRun(ctx, tx, id, reason); err != nil {
 		return nil, err
@@ -83,7 +80,9 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 	detail := reason
 	var asked []askedQuestion
 	if replacement != "" {
-		detail, err = rewire(ctx, tx, deps, id, replacement, reason)
+		if detail, err = rewire(ctx, tx, deps, id, replacement, reason); err == nil {
+			err = SupersedeTx(ctx, tx, id, replacement, "")
+		}
 	} else {
 		asked, err = askDependents(ctx, tx, deps)
 	}
@@ -93,31 +92,6 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
 		Detail: detail})
 	return asked, err
-}
-
-// findReplacement returns the one other open task of task's project with its title when it is a valid replacement
-// for deps, else empty (see SCENARIOS OA-47).
-func findReplacement(ctx context.Context, tx *store.Tx, task model.Task, deps []model.Task) (model.TaskID, error) {
-	all, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return "", err
-	}
-	var twins []model.TaskID
-	for _, t := range all {
-		if t.ID != task.ID && t.Title == task.Title && !t.State.Terminal() && t.State != model.TaskPostMerge {
-			twins = append(twins, t.ID)
-		}
-	}
-	if len(twins) != 1 {
-		return "", nil
-	}
-	if err := checkReplacement(ctx, tx, task, twins[0], deps); err != nil {
-		if errors.Is(err, ErrBadReplacement) {
-			return "", nil
-		}
-		return "", err
-	}
-	return twins[0], nil
 }
 
 // checkReplacement refuses a replacement for task that is task itself, unknown, of another project, failed or
