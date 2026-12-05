@@ -85,6 +85,7 @@ main.wide { max-width: none; }
 .lanehead { position: absolute; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; }
 .lanehead h2 { margin: 0; font-size: 14px; border-left: 4px solid var(--pc); padding-left: 8px; }
 .lanehead .meta { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.lanehead .why-nothing { margin: 0; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slots { display: inline-flex; gap: 3px; }
 .slots span { width: 9px; height: 13px; border-radius: 3px; background: var(--line); }
 .slots span.on { background: var(--pc); }
