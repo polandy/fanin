@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const Pipeline = require('../../internal/api/web/pipeline.js');
 
 // The daemon delivers the stage (internal/api/attention.go); these fixtures spell it out.
-const STAGE = { needs_owner: 'owner', paused: 'owner', failed: 'owner', running: 'running', gating: 'gating', post_merge: 'merging', done: 'done', canceled: 'done' };
+const STAGE = { needs_owner: 'owner', paused: 'owner', failed: 'owner', running: 'running', gating: 'gating', post_merge: 'merging', done: 'done', canceled: 'done', backlog: 'backlog' };
 const task = (id, project, state, after = [], created = 0) => ({
   id, project, title: id, state, after, stage: STAGE[state] || 'queued', created_at: new Date(Date.UTC(2026, 10, 30, 12, created)).toISOString(),
 });
@@ -235,4 +235,22 @@ test('UI-R12 the large fixture fits every lane head into 900 px without scrollin
   const lastHead = L.lanes[L.lanes.length - 1];
   assert.ok(CHROME_H + lastHead.y + Pipeline.LANE_HEAD <= 900, `last lane head ends at ${CHROME_H + lastHead.y + Pipeline.LANE_HEAD}`);
   assert.ok(CHROME_H + L.H <= 900, `the pipeline is ${CHROME_H + L.H} px tall`);
+});
+
+test('CH-16 UI-R12 backlog is one folded row per project, never a column node, and unfolds on request', () => {
+  const tasks = [task('p1', 'p', 'backlog'), task('p2', 'p', 'backlog'), task('p3', 'p', 'queued')];
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  const fold = L.nodes.find((n) => n.fold === 'backlog');
+  assert.strictEqual(fold.count, 2);
+  assert.strictEqual(fold.id, Pipeline.BACKLOG_FOLD_ID + 'p');
+  assert.deepStrictEqual(L.nodes.filter((n) => !n.fold).map((n) => n.id), ['p3'], 'no backlog task is placed while folded');
+  assert.strictEqual(L.cols.find((c) => c.key === 'queued').count, 1, 'the queued count leaves the backlog out');
+  const open = Pipeline.layout(snapOf(['p'], tasks), { backlogOpen: new Set(['p']) });
+  assert.deepStrictEqual(open.nodes.filter((n) => !n.fold).map((n) => n.id).sort(), ['p1', 'p2', 'p3']);
+});
+
+test('CH-16 a project with only backlog still gets a lane', () => {
+  const L = Pipeline.layout(snapOf(['p'], [task('p1', 'p', 'backlog')]));
+  assert.strictEqual(L.lanes[0].compact, false);
+  assert.ok(L.nodes.some((n) => n.fold === 'backlog'));
 });
