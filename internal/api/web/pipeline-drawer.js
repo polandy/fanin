@@ -1,4 +1,10 @@
-'use strict';
+import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { pipePhone } from './pipeline-phone.js';
+import { review } from './pipeline-review.js';
+import { answerUI, confirmDisarm } from './confirm.js';
+import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionResumeTask } from './actions.js';
+import { tpOpen } from './taskpage.js';
+import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superseded, supersededNote } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
 
@@ -8,14 +14,17 @@ const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
 // PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
 const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
 
-let pipeSel = null;
+export let pipeSel = null;
 let pipeSaved = null;
-let pipeTasks = new Map();
+export let pipeTasks = new Map();
 
-const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// setPipeTasks is the one writer of pipeTasks, the tasks by id the views last drew.
+export function setPipeTasks(m) { pipeTasks = m; }
+
+export const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // pipeSelect opens the drawer on a node. The view is saved once, on open; the node scrolls into the uncovered part.
-function pipeSelect(id) {
+export function pipeSelect(id) {
   if (pipePhone()) { tpOpen(id); return; }
   const pipe = document.getElementById('pipe');
   if (pipeSel === null && pipe) {
@@ -91,7 +100,7 @@ function pipeNextQuestion(doneTask) {
 }
 
 // pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
-function pipeQuestion(q) {
+export function pipeQuestion(q) {
   if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
     const ok = await actionDo('answered', () => actionAnswer(q, text));
@@ -113,10 +122,10 @@ function pipeVerdict(t) {
 }
 
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
-function pipeNow(t, ps) {
+export function pipeNow(t, ps) {
   const byId = pipeTasks;
   const q = newestQuestion(t.id);
-  const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
+  const run = snapIndex().lastRunByTask.get(t.id);
   const parts = [];
   const acts = [];
   const dz = [];
@@ -175,7 +184,7 @@ function drawerStage(t) {
 }
 
 // pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
-function pipeStages(t) {
+export function pipeStages(t) {
   const at = DRAWER_STAGES.indexOf(drawerStage(t));
   const stuck = Pipeline.stageOf(t) === 'owner';
   const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
@@ -186,7 +195,7 @@ function pipeStages(t) {
 }
 
 // renderDrawer fills the drawer from the snapshot; a half-typed free-text answer lives in the draft store.
-function renderDrawer() {
+export function renderDrawer() {
   const drawer = document.getElementById('drawer');
   const pipe = document.getElementById('pipe');
   if (!PIPE_DRAWER_VIEWS.includes(route().view)) { pipeSel = null; pipeSaved = null; confirmDisarm(); }
@@ -206,7 +215,7 @@ function renderDrawer() {
     el('div', { class: 'dh' },
       el('div', { class: 'handle' }),
       el('div', { class: 'row' },
-        el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
+        el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
         el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : '')),
         el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×')),
       el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),

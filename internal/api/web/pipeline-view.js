@@ -1,24 +1,15 @@
-'use strict';
+import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
+import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
+import { needsItems } from './pipeline-review.js';
+import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
-const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
-const PIPE_STATE_LABEL = {
-  queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
-  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', backlog: 'backlog', asks: 'asks you',
-};
-const PIPE_STATE_COLOR = {
-  queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
-  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', backlog: 'done', asks: 'owner',
-};
-for (const r of Object.values(Pipeline.RED_KINDS)) {
-  PIPE_STATE_LABEL[r.state] = r.label;
-  PIPE_STATE_COLOR[r.state] = r.color;
-}
 
 // foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
-function foldSet(name) {
-  const key = PIPE_FOLD_KEY + name;
+export function foldSet(name) {
+  const key = 'fanin.pipeline.folds.' + name; // a literal: pipeline-phone calls this before this module's consts exist
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(key)) || []; } catch (e) { /* storage blocked or unreadable: start folded */ }
   const set = new Set(Array.isArray(saved) ? saved : []);
@@ -39,7 +30,7 @@ function slotsText(used, max) {
 }
 
 // slotsLabel is slotsText; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
-function slotsLabel(info, cls) {
+export function slotsLabel(info, cls) {
   const over = !!info.slots_note;
   return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, slotsText(info.slots_used || 0, info.max_parallel || 0));
 }
@@ -51,12 +42,12 @@ function pipeSvg(tag, attrs) {
 }
 
 // pipeSub is the one line under the title: why the task waits, or what it does.
-function pipeSub(t, ps, byId, blocks) {
-  const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
+export function pipeSub(t, ps, byId, blocks) {
+  const run = snapIndex().lastRunByTask.get(t.id);
   const g = t.gate_verdict;
   if (t.attention && t.attention.owner && t.attention.kind !== 'go') return t.attention.reason;
   if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
-  if (Pipeline.isGateRed(ps)) return PIPE_STATE_LABEL[ps] + (blocks ? ' · blocks ' + blocks : '');
+  if (Pipeline.isGateRed(ps)) return stateLabel(ps) + (blocks ? ' · blocks ' + blocks : '');
   if (ps === 'ready') return 'your go';
   if (t.state === 'gating') return g ? g.state : 'waiting for the gate';
   if (t.state === 'post_merge') return 'merge in flight';
@@ -88,9 +79,9 @@ function pipeNode(n, byId, doneTop) {
   if (t.id === pipeSel) cls.push('sel');
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
-    el('span', { class: 'pill', style: '--sc:var(--s-' + PIPE_STATE_COLOR[ps] + ');--sb:var(--s-' + PIPE_STATE_COLOR[ps] + '-bg)' }, PIPE_STATE_LABEL[ps] || ps),
+    el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
     t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
-  const named = ', ' + (PIPE_STATE_LABEL[ps] || ps) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
+  const named = ', ' + (stateLabel(ps)) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, named))];
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
@@ -148,10 +139,10 @@ function pipeEdge(e, pos) {
   return pipeSvg('path', { d, class: 'edge ' + e.cls, 'marker-end': 'url(#ah' + (e.cls ? '-' + e.cls : '') + ')', 'data-from': e.from, 'data-to': e.to });
 }
 
-function renderPipeline() {
+export function renderPipeline() {
   if (pipePhone()) return renderPipelinePhone();
   const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set });
-  pipeTasks = L.byId;
+  setPipeTasks(L.byId);
   const old = document.getElementById('pipe');
   const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
   if (L.nodes.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
