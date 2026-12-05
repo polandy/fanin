@@ -51,7 +51,7 @@ func TestStmtCache(t *testing.T) {
 
 	t.Run("SQ-1_a_query_run_again_while_its_rows_are_open_reads_both", func(t *testing.T) {
 		s := open(t)
-		err := s.inTx(ctx, func(tx *sql.Tx) error {
+		err := s.inTx(ctx, named("test"), func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx, three)
 			if err != nil {
 				return err

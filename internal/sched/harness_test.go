@@ -140,6 +140,9 @@ type harness struct {
 	onViolation func(string)
 	// snap is the store state at the loop's previous wait.
 	snap *timerSnap
+	// storeOpts are added to each reopen of the store; faults, when set, is the write fault the store's hook injects.
+	storeOpts []store.Option
+	faults    *faultState
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
@@ -231,14 +234,22 @@ func (h *harness) stop() {
 	h.cancel = nil
 }
 
-// settle waits until the loop is about to block once more.
+// settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
 func (h *harness) settle() {
 	h.t.Helper()
+	h.faults.unwindOnCrash()
 	select {
 	case <-h.waiting:
 	case err := <-h.done:
+		if h.faults.exitedOn(err) {
+			h.done <- err
+			h.faults.unwindOnCrash()
+		}
 		h.t.Fatalf("Run returned early: %v", err)
+	case <-h.faults.crashCh():
+		h.faults.unwindOnCrash()
 	}
+	h.faults.retryHeld(h)
 }
 
 // until lets the loop step until cond holds.
@@ -309,7 +320,13 @@ func (h *harness) quiet() {
 
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {
 	h.t.Helper()
-	if err := h.st.Transition(h.t.Context(), fn); err != nil {
+	if err := h.st.Transition(h.t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		if err := fn(ctx, tx); err != nil {
+			return err
+		}
+		h.faults.ownWrite()
+		return nil
+	}); err != nil {
 		h.t.Fatal(err)
 	}
 }

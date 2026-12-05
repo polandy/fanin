@@ -67,3 +67,19 @@
 - After a backup, `fanin backup --keep N` (default 7, at least 1) deletes all but the newest N files named
   `fanin-<UTC timestamp>.db` in the directory; every other file is left alone.
 - Source: `docs/user/operation.md`. Test: `cmd/fanin/cmd_backup_test.go`. Mark: CHANGES (new).
+
+**SQ-14**
+- The test-only option `WithWriteHook` calls its hook before each write transaction commits, with the running write
+  count and the op (the store method; a transition lists its event types). An error from the hook rolls the whole
+  transaction back and is returned to the caller.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/writehook_test.go`. Mark: CHANGES (new).
+
+**SQ-15**
+- `storetest.FailAt(n, err)` fails write n only; `storetest.CrashAt(n)` fails write n and every later one with
+  `storetest.ErrCrash`, which the scheduler harness takes as a crash.
+- Source: `docs/dev/spec/quality.md`. Test: `internal/storetest/storetest_test.go`. Mark: CHANGES (new).
+
+**SQ-16**
+- fanind opens its store without a write hook; no non-test source outside the store and `storetest` names
+  `WithWriteHook` or imports `storetest`.
+- Source: `docs/dev/spec/store.md`. Test: `cmd/fanind/storeopts_test.go`. Mark: CHANGES (new).
