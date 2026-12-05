@@ -730,6 +730,7 @@ func TestPRRed(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		for n := 1; n <= 3; n++ {
+			r.f.answer(headed(redPR(), fmt.Sprintf("run%d", n)))
 			for i := 1; i <= testBudgets.FixRoundsPerRun; i++ {
 				text := r.redRound(run, i)
 				if !strings.Contains(text, "#42 RED: failed: ci failure") {

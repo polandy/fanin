@@ -197,10 +197,11 @@ func onlyHeadChecks(p config.Project, red []string) bool {
 }
 
 // setCIHold opens the ci hold of the red base head sha on fix, or on a new fix task when fix is empty, in one
-// transaction.
+// transaction; it returns the fix task the hold points at.
 func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, sha string,
-	fix model.TaskID) error {
+	fix model.TaskID) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
+	held := fix
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		id := fix
 		if id == "" {
@@ -215,12 +216,13 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 		}
 		_, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
 			BaseSHA: sha})
+		held = id
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
+		return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
 	}
-	return nil
+	return held, nil
 }
 
 // liftGreen lifts ci hold h on the green base head sha (SCENARIOS MG-8).

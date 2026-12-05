@@ -240,6 +240,11 @@ A hold stops a task or project until the owner lifts it; `fanin status` lists th
 their ids, and the Needs you list of the web UI shows them with a Lift button. Fix the cause the hold names, then
 `fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
 
+A run that reports the same PR head with the same red check as an earlier run gets no successor. If the base branch
+fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
+is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
+the owner is asked. Queueing a second fix task for the same base and checks is refused with the first task's id.
+
 A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
 trailer) heals itself: the fix task lands a commit of its own, such as a dated docs note, and its green PR merges under
 the hold. If it reports `nothing` instead, the next PR that is green on every gate merges under the hold, and the hold

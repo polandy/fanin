@@ -38,7 +38,11 @@ type GateVerdict struct {
 	PR    int    `json:"pr"`
 	Repo  string `json:"repo,omitempty"`
 	// Head is the PR head commit the verdict is for.
-	Head    string `json:"head,omitempty"`
+	Head string `json:"head,omitempty"`
+	// Red names the failed checks of a red verdict whose only cause is CI.
+	Red []string `json:"red,omitempty"`
+	// Repeat marks the verdict that decided a repeated red check on one head (SCENARIOS GH-32).
+	Repeat  bool   `json:"repeat,omitempty"`
 	Summary string `json:"summary"`
 	// Reviewer is the review context that passed, empty when the gate names none.
 	Reviewer string    `json:"reviewer,omitempty"`
