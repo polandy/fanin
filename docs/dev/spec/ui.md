@@ -1,7 +1,7 @@
 # Web UI
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
-Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16 and UI-R07 (pipeline, confirmation), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
+Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16, UI-R07 and UI-R15 (pipeline, confirmation, waiting reasons), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
 Planned: the start splash ([web-splash](web-splash.md)); the terminal client is [tui](tui.md).
 
 ## Delivery
@@ -168,6 +168,7 @@ every event type, the script order (UI-R05).
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
+`scripts/render/waiting.test.js`: a queued task shows `waiting.short` in its row and `waiting.text` in the drawer, the lane head shows `why_nothing`, and "Starts on the next tick" appears only for a task without a reason (UI-R15).
 `scripts/render/review.test.js`: review mode in a real browser against a stub daemon: queue order and count, auto-advance after an action, later and the end state, items resolved elsewhere and appended, keys, swipe, exact view restore (UI-15).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx

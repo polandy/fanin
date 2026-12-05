@@ -1621,6 +1621,9 @@ components:
         error:
           type: string
           description: 'Error says why the project''s config could not be read.'
+        why_nothing:
+          type: string
+          description: 'WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).'
     Decision:
       type: object
       description: >-
@@ -1967,6 +1970,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        waiting:
+          $ref: '#/components/schemas/Waiting'
+          description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'
     TaskDetail:
       type: object
       description: >-
@@ -2164,6 +2170,23 @@ components:
         session:
           type: boolean
           description: 'Session is true when the request is signed in by the session cookie, so sign-out applies.'
+    Waiting:
+      type: object
+      description: >-
+        Waiting is the reason one queued task waits (SCENARIOS UI-R15).
+      required: [kind, short, text]
+      properties:
+        kind:
+          type: string
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question or fix_lane.'
+        short:
+          type: string
+          description: 'Short is the line of a row; Text is the full sentence of the detail.'
+        text:
+          type: string
+        root:
+          type: string
+          description: 'Root is the task a chain member finally waits for; empty for the other kinds.'
     Worker:
       type: object
       description: >-

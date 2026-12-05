@@ -98,6 +98,8 @@ type Task struct {
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
+	Waiting *Waiting `json:"waiting,omitempty"`
 }
 
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
@@ -281,6 +283,8 @@ type ProjectInfo struct {
 	ColorSource string `json:"color_source"`
 	// Error says why the project's config could not be read.
 	Error string `json:"error,omitempty"`
+	// WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).
+	WhyNothing string `json:"why_nothing,omitempty"`
 }
 
 // Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.

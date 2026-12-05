@@ -41,6 +41,8 @@ type Skip struct {
 	Detail string
 	// Action is what the owner can do about it.
 	Action string
+	// Wait is the active PR a SkipActivePR waits behind.
+	Wait OpenPR
 }
 
 // LivenessInput is what Liveness reads about one project right after dispatch.
@@ -98,7 +100,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 	case !adm.Admit:
 		o := adm.Wait
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: ReasonSelf, Event: "merge of PR " + o.Label(),
-			Live: o.Class == ClassActive, Detail: adm.Reason(),
+			Live: o.Class == ClassActive, Detail: adm.Reason(), Wait: o,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	for _, h := range in.Holds {
