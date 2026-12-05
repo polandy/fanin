@@ -87,6 +87,10 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	d := wire.TaskDetail{Task: taskDTO(t), Runs: make([]wire.Run, 0, len(runs)),
 		Questions: make([]wire.Question, 0, len(questions)), Verdicts: []wire.Event{},
 		Events: make([]wire.Event, 0, len(events))}
+	d.Task.Title = wholeTitle(d.Task.Title, t.Prompt)
+	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
+		return wire.TaskDetail{}, err
+	}
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]
@@ -121,4 +125,13 @@ func capTail(tail string) (string, bool) {
 		cut = cut[1:]
 	}
 	return cut, true
+}
+
+// wholeTitle is the first line of prompt when intake cut title from it, else title; the detail never shows a cut title.
+func wholeTitle(title, prompt string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	if title != "" && strings.HasPrefix(line, title) {
+		return line
+	}
+	return title
 }

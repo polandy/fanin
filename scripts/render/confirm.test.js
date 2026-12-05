@@ -157,21 +157,21 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('phone: the sheet confirms go, cancel and lift from its pinned footer; cancel is not beside Resume', async () => {
+  await t.test('phone: the task page confirms go, cancel and lift from its Now box; cancel is not beside Resume', async () => {
     for (const [id, button, spec] of [
-      ['rdy', '.sheet-acts button.go', { label: 'Go', armed: 'Confirm go', url: '/api/v1/tasks/rdy/go' }],
-      ['bad', '.body button.danger', { label: 'Cancel task', armed: 'Confirm cancel', url: '/api/v1/tasks/bad/cancel' }],
-      ['fix', '.sheet-acts button.lift', { label: 'Lift hold · 3 tasks start', armed: 'Confirm lift', url: '/api/v1/holds/h1/lift' }],
+      ['rdy', '.now .acts button.go', { label: 'Go', armed: 'Confirm go', url: '/api/v1/tasks/rdy/go' }],
+      ['bad', '.now button.danger', { label: 'Cancel task', armed: 'Confirm cancel', url: '/api/v1/tasks/bad/cancel' }],
+      ['fix', '.now .acts button.lift', { label: 'Lift hold · 3 tasks start', armed: 'Confirm lift', url: '/api/v1/holds/h1/lift' }],
     ]) {
       const { context, page } = await open(browser, daemon, { viewport: PHONE, ...TOUCH });
       try {
         await page.locator(`.mrow[data-id="${id}"] button`).tap();
-        await page.locator('#drawer .now').waitFor();
+        await page.locator('#taskpage[data-ready] .now').waitFor();
         if (id === 'bad') {
-          assert.strictEqual(await page.locator('#drawer .sheet-acts button.resume').count(), 1);
-          assert.strictEqual(await page.locator('#drawer .sheet-acts button.danger').count(), 0, 'cancel never sits next to resume');
+          assert.strictEqual(await page.locator('#taskpage .now .acts button.resume').count(), 1);
+          assert.strictEqual(await page.locator('#taskpage .now .acts button.danger').count(), 0, 'cancel never sits next to resume');
         }
-        await confirms(page, daemon, page.locator('#drawer ' + button), spec);
+        await confirms(page, daemon, page.locator('#taskpage ' + button), spec);
       } finally { await context.close(); }
     }
   });
@@ -231,8 +231,8 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
 
   await t.test('touch: an option is a radio, the recommended one is preselected, and a tap sends nothing until Send', async () => {
     const where = {
-      sheet: { hash: '#pipeline', ready: '.mproj', scope: '#drawer', send: '.sheet-acts .send',
-        open: (page) => page.locator('.mrow[data-id="ask1"] button').tap() },
+      sheet: { hash: '#pipeline', ready: '.mproj', scope: '#taskpage', send: '.now .acts .send',
+        open: async (page) => { await page.locator('.mrow[data-id="ask1"] button').tap(); await page.locator('#taskpage[data-ready] .now').waitFor(); } },
       review: { hash: '#pipeline', ready: '.mproj', scope: '#review', send: '.rmain .send',
         open: async (page) => { await openReview(page); await page.keyboard.press('j'); } },
     };
@@ -257,12 +257,13 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
     }
   });
 
-  await t.test('touch: after sending, the sheet goes straight to the next open question', async () => {
+  await t.test('touch: after sending, the page stays on its task and the answered question is gone', async () => {
     const { context, page } = await open(browser, daemon, { viewport: PHONE, ...TOUCH });
     try {
       await page.locator('.mrow[data-id="ask2"] button').tap();
-      await Promise.all([posted(page), page.locator('#drawer .sheet-acts .send').tap()]);
-      await page.waitForFunction(() => /Task ask1/.test(document.querySelector('#drawer h2').textContent));
+      await Promise.all([posted(page), page.locator('#taskpage .now .acts .send').tap()]);
+      await page.waitForFunction(() => !document.querySelector('#taskpage .now .acts .send'));
+      assert.strictEqual(await page.evaluate(() => location.hash), '#task/ask2');
     } finally { await context.close(); }
   });
 
@@ -281,9 +282,9 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       assert.ok(btn.h >= TOUCH_MIN, `the button is ${btn.h} px high`);
       assert.ok(btn.right < 24, 'the button sits on the right');
       await page.locator('.mrow[data-id="ask1"] .mt').tap();
-      assert.ok(await page.locator('#drawer').isHidden(), 'the row text is no control');
+      assert.strictEqual(await page.evaluate(() => location.hash), '#pipeline', 'the row text is no control');
       await page.locator('.mrow[data-id="ask1"] button').tap();
-      await page.locator('#drawer:not([hidden])').waitFor();
+      await page.locator('#taskpage[data-ready]').waitFor();
       assert.deepStrictEqual(daemon.posts, []);
     } finally { await context.close(); }
   });
