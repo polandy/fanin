@@ -53,5 +53,5 @@ test('UI-R11 indexSnapshot builds the task and last-run maps in one pass', async
 
 test('UI-R11 index.html loads one module and no classic script', () => {
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  assert.deepStrictEqual([...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]), ['<script type="module" src="app.js">']);
+  assert.deepStrictEqual([...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]), ['<script type="module" src="app.js">']);
 });
