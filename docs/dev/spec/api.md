@@ -197,6 +197,16 @@ and their workers; the daemon adds the load from the config and the store, so no
 - Any unreadable store answer is a 500 `internal` with only the error body, never part of the task.
 - Lists are `[]`, never `null`: a task without runs answers `"runs": []`.
 
+## Waiting reasons (SCENARIOS UI-R15)
+
+`wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
+`kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane` or
+`slots_busy`, checked in that order. `short` is the line of a row, `text` the full sentence, `root` the task a chain
+member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
+project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
+`model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the
+fix lane, the slots), never in a client.
+
 ## Gate verdict and PR link
 
 `wire.Task` (snapshot `tasks`, `GET /api/v1/tasks`) `wire.BoardReady` and `wire.BoardGate` carry the task's latest gate verdict as

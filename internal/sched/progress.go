@@ -201,7 +201,7 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 		gateKind := gateTimer(tm.Kind)
 		switch {
 		case gateKind && t.State != model.TaskGating && s.busy[t.ID] == turnIdle,
-			!gateKind && (!live || g.run.State == model.RunReported):
+			!gateKind && (!live || (g.run.State == model.RunReported && tm.Kind != TimerHeadRetry)):
 			g.stale = append(g.stale, tm)
 		default:
 			kept = append(kept, tm)

@@ -1,0 +1,66 @@
+package model
+
+// BlockerClass says what a blocker of a review asks for (SCENARIOS OC-23).
+type BlockerClass string
+
+// The blocker classes.
+const (
+	// BlockerMustFix is a defect the worker fixes before the PR merges.
+	BlockerMustFix BlockerClass = "must-fix"
+	// BlockerFollowUp is real but outside this PR: it becomes a queued task and does not block the merge.
+	BlockerFollowUp BlockerClass = "follow-up"
+	// BlockerOwnerDecision needs the owner: it parks the PR with one question.
+	BlockerOwnerDecision BlockerClass = "owner-decision"
+	// BlockerCritical is a security, data loss or access control defect.
+	BlockerCritical BlockerClass = "critical"
+)
+
+// AllBlockerClasses lists every BlockerClass.
+var AllBlockerClasses = []BlockerClass{BlockerMustFix, BlockerFollowUp, BlockerOwnerDecision, BlockerCritical}
+
+// Blocking reports whether an open blocker of class c keeps the PR from merging through a worker fix: the open
+// must-fix and critical blockers are the set the progress budget counts.
+func (c BlockerClass) Blocking() bool { return c == BlockerMustFix || c == BlockerCritical }
+
+// BlockerStatus is whether a blocker still stands.
+type BlockerStatus string
+
+// The blocker statuses.
+const (
+	BlockerOpen BlockerStatus = "open"
+	BlockerDone BlockerStatus = "done"
+)
+
+// AllBlockerStatuses lists every BlockerStatus.
+var AllBlockerStatuses = []BlockerStatus{BlockerOpen, BlockerDone}
+
+// Blocker is one entry of a PR's blocker ledger; its JSON form is the element of a review's blocker block.
+type Blocker struct {
+	// ID is stable across the rounds of one PR.
+	ID    string       `json:"id"`
+	Class BlockerClass `json:"class"`
+	// Summary is one line on what is wrong.
+	Summary string `json:"summary"`
+	// Evidence is a file:line, a quoted project rule or a concrete failure.
+	Evidence string `json:"evidence"`
+	// Acceptance says when the blocker counts as done.
+	Acceptance string        `json:"acceptance"`
+	Status     BlockerStatus `json:"status"`
+	// InFixDiff says a blocker first raised after round 1 lies in the diff of the fix.
+	InFixDiff bool `json:"in_fix_diff,omitempty"`
+	// RuleQuote is the written project rule a blocker first raised after round 1 quotes.
+	RuleQuote string `json:"rule_quote,omitempty"`
+	// Round is the review round that raised the blocker; the ledger sets it.
+	Round int `json:"-"`
+}
+
+// Open reports whether the blocker still stands.
+func (b Blocker) Open() bool { return b.Status == BlockerOpen }
+
+// BlockerProgress is the review budget state of one PR.
+type BlockerProgress struct {
+	// Rounds counts the review rounds posted on the PR.
+	Rounds int
+	// Stalled counts the consecutive rounds whose open blocking set did not shrink.
+	Stalled int
+}

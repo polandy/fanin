@@ -43,8 +43,10 @@ type fakeReviewer struct {
 	findings []model.Finding
 	// verdict is what every review that posts returns; empty is ready.
 	verdict model.ReviewVerdict
-	hold    chan struct{}
-	held    chan struct{}
+	// blockers are the blockers the i-th review returns; a review past the list returns none.
+	blockers [][]model.Blocker
+	hold     chan struct{}
+	held     chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
@@ -77,7 +79,11 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	if verdict == "" {
 		verdict = model.ReviewReady
 	}
-	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings}, nil
+	var blockers []model.Blocker
+	if i < len(r.blockers) {
+		blockers = r.blockers[i]
+	}
+	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers}, nil
 }
 
 func (r *fakeReviewer) askedFor() []string {

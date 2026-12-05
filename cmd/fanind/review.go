@@ -57,9 +57,13 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
 	}
+	ledger, err := prLedger(ctx, r.st, p.Name, pr)
+	if err != nil {
+		return sched.ReviewOutcome{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
 		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
-		Waivers: waivers})
+		Ledger: ledger, Waivers: waivers})
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -67,7 +71,8 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if res.Verdict == review.Ready {
 		verdict = model.ReviewReady
 	}
-	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings}, nil
+	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
+		Blockers: res.Blockers}, nil
 }
 
 // reviewConfig maps the project's review settings and review_checks to the review's config.
@@ -111,4 +116,13 @@ func taskWaivers(ctx context.Context, st *store.Store, id model.TaskID) ([]revie
 		}
 	}
 	return ws, nil
+}
+
+// prLedger is the blocker ledger of a PR from earlier rounds; a nil store has none.
+func prLedger(ctx context.Context, st *store.Store, project string, pr int) ([]model.Blocker, error) {
+	if st == nil {
+		return nil, nil
+	}
+	l, _, err := st.BlockerLedger(ctx, project, pr)
+	return l, err
 }
