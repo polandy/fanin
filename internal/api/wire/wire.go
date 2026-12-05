@@ -199,6 +199,8 @@ type Question struct {
 	Options   []Option `json:"options"`
 	// Recommended is the number of the recommended option, counted from 1 like an answer's option number.
 	Recommended int `json:"recommended"`
+	// WidenPaths are the globs a scope question's widen option adds to allowed_paths (SCENARIOS SC-3).
+	WidenPaths []string `json:"widen_paths,omitempty"`
 	// TaskRevision is the task's revision when the question was asked; an answer names it.
 	TaskRevision int64     `json:"task_revision"`
 	AskedAt      time.Time `json:"asked_at"`

@@ -538,6 +538,41 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/scope:
+    post:
+      summary: Add globs to a live task's allowed_paths and post fanin/scope again on its PR head
+      operationId: post_tasks_id_scope
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopeRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/expedite:
     post:
       summary: Start a queued or paused task at once through the fix lane
@@ -1773,6 +1808,19 @@ components:
       properties:
         priority:
           type: string
+    ScopeRequest:
+      type: object
+      description: >-
+        ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the globs to add to the task's allowed_paths (SCENARIOS
+        SC-3).
+      required: [add]
+      properties:
+        add:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
     ProjectInfo:
       type: object
       description: >-
@@ -1897,6 +1945,11 @@ components:
           type: string
         allow_text:
           type: boolean
+        widen_paths:
+          type: array
+          items:
+            type: string
+          description: The globs a scope question's widen option adds to allowed_paths (SCENARIOS SC-3).
         question:
           type: string
         options:

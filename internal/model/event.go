@@ -41,7 +41,9 @@ const (
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
-	EventTaskExpedited  EventType = "task_expedited"
+	EventTaskExpedited EventType = "task_expedited"
+	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
+	EventScopeWidened   EventType = "scope_widened"
 	EventGateRetried    EventType = "gate_retried"
 	EventTaskMarkedDone EventType = "task_marked_done"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
@@ -117,7 +119,7 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
-	EventDecisionReviewed, EventArbiterRuled,
+	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

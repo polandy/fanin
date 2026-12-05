@@ -3,11 +3,13 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -331,5 +333,43 @@ func TestToolQuestionsCloseWithTheirRun(t *testing.T) {
 		if q, err := s.Question(ctx, id); err != nil || q.Answer != "" {
 			t.Errorf("question %s = %+v %v, want still open", id, q, err)
 		}
+	}
+}
+
+func TestWidenedScopeSurvivesRestart(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	s, err := Open(ctx, path, clock.NewManual(t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	createTasks(t, s, "t1")
+	paths := []string{"internal/scope/", "docs/dev/"}
+	var id string
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.SetTaskAllowedPaths(ctx, "t1", paths); err != nil {
+			return err
+		}
+		q := question("t1")
+		q.Kind, q.WidenPaths = model.QuestionScope, []string{"cmd/**"}
+		q.Options = []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}
+		id, err = tx.AskQuestion(ctx, q)
+		return err
+	})
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(ctx, path, clock.NewManual(t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	task, err := s.Task(ctx, "t1")
+	if err != nil || !cmp.Equal(task.AllowedPaths, paths) {
+		t.Errorf("SC-3 allowed_paths after restart = %v %v, want %v", task.AllowedPaths, err, paths)
+	}
+	q, err := s.Question(ctx, id)
+	if err != nil || q.Kind != model.QuestionScope || !cmp.Equal(q.WidenPaths, []string{"cmd/**"}) {
+		t.Errorf("SC-3 question after restart = %+v %v, want the scope question with cmd/**", q, err)
 	}
 }

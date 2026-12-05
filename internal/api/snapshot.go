@@ -355,7 +355,7 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 	}
 	return wire.Question{ID: q.ID, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
 		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended + 1,
-		TaskRevision: q.TaskRevision, AskedAt: q.AskedAt}
+		WidenPaths: q.WidenPaths, TaskRevision: q.TaskRevision, AskedAt: q.AskedAt}
 }
 
 func holdDTO(h model.Hold) wire.Hold {

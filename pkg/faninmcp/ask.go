@@ -36,6 +36,7 @@ type Ask struct {
 	Recommended int         `json:"recommended" jsonschema:"the number of the recommended option, counted from 1"`
 	Class       string      `json:"class,omitempty" jsonschema:"the owner-only class of this question; leave it out for any other question and use fanin_decide"`
 	AllowText   bool        `json:"allow_text,omitempty" jsonschema:"true lets the owner answer in free text instead of picking an option"`
+	WidenPaths  []string    `json:"widen_paths,omitempty" jsonschema:"scope question: the globs to add to allowed_paths; needs an option labelled Widen allowed_paths, which applies them"`
 }
 
 // AskAnswer is fanind's answer to an ask call.
