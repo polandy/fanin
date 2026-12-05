@@ -14,6 +14,6 @@ func TestUI17LinkMatchesRouter(t *testing.T) {
 	}
 	form := strings.TrimPrefix(taskPath, "/#")
 	if !strings.Contains(string(src), "'"+form+"'") {
-		t.Errorf("app.js route() lacks the hash prefix %q of the notifier link %q; the link would open the inbox", form, taskPath)
+		t.Errorf("app.js route() lacks the hash prefix %q of the notifier link %q; the link would open the start page", form, taskPath)
 	}
 }

@@ -20,21 +20,11 @@ const Pipeline = (() => {
   const LANE_PAD = 16;
   const NODE_INSET = 12;
   const DEPTH_INDENT = 18;
-  const OWNER_STATES = ['needs_owner', 'paused', 'failed'];
-  const STUCK_STATES = ['needs_owner', 'paused', 'failed'];
   const DEAD_STATES = ['failed', 'canceled'];
-  const SLOT_STATES = ['running', 'gating', 'needs_owner', 'post_merge'];
   const FOLD_ID = 'fold:';
 
-  function stageOf(task) {
-    if (task.decision && task.state !== 'done') return 'owner';
-    if (task.state === 'done' || task.state === 'canceled') return 'done';
-    if (task.state === 'post_merge') return 'merging';
-    if (task.state === 'gating') return 'gating';
-    if (task.state === 'running') return 'running';
-    if (OWNER_STATES.includes(task.state)) return 'owner';
-    return 'queued';
-  }
+  // stageOf is the column the daemon put the task in (task.stage); the browser only reads it.
+  const stageOf = (task) => task.stage || STAGES[0];
 
   const stageIdx = (task) => STAGES.indexOf(stageOf(task));
 
@@ -45,11 +35,9 @@ const Pipeline = (() => {
     const done = new Map();
     for (const b of snap.board || []) {
       done.set(b.project, { count: b.done.count, ids: [] });
-      // An open decision task is the owner's to take, whatever its state (board.decisions).
-      for (const d of b.decisions || []) if (byId.has(d.id)) byId.get(d.id).decision = true;
       for (const t of b.done.newest || []) {
         if (byId.has(t.id)) continue;
-        byId.set(t.id, { ...t, project: b.project, after: [], state: 'done' });
+        byId.set(t.id, { ...t, project: b.project, after: [], state: 'done', stage: DONE_STAGE });
         done.get(b.project).ids.push(t.id);
       }
     }
@@ -59,15 +47,13 @@ const Pipeline = (() => {
   // pillState is the state shown on the node: blocked, ready for go and CI red refine queued and gating.
   function pillState(task, byId) {
     if (task.state === 'queued' && task.after.some((a) => byId.has(a) && stageOf(byId.get(a)) !== DONE_STAGE)) return 'blocked';
-    const g = task.gate_verdict;
-    if (task.state === 'gating' && g) {
-      if (g.state === 'red') return 'fixing';
-      if (g.ready) return 'ready';
-    }
+    const kind = task.attention && task.attention.kind;
+    if (kind === 'ci_red') return 'fixing';
+    if (kind === 'go') return 'ready';
     return task.state;
   }
 
-  const isStuck = (task) => STUCK_STATES.includes(task.state);
+  const isStuck = (task) => stageOf(task) === 'owner';
 
   // openDownstream lists the open tasks that transitively wait on id.
   function openDownstream(id, byId) {
@@ -194,7 +180,7 @@ const Pipeline = (() => {
     return { W, H: y, cols, lanes, nodes, edges, byId };
   }
 
-  return { COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, SLOT_STATES, FOLD_ID,
+  return { COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, FOLD_ID,
     stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 

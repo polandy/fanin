@@ -4,8 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Pipeline = require('../../internal/api/web/pipeline.js');
 
+// The daemon delivers the stage (internal/api/attention.go); these fixtures spell it out.
+const STAGE = { needs_owner: 'owner', paused: 'owner', failed: 'owner', running: 'running', gating: 'gating', post_merge: 'merging', done: 'done', canceled: 'done' };
 const task = (id, project, state, after = [], created = 0) => ({
-  id, project, title: id, state, after, created_at: new Date(Date.UTC(2026, 10, 30, 12, created)).toISOString(),
+  id, project, title: id, state, after, stage: STAGE[state] || 'queued', created_at: new Date(Date.UTC(2026, 10, 30, 12, created)).toISOString(),
 });
 const board = (project, count, ids = []) => ({ project, done: { count, newest: ids.map((id) => ({ id, title: id, state: 'done' })) } });
 const snapOf = (projects, tasks, boards = []) => ({
@@ -17,14 +19,9 @@ test('UI-12 the columns run queued, needs you, running, gating, merging, done', 
   assert.deepStrictEqual(Pipeline.COLUMNS.map((c) => c.label), ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done']);
 });
 
-test('UI-12 every state lands in one column', () => {
-  const cases = {
-    queued: 'queued', needs_owner: 'owner', paused: 'owner', failed: 'owner', running: 'running',
-    gating: 'gating', post_merge: 'merging', done: 'done', canceled: 'done',
-  };
-  for (const [state, col] of Object.entries(cases)) {
-    assert.strictEqual(Pipeline.stageOf({ state }), col, state);
-  }
+// The state-to-column rules live in Go (internal/api/attention_test.go, UI-R13); the browser reads the stage.
+test('UI-12 a task lands in the column its stage names', () => {
+  for (const col of Pipeline.STAGES) assert.strictEqual(Pipeline.stageOf({ state: 'x', stage: col }), col, col);
 });
 
 test('UI-12 one lane per project in snapshot order, a project with nothing has none', () => {
@@ -121,8 +118,8 @@ test('UI-12 a project with only done tasks keeps its lane with the toggle', () =
 });
 
 test('UI-12 gating shows ready for go and CI red; an empty snapshot lays out nothing', () => {
-  const ready = { ...task('r', 'p', 'gating'), gate_verdict: { state: 'green', ready: true } };
-  const red = { ...task('x', 'p', 'gating'), gate_verdict: { state: 'red', ready: false } };
+  const ready = { ...task('r', 'p', 'gating'), gate_verdict: { state: 'green', ready: true }, attention: { kind: 'go', owner: true } };
+  const red = { ...task('x', 'p', 'gating'), gate_verdict: { state: 'red', ready: false }, attention: { kind: 'ci_red', owner: false } };
   const L = Pipeline.layout(snapOf(['p'], [ready, red]));
   assert.strictEqual(Pipeline.pillState(L.byId.get('r'), L.byId), 'ready');
   assert.strictEqual(Pipeline.pillState(L.byId.get('x'), L.byId), 'fixing');
@@ -135,7 +132,7 @@ test('UI-12 a dependency cycle still lays out', () => {
   assert.strictEqual(L.nodes.length, 2);
 });
 
-test('UI-12 an open decision task sits in needs you', () => {
-  const s = snapOf(['p'], [task('d', 'p', 'queued')], [{ project: 'p', done: { count: 0, newest: [] }, decisions: [{ id: 'd' }] }]);
+test('UI-12 a task the daemon staged as owner sits in needs you', () => {
+  const s = snapOf(['p'], [{ ...task('d', 'p', 'queued'), stage: 'owner' }]);
   assert.strictEqual(nodeOf(Pipeline.layout(s), 'd').col, 'owner');
 });

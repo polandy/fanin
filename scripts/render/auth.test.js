@@ -12,8 +12,11 @@ const stubDaemon = (whoami) => startDaemon({
   whoami,
 });
 
-// answerNo clicks the inbox's "no" option.
-const answerNo = (page) => page.locator('#main button', { hasText: ') no' }).click();
+// answerNo opens the review pass and clicks its "no" option.
+const answerNo = async (page) => {
+  await page.locator('#needs-btn').click();
+  await page.locator('#review button', { hasText: ') no' }).click();
+};
 
 test('UI-R06 the page signs in through OIDC', async (t) => {
   const browser = await chromium.launch();
@@ -21,7 +24,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
 
   await t.test('the header shows the user and sign-out; there is no prompt and no token in the tab', async () => {
     const daemon = await stubDaemon(OIDC_USER);
-    const { context, page, errors } = await openPage(browser, daemon.base, { hash: '#inbox' });
+    const { context, page, errors } = await openPage(browser, daemon.base, { hash: '#pipeline' });
     try {
       const prompts = [];
       page.on('dialog', async (d) => { prompts.push(d.message()); await d.dismiss(); });
@@ -39,7 +42,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
 
   await t.test('sign-out posts to the daemon and reloads', async () => {
     const daemon = await stubDaemon(OIDC_USER);
-    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox' });
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#pipeline' });
     try {
       await page.locator('#signout:not([hidden])').waitFor();
       await Promise.all([page.waitForNavigation(), page.locator('#signout').click()]);
@@ -50,23 +53,23 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
   await t.test('an expired session leads to sign-in and back to the exact route', async () => {
     const daemon = await stubDaemon(OIDC_USER);
     daemon.state.signedIn = false;
-    const { context, page } = await openPage(browser, daemon.base, { hash: '#board' });
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#pipeline' });
     try {
-      assert.deepStrictEqual(daemon.logins, ['/#board']);
-      assert.ok(page.url().endsWith('/#board'), page.url());
+      assert.deepStrictEqual(daemon.logins, ['/#pipeline']);
+      assert.ok(page.url().endsWith('/#pipeline'), page.url());
       assert.strictEqual(await page.locator('#notice').isHidden(), true);
     } finally { await context.close(); daemon.close(); }
   });
 
   await t.test('a 401 during an action signs in and repeats the action once', async () => {
     const daemon = await stubDaemon(OIDC_USER);
-    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox' });
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#pipeline' });
     try {
       daemon.state.signedIn = false;
       const done = page.waitForResponse((r) => r.request().method() === 'POST' && r.status() === 200);
       await answerNo(page);
       await done;
-      assert.deepStrictEqual(daemon.logins, ['/#inbox']);
+      assert.deepStrictEqual(daemon.logins, ['/#pipeline']);
       assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/tasks/ask/answer', '/api/v1/tasks/ask/answer']);
       assert.deepStrictEqual(daemon.posts[1].body, daemon.posts[0].body);
     } finally { await context.close(); daemon.close(); }
@@ -76,7 +79,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
     const daemon = await stubDaemon(OIDC_USER);
     daemon.state.signedIn = false;
     daemon.state.loginSignsIn = false;
-    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox', ready: '#notice:not([hidden])' });
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#pipeline', ready: '#notice:not([hidden])' });
     try {
       assert.match(await page.locator('#notice').innerText(), /still refuses/);
       assert.strictEqual(daemon.logins.length, 1);
@@ -86,7 +89,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
   await t.test('without a configured sign-in a 401 says so and stays put', async () => {
     const daemon = await stubDaemon({});
     daemon.state.signedIn = false;
-    const { context, page } = await openPage(browser, daemon.base, { hash: '#inbox', ready: '#notice:not([hidden])' });
+    const { context, page } = await openPage(browser, daemon.base, { hash: '#pipeline', ready: '#notice:not([hidden])' });
     try {
       assert.match(await page.locator('#notice').innerText(), /no sign-in configured/);
       assert.deepStrictEqual(daemon.logins, []);

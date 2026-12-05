@@ -10,7 +10,9 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['inbox', 'board', 'pipeline', 'hosts'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts'];
+// REDIRECTS are the retired views and where their bookmarks land.
+const REDIRECTS = ['inbox', 'board'];
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
 
@@ -186,12 +188,6 @@ async function post(path, body, errorKey) {
   return false;
 }
 
-// answer sends the question and task revision the card shows, so the daemon refuses it once they are stale.
-function answer(q, text) {
-  return post('/tasks/' + encodeURIComponent(q.task_id) + '/answer',
-    { answer: text, question_id: q.id, revision: q.task_revision }, q.id);
-}
-
 async function refresh() {
   try {
     const resp = await fetch(API + '/snapshot');
@@ -243,9 +239,16 @@ const EVENT_TYPES = [
   'pick_fallback', 'auto_answered', 'config_reloaded',
 ];
 
-// defaultView is the pipeline on a phone, the inbox elsewhere.
+// defaultView is Now on a phone, the pipeline elsewhere.
 function defaultView() {
-  return window.matchMedia(PHONE_QUERY).matches ? 'pipeline' : 'inbox';
+  return pipePhone() ? 'now' : 'pipeline';
+}
+
+// viewFor maps a hash to a view: the phone has Now and Projects, the desktop the pipeline; a retired or foreign name lands on the start page.
+function viewFor(h) {
+  if (!VIEWS.includes(h)) return defaultView();
+  if (pipePhone()) return h === 'pipeline' ? 'projects' : h;
+  return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
 function route() {
@@ -253,7 +256,7 @@ function route() {
   for (const prefix of TASK_ROUTES) {
     if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
   }
-  return { view: VIEWS.includes(h) ? h : defaultView() };
+  return { view: viewFor(h) };
 }
 
 function taskLink(id, title) {
@@ -283,59 +286,22 @@ function restoreDrafts(drafts) {
 
 function render() {
   if (!snap) return;
+  const h = location.hash.replace(/^#/, '');
+  if (REDIRECTS.includes(h)) { location.replace('#' + defaultView()); return; }
   const r = route();
   for (const a of document.querySelectorAll('nav a')) {
     a.classList.toggle('active', a.dataset.view === r.view);
     if (a.dataset.view === r.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  for (const badge of document.querySelectorAll('.inbox-count')) {
-    badge.textContent = snap.questions.length;
-    badge.hidden = snap.questions.length === 0;
-  }
   if (taskStream && r.view !== 'task') { taskStream.close(); taskStream = null; }
   main.classList.toggle('wide', r.view === 'pipeline');
-  const views = { inbox: renderInbox, board: renderBoard, pipeline: renderPipeline, hosts: renderHosts, task: renderTask };
+  document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
+  const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, task: renderTask };
   const drafts = inboxDrafts();
   main.replaceChildren(...views[r.view](r));
   restoreDrafts(drafts);
   renderDrawer();
   renderNeeds();
-}
-
-function renderInbox() {
-  const needs = reviewQueue(snap).length;
-  if (needs === 0) return [el('p', { class: 'muted' }, 'Nothing waits for you.')];
-  if (snap.questions.length === 0) {
-    return [el('p', { class: 'muted' }, 'No question waits, but ' + needs + ' item' + (needs === 1 ? '' : 's') + ' need you. Open Needs you to go through them.')];
-  }
-  return snap.questions.map((q) => {
-    if (superseded(q)) {
-      return el('section', { class: 'card' },
-        el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
-        el('pre', {}, q.question), supersededNote());
-    }
-    const ui = answerUI(q, async (text) => {
-      const ok = await answer(q, text);
-      if (!ok) render();
-      return ok;
-    });
-    return el('section', { class: 'card' },
-      el('div', { class: 'row' }, el('strong', {}, q.project), taskLink(q.task_id), el('span', { class: 'muted' }, when(q.asked_at))),
-      el('pre', {}, q.question), ...ui.nodes, ui.send ? el('div', { class: 'acts' }, ui.send) : null, ...questionNote(q));
-  });
-}
-
-function taskList(tasks, extra) {
-  if (tasks.length === 0) return el('p', { class: 'muted' }, 'none');
-  return el('ul', { class: 'plain' }, tasks.map((t) => el('li', { class: 'row' },
-    taskLink(t.id, t.title || t.id), el('span', { class: 'muted' }, t.state),
-    t.priority ? el('strong', {}, t.priority) : null, extra ? extra(t) : null)));
-}
-
-function readyList(ready) {
-  if (ready.length === 0) return el('p', { class: 'muted' }, 'none');
-  return el('ul', { class: 'plain' }, ready.map((r) => el('li', { class: 'row' },
-    el('strong', {}, '#' + r.pr), taskLink(r.id, r.title || r.id), el('span', { class: 'muted' }, r.verdict))));
 }
 
 // decisionList shows the project's worker decisions with their state; an open one can be confirmed or overturned.
@@ -344,15 +310,14 @@ function decisionList(project) {
   if (ds.length === 0) return el('p', { class: 'muted' }, 'none');
   return el('ul', { class: 'plain' }, ds.map((d) => {
     const chosen = d.options[d.chosen - 1];
-    const id = encodeURIComponent(d.id);
     const review = d.state !== 'open' ? null : el('form', {
       class: 'free',
       onsubmit: (ev) => {
         ev.preventDefault();
         const text = ev.target.elements.text.value.trim();
-        if (text) post('/decisions/' + id + '/overturn', { text });
+        if (text) actionOverturn(d.id, text);
       },
-    }, el('button', { type: 'button', onclick: () => post('/decisions/' + id + '/confirm') }, 'Confirm'),
+    }, actionConfirmDecision(d.id),
     el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
     el('button', { type: 'submit' }, 'Overturn'));
     return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
@@ -364,21 +329,18 @@ function decisionList(project) {
   }));
 }
 
-function renderBoard() {
-  return snap.board.map((b) => {
-    const holds = b.holds.length === 0 ? el('p', { class: 'muted' }, 'none') : el('ul', { class: 'plain' },
-      b.holds.map((h) => el('li', { class: 'row warn-text' },
-        el('strong', {}, h.kind + ' hold'), h.reason, h.fix_task ? el('span', {}, 'fix: ', taskLink(h.fix_task)) : null,
-        liftButton(h))));
-    return el('section', { class: 'card' }, el('h2', {}, b.project),
-      el('h3', {}, 'Done (' + b.done.count + ')'), taskList(b.done.newest),
-      el('h3', {}, 'Next'), taskList(b.next, (t) => (t.blocked ? el('span', { class: 'muted' }, t.reason || 'blocked') : null)),
-      el('h3', {}, 'Waiting on you'), taskList(b.waiting),
-      el('h3', {}, 'Ready for go (' + b.ready.length + ')'), readyList(b.ready),
-      el('h3', {}, 'CI and merge holds'), holds,
-      el('h3', {}, 'Decisions'), taskList(b.decisions),
-      el('h3', {}, 'Worker decisions'), decisionList(b.project));
-  });
+// renderProjects is the pipeline; on a phone the worker decisions follow the project cards.
+function renderProjects() {
+  const out = renderPipeline();
+  return pipePhone() && (snap.worker_decisions || []).length ? [...out, el('h2', { class: 'now-h' }, 'Decisions'), ...renderDecisions()] : out;
+}
+
+// renderDecisions lists the worker decisions of every project that has any.
+function renderDecisions() {
+  const mine = (p) => (snap.worker_decisions || []).some((d) => d.project === p);
+  const projects = snap.projects.filter(mine);
+  if (projects.length === 0) return [el('p', { class: 'muted' }, 'No worker decisions.')];
+  return projects.map((p) => el('section', { class: 'card', id: 'decisions-' + p }, el('h2', {}, p), decisionList(p)));
 }
 
 function workerRow(w) {
@@ -428,7 +390,7 @@ function renderTask(r) {
   return [el('section', { class: 'card' }, el('h2', {}, t.title || t.id),
     el('div', { class: 'row' }, el('strong', {}, t.project), el('span', { class: 'muted' }, t.id + ' · ' + t.shape + ' · ' + t.state)),
     el('pre', {}, t.prompt)),
-  q ? el('p', {}, 'An open question waits in the ', el('a', { href: '#inbox' }, 'inbox'), '.') : null,
+  q ? el('p', {}, 'An open question waits in the ', el('a', { href: '#now' }, 'Needs you'), '.') : null,
   el('h3', {}, 'Runs'),
   runs.length ? el('ul', { class: 'plain' }, runs.map((x) => el('li', { class: 'row' },
     'run ' + x.number, el('span', { class: 'muted' }, x.state), x.branch, x.result && x.result.pr ? 'PR #' + x.result.pr : null)))

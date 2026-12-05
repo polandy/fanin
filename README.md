@@ -105,7 +105,7 @@ bin/fanin status                              # one line per project
 bin/fanin overview                            # what is next, waiting for you, ready for go
 ```
 
-Open `http://127.0.0.1:7420/ui/` for the inbox, board, pipeline and hosts views. When a task asks a question,
+Open `http://127.0.0.1:7420/ui/` for the pipeline, decisions and hosts views (on a phone: Now, Projects and Hosts). When a task asks a question,
 answer it with `fanin answer <task> <option>`; when a PR waits for you, `fanin go <task>` merges it.
 
 ## Documentation
