@@ -60,7 +60,6 @@ func TestRequiredCheckWhileRunActive(t *testing.T) {
 		f.runs = &forge.RunState{Active: true, LastActivity: start}
 		step, armed := drive(t, f, limits(), tg)
 		want := redFor(gate.CauseUnposted, "required check ci never posted after 12 waits")
-		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}
