@@ -4,6 +4,11 @@
 (`internal/cleanup`, MG-7) still runs at once; the sweep catches what it kept (a dirty tree) and what cancel never
 cleaned.
 
+The reconcile pass's resource reaper (`internal/sched`, [sched spec](sched.md#resource-reaper-sw-6-to-sw-11), SW-6
+to SW-11) removes what fanind registered in the `resources` table: a worktree of a `done` or `canceled` task in
+the next pass, its run directories after the same 7 days. The sweep stays for the worktrees and run directories
+created before the `resources` table existed; a resource it removes first counts as gone for the reaper.
+
 ## The sweep
 
 `fanind` starts one `sweep.Sweeper` next to the scheduler, for the projects with `loop: fanin`. It runs at start and
