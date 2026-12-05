@@ -29,7 +29,8 @@
 - Source: —. Test: `internal/stats/legacy_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-5**
-- `UpdateStats` re-derives every task with an event after the watermark `last_seq` and moves the watermark to the
+- `UpdateStats` re-derives every task with an event after the watermark `last_seq`, and every task whose ledger rows
+  changed since (marked in `stats_dirty`, as worker tokens are booked without an event), and moves the watermark to the
   last event read, in one transaction; it rebuilds instead (SF-6) when the stored `facts_version` differs from
   `stats.FactsVersion`: the facts and the watermark commit together or not at all. A run that
   stopped between an event and the watermark derives the same rows again. An unreadable event is an error and

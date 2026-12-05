@@ -76,8 +76,8 @@ func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() e
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&newLast); err != nil {
 		return res, fmt.Errorf("store: read the last event: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT task_id FROM events WHERE seq > ? AND seq <= ? AND task_id != ''
-		ORDER BY task_id`, seq, newLast)
+	rows, err := tx.QueryContext(ctx, `SELECT task_id FROM events WHERE seq > ? AND seq <= ? AND task_id != ''
+		UNION SELECT task_id FROM stats_dirty ORDER BY task_id`, seq, newLast)
 	if err != nil {
 		return res, fmt.Errorf("store: list the tasks to derive: %w", err)
 	}
@@ -96,6 +96,9 @@ func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() e
 		}
 		res.Tasks++
 		res.Runs += runs
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM stats_dirty`); err != nil {
+		return res, fmt.Errorf("store: clear the tasks marked for the stats update: %w", err)
 	}
 	if beforeMark != nil {
 		if err := beforeMark(); err != nil {

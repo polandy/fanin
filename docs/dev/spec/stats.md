@@ -23,7 +23,9 @@ events, its run rows and its ledger rows; it reads no clock and no store.
 
 `stats_state(last_seq, facts_version)` is one row. `Store.UpdateStats` re-derives every task with an event after
 `last_seq` (all events of the task, not only the new ones, so the update equals a rebuild) and moves the watermark to
-the last event, in the same transaction as the facts. A failed update leaves facts and watermark as they were.
+the last event, in the same transaction as the facts. Worker-phase ledger rows are booked without an event, so a trigger
+on `token_usage` marks the task in `stats_dirty`; `UpdateStats` re-derives those tasks too and clears the marks in the
+same transaction. A cost backfill that re-prices rows marks them the same way. A failed update leaves facts and watermark as they were.
 A stored version other than `stats.FactsVersion` makes `UpdateStats` rebuild; the migration seeds version 0, so a
 database from before this feature is backfilled at its first start. fanind runs `UpdateStats` at start, where an
 error stops the start, and after each committed transition (`Store.Changed`), with no timer.

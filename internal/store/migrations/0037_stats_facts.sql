@@ -54,3 +54,19 @@ CREATE TABLE stats_state (
 ) STRICT;
 
 INSERT INTO stats_state (id, last_seq, facts_version) VALUES (1, 0, 0);
+
+-- Tasks whose ledger rows changed since the last update; worker-phase rows are booked without an event, so the
+-- event watermark alone would miss them (and a cost backfill that re-prices rows).
+CREATE TABLE stats_dirty (
+    task_id TEXT PRIMARY KEY
+) STRICT;
+
+CREATE TRIGGER stats_dirty_insert AFTER INSERT ON token_usage WHEN NEW.task_id != ''
+BEGIN
+    INSERT INTO stats_dirty (task_id) VALUES (NEW.task_id) ON CONFLICT DO NOTHING;
+END;
+
+CREATE TRIGGER stats_dirty_update AFTER UPDATE ON token_usage WHEN NEW.task_id != ''
+BEGIN
+    INSERT INTO stats_dirty (task_id) VALUES (NEW.task_id) ON CONFLICT DO NOTHING;
+END;
