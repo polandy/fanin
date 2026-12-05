@@ -113,3 +113,9 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `model.ErrUnknownValue` for anything else, so an unknown value from the store is an error, never a state.
 - No package outside `internal/model` spells a task or run state as a string literal;
   `TestNoStateLiteralsOutsideModel` enforces it.
+
+## Backlog state
+
+`backlog` is a task state for an idea that is not a task yet (SCENARIOS CH-13..CH-16). It is filed by `task add --backlog`,
+leaves only to `queued` (promote, a state change with its detail) or `canceled` (drop, `task_cancelled`), is never picked by the scheduler, has stage `backlog` and
+no attention or waiting reason, and is listed apart in `board[].backlog`, `fanin status` and `fanin overview`.

@@ -119,7 +119,7 @@ func (s *Scheduler) checkHead(ctx context.Context, p config.Project, run model.R
 	return nil
 }
 
-// headRead blocks a PR whose head is the base, another task's or not the run's branch; else the run adopts the
+// headRead blocks a PR whose head is the base or another task's; else the run adopts the
 // head and the gate starts from this read.
 func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
@@ -133,22 +133,17 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 		}
 		return s.blockAnalysis(ctx, p, run, why)
 	}
-	if run.Branch == "" {
-		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunBranch(ctx, run.ID, head.HeadBranch)
-		})
-		if err != nil {
-			return fmt.Errorf("sched: adopt the head of %s: %w", run.ID, err)
-		}
-		run.Branch = head.HeadBranch
+	if err := s.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
+		return err
 	}
+	run.Branch = head.HeadBranch
 	if s.d.Hygiene != nil && s.d.Gates != nil {
 		return s.hygieneHead(ctx, p, run, task, pr, head)
 	}
 	return s.scopeOrGate(ctx, p, run, task, pr, head)
 }
 
-// headClaim names why the PR may not be gated for run, or "" when its head is the run's own branch. A task that
+// headClaim names why the PR may not be gated for run, or "" when its head may be adopted as the run's branch. A task that
 // continues a branch or PR accepts only that one (SCENARIOS GH-15).
 func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 	head string) (string, error) {
@@ -161,8 +156,6 @@ func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.R
 		return fmt.Sprintf("%s is not the task's PR #%d", ref, task.PR), nil
 	case task.Branch != "" && task.Branch != head:
 		return fmt.Sprintf("%s heads %s, not the task's branch %s", ref, head, task.Branch), nil
-	case run.Branch != "" && run.Branch != head:
-		return fmt.Sprintf("%s heads %s, not the run's branch %s", ref, head, run.Branch), nil
 	}
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {

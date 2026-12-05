@@ -42,6 +42,8 @@ func stageOf(t wire.Task, decision bool) string {
 		return wire.StageOwner
 	}
 	switch {
+	case t.State == string(model.TaskBacklog):
+		return wire.StageBacklog
 	case decision:
 		return wire.StageOwner
 	case t.State == string(model.TaskPostMerge):

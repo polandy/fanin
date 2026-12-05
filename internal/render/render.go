@@ -64,6 +64,7 @@ func (r *Renderer) Render(ctx context.Context, project string) ([]byte, error) {
 	section(&b, "Ready", taskLines(filterTasks(tasks, model.TaskGating, model.TaskPostMerge)))
 	section(&b, "Blocked", taskLines(newestOf(tasks, model.TaskNeedsOwner, model.TaskPaused)))
 	section(&b, "Queued", taskLines(filterTasks(tasks, model.TaskQueued)))
+	section(&b, "Backlog", taskLines(filterTasks(tasks, model.TaskBacklog)))
 	section(&b, "Owner decisions (last 7 days)", decisionLines(questions, now.Add(-DecisionWindow)))
 	section(&b, "Current run", runLines(run, runTask))
 	return []byte(b.String()), nil

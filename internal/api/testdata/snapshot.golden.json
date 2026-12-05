@@ -254,7 +254,8 @@
       "failed": {
         "count": 0,
         "newest": []
-      }
+      },
+      "backlog": []
     },
     {
       "project": "alpha",
@@ -282,7 +283,8 @@
       "failed": {
         "count": 0,
         "newest": []
-      }
+      },
+      "backlog": []
     },
     {
       "project": "beta",
@@ -309,7 +311,8 @@
       "failed": {
         "count": 0,
         "newest": []
-      }
+      },
+      "backlog": []
     },
     {
       "project": "gone",
@@ -335,7 +338,8 @@
       "failed": {
         "count": 0,
         "newest": []
-      }
+      },
+      "backlog": []
     }
   ],
   "hosts": [],
