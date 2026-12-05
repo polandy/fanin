@@ -152,6 +152,7 @@ type Owner interface {
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
 	Expedite(ctx context.Context, task model.TaskID, reason string) error
+	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
 	Promote(ctx context.Context, task model.TaskID, reason string) error
 }

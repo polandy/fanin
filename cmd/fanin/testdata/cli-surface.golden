@@ -64,6 +64,8 @@ cmd_task.go runTaskCancel: --replacement string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
+cmd_task.go runTaskScope: --add value
+cmd_task.go runTaskScope: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
 cmd_verify.go runVerify: --app string

@@ -121,7 +121,7 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
-## Task scope (SCENARIOS SC-1, SC-2)
+## Task scope (SCENARIOS SC-1, SC-2, SC-3)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -134,6 +134,11 @@ when the task has no scope (its files are then not read). A file list that canno
 error, as is a failed post. The gate reads `fanin/scope` as one more CI check, so a failure is RED cause `ci`;
 a branch protection can require it like `fanin/review`. It never counts as the project's CI: a head whose only
 check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
+
+A live task's scope widens through `owner.WidenScope` ([owner](owner.md)). Its `scope_widened` event makes the
+scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the PR head of the task's latest
+`done_pr` result, whatever state the run is in; the gate starts at the worker's next report. A failed post goes to the
+owner like any scope post.
 
 ## Causes
 

@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // The task actions.
@@ -30,6 +31,8 @@ const (
 	taskExpedite = "expedite"
 	taskPromote  = "promote"
 	taskDrop     = "drop"
+	// taskScope widens a live task's allowed_paths (SCENARIOS SC-3).
+	taskScope = "scope"
 	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
 	taskSupersede = "supersede"
 )
@@ -38,16 +41,16 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop|scope (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
 			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote,
-			taskDrop)
+			taskDrop, taskScope)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -73,12 +76,14 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskPromote:
 		return runTaskReason(ctx, g, out, args[1:], taskPromote, "why the idea becomes a task",
 			(*client.Client).PromoteTask)
+	case taskScope:
+		return runTaskScope(ctx, g, out, args[1:])
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
-		taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
-		taskPromote, taskDrop)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
+		taskPromote, taskDrop, taskScope)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -108,6 +113,39 @@ func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string
 	ack, err := call(c, ctx, id, *reason)
 	if err != nil {
 		return fmt.Errorf("task %s %s: %w", action, id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runTaskScope runs fanin task scope <task> --add GLOB... [--reason TEXT] (SCENARIOS SC-3).
+func runTaskScope(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task scope needs a task and at least one --add: fanin task scope <task> --add GLOB [--add GLOB] [--reason TEXT]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	id := args[0]
+	fs := flag.NewFlagSet("task scope", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var add listFlag
+	fs.Var(&add, "add", "repo-relative path or glob to add to allowed_paths; repeatable")
+	reason := fs.String("reason", "", "why the scope widens")
+	if err := parseTaskFlags(fs, args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || len(add) == 0 {
+		return cli.Usagef("%s", usage)
+	}
+	if err := scope.Validate(add); err != nil {
+		return cli.Usagef("task scope %s: %v", id, err)
+	}
+	c, err := daemonClient(g, "task scope")
+	if err != nil {
+		return err
+	}
+	ack, err := c.WidenScope(ctx, id, add, *reason)
+	if err != nil {
+		return fmt.Errorf("task scope %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
 	return nil
