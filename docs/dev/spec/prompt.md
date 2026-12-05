@@ -30,7 +30,7 @@ facts and numbers the steps; `Render(Worker, ...)` is the first variant. The sch
 | continue (PR) | `Continue`, `PR > 0` | carry on from the branch and its PR #N; report `done_pr` with it |
 | continue (no PR) | `Continue`, `PR == 0` | carry on from the branch; open its PR when done |
 
-Every variant points verification to `fanin_verify`, questions to `fanin_ask` and results to `fanin_report` with its
+Every variant points verification to `fanin_verify`, a routine question to `fanin_decide` (decide with your own recommendation and go on), a non-routine one (`{{NON_ROUTINE}}`, filled from `faninmcp.NonRoutineClasses`) to `fanin_ask`, and results to `fanin_report` with its
 reason classes. No variant tells the worker to update the branch, set a title, wait for CI or review: fanind does
 (SP-7). Golden files `testdata/worker-variant-*.golden.md` pin each variant.
 

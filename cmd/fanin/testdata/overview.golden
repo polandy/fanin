@@ -19,6 +19,8 @@ alpha
     merge hold h2: hook failed; lift with: fanin hold lift h2
   decisions (1):
     a11 choose the store layout
+  worker decisions to review (0):
+    -
 gamma
   done this run (0):
     -
@@ -31,4 +33,6 @@ gamma
   holds (0):
     -
   decisions (0):
+    -
+  worker decisions to review (0):
     -

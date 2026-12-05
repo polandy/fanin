@@ -30,6 +30,7 @@ func TestOA27WorkerToolsAreClassified(t *testing.T) {
 			ToolProgress: {false, false, true},
 			ToolVerify:   {false, false, true},
 			ToolAsk:      {false, false, false},
+			ToolDecide:   {false, false, false},
 		}
 		cs := connect(t, newClient(t, "http://127.0.0.1:1"))
 		res, err := cs.ListTools(context.Background(), nil)

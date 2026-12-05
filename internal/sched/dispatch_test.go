@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
@@ -132,7 +133,7 @@ func TestDispatch(t *testing.T) {
 					branch = tc.task.Branch
 				}
 				want, err := prompt.RenderWorker(tc.facts, prompt.Vars{Repo: pathAlpha, Base: baseMain, Hint: tc.task.Prompt,
-					Worktree: tree.Path, Branch: branch, PR: tc.task.PR})
+					Worktree: tree.Path, Branch: branch, PR: tc.task.PR, NonRoutine: faninmcp.NonRoutineText()})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -162,7 +163,7 @@ func TestDispatch(t *testing.T) {
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		tree := worktree.For(alphaProject(t, h.cfg), "a1", false, titleLoop)
 		want, err := prompt.Render(prompt.Worker, prompt.Vars{Repo: pathAlpha, Base: baseMain, Worktree: tree.Path,
-			Branch: tree.Branch})
+			Branch: tree.Branch, NonRoutine: faninmcp.NonRoutineText()})
 		if err != nil {
 			t.Fatal(err)
 		}

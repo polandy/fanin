@@ -108,6 +108,19 @@ func (c *Client) Ask(ctx context.Context, in Ask) (AskAnswer, error) {
 	return res, nil
 }
 
+// Decide records the run's routine decision through fanind; it never waits for the owner.
+func (c *Client) Decide(ctx context.Context, in Decide) (DecideAnswer, error) {
+	var res DecideAnswer
+	if err := c.post(ctx, DecidePath(c.run), in, &res); err != nil {
+		return DecideAnswer{}, err
+	}
+	if res.DecisionID == "" {
+		return DecideAnswer{}, fmt.Errorf("%w: POST %s answered without a decision ID; update fanin",
+			ErrAnswer, DecidePath(c.run))
+	}
+	return res, nil
+}
+
 // post sends body; a 2xx answer is decoded into out, or discarded when out is nil.
 func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	b, err := json.Marshal(body)

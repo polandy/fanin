@@ -81,6 +81,90 @@ paths:
                 $ref: '#/components/schemas/Questions'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/decisions:
+    get:
+      summary: Routine decisions workers took, for the owner's review
+      description: With open=true only the decisions not confirmed or overturned yet; oldest first.
+      operationId: get_decisions
+      parameters:
+        - name: open
+          in: query
+          required: false
+          description: 'true lists only the open decisions.'
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decisions'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/decisions/{id}/confirm:
+    post:
+      summary: Confirm an open worker decision
+      operationId: post_decisions_id_confirm
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Decision ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/decisions/{id}/overturn:
+    post:
+      summary: Overturn an open worker decision with a correction
+      description: >-
+        While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on
+        the project and linked to the decision.
+      operationId: post_decisions_id_overturn
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Decision ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverturnRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/wait:
     get:
       summary: Wait for the next event
@@ -812,6 +896,64 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/decide:
+    post:
+      summary: Record a routine decision the worker took itself; never blocks
+      description: >-
+        The body is pkg/faninmcp Decide, the answer its DecideAnswer. A task with a high-impact label refuses it
+        with 409 (SCENARIOS OA-41).
+      operationId: post_runs_id_decide
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, options, chosen, why, routine]
+              properties:
+                question: {type: string}
+                options:
+                  type: array
+                  items:
+                    type: object
+                    required: [label]
+                    properties:
+                      label: {type: string}
+                      description: {type: string}
+                chosen: {type: integer}
+                why: {type: string}
+                routine: {type: boolean}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [decision_id]
+                properties:
+                  decision_id: {type: string}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/runs/{id}/verify:
     post:
       summary: Run the project verify steps; blocks until they end
@@ -1479,6 +1621,61 @@ components:
         error:
           type: string
           description: 'Error says why the project''s config could not be read.'
+    Decision:
+      type: object
+      description: >-
+        Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is
+        open, confirmed or overturned.
+      required: [id, task_id, run_id, project, question, options, chosen, why, state, decided_at]
+      properties:
+        id:
+          type: string
+        task_id:
+          type: string
+        run_id:
+          type: string
+        project:
+          type: string
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/Option'
+        chosen:
+          type: integer
+        why:
+          type: string
+        state:
+          type: string
+        text:
+          type: string
+        follow_up:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+    Decisions:
+      type: object
+      description: >-
+        Decisions is the body of GET /api/v1/decisions, oldest first.
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Decision'
+    OverturnRequest:
+      type: object
+      description: >-
+        OverturnRequest is the body of POST /api/v1/decisions/{id}/overturn: the owner's correction.
+      required: [text]
+      properties:
+        text:
+          type: string
     Question:
       type: object
       description: >-
@@ -1629,7 +1826,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, board, hosts, tokens, task_tokens, project_info, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, board, hosts, tokens, task_tokens, project_info, last_seq]
       properties:
         version:
           type: string
@@ -1660,6 +1857,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Hold'
+        worker_decisions:
+          type: array
+          description: 'WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).'
+          items:
+            $ref: '#/components/schemas/Decision'
         locks:
           type: array
           items:
