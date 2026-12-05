@@ -26,6 +26,11 @@ tags C-STORE and C-LOCK.
   `store.ErrMigration`.
 - A database with a higher version than the build knows is refused (`ErrMigration`): an older `fanind` never
   writes to a newer schema.
+- Only `fanind` migrates. `store.ReadOnly()` opens SQLite with `mode=ro` and `query_only`, never runs the migration
+  step and wants the stored version to equal the build's latest migration; an older or a newer schema returns
+  `store.ErrSchemaMismatch` with both versions and the fix (SQ-2 to SQ-5). Every `store.Open` under `cmd/fanin`
+  passes it (SQ-6, SQ-7), so a newer CLI never migrates the database of an older running `fanind`. A write through
+  such a store fails with SQLite's read-only error.
 - Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
 

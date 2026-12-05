@@ -39,7 +39,7 @@ func runWorktrees(ctx context.Context, g Globals, out cli.Output, args []string)
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(ctx, cfg.Store, clock.Real{})
+	st, err := store.Open(ctx, cfg.Store, clock.Real{}, store.ReadOnly())
 	if err != nil {
 		return fmt.Errorf("worktrees: open the store %s: %w", cfg.Store, err)
 	}

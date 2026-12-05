@@ -23,6 +23,8 @@ const (
 	responseRef    = "#/components/responses/"
 	refKey         = "$ref"
 	kindDateTime   = "date-time"
+	kindString     = "string"
+	kindInteger    = "integer"
 )
 
 type oaSchema struct {
@@ -93,11 +95,11 @@ func goCanon(e ast.Expr) string {
 	case *ast.Ident:
 		switch x.Name {
 		case "string":
-			return "string"
+			return kindString
 		case "bool":
 			return "boolean"
 		case "int", "int32", "int64":
-			return "integer"
+			return kindInteger
 		case "float64":
 			return "number"
 		}
