@@ -186,6 +186,15 @@
 - Source: the owner-approved web UI review of 2026-12-02 (U1, U2, C3) and the phone review (M20). Test:
   `scripts/render/freshness.test.js`, `scripts/render/app-errors.test.js`. Mark: CHANGES (new).
 
+**UI-R03**
+- Drafts survive rendering. Every free-text answer (drawer, task page, review, inbox, decision correction) is a 16 px
+  textarea whose text lives in one map keyed by question id, so a draft never moves to another question when the
+  selection changes. The map is kept in `localStorage`, so a draft survives a dropped connection and a reload; it is
+  dropped when the answer is sent and when its question is no longer open. A repaint gives the field with focus its
+  focus and caret back. A snapshot read that serializes like the last one repaints nothing.
+- Source: the owner-approved web UI review of 2026-12-02 (U3, U12) and the phone review (M9, draft part). Test:
+  `scripts/render/drafts.test.js`, `app-errors.test.js`. Mark: CHANGES (new).
+
 **UI-R06**
 - Every read and every command needs the owner; only `GET /api/v1/health`, `whoami`, the static page and the sign-in
   routes are open. The owner signs in through OIDC (authorization code with PKCE) against the configured issuer; fanind

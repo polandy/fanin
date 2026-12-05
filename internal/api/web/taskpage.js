@@ -153,17 +153,17 @@ function tpBody(d) {
     ...tpRuns(d)];
 }
 
-// tpPaint fills the page from the last read; a half-typed answer survives the repaint.
+// tpPaint fills the page from the last read; a half-typed answer lives in the draft store.
 function tpPaint(root, id) {
-  const drafts = inboxDrafts();
+  const focus = focusedField();
   const e = tpEntry && tpEntry.id === id ? tpEntry : null;
   if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
   else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
   else if (e.error) root.replaceChildren(el('p', { class: 'tp-missing qerr', role: 'alert' }, 'The task could not be read: ' + e.error));
   else root.replaceChildren(...tpBody(e.detail));
   if (e) root.setAttribute('data-ready', '');
-  restoreDrafts(drafts);
   renderNeeds();
+  restoreFocus(focus);
 }
 
 // tpLoad reads the task and repaints root when the page still shows it; the newest read wins.

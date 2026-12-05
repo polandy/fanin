@@ -168,7 +168,7 @@ function pipeStages(t) {
   return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));
 }
 
-// renderDrawer fills the drawer from the snapshot; it keeps a half-typed free-text answer across refreshes.
+// renderDrawer fills the drawer from the snapshot; a half-typed free-text answer lives in the draft store.
 function renderDrawer() {
   const drawer = document.getElementById('drawer');
   const pipe = document.getElementById('pipe');
@@ -179,8 +179,6 @@ function renderDrawer() {
   for (const n of document.querySelectorAll('.node.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
   const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"], .mrow[data-id="' + CSS.escape(pipeSel) + '"]');
   if (node) node.classList.add('sel');
-  const typed = drawer.querySelector('input[name=text]');
-  const draft = typed ? typed.value : '';
   drawer.hidden = !t;
   document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
   document.getElementById('sheet-bg').hidden = !t;
@@ -200,8 +198,6 @@ function renderDrawer() {
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
-  const input = drawer.querySelector('input[name=text]');
-  if (input && draft) { input.value = draft; if (typed === document.activeElement) input.focus(); }
 }
 
 document.getElementById('sheet-bg').addEventListener('click', pipeClose);
