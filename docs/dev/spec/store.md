@@ -212,3 +212,7 @@ replaced as its project's events are applied.
 `ci_runs` and `ci_reverts` are history with a limit: `Tx.RecordCI` deletes rows older than `model.CIRetention` (400
 days) in the transaction that stores a new observation (CI-5). The red-CI reason comes from an ordered default table of
 check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
+
+The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
+`stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
+only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md`.
