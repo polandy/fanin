@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-func TestHeadRetryTimerSurvivesReconcile(t *testing.T) {
+func TestHeadRetryTimerOfAReportedRun(t *testing.T) {
 	t.Run("GH-28_the_retry_timer_of_a_reported_run_is_not_a_stale_timer", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.errs = []error{forge.ErrNetwork}
