@@ -415,3 +415,26 @@ func TestUIR05_EventTypesRoute(t *testing.T) {
 		t.Errorf("event types = %v, want model.AllEventTypes %v", got, model.AllEventTypes)
 	}
 }
+
+// see SCENARIOS UI-R12: the large render fixture loads and holds 8 projects with about 120 open tasks in one.
+func TestUIR12_LargeFixtureLoads(t *testing.T) {
+	f, err := os.Open("../testdata/render/large.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	fx, err := Load(f)
+	if err != nil {
+		t.Fatalf("Load(large.json): %v", err)
+	}
+	open := map[string]int{}
+	for _, task := range fx.Tasks {
+		open[task.Project]++
+	}
+	if len(fx.Projects) != 8 {
+		t.Errorf("projects = %d, want 8", len(fx.Projects))
+	}
+	if open["harbor"] < 120 {
+		t.Errorf("open tasks of harbor = %d, want at least 120", open["harbor"])
+	}
+}

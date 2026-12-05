@@ -6,9 +6,11 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const HEIGHT = 900;
+const LARGE_VIEWPORT = '1440';
 // The desktop, the phone widths of the phone review (M5, M6) and the phone turned to landscape; below 860 px is the phone layout.
 const VIEWPORTS = [
   { name: '1280', width: 1280, height: HEIGHT },
+  { name: '1440', width: 1440, height: HEIGHT },
   { name: '390', width: 390, height: HEIGHT },
   { name: '360', width: 360, height: HEIGHT },
   { name: '320', width: 320, height: HEIGHT },
@@ -27,7 +29,12 @@ const VIEWS = [
   // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.
   { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1280'], check: checkPipeline },
   { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', viewports: PHONE_VIEWPORTS, check: checkPipelinePhone },
+  // The large fixture (8 projects, about 120 open tasks in one) has a height budget (UI-R12).
+  { name: 'pipeline-large', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1440'], fixture: 'large', check: checkPipelineLarge },
+  { name: 'pipeline-phone-large', hash: '#pipeline', ready: '.mproj', viewports: ['390'], fixture: 'large', check: checkPipelinePhoneLarge },
 ];
+const PHONE_LARGE_BUDGET_PX = 2400;
+const LARGE_LANES = 8;
 
 const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
 
@@ -54,10 +61,34 @@ async function checkPipeline(page) {
   if (info.edges === 0) problems.push('pipeline draws no dependency edge');
   if (!info.folds.some((f) => /^\d+ done/.test(f))) problems.push('pipeline has no "n done" toggle');
   const before = await page.locator('.node.done').count();
-  await page.locator('.node.fold').first().click();
+  await page.locator('.node.fold:not(.queued-fold)').first().click();
   await page.waitForSelector('.node.done');
   if ((await page.locator('.node.done').count()) <= before) problems.push('the "n done" toggle did not unfold the done tasks');
   return problems;
+}
+
+// viewportsOf is the viewports a view runs at: its own list, else every one but the large desktop.
+const viewportsOf = (v) => v.viewports || VIEWPORTS.map((x) => x.name).filter((n) => n !== LARGE_VIEWPORT);
+
+// checkPipelineLarge needs every lane head on the first screen: no vertical scrolling at 1440x900.
+async function checkPipelineLarge(page) {
+  const info = await page.evaluate(() => ({
+    heads: [...document.querySelectorAll('.lanehead')].map((h) => h.getBoundingClientRect().bottom),
+    inner: window.innerHeight,
+    scroll: document.documentElement.scrollHeight,
+  }));
+  const problems = [];
+  if (info.heads.length !== LARGE_LANES) problems.push(`the large pipeline has ${info.heads.length} lane heads, want ${LARGE_LANES}`);
+  const hidden = info.heads.filter((b) => b > info.inner).length;
+  if (hidden) problems.push(`${hidden} lane heads lie below the first screen (${info.inner} px)`);
+  if (info.scroll > info.inner) problems.push(`the page scrolls vertically: scrollHeight ${info.scroll} > ${info.inner}`);
+  return problems;
+}
+
+// checkPipelinePhoneLarge keeps the phone page of the large fixture within its height budget.
+async function checkPipelinePhoneLarge(page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  return height > PHONE_LARGE_BUDGET_PX ? [`the phone pipeline is ${height} px tall, budget ${PHONE_LARGE_BUDGET_PX} px`] : [];
 }
 
 // checkPipelinePhone reads the phone cards: a card per project with its summary, only the first one open, a tab bar.
@@ -123,6 +154,7 @@ function compareViews(file) {
 async function main(argv) {
   const args = Object.fromEntries(argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
   const base = (args.base || 'http://127.0.0.1:7421').replace(/\/$/, '');
+  const largeBase = (args['large-base'] || 'http://127.0.0.1:7422').replace(/\/$/, '');
   const out = args.out || 'render';
   const mock = path.resolve(args.mock || '../../docs/dev/mockups/fanin-ui-v3.html');
   const compare = compareViews(args.compare || 'compare.txt');
@@ -138,8 +170,8 @@ async function main(argv) {
   };
   try {
     for (const v of VIEWS) {
-      for (const vp of VIEWPORTS.filter((x) => (v.viewports || VIEWPORTS.map((y) => y.name)).includes(x.name))) {
-        const url = `${base}/ui/${v.hash}`;
+      for (const vp of VIEWPORTS.filter((x) => viewportsOf(v).includes(x.name))) {
+        const url = `${v.fixture === 'large' ? largeBase : base}/ui/${v.hash}`;
         const { width, height } = vp;
         await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
         if (!compare.has(v.name) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
@@ -157,7 +189,7 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
+module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
 
 if (require.main === module) {
   main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });
