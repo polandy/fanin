@@ -189,21 +189,20 @@ func (s *Service) checkPrivate(ctx context.Context, tree string, all bool, log *
 }
 
 // checkForce lets a force push through only as a lease of the task's own branch: a plain force, the base branch and
-// any other branch are denied, and so is a branch it cannot read.
+// any other branch are denied, and so is a branch it cannot read. A denial ends with the ready-to-run lease command.
 func (s *Service) checkForce(ctx context.Context, p config.Project, task model.Task, tree string, pushes []gitCall,
 	log *slog.Logger) (faninmcp.HookAnswer, bool) {
 	var leases []gitCall
+	plain := false
 	for _, c := range pushes {
 		switch c.pushForce() {
 		case plainForce:
-			log.WarnContext(ctx, "guard: plain force push denied")
-			return denyAnswer("fanin: a plain force push is denied; rewrite your own branch with " +
-				"git push --force-with-lease origin <branch>"), true
+			plain = true
 		case leaseForce:
 			leases = append(leases, c)
 		}
 	}
-	if len(leases) == 0 {
+	if !plain && len(leases) == 0 {
 		return faninmcp.HookAnswer{}, false
 	}
 	own := task.Branch
@@ -216,12 +215,17 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 		}
 		own = strings.TrimSpace(out)
 	}
+	lease := leaseCommand(own)
+	if plain {
+		log.WarnContext(ctx, "guard: plain force push denied")
+		return denyAnswer("fanin: a plain force push is denied; rewrite your own branch with:\n" + lease), true
+	}
 	for _, c := range leases {
 		targets := c.pushTargets(own)
 		if len(targets) == 0 || c.has(flagAll, flagMirror, flagTags, flagPrune) {
 			log.WarnContext(ctx, "guard: force push without an explicit own-branch refspec denied")
-			return denyAnswer(fmt.Sprintf("fanin: a force push needs an explicit refspec of your own branch: "+
-				"git push --force-with-lease origin %s (no --all, --mirror, --tags or --prune)", own)), true
+			return denyAnswer("fanin: a force push needs an explicit refspec of your own branch and no --all, " +
+				"--mirror, --tags or --prune; run:\n" + lease), true
 		}
 		for _, dst := range targets {
 			switch {
@@ -236,6 +240,11 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 		}
 	}
 	return faninmcp.HookAnswer{}, false
+}
+
+// leaseCommand is the force push the guard lets through for the branch own.
+func leaseCommand(own string) string {
+	return fmt.Sprintf("git push %s origin %s", flagLease, own)
 }
 
 // checkPush runs the verify tier unless this very head and tree already passed it.
