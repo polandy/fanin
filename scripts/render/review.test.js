@@ -297,7 +297,8 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('question card on a phone: every option and action is 44 px high, nothing overflows', async () => {
     const { context, page } = await open(browser, daemon, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
     try {
-      await H.openNeeds(page);
+      await page.goto(daemon.base + '/#needs');
+      await page.locator('#review .rcard').waitFor();
       const b = await cardBoxes(page);
       assert.ok(b.opts.length >= 2);
       for (const o of [...b.opts, ...b.acts]) assert.ok(o.h >= 44, 'height ' + o.h);
