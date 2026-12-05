@@ -126,8 +126,8 @@ func TestCIInvalid(t *testing.T) {
 	t.Run("CI-5_an_observation_without_project_or_head_is_refused", func(t *testing.T) {
 		s, _ := newStore(t)
 		for name, obs := range map[string]model.CIObservation{
-			"no project": {PR: 1, Head: "h", Runs: []model.CIRun{{Check: "c"}}},
-			"no head":    {Project: project, PR: 1, Runs: []model.CIRun{{Check: "c"}}},
+			"observation without project": {PR: 1, Head: "h", Runs: []model.CIRun{{Check: "c"}}},
+			"observation without head":    {Project: project, PR: 1, Runs: []model.CIRun{{Check: "c"}}},
 		} {
 			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
 			if !errors.Is(err, ErrInvalid) {
