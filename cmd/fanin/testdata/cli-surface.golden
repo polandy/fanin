@@ -13,6 +13,7 @@ commands:
   pause
   report
   resume
+  stats
   status
   task
   verify

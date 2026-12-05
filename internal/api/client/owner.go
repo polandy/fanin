@@ -115,6 +115,11 @@ func (c *Client) Resume(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/resume")
 }
 
+// StatsRebuild calls POST /api/v1/stats/rebuild; the ack detail says how many facts were rebuilt (SCENARIOS SF-7).
+func (c *Client) StatsRebuild(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/stats/rebuild")
+}
+
 func (c *Client) command(ctx context.Context, path string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, path, nil, &ack)
