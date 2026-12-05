@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	earlyID = "early"
-	lateID  = "late"
+	earlyID    = "early"
+	lateID     = "late"
+	askedTable = "Which table?"
 )
 
 func TestUIR13StageAndAttention(t *testing.T) {
@@ -42,18 +43,18 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		},
 		{
 			name: "UI-R13 queued task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskQueued)},
-			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
-			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
 		},
 		{
 			name: "UI-R13 running task with an open question is the owner's", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
-			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
-			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageOwner, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
 		},
 		{
 			name: "UI-R13 done task with a stale question stays done", task: wire.Task{ID: "a", State: string(model.TaskDone)},
-			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: "Which table?", AskedAt: asked}}},
-			stage: wire.StageDone, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: "Which table?"},
+			snap:  wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			stage: wire.StageDone, want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
 		},
 		{
 			name: "needs_owner without a question is stuck", task: wire.Task{ID: "a", State: string(model.TaskNeedsOwner)}, stage: wire.StageOwner,
