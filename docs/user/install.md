@@ -63,6 +63,13 @@ GITEA_TOKEN=...
 The names are the ones `owner_token_env` and each forge's `token_env` set. `fanind` refuses to start while the
 owner token is empty and says which variable it looked for.
 
+These tokens live only in fanind's own environment. No process fanind starts inherits them: a child gets `PATH`,
+`HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TZ`, `TERM`, `TMPDIR`, `XDG_*`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR` and `GIT_*` (not `GIT_ASKPASS`) and nothing else from it. The one exception are fanin's own gh
+calls: a GitHub forge's token reaches gh as `GH_TOKEN` for exactly those calls. Any other variable a tool needs
+(an API key, `SSH_AUTH_SOCK`, a proxy) does not reach it through the `EnvironmentFile`; give the tool its
+credentials in its own files under the service user's home (`claude` login, ssh key).
+
 ## Enable the unit
 
 ```sh
@@ -79,7 +86,8 @@ systemd starts the unit with a bare environment: only `PATH` from the unit, the 
 
 Claude workers run in the herdr server of the user that owns it, so `fanind` must run as that user: set `User=` and
 `Group=` to it, drop `ProtectHome` and point `--config` and `EnvironmentFile` at that user's files. `gh` cannot read
-a keyring login under systemd; put `GH_TOKEN` into the `EnvironmentFile`.
+a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
+fanin hands it to gh as `GH_TOKEN`.
 
 ## Opencode sandbox
 

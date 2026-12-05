@@ -129,7 +129,7 @@ const WatchRunTimeout = 6 * time.Hour
 // WatchRun waits for the run to end; a run that did not succeed is forge.ErrRunFailed.
 func (c *Client) WatchRun(ctx context.Context, repo string, id int64) error {
 	argv := []string{Program, "run", "watch", strconv.FormatInt(id, 10), "--repo", repo, "--exit-status"}
-	_, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: WatchRunTimeout})
+	_, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Timeout: WatchRunTimeout}, c.token))
 	if err == nil {
 		return nil
 	}

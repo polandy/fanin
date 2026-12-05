@@ -1,5 +1,5 @@
-// Package github is the forge.Forge for GitHub. It calls gh and gh api through runtime.Runner; gh owns the
-// authentication, so fanin never holds a GitHub token.
+// Package github is the forge.Forge for GitHub. It calls gh and gh api through runtime.Runner; the forge's token,
+// when set, reaches only these calls as GH_TOKEN, else gh uses its own login.
 package github
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 
 // Program is the gh binary, resolved on PATH.
 const Program = "gh"
+
+// TokenVar is the variable gh reads its token from.
+const TokenVar = "GH_TOKEN"
 
 // MergeRetryDelays are the waits before each retry of a squash merge that failed on the network (see SCENARIOS
 // MG-6).
@@ -46,6 +50,7 @@ type Client struct {
 	clock  clock.Clock
 	log    *slog.Logger
 	scrub  *forge.Scrubber
+	token  forge.Secret
 }
 
 // Option configures New.
@@ -54,6 +59,22 @@ type Option func(*Client)
 // WithScrubber sets the filter every PR text and status description passes before it is posted; the default is
 // forge.DefaultScrubber.
 func WithScrubber(s *forge.Scrubber) Option { return func(c *Client) { c.scrub = s } }
+
+// WithToken gives every gh call the token as GH_TOKEN; an empty one leaves gh on its own login.
+func WithToken(token forge.Secret) Option { return func(c *Client) { c.token = token } }
+
+// Authed adds a non-empty token to cmd as GH_TOKEN and lets it through the runner's secrets filter.
+func Authed(cmd runtime.Cmd, token forge.Secret) runtime.Cmd {
+	if token.Empty() {
+		return cmd
+	}
+	cmd.Env = append(slices.Clone(cmd.Env), TokenVar+"="+token.Reveal())
+	cmd.Secrets = append(slices.Clone(cmd.Secrets), TokenVar)
+	return cmd
+}
+
+// Authed adds the client's token to a gh command of the caller's own, as WithToken does for the client's calls.
+func (c *Client) Authed(cmd runtime.Cmd) runtime.Cmd { return Authed(cmd, c.token) }
 
 var _ forge.Forge = (*Client)(nil)
 
@@ -73,7 +94,7 @@ func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger, opts ...Optio
 func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	argv := append([]string{Program}, args...)
 	op := opName(argv)
-	res, err := c.runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: runtime.ForgeTimeout})
+	res, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: runtime.ForgeTimeout}, c.token))
 	if err == nil {
 		return res.Stdout, nil
 	}
@@ -85,7 +106,7 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, forge.RedactError(fmt.Errorf("forge: %s: %w", op, err))
 	}
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
-	tail := forge.Redact(exit.StderrTail)
+	tail := c.token.Scrub(exit.StderrTail)
 	switch {
 	case containsAny(tail, networkMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)

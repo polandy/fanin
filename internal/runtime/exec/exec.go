@@ -25,6 +25,8 @@ type Runner struct {
 	Clock clock.Clock
 	// Log receives the timer goroutine's panics; nil means slog.Default.
 	Log *slog.Logger
+	// Secrets are the variable names no child gets, unless a Cmd allows one for its call.
+	Secrets []string
 }
 
 // Run starts cmd, captures stdout and stderr and maps a non-zero exit to *runtime.ExitError and a run past
@@ -38,20 +40,18 @@ func (r Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error
 	if log == nil {
 		log = slog.Default()
 	}
-	return runtime.Timed(process{}, clk, log).Run(ctx, cmd)
+	return runtime.Timed(process{secrets: r.Secrets}, clk, log).Run(ctx, cmd)
 }
 
-type process struct{}
+type process struct{ secrets []string }
 
-func (process) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+func (p process) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	c := osexec.CommandContext(ctx, cmd.Argv[0], cmd.Argv[1:]...)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	c.WaitDelay = killWaitDelay
 	c.Dir = cmd.Dir
-	if len(cmd.Env) > 0 {
-		c.Env = append(os.Environ(), cmd.Env...)
-	}
+	c.Env = cmd.Environ(os.Environ(), p.secrets)
 	if cmd.Stdin != nil {
 		c.Stdin = bytes.NewReader(cmd.Stdin)
 	}
