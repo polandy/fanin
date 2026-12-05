@@ -110,3 +110,31 @@ func apply(ctx context.Context, db *sql.DB, m migration) error {
 	}
 	return nil
 }
+
+// checkSchema reads the stored version without writing and wants exactly the latest migration.
+func checkSchema(ctx context.Context, db *sql.DB, fsys fs.FS) error {
+	ms, err := loadMigrations(fsys)
+	if err != nil {
+		return err
+	}
+	var tables int
+	if err := db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).Scan(&tables); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	var current int
+	if tables > 0 {
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&current); err != nil {
+			return fmt.Errorf("read schema version: %w", err)
+		}
+	}
+	switch {
+	case current < len(ms):
+		return fmt.Errorf("%w: database schema is version %d, this build needs %d; start fanind once to migrate, "+
+			"and upgrade fanin and fanind together", ErrSchemaMismatch, current, len(ms))
+	case current > len(ms):
+		return fmt.Errorf("%w: database schema is version %d, this build knows %d; upgrade fanin and fanind together",
+			ErrSchemaMismatch, current, len(ms))
+	}
+	return nil
+}
