@@ -162,3 +162,21 @@ These scenarios cover how a hung loop is detected and killed.
   channel (`fanin wait --owner`) shows each result once. A different result, or a live run (also one the owner sent back with changes), reports as before.
 - Source: incident 2026-12-04 (`result_reported … done_pr` four times for a task done for hours). Test:
   `internal/store/tx_test.go`. Mark: NEW.
+
+**WD-18**
+- Given: an open task the reconciliation pass (WD-8) finds with no driver: a running task without a live run (no
+  run in a non-terminal state, or the runtime reported its pane gone), a `post_merge` task whose merge is not in
+  flight, or a gating task with nothing in flight (no gate read, no merge, no gate timer) after a merge error.
+- Then: the same pass drives it, records `reconciled` with the reason and counts it in
+  `fanin_reconcile_repairs_total`. A running task's live run whose pane is gone is handed over with rollover
+  reason `lost`; a running task whose last run ended is queued again with `task_resumed` and continues with a
+  handover; with the run budget spent it goes to the owner as a spent rollover does. A `post_merge` task's PR is
+  read: merged, the post-merge path ends as after a recorded merge (hook per the contract, then cleanup); not
+  merged, the task gates again on the current head. The gating task gets a gate read on its PR's current head and
+  merges on its green, its go still standing. An unreadable PR or store is an error of that pass: logged, no
+  state change, not counted, read again on the next pass. Each repair is bounded as in WD-16 (codes `no_run`,
+  `post_merge`, `merge_error`): after three, exactly one owner question. A task with its merge, gate read or
+  another lease in flight is left alone. The test harness checks after every pass, so also in the random-order
+  driver (RP-8), that no open task has one of these gaps unrepaired.
+- Source: spec sched.md "Open" (each case needed the owner). Test: `internal/sched/reconcile_driver_test.go`.
+  Mark: NEW.

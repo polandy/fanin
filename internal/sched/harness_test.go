@@ -140,6 +140,9 @@ type harness struct {
 	onViolation func(string)
 	// snap is the store state at the loop's previous wait.
 	snap *timerSnap
+	// passAt is the due time of the next pass at the previous wait; passed says a pass ran since (WD-18).
+	passAt time.Time
+	passed bool
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
