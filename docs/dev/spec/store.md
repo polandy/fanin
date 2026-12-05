@@ -51,6 +51,8 @@ tags C-STORE and C-LOCK.
 | `leases` | (`task_id`, `kind`) | an activity lease of a task (0019, see Leases): project, `kind` (`model.LeaseKind`), `token`, `subject`, `taken_at`, `expires_at` |
 | `event_cursors` | `project` | the scheduler's event cursor of a project (0023, SCENARIOS FP-10): `seq`, the last store event the project applied or skipped |
 | `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `repairs` (0031, JSON: the reconcile repairs per reason, WD-16), `updated_at` |
+| `ci_runs` | `id`, unique (`project`, `head`, `check_name`, `finished_at`) | one completed check run of a PR head (0037, SCENARIOS CI-1 to CI-3): task, PR, conclusion (`success`, `failure`, `cancelled`), red-CI `reason` (`model.CIReason`), `branch` (`pr`; `main` is reserved), start, finish, duration, `flake` (a green run after a red one of the same check on the same head). `Tx.RecordCI` writes it from the PR the gate already read, `Store.CIRuns` reads it; no log content is kept |
+| `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -161,3 +163,7 @@ needed, is a separate decision with its own ADR and runs as an explicit owner co
 Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
+
+`ci_runs` and `ci_reverts` are history with a limit: `Tx.RecordCI` deletes rows older than `model.CIRetention` (400
+days) in the transaction that stores a new observation (CI-5). The red-CI reason comes from an ordered default table of
+check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
