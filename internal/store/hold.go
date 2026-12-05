@@ -59,7 +59,7 @@ func (t *Tx) markFixLane(ctx context.Context, kind model.HoldKind, task model.Ta
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET fix_lane = 1 WHERE id = ?`, string(task)); err != nil {
 		return fmt.Errorf("store: mark task %q as fix lane: %w", task, err)
 	}
-	return nil
+	return t.stampFixLane(ctx, task)
 }
 
 // LiftHold lifts one active hold and appends hold_lifted; other holds of the project stay.

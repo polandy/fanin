@@ -224,15 +224,15 @@ type Project struct {
 	ReviewSkill   string `yaml:"review_skill"`
 	ReviewModel   string `yaml:"review_model"`
 	ReviewKind    string `yaml:"review_kind"`
-	// Arbiter is how far the arbiter agent of a stuck review reaches, recommend or decide; ArbiterModel is its model
-	// (SCENARIOS OC-31).
+	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the project's unmerged PRs that run or wait on a trigger (SCENARIOS CH-8).
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
 	MaxActivePRs  int      `yaml:"max_active_prs"`
 	MaxParkedPRs  int      `yaml:"max_parked_prs"`
+	FixLaneSlots  int      `yaml:"fix_lane_slots"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
 	StallAfter    Duration `yaml:"stall_after"`

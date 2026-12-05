@@ -106,7 +106,8 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
   parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
-- The fix lane starts regardless of both limits and `max_parallel`, one task at a time: the fix task of a ci hold, the
+- The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
+  (default 2); a lane task that parks (paused, needs-owner, failed) frees its slot: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
   question naming the chain it blocks. If main's CI went red on its own (no ci hold exists), open one with
@@ -145,8 +146,9 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
 - `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
   required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
   slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
-  stop hold or a merge hold and never takes a running task's slot. A project's lane holds one task at a time:
-  expedite while another task holds it is refused with the holder's ID, never a silent wait. A running, gating,
+  stop hold or a merge hold and never takes a running task's slot. With every `fix_lane_slots` slot taken, the
+  expedite is accepted and the task waits in lane order (the order of the expedites, kept across a daemon restart);
+  it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
 - The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
