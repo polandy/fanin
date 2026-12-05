@@ -84,7 +84,7 @@
 
 **UI-12**
 - The pipeline view's layout is a pure function of the snapshot. Columns run Queued, Needs you (`needs_owner`,
-  `paused`, `failed` and open decision tasks), Running, Gating, Merging (`post_merge`) and Done; a task is one node
+  `paused`, `failed`, open decision tasks and any task whose `attention.owner` is set, except `go`), Running, Gating, Merging (`post_merge`) and Done; a task is one node
   in one column. There is one lane per project in `projects` order, none for a project with nothing open and no
   done task. Each lane holds its chains (connected over `after`), ordered by their earliest stage, then creation,
   then id; inside a chain a task sits on the row of its lowest upstream and drops a row when the cell is taken, so
@@ -261,6 +261,10 @@
   `scripts/render/a11y.test.js`. Mark: CHANGES (new).
 
 **UI-R13**
+- `attention.owner` (except `go`) decides the owner stage: a queued or running task with an open question is in the
+  Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that
+  waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
+  (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
 - One owner view. The snapshot delivers per open task its `stage` (queued, owner, running, gating, merging, done) and
   its `attention` (`kind`, `reason`, `owner`, and `dead` for a dead wait), derived in Go; per project `slots_used`
   and, above `max_parallel`, `slots_note` naming the cause (a fix-lane task passes the limit, or the limit was

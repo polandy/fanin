@@ -6,11 +6,11 @@ const PIPE_MIN_ZOOM = 0.85;
 const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
 const PIPE_STATE_LABEL = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
-  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red', backlog: 'backlog',
+  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red', backlog: 'backlog', asks: 'asks you',
 };
 const PIPE_STATE_COLOR = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
-  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed', backlog: 'done',
+  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed', backlog: 'done', asks: 'owner',
 };
 
 // foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
@@ -51,6 +51,7 @@ function pipeSvg(tag, attrs) {
 function pipeSub(t, ps, byId, blocks) {
   const run = snap.runs.filter((r) => r.task_id === t.id).sort((a, b) => b.number - a.number)[0];
   const g = t.gate_verdict;
+  if (t.attention && t.attention.owner && t.attention.kind !== 'go') return t.attention.reason;
   if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
   if (ps === 'fixing') return 'CI red' + (blocks ? ' · blocks ' + blocks : '');
   if (ps === 'ready') return 'your go';
@@ -151,7 +152,9 @@ function renderPipeline() {
   const old = document.getElementById('pipe');
   const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
   if (L.nodes.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
-  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px' }, c.label, el('span', { class: 'c' }, c.count))));
+  const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
+  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',
+    title: c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
   // Each lane is followed by its nodes, column by column and top to bottom: the reading and tab order.
   const order = (a, b) => a.x - b.x || a.y - b.y;
