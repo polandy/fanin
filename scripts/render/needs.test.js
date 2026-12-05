@@ -34,7 +34,7 @@ test('UI-R13 one owner view', async (t) => {
     const p = await H.openPage(browser, daemon.base, { hash: '#now', ready: '.now', ...phone });
     try {
       const counter = await d.page.locator('#needs-btn .count').innerText();
-      const keys = await p.page.evaluate(() => needsItems(snap).map((i) => i.key));
+      const keys = await p.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.key); });
       assert.strictEqual(Number(counter), keys.length);
       assert.strictEqual(await p.page.locator('#needs-tab .count').innerText(), counter);
       assert.strictEqual(await p.page.locator('#now-needs .now-row').count(), keys.length);
@@ -110,7 +110,7 @@ test('UI-R13 a queued task with an open question is in the Needs you column', as
       assert.strictEqual(await node.locator('.pill').innerText(), 'asks you');
       assert.strictEqual(await node.locator('.sub').innerText(), 'Which table?');
       const header = Number(await d.page.locator('#needs-btn .count').innerText());
-      const items = await d.page.evaluate(() => needsItems(snap).map((i) => i.kind));
+      const items = await d.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.kind); });
       const head = d.page.locator('.colhead > div', { hasText: 'Needs you' });
       const column = Number((await head.locator('.c').innerText()).trim());
       assert.strictEqual(header, items.length);

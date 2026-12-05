@@ -1,17 +1,20 @@
-'use strict';
+import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
+import { renderNeeds } from './pipeline-review.js';
+import { focusedField, restoreFocus } from './confirm.js';
+import { API, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, taskLink } from './app.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
 const TP_TIMELINE = 5;
 const TP_REPORT_TYPES = ['progress', 'token_usage'];
-const TP_CLOSED = ['done', 'canceled'];
 const TP_MINUTE_MS = 60000;
 const TP_MINUTES_PER_HOUR = 60;
 const TP_HOURS_PER_DAY = 24;
 const TP_SEP = ' · ';
 
 // tpEntry is the last read of the page's task: {id, detail}, {id, missing}, or {id, error}.
-let tpEntry = null;
+export let tpEntry = null;
 let tpReads = 0;
 // tpList is the list a row was opened from, {hash, y}, so back restores its scroll.
 let tpList = null;
@@ -61,8 +64,8 @@ function tpPRLink(t, pr) {
 
 function tpPill(t, open) {
   const ps = open ? Pipeline.pillState(t, pipeTasks) : t.state;
-  const color = PIPE_STATE_COLOR[ps] || 'queued';
-  return el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, PIPE_STATE_LABEL[ps] || ps);
+  const color = stateColor(ps);
+  return el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, stateLabel(ps));
 }
 
 const tpLatestRun = (runs) => runs.reduce((a, b) => (!a || b.number > a.number ? b : a), null);
@@ -138,8 +141,8 @@ function tpBack(ev) {
 }
 
 function tpBody(d) {
-  const open = snap.tasks.find((x) => x.id === d.task.id);
-  if (open) pipeTasks = Pipeline.layout(snap).byId;
+  const open = snapIndex().taskById.get(d.task.id);
+  if (open) setPipeTasks(Pipeline.layout(snap).byId);
   const t = open || d.task;
   return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
     el('section', { class: 'card tp-head' },
@@ -184,7 +187,7 @@ async function tpLoad(root, id) {
   tpPaint(root, id);
 }
 
-function renderTask(r) {
+export function renderTask(r) {
   const root = el('div', { id: 'taskpage' });
   tpPaint(root, r.id);
   tpLoad(root, r.id);
@@ -192,13 +195,13 @@ function renderTask(r) {
 }
 
 // tpOpen opens a task as a page from the list on screen, remembering where that list was scrolled.
-function tpOpen(id) {
+export function tpOpen(id) {
   tpList = { hash: location.hash, y: window.scrollY };
   location.hash = '#task/' + encodeURIComponent(id);
 }
 
 // tpScroll starts a task page at the top and gives a list the scroll it had when a row left it; a refresh in place keeps it.
-function tpScroll(r) {
+export function tpScroll(r) {
   const key = r.view === 'task' ? 'task/' + r.id : location.hash;
   if (key === tpPrev) return;
   tpPrev = key;

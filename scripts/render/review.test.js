@@ -61,7 +61,7 @@ async function open(browser, daemon, viewport = { width: 1280, height: 700 }, ex
 const pos = (page) => page.locator('#review .pos').innerText();
 const cardKey = (page) => page.locator('#review .rcard').getAttribute('data-key');
 const segs = (page) => page.locator('#review .bar i').evaluateAll((bs) => bs.map((b) => b.className.replace('seg', '').trim()));
-const refresh = (page) => page.evaluate(() => refresh());
+const refresh = (page) => page.evaluate(async () => (await import('./app.js')).refresh());
 // walk moves the review to item n (0-based) with the keys; the progress dots are no buttons.
 const walk = async (page, n) => { while ((await pos(page)) !== (n + 1) + ' of 7') await page.keyboard.press('j'); };
 
@@ -146,6 +146,20 @@ test('UI-15 the Needs you review mode', async (t) => {
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '2 of 8');
       assert.strictEqual((await page.locator('#review .bar i').count()), 8);
       assert.strictEqual(await cardKey(page), 'q:q1');
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-R11 a task that vanished between snapshots is done, and the walk goes on to the next item', async () => {
+    const { context, page, errors } = await open(browser, daemon);
+    try {
+      await H.openNeeds(page);
+      await walk(page, 4);
+      assert.strictEqual(await cardKey(page), 'dead:dw');
+      daemon.world.snap.tasks = daemon.world.snap.tasks.filter((x) => x.id !== 'dw' && x.id !== 'gone');
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '6 of 7');
+      assert.strictEqual(await cardKey(page), 'hold:h1');
+      assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
 

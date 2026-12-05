@@ -7,7 +7,7 @@ Planned: the start splash ([web-splash](web-splash.md)); the terminal client is 
 ## Delivery
 
 - `index.html`, `app.js` and `style.css` are embedded with `//go:embed web` and served under `/ui/`; `GET /`
-  redirects there. Vanilla JS, no framework, no build step, no `node`: `go build` is enough. The folder holds no
+  redirects there. Vanilla JS as ES modules (`<script type="module">`, explicit imports, [ADR 0009](../adr/0009-web-ui-without-a-build-step-es-modules.md)), no framework, no build step, no `node`: `go build` is enough. The folder holds no
   `.go` file, so it is no Go package and lies outside `GO_PKGS`.
 - The page reads only the API: `GET /api/v1/snapshot` for the data and `GET /api/v1/events` for live updates.
   Page text is always set as text, never as HTML.
@@ -200,12 +200,18 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 `scripts/render/freshness.test.js`: the first-load backoff and empty state, action and load messages apart, the error body shapes, the freshness header, the stale band with disabled actions, resync on visible and online, Retry of a failed send; all on the injected clock (UI-R16).
 `scripts/render/drafts.test.js`: a free-text draft and its focus survive an event, a draft stays with its question when the selection changes, a draft survives a dropped connection and a reload, free text is a 16 px textarea, an unchanged snapshot repaints nothing (UI-R03).
 `scripts/render/app-requests.test.js`: the answer request without any Authorization header, a listener for
-every event type, the script order (UI-R05).
+every event type, the page loading as one module script (UI-R05, UI-R11).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
 `scripts/render/waiting.test.js`: a queued task shows `waiting.short` in its row and `waiting.text` in the drawer, the lane head shows `why_nothing`, and "Starts on the next tick" appears only for a task without a reason (UI-R15).
+`scripts/render/modules.test.js`: the state table against the Go state constants, the exported state lists, the CSS
+breakpoints and lane head against the named constants, the snapshot index and the single module script (UI-R11). The
+tests import the modules directly; the browser tests call them with `import()` in the page, as the CSP forbids eval.
+A task that vanished between snapshots advances the review; `window.onerror` and unhandled rejections show in the
+message line (UI-R11).
+
 `scripts/render/a11y.test.js`: axe-core over every fixture view (desktop and phone) with zero violations; the drawer as a dialog (focus to its title, Esc, focus back to the node), focus into and out of the review pass, the tab counter text, node names, DOM order, the skip link and the per-view titles (UI-R14a).
 `scripts/render/review.test.js`: review mode in a real browser against a stub daemon: queue order and count, auto-advance after an action, later and the end state, items resolved elsewhere and appended, keys, swipe, exact view restore (UI-15).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
