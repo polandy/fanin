@@ -174,7 +174,11 @@ fanin task expedite t3 --reason "unblocks the release"              # start t3 n
 scheduler's rules are in the model and sched specs of the fanin repository.
 
 - `queued`: waiting for a worker slot. The task starts when its dependencies are `done` and its project has
-  room and is not paused.
+  room and is not paused. The web pipeline view says why a queued task waits, short in its row and in full in the
+  detail: a predecessor (a chain member names the task at the root of its chain), an open question, a paused project,
+  the open PR limit, a parked ceiling, a hold, the fix lane or all slots busy. A project with ready tasks and no
+  worker shows one line "why nothing starts here" in its lane head. Only a task with no reason says it starts on the
+  next tick.
 - `running`: a worker is on it. A worker that stalls or spends its budget gets nudged or handed over to a fresh
   run, and the task goes back to `queued` for that.
 - `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,

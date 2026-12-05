@@ -131,6 +131,8 @@ function pipeNow(t, ps) {
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
+  } else if (t.state === 'queued' && t.waiting) {
+    parts.push(el('p', { class: 'waiting', 'data-kind': t.waiting.kind }, el('b', {}, ps === 'blocked' ? 'Blocked. ' : 'Queued. '), t.waiting.text + '.'));
   } else if (ps === 'blocked') {
     const waits = t.after.filter((a) => byId.has(a)).map((a) => a + ' (' + byId.get(a).state + ')');
     parts.push(el('p', {}, el('b', {}, 'Blocked.'), ' Waits for ' + waits.join(', ') + '.'));

@@ -58,7 +58,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	gating := model.Task{ID: "a1", State: model.TaskGating}
 
 	t.Run("UI-R15_a_task_behind_an_open_pr_names_it_and_the_project_says_why_nothing_starts", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, gating, model.Task{ID: "a2"})
 		snap := snapshot(t, e)
 		w := waitingOf(t, snap, "a2")
@@ -75,7 +75,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	})
 
 	t.Run("UI-R15_a_chain_member_names_its_root", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, gating, model.Task{ID: "a2"}, model.Task{ID: "a3", After: []model.TaskID{"a2"}})
 		w := waitingOf(t, snapshot(t, e), "a3")
 		const text = "waits for a2, which waits on open PR #159 of a1: one open PR per project"
@@ -85,7 +85,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	})
 
 	t.Run("UI-R15_a_paused_project_says_so", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, model.Task{ID: "a2"})
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error { _, err := tx.RequestPause(ctx, projAlpha); return err })
 		snap := snapshot(t, e)
@@ -95,7 +95,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	})
 
 	t.Run("UI-R15_a_hold_is_the_reason_of_a_ready_task", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, model.Task{ID: "a2"})
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldStop, Reason: "main is red"})
@@ -107,7 +107,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	})
 
 	t.Run("UI-R15_busy_slots_are_the_reason_and_a_worker_silences_the_project_line", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning}, model.Task{ID: "a2", State: model.TaskRunning},
 			model.Task{ID: "a3"})
 		snap := snapshot(t, e)
@@ -122,7 +122,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 	})
 
 	t.Run("UI-R15_a_startable_task_has_no_reason", func(t *testing.T) {
-		e := newEnv(t)
+		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, model.Task{ID: "a2"})
 		snap := snapshot(t, e)
 		if w := waitingOf(t, snap, "a2"); w != nil {

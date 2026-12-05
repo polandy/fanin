@@ -200,3 +200,18 @@
 - Source: the phone review of 2026-12-02 (one confirmation, select-then-send, one-button rows). Test:
   `scripts/render/confirm.test.js` (injected clock, a real browser against a stub daemon), `drawer.test.js`,
   `review.test.js`, `phone.test.js`. Mark: CHANGES (new).
+
+**UI-R15**
+- Every queued task says why it waits. The snapshot gives it `waiting` (`kind`, `short`, `text`, and `root` for a
+  chain member), derived in `model.WaitingOf` next to the scheduler rules that cause the wait, in the order they
+  apply: a predecessor that is not done (`predecessor`: "waits for fanin-105, which waits on open PR #159 of
+  fanin-206: one open PR per project", naming the root of the chain), an open owner question (`owner_question`),
+  a paused project (`project_paused`), the active PR limit (`active_pr`) or the parked ceiling (`parked_ceiling`),
+  a hold that stops dispatch (`hold`), a fix-lane task already started (`fix_lane`) and all slots busy
+  (`slots_busy`). A task nothing holds back has no `waiting` and starts on the next tick. Every project with ready
+  tasks and no worker has `project_info.why_nothing`, one line "N ready tasks wait, none starts: <reason>". The
+  pipeline row shows `short`, the detail shows `text`, the lane head shows `why_nothing`; the sentence "Starts on the
+  next tick" appears only for a task without a reason.
+- Source: the owner-approved phone review of 2026-12-02 (M4), decision E-M11 option b. Test:
+  `internal/model/waiting_test.go` (one case per kind, chain root, dead predecessor, cycle, project line),
+  `internal/api/waiting_test.go`, `scripts/render/waiting.test.js`. Mark: CHANGES (new).

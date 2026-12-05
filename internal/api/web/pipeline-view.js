@@ -31,6 +31,7 @@ function pipeSub(t, ps, byId, blocks) {
   if (t.state === 'needs_owner') return 'asks you';
   if (t.state === 'failed') return 'run ' + (run ? run.state.replace('_', ' ') : 'failed') + (blocks ? ' · blocks ' + blocks : '');
   if (t.state === 'paused') return 'paused';
+  if (t.waiting) return t.waiting.short;
   if (ps === 'blocked') return 'after ' + t.after.filter((a) => byId.has(a)).join(', ');
   return 'starts on the next tick';
 }
@@ -77,7 +78,9 @@ function pipeLaneHead(lane) {
     chips.push(el('span', { class: 'chip hold', title: h.reason }, h.kind + ' hold'));
   }
   if (info.paused) chips.push(el('span', { class: 'chip hold' }, 'paused'));
-  return el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips));
+  const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips));
+  if (info.why_nothing) head.append(el('p', { class: 'why-nothing' }, info.why_nothing));
+  return head;
 }
 
 // pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.

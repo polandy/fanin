@@ -101,6 +101,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	open := map[string][]model.OpenPR{}
 	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
 	slots := map[string]int{}
+	started := map[model.TaskID]bool{}
 	for _, t := range tasks {
 		dto := taskDTO(t)
 		reason, err := s.withVerdict(ctx, t, &dto)
@@ -120,6 +121,7 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		if o, ok := model.HeldPR(t, runs); ok {
 			open[t.Project] = append(open[t.Project], o)
 		}
+		started[t.ID] = len(runs) > 0
 		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
 			slots[t.Project]++
 		}
@@ -180,7 +182,9 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		}
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
-	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open, snap.ProjectInfo))
+	setWaiting(&snap, waitFacts{tasks: tasks, done: done, skips: pileUps(tasks, holds, open, snap.ProjectInfo, true),
+		questions: questions, started: started})
+	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open, snap.ProjectInfo, false))
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
@@ -194,9 +198,10 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	return snap, nil
 }
 
-// pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8).
+// pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8),
+// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15).
 func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
-	info []wire.ProjectInfo) map[string]model.Skip {
+	info []wire.ProjectInfo, withHolds bool) map[string]model.Skip {
 	fixes := map[model.TaskID]bool{}
 	state := map[model.TaskID]model.Task{}
 	for _, t := range tasks {
@@ -220,6 +225,11 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		}
 		in := model.LivenessInput{Ready: []model.Task{t}, Open: classified[t.Project], Limits: lim, FixLane: fixes,
 			Tasks: tasks, Asked: true}
+		for _, h := range holds {
+			if withHolds && h.Project == t.Project {
+				in.Holds = append(in.Holds, h)
+			}
+		}
 		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
 			out[string(t.ID)] = sk[0]
 		}
