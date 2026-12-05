@@ -68,7 +68,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `--after` has no exemption: it counts like any other once its predecessors are done.
   - The fix lane is the fix task of a ci hold, the suspect fix that `queueSuspectFix` creates and a task added with
     `task add --fix-for <task|pr|hold>`. It passes both limits and `max_parallel` through the one extra slot, and
-    the project has at most one fix-lane task at a time. A `--fix-for` task pauses its target: when the fix merges
+    the project runs at most `fix_lane_slots` fix-lane tasks at a time (CH-19). A `--fix-for` task pauses its target: when the fix merges
     the target is queued again exactly once (BR-6).
   - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
     is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
@@ -157,3 +157,42 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a chain file line ending in `|replaces=<id>`.
 - Then: the queued task supersedes `<id>` as in OA-49; an empty `replaces=` is refused naming the file and line.
 - Source: owner decision 2026-12-05 (fanin-453). Test: `internal/intake/replaces_test.go`. Mark: CHANGES.
+
+**CH-19**
+- Given: a project with `fix_lane_slots` (integer >= 1, default 2) and fix-lane tasks.
+- Then: at most `fix_lane_slots` lane tasks run at once, past `max_parallel`; a further one stays queued and starts
+  when one finishes. With `fix_lane_slots: 1` the lane holds one task at a time. The lane still passes
+  `max_active_prs` and `max_parked_prs`.
+- Source: owner decision 2026-12-05 (fix lane waits of 165-362 min). Test: `internal/sched/lane_slots_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES.
+
+**CH-20**
+- Given: a running fix-lane task and a queued one with every lane slot taken.
+- When: a lane task parks (paused, `needs_owner` or failed).
+- Then: it frees its slot and the queued lane task starts.
+- Source: owner decision 2026-12-05. Test: `internal/sched/lane_slots_test.go`. Mark: CHANGES.
+
+**CH-21**
+- Given: every lane slot taken.
+- When: the owner expedites a queued or paused task (OA-32).
+- Then: the expedite is accepted, never a 409; the task joins the lane for good and waits behind the lane tasks
+  before it, in the order of the expedites (`tasks.fix_lane_seq`; expediting again keeps the place). It starts as
+  soon as a slot frees.
+- Source: owner decision 2026-12-05. Test: `internal/sched/lane_slots_test.go`, `internal/owner/expedite_test.go`,
+  `internal/api/owner_routes_test.go`. Mark: CHANGES.
+
+**CH-22**
+- Given: expedited tasks waiting for a lane slot, then a fanind restart.
+- Then: they start in the same order after the restart: the order is stored, not held in memory.
+- Source: owner decision 2026-12-05. Test: `internal/sched/lane_slots_test.go`. Mark: CHANGES.
+
+**CH-23**
+- Given: an expedite while the lane is full and the store fails to write.
+- Then: `Expedite` returns the store's error; the task is not in the lane and no `task_expedited` event is logged.
+- Source: owner decision 2026-12-05. Test: `internal/owner/expedite_test.go`. Mark: CHANGES.
+
+**CH-24**
+- Given: a project config.
+- Then: `fix_lane_slots` defaults to 2 and is read from the project; a value below 1 is a config error naming
+  `/fix_lane_slots`.
+- Source: owner decision 2026-12-05. Test: `internal/config/fix_lane_test.go`. Mark: CHANGES.
