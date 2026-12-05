@@ -27,6 +27,9 @@ func TestEventAttrs(t *testing.T) {
 			Attrs{AttrKind: string(QuestionReal), AttrAnsweredBy: string(AnswererOrchestrator)},
 			`{"answered_by":"orchestrator","kind":"real"}`},
 		{"EA-1_none", EventMerged, nil, ""},
+		{"SF-9_capacity_changed", EventCapacityChanged,
+			Attrs{AttrHost: "h1", AttrSlots: "0", AttrReachable: "false"},
+			`{"host":"h1","reachable":"false","slots":"0"}`},
 	}
 	for _, tc := range ok {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,6 +60,9 @@ func TestEventAttrs(t *testing.T) {
 		{"EA-2_round_not_a_number", EventReviewResult, Attrs{AttrRound: "two"}},
 		{"EA-2_round_zero", EventReviewResult, Attrs{AttrRound: "0"}},
 		{"EA-2_empty_head", EventReviewResult, Attrs{AttrHead: ""}},
+		{"SF-9_negative_slots", EventCapacityChanged, Attrs{AttrSlots: "-1"}},
+		{"SF-9_reachable_maybe", EventCapacityChanged, Attrs{AttrReachable: "maybe"}},
+		{"SF-9_empty_host", EventCapacityChanged, Attrs{AttrHost: ""}},
 		{"EA-2_type_without_attrs", EventMerged, Attrs{AttrKind: "fix"}},
 	}
 	for _, tc := range bad {
