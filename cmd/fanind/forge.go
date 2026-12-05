@@ -51,7 +51,7 @@ var (
 )
 
 // newForges builds a client for each forge a loop: fanin project names; a Gitea forge without its token is an
-// error wrapping forge.ErrNoSecret.
+// error wrapping forge.ErrNoSecret, a GitHub forge without one leaves gh on its own login.
 func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, clk clock.Clock,
 	log *slog.Logger) (*forges, error) {
 	named := map[string]forge.Named{}
@@ -75,7 +75,8 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		}
 		switch forge.Kind(f.Kind) {
 		case forge.KindGitHub:
-			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, github.WithScrubber(scrub))}
+			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, github.WithScrubber(scrub),
+				github.WithToken(forge.NewSecret(getenv(f.TokenEnv))))}
 		case forge.KindGitea:
 			token, err := forge.SecretFromEnv(f.TokenEnv, lookup)
 			if err != nil {

@@ -21,6 +21,9 @@ const (
 	headsPrefix     = "refs/heads/"
 )
 
+// authed is a forge client that adds its token to a gh command of the caller's own.
+type authed interface{ Authed(runtime.Cmd) runtime.Cmd }
+
 // pickReads answers the picker's reads from the forge and the remote of the project's checkout.
 type pickReads struct {
 	forges *forges
@@ -53,7 +56,7 @@ func (r pickReads) Taken(ctx context.Context, req pick.Request) (pick.Taken, err
 		return pick.Taken{}, err
 	}
 	if req.Forge == pick.ForgeGitHub {
-		if t.OwnerIssues, err = r.ownerIssues(ctx, repo); err != nil {
+		if t.OwnerIssues, err = r.ownerIssues(ctx, client, repo); err != nil {
 			return pick.Taken{}, err
 		}
 	}
@@ -75,9 +78,13 @@ func (r pickReads) branches(ctx context.Context, dir string) ([]string, error) {
 	return names, nil
 }
 
-func (r pickReads) ownerIssues(ctx context.Context, repo string) ([]string, error) {
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: []string{"gh", "issue", "list", "--repo", repo, "--state", "open",
-		"--label", ownerLabel, "--limit", strconv.Itoa(ownerIssueLimit), "--json", "title"}, Timeout: runtime.ForgeTimeout})
+func (r pickReads) ownerIssues(ctx context.Context, client forge.Forge, repo string) ([]string, error) {
+	cmd := runtime.Cmd{Argv: []string{"gh", "issue", "list", "--repo", repo, "--state", "open",
+		"--label", ownerLabel, "--limit", strconv.Itoa(ownerIssueLimit), "--json", "title"}, Timeout: runtime.ForgeTimeout}
+	if a, ok := client.(authed); ok {
+		cmd = a.Authed(cmd)
+	}
+	res, err := r.runner.Run(ctx, cmd)
 	if err != nil {
 		return nil, fmt.Errorf("list the open %s issues of %s: %w", ownerLabel, repo, forge.RedactError(err))
 	}

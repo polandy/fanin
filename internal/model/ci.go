@@ -1,0 +1,140 @@
+package model
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// CIConclusion is how a stored check run ended.
+type CIConclusion string
+
+// The conclusions a stored run has; a pending, skipped or expected check is not stored.
+const (
+	CIConclusionSuccess   CIConclusion = "success"
+	CIConclusionFailure   CIConclusion = "failure"
+	CIConclusionCancelled CIConclusion = "cancelled"
+)
+
+// CIBranch is the branch kind of a stored run; the gate reads PR heads only, so `main` is reserved.
+type CIBranch string
+
+// The branch kinds.
+const (
+	CIBranchPR   CIBranch = "pr"
+	CIBranchMain CIBranch = "main"
+)
+
+// CIReason is the red-CI taxonomy of a failed run.
+type CIReason string
+
+// The red-CI reasons.
+const (
+	CIReasonTest      CIReason = "test"
+	CIReasonLint      CIReason = "lint"
+	CIReasonBuild     CIReason = "build"
+	CIReasonSpecGuard CIReason = "spec_guard"
+	CIReasonInfra     CIReason = "infra"
+	CIReasonTimeout   CIReason = "timeout"
+	CIReasonOther     CIReason = "other"
+)
+
+// CIRetention is how long ci_runs and reverts are kept.
+const CIRetention = 400 * 24 * time.Hour
+
+// RevertWindow is how long after a merge a revert PR counts against it.
+const RevertWindow = 24 * time.Hour
+
+// ciRule maps check-name fragments to a reason.
+type ciRule struct {
+	reason    CIReason
+	fragments []string
+}
+
+// ciRules is the default name table, first match wins.
+var ciRules = []ciRule{
+	{CIReasonSpecGuard, []string{"scenario", "spec", "guard", "schema", "docs-check"}},
+	{CIReasonLint, []string{"lint", "fmt", "vet", "vuln", "format"}},
+	{CIReasonBuild, []string{"build", "compile", "vendor"}},
+	{CIReasonTest, []string{"test", "e2e", "integration", "unit"}},
+	{CIReasonInfra, []string{"runner", "setup", "checkout", "infra", "cache"}},
+}
+
+// ClassifyCI is the reason of a run: none for a success, timeout for a cancelled run, else the first default rule
+// whose fragment is in the check name, else other.
+func ClassifyCI(check string, c CIConclusion) CIReason {
+	switch c {
+	case CIConclusionSuccess:
+		return ""
+	case CIConclusionCancelled:
+		return CIReasonTimeout
+	}
+	name := strings.ToLower(check)
+	for _, r := range ciRules {
+		for _, f := range r.fragments {
+			if strings.Contains(name, f) {
+				return r.reason
+			}
+		}
+	}
+	return CIReasonOther
+}
+
+// CIRun is one stored check run of a PR head.
+type CIRun struct {
+	ID         int64
+	Project    string
+	TaskID     TaskID
+	PR         int
+	Head       string
+	Check      string
+	Conclusion CIConclusion
+	Reason     CIReason
+	Branch     CIBranch
+	// StartedAt is zero for a commit status or a run the forge gave no start.
+	StartedAt  time.Time
+	FinishedAt time.Time
+	// Duration is zero when StartedAt is.
+	Duration time.Duration
+	// Flake marks a green run on a head where the same check ran red before.
+	Flake bool
+}
+
+// CIRevert is a revert PR tied to the merge it undoes.
+type CIRevert struct {
+	Project    string
+	PR         int
+	TaskID     TaskID
+	RevertedPR int
+	// RevertedTask is the task whose merge was reverted.
+	RevertedTask TaskID
+	MergedAt     time.Time
+	SeenAt       time.Time
+}
+
+var revertTitle = regexp.MustCompile(`^Revert "`)
+var prNumber = regexp.MustCompile(`#(\d+)`)
+
+// RevertOf reports the PR number a revert title undoes, the last #N of `Revert "<title> (#N)"`.
+func RevertOf(title string) (int, bool) {
+	if !revertTitle.MatchString(title) {
+		return 0, false
+	}
+	all := prNumber.FindAllStringSubmatch(title, -1)
+	if len(all) == 0 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(all[len(all)-1][1])
+	return n, err == nil && n > 0
+}
+
+// CIObservation is what one gate read saw on a PR head: its completed checks and the PR title.
+type CIObservation struct {
+	Project string
+	TaskID  TaskID
+	PR      int
+	Head    string
+	Title   string
+	Runs    []CIRun
+}

@@ -74,6 +74,8 @@ type deps struct {
 	notifySend watchdog.Send
 	// hangups delivers the SIGHUPs that reload the config; nil means none (CR-9).
 	hangups <-chan os.Signal
+	// secrets are the variable names no child process gets; serveDaemon sets them from the config (SP-25).
+	secrets []string
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -129,6 +131,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
+	d.secrets = childSecrets(cfg)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -146,12 +149,15 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := backfillCost(ctx, st, log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	if err := startStats(ctx, st, log, nil); err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	host, err := os.Hostname()
 	if err != nil {
 		log.Warn("fanind: hostname unreadable; notes are prefixed with local", "err", err)
 		host = config.HostLocal
 	}
-	notifier, err := notify.New(cfg.Notify, exec.Runner{}, host, log, notify.WithGetenv(d.getenv), notify.WithClock(d.clock))
+	notifier, err := notify.New(cfg.Notify, exec.Runner{Secrets: d.secrets}, host, log, notify.WithGetenv(d.getenv), notify.WithClock(d.clock))
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the notify keys in fanin.yaml of %s", err, *cfgPath)
 	}
@@ -217,7 +223,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
-		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
+		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st}, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {

@@ -54,7 +54,7 @@ function actionGo(t) {
 }
 
 function actionResumeTask(t) {
-  return el('button', { class: 'resume', onclick: () => actionDo('resumed', () => post(taskPath(t, 'resume'))) }, 'Resume');
+  return el('button', { class: 'resume', 'data-act': true, onclick: () => actionDo('resumed', () => post(taskPath(t, 'resume'))) }, 'Resume');
 }
 
 function actionCancel(t) {
@@ -63,12 +63,12 @@ function actionCancel(t) {
 
 // actionRelease drops the wait of t on its dead dependency dep.
 function actionRelease(t, dep) {
-  return el('button', { class: 'release', onclick: () => actionDo('released', () => post(taskPath(t, 'release'), { drop_after: dep })) },
+  return el('button', { class: 'release', 'data-act': true, onclick: () => actionDo('released', () => post(taskPath(t, 'release'), { drop_after: dep })) },
     'Drop the wait on ' + dep);
 }
 
 function actionConfirmDecision(id) {
-  return el('button', { type: 'button', onclick: () => post('/decisions/' + encodeURIComponent(id) + '/confirm') }, 'Confirm');
+  return el('button', { type: 'button', 'data-act': true, onclick: () => post('/decisions/' + encodeURIComponent(id) + '/confirm') }, 'Confirm');
 }
 
 function actionOverturn(id, text) {

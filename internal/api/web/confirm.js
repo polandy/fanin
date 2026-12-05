@@ -45,7 +45,7 @@ function confirmArm(key) {
 
 // confirmButton is an action that sends only on a second click within CONFIRM_MS; the label counts down meanwhile.
 function confirmButton(key, label, armedLabel, send, cls) {
-  const b = el('button', { type: 'button', class: cls, 'data-confirm': key, 'data-label': label, 'data-armed': armedLabel,
+  const b = el('button', { type: 'button', class: cls, 'data-act': true, 'data-confirm': key, 'data-label': label, 'data-armed': armedLabel,
     onclick: () => { if (confirmKey === key) { confirmDisarm(); send(); } else confirmArm(key); } }, el('span', { class: 'cl' }, label));
   if (confirmKey === key) confirmShow(b);
   return b;
@@ -78,10 +78,10 @@ function answerUI(q, send) {
   let sendBtn = null;
   let opts;
   if (coarse) {
-    sendBtn = el('button', { type: 'button', class: 'send', disabled: !chosen(), onclick: () => lock(String(chosen())) });
+    sendBtn = el('button', { type: 'button', class: 'send', 'data-act': true, disabled: !chosen(), onclick: () => lock(String(chosen())) });
     const paint = () => { sendBtn.textContent = chosen() ? 'Send: ' + q.options[chosen() - 1].label : 'Send'; sendBtn.disabled = !chosen(); };
     opts = q.options.map((o, i) => {
-      const radio = el('input', { type: 'radio', name: group, value: String(i + 1), checked: chosen() === i + 1,
+      const radio = el('input', { type: 'radio', 'data-act': true, name: group, value: String(i + 1), checked: chosen() === i + 1,
         onchange: () => { answerPicks.set(q.id, i + 1); paint(); } });
       controls.push(radio);
       return el('label', { class: 'opt radio' + (i + 1 === q.recommended ? ' recommended' : ''), 'data-qid': q.id }, radio, el('span', {}, caption(o, i), note(o)));
@@ -90,7 +90,7 @@ function answerUI(q, send) {
     controls.push(sendBtn);
   } else {
     opts = q.options.map((o, i) => {
-      const b = el('button', { type: 'button', 'data-qid': q.id,
+      const b = el('button', { type: 'button', 'data-act': true, 'data-qid': q.id,
         class: 'opt' + (i + 1 === q.recommended ? ' recommended' : '') + (chosen() === i + 1 ? ' picked' : ''),
         onclick: () => lock(String(i + 1)) }, caption(o, i), note(o));
       controls.push(b);
@@ -101,6 +101,6 @@ function answerUI(q, send) {
     ev.preventDefault();
     const text = ev.target.elements.text.value.trim();
     if (text) send(text);
-  } }, el('input', { name: 'text', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit' }, 'Send')) : null;
+  } }, el('input', { name: 'text', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit', 'data-act': true }, 'Send')) : null;
   return { nodes: [el('div', { class: 'options' }, opts), free], send: sendBtn };
 }
