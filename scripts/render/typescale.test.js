@@ -97,7 +97,8 @@ test('UI-R14b every button, list link and field is 44 px high on a phone, the ma
       if (await count(page, 'label.opt.radio input')) assert.deepStrictEqual(await small(page, 'label.opt.radio input'), []);
       const gap = await page.evaluate(() => {
         const r = [...document.querySelectorAll('.review .rfoot button')].map((b) => b.getBoundingClientRect());
-        return r.length > 1 ? r[1].left - r[0].right : null;
+        if (r.length < 2) return null;
+        return r[1].top >= r[0].bottom ? r[1].top - r[0].bottom : r[1].left - r[0].right;
       });
       if (gap !== null) assert.ok(gap >= TARGET_GAP, 'gap ' + gap);
     });
