@@ -141,7 +141,7 @@ test('UI-14 the detail drawer', async (t) => {
       daemon.state.refuse = true;
       await page.reload();
       await page.waitForSelector('#pipe[data-ready]');
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       const card = page.locator('#review .rcard');
       await card.waitFor();
       assert.strictEqual(await card.locator('button.opt').count(), 0, 'the older question offers no answer');
