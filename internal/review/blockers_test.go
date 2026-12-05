@@ -48,6 +48,14 @@ func TestParseBlockers(t *testing.T) {
 			t.Errorf("blockers = %+v, want B1 must-fix then B2 follow-up", got)
 		}
 	})
+	t.Run("OC-30_a_description_blocker_is_parsed_and_blocks", func(t *testing.T) {
+		j := `[{"id":"D1","class":"description","summary":"body lacks the issue","evidence":"PR body",` +
+			`"acceptance":"body names the issue","status":"open"}]`
+		got, err := review.ParseBlockers(withBlockers(j, "Not ready"), true)
+		if err != nil || got[0].Class != model.BlockerDescription || !got[0].Class.Blocking() {
+			t.Errorf("ParseBlockers = %+v, %v; want a blocking description blocker", got, err)
+		}
+	})
 	t.Run("OC-23_the_late_finding_fields_are_read", func(t *testing.T) {
 		j := `[{"id":"B3","class":"must-fix","summary":"s","evidence":"e","acceptance":"a","status":"open",` +
 			`"in_fix_diff":true,"rule_quote":"No magic strings."}]`

@@ -45,6 +45,8 @@ type fakeReviewer struct {
 	verdict model.ReviewVerdict
 	// blockers are the blockers the i-th review returns; a review past the list returns none.
 	blockers [][]model.Blocker
+	// desc is the description fingerprint every review returns.
+	desc string
 	hold     chan struct{}
 	held     chan struct{}
 }
@@ -83,7 +85,7 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	if i < len(r.blockers) {
 		blockers = r.blockers[i]
 	}
-	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers}, nil
+	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers, Description: r.desc}, nil
 }
 
 func (r *fakeReviewer) askedFor() []string {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -15,6 +16,36 @@ func TestPromptRoutineRule(t *testing.T) {
 	for _, want := range []string{"Ask the owner nothing about a routine choice", faninmcp.NonRoutineText()} {
 		if !strings.Contains(p, want) {
 			t.Errorf("OA-45: prompt lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+// TestPromptCarriesLiveDescription covers SCENARIOS OC-30: the prompt holds the PR title and body read at review time.
+func TestPromptCarriesLiveDescription(t *testing.T) {
+	pr := forge.PR{Number: 7, HeadSHA: "abc", HeadBranch: "feat/x", BaseBranch: "main", Title: "feat: live title",
+		Body: "live body text"}
+	p := review.Prompt("/pr-review", pr)
+	for _, want := range []string{"feat: live title", "live body text", string(model.BlockerDescription)} {
+		if !strings.Contains(p, want) {
+			t.Errorf("OC-30: prompt lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+// TestDescriptionFingerprint covers SCENARIOS OC-30: the fingerprint changes with the title or the body only.
+func TestDescriptionFingerprint(t *testing.T) {
+	base := forge.PR{Title: "t", Body: "b", HeadSHA: "abc"}
+	same := base
+	same.HeadSHA = "def"
+	if review.Fingerprint(base) != review.Fingerprint(same) {
+		t.Error("OC-30: a new head changed the description fingerprint")
+	}
+	for name, mod := range map[string]func(*forge.PR){"title": func(p *forge.PR) { p.Title = "t2" },
+		"body": func(p *forge.PR) { p.Body = "b2" }} {
+		changed := base
+		mod(&changed)
+		if review.Fingerprint(base) == review.Fingerprint(changed) {
+			t.Errorf("OC-30: a new %s kept the description fingerprint", name)
 		}
 	}
 }
