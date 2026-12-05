@@ -86,7 +86,7 @@ fanin task release t2 --reason "t1 is obsolete"                     # drop t2's 
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
-fanin task add --backlog --project alpha "try a faster index"       # file an idea; it is never picked
+fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
 ```
