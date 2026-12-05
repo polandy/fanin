@@ -141,7 +141,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - Table-driven tests with `t.Run(name, …)`. Test names cite their scenario: `TestGate/GH-2_review_older_than_head`.
 - `go test -race` in the mirror, plus a plain `-count=1 -shuffle=on` pass.
 - Coverage: no global gate. `internal/gate`, `internal/sched`, `internal/store` and `internal/hook` must be at
-  least 90 % lines (see Conflicts 9).
+  least 90 % lines (see Conflicts 9). `make coverage` allows `COVERAGE_HEADROOM` (1.0 point, in the Makefile) below
+  that, so a run that measures 89.3 to 89.9 % does not turn a PR red; a package under 89 % fails.
 
 ### Lint
 
@@ -238,12 +239,15 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 
 ## 5. CI mirror for the fanin repo
 
-`make ci` runs inside `nix develop`. GitHub CI runs the same target, plus `nix flake check`.
+`make ci` runs inside `nix develop`. GitHub CI runs the same checks as separate jobs, each with its own signal:
+`lint` (`make ci-lint`), `checks` (`make ci-checks`), `test` (`make ci-test`), `coverage` (`make ci-coverage`),
+`integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
+the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fmt-check vet check-no-sleeps check-file-size vendor-check test test-shuffle coverage lint check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle coverage check-ratchet vuln schema-check scenario-check
 
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
