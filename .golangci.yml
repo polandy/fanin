@@ -42,6 +42,7 @@ linters:
             - $gostd
             - github.com/polandy/fanin/internal/model
             - github.com/polandy/fanin/internal/clock
+            - github.com/polandy/fanin/internal/stats
             - modernc.org/sqlite
         adapters:
           list-mode: strict
