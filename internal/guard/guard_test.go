@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	testRun   = model.RunID("a1-run-1")
-	testToken = "secret"
-	testTree  = "/work/a1"
-	testBase  = "main"
+	testRun     = model.RunID("a1-run-1")
+	testToken   = "secret"
+	testTree    = "/work/a1"
+	testBase    = "main"
+	testProject = "alpha"
 )
 
 type fakeRuns struct {
@@ -113,10 +114,10 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{runs: &fakeRuns{run: model.Run{ID: testRun}, task: model.Task{ID: "a1", Project: "alpha"}},
+	r := &rig{runs: &fakeRuns{run: model.Run{ID: testRun}, task: model.Task{ID: "a1", Project: testProject}},
 		verify: &fakeVerify{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{"lint"}}},
 		git:    cleanGit(), prs: &fakePRs{pr: forge.PR{Mergeable: forge.MergeableYes}, files: []string{"a.go"}}}
-	cfg := config.Config{Projects: []config.Project{{Name: "alpha", Base: testBase}}}
+	cfg := config.Config{Projects: []config.Project{{Name: testProject, Base: testBase}}}
 	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git, PRs: r.prs,
 		Tree: func(config.Project, model.Task, string) (string, bool) { return testTree, true }})
 	if err != nil {
@@ -587,7 +588,7 @@ func TestStop(t *testing.T) {
 	t.Run("GD-9_always_refuses_while_behind", func(t *testing.T) {
 		r := newRig(t)
 		behind(r)
-		r.svc.d.Config = config.Config{Projects: []config.Project{{Name: "alpha", Base: testBase,
+		r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase,
 			StopRequiresBase: config.StopRequiresBaseAlways}}}
 		refused(t, r, "3 commit(s) behind main")
 	})

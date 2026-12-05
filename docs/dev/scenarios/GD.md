@@ -13,7 +13,7 @@
 **GD-2**
 - Given: a run has reported and its task has an open PR; the worker ends its turn.
 - Then: the Stop hook refuses once, naming every unmet condition: uncommitted changes, unpushed commits (or no
-  upstream), a branch behind its base (after `git fetch`), an unreadable git answer. The stop after the refusal
+  upstream), a branch behind its base (after `git fetch`; see GD-9), an unreadable git answer. The stop after the refusal
   (`stop_hook_active`) goes through. fanind's own review runs after the worker has ended, so it is not a Stop
   condition; a red review wakes the worker through the existing nudge.
 - Source: issue #175. Test: `internal/guard/guard_test.go`, `internal/report/hook_test.go`. Mark: CHANGES (new).

@@ -164,6 +164,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | |
+| `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner (MG-2) |

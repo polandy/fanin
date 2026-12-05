@@ -239,6 +239,19 @@ func (f *forges) PRView(ctx context.Context, p config.Project, pr int) (forge.PR
 	return client.PR(ctx, repo, pr)
 }
 
+// PRFiles lists the paths PR pr of p changes (SCENARIOS GD-9).
+func (f *forges) PRFiles(ctx context.Context, p config.Project, pr int) ([]string, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return client.Files(ctx, repo, pr)
+}
+
 // FailedLog reads the tail of the failed CI step's log on the head of PR pr of p (SCENARIOS GH-9).
 func (f *forges) FailedLog(ctx context.Context, p config.Project, pr int) (string, error) {
 	client, _, err := f.res.For(p.Name)

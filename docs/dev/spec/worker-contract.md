@@ -244,7 +244,7 @@ GD-8):
   `&&`, `;` and `|` chains, with global options such as `-C`, and is a guard rail, not a sandbox. The verified head
   (HEAD plus `git status --porcelain`) is kept per run in memory; a daemon restart verifies once more.
 - A stop with a result and an open PR is refused once, before the `stop: reported` record, when the worktree is
-  dirty, has unpushed commits or no upstream, is behind `origin/<base>` or a git answer cannot be read; the refusal
+  dirty, has unpushed commits or no upstream, is behind `origin/<base>` (under `stop_requires_base: overlap` only when the PR conflicts or shares a file with the base's new commits, GD-9) or a git or forge answer cannot be read; the refusal
   records `progress` `hook: stop refused, no result`. The review of fanind is not a
   condition: it runs after the worker ends.
 - A stop is refused only once: the stop after a block carries `stop_hook_active` and is let through, so a worker

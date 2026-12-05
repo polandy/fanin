@@ -143,6 +143,15 @@ While the hook runs, and after it fails, the project is held. A hook fails when 
 - `post_merge_fail: stop_all` also starts no new worker of the project. Running workers go on and their PRs wait
   for the lift. The hold has kind `stop`, and a running hook already holds new workers back.
 
+### Stopping behind the base
+
+A worker with an open PR is refused its stop while its branch is behind the base. With `stop_requires_base:
+overlap` (the default) that holds only when the forge reports the PR as conflicting or the commits the base gained
+since the merge base touch a file the PR changes; a PR on other files may stop behind, so a merge does not force a
+base merge and a new CI run on every other open PR. A red PR after a base change still gets the usual nudge, and
+CI on the base catches semantic breaks. An unreadable git or forge answer refuses the stop. `always` refuses every
+behind branch.
+
 ### Review checks
 
 `review_checks` gives fanind's review of each PR head more evidence. The one kind is `render`: the project's CI
@@ -331,6 +340,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run: cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
+| `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
