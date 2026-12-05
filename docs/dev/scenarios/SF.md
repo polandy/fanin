@@ -80,3 +80,36 @@
   has no reachability probe yet, so it records every host as reachable.
 - Source: —. Test: `internal/store/slots_test.go`, `cmd/fanind/capacity_test.go`, `internal/reload/reload_test.go`.
   Mark: CHANGES (metrics M04).
+
+**SF-13**
+- `stats.Rollup` sums task facts, ledger rows and slot hours into hourly rows `(hour, project, metric, dimension, sum,
+  count)`: `finished` by outcome, `zero_touch` (zero-touch merges over merges), `nudges` by kind, `questions` by class,
+  `red_gates`, `tokens` by model (billable) and the slot metrics by host (`slot_busy`, `slot_available`,
+  `slot_unreachable`, project empty). A task counts in the hour it finished and open tasks count nowhere; tokens and
+  slot seconds count in the hour they were booked. It is pure: the same input gives the same rows.
+- Source: —. Test: `internal/stats/rollup_test.go`. Mark: CHANGES (metrics M06).
+
+**SF-14**
+- `UpdateStats` writes `stats_hourly` in the transaction of the facts, from the hour a change can touch (the creation
+  of a re-derived task, the slot hours it recomputed). An update without news leaves the rows as they are, and an
+  update after news gives the rows of `RebuildStats`.
+- Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
+
+**SF-15**
+- Hours older than 90 days are folded into `stats_daily` (day = midnight UTC) with the same sums, then deleted from
+  `stats_hourly` and `slot_hourly`; days are kept without limit. A rebuild recomputes only from the compaction mark
+  (`stats_state.compacted_to`), so it neither brings back hourly rows nor changes a day. The check runs in each
+  update and folds once per new day.
+- Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
+
+**SF-16**
+- Facts of a task that finished more than 400 days ago are deleted (`task_facts`, `run_facts`) with the daily
+  compaction, and neither an update nor a rebuild writes them again; their daily sums stay.
+- Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
+
+**SF-17**
+- `Store.PruneEvents(before)` (event retention, UI-R09) deletes only events at or below the stats watermark, only
+  of tasks whose facts are final and older than `before` and whose events all lie below the watermark, never a
+  `capacity_changed` event, and nothing while the stored facts version differs from `stats.FactsVersion`. A rebuild
+  after pruning keeps the facts of the pruned tasks.
+- Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).

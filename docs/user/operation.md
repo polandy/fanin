@@ -617,7 +617,10 @@ before this feature, is rebuilt at the next start; old events without typed attr
 marked `legacy`. `fanin stats rebuild` re-derives every fact on demand, for example after fixing the ledger. It is
 safe at any time and changes nothing but the fact tables. fanind also records each host's slots (the `max_parallel`
 of its projects) as a `capacity_changed` event at start and after each config reload; from these events and the
-runs it derives busy and available slot-seconds per hour and host (`slot_hourly`). Details: `docs/dev/spec/stats.md`.
+runs it derives busy and available slot-seconds per hour and host (`slot_hourly`). From the facts it keeps hourly sums (`stats_hourly`: finished tasks, zero-touch, nudges, questions, red gates, tokens, slot-seconds).
+Retention: facts 400 days, hourly sums 90 days, then one row per day (`stats_daily`) without limit; the fold happens by
+itself once per day. Event pruning, once enabled, never deletes an event the stats layer has not consumed.
+Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
 
