@@ -349,10 +349,11 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
 - it heads the base branch, or no branch: `#<n> heads the base branch <base>; push a feature branch …`;
 - the task names a `pr` or `branch` and the PR is another or heads another (GH-15): `#<n> is not the task's PR
   #<pr>`, `#<n> heads <head>, not the task's branch <branch>`;
-- it heads another branch than the run's: `#<n> heads <head>, not the run's branch <branch>`;
 - another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
 
-A run without a branch takes the PR's head. `Deps.Hygiene` then repairs the PR's title and a behind base
+A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
+given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
+names one. `Deps.Hygiene` then repairs the PR's title and a behind base
 (PH-1 to PH-7, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
