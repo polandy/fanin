@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // The config sentinels.
@@ -46,6 +47,12 @@ const (
 
 // DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
 const DefaultSignalCLI = "signal-cli"
+
+// DefaultDrainTimeout is drain_timeout when unset: the 30m default review plus margin (SCENARIOS RP-11).
+const DefaultDrainTimeout = 40 * time.Minute
+
+// StopTimeout mirrors TimeoutStopSec of deploy/systemd/fanind.service; drain_timeout must stay below it.
+const StopTimeout = 45 * time.Minute
 
 // HostLocal is the built-in host name for the host fanind runs on.
 const HostLocal = "local"
@@ -133,6 +140,8 @@ type Config struct {
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off
+	// DrainTimeout bounds how long a stop waits for daemon-owned activities before it cuts them.
+	DrainTimeout Duration
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }

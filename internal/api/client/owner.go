@@ -25,6 +25,11 @@ func (c *Client) Go(ctx context.Context, task string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/go")
 }
 
+// Drain calls POST /api/v1/drain: fanind starts no new work until it restarts (SCENARIOS DP-7).
+func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/drain")
+}
+
 // Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
 func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (wire.Ack, error) {
 	var ack wire.Ack

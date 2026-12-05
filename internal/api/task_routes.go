@@ -26,7 +26,7 @@ type VerifyInit interface {
 }
 
 func registerTasks(r *Registry) {
-	r.Add(Route{Pattern: "POST /api/v1/projects/{p}/verify/init", Handler: func(s *Server) http.Handler {
+	r.Add(Route{Pattern: "POST /api/v1/projects/{p}/verify/init", StartsWork: true, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.VerifyInit == nil {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -57,7 +57,7 @@ func registerTasks(r *Registry) {
 			WriteJSON(w, http.StatusCreated, taskDTO(t))
 		})
 	}})
-	r.Add(Route{Pattern: "POST /api/v1/tasks", Handler: func(s *Server) http.Handler {
+	r.Add(Route{Pattern: "POST /api/v1/tasks", StartsWork: true, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.Intake == nil {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,

@@ -84,10 +84,15 @@ const (
 	EventWorkerDecided EventType = "worker_decided"
 	// EventDecisionReviewed records the owner's confirm or overturn of a worker decision (SCENARIOS OA-42, OA-43).
 	EventDecisionReviewed EventType = "decision_reviewed"
+	// EventDrainStarted records that fanind went into drain for a restart, so it has no project (SCENARIOS RP-8).
+	EventDrainStarted EventType = "drain_started"
+	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
+	// (SCENARIOS RP-10).
+	EventActivityCut EventType = "activity_cut"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
-func (t EventType) Daemon() bool { return t == EventConfigReloaded }
+func (t EventType) Daemon() bool { return t == EventConfigReloaded || t == EventDrainStarted }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
 const (
@@ -115,7 +120,7 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
-	EventDecisionReviewed, EventArbiterRuled,
+	EventDecisionReviewed, EventArbiterRuled, EventDrainStarted, EventActivityCut,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

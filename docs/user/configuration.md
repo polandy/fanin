@@ -25,6 +25,7 @@ log:
   format: json                      # json (default) or text
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
+drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
 notify:                             # optional push channel for owner questions
   kind: signal                      # log (default), signal or webhook
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
@@ -42,6 +43,11 @@ prices:                             # optional; dated USD per million tokens, fo
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
+
+`drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
+verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
+must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` does not start
+(`drain-timeout` names the rule). Raise both together if your reviews run longer.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
 local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4
@@ -472,7 +478,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

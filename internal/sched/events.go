@@ -2,9 +2,11 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/safego"
@@ -102,6 +104,10 @@ func (s *Scheduler) applyEvent(ctx context.Context, ev model.Event) error {
 	if ctx.Err() != nil {
 		return err
 	}
+	if errors.Is(err, drain.ErrDraining) {
+		s.holdProject(ctx, ev.Project, s.d.Log, err)
+		return err
+	}
 	s.eventFails[ev.Seq]++
 	if s.eventFails[ev.Seq] >= EventAttempts {
 		qerr := s.quarantine(ctx, ev, err)
@@ -146,6 +152,9 @@ func (s *Scheduler) holdProject(ctx context.Context, project string, log *slog.L
 	}
 	// The retry is due before the line is out: a reader of the line sees it armed.
 	s.errHold[project] = s.d.Clock.Now().Add(RetryAfter)
+	if errors.Is(err, drain.ErrDraining) {
+		return
+	}
 	log.ErrorContext(ctx, "sched: step failed, retrying", "project", project, "err", err, "retry_in", RetryAfter)
 }
 

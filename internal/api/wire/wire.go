@@ -17,6 +17,8 @@ const (
 	CodeConflict     = "conflict"
 	// CodeBusy is a queue that is full; the caller retries later.
 	CodeBusy = "busy"
+	// CodeDraining is a command that would start work while fanind drains for a restart (SCENARIOS RP-12).
+	CodeDraining = "draining"
 	// CodeDeliveryFailed is an answer that could not reach the worker; nothing was recorded.
 	CodeDeliveryFailed = "delivery_failed"
 	// CodeStale is an answer to a question or task revision that is no longer open; nothing was sent.
@@ -256,7 +258,11 @@ type Snapshot struct {
 	TaskTokens []TaskTokens `json:"task_tokens"`
 	// ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).
 	ProjectInfo []ProjectInfo `json:"project_info"`
-	LastSeq     int64         `json:"last_seq"`
+	// Leases are the daemon-owned activities in flight: reviews, gate reads, hooks, picker and plan runs (DP-6).
+	Leases []Lease `json:"leases"`
+	// Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-12, DP-6).
+	Drain   Drain `json:"drain"`
+	LastSeq int64 `json:"last_seq"`
 }
 
 // The values of ProjectInfo.ColorSource.

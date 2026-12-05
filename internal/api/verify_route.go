@@ -32,6 +32,12 @@ func registerVerify(r *Registry) {
 				writeReportError(s, w, r, &reportBodyError{err: err})
 				return
 			}
+			end, err := s.cfg.Drain.BeginVerify(r.PathValue("id"))
+			if err != nil {
+				writeDraining(w)
+				return
+			}
+			defer end()
 			res, err := s.cfg.Verify.Run(r.Context(), model.RunID(r.PathValue("id")), bearer(r))
 			switch {
 			case errors.Is(err, verify.ErrNotConfigured), errors.Is(err, verify.ErrNoWorktree):
