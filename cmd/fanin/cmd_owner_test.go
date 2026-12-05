@@ -261,7 +261,7 @@ func TestGoHoldPauseCommands(t *testing.T) {
 	})
 	t.Run("usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"}, {"pause"}, {"resume", "a", "b"},
-			{"wait", "--after", "x"}, {"wait", "extra"}, {"go", "a1"}} {
+			{"wait", "--after", "x"}, {"wait", argExtra}, {"go", "a1"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
@@ -440,7 +440,7 @@ func TestTaskPriorityCommand(t *testing.T) {
 func TestTaskScopeCommand(t *testing.T) {
 	t.Run("SC-3_add_widens_the_running_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
-		code, out, errOut := ownerRun(t, url, argTask, "scope", "a1", "--add", "docs/dev/", "--add", "cmd/**", "--reason", "follow-on files")
+		code, out, errOut := ownerRun(t, url, argTask, taskScope, "a1", "--add", "docs/dev/", "--add", "cmd/**", "--reason", "follow-on files")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -455,7 +455,7 @@ func TestTaskScopeCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code, _, errOut := ownerRun(t, url, argTask, "scope", "a1", "--add", "/etc/passwd"); code != cli.ExitUsage {
+		if code, _, errOut := ownerRun(t, url, argTask, taskScope, "a1", "--add", "/etc/passwd"); code != cli.ExitUsage {
 			t.Errorf("exit %d, stderr %q, want %d", code, errOut, cli.ExitUsage)
 		}
 		if after, err := st.Task(context.Background(), "a1"); err != nil || !slices.Equal(after.AllowedPaths, before.AllowedPaths) {
@@ -463,8 +463,8 @@ func TestTaskScopeCommand(t *testing.T) {
 		}
 	})
 	t.Run("SC-3_usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{argTask, "scope"}, {argTask, "scope", "a1"}, {argTask, "scope", "--add", "docs/"},
-			{argTask, "scope", "a1", "--add", "docs/", "extra"}} {
+		for _, args := range [][]string{{argTask, taskScope}, {argTask, taskScope, "a1"}, {argTask, taskScope, "--add", "docs/"},
+			{argTask, taskScope, "a1", "--add", "docs/", argExtra}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}

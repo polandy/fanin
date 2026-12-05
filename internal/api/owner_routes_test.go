@@ -926,6 +926,9 @@ func TestExpediteRoute(t *testing.T) {
 	})
 }
 
+// scopeDocs is the glob the scope route tests add.
+const scopeDocs = "docs/"
+
 func TestScopeRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("SC-3_widen_adds_the_globs_and_records_scope_widened", func(t *testing.T) {
@@ -959,7 +962,7 @@ func TestScopeRoute(t *testing.T) {
 	})
 	t.Run("SC-3_widen_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.WidenScope(ctx, "nope", []string{"docs/"}, "")
+		_, err := e.c.WidenScope(ctx, "nope", []string{scopeDocs}, "")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("SC-3_widen_of_a_finished_task_is_a_conflict", func(t *testing.T) {
@@ -967,12 +970,12 @@ func TestScopeRoute(t *testing.T) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "t1", model.TaskCanceled, "")
 		})
-		_, err := e.c.WidenScope(ctx, "t1", []string{"docs/"}, "")
+		_, err := e.c.WidenScope(ctx, "t1", []string{scopeDocs}, "")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("SC-3_widen_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t1", []string{"docs/"}, "")
+		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t1", []string{scopeDocs}, "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 }

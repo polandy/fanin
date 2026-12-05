@@ -12,6 +12,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// docsAll and scopeBase are the globs the widen tests use.
+const (
+	docsAll   = "docs/**"
+	scopeBase = "internal/scope/"
+)
+
 func (e *env) setScope(t *testing.T, paths ...string) {
 	t.Helper()
 	e.edit(t, func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskAllowedPaths(ctx, taskID, paths) })
@@ -21,15 +27,15 @@ func (e *env) setScope(t *testing.T, paths ...string) {
 func TestWidenScope(t *testing.T) {
 	t.Run("SC-3_globs_are_added_once_and_logged", func(t *testing.T) {
 		e := newEnv(t)
-		e.setScope(t, "internal/scope/")
-		if err := e.svc.WidenScope(context.Background(), taskID, []string{"docs/**", "internal/scope/", "docs/**"},
+		e.setScope(t, scopeBase)
+		if err := e.svc.WidenScope(context.Background(), taskID, []string{docsAll, scopeBase, docsAll},
 			"schema registration"); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"internal/scope/", "docs/**"}, e.task(t, taskID).AllowedPaths); d != "" {
+		if d := cmp.Diff([]string{scopeBase, docsAll}, e.task(t, taskID).AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
-		want := []string{ScopeWidenedDetail + "docs/**: schema registration"}
+		want := []string{ScopeWidenedDetail + docsAll + ": schema registration"}
 		if d := cmp.Diff(want, e.events(t, model.EventScopeWidened)); d != "" {
 			t.Errorf("scope_widened events (-want +got):\n%s", d)
 		}
@@ -44,15 +50,15 @@ func TestWidenScope(t *testing.T) {
 		{"SC-3_an_invalid_glob_is_refused", []string{"docs/[a"}, taskID, scope.ErrInvalid},
 		{"SC-3_an_absolute_path_is_refused", []string{"/etc"}, taskID, scope.ErrInvalid},
 		{"SC-3_no_glob_is_refused", nil, taskID, ErrNoGlobs},
-		{"SC-3_an_unknown_task_is_not_found", []string{"docs/"}, "nope", store.ErrNotFound},
+		{"SC-3_an_unknown_task_is_not_found", []string{"docs/"}, unknown, store.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
-			e.setScope(t, "internal/scope/")
+			e.setScope(t, scopeBase)
 			if err := e.svc.WidenScope(context.Background(), tc.id, tc.globs, ""); !errors.Is(err, tc.want) {
 				t.Errorf("WidenScope = %v, want %v", err, tc.want)
 			}
-			if d := cmp.Diff([]string{"internal/scope/"}, e.task(t, taskID).AllowedPaths); d != "" {
+			if d := cmp.Diff([]string{scopeBase}, e.task(t, taskID).AllowedPaths); d != "" {
 				t.Errorf("allowed_paths (-want +got):\n%s", d)
 			}
 			if got := e.events(t, model.EventScopeWidened); len(got) != 0 {
@@ -92,12 +98,12 @@ func (e *env) scopeQuestion(t *testing.T, globs ...string) string {
 func TestAnswerScope(t *testing.T) {
 	t.Run("SC-3_the_widen_option_applies_the_named_globs", func(t *testing.T) {
 		e := newEnv(t)
-		e.setScope(t, "internal/scope/")
+		e.setScope(t, scopeBase)
 		e.scopeQuestion(t, "docs/dev/", "cmd/fanin/*_test.go")
 		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"internal/scope/", "docs/dev/", "cmd/fanin/*_test.go"}
+		want := []string{scopeBase, "docs/dev/", "cmd/fanin/*_test.go"}
 		if d := cmp.Diff(want, e.task(t, taskID).AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
@@ -111,12 +117,12 @@ func TestAnswerScope(t *testing.T) {
 
 	t.Run("SC-3_another_option_leaves_the_scope", func(t *testing.T) {
 		e := newEnv(t)
-		e.setScope(t, "internal/scope/")
+		e.setScope(t, scopeBase)
 		e.scopeQuestion(t, "docs/dev/")
 		if _, err := e.svc.Answer(context.Background(), taskID, "2", Ref{}); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"internal/scope/"}, e.task(t, taskID).AllowedPaths); d != "" {
+		if d := cmp.Diff([]string{scopeBase}, e.task(t, taskID).AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
 		if got := e.events(t, model.EventScopeWidened); len(got) != 0 {
