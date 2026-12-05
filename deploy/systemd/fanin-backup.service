@@ -1,0 +1,15 @@
+[Unit]
+Description=fanin store backup
+After=fanind.service
+
+[Service]
+Type=oneshot
+User=fanin
+Group=fanin
+# Writes /var/lib/fanin/backups/fanin-<UTC time>.db and keeps the newest 7.
+ExecStart=/usr/local/bin/fanin --config /etc/fanin backup
+StateDirectory=fanin
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true

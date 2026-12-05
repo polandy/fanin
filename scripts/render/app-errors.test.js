@@ -145,12 +145,12 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
   await t.test('a typed free-text draft survives a refresh', async () => {
     await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page }) => {
       await H.reviewTo(page, 'cold start');
-      const input = page.locator(`${LOADER} input[name="text"]`);
+      const input = page.locator(`${LOADER} textarea[name="text"]`);
       await input.fill('ship it, but measure first');
       await input.focus();
       await refreshed(page);
-      assert.strictEqual(await page.locator(`${LOADER} input[name="text"]`).inputValue(), 'ship it, but measure first');
-      assert.ok(await page.locator(`${LOADER} input[name="text"]`).evaluate((n) => n === document.activeElement), 'the field keeps focus');
+      assert.strictEqual(await page.locator(`${LOADER} textarea[name="text"]`).inputValue(), 'ship it, but measure first');
+      assert.ok(await page.locator(`${LOADER} textarea[name="text"]`).evaluate((n) => n === document.activeElement), 'the field keeps focus');
     });
   });
 });
