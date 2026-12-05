@@ -53,6 +53,9 @@ const (
 	EventReviewResult EventType = "review_result"
 	// EventReviewFinding records one finding of a posted review; its detail is the Finding as JSON (SCENARIOS QL-14).
 	EventReviewFinding EventType = "review_finding"
+	// EventArbiterRuled records one ruling of the arbiter on a task's blockers; its detail lists the rulings and the
+	// downgrades it applied (SCENARIOS OC-32).
+	EventArbiterRuled EventType = "arbiter_ruled"
 	// EventReconciled records a repair of the reconciliation pass; its detail is the reason (SCENARIOS WD-8).
 	EventReconciled EventType = "reconciled"
 	// EventReconcileLoop records a repair that kept failing and went to the owner; its detail names the reason
@@ -112,7 +115,7 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
-	EventDecisionReviewed,
+	EventDecisionReviewed, EventArbiterRuled,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

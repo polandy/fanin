@@ -31,7 +31,7 @@ func TestLoadVerifyRunVF1(t *testing.T) {
 			"  timeout: 10m\n  model: opus\n"
 		cfg, _ = mustLoad(t, with(map[string]string{fileAlpha: full}))
 		want = &VerifyRun{Skill: "verify-web", RequiredFor: []string{"web/**", "api/*.go"}, Host: HostLocal,
-			Timeout: Duration(10 * time.Minute), Model: "opus"}
+			Timeout: Duration(10 * time.Minute), Model: modelOpus}
 		if diff := cmp.Diff(want, cfg.Projects[0].VerifyRun); diff != "" {
 			t.Errorf("full verify_run (-want +got):\n%s", diff)
 		}
