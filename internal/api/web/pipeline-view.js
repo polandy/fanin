@@ -6,11 +6,11 @@ const PIPE_MIN_ZOOM = 0.85;
 const PIPE_FOLD_KEY = 'fanin.pipeline.folds.';
 const PIPE_STATE_LABEL = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready for go',
-  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red',
+  needs_owner: 'needs you', paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'CI red', backlog: 'backlog',
 };
 const PIPE_STATE_COLOR = {
   queued: 'queued', blocked: 'blocked', running: 'running', gating: 'gating', ready: 'ready', needs_owner: 'owner',
-  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed',
+  paused: 'paused', failed: 'failed', post_merge: 'merging', done: 'done', fixing: 'failed', backlog: 'done',
 };
 
 // foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
@@ -27,6 +27,7 @@ function foldSet(name) {
 }
 const pipeDone = foldSet('done');
 const pipeQueued = foldSet('queued');
+const pipeBacklog = foldSet('backlog');
 const pipeIdle = foldSet('idle');
 
 // slotsText says "slots full" when every slot is taken, else "n of m slots".
@@ -58,6 +59,7 @@ function pipeSub(t, ps, byId, blocks) {
   if (t.state === 'needs_owner') return 'asks you';
   if (t.state === 'failed') return 'run ' + (run ? run.state.replace('_', ' ') : 'failed') + (blocks ? ' · blocks ' + blocks : '');
   if (t.state === 'paused') return 'paused';
+  if (t.state === 'backlog') return 'an idea, not picked';
   if (t.waiting) return t.waiting.short;
   if (ps === 'blocked') return 'after ' + t.after.filter((a) => byId.has(a)).join(', ');
   return 'starts on the next tick';
@@ -67,10 +69,11 @@ function pipeNode(n, byId, doneTop) {
   const style = 'left:' + n.x + 'px;top:' + n.y + 'px;width:' + n.w + 'px';
   if (n.fold) {
     const queued = n.fold === 'queued';
-    const fold = queued ? pipeQueued : pipeDone;
-    return el('button', { class: 'node fold' + (queued ? ' queued-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project,
+    const backlog = n.fold === 'backlog';
+    const fold = queued ? pipeQueued : backlog ? pipeBacklog : pipeDone;
+    return el('button', { class: 'node fold' + (queued ? ' queued-fold' : '') + (backlog ? ' backlog-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project,
       'data-fold-id': n.id, onclick: () => { fold.toggle(n.project); render(); } },
-    (queued ? '+' + n.count + ' queued' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
+    (queued ? '+' + n.count + ' queued' : backlog ? n.count + ' backlog' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
   }
   const t = n.task;
   const ps = Pipeline.pillState(t, byId);
@@ -142,7 +145,7 @@ function pipeEdge(e, pos) {
 
 function renderPipeline() {
   if (pipePhone()) return renderPipelinePhone();
-  const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, idleOpen: pipeIdle.set });
+  const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set });
   pipeTasks = L.byId;
   const old = document.getElementById('pipe');
   const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;

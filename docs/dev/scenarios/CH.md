@@ -114,3 +114,30 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   (`active_prs`, `parked_prs`) apart.
 - Source: owner decision 2026-12-03. Test: `internal/config/warnings_test.go`, `cmd/fanin/cmd_config_test.go`,
   `internal/api/snapshot_slots_test.go`. Mark: CHANGES (ADR-0004).
+
+**CH-13**
+- Given: a project with a backlog task and a queued task.
+- Then: the scheduler dispatches only the queued task; the backlog task is never picked, however long it waits.
+- Source: owner decision 2026-12-05 (#254). Test: `internal/sched/backlog_test.go`. Mark: CHANGES.
+
+**CH-14**
+- Given: a backlog task.
+- When: the owner runs `fanin task promote <id>` (`POST /api/v1/tasks/{id}/promote`).
+- Then: the task is queued and the next tick can pick it; promoting a task that is not in the backlog is 409.
+- Source: owner decision 2026-12-05 (#254). Test: `internal/sched/backlog_test.go`, `internal/owner/backlog_test.go`,
+  `cmd/fanin/backlog_test.go`. Mark: CHANGES.
+
+**CH-15**
+- Given: a backlog task.
+- When: the owner runs `fanin task drop <id>` (`POST /api/v1/tasks/{id}/drop`), or `fanin task add --backlog` files one.
+- Then: drop cancels the task; `--backlog` with a branch, a PR or fix-for is a usage error; a backlog task cannot be expedited.
+- Source: owner decision 2026-12-05 (#254). Test: `internal/owner/backlog_test.go`, `cmd/fanin/backlog_test.go`.
+  Mark: CHANGES.
+
+**CH-16**
+- Given: backlog tasks in a project.
+- Then: the snapshot lists them with state and stage `backlog` and no attention or waiting reason; `board.backlog`
+  holds them per project; `fanin status` and `fanin overview` show them apart; the pipeline and phone views fold
+  them into one row per project, never in Now or the owner counter.
+- Source: owner decision 2026-12-05 (#254). Test: `internal/api/backlog_test.go`, `cmd/fanin/backlog_test.go`,
+  `scripts/render/pipeline.test.js`. Mark: CHANGES.

@@ -8,6 +8,7 @@ import (
 
 // The stages of Task.Stage, in pipeline order.
 const (
+	StageBacklog = string(model.TaskBacklog)
 	StageQueued  = string(model.TaskQueued)
 	StageOwner   = "owner"
 	StageRunning = string(model.TaskRunning)

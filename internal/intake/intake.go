@@ -61,6 +61,8 @@ type TaskRequest struct {
 	Upgrade bool
 	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
 	FixFor string
+	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
+	Backlog bool
 }
 
 // Service queues requests in the store, checked against the config.
@@ -101,6 +103,8 @@ func (r TaskRequest) CheckFlags() error {
 		return invalidf("pr %d; a PR number is above 0", r.PR)
 	case r.Priority != "" && !slices.Contains(model.AllPriorities, r.Priority):
 		return invalidf("priority %q is unknown; use %s or %s", r.Priority, model.PriorityHigh, model.PriorityNormal)
+	case r.Backlog && (r.Branch != "" || r.PR != 0 || r.FixFor != ""):
+		return invalidf("backlog with a branch, a PR or fix-for; a backlog idea is not started work, drop one of them")
 	case r.Branch != "" && strings.TrimSpace(r.Task) == "":
 		return invalidf("branch %q without a task; only an owner task continues a branch", r.Branch)
 	case r.Branch != "" && (strings.HasPrefix(r.Branch, "-") || strings.ContainsFunc(r.Branch, badBranchRune)):
@@ -219,8 +223,16 @@ func (r TaskRequest) task() model.Task {
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
-		Labels: r.Labels, Upgrade: r.Upgrade,
+		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(),
 	}
+}
+
+// state is the backlog for an idea, else queued.
+func (r TaskRequest) state() model.TaskState {
+	if r.Backlog {
+		return model.TaskBacklog
+	}
+	return model.TaskQueued
 }
 
 // defaultPriority is high for a task that finishes an open PR, so it merges before new work (SCENARIOS CH-7).

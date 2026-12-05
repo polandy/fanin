@@ -72,8 +72,8 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 // statusLine renders one project; an unknown state in the snapshot is an error, never a guess.
 func statusLine(snap wire.Snapshot, project string) (string, error) {
 	var (
-		active                                                  bool
-		ready, blocked, capped, paused, owner, failed, stranded int
+		active                                                           bool
+		ready, blocked, capped, paused, owner, failed, stranded, backlog int
 	)
 	// A queued task the board lists as waiting is stranded behind a failed or canceled task (SCENARIOS ST-5).
 	strand := map[string]bool{}
@@ -121,6 +121,8 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 			default:
 				ready++
 			}
+		case model.TaskBacklog:
+			backlog++
 		case model.TaskPaused:
 			paused++
 		case model.TaskNeedsOwner:
@@ -144,7 +146,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		loop = loopActive
 	}
 	items := counts([]string{openReady, openBlocked, openCapped, string(model.TaskPaused), openNeedsOwner,
-		string(model.TaskFailed), openStranded}, []int{ready, blocked, capped, paused, owner, failed, stranded})
+		string(model.TaskFailed), openStranded, string(model.TaskBacklog)}, []int{ready, blocked, capped, paused, owner, failed, stranded, backlog})
 	if capped > 0 {
 		i := slices.IndexFunc(items, func(s string) bool { return strings.HasPrefix(s, openCapped+" ") })
 		items[i] += " (" + capNote + ")"

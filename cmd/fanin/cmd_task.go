@@ -28,21 +28,23 @@ const (
 	taskRelease  = "release"
 	taskPriority = "priority"
 	taskExpedite = "expedite"
+	taskPromote  = "promote"
+	taskDrop     = "drop"
 )
 
 func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|resume|release|priority|expedite (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|cancel|resume|release|priority|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList, taskImport,
-			taskCancel, taskResume, taskRelease, taskPriority, taskExpedite)
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskImport, taskCancel, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote, taskDrop)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -63,9 +65,14 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskExpedite:
 		return runTaskReason(ctx, g, out, args[1:], taskExpedite, "why the task starts now",
 			(*client.Client).ExpediteTask)
+	case taskPromote:
+		return runTaskReason(ctx, g, out, args[1:], taskPromote, "why the idea becomes a task",
+			(*client.Client).PromoteTask)
+	case taskDrop:
+		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
-		taskList, taskImport, taskCancel, taskResume, taskRelease, taskPriority, taskExpedite)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
+		taskList, taskImport, taskCancel, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote, taskDrop)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -218,16 +225,17 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
+	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
-	req := wire.TaskRequest{Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
+	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
 		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
 	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow,
-		Branch: *branch, PR: *pr, Priority: model.Priority(*priority)}).CheckFlags(); err != nil {
+		Branch: *branch, PR: *pr, Priority: model.Priority(*priority), Backlog: *backlog, FixFor: *fixFor}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")

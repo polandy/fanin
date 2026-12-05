@@ -87,6 +87,9 @@ fanin task release t2 --reason "t1 is obsolete"                     # drop t2's 
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
+fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
+fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
+fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
 ```
 
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
@@ -133,6 +136,12 @@ fanin task expedite t3 --reason "unblocks the release"              # start t3 n
   expedite while another task holds it is refused with the holder's ID, never a silent wait. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+- The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
+  `--fix-for`). The scheduler never picks a backlog task, it has no waiting reason, and it counts in neither the
+  owner counter nor the Now page. `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
+  both refuse a task that is not in the backlog (409). `fanin status` lists it as `backlog N` among the open items,
+  `fanin overview` in its own `backlog (n):` section, and the pipeline and phone views fold it into one row per
+  project (click to unfold). The snapshot shows state and stage `backlog` and `board[].backlog`.
 - `answer` refuses free text on a numbered dialog and lists the options; nothing reaches the worker then.
   `--question` and `--revision` (the `id` and `task_revision` of `GET /api/v1/questions` or `fanin_questions`) bind it: when that question was
   answered in the pane, replaced, or the task moved on, the answer is refused as stale and nothing is sent. When

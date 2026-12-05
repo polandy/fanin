@@ -44,7 +44,7 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		out = append(out, wire.BoardProject{Project: p, Done: wire.BoardDone{Newest: []wire.BoardTask{}},
 			Next: []wire.BoardTask{}, Waiting: []wire.BoardTask{}, Ready: []wire.BoardReady{}, Holds: []wire.Hold{},
 			Decisions: []wire.BoardTask{}, Running: []wire.BoardRun{}, Gating: []wire.BoardGate{},
-			Failed: wire.BoardFailed{Newest: []wire.BoardTask{}}})
+			Failed: wire.BoardFailed{Newest: []wire.BoardTask{}}, Backlog: []wire.BoardTask{}})
 	}
 	for i := range out {
 		byProject[out[i].Project] = &out[i]
@@ -92,6 +92,8 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 					return nil, err
 				}
 			}
+		case t.State == string(model.TaskBacklog):
+			b.Backlog = append(b.Backlog, bt)
 		case t.Shape == string(model.ShapeDecision):
 			b.Decisions = append(b.Decisions, bt)
 		case t.State == string(model.TaskQueued):

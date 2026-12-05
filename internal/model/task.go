@@ -51,6 +51,7 @@ type TaskState string
 
 // The task states.
 const (
+	TaskBacklog    TaskState = "backlog"
 	TaskQueued     TaskState = "queued"
 	TaskRunning    TaskState = "running"
 	TaskGating     TaskState = "gating"
@@ -64,7 +65,7 @@ const (
 
 // AllTaskStates lists every TaskState.
 var AllTaskStates = []TaskState{
-	TaskQueued, TaskRunning, TaskGating, TaskPostMerge, TaskNeedsOwner, TaskPaused, TaskDone, TaskFailed,
+	TaskBacklog, TaskQueued, TaskRunning, TaskGating, TaskPostMerge, TaskNeedsOwner, TaskPaused, TaskDone, TaskFailed,
 	TaskCanceled,
 }
 
