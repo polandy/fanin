@@ -57,6 +57,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	if err != nil {
 		return reloadParts{}, nil, err
 	}
+	sweepReviews(ctx, faninProjects(cfg), runnerOf(d), log)
 	loopCtx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	safego.Go(loopCtx, log, func(c context.Context) {

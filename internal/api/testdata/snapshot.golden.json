@@ -393,7 +393,7 @@
       "model_calls": 0,
       "late_calls": 0,
       "subagent": 0,
-      "usd_eq": null
+      "usd_eq": 0
     }
   ],
   "task_tokens": [

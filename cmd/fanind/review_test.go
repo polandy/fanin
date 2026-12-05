@@ -133,3 +133,31 @@ func TestDaemonReviewer(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-38
+func TestSweepReviewsAtStartOC38(t *testing.T) {
+	t.Run("OC-38_each_fanin_project_is_swept_once_and_a_failure_only_warns", func(t *testing.T) {
+		alpha, beta := t.TempDir(), t.TempDir()
+		wt := review.Worktree(alpha, 42)
+		if err := os.MkdirAll(wt, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		git := func(dir, args string) []string {
+			return append([]string{gitProgram, "-C", dir}, strings.Fields(args)...)
+		}
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(append(git(alpha, "worktree remove --force"), wt), testutil.Reply{})
+		r.Expect(git(alpha, "worktree prune"), testutil.Reply{})
+		r.Expect(git(beta, "worktree prune"), testutil.Reply{ExitCode: 128})
+		var logs strings.Builder
+		sweepReviews(t.Context(), []config.Project{{Name: project, Path: alpha}, {Name: "beta", Path: beta}}, r,
+			slog.New(slog.NewTextHandler(&logs, nil)))
+		r.Done()
+		if _, err := os.Stat(wt); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("review worktree %s is still there (stat err %v)", wt, err)
+		}
+		if !strings.Contains(logs.String(), "project=beta") || strings.Contains(logs.String(), "project=alpha") {
+			t.Errorf("logs = %q, want one warning for beta", logs.String())
+		}
+	})
+}

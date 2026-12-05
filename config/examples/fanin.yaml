@@ -13,5 +13,11 @@ redaction:
   hosts: [ci.example.com]
   patterns:
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
+models:
+  aliases:
+    opus: claude-opus-5-5
+    sonnet: claude-sonnet-5-5
+# List prices in USD per million tokens (platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-05).
 prices:
-  claude-opus-4-1: {input: 15, cache_write: 18.75, cache_read: 1.5, output: 75}
+  - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
+  - {model: claude-sonnet-5-5, from: 2026-11-01, input: 2, cache_write: 2.5, cache_read: 0.1, output: 10}

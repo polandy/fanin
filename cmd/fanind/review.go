@@ -75,6 +75,17 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		Blockers: res.Blockers, Description: res.Description}, nil
 }
 
+// sweepReviews clears the review worktrees a stopped fanind left in each project's checkout (SCENARIOS OC-38); a
+// failure only warns, since each review clears its own worktree path again.
+func sweepReviews(ctx context.Context, projects []config.Project, runner runtime.Runner, log *slog.Logger) {
+	for _, p := range projects {
+		if err := review.Sweep(ctx, runner, p.Path); err != nil {
+			log.Warn("fanind: leftover review worktrees stay; each review clears its own path", "project", p.Name,
+				"err", err)
+		}
+	}
+}
+
 // reviewConfig maps the project's review settings and review_checks to the review's config.
 func reviewConfig(p config.Project) (review.Config, error) {
 	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std(),

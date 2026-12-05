@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
 
 	"modernc.org/sqlite"
 )
@@ -41,6 +42,8 @@ type Store struct {
 	db    *sql.DB
 	cache *cacheConnector
 	clock clock.Clock
+	// cost answers the aliases and prices the ledger books with; nil is an empty table.
+	cost func() model.CostTable
 
 	mu       sync.Mutex
 	released chan struct{}
@@ -52,10 +55,16 @@ type Store struct {
 // Option tunes how Open sets up the database.
 type Option func(*openConfig)
 
-type openConfig struct{ unsynced bool }
+type openConfig struct {
+	unsynced bool
+	cost     func() model.CostTable
+}
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
 func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
+
+// WithCost sets where the ledger reads its model aliases and prices, per booking so a reload applies at once.
+func WithCost(f func() model.CostTable) Option { return func(c *openConfig) { c.cost = f } }
 
 // Open opens or creates the database at path in WAL mode and applies every pending migration.
 func Open(ctx context.Context, path string, clk clock.Clock, opts ...Option) (*Store, error) {
@@ -83,7 +92,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, cache: cache, clock: clk, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	s := &Store{db: db, cache: cache, clock: clk, cost: cfg.cost, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
 	if err := s.init(ctx, path, migrations); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}

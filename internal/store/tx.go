@@ -17,6 +17,8 @@ type Tx struct {
 	now time.Time
 	// actor is the context actor of the transition, stamped on each event that names none.
 	actor string
+	// cost is the alias and price table at the start of the transition.
+	cost model.CostTable
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -26,7 +28,7 @@ func (t *Tx) Now() time.Time { return t.now }
 // otherwise. fn reads and writes only through tx: a Store method called inside fn blocks on the one connection.
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx)})
+		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()})
 	})
 	if err == nil {
 		s.signalChanged()

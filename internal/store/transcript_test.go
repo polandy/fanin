@@ -73,8 +73,8 @@ func TestTranscriptUsage(t *testing.T) {
 	t.Run("OB-8_an_unread_transcript_is_a_missing_reading", func(t *testing.T) {
 		s := usageRig(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.AddUnreadTranscript(ctx, "r1") })
-		want := []model.TokenTotal{{Project: project, Shape: model.ShapePR, Phase: model.PhaseImplementation, Calls: 1,
-			Missing: 1}}
+		want := []model.TokenTotal{{Project: project, Shape: model.ShapePR, Model: model.UnknownModel, Phase: model.PhaseImplementation,
+			Calls: 1, Missing: 1, USDEq: usdOf(0)}}
 		if diff := cmp.Diff(want, totals(t, s)); diff != "" {
 			t.Errorf("totals (-want +got):\n%s", diff)
 		}
