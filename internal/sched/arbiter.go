@@ -295,3 +295,20 @@ func (s *Scheduler) superseded(ctx context.Context, run model.Run) (bool, error)
 	last := runs[len(runs)-1]
 	return last.ID != run.ID || last.State.Terminal(), nil
 }
+
+// leftGating reports whether the task moved out of gating (to the owner, say) while its gate read was under way.
+func (s *Scheduler) leftGating(ctx context.Context, id model.TaskID) (bool, error) {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	return task.State != model.TaskGating, nil
+}
+
+// staleGate reports whether a gate step no longer applies: its run was superseded or its task left gating.
+func (s *Scheduler) staleGate(ctx context.Context, run model.Run) (bool, error) {
+	if superseded, err := s.superseded(ctx, run); err != nil || superseded {
+		return superseded, err
+	}
+	return s.leftGating(ctx, run.TaskID)
+}

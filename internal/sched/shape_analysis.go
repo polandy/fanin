@@ -264,25 +264,13 @@ func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.R
 	return s.gateTurn(ctx, p, run, pr)
 }
 
-// leftGating reports whether the task moved out of gating (to the owner, say) while its gate read was under way.
-func (s *Scheduler) leftGating(ctx context.Context, id model.TaskID) (bool, error) {
-	task, err := s.d.Store.Task(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("sched: read task %s: %w", id, err)
-	}
-	return task.State != model.TaskGating, nil
-}
-
 // gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
 // a green analysis PR waits for the owner's go, any other final answer goes to the owner.
 func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, task model.Task, target gate.Target,
 	step gate.Step, files []string, filesErr error) error {
 	pr := target.Number
 	ref := "#" + strconv.Itoa(pr)
-	if superseded, err := s.superseded(ctx, run); err != nil || superseded {
-		return err
-	}
-	if moved, err := s.leftGating(ctx, run.TaskID); err != nil || moved {
+	if skip, err := s.staleGate(ctx, run); err != nil || skip {
 		return err
 	}
 	if !step.Final {
