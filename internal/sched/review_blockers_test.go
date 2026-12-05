@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -151,6 +152,35 @@ func TestBlockerOwnerDecision(t *testing.T) {
 		}
 		if diff := cmp.Diff(model.RunCanceled, r.run(run.ID).State); diff != "" {
 			t.Errorf("run state (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS OC-27
+func TestBlockerRoundCap(t *testing.T) {
+	t.Run("OC-27_the_sixth_review_round_with_a_blocker_open_hands_the_task_to_the_owner", func(t *testing.T) {
+		stored := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix),
+			openBlocker("B3", model.BlockerMustFix)}
+		r, _ := blockerRig(t, []model.Blocker{doneBlocker("B1"), openBlocker("B2", model.BlockerMustFix),
+			openBlocker("B3", model.BlockerMustFix)})
+		r.start()
+		run := r.startPR("a1", "")
+		prior := ledger.Outcome{Ledger: stored, Progress: model.BlockerProgress{Rounds: ledger.MaxRounds - 1}}
+		parent := r.task("a1")
+		err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SaveBlockers(ctx, parent, 42, prior)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if d := r.lastDetail("a1"); !strings.Contains(d, CapDetail) {
+			t.Errorf("task detail = %q, want the round cap", d)
+		}
+		if got := r.progress(projAlpha, 42); got.Stalled != 0 || got.Rounds != ledger.MaxRounds {
+			t.Errorf("progress = %+v, want %d rounds and none stalled", got, ledger.MaxRounds)
 		}
 	})
 }

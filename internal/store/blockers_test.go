@@ -91,4 +91,38 @@ func TestBlockerLedger(t *testing.T) {
 			t.Errorf("ledger = %+v, %v; want none", got, err)
 		}
 	})
+	t.Run("OC-25_a_second_round_replaces_the_first_and_reads_inside_the_transaction", func(t *testing.T) {
+		s, _ := newStore(t)
+		first := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blocker("B1", model.BlockerMustFix, model.BlockerOpen)})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			_, err := tx.SaveBlockers(ctx, parent, 7, first)
+			return err
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			prev, prog, err := tx.BlockerLedger(ctx, cursorAlpha, 7)
+			if err != nil {
+				return err
+			}
+			second := ledger.Apply(prev, prog, []model.Blocker{blocker("B1", model.BlockerMustFix, model.BlockerDone)})
+			_, err = tx.SaveBlockers(ctx, parent, 7, second)
+			return err
+		})
+		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)
+		if err != nil || len(got) != 1 || got[0].Status != model.BlockerDone || prog.Rounds != 2 {
+			t.Errorf("BlockerLedger = %+v, %+v, %v; want B1 done after 2 rounds", got, prog, err)
+		}
+	})
+	t.Run("OC-25_an_unreadable_stored_ledger_is_an_error_not_an_empty_one", func(t *testing.T) {
+		s, _ := newStore(t)
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO blocker_ledgers VALUES (?, 7, 't1', 'not json', 1, 0, 0)`,
+			cursorAlpha); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.BlockerLedger(ctx, cursorAlpha, 7); err == nil {
+			t.Error("BlockerLedger with a corrupt row = nil error, want one")
+		}
+	})
 }
