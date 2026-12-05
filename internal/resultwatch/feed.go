@@ -26,7 +26,7 @@ type Reports interface {
 	Report(ctx context.Context, id model.RunID, token string, res model.Result) error
 }
 
-// Feeder hands the result.json of each live run to Reports, the same path as fanin_report (SCENARIOS AW-40).
+// Feeder hands the result.json of each live run to Reports, the same path as fanin_report (SCENARIOS AW-42).
 // Only Run's goroutine touches it.
 type Feeder struct {
 	Store   Source

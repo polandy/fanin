@@ -270,7 +270,7 @@ The fallback file is `result.json` in the run directory: one JSON object with th
   `fanin_report`. The scheduler sees it as any `result_reported`. A stored result (or one kept as a late result)
   deletes the file, so a run sent back to work does not report it again. A refused file (unreadable, unknown kind,
   wrong token, a store error) stays for the worker to fix and is logged once per run until its error changes
-  (SCENARIOS AW-40).
+  (SCENARIOS AW-42).
 
 ## Open
 

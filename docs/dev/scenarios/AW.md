@@ -340,6 +340,19 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   measured tokens. Test: `internal/sched/diagnosis_test.go`. Mark: CHANGES (C-BUDGET).
 
 **AW-40**
+- Given: the last two runs of a task (`RunawayRepeats`) each asked the same question (a worker question, compared by case and whitespace) or each reported `blocked` with the same text, and a handover or a continuation would start a third.
+- Then:
+  - No new run starts. The task is paused (its live run ends canceled, its pane closes) with detail `runaway: 2 runs in a row hit "<lead>"`.
+  - The owner gets one stuck question naming the repeated lead, with the options `cancel` and `redirect` (free text). `cancel` cancels the task; `redirect` needs text and queues the task with the text as its resume reason, which the next run's handover carries. `redirect` without text is refused. fanin never auto-answers it.
+  - Runs up to the one the question names do not count again, so a redirected task needs two new repeats to park again.
+- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/runaway_test.go`, `internal/owner/runaway_test.go`. Mark: CHANGES (C-BUDGET)
+
+**AW-41**
+- Given: consecutive runs of a task whose questions or blocked texts differ.
+- Then: handovers go on as before; only `max_runs_per_task` bounds them.
+- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/runaway_test.go`. Mark: CHANGES (C-BUDGET)
+
+**AW-42**
 - Given: a working or stalled run whose worker has no MCP and writes `result.json` into its run directory.
 - Then: fanind reads it within 5 seconds and stores it like a `fanin_report` (same token check, same late-result
   rule), then deletes the file. An unreadable file, an unknown kind or a wrong token is no result: the file stays

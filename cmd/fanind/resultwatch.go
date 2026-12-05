@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// startResultWatch feeds each live run's result.json to reports (AW-40); the returned stop waits until it has ended.
+// startResultWatch feeds each live run's result.json to reports (AW-42); the returned stop waits until it has ended.
 func startResultWatch(ctx context.Context, storePath string, st *store.Store, reports *report.Service,
 	log *slog.Logger, d deps) func() {
 	ctx, cancel := context.WithCancel(ctx)

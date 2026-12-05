@@ -82,7 +82,7 @@ func (e *feedEnv) fileLeft() bool {
 }
 
 func TestFeedReportsResultFile(t *testing.T) {
-	t.Run("AW-40 a working run's result.json is its report", func(t *testing.T) {
+	t.Run("AW-42 a working run's result.json is its report", func(t *testing.T) {
 		e := newFeedEnv(t, model.RunWorking)
 		write(t, e.dir(), `{"token":"`+runToken+`","kind":"done_pr","pr":7}`)
 		if err := e.feed.Feed(context.Background()); err != nil {
@@ -96,7 +96,7 @@ func TestFeedReportsResultFile(t *testing.T) {
 			t.Error("result.json is still there; a stored report removes it")
 		}
 	})
-	t.Run("AW-40 a stalled run reports too", func(t *testing.T) {
+	t.Run("AW-42 a stalled run reports too", func(t *testing.T) {
 		e := newFeedEnv(t, model.RunStalled)
 		write(t, e.dir(), `{"token":"`+runToken+`","kind":"nothing","text":"already fixed"}`)
 		if err := e.feed.Feed(context.Background()); err != nil {
@@ -112,9 +112,9 @@ func TestFeedRefusesBadFiles(t *testing.T) {
 	cases := []struct {
 		name, data, warn string
 	}{
-		{"AW-40 wrong token", `{"token":"other","kind":"nothing","text":"x"}`, "wrong run token"},
-		{"AW-40 unreadable", `{"token":"` + runToken + `","kind":"no`, "unreadable result.json"},
-		{"AW-40 unknown kind", `{"token":"` + runToken + `","kind":"maybe"}`, "unknown"},
+		{"AW-42 wrong token", `{"token":"other","kind":"nothing","text":"x"}`, "wrong run token"},
+		{"AW-42 unreadable", `{"token":"` + runToken + `","kind":"no`, "unreadable result.json"},
+		{"AW-42 unknown kind", `{"token":"` + runToken + `","kind":"maybe"}`, "unknown"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
