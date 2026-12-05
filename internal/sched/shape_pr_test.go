@@ -222,7 +222,7 @@ func TestPRGreen(t *testing.T) {
 	}{
 		{"GT-8_OA-6_a_Gitea_green_code_PR_is_ready_and_the_owner_go_merges_it", []forge.PR{greenPR()},
 			ReadyDetail + "#42: GREEN code " + prTitle + "; " + GateCodeNote},
-		{"GT-8_OA-6_a_Gitea_PR_without_CI_is_ready_and_the_owner_go_merges_it", []forge.PR{noChecksPR()},
+		{"GT-8_OA-6_MG-20_a_Gitea_PR_without_CI_is_ready_and_the_owner_go_merges_its_head", []forge.PR{noChecksPR()},
 			ReadyDetail + "#42: NOCI: no checks after 1 polls; " + NoCINote},
 	}
 	for _, tc := range ready {
@@ -233,6 +233,7 @@ func TestPRGreen(t *testing.T) {
 			r := prRig(t, cfg, tc.prs...)
 			r.f.files = []string{codeFile}
 			r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+			r.m.greenHeads = func(int) []string { return []string{greenPR().HeadSHA} } // NOCI: the re-gate's head
 			r.start()
 			run := r.startPR("a1", "")
 			r.report(run, donePR)
@@ -251,6 +252,9 @@ func TestPRGreen(t *testing.T) {
 			r.until(r.taskIn("a1", model.TaskDone))
 			if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 				t.Errorf("merges (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff([]string{greenPR().HeadSHA}, r.m.boundHeads()); diff != "" {
+				t.Errorf("bound heads (-want +got):\n%s", diff)
 			}
 		})
 	}

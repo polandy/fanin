@@ -30,6 +30,8 @@ const DONE_TEXT = {
 };
 
 let snap = null;
+// snapShown is the serialized snapshot the view was last painted from; an identical read repaints nothing.
+let snapShown = '';
 let refreshTimer = null;
 // who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
 let who = null;
@@ -50,6 +52,7 @@ function el(tag, attrs, ...children) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'class') node.className = v;
     else if (k === 'style') setStyle(node, v);
+    else if (k === 'value') node.value = v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
     else if (v === true) node.setAttribute(k, '');
     else if (v !== false && v != null) node.setAttribute(k, v);
@@ -242,15 +245,20 @@ let frozenReason = '';
 
 async function refresh() {
   clearTimeout(retryTimer);
+  let next;
   try {
     const resp = await fetch(API + '/snapshot');
     if (resp.status === 401) { await needSignIn(); return; }
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
-    snap = await resp.json();
+    next = await resp.json();
   } catch (e) {
     loadFailed(e);
     return;
   }
+  const shown = JSON.stringify(next);
+  const same = snap !== null && shown === snapShown;
+  snap = next;
+  snapShown = shown;
   loadFailures = 0;
   loadNote = '';
   lastDataAt = Date.now();
@@ -261,7 +269,8 @@ async function refresh() {
     answerErrors.delete(id);
     notice('Not done: ' + err.msg);
   }
-  render();
+  pruneDrafts(new Set([...snap.questions.map((q) => q.id), ...(snap.worker_decisions || []).map((d) => 'decision-' + d.id)]));
+  if (!same) render();
   paintFresh();
 }
 
@@ -419,23 +428,6 @@ function when(iso) {
   return iso ? new Date(iso).toLocaleString() : '';
 }
 
-// inboxDrafts reads the half-typed free-text answers of the inbox by question id, and which field has focus.
-function inboxDrafts() {
-  const drafts = { text: new Map(), focus: '' };
-  for (const input of main.querySelectorAll('input[name=text][data-qid]')) {
-    if (input.value) drafts.text.set(input.dataset.qid, input.value);
-    if (input === document.activeElement) drafts.focus = input.dataset.qid;
-  }
-  return drafts;
-}
-
-function restoreDrafts(drafts) {
-  for (const input of main.querySelectorAll('input[name=text][data-qid]')) {
-    if (drafts.text.has(input.dataset.qid)) input.value = drafts.text.get(input.dataset.qid);
-    if (input.dataset.qid === drafts.focus) input.focus();
-  }
-}
-
 function render() {
   if (!snap) return;
   const h = location.hash.replace(/^#/, '');
@@ -450,12 +442,12 @@ function render() {
   main.classList.toggle('wide', r.view === 'pipeline');
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
   const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: renderTask };
-  const drafts = inboxDrafts();
+  const focus = focusedField();
   main.replaceChildren(...views[r.view](r));
   tpScroll(r);
-  restoreDrafts(drafts);
   renderDrawer();
   renderNeeds();
+  restoreFocus(focus);
   setFrozen(frozenReason);
 }
 
@@ -470,10 +462,11 @@ function decisionList(project) {
       onsubmit: (ev) => {
         ev.preventDefault();
         const text = ev.target.elements.text.value.trim();
-        if (text) actionOverturn(d.id, text);
+        if (text) actionOverturn(d.id, text).then((ok) => { if (ok) setDraft('decision-' + d.id, ''); });
       },
     }, actionConfirmDecision(d.id),
-    el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
+    el('textarea', { name: 'text', rows: '2', 'data-qid': 'decision-' + d.id, placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id,
+      value: drafts.get('decision-' + d.id) || '', oninput: (ev) => setDraft('decision-' + d.id, ev.target.value) }),
     el('button', { type: 'submit', 'data-act': true }, 'Overturn'));
     return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
       d.important ? el('strong', {}, 'important') : null,

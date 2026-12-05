@@ -67,6 +67,9 @@ that points at `gh auth status`. A request fanin must not send (a merge without 
   an earlier one has. `Forge.Commits` reads the commit messages of the PR; `forge.CommitTrailers` takes the
   trailers of each message's last paragraph (a subject alone has none). `Merge` passes the configured trailers,
   then those of the commits.
+- A merge request without a head SHA is `forge.ErrNoHead` (also `ErrInvalidRequest`) before any forge call; the
+  daemon's `Merge` with an empty head is `forge.ErrNoHead` before it reads the PR (MG-20). A merge is always bound
+  to the head a green gate passed.
 - `SquashMerge` reads the PR first. An unreadable view (such as one without a head branch) stops before the merge;
   a merged PR is success; a closed one is `forge.ErrNotOpen`; an open PR whose head is not the request's head SHA
   is `forge.ErrHeadMoved` and is not merged.

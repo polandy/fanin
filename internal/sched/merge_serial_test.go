@@ -68,20 +68,34 @@ func (l *mergeLog) all() []string {
 	return append([]string(nil), l.lines...)
 }
 
-// fakeMerger logs each merge with the head it is bound to and fails it with err.
+// fakeMerger logs each merge with the head it is bound to and fails it with err; a merge without a head is
+// forge.ErrNoHead and merges nothing. greenHeads, when set, gives the heads of the green verdicts of pr: a merge
+// bound to another head is recorded in unbound (SCENARIOS MG-20).
 type fakeMerger struct {
-	log    *mergeLog
-	mu     sync.Mutex
-	err    error
-	first  error
-	during func()
-	heads  []string
+	log        *mergeLog
+	mu         sync.Mutex
+	err        error
+	first      error
+	during     func()
+	heads      []string
+	greenHeads func(pr int) []string
+	// bindMu guards unbound apart from mu, which a blocking during holds.
+	bindMu  sync.Mutex
+	unbound []string
 }
 
 func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)
+	if head == "" {
+		return fmt.Errorf("%w: PR #%d", forge.ErrNoHead, pr)
+	}
+	if f.greenHeads != nil && !slices.Contains(f.greenHeads(pr), head) {
+		f.bindMu.Lock()
+		f.unbound = append(f.unbound, fmt.Sprintf("#%d@%s not in %v", pr, head, f.greenHeads(pr)))
+		f.bindMu.Unlock()
+	}
 	f.log.add("merge #" + strconv.Itoa(pr))
 	if f.during != nil {
 		f.during()
@@ -221,6 +235,14 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 		waits: make(chan struct{}, 1)}
 	r.gates = &fakeGates{forge: r.f}
 	r.merger, r.hookRun, r.stateDir = r.m, r.hr, stateDir
+	r.m.greenHeads = r.greenHeads
+	t.Cleanup(func() {
+		r.m.bindMu.Lock()
+		defer r.m.bindMu.Unlock()
+		if len(r.m.unbound) > 0 {
+			t.Errorf("merges bound to a head no green verdict passed: %v", r.m.unbound)
+		}
+	})
 	r.st.OnLockWait(func() {
 		r.waitN.Add(1)
 		select {
@@ -229,6 +251,25 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 		}
 	})
 	return r
+}
+
+// greenHeads reads the heads of every green gate verdict recorded for pr.
+func (r *mergeRig) greenHeads(pr int) []string {
+	evs, err := r.st.EventsAfter(context.Background(), 0, 1<<20)
+	if err != nil {
+		return []string{"unreadable: " + err.Error()}
+	}
+	var heads []string
+	for _, ev := range evs {
+		if ev.Type != model.EventGateVerdict {
+			continue
+		}
+		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		if err == nil && v.State == model.VerdictGreen && v.PR == pr {
+			heads = append(heads, v.Head)
+		}
+	}
+	return heads
 }
 
 // await lets the loop step until ch signals.
