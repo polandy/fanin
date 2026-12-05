@@ -13,7 +13,6 @@ import (
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -394,15 +393,4 @@ func resumeTask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) error 
 		return err
 	}
 	return resumeTaskAt(ctx, tx, q, task.Revision)
-}
-
-// scopeQuestionPaths refuses a scope question whose paths scope.Validate would refuse on the widening.
-func scopeQuestionPaths(q model.OwnerQuestion) error {
-	if q.Kind != model.QuestionScope {
-		return nil
-	}
-	if err := scope.Validate(q.WidenPaths); err != nil {
-		return fmt.Errorf("%w: %w; name valid globs for the widen option", model.ErrInvalidQuestion, err)
-	}
-	return nil
 }

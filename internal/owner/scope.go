@@ -84,3 +84,14 @@ func widenScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID, globs []st
 	_, err = tx.AppendEvent(ctx, ev)
 	return err
 }
+
+// scopeQuestionPaths refuses a scope question whose paths scope.Validate would refuse on the widening.
+func scopeQuestionPaths(q model.OwnerQuestion) error {
+	if q.Kind != model.QuestionScope {
+		return nil
+	}
+	if err := scope.Validate(q.WidenPaths); err != nil {
+		return fmt.Errorf("%w: %w; name valid globs for the widen option", model.ErrInvalidQuestion, err)
+	}
+	return nil
+}
