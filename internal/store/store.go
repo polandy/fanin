@@ -49,17 +49,32 @@ type Store struct {
 	waiting func()
 }
 
+// Option tunes how Open sets up the database.
+type Option func(*openConfig)
+
+type openConfig struct{ unsynced bool }
+
+// WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
+func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
+
 // Open opens or creates the database at path in WAL mode and applies every pending migration.
-func Open(ctx context.Context, path string, clk clock.Clock) (*Store, error) {
-	return open(ctx, path, clk, migrationFS)
+func Open(ctx context.Context, path string, clk clock.Clock, opts ...Option) (*Store, error) {
+	return open(ctx, path, clk, migrationFS, opts...)
 }
 
-func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS) (*Store, error) {
+func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, opts ...Option) (*Store, error) {
 	if path == "" || strings.ContainsAny(path, "?#") {
 		return nil, fmt.Errorf("%w: database path %q; give a file path without '?' or '#'", ErrInvalid, path)
 	}
+	var cfg openConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"+
 		"&_txlock=immediate", path, BusyTimeout.Milliseconds())
+	if cfg.unsynced {
+		dsn += "&_pragma=synchronous(OFF)"
+	}
 	base, err := sqlite.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
