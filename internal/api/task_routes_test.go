@@ -63,7 +63,7 @@ func TestPostTasksQueuesTheRequest(t *testing.T) {
 func TestPostTasksCarriesAllowedPathsSC1(t *testing.T) {
 	in := &fakeIntake{}
 	_, c := startTaskAPI(t, in)
-	paths := []string{"internal/scope/", "docs/**"}
+	paths := []string{"internal/scope/", scopeDocs}
 	got, err := c.AddTask(context.Background(), wire.TaskRequest{Project: projAlpha, Task: "x", AllowedPaths: paths})
 	if err != nil {
 		t.Fatalf("AddTask: %v", err)

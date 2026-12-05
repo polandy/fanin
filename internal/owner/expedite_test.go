@@ -96,7 +96,7 @@ func TestExpedite(t *testing.T) {
 		{"a_done_task_is_refused", []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge,
 			model.TaskDone}, nextID, whyLane, ErrNotExpeditable},
 		{"a_cancelled_task_is_refused", []model.TaskState{model.TaskCanceled}, nextID, whyLane, ErrNotExpeditable},
-		{"an_unknown_task_is_not_found", nil, "nope", whyLane, store.ErrNotFound},
+		{"an_unknown_task_is_not_found", nil, unknown, whyLane, store.ErrNotFound},
 		{"a_missing_reason_is_refused", nil, nextID, " ", ErrReasonRequired},
 	} {
 		t.Run("OA-32_"+tc.name, func(t *testing.T) {

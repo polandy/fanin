@@ -38,7 +38,7 @@ func TestSetPriority(t *testing.T) {
 			taskID, model.PriorityHigh, ErrNotQueued},
 		{"OA-20_an_unknown_priority_is_refused", nil, nextID, "urgent", ErrInvalidPriority},
 		{"OA-20_an_empty_priority_is_refused", nil, nextID, "", ErrInvalidPriority},
-		{"OA-20_an_unknown_task_is_not_found", nil, "nope", model.PriorityHigh, store.ErrNotFound},
+		{"OA-20_an_unknown_task_is_not_found", nil, unknown, model.PriorityHigh, store.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)

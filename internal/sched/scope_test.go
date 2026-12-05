@@ -16,6 +16,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// scopeDir is the allowed directory of the scope tests.
+const scopeDir = "internal/scope/"
+
 var errScope = errors.New("files unreadable")
 
 // scopeCall is one fanin/scope post the scheduler asked for.
@@ -67,7 +70,7 @@ func (r *mergeRig) startScoped(id model.TaskID, allowed []string) model.Run {
 
 // see SCENARIOS SC-2
 func TestScope(t *testing.T) {
-	allowed := []string{"internal/scope/"}
+	allowed := []string{scopeDir}
 
 	t.Run("SC-2_a_reported_head_gets_fanin_scope_before_the_gate_and_success_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
@@ -140,14 +143,14 @@ func TestScope(t *testing.T) {
 			t.Fatalf("nudge = %q, want it to name %s", got, scope.Context)
 		}
 		if err := r.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskAllowedPaths(ctx, "a1", []string{"internal/scope/", "cmd/"})
+			return tx.SetTaskAllowedPaths(ctx, "a1", []string{scopeDir, "cmd/"})
 		}); err != nil {
 			t.Fatal(err)
 		}
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 		calls := sc.posted()
-		if len(calls) != 2 || cmp.Diff([]string{"internal/scope/", "cmd/"}, calls[1].Allowed) != "" {
+		if len(calls) != 2 || cmp.Diff([]string{scopeDir, "cmd/"}, calls[1].Allowed) != "" {
 			t.Errorf("scope posts %+v, want a second one with the widened paths", calls)
 		}
 	})

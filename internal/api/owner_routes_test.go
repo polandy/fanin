@@ -926,22 +926,28 @@ func TestExpediteRoute(t *testing.T) {
 	})
 }
 
+// Paths the scope route tests use.
+const (
+	scopeDocs = "docs/**"
+	scopeCmd  = "cmd/"
+)
+
 func TestWidenScopeRoute(t *testing.T) {
 	ctx := context.Background()
 	scoped := func(t *testing.T, e *ownerEnv) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "fix", Shape: model.ShapePR,
-				AllowedPaths: []string{"docs/**"}})
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "widen", Shape: model.ShapePR,
+				AllowedPaths: []string{scopeDocs}})
 		})
 	}
 	t.Run("OA-50_a_queued_task_takes_the_new_paths", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		scoped(t, e)
-		ack, err := e.c.WidenScope(ctx, "t2", []string{"cmd/", "docs/**"})
+		ack, err := e.c.WidenScope(ctx, "t2", []string{scopeCmd, scopeDocs})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ack.Status != wire.StatusOK || !strings.Contains(ack.Detail, "cmd/") {
+		if ack.Status != wire.StatusOK || !strings.Contains(ack.Detail, scopeCmd) {
 			t.Errorf("ack = %+v, want %s naming cmd/", ack, wire.StatusOK)
 		}
 		if task, err := e.st.Task(ctx, "t2"); err != nil || strings.Join(task.AllowedPaths, ",") != "docs/**,cmd/" {
@@ -957,12 +963,12 @@ func TestWidenScopeRoute(t *testing.T) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "t2", model.TaskCanceled, "")
 		})
-		_, err := e.c.WidenScope(ctx, "t2", []string{"cmd/"})
+		_, err := e.c.WidenScope(ctx, "t2", []string{scopeCmd})
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("OA-50_an_unknown_task_is_not_found", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.WidenScope(ctx, "nope", []string{"cmd/"})
+		_, err := e.c.WidenScope(ctx, "nope", []string{scopeCmd})
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-50_an_invalid_path_is_a_bad_request", func(t *testing.T) {
@@ -974,14 +980,14 @@ func TestWidenScopeRoute(t *testing.T) {
 	t.Run("OA-50_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		scoped(t, e)
-		if got := e.postRaw(t, "/api/v1/tasks/t2/scope", "cmd/"); got != http.StatusBadRequest {
+		if got := e.postRaw(t, "/api/v1/tasks/t2/scope", scopeCmd); got != http.StatusBadRequest {
 			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)
 		}
 	})
 	t.Run("OA-50_widening_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		scoped(t, e)
-		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t2", []string{"cmd/"})
+		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t2", []string{scopeCmd})
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 }

@@ -12,6 +12,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// Paths the scope tests add.
+const (
+	scopeCmd    = "cmd/"
+	scopeFanind = "cmd/fanind/"
+)
+
 // scoped gives t1 the allowed paths.
 func (e *env) scoped(t *testing.T, paths ...string) {
 	t.Helper()
@@ -27,18 +33,18 @@ func TestWidenScope(t *testing.T) {
 	t.Run("OA-50_new_paths_are_added_after_the_old_ones_and_logged", func(t *testing.T) {
 		e := newEnv(t)
 		e.scoped(t, "internal/gate/", "docs/**")
-		added, err := e.svc.WidenScope(ctx, taskID, []string{"cmd/fanind/", "docs/**", "cmd/fanind/"})
+		added, err := e.svc.WidenScope(ctx, taskID, []string{scopeFanind, "docs/**", scopeFanind})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"cmd/fanind/"}, added); d != "" {
+		if d := cmp.Diff([]string{scopeFanind}, added); d != "" {
 			t.Errorf("added (-want +got):\n%s", d)
 		}
-		want := []string{"internal/gate/", "docs/**", "cmd/fanind/"}
+		want := []string{"internal/gate/", "docs/**", scopeFanind}
 		if d := cmp.Diff(want, e.task(t, taskID).AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
-		if d := cmp.Diff([]string{ScopeDetail + "cmd/fanind/"}, e.events(t, model.EventTaskScopeWidened)); d != "" {
+		if d := cmp.Diff([]string{ScopeDetail + scopeFanind}, e.events(t, model.EventTaskScopeWidened)); d != "" {
 			t.Errorf("task_scope_widened events (-want +got):\n%s", d)
 		}
 	})
@@ -69,10 +75,10 @@ func TestWidenScope(t *testing.T) {
 			case model.TaskFailed:
 				e.to(t, "", model.TaskFailed)
 			}
-			if _, err := e.svc.WidenScope(ctx, taskID, []string{"cmd/"}); err != nil {
+			if _, err := e.svc.WidenScope(ctx, taskID, []string{scopeCmd}); err != nil {
 				t.Fatal(err)
 			}
-			if d := cmp.Diff([]string{"docs/**", "cmd/"}, e.task(t, taskID).AllowedPaths); d != "" {
+			if d := cmp.Diff([]string{"docs/**", scopeCmd}, e.task(t, taskID).AllowedPaths); d != "" {
 				t.Errorf("allowed_paths (-want +got):\n%s", d)
 			}
 		})
@@ -84,10 +90,10 @@ func TestWidenScope(t *testing.T) {
 		id     model.TaskID
 		want   error
 	}{
-		{"OA-50_a_done_task_is_refused", []model.TaskState{model.TaskDone}, []string{"cmd/"}, taskID, ErrScopeClosed},
-		{"OA-50_a_canceled_task_is_refused", []model.TaskState{model.TaskCanceled}, []string{"cmd/"}, taskID,
+		{"OA-50_a_done_task_is_refused", []model.TaskState{model.TaskDone}, []string{scopeCmd}, taskID, ErrScopeClosed},
+		{"OA-50_a_canceled_task_is_refused", []model.TaskState{model.TaskCanceled}, []string{scopeCmd}, taskID,
 			ErrScopeClosed},
-		{"OA-50_an_unknown_task_is_not_found", nil, []string{"cmd/"}, "nope", store.ErrNotFound},
+		{"OA-50_an_unknown_task_is_not_found", nil, []string{scopeCmd}, unknown, store.ErrNotFound},
 		{"OA-50_no_paths_is_refused", nil, nil, taskID, scope.ErrInvalid},
 		{"OA-50_an_invalid_path_is_refused", nil, []string{"../x"}, taskID, scope.ErrInvalid},
 		{"OA-50_over_the_cap_is_refused", nil, manyPaths(scope.MaxPaths), taskID, scope.ErrInvalid},
@@ -111,7 +117,7 @@ func TestWidenScope(t *testing.T) {
 	}
 	t.Run("OA-50_a_task_without_a_scope_stays_unscoped", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.WidenScope(ctx, taskID, []string{"cmd/"}); !errors.Is(err, ErrNoScope) {
+		if _, err := e.svc.WidenScope(ctx, taskID, []string{scopeCmd}); !errors.Is(err, ErrNoScope) {
 			t.Errorf("WidenScope = %v, want %v", err, ErrNoScope)
 		}
 		if got := e.task(t, taskID).AllowedPaths; len(got) != 0 {

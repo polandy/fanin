@@ -508,6 +508,9 @@ func TestTaskExpediteCommand(t *testing.T) {
 	})
 }
 
+// scopeCmdDir is the path the scope command tests add.
+const scopeCmdDir = "cmd/"
+
 func TestTaskScopeCommand(t *testing.T) {
 	seed := func(t *testing.T, st *store.Store) {
 		t.Helper()
@@ -521,7 +524,7 @@ func TestTaskScopeCommand(t *testing.T) {
 	t.Run("OA-50_a_queued_task_takes_the_new_paths", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		seed(t, st)
-		code, out, errOut := ownerRun(t, url, argTask, taskScope, "a2", "--allow", "cmd/", "--allow", "internal/x/")
+		code, out, errOut := ownerRun(t, url, argTask, taskScope, "a2", "--allow", scopeCmdDir, "--allow", "internal/x/")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a2: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -532,14 +535,14 @@ func TestTaskScopeCommand(t *testing.T) {
 	})
 	t.Run("OA-50_an_unknown_task_is_refused", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
-		if code, _, errOut := ownerRun(t, url, argTask, taskScope, "nope", "--allow", "cmd/"); code != cli.ExitError ||
+		if code, _, errOut := ownerRun(t, url, argTask, taskScope, "nope", "--allow", scopeCmdDir); code != cli.ExitError ||
 			!strings.Contains(errOut, "nope") {
 			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
 		}
 	})
 	t.Run("OA-50_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskScope}, {argTask, taskScope, "a1"},
-			{argTask, taskScope, "--allow", "cmd/"}, {argTask, taskScope, "a1", "cmd/"}} {
+			{argTask, taskScope, "--allow", scopeCmdDir}, {argTask, taskScope, "a1", scopeCmdDir}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
