@@ -96,44 +96,31 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('a row opens a bottom sheet with the primary action pinned, the backdrop closes it', async () => {
+  await t.test('a row opens the task page, not a sheet; go is a button of its Now box and needs a second tap', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('.mrow[data-id=\"ask\"] button').tap();
-      await page.waitForSelector('#drawer:not([hidden])');
-      const sheet = await box(page, '#drawer');
-      assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('drawer')).position), 'fixed');
-      assert.deepStrictEqual([sheet.left, sheet.right, Math.round(sheet.bottom)], [0, PHONE.width, PHONE.height], 'the sheet spans the width at the bottom');
-      assert.ok(sheet.top > 0, 'the sheet leaves the page visible above it');
-      assert.ok(await page.locator('#sheet-bg').isVisible(), 'a backdrop dims the page');
-      assert.match(await page.locator('#drawer').innerText(), /Which store\?/);
-
-      await page.locator('#sheet-bg').tap({ position: { x: 10, y: 10 } });
-      await page.waitForSelector('#drawer', { state: 'hidden' });
-
-      await page.locator('.mrow[data-id=\"rdy\"] button').tap();
-      await page.waitForSelector('#drawer:not([hidden])');
-      const go = await box(page, '#drawer .sheet-acts .go');
-      const sheet2 = await box(page, '#drawer');
-      assert.ok(go.bottom <= sheet2.bottom && go.bottom > sheet2.bottom - 40, 'the go button is pinned at the bottom of the sheet');
-      assert.ok(go.w > PHONE.width - 48, 'the go button is full width');
+      await page.locator('.mrow[data-id="rdy"] button').tap();
+      await page.waitForSelector('#taskpage[data-ready] .now');
+      assert.strictEqual(await page.evaluate(() => location.hash), '#task/rdy');
+      assert.ok(await page.locator('#drawer').isHidden(), 'no sheet on a phone');
+      const go = await box(page, '#taskpage .now .go');
       assert.ok(go.h >= TOUCH_MIN);
-      await page.locator('#drawer .go').tap();
+      await page.locator('#taskpage .now .go').tap();
       assert.deepStrictEqual(daemon.posts, [], 'the first tap only arms go');
-      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .go').tap()]);
-      await page.waitForFunction(() => document.getElementById('notice').hidden);
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#taskpage .now .go').tap()]);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/rdy/go', body: {} }]);
     } finally { await context.close(); }
   });
 
-  await t.test('a question is answered from the sheet', async () => {
+  await t.test('a question is answered on the task page', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('.mrow[data-id=\"ask\"] button').tap();
-      await page.locator('#drawer label', { hasText: 'postgres' }).tap();
+      await page.locator('.mrow[data-id="ask"] button').tap();
+      await page.waitForSelector('#taskpage[data-ready] .now');
+      assert.match(await page.locator('#taskpage .now').innerText(), /Which store\?/);
+      await page.locator('#taskpage label', { hasText: 'postgres' }).tap();
       assert.deepStrictEqual(daemon.posts, [], 'a tap on an option only selects it');
-      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#drawer .sheet-acts .send').tap()]);
-      await page.waitForFunction(() => document.getElementById('notice').hidden);
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), page.locator('#taskpage .send').tap()]);
       assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/ask/answer', body: { answer: '2', question_id: 'qq1', revision: 3 } }]);
     } finally { await context.close(); }
   });
