@@ -1,0 +1,32 @@
+> {"jsonrpc":"2.0","id":1,"method":"hello","params":{"generation":1}}
+< {"id":1,"jsonrpc":"2.0","result":{"core":{"id":"00000000000000000000000000000000","name":"core-a"},"features":["framed","attach","events","status","shell","resize_notifications","automatic_input","restart_environment","put_chunks"],"framed":false,"generation":1,"keeps_running_after_logout":true,"logout_linger_user":"worker","methods":["hello","server.status","server.stop","server.restart","terminal.run","templates.list","terminal.list","terminal.get","terminal.kill","terminal.rm","terminal.keep","terminal.label","terminal.read","terminal.attach","terminal.send","terminal.wait","terminal.keys","terminal.interrupt","terminal.put","terminal.put_begin","terminal.put_chunk","terminal.put_finish","terminal.put_abort","machine.exec","file.read","file.write","file.edit","doc.get","doc.set","events.subscribe","machine.add","machine.list","machine.connect","machine.rename","machine.rm","rpc.discover"],"version":"0.1.22"}}
+> {"jsonrpc":"2.0","id":2,"method":"terminal.run","params":{"argv":["cat"],"name":"fanin-contract","cwd":"/tmp","no_parent":true,"no_notify":true,"labels":{"fanin.run":"R-1","fanin.task":"T-1","fanin.project":"p"}}}
+< {"id":2,"jsonrpc":"2.0","result":{"address":"t1by","argv":["cat"],"cols":200,"created_ms":1796430798236,"cwd":"/tmp","die_with_parent":false,"exit_code":null,"finished_ms":null,"identity":"ghostty","keep":false,"labels":{"fanin.project":"p","fanin.run":"R-1","fanin.task":"T-1"},"name":"fanin-contract","notify":false,"parent":null,"pid":2983316,"reason":null,"reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":null,"status_ms":null,"template":null,"title":"","turn":0}}
+> {"jsonrpc":"2.0","id":3,"method":"terminal.run","params":{"argv":["cat"],"name":"fanin-contract","cwd":"/tmp","no_parent":true,"no_notify":true}}
+< {"error":{"code":-32000,"data":{"hint":"pick another name, or kill the one holding it","kind":"name_taken"},"message":"a live terminal is already named \"fanin-contract\""},"id":3,"jsonrpc":"2.0"}
+> {"jsonrpc":"2.0","id":4,"method":"terminal.get","params":{"terminal":"fanin-contract"}}
+< {"id":4,"jsonrpc":"2.0","result":{"address":"t1by","argv":["cat"],"cols":200,"created_ms":1796430798236,"cwd":"/tmp","die_with_parent":false,"exit_code":null,"finished_ms":null,"foreground":{"argv":["cat"],"cwd":"/tmp","name":"cat","pid":2983316},"identity":"ghostty","keep":false,"labels":{"fanin.project":"p","fanin.run":"R-1","fanin.task":"T-1"},"name":"fanin-contract","notify":false,"parent":null,"pid":2983316,"reason":null,"reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":null,"status_ms":null,"template":null,"title":"","turn":0}}
+> {"jsonrpc":"2.0","id":5,"method":"terminal.send","params":{"terminal":"fanin-contract","text":"hello"}}
+> {"jsonrpc":"2.0","id":6,"method":"terminal.get","params":{"terminal":"fanin-contract"}}
+< {"id":5,"jsonrpc":"2.0","result":{"started":null,"status":null,"turn":0}}
+< {"id":6,"jsonrpc":"2.0","result":{"address":"t1by","argv":["cat"],"cols":200,"created_ms":1796430798236,"cwd":"/tmp","die_with_parent":false,"exit_code":null,"finished_ms":null,"foreground":{"argv":["cat"],"cwd":"/tmp","name":"cat","pid":2983316},"identity":"ghostty","keep":false,"labels":{"fanin.project":"p","fanin.run":"R-1","fanin.task":"T-1"},"name":"fanin-contract","notify":false,"parent":null,"pid":2983316,"reason":null,"reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"live","status":null,"status_ms":null,"template":null,"title":"","turn":0}}
+> {"jsonrpc":"2.0","id":7,"method":"terminal.keys","params":{"terminal":"fanin-contract","keys":["enter"]}}
+< {"id":7,"jsonrpc":"2.0","result":{"status":null,"turn":0}}
+> {"jsonrpc":"2.0","id":8,"method":"terminal.read","params":{"terminal":"fanin-contract","lines":5}}
+< {"id":8,"jsonrpc":"2.0","result":{"complete":true,"how":"history","text":"hello\nhello"}}
+> {"jsonrpc":"2.0","id":9,"method":"terminal.get","params":{"terminal":"nope-xyz"}}
+< {"error":{"code":-32000,"data":{"hint":"see `hc ls --all`","kind":"not_found"},"message":"no terminal \"nope-xyz\""},"id":9,"jsonrpc":"2.0"}
+> {"jsonrpc":"2.0","id":10,"method":"terminal.keys","params":{"terminal":"fanin-contract","keys":["bogus-key"]}}
+< {"error":{"code":-32602,"data":{"hint":"see `hc schema`","kind":"invalid_params"},"message":"unknown key \"bogus-key\" (try enter, esc, up, ctrl+c, alt+x, f5, a)"},"id":10,"jsonrpc":"2.0"}
+> {"jsonrpc":"2.0","id":11,"method":"machine.list","params":{}}
+< {"id":11,"jsonrpc":"2.0","result":{"machines":[]}}
+> {"jsonrpc":"2.0","id":12,"method":"terminal.rm","params":{"terminal":"fanin-contract"}}
+< {"error":{"code":-32000,"data":{"hint":"kill it first: hc kill t1by","kind":"live"},"message":"t1by is still running"},"id":12,"jsonrpc":"2.0"}
+> {"jsonrpc":"2.0","id":13,"method":"terminal.kill","params":{"terminal":"fanin-contract"}}
+< {"id":13,"jsonrpc":"2.0","result":{"address":"t1by","argv":["cat"],"cols":200,"created_ms":1796430798236,"cwd":"/tmp","die_with_parent":false,"exit_code":null,"finished_ms":1796430818286,"identity":"ghostty","keep":false,"labels":{"fanin.project":"p","fanin.run":"R-1","fanin.task":"T-1"},"name":"fanin-contract","notify":false,"parent":null,"pid":2983316,"reason":"killed","reported":false,"rm":false,"rows":120,"screen":"exact","signal":1,"state":"finished","status":null,"status_ms":null,"template":null,"title":"","turn":0}}
+> {"jsonrpc":"2.0","id":14,"method":"terminal.rm","params":{"terminal":"fanin-contract"}}
+< {"id":14,"jsonrpc":"2.0","result":{"removed":"t1by"}}
+> {"jsonrpc":"2.0","id":15,"method":"terminal.send","params":{"terminal":"fanin-contract","text":"x"}}
+< {"error":{"code":-32000,"data":{"hint":"see `hc ls --all`","kind":"not_found"},"message":"no terminal \"fanin-contract\""},"id":15,"jsonrpc":"2.0"}
+> {"jsonrpc":"2.0","id":16,"method":"hello","params":{"generation":99}}
+< {"error":{"code":-32000,"data":{"hint":"this core speaks generation 1","kind":"unsupported_generation"},"message":"protocol generation 99 not supported"},"id":16,"jsonrpc":"2.0"}

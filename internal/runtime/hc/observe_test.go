@@ -63,7 +63,7 @@ func (w *watch) arm(t *testing.T, d time.Duration) {
 	w.deadline = w.f.clock.Now().Add(d)
 }
 
-func (w *watch) send(line string) { w.s.lines <- line }
+func (w *watch) send(line string) { w.s.send(line) }
 
 func (w *watch) next() int { w.seq++; return w.seq }
 
@@ -176,6 +176,7 @@ func TestObserveStatus(t *testing.T) {
 	t.Run("HC-9_unreadable_line_is_unreachable", func(t *testing.T) {
 		f := newFixture(t)
 		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", ""))
 		w.send("not json")
 		if ev := w.expect(t, runtime.RunEventUnreachable)[0]; !errors.Is(ev.Err, runtime.ErrOddAnswer) {
 			t.Errorf("err = %v, want ErrOddAnswer", ev.Err)

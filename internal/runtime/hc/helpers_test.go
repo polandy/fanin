@@ -29,8 +29,7 @@ const (
 	runID      = "T-3-run-1"
 	session    = project + " · " + title + " · " + agent
 
-	label     = "--label"
-	removed   = `{"removed":true}`
+	removed   = `{"removed":"t7"}`
 	runAnswer = `{"address":"t7","state":"live","exit_code":null}`
 	plainText = "some output\n❯ \n"
 )
@@ -43,19 +42,31 @@ var (
 	want = runtime.RunHandle{TaskID: taskID, RunID: runID, Project: project, Agent: agent, Pane: addr,
 		Runtime: runtime.RuntimeHC}
 
-	launch  = []string{"claude", "--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile, "--name", session, prompt}
-	runArgv = hcv(append([]string{"run", "--bg", "--json", "--no-parent", "--no-notify", "--name", agent, "--cwd", worktree,
-		label, "fanin.task=" + taskID, label, "fanin.run=" + runID, label, "fanin.project=" + project, "--"}, launch...)...)
-	eventsArgv = hcv("events", "--json", "--terminal", addr)
-	sendArgv   = hcv("send", "--json", addr, prompt)
-	enterArgv  = hcv("keys", "--json", addr, "enter")
-	killArgv   = hcv("kill", "--json", addr)
-	rmArgv     = hcv("rm", "--json", addr)
+	launch    = []string{"claude", "--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile, "--name", session, prompt}
+	runArgv   = runCall(launch, "")
+	sendArgv  = rpc("terminal.send", obj{"terminal": addr, "text": prompt})
+	enterArgv = keysArgv("enter")
+	killArgv  = rpc("terminal.kill", obj{"terminal": addr})
+	rmArgv    = rpc("terminal.rm", obj{"terminal": addr})
 )
 
-func hcv(args ...string) []string { return append([]string{hc.Program}, args...) }
+// runCall is the terminal.run of spec with argv, on host on when it is not empty.
+func runCall(argv []string, on string) []string {
+	p := obj{"argv": argv, "cwd": worktree, "name": agent, "no_notify": true, "no_parent": true,
+		"labels": obj{"fanin.task": taskID, "fanin.run": runID, "fanin.project": project}}
+	if on != "" {
+		p["on"] = on
+	}
+	return rpc("terminal.run", p)
+}
 
-func readArgv(n int) []string { return hcv("read", "--lines", fmt.Sprint(n), addr) }
+func readArgv(n int) []string { return rpc("terminal.read", obj{"terminal": addr, "lines": n}) }
+
+func getArgv(name string) []string { return rpc("terminal.get", obj{"terminal": name}) }
+
+func keysArgv(keys ...string) []string {
+	return rpc("terminal.keys", obj{"terminal": addr, "keys": keys})
+}
 
 // idleRead is the screen read before a send; the fake screen shows an idle terminal.
 func idleRead() testutil.Reply { return testutil.Reply{Stdout: "idle"} }
@@ -115,36 +126,26 @@ func (c *signalClock) After(d time.Duration) <-chan time.Time {
 	return ch
 }
 
-// stream is one open of the fake streamer; the test writes its lines and closes it.
+// stream is one events.subscribe on the fake core; the test sends its lines and closes lines.
 type stream struct {
-	cmd    runtime.Cmd
-	lines  chan string
+	terminal string
+	lines    chan string
+	// sent signals that the adapter took a line, so the test moves the clock only after.
+	sent   chan struct{}
 	answer chan error
 }
 
-// fakeStreamer hands every Stream call to the test, which answers it with open or refuse.
-type fakeStreamer struct {
-	opens chan *stream
-}
-
-func (f *fakeStreamer) Stream(ctx context.Context, cmd runtime.Cmd) (<-chan string, error) {
-	s := &stream{cmd: cmd, lines: make(chan string), answer: make(chan error)}
-	select {
-	case f.opens <- s:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	if err := <-s.answer; err != nil {
-		return nil, err
-	}
-	return s.lines, nil
+// send hands line to the adapter and returns once it has taken it.
+func (s *stream) send(line string) {
+	s.lines <- line
+	<-s.sent
 }
 
 type fixture struct {
-	runner   *testutil.RecordingRunner
-	clock    *signalClock
-	streamer *fakeStreamer
-	rt       *hc.Runtime
+	runner *testutil.RecordingRunner
+	clock  *signalClock
+	core   *fakeCore
+	rt     *hc.Runtime
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -156,25 +157,35 @@ func newFixtureWith(t *testing.T, cfg hc.Config) *fixture {
 	t.Helper()
 	r := testutil.NewRecordingRunner(t)
 	clk := &signalClock{Manual: clock.NewManual(start), waits: make(chan time.Duration)}
-	st := &fakeStreamer{opens: make(chan *stream)}
-	return &fixture{runner: r, clock: clk, streamer: st, rt: hc.New(r, st, clk, logger, cfg)}
+	core := &fakeCore{runner: r, opens: make(chan *stream)}
+	rt := hc.New(core, clk, logger, cfg)
+	t.Cleanup(func() { rt.Close(context.Background()) })
+	return &fixture{runner: r, clock: clk, core: core, rt: rt}
 }
 
-// open takes the next Stream call, checks its argv and lets it open.
+// open takes the next subscription, checks it follows addr and lets it open.
 func (f *fixture) open(t *testing.T) *stream {
 	t.Helper()
-	s := <-f.streamer.opens
-	if got, want := strings.Join(s.cmd.Argv, " "), strings.Join(eventsArgv, " "); got != want {
-		t.Errorf("stream argv = %q, want %q", got, want)
+	return f.openAt(t, addr)
+}
+
+// openAt takes the next subscription, checks it follows terminal and lets it open.
+func (f *fixture) openAt(t *testing.T, terminal string) *stream {
+	t.Helper()
+	s := <-f.core.opens
+	if s.terminal != terminal {
+		t.Errorf("subscribed terminal = %q, want %q", s.terminal, terminal)
 	}
 	s.answer <- nil
 	return s
 }
 
-// refuse takes the next Stream call and fails it with err.
-func (f *fixture) refuse(err error) {
-	s := <-f.streamer.opens
+// refuse takes the next subscription and fails it with err, then the wait of d the adapter arms meanwhile.
+func (f *fixture) refuse(t *testing.T, err error, d time.Duration) {
+	t.Helper()
+	s := <-f.core.opens
 	s.answer <- err
+	f.wait(t, d)
 }
 
 // wait takes the next clock wait and checks it is d; it does not advance the clock.
@@ -197,7 +208,7 @@ type started struct {
 	err    error
 }
 
-// startAsync runs Start in the background; the test drives the runner, streamer and clock meanwhile.
+// startAsync runs Start in the background; the test drives the runner, core and clock meanwhile.
 func (f *fixture) startAsync(s runtime.RunSpec) <-chan started {
 	done := make(chan started, 1)
 	safego.Go(context.Background(), logger, func(ctx context.Context) {

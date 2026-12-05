@@ -3,15 +3,19 @@ package doctor_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/doctor"
+	"github.com/polandy/fanin/internal/runtime"
 )
 
 const (
 	cmdHCVersion  = "hc --version"
 	cmdHCMachines = "hc machine ls --json"
+	cmdHCConnect  = "hc connect"
+	helloGen1     = `{"id":0,"jsonrpc":"2.0","result":{"generation":1,"version":"0.1.22"}}` + "\n"
 	hcHost        = "host-a"
 	hcHostsYAML   = "hosts:\n  " + hcHost + ":\n    address: host-a.example.com\n"
 	alphaOnHC     = alphaBase + "worker_runtime: hc\n"
@@ -29,10 +33,18 @@ func hcRunner(version string) *fakeRunner {
 	r := healthy()
 	r.answers[cmdHCVersion] = version
 	r.answers[cmdHCMachines] = `{"machines":[{"name":"host-a"}]}`
+	r.answers[cmdHCConnect] = helloGen1
 	return r
 }
 
-// TestDoctorHC covers SCENARIOS HC-18: a project on hc needs hc 0.1.22 or newer and a host hc can reach.
+func withHello(answer string) *fakeRunner {
+	r := hcRunner("hc 0.1.22\n")
+	r.answers[cmdHCConnect] = answer
+	return r
+}
+
+// TestDoctorHC covers SCENARIOS HC-18 and HC-22: a project on hc needs hc 0.1.22 or newer speaking protocol
+// generation 1 and a host hc can reach.
 func TestDoctorHC(t *testing.T) {
 	remote := strings.Replace(alphaOnHC, "host: local", "host: "+hcHost, 1)
 	for _, tc := range []struct {
@@ -42,7 +54,19 @@ func TestDoctorHC(t *testing.T) {
 		status doctor.Status
 		want   []string
 	}{
-		{"HC-18_local_project_on_a_new_enough_hc", alphaOnHC, hcRunner("hc 0.1.22\n"), doctor.OK, []string{"0.1.22"}},
+		{"HC-18_local_project_on_a_new_enough_hc", alphaOnHC, hcRunner("hc 0.1.22\n"), doctor.OK, []string{"0.1.22", "generation 1"}},
+		{"HC-22_other_generation_fails", alphaOnHC,
+			withHello(`{"id":0,"jsonrpc":"2.0","result":{"generation":2,"version":"0.2.0"}}` + "\n"),
+			doctor.Fail, []string{"generation 2", "hc update"}},
+		{"HC-22_refused_generation_fails", alphaOnHC,
+			withHello(`{"id":0,"jsonrpc":"2.0","error":{"code":-32000,"message":"no","data":{"kind":"unsupported_generation","hint":"h"}}}` + "\n"),
+			doctor.Fail, []string{"generation 1", "hc update"}},
+		{"HC-22_unreadable_hello_fails", alphaOnHC, withHello("not json\n"), doctor.Fail, []string{"hc connect", "not json"}},
+		{"HC-22_connect_failure_fails", alphaOnHC, func() *fakeRunner {
+			r := hcRunner("hc 0.1.22\n")
+			r.fails = map[string]error{cmdHCConnect: errors.New("connection refused")}
+			return r
+		}(), doctor.Fail, []string{"connection refused", "hc connect"}},
 		{"HC-18_newer_minor_is_ok", alphaOnHC, hcRunner("hc 0.2.0\n"), doctor.OK, []string{"0.2.0"}},
 		{"HC-18_old_hc_fails", alphaOnHC, hcRunner("hc 0.1.9\n"), doctor.Fail, []string{"0.1.9", "0.1.22", "hc update"}},
 		{"HC-18_unreadable_version_fails", alphaOnHC, hcRunner("hc nightly\n"), doctor.Fail, []string{"nightly"}},
@@ -75,6 +99,17 @@ func TestDoctorHC(t *testing.T) {
 			}
 		})
 	}
+	t.Run("HC-22_hello_goes_to_hc_connect_on_stdin", func(t *testing.T) {
+		r := hcRunner("hc 0.1.22\n")
+		run(t, hcCfg(t, alphaOnHC), r, env)
+		i := slices.IndexFunc(r.seen, func(c runtime.Cmd) bool { return strings.Join(c.Argv, " ") == cmdHCConnect })
+		if i < 0 {
+			t.Fatalf("calls %v, want hc connect", r.seen)
+		}
+		if got := string(r.seen[i].Stdin); !strings.Contains(got, `"method":"hello"`) || !strings.Contains(got, `"generation":1`) {
+			t.Errorf("hc connect stdin = %q, want hello of generation 1", got)
+		}
+	})
 	t.Run("HC-18_herdr_project_gets_no_hc_row", func(t *testing.T) {
 		r := healthy()
 		for _, res := range run(t, hcCfg(t, alphaBase), r, env) {

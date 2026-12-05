@@ -108,16 +108,16 @@ func TestPrompt(t *testing.T) {
 		f.runner.Expect(sendArgv, hcErr("blocked", 9))
 		err := f.rt.Prompt(ctx, want, prompt)
 		mustContain(t, err, "blocked", "blocked happened")
-		var ee *runtime.ExitError
-		if !errors.As(err, &ee) || ee.Code != 9 {
-			t.Errorf("Prompt = %v, want the wrapped exit 9", err)
+		var he *hc.Error
+		if !errors.As(err, &he) || he.Kind != "blocked" {
+			t.Errorf("Prompt = %v, want the wrapped hc error of kind blocked", err)
 		}
 	})
 }
 
 func TestPress(t *testing.T) {
 	ctx := context.Background()
-	keyArgv := hcv("keys", "--json", addr, "2")
+	keyArgv := keysArgv("2")
 	t.Run("OA-1_key_sent", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(keyArgv, testutil.Reply{Stdout: `{"status":"working","turn":3}`})
@@ -150,7 +150,7 @@ func TestPress(t *testing.T) {
 // TestType covers a typed, a refused and a failed free-text dialog answer (see SCENARIOS OA-21).
 func TestType(t *testing.T) {
 	ctx := context.Background()
-	typeArgv := hcv("send", "--force", "--json", addr, "use blue")
+	typeArgv := rpc("terminal.send", obj{"terminal": addr, "text": "use blue", "force": true})
 	t.Run("OA-21_text_sent_into_the_dialog", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(typeArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":3}`})
@@ -184,7 +184,7 @@ func TestType(t *testing.T) {
 
 func TestStop(t *testing.T) {
 	ctx := context.Background()
-	getArgv := hcv("get", "--json", addr)
+	getArgv := getArgv(addr)
 	for _, c := range []struct {
 		name    string
 		script  func(*fixture)

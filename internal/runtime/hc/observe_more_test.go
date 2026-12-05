@@ -148,12 +148,12 @@ func TestObserveLiveness(t *testing.T) {
 	})
 	t.Run("HC-15_unreachable_after_the_retries", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(hcv("get", "--json", addr), hcErr("unavailable", 1))
+		f.runner.Expect(getArgv(addr), hcErr("unavailable", 1))
 		w := f.observe(t)
 		close(w.s.lines)
 		for range cfg.ReadRetries {
 			f.waitAndPass(t, cfg.ReadRetryInterval)
-			f.refuse(errors.New("hc: connection refused"))
+			f.refuse(t, errors.New("hc: connection refused"), cfg.HeartbeatMiss)
 		}
 		ev := w.expect(t, runtime.RunEventUnreachable)[0]
 		if !errors.Is(ev.Err, runtime.ErrUnreachable) {
@@ -165,12 +165,12 @@ func TestObserveLiveness(t *testing.T) {
 	})
 	t.Run("HC-15_not_found_after_the_retries_is_gone", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(hcv("get", "--json", addr), hcErr("not_found", 3))
+		f.runner.Expect(getArgv(addr), hcErr("not_found", 3))
 		w := f.observe(t)
 		close(w.s.lines)
 		for range cfg.ReadRetries {
 			f.waitAndPass(t, cfg.ReadRetryInterval)
-			f.refuse(errors.New("hc: no such terminal"))
+			f.refuse(t, errors.New("hc: no such terminal"), cfg.HeartbeatMiss)
 		}
 		w.expect(t, runtime.RunEventGone)
 		w.closed(t)

@@ -3,7 +3,6 @@ package hc_test
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -60,9 +59,9 @@ func TestStartReady(t *testing.T) {
 			f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 			done := f.startAsync(spec)
 			s := f.ready(t)
-			s.lines <- snapshot(1, "live", "")
-			s.lines <- heartbeat(1)
-			s.lines <- statusLine(2, root(state), noRecords)
+			s.send(snapshot(1, "live", ""))
+			s.send(heartbeat(1))
+			s.send(statusLine(2, root(state), noRecords))
 			res := <-done
 			if res.err != nil {
 				t.Fatalf("Start: %v", res.err)
@@ -77,16 +76,11 @@ func TestStartReady(t *testing.T) {
 		f := newFixture(t)
 		remote := spec
 		remote.Host = remoteHost
-		argv := append(hcv("run", "--bg", "--json", "--no-parent", "--no-notify", "--on", remoteHost), runArgv[6:]...)
-		f.runner.Expect(argv, testutil.Reply{Stdout: `{"address":"host-a/t7","state":"live"}`})
+		f.runner.Expect(runCall(launch, remoteHost), testutil.Reply{Stdout: `{"address":"host-a/t7","state":"live"}`})
 		done := f.startAsync(remote)
-		s := <-f.streamer.opens
-		if got := strings.Join(s.cmd.Argv, " "); got != "hc events --json --terminal host-a/t7" {
-			t.Errorf("stream argv = %q", got)
-		}
-		s.answer <- nil
+		s := f.openAt(t, "host-a/t7")
 		f.wait(t, cfg.ReadyWindow)
-		s.lines <- snapshot(1, "live", workingRun)
+		s.send(snapshot(1, "live", workingRun))
 		res := <-done
 		if res.err != nil || res.handle.Pane != "host-a/t7" || res.handle.Host != remoteHost {
 			t.Errorf("Start = %+v, %v; want pane host-a/t7 on %s", res.handle, res.err, remoteHost)
@@ -102,10 +96,10 @@ func TestStartReady(t *testing.T) {
 		f.runner.Expect(enterArgv, testutil.Reply{Stdout: `{"status":"working","turn":2}`})
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", root("idle"))
+		s.send(snapshot(1, "live", root("idle")))
 		f.waitAndPass(t, cfg.WorkCheckInterval)
 		f.wait(t, cfg.WorkCheckInterval)
-		s.lines <- statusLine(2, workingRun, noRecords)
+		s.send(statusLine(2, workingRun, noRecords))
 		if res := <-done; res.err != nil {
 			t.Fatalf("Start: %v", res.err)
 		}
@@ -121,7 +115,7 @@ func TestStartReady(t *testing.T) {
 		f.stopScript()
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", root("idle"))
+		s.send(snapshot(1, "live", root("idle")))
 		for range cfg.WorkChecks {
 			f.waitAndPass(t, cfg.WorkCheckInterval)
 		}
@@ -138,7 +132,7 @@ func TestStartReady(t *testing.T) {
 		f.stopScript()
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", root("idle"))
+		s.send(snapshot(1, "live", root("idle")))
 		if res := <-done; res.err == nil {
 			t.Fatal("Start = nil, want the read error")
 		}
@@ -148,7 +142,7 @@ func TestStartReady(t *testing.T) {
 
 // stopScript scripts the Stop of a failed start: get with the run's label, kill, rm.
 func (f *fixture) stopScript() {
-	f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("live")})
+	f.runner.Expect(getArgv(addr), testutil.Reply{Stdout: getAnswer("live")})
 	f.runner.Expect(killArgv, testutil.Reply{Stdout: `{}`})
 	f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 }
@@ -171,12 +165,12 @@ func TestStartFailures(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: "claude: command not found\n"})
-		f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("finished")})
+		f.runner.Expect(getArgv(addr), testutil.Reply{Stdout: getAnswer("finished")})
 		f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", "")
-		s.lines <- eventLine(2, "finished", `{"exit_code":127}`)
+		s.send(snapshot(1, "live", ""))
+		s.send(eventLine(2, "finished", `{"exit_code":127}`))
 		res := <-done
 		if !errors.Is(res.err, runtime.ErrStartFailed) {
 			t.Fatalf("Start = %v, want ErrStartFailed", res.err)
@@ -188,7 +182,7 @@ func TestStartFailures(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: `{"address":"t7","state":"finished","exit_code":2}`})
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: "bad flag\n"})
-		f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("finished")})
+		f.runner.Expect(getArgv(addr), testutil.Reply{Stdout: getAnswer("finished")})
 		f.runner.Expect(rmArgv, testutil.Reply{Stdout: removed})
 		res := <-f.startAsync(spec)
 		if !errors.Is(res.err, runtime.ErrStartFailed) {
@@ -203,7 +197,7 @@ func TestStartFailures(t *testing.T) {
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: trustScreen})
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", "")
+		s.send(snapshot(1, "live", ""))
 		f.clock.Advance(cfg.ReadyWindow)
 		res := <-done
 		if !errors.Is(res.err, runtime.ErrTrustDialog) {
@@ -231,7 +225,7 @@ func TestStartFailures(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 		f.runner.Expect(readArgv(hc.TrustDialogLines), testutil.Reply{Stdout: "loading...\n"})
-		f.runner.Expect(hcv("get", "--json", addr), testutil.Reply{Stdout: getAnswer("live")})
+		f.runner.Expect(getArgv(addr), testutil.Reply{Stdout: getAnswer("live")})
 		f.runner.Expect(killArgv, hcErr("unavailable", 1))
 		done := f.startAsync(spec)
 		f.ready(t)
@@ -248,7 +242,7 @@ func TestStartFailures(t *testing.T) {
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 		f.stopScript()
 		done := f.startAsync(spec)
-		f.refuse(errors.New("no hc on PATH"))
+		f.refuse(t, errors.New("no hc on PATH"), cfg.ReadyWindow)
 		if res := <-done; !errors.Is(res.err, runtime.ErrStartFailed) {
 			t.Fatalf("Start = %v, want ErrStartFailed", res.err)
 		}
@@ -271,15 +265,15 @@ func TestStartRun(t *testing.T) {
 			t.Fatalf("Start = %v, want ErrStartFailed", res.err)
 		}
 		mustContain(t, res.err, "unavailable happened")
-		var ee *runtime.ExitError
-		if !errors.As(res.err, &ee) {
-			t.Errorf("Start = %v, want the wrapped *runtime.ExitError", res.err)
+		var he *hc.Error
+		if !errors.As(res.err, &he) {
+			t.Errorf("Start = %v, want the wrapped *hc.Error", res.err)
 		}
 		f.runner.Done()
 	})
 	t.Run("HC-19_missing_hc_program_fails_at_once_with_the_path_hint", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(runArgv, testutil.Reply{Err: fmt.Errorf("run %q: %w", hc.Program, runtime.ErrProgramMissing)})
+		f.core.dialErr = fmt.Errorf("run %q: %w", hc.Program, runtime.ErrProgramMissing)
 		res := <-f.startAsync(spec)
 		if !errors.Is(res.err, runtime.ErrStartFailed) || !errors.Is(res.err, runtime.ErrProgramMissing) {
 			t.Fatalf("Start = %v, want ErrStartFailed wrapping ErrProgramMissing", res.err)
@@ -294,7 +288,7 @@ func TestStartRun(t *testing.T) {
 		done := f.startAsync(spec)
 		f.waitAndPass(t, cfg.StartInterval)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", workingRun)
+		s.send(snapshot(1, "live", workingRun))
 		if res := <-done; res.err != nil {
 			t.Fatalf("Start: %v", res.err)
 		}
@@ -317,10 +311,10 @@ func TestStartRun(t *testing.T) {
 	t.Run("SP-3_name_taken_by_its_own_run_is_adopted", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, hcErr("name_taken", 1))
-		f.runner.Expect(hcv("get", "--json", agent), testutil.Reply{Stdout: getAnswer("live")})
+		f.runner.Expect(getArgv(agent), testutil.Reply{Stdout: getAnswer("live")})
 		done := f.startAsync(spec)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", workingRun)
+		s.send(snapshot(1, "live", workingRun))
 		res := <-done
 		if res.err != nil || res.handle.Pane != addr {
 			t.Fatalf("Start = %+v, %v; want the adopted terminal %s", res.handle, res.err, addr)
@@ -330,7 +324,7 @@ func TestStartRun(t *testing.T) {
 	t.Run("SP-3_name_taken_by_another_is_agent_taken", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, hcErr("name_taken", 1))
-		f.runner.Expect(hcv("get", "--json", agent),
+		f.runner.Expect(getArgv(agent),
 			testutil.Reply{Stdout: `{"address":"t2","state":"live","labels":{"fanin.run":"T-9-run-1"}}`})
 		res := <-f.startAsync(spec)
 		if !errors.Is(res.err, runtime.ErrAgentTaken) {
@@ -342,7 +336,7 @@ func TestStartRun(t *testing.T) {
 	t.Run("SP-3_name_taken_and_unreadable_get_is_an_error", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(runArgv, hcErr("name_taken", 1))
-		f.runner.Expect(hcv("get", "--json", agent), hcErr("unavailable", 1))
+		f.runner.Expect(getArgv(agent), hcErr("unavailable", 1))
 		res := <-f.startAsync(spec)
 		if !errors.Is(res.err, runtime.ErrStatusUnknown) {
 			t.Fatalf("Start = %v, want ErrStatusUnknown", res.err)
@@ -353,12 +347,10 @@ func TestStartRun(t *testing.T) {
 		f := newFixture(t)
 		withPath := spec
 		withPath.PathDir = "/path/to/shims"
-		argv := append(append(append([]string{}, runArgv[:len(runArgv)-len(launch)]...),
-			"sh", "-c", `PATH="$0:$PATH" exec "$@"`, "/path/to/shims"), launch...)
-		f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})
+		f.runner.Expect(runCall(append([]string{"sh", "-c", `PATH="$0:$PATH" exec "$@"`, "/path/to/shims"}, launch...), ""), testutil.Reply{Stdout: runAnswer})
 		done := f.startAsync(withPath)
 		s := f.ready(t)
-		s.lines <- snapshot(1, "live", workingRun)
+		s.send(snapshot(1, "live", workingRun))
 		if res := <-done; res.err != nil {
 			t.Fatalf("Start: %v", res.err)
 		}
