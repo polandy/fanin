@@ -422,3 +422,18 @@ These scenarios cover how owner answers reach workers and what the owner session
   actor; cancel still moves the waits as in OA-22. A refused pair fails the whole write.
 - Source: owner decision 2026-12-05 (fanin-453). Test: `internal/owner/supersede_test.go`,
   `internal/intake/replaces_test.go`. Mark: CHANGES.
+
+**OA-50**
+- Given: a task with `allowed_paths` that is not done or canceled (queued, running, paused, needs_owner or failed),
+  and a PR that needs a path outside them.
+- When: the owner runs `fanin task scope <task> --allow <path> [--allow ...]` (`POST /api/v1/tasks/{id}/scope`).
+- Then: the paths not yet in the scope are appended after the old ones (nothing is removed or reordered),
+  `task_scope_widened` records `scope widened by the owner: <added>`, and the task keeps its id, runs and
+  dependents. The next head the scheduler reads posts `fanin/scope` from the widened paths, so the status turns
+  green when they now cover the diff. Paths all in scope change and log nothing. A done or canceled task and a
+  task without `allowed_paths` (adding one would restrict it) are refused with 409, an unknown task with 404,
+  no `--allow`, an invalid path or more than 20 paths in all with 400 (SC-1 rules); nothing changes then. Owner
+  token only.
+- Source: owner addition 2026-12-05 (fanin-393). Test: `internal/owner/scope_test.go`,
+  `internal/api/owner_routes_test.go`, `internal/sched/scope_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES.

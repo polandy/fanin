@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
 var errScope = errors.New("files unreadable")
@@ -30,6 +31,8 @@ type fakeScopes struct {
 	calls []scopeCall
 	state forge.StatusState
 	err   error
+	// files, when set, makes the state follow the allowed paths: failure while one file lies outside them.
+	files []string
 }
 
 func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head string,
@@ -37,6 +40,12 @@ func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, scopeCall{PR: pr, Head: head, Allowed: allowed})
+	if f.files != nil && f.err == nil {
+		if len(scope.Outside(allowed, f.files)) > 0 {
+			return forge.StatusFailure, nil
+		}
+		return forge.StatusSuccess, nil
+	}
 	return f.state, f.err
 }
 
@@ -117,6 +126,29 @@ func TestScope(t *testing.T) {
 		}
 		if m := r.log.all(); len(m) != 0 {
 			t.Errorf("merges = %q, want none", m)
+		}
+	})
+
+	t.Run("OA-50_a_widened_scope_turns_fanin_scope_green_on_the_next_gate", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		sc := &fakeScopes{files: []string{"internal/scope/a.go", "cmd/b.go"}}
+		r.scopes = sc
+		r.start()
+		run := r.startScoped("a1", allowed)
+		r.report(run, donePR)
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, scope.Context) {
+			t.Fatalf("nudge = %q, want it to name %s", got, scope.Context)
+		}
+		if err := r.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskAllowedPaths(ctx, "a1", []string{"internal/scope/", "cmd/"})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		calls := sc.posted()
+		if len(calls) != 2 || cmp.Diff([]string{"internal/scope/", "cmd/"}, calls[1].Allowed) != "" {
+			t.Errorf("scope posts %+v, want a second one with the widened paths", calls)
 		}
 	})
 }
