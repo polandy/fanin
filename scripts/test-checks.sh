@@ -170,4 +170,21 @@ cp "$api/openapi.yaml" "$tmp/api2/openapi.yaml"
 expect pass "api-breaking passes when the base has no spec yet" bash -c "cd '$tmp/api2' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
 expect error "api-breaking fails without oasdiff" env OASDIFF=no-such-oasdiff bash -c "cd '$api' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
 
+# check-private-data --staged: only the lines a commit would add
+pd="$tmp/pd"
+mkdir -p "$pd"
+git -C "$pd" init -q
+git -C "$pd" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+pdcheck() { bash -c "cd '$pd' && '$root/scripts/check-private-data.sh' $*"; }
+printf 'path %s/%s/x\n' /home bob > "$pd/a.txt"
+expect pass "private-data --staged ignores an unstaged file" pdcheck --staged
+git -C "$pd" add a.txt
+expect fail "private-data --staged rejects a staged home path" pdcheck --staged
+git -C "$pd" -c user.name=t -c user.email=t@t commit -q -m "fix: a"
+printf 'clean\n' > "$pd/a.txt"
+expect pass "private-data --staged ignores a removed line" pdcheck --staged --all
+printf 'path %s/%s/y\n' /home bob > "$pd/a.txt"
+expect pass "private-data --staged without --all ignores an unstaged change" pdcheck --staged
+expect fail "private-data --staged --all rejects a tracked change" pdcheck --staged --all
+
 [ "$failures" -eq 0 ]

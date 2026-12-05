@@ -193,13 +193,13 @@ status line is replaced by fanin's.
 
 The run's `settings.json` installs Claude Code command hooks, each `fanin worker-hook <signal>
 <run directory>/mcp.json` with a 10 s timeout and no matcher, except the guard and the permission hook (a day) (SCENARIOS AW-21 to AW-23, GD-1 to
-GD-5):
+GD-8):
 
 | Claude hook | Signal | fanind records |
 |---|---|---|
 | `PreToolUse`, `PostToolUse` | `tool` | `progress` `hook`, at most once per 30 s per run (`report.HookEvery`, in memory) |
 | `Stop` | `stop` | `worker_stopped` `stop: reported` or `stop: no result`; without a result and not `stop_hook_active`: `progress` `hook: stop refused, no result` and a block |
-| `PreToolUse` on `Bash` | `guard` | nothing for a command that passes; a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) and for a `git commit` on the base branch |
+| `PreToolUse` on `Bash` | `guard` | nothing for a command that passes; a denial for a `git push` whose verify is not green (`verify.Service` in the run's worktree; timeout `push_verify_timeout`) for a `git commit` on the base branch, for a `git commit -m` whose subject is not a Conventional Commit title (GD-7) and for a `git commit` whose added lines match `scripts/check-private-data.sh --staged` (GD-8); both denials point to `git commit --amend` before the push |
 | `PermissionRequest` | `permission` | `permission_approved` for a call the allowlist covers, else a `permission` owner question; the hook waits (timeout one day) and prints `hookSpecificOutput.decision` allow or deny (PM-4, [spec](permission.md)) |
 | `SessionStart` | `start` | nothing; the answer is additional context: task, base branch, branch, open PR |
 | `SessionEnd` | `end` | `worker_stopped` `session end: <reason>` |
