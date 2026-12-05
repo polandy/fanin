@@ -413,6 +413,13 @@ handover asks for the root cause first. It needs an upgrade model that differs f
 worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
 task's one use; later runs take the task's stored model again.
 
+Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
+task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
+`blocked` text, folded by case and whitespace. Equal non-empty leads start no run: the task is paused with the detail
+`runaway: ...` and the owner gets one stuck question naming the lead with `cancel` and `redirect` (free text, required).
+A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
+one the question names no longer count.
+
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
