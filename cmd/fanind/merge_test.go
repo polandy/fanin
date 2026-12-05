@@ -74,7 +74,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err != nil {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err != nil {
 			t.Errorf("Merge = %v, want nil", err)
 		}
 	})
@@ -129,6 +129,16 @@ func TestDaemonMerger(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-20_a_merge_without_a_head_is_ErrNoHead_before_any_forge_call", func(t *testing.T) {
+		f, cfg, _, err := forgeSeam(t, faninConfig(t), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); !errors.Is(err, forge.ErrNoHead) {
+			t.Errorf("Merge = %v, want ErrNoHead", err)
+		}
+	})
+
 	t.Run("MG-6_a_title_without_a_type_merges_nothing", func(t *testing.T) {
 		f, cfg, r, err := forgeSeam(t, faninConfig(t), nil)
 		if err != nil {
@@ -138,7 +148,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"title":"feat: x"`,
 			`"title":"x"`, 1)})
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`x`)})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); !errors.Is(err, forge.ErrInvalidRequest) {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Merge = %v, want ErrInvalidRequest", err)
 		}
 	})
@@ -152,7 +162,7 @@ func TestDaemonMerger(t *testing.T) {
 		p.Merge.Trailers = []string{"no colon"}
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
-		if err := f.Merge(t.Context(), p, ghPRNumber, ""); !errors.Is(err, forge.ErrInvalidRequest) {
+		if err := f.Merge(t.Context(), p, ghPRNumber, "abc123"); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("Merge = %v, want ErrInvalidRequest", err)
 		}
 	})
@@ -164,7 +174,7 @@ func TestDaemonMerger(t *testing.T) {
 		}
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: mergedView()})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err != nil {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err != nil {
 			t.Errorf("Merge = %v, want nil", err)
 		}
 	})
@@ -189,7 +199,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(viewArgv, testutil.Reply{Stdout: mergedView()})
 		done := make(chan error, 1)
 		safego.Go(t.Context(), slog.New(slog.DiscardHandler), func(ctx context.Context) {
-			done <- f.Merge(ctx, betaOf(t, cfg), ghPRNumber, "")
+			done <- f.Merge(ctx, betaOf(t, cfg), ghPRNumber, "abc123")
 		})
 		var waits []time.Duration
 		for merged := false; !merged; {
@@ -216,7 +226,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable"})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err == nil {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want the forge's refusal")
 		}
 	})
@@ -229,7 +239,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Replace(ghView("SUCCESS"), `"headRefName":"feat/x"`,
 			`"headRefName":""`, 1)})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err == nil {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want an error for a view without a head branch")
 		}
 	})
@@ -240,7 +250,7 @@ func TestDaemonMerger(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
-		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, ""); err == nil {
+		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want an error")
 		}
 	})

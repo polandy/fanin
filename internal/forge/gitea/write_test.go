@@ -226,14 +226,14 @@ func TestMerge(t *testing.T) {
 		}
 	})
 
-	t.Run("request_without_head_fails_before_any_call", func(t *testing.T) {
+	t.Run("MG-20_a_merge_without_a_head_is_ErrNoHead_before_any_call", func(t *testing.T) {
 		f := newFake(t)
 		bad := squash(t)
 		bad.HeadSHA = ""
 		c := f.client(t)
 		for _, err := range []error{c.SquashMerge(context.Background(), bad), c.EnableAutoMerge(context.Background(), bad)} {
-			if !errors.Is(err, forge.ErrInvalidRequest) {
-				t.Errorf("err = %v, want ErrInvalidRequest", err)
+			if !errors.Is(err, forge.ErrNoHead) || !errors.Is(err, forge.ErrInvalidRequest) {
+				t.Errorf("err = %v, want ErrNoHead and ErrInvalidRequest", err)
 			}
 		}
 		if calls := f.callList(); len(calls) != 0 {

@@ -238,9 +238,9 @@ func TestGitHubWaits(t *testing.T) {
 }
 
 func TestGiteaPolls(t *testing.T) {
-	t.Run("GT-4_no_status_becomes_noci_after_5_polls_at_60s", func(t *testing.T) {
+	t.Run("GT-4_MG-20_no_status_becomes_noci_on_its_head_after_5_polls_at_60s", func(t *testing.T) {
 		step, armed := drive(t, answer(pendingPR([]forge.Check{}...)), limits(), giteaTarget())
-		want := gate.Result{Verdict: gate.NoCI, Reasons: []string{"no checks after 5 polls"}}
+		want := gate.Result{Verdict: gate.NoCI, Head: headSHA, Reasons: []string{"no checks after 5 polls"}}
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}

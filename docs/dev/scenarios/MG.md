@@ -231,3 +231,22 @@ These scenarios cover how merges are serialised and what happens after one.
   go while the PR still reads as a draft re-gates, merges nothing and waits again with the same single question.
 - Source: owner addition 2026-12-05 (fanin-424). Test: `internal/sched/draft_pr_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`. Mark: NEW.
+
+**MG-20**
+- Given: a green gate verdict and a merge that follows it: on its own, on the owner's go, after a re-gate or after a
+  restart.
+- Then:
+  - Every green verdict records its head (`task_loop.ready_head`). The merge is bound to the go's head if there is
+    one, else to the head a re-gate under the lock read green, else to that ready head; it never merges whatever
+    head the PR has at that moment.
+  - A push between the verdict and the merge makes the forge refuse it (`ErrHeadMoved`); nothing merges and the
+    task gates the new head, then merges that one.
+  - With no head known (no ready head, e.g. loop state of an older version), nothing merges: the merge re-gates
+    under the lock and is logged; only a head the re-gate reads green merges.
+  - A restart between the verdict and the merge binds the persisted ready head.
+  - A Gitea PR without CI (NOCI, GT-8) records its head too; the re-gate after its go merges that same head with
+    still no checks, a moved head gets a new gate turn.
+  - `Merger.Merge` with an empty head is `forge.ErrNoHead` in every adapter and calls no forge.
+- Source: arch review E05. Test: `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
+  `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/gate/gitea_test.go`,
+  `internal/gate/wait_test.go`. Mark: NEW.

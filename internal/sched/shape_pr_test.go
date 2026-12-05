@@ -222,7 +222,7 @@ func TestPRGreen(t *testing.T) {
 	}{
 		{"GT-8_OA-6_a_Gitea_green_code_PR_is_ready_and_the_owner_go_merges_it", []forge.PR{greenPR()},
 			ReadyDetail + "#42: GREEN code " + prTitle + "; " + GateCodeNote},
-		{"GT-8_OA-6_a_Gitea_PR_without_CI_is_ready_and_the_owner_go_merges_it", []forge.PR{noChecksPR()},
+		{"GT-8_OA-6_MG-20_a_Gitea_PR_without_CI_is_ready_and_the_owner_go_merges_its_head", []forge.PR{noChecksPR()},
 			ReadyDetail + "#42: NOCI: no checks after 1 polls; " + NoCINote},
 	}
 	for _, tc := range ready {
