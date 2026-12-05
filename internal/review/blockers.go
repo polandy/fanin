@@ -26,7 +26,7 @@ var blockersInstruction = fmt.Sprintf("Before the verdict line, add one fenced b
 	"\"acceptance\": <what makes it done>, \"status\": one of %v}`; `[]` when there are none. "+
 	"Classes: must-fix is a defect the worker fixes; follow-up is real but outside this PR and does not block; "+
 	"owner-decision needs the owner; critical is security, data loss or access control. "+
-	"The verdict is Not ready exactly when a must-fix, critical or owner-decision blocker is open.\n",
+	"The verdict is Not ready exactly when a must-fix, critical, owner-decision or description blocker is open.\n",
 	BlockersFence, model.AllBlockerClasses, model.AllBlockerStatuses)
 
 // lateInstruction is the owner's rule for a blocker a delta review raises.
@@ -130,10 +130,10 @@ func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 		return unreadableError{reason: fmt.Sprintf("leaves the open ledger blockers %v out of its blocker block; set "+
 			"each done or open", missing)}
 	case verdict == NotReady && !standing:
-		return unreadableError{reason: "is Not ready without an open must-fix, critical or owner-decision blocker " +
+		return unreadableError{reason: "is Not ready without an open must-fix, critical, owner-decision or description blocker " +
 			"that has an id"}
 	case verdict == Ready && standing:
-		return unreadableError{reason: "is Ready with an open must-fix, critical or owner-decision blocker"}
+		return unreadableError{reason: "is Ready with an open must-fix, critical, owner-decision or description blocker"}
 	}
 	return nil
 }

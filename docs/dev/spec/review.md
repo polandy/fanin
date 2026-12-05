@@ -171,20 +171,25 @@ Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` bl
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
 attempt as for the findings.
 
-- Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`. A Not ready verdict needs an open blocker of a class
-  other than `follow-up`; a Ready one has none.
+- Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`, `description`. A Not ready verdict needs an open
+  blocker of a class other than `follow-up`; a Ready one has none. `description` marks a blocker that rests only on
+  the PR title or body (OC-30).
 - A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
   only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up.
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
   ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
   open blocker `done` or `open` and must name all of them.
 - **Ledger.** `ledger.Apply` merges a round into the stored ledger and decides the budget: a round counts when
-  open must-fix and critical blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
+  open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
   progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
   PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
+  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger). When every open
+  blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
+  one the review saw, the gate reviews the same head again instead of nudging or pausing (OC-30); an unreadable PR
+  is no change.
 
 ## The opencode review (SCENARIOS OC-4)
 

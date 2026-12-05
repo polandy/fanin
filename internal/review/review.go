@@ -3,6 +3,8 @@ package review
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -138,6 +140,8 @@ type Result struct {
 	// Blockers are the blockers of the comment's BlockersFence block; nil for a carried or skipped review.
 	Blockers []model.Blocker
 	Usage    headless.Usage
+	// Description is the Fingerprint of the PR title and body the review saw.
+	Description string
 	// Files are the render files the review was given and named as inspected.
 	Files []File
 }
@@ -284,7 +288,7 @@ func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, inc *earlier) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files}
+	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Description: Fingerprint(pr)}
 	base := Prompt(r.cfg.Skill, pr) + ev.text
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
@@ -370,6 +374,7 @@ func Prompt(skill string, pr forge.PR) string {
 		"checked out detached.\n", pr.HeadSHA, pr.HeadBranch)
 	fmt.Fprintf(&b, "Post the verdict comment as the skill says: first line `## %s`, last line `%s: %s` or `%s: %s`.\n",
 		CommentMark, VerdictLabel, Ready, VerdictLabel, NotReady)
+	b.WriteString(descriptionNote(pr))
 	b.WriteString(findingsInstruction)
 	b.WriteString(blockersInstruction)
 	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
@@ -378,4 +383,18 @@ func Prompt(skill string, pr forge.PR) string {
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()
+}
+
+// Fingerprint names the title and body of pr, so a later read tells whether the description changed (OC-30).
+func Fingerprint(pr forge.PR) string {
+	sum := sha256.Sum256([]byte(pr.Title + "\x00" + pr.Body))
+	return hex.EncodeToString(sum[:])
+}
+
+// descriptionNote gives the run the PR title and body as read now and the class of a blocker that rests on them.
+func descriptionNote(pr forge.PR) string {
+	return fmt.Sprintf("The PR title and body as of this review (read live; judge these, not an earlier copy):\n"+
+		"Title: %s\nBody:\n%s\n"+
+		"A blocker that rests only on this title or body text has class `%s`: the worker edits the description, "+
+		"the owner is not asked.\n", pr.Title, pr.Body, model.BlockerDescription)
 }

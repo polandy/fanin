@@ -48,6 +48,12 @@ func (r *mergeRig) blockerRound(run model.Run, n int) {
 	r.redRound(run, n)
 }
 
+// blockerRoundText is blockerRound returning the nudge text.
+func (r *mergeRig) blockerRoundText(run model.Run, n int) string {
+	r.t.Helper()
+	return r.redRound(run, n)
+}
+
 func (r *mergeRig) progress(project string, pr int) model.BlockerProgress {
 	r.t.Helper()
 	_, prog, err := r.st.BlockerLedger(r.t.Context(), project, pr)
