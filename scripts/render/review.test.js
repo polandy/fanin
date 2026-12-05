@@ -13,6 +13,7 @@ const question = (id, taskID, n) => H.question(id, taskID, { question: 'Question
 function snapshotOf() {
   const tasks = [
     task('ask1', 'needs_owner'), task('ask2', 'needs_owner'), task('bad', 'failed'), task('fix', 'running'),
+    task('blk1', 'queued', { after: ['ask2'] }), task('blk2', 'queued', { after: ['ask2'] }),
     task('gone', 'canceled'), task('dw', 'queued', { after: ['gone'] }), task('down', 'queued', { after: ['bad'] }),
     task('rdy', 'gating', { pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234', summary: 'CI green' } }),
   ];
@@ -254,6 +255,56 @@ test('UI-15 the Needs you review mode', async (t) => {
       assert.strictEqual(await pos(page), '2 of 7');
       const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
       assert.ok(fits, 'no horizontal overflow at 390 px');
+    } finally { await context.close(); }
+  });
+
+  // UI-15 question card: the card names what it blocks and keeps its actions next to the options.
+  const cardBoxes = (page) => page.evaluate(() => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, w: b.width, h: b.height }; };
+    const opts = [...document.querySelectorAll('#review .rcard .options > *')];
+    return {
+      pill: r(document.querySelector('#review .rcard .pill')),
+      card: r(document.querySelector('#review .rcard')),
+      lastOpt: r(opts[opts.length - 1]),
+      opts: opts.map(r),
+      later: r(document.querySelector('#review .rcard .rlater')),
+      acts: [...document.querySelectorAll('#review .rcard .rfoot button, #review .rcard .rfoot a')].map(r),
+      show: [...document.querySelectorAll('#review a')].filter((a) => a.textContent === 'Show in the pipeline').length,
+      openTask: document.body.innerText.includes('Open task'),
+      blocks: [...document.querySelectorAll('#review .rcard .blocks a')].map((a) => [a.textContent, a.getAttribute('href')]),
+      heading: document.querySelector('#review .rcard h2').textContent,
+      overflow: document.documentElement.scrollWidth,
+    };
+  });
+
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
+    await t.test('question card at ' + vp.width + ': narrow pill, blocks named, Later next to the options', async () => {
+      const { context, page } = await open(browser, daemon, vp);
+      try {
+        await H.openNeeds(page);
+        const b = await cardBoxes(page);
+        assert.strictEqual(b.heading, 'Question q2?');
+        assert.ok(b.pill.w < 160, 'pill width ' + b.pill.w);
+        assert.ok(b.card.w <= 720, 'card width ' + b.card.w);
+        assert.ok(b.later.top - b.lastOpt.bottom <= 32, 'Later sits ' + (b.later.top - b.lastOpt.bottom) + ' px below the options');
+        assert.strictEqual(b.show, 1);
+        assert.strictEqual(b.openTask, false);
+        assert.deepStrictEqual(b.blocks, [['blk1', '#task/blk1'], ['blk2', '#task/blk2']]);
+      } finally { await context.close(); }
+    });
+  }
+
+  await t.test('question card on a phone: every option and action is 44 px high, nothing overflows', async () => {
+    const { context, page } = await open(browser, daemon, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    try {
+      await H.openNeeds(page);
+      const b = await cardBoxes(page);
+      assert.ok(b.opts.length >= 2);
+      for (const o of [...b.opts, ...b.acts]) assert.ok(o.h >= 44, 'height ' + o.h);
+      assert.ok(b.overflow <= 390, 'scrollWidth ' + b.overflow);
+      assert.ok(b.later.top - b.lastOpt.bottom <= 32);
+      const radio = await page.locator('#review .rcard input[type=radio]').first().evaluate((e) => e.getBoundingClientRect().width);
+      assert.ok(radio >= 22, 'radio ' + radio);
     } finally { await context.close(); }
   });
 
