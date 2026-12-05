@@ -12,7 +12,7 @@ with `net/http` (see Gitea below).
 
 | Method | GitHub call |
 |---|---|
-| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup` |
+| `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
 | `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |

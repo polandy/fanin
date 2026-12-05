@@ -92,6 +92,8 @@ type Result struct {
 	Verdict Verdict
 	// Title is the PR title, set for a green verdict.
 	Title string
+	// Draft marks a green verdict of a draft PR: the forge refuses its merge until it is marked ready.
+	Draft bool
 	// Wait is set for PENDING only.
 	Wait Wait
 	// Cause is set for RED only.

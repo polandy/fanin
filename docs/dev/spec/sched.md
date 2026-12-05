@@ -618,6 +618,10 @@ fix. Once the fix task reported `nothing` and the base is still on the head the 
 green on every gate merges under the hold (`healsRed`); the timer or the next merge lifts the hold on a green base.
 A base on another red head, or a fix task that reported nothing else, keeps the merges held.
 
+A green PR that is a draft (`forge.PR.Draft`, `gate.Result.Draft`) is never merged: the task waits in `gating` as ready
+for go with one `gated` question and the note `DraftNote`, and a re-gate under the merge lock that still reads a draft
+waits again instead of calling the forge (MG-19).
+
 A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
 [owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
 

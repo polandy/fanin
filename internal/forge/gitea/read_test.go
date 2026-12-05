@@ -41,6 +41,19 @@ func TestPR(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-19_reads_a_draft_PR", func(t *testing.T) {
+		f := newFake(t)
+		f.on(pullPath, reply(http.StatusOK, prWith("draft", true)))
+		f.on(statusPath, reply(http.StatusOK, combined()))
+		got, err := f.client(t).PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Draft {
+			t.Errorf("Draft = false, want true for draft true")
+		}
+	})
+
 	for _, tc := range []struct {
 		name      string
 		state     string

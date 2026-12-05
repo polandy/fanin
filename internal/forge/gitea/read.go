@@ -35,6 +35,7 @@ type prJSON struct {
 	HTMLURL   string  `json:"html_url"`
 	State     string  `json:"state"`
 	Merged    bool    `json:"merged"`
+	Draft     bool    `json:"draft"`
 	Mergeable *bool   `json:"mergeable"`
 	Head      refJSON `json:"head"`
 	Base      refJSON `json:"base"`
@@ -237,6 +238,7 @@ func toPR(repo string, r prJSON) (forge.PR, error) {
 	}
 	return forge.PR{
 		Repo: repo, Number: r.Number, Title: r.Title, Body: r.Body, URL: r.HTMLURL, State: state, Mergeable: mergeable,
+		Draft:      r.Draft,
 		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, BaseBranch: r.Base.Ref,
 	}, nil
 }

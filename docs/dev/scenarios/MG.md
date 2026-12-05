@@ -221,3 +221,13 @@ These scenarios cover how merges are serialised and what happens after one.
     next merge; a fix task that has not reported `nothing` heals nothing.
 - Source: incident 2026-12-02 (framehive main red on a HEAD-only trailer check, 7 hours). Test:
   `internal/sched/ci_heal_test.go`. Mark: NEW.
+
+**MG-19**
+- Given: a PR task whose PR is a draft (forge `isDraft` on GitHub, `draft` on Gitea), e.g. a mockup awaiting the
+  owner's approval, and a gate that is green otherwise.
+- Then: nothing merges and no merge is attempted. The task stays in `gating` with a ready green verdict (`…; the PR is
+  a draft; mark it ready on the forge, then fanin go`) and fanind raises exactly one `gated` owner question naming
+  the PR; it is never a failed merge and never `needs_owner`. After the PR is marked ready, `fanin go` merges it. A
+  go while the PR still reads as a draft re-gates, merges nothing and waits again with the same single question.
+- Source: owner addition 2026-12-05 (fanin-424). Test: `internal/sched/draft_pr_test.go`,
+  `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`. Mark: NEW.
