@@ -915,7 +915,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 
 ## Open
 
-- The picked model is not persisted; a resumed run keeps its stored worker but loses the picked model.
 - The MCP config path of a remote worker and a forge seam for the picker request.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
