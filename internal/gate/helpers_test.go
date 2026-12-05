@@ -45,6 +45,16 @@ type fakeForge struct {
 	filesErr error
 	prCalls  int
 	fileCall int
+	// runs, when set, answers the workflow run state of the head; runsErr fails it.
+	runs    *forge.RunState
+	runsErr error
+}
+
+func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
+	if f.runs == nil {
+		return forge.RunState{}, nil
+	}
+	return *f.runs, f.runsErr
 }
 
 func (f *fakeForge) PR(_ context.Context, gotRepo string, gotNumber int) (forge.PR, error) {
