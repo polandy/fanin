@@ -41,6 +41,8 @@
     "/host/local": "default",
     "/host/name": "hosts.yaml:3",
     "/project": "projects/beta.yaml",
+    "/settings/arbiter": "default",
+    "/settings/arbiter_model": "default",
     "/settings/auto_answer": "default",
     "/settings/auto_answer_grace": "default",
     "/settings/base": "default",
@@ -89,6 +91,8 @@
   },
   "project": "beta",
   "settings": {
+    "arbiter": "recommend",
+    "arbiter_model": "opus",
     "auto_answer": true,
     "auto_answer_grace": "5m0s",
     "base": "main",

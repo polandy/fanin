@@ -164,7 +164,7 @@ A comment without the header or without a verdict gets one retry with a correcti
 A second failure is `review.ErrUnreadable`. A run with no text is `runtime.ErrOddAnswer`; a run that stopped at a
 sudo password prompt is `review.ErrSudoPassword`, whose message names the fix.
 
-## The blocker ledger and the progress budget (SCENARIOS OC-23 to OC-29)
+## The blocker ledger and the progress budget (SCENARIOS OC-23 to OC-29; the arbiter OC-31 to OC-37)
 
 Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` block: a JSON list of blockers, each
 `{id, class, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
@@ -190,6 +190,29 @@ attempt as for the findings.
   blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
   one the review saw, the gate reviews the same head again instead of nudging or pausing (OC-30); an unreadable PR
   is no change.
+
+## The arbiter and the escalation ladder (SCENARIOS OC-31 to OC-37)
+
+`internal/arbiter` is a fresh headless agent on `arbiter_model` (default `opus`), read-only, with no worker slot: it
+runs in a review lease. It reads the task, `git diff origin/<base>...<branch>`, the ledger and the worker's report, and
+answers one `fanin-arbiter` block: per open blocker `confirmed` (with a precise acceptance test), `downgraded`
+(a follow-up) or `owner-decision`, plus `independent` for the parts. `arbiter.Check` rejects an answer that skips a
+blocker, names an unknown one, downgrades a critical one or confirms without a test; a bad answer is an error.
+
+- **When.** On a ledger escalation (two rounds without progress, or the round cap) and when a worker's report has a
+  line `<id>: disputed: <reason>` for an open blocking blocker (at most three rulings per task for disputes).
+  Without an arbiter wired, an escalation goes to `needs_owner` as before.
+- **Authority.** `arbiter: recommend` (default) changes no class: a downgrade and an owner-decision go to the owner
+  question as a recommendation. `decide` downgrades non-critical blockers itself, queues a follow-up task and logs it
+  in the `arbiter_ruled` event. The owner picks `decide` before it is enabled. The arbiter never sets a blocker
+  done and never sets ready; only a review does.
+- **Ladder** (`arbiter.Next`, by the task's count of `arbiter_ruled` events): 1st ruling a fresh worker with a ledger
+  handover (rollover reason `arbiter`, the upgrade model where it fits, within `max_runs_per_task`); 2nd ruling a
+  split when `independent` and two or more blockers stand (all but the first become follow-up tasks), then a fresh
+  worker; otherwise the PR parks (`TaskPaused`) and the owner gets a `blocker` question with the confirmed points,
+  the acceptance tests and a recommendation. Each ruling resets the stall count.
+- **Fail closed.** An arbiter that fails or answers unreadably is no verdict: the stall detail gets the error and the
+  task goes to `needs_owner`.
 
 ## The opencode review (SCENARIOS OC-4)
 

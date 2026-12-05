@@ -41,7 +41,7 @@ func TestLoadTriggers(t *testing.T) {
 	want := Triggers{
 		Webhooks: map[string]Webhook{
 			"issues":   {Kind: WebhookForge, Project: projAlpha, SecretEnv: "FANIN_HOOK_ISSUES", Label: "fanin"},
-			"alerts":   {Kind: WebhookAlert, Project: projAlpha, SecretEnv: "FANIN_HOOK_ALERTS", Model: "opus"},
+			"alerts":   {Kind: WebhookAlert, Project: projAlpha, SecretEnv: "FANIN_HOOK_ALERTS", Model: modelOpus},
 			"releases": {Kind: WebhookRelease, Project: projAlpha, SecretEnv: "FANIN_HOOK_RELEASES"},
 		},
 		Cron: map[string]Cron{"nightly": {Project: projAlpha, Every: Duration(24 * time.Hour),
