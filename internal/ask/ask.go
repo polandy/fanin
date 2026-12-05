@@ -52,19 +52,20 @@ func New(d Deps) (*Service, error) {
 	return &Service{d: d}, nil
 }
 
-// Ask checks the run token, refuses a question without an owner-only class as routine, checks the question, stores it as the run's tool question and blocks until the owner
+// Ask checks the run token, takes a scope question (WidenPaths) without a class, refuses a question without an owner-only class as routine, checks the question, stores it as the run's tool question and blocks until the owner
 // answers or fanin closes it. A canceled ctx leaves the question open; asking it again waits on the same one.
 func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in faninmcp.Ask) (faninmcp.AskAnswer, error) {
 	_, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
 		return faninmcp.AskAnswer{}, err
 	}
-	if in.Class == "" {
+	scoped := len(in.WidenPaths) > 0
+	if in.Class == "" && !scoped {
 		s.d.Log.InfoContext(ctx, "ask: routine question refused", "task_id", string(task.ID), "run_id", string(id),
 			"project", task.Project)
 		return faninmcp.AskAnswer{Answer: faninmcp.AskRoutineAnswer, Routine: true}, nil
 	}
-	if !faninmcp.IsNonRoutine(in.Class) {
+	if in.Class != "" && !faninmcp.IsNonRoutine(in.Class) {
 		return faninmcp.AskAnswer{}, fmt.Errorf("%w: class %q; use one of %s, or leave it out and use fanin_decide",
 			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
 	}
@@ -113,6 +114,9 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: run, Kind: model.QuestionTool, Question: in.Question,
 		Options: opts, Recommended: in.Recommended - 1, AllowText: in.AllowText}
+	if len(in.WidenPaths) > 0 {
+		q.Kind, q.WidenPaths = model.QuestionScope, in.WidenPaths
+	}
 	if err := q.Validate(); err != nil {
 		return model.OwnerQuestion{}, err
 	}

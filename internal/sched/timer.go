@@ -84,6 +84,8 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		return s.resumeFixWaiters(ctx, ev)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
+	case model.EventScopeWidened:
+		return s.repostScope(ctx, p, ev.TaskID)
 	case model.EventGateRetried:
 		if err := s.finishAnalysis(ctx, p, ev); err != nil {
 			return err

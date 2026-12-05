@@ -133,6 +133,8 @@ type harness struct {
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
 	idle atomic.Bool
+	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
+	held atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
@@ -140,6 +142,9 @@ type harness struct {
 	onViolation func(string)
 	// snap is the store state at the loop's previous wait.
 	snap *timerSnap
+	// storeOpts are added to each reopen of the store; faults, when set, is the write fault the store's hook injects.
+	storeOpts []store.Option
+	faults    *faultState
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
@@ -204,6 +209,7 @@ func (h *harness) start() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
+			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.checkProgress(ctx)
 			select {
 			case h.waiting <- struct{}{}:
@@ -231,14 +237,22 @@ func (h *harness) stop() {
 	h.cancel = nil
 }
 
-// settle waits until the loop is about to block once more.
+// settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
 func (h *harness) settle() {
 	h.t.Helper()
+	h.faults.unwindOnCrash()
 	select {
 	case <-h.waiting:
 	case err := <-h.done:
+		if h.faults.exitedOn(err) {
+			h.done <- err
+			h.faults.unwindOnCrash()
+		}
 		h.t.Fatalf("Run returned early: %v", err)
+	case <-h.faults.crashCh():
+		h.faults.unwindOnCrash()
 	}
+	h.faults.retryHeld(h)
 }
 
 // until lets the loop step until cond holds.
@@ -309,7 +323,13 @@ func (h *harness) quiet() {
 
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {
 	h.t.Helper()
-	if err := h.st.Transition(h.t.Context(), fn); err != nil {
+	if err := h.st.Transition(h.t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		if err := fn(ctx, tx); err != nil {
+			return err
+		}
+		h.faults.ownWrite()
+		return nil
+	}); err != nil {
 		h.t.Fatal(err)
 	}
 }

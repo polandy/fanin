@@ -50,6 +50,16 @@
         "recommended": {
           "description": "the number of the recommended option, counted from 1",
           "type": "integer"
+        },
+        "widen_paths": {
+          "description": "scope question: the globs to add to allowed_paths; needs an option labelled Widen allowed_paths, which applies them",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "required": [

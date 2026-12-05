@@ -372,3 +372,12 @@ func (s *Scheduler) recordReconciled(ctx context.Context, p config.Project, id m
 	s.logFor(p.Name, id, run).InfoContext(ctx, "sched: reconciled", "reason", reason)
 	return nil
 }
+
+// reconcileBy has the reconciliation pass run no later than at and returns at, so the retry of a failed step repairs
+// the gap the failure left (SCENARIOS RP-15).
+func (s *Scheduler) reconcileBy(at time.Time) time.Time {
+	if at.Before(s.reconcileAt) {
+		s.reconcileAt = at
+	}
+	return at
+}

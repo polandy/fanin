@@ -353,7 +353,7 @@ func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 		return
 	}
 	// The retry is due before the line is out: a reader of the line sees it armed.
-	s.retryAt = s.d.Clock.Now().Add(RetryAfter)
+	s.retryAt = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
 	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
 }
 

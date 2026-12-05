@@ -15,6 +15,7 @@ import (
 
 const (
 	argTask   = "task"
+	argExtra  = "extra"
 	argAnswer = "answer"
 
 	argConfirm = "confirm"

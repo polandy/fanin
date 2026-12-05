@@ -24,7 +24,7 @@ func (t *Tx) SetEventCursor(ctx context.Context, project string, seq int64) erro
 // SaveEventCursors stores the cursors in one transaction without a change signal: a cursor moves no state a
 // reader of Changed waits on, and the signal would wake the scheduler for its own write (SCENARIOS FP-10).
 func (s *Store) SaveEventCursors(ctx context.Context, cursors map[string]int64) error {
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+	return s.inTx(ctx, named("SaveEventCursors"), func(tx *sql.Tx) error {
 		t := &Tx{tx: tx, now: s.clock.Now()}
 		for project, seq := range cursors {
 			if err := t.SetEventCursor(ctx, project, seq); err != nil {

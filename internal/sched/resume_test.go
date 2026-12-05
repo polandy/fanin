@@ -128,7 +128,7 @@ func (h *harness) reopen() {
 	if err := h.st.Close(); err != nil {
 		h.t.Fatal(err)
 	}
-	st, err := store.Open(h.t.Context(), h.path, h.clk, store.WithoutSync())
+	st, err := store.Open(h.t.Context(), h.path, h.clk, append([]store.Option{store.WithoutSync()}, h.storeOpts...)...)
 	if err != nil {
 		h.t.Fatal(err)
 	}
