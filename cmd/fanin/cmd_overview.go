@@ -24,7 +24,7 @@ const (
 func init() {
 	register(Command{
 		Name:    "overview",
-		Summary: "print the board per project: done this run, next, waiting for owner, ready for go, holds, decisions",
+		Summary: "print the board per project: done this run, next, waiting for owner, ready for go, holds, decisions, backlog",
 		Run:     runOverview,
 	})
 }
@@ -88,6 +88,13 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	section("holds", len(b.Holds), holds)
 	section("decisions", len(b.Decisions), taskLines(b.Decisions))
+	if len(b.Backlog) > 0 {
+		ideas := slices.Clone(b.Backlog)
+		for i := range ideas {
+			ideas[i].State = ""
+		}
+		section("backlog", len(ideas), taskLines(ideas))
+	}
 	return sb.String()
 }
 

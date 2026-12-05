@@ -33,7 +33,7 @@ func TestBacklogCommands(t *testing.T) {
 		st, url := startIntakeDaemon(t)
 		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "idea", "--backlog",
 			"--branch", "feat/x", "--pr", "7")
-		if code != cli.ExitUsage || len(queued(t, st)) != 0 || !strings.Contains(errOut, "backlog") {
+		if code != cli.ExitUsage || len(queued(t, st)) != 0 || !strings.Contains(errOut, string(model.TaskBacklog)) {
 			t.Errorf("exit %d, stderr %q; want usage error naming backlog, nothing queued", code, errOut)
 		}
 	})
