@@ -307,3 +307,8 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .now-state.st-done { color: var(--s-ready); } .now-state.st-queued { color: var(--s-queued); }
 .now-empty { margin: 0; padding: 8px 2px; color: var(--muted); }
 .now-h { margin: 16px 0 6px; font-size: 15px; }
+.now > *, .now-sec, .now-list, .now-row, .now-row > button, .now-row > a, .now-row > .now-main { min-width: 0; max-width: 100%; }
+.now-list { grid-template-columns: minmax(0, 1fr); }
+.now-sub { overflow-wrap: anywhere; }
+.now-row > button, .now-row > a, .now-row > .now-main { grid-template-columns: minmax(0, 1fr); text-align: left; }
+.now-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
