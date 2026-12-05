@@ -28,7 +28,7 @@ function phoneBucket(t, byId) {
   return 'queued';
 }
 
-const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'stuck'], ['running', () => 'running'],
+const PHONE_COUNTS = [['you', (n) => (n === 1 ? 'needs you' : 'need you')], ['stuck', () => 'being fixed'], ['running', () => 'running'],
   ['gate', () => 'in gate'], ['queued', () => 'queued'], ['backlog', () => 'backlog'], ['done', () => 'done']];
 
 // phoneChainOrder lists a chain with the task that waits above the task it waits for.
@@ -94,11 +94,12 @@ function phoneChain(project, ordered, rows, byId) {
   const key = project + ':' + ordered[0].id;
   const open = phoneChains.set.has(key);
   const next = [...ordered].reverse().find((t) => phoneBucket(t, byId) === 'queued') || ordered[ordered.length - 1];
-  const need = ordered.some((t) => ['you', 'stuck'].includes(phoneBucket(t, byId)));
+  const buckets = ordered.map((t) => phoneBucket(t, byId));
+  const mark = buckets.includes('you') ? 'needs attention' : buckets.includes('stuck') ? 'being fixed' : '';
   const head = el('button', { class: 'chain-h chain-fold', type: 'button', 'aria-expanded': String(open),
     onclick: () => { phoneChains.toggle(key); render(); } },
   el('span', {}, 'Chain · ' + ordered.length + ' tasks · next: ' + (next.title || next.id)),
-  need ? el('span', { class: 'bad' }, 'needs attention') : null,
+  mark ? el('span', { class: 'cmark ' + (buckets.includes('you') ? 'bad' : 'warn-text') }, mark) : null,
   el('span', { class: 'chev' + (open ? ' open' : '') }, '›'));
   return el('div', { class: 'chain' }, head, ...(open ? phoneRows(rows, byId) : []));
 }

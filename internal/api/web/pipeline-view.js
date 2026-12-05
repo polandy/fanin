@@ -75,7 +75,9 @@ function pipeNode(n, byId, doneTop) {
   const blocks = Pipeline.openDownstream(t.id, byId).length;
   const cls = ['node', 'p-' + ps];
   if (n.col === 'done') cls.push('done');
-  if (Pipeline.isStuck(t) || Pipeline.isGateRed(ps)) cls.push('stuck');
+  const owned = Pipeline.isStuck(t);
+  if (owned) cls.push('stuck');
+  else if (t.attention || Pipeline.isGateRed(ps)) cls.push('watch');
   if (t.id === pipeSel) cls.push('sel');
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
@@ -86,7 +88,7 @@ function pipeNode(n, byId, doneTop) {
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } } }, kids);
-  if (blocks && (Pipeline.isStuck(t) || Pipeline.isGateRed(ps))) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
+  if (blocks && owned) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
   return node;
 }
 
