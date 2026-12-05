@@ -101,11 +101,11 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16: the pipeline view's scripts are served; scripts/render/app-requests.test.js
-// checks their load order and the phone layout elements in a browser.
+// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16, UI-R11: every module of the page is served as JavaScript;
+// scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/app.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
