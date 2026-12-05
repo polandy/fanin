@@ -270,6 +270,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	step gate.Step, files []string, filesErr error) error {
 	pr := target.Number
 	ref := "#" + strconv.Itoa(pr)
+	if superseded, err := s.superseded(ctx, run); err != nil || superseded {
+		return err
+	}
 	if !step.Final {
 		prev := s.gates[run.TaskID]
 		s.gates[run.TaskID] = step.State
@@ -309,6 +312,20 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
 	return s.ready(ctx, p, run, v)
+}
+
+// superseded reports whether run ended or a later run took over from it, as after a handover or a park while the
+// gate read was in flight.
+func (s *Scheduler) superseded(ctx context.Context, run model.Run) (bool, error) {
+	runs, err := s.d.Store.Runs(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if len(runs) == 0 {
+		return false, nil
+	}
+	last := runs[len(runs)-1]
+	return last.ID != run.ID || last.State.Terminal(), nil
 }
 
 // greenVerdict is the verdict record of a green res on target; the caller sets its summary and readiness.

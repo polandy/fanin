@@ -27,6 +27,8 @@
         "review_model": {"description": "model of the headless review run", "type": "string", "minLength": 1, "default": "sonnet"},
         "review_timeout": {"description": "a review run past this is killed (OC-3)", "$ref": "#/$defs/duration", "default": "30m"},
         "review_kind": {"description": "who reviews an opencode PR: claude (the headless review with review_model) or opencode (the sandbox, OC-4)", "enum": ["claude", "opencode"], "default": "claude"},
+        "arbiter": {"description": "how far the arbiter of a stuck review reaches: recommend (its ruling goes to the owner as a recommendation) or decide (it may downgrade non-critical blockers to follow-up tasks, logged); the owner picks decide on purpose (OC-30)", "enum": ["recommend", "decide"], "default": "recommend"},
+        "arbiter_model": {"description": "model of the arbiter run, a stronger one than review_model (OC-30)", "type": "string", "minLength": 1, "default": "opus"},
         "roles": {
           "description": "model per role; an empty role keeps today's choice: the picker model of worker-kinds.yaml, model or the kind default, review_model (RL-1)",
           "type": "object",

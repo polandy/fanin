@@ -53,15 +53,27 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 		return nil
 	}
 	o := res.round.out
+	var why string
+	switch o.Escalate {
+	case ledger.EscalationStalled:
+		why = NoProgressDetail + openIDs(o.Ledger) +
+			fmt.Sprintf(" (%d rounds in a row without progress, round %d)", o.Progress.Stalled, o.Progress.Rounds)
+	case ledger.EscalationCap:
+		why = CapDetail + openIDs(o.Ledger) + fmt.Sprintf(" (%d of %d rounds)", o.Progress.Rounds, ledger.MaxRounds)
+	}
 	switch {
 	case len(o.Decisions) > 0:
 		return s.parkOnDecision(ctx, p, run, pr, o.Decisions)
-	case o.Escalate == ledger.EscalationStalled:
-		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, NoProgressDetail+openIDs(o.Ledger)+
-			fmt.Sprintf(" (%d rounds in a row without progress, round %d)", o.Progress.Stalled, o.Progress.Rounds))
-	case o.Escalate == ledger.EscalationCap:
-		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, CapDetail+openIDs(o.Ledger)+
-			fmt.Sprintf(" (%d of %d rounds)", o.Progress.Rounds, ledger.MaxRounds))
+	case why != "" && s.d.Arbiter != nil:
+		return s.arbitrate(ctx, p, run, arbiterCall{pr: pr, why: why, escalated: true})
+	case why != "":
+		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, why)
+	}
+	if ok, err := s.disputed(ctx, run, o.Ledger); err != nil || ok {
+		if err != nil {
+			return err
+		}
+		return s.arbitrate(ctx, p, run, arbiterCall{pr: pr})
 	}
 	return nil
 }

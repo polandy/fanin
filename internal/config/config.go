@@ -206,18 +206,22 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name          string   `yaml:"-"`
-	Path          string   `yaml:"path"`
-	Host          string   `yaml:"host"`
-	Forge         string   `yaml:"forge"`
-	Base          string   `yaml:"base"`
-	Fallback      string   `yaml:"fallback,omitempty"`
-	WorkerKind    string   `yaml:"worker_kind"`
-	WorkerRuntime string   `yaml:"worker_runtime"`
-	Model         string   `yaml:"model,omitempty"`
-	ReviewSkill   string   `yaml:"review_skill"`
-	ReviewModel   string   `yaml:"review_model"`
-	ReviewKind    string   `yaml:"review_kind"`
+	Name          string `yaml:"-"`
+	Path          string `yaml:"path"`
+	Host          string `yaml:"host"`
+	Forge         string `yaml:"forge"`
+	Base          string `yaml:"base"`
+	Fallback      string `yaml:"fallback,omitempty"`
+	WorkerKind    string `yaml:"worker_kind"`
+	WorkerRuntime string `yaml:"worker_runtime"`
+	Model         string `yaml:"model,omitempty"`
+	ReviewSkill   string `yaml:"review_skill"`
+	ReviewModel   string `yaml:"review_model"`
+	ReviewKind    string `yaml:"review_kind"`
+	// Arbiter is how far the arbiter agent of a stuck review reaches, recommend or decide; ArbiterModel is its model
+	// (SCENARIOS OC-30).
+	Arbiter       string   `yaml:"arbiter"`
+	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs limit the project's unmerged PRs that run or wait on a trigger (SCENARIOS CH-8).

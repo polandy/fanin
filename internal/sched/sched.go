@@ -123,6 +123,9 @@ type Deps struct {
 	// Reviewer reviews a PR head with green CI and no fanin/review status; nil leaves it to the worker's nudge
 	// (SCENARIOS OC-3, concept D5).
 	Reviewer PRReviewer
+	// Arbiter rules on the blockers of a review that stalled or that the worker disputes; nil leaves a stall to the
+	// owner and a dispute to the review (SCENARIOS OC-30 to OC-36).
+	Arbiter Arbiter
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes ScopeChecks
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
