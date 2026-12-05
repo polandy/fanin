@@ -409,7 +409,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: `old.superseded_by` is `new`, `task_superseded` records `<old> superseded by <new>[: <reason>]` with the
   actor, and each wait on old resolves to the end of the chain: a done end counts as done, an open end as waiting
   without a stuck question, so the open stuck questions close. Unknown ids, old equal to new, an old task that is
-  not failed or canceled, a canceled or foreign new task, and a chain or wait cycle are refused (400) naming the rule
+  not failed or canceled, a canceled or foreign new task, and a chain or wait cycle are refused (409; a missing new id is 400) naming the rule
   and change nothing.
 - Source: owner decision 2026-12-05 (fanin-453). Test: `internal/owner/supersede_test.go`,
   `internal/api/supersede_route_test.go`, `cmd/fanin/supersede_test.go`. Mark: CHANGES.

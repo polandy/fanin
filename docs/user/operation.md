@@ -120,7 +120,8 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
   done, an open end as waiting, and the open stuck questions it answers close. Unknown ids, `old` equal to `new`, a
   done or still open `old`, a canceled `new`, another project or a cycle is refused naming the rule, and nothing
   changes. `task add --replaces <old>`, `replaces` in an import and a last `|replaces=<id>` segment on a chain line
-  do the same when the new task is queued.
+  do the same when the new task is queued. A chain that cannot be resolved (a cycle) shows that task's own waits
+  with `after unresolved: <error>` in `fanin task list`; the other tasks are listed as usual.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent

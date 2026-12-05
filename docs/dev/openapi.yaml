@@ -2126,6 +2126,9 @@ components:
           type: array
           items:
             type: string
+        after_error:
+          type: string
+          description: 'AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when they resolved (SCENARIOS CH-17).'
         model:
           type: string
         model_rule:

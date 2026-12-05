@@ -315,6 +315,9 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 		if len(t.After) > 0 {
 			line += "\tafter " + strings.Join(t.After, ",")
 		}
+		if t.AfterError != "" {
+			line += "\tafter unresolved: " + t.AfterError
+		}
 		if t.Priority == string(model.PriorityHigh) {
 			line += "\tpriority " + t.Priority
 		}

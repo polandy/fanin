@@ -106,10 +106,7 @@ func registerTasks(r *Registry) {
 					continue
 				}
 				dto := taskDTO(t)
-				if err := s.resolveAfter(r.Context(), t, &dto); err != nil {
-					writeOwnerError(s, w, r, err)
-					return
-				}
+				s.resolveAfter(r.Context(), t, &dto)
 				if _, err := s.withVerdict(r.Context(), t, &dto); err != nil {
 					writeOwnerError(s, w, r, err)
 					return

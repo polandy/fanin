@@ -146,9 +146,12 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a queued task waits on a task that is superseded, possibly over several hops (`old -> mid -> new`).
 - Then: `store.Ready`, the stuck check and the board resolve the wait to the chain end, at most 16 hops: the
   dependent is ready once the end is done, waits while it is open, and gets exactly one stuck question when the end
-  is failed or canceled with no successor. A cycle or a longer chain is an error, never a guess.
-- Source: owner decision 2026-12-05 (fanin-453). Test: `internal/store/supersede_test.go`,
-  `internal/owner/supersede_test.go`, `internal/sched/supersede_test.go`. Mark: CHANGES.
+  is failed or canceled with no successor. A cycle or a longer chain is an error, never a guess: Ready fails, while
+  the board, the snapshot, the task list and the task detail still answer 200 and show only that task's raw waits
+  marked with `after_error`, logged (`fanin task list` prints `after unresolved: <error>`).
+- Source: owner decision 2026-12-05 (fanin-453; the marker by owner correction the same day). Test:
+  `internal/store/supersede_test.go`, `internal/owner/supersede_test.go`, `internal/sched/supersede_test.go`,
+  `internal/api/supersede_route_test.go`. Mark: CHANGES.
 
 **CH-18**
 - Given: a chain file line ending in `|replaces=<id>`.
