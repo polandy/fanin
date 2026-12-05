@@ -9,7 +9,7 @@ import (
 // AttentionEvents are the event types the owner is woken for by fanin wait --owner (see SCENARIOS WA-2).
 var AttentionEvents = []model.EventType{
 	model.EventQuestionAsked, model.EventResultReported, model.EventHoldSet, model.EventHookFailed,
-	model.EventPauseConsumed, model.EventMerged,
+	model.EventPauseConsumed, model.EventMerged, model.EventWorkerDecided,
 }
 
 // NeedsAttention reports whether ev is one the owner is woken for.

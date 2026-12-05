@@ -1,0 +1,135 @@
+package owner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+var (
+	// ErrDecisionResolved is a confirm or overturn of a decision that is already confirmed or overturned.
+	ErrDecisionResolved = errors.New("owner: decision already resolved")
+	// ErrNoFollowUps is an overturn after the run ended on a daemon that cannot queue a follow-up task.
+	ErrNoFollowUps = errors.New("owner: no follow-up queue")
+)
+
+// overturnPrompt is what a running worker is told when the owner overturns one of its decisions.
+const overturnPrompt = "The owner overturned your decision %q (you took %q). Correction: %s\nRework what depends on it " +
+	"and carry on."
+
+// followUpText is the task text of a follow-up that carries an overturn.
+const followUpText = "Follow-up to task %s: the owner overturned the worker's decision %q (it took %q). Correction: %s"
+
+// FollowUps queues a follow-up task on a project; the daemon's intake service is behind it.
+type FollowUps interface {
+	QueueFollowUp(ctx context.Context, project, text string) (model.TaskID, error)
+}
+
+// SetFollowUps sets the queue an overturn after the run's end uses; call it before serving.
+func (s *Service) SetFollowUps(f FollowUps) { s.followUps = f }
+
+// Decisions lists the worker decisions, or only the open ones, oldest first (SCENARIOS OA-42).
+func (s *Service) Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error) {
+	return s.store.Decisions(ctx, openOnly)
+}
+
+// ConfirmDecision marks the open decision id confirmed; a resolved one is ErrDecisionResolved (SCENARIOS OA-42).
+func (s *Service) ConfirmDecision(ctx context.Context, id string) error {
+	s.answering.Lock()
+	defer s.answering.Unlock()
+	if _, err := s.openDecision(ctx, id); err != nil {
+		return err
+	}
+	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.ResolveDecision(ctx, id, model.DecisionConfirmed, "", "")
+	}); err != nil {
+		return fmt.Errorf("owner: confirm decision %q: %w", id, err)
+	}
+	return nil
+}
+
+// Overturn is where an overturned decision's correction went.
+type Overturn struct {
+	// FollowUp is the queued task; empty when the correction went to the running worker.
+	FollowUp model.TaskID
+}
+
+// OverturnDecision marks the open decision id overturned with the owner's correction text. While the task's run
+// is live the correction goes to its worker, else a follow-up task is queued on the project and linked; a
+// failed delivery or queue records nothing. A resolved decision is ErrDecisionResolved (SCENARIOS OA-43, OA-44).
+func (s *Service) OverturnDecision(ctx context.Context, id, text string) (Overturn, error) {
+	s.answering.Lock()
+	defer s.answering.Unlock()
+	text = strings.TrimSpace(text)
+	d, err := s.openDecision(ctx, id)
+	if err != nil {
+		return Overturn{}, err
+	}
+	if text == "" {
+		return Overturn{}, fmt.Errorf("%w: empty correction for decision %q; pass --text with what to do instead",
+			ErrInvalidAnswer, id)
+	}
+	task, err := s.store.Task(ctx, d.TaskID)
+	if err != nil {
+		return Overturn{}, fmt.Errorf("owner: overturn decision %q: %w", id, err)
+	}
+	chosen := d.Options[d.Chosen].Label
+	run, live, err := s.liveRun(ctx, d.TaskID)
+	if err != nil {
+		return Overturn{}, fmt.Errorf("owner: overturn decision %q: %w", id, err)
+	}
+	var out Overturn
+	if live {
+		q := model.OwnerQuestion{TaskID: d.TaskID, RunID: run.ID, Project: d.Project, Kind: model.QuestionTranscript}
+		msg := fmt.Sprintf(overturnPrompt, d.Question, chosen, text)
+		if err := s.deliver.Deliver(ctx, Delivery{Question: q, Mode: DeliverPrompt, Text: msg}); err != nil {
+			return Overturn{}, fmt.Errorf("%w: correction of decision %q to run %s: %w", ErrDelivery, id, run.ID, err)
+		}
+	} else {
+		if s.followUps == nil {
+			return Overturn{}, fmt.Errorf("%w: decision %q of ended task %q; fanind runs without an intake",
+				ErrNoFollowUps, id, d.TaskID)
+		}
+		if out.FollowUp, err = s.followUps.QueueFollowUp(ctx, task.Project,
+			fmt.Sprintf(followUpText, d.TaskID, d.Question, chosen, text)); err != nil {
+			return Overturn{}, fmt.Errorf("owner: overturn decision %q: queue the follow-up: %w", id, err)
+		}
+	}
+	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.ResolveDecision(ctx, id, model.DecisionOverturned, text, out.FollowUp)
+	}); err != nil {
+		return Overturn{}, fmt.Errorf("owner: overturn decision %q: %w", id, err)
+	}
+	return out, nil
+}
+
+// openDecision reads decision id; one that is no longer open is ErrDecisionResolved.
+func (s *Service) openDecision(ctx context.Context, id string) (model.Decision, error) {
+	d, err := s.store.Decision(ctx, id)
+	if err != nil {
+		return model.Decision{}, fmt.Errorf("owner: decision %q: %w", id, err)
+	}
+	if d.State != model.DecisionOpen {
+		return model.Decision{}, fmt.Errorf("%w: decision %q is %s; only an open decision is reviewed",
+			ErrDecisionResolved, id, d.State)
+	}
+	return d, nil
+}
+
+// liveRun returns the task's run that is not over and has a worker, if any.
+func (s *Service) liveRun(ctx context.Context, task model.TaskID) (model.Run, bool, error) {
+	runs, err := s.store.Runs(ctx, task)
+	if err != nil {
+		return model.Run{}, false, err
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		if r := runs[i]; !r.State.Terminal() && r.Worker.Agent != "" {
+			return r, true, nil
+		}
+	}
+	return model.Run{}, false, nil
+}

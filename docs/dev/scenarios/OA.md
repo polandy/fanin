@@ -339,3 +339,38 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: without ntfy config the `notify` row is `skip` and says off, never fail; with ntfy it is ok, or fail when
   the token variable is empty; the token value is never printed.
 - Source: owner addition 2026-12-04. Test: `internal/doctor/doctor_test.go`. Mark: CHANGES.
+
+**OA-40**
+- Given: a running task and its worker calls `fanin_decide` with a routine question, 2 options, the chosen one and a
+  one-line why.
+- Then: fanind stores an open decision on the task and logs `worker_decided`; it opens no question, the task stays
+  `running` and exactly one event is added. The prompt tells the worker to decide a routine question itself and to
+  use `fanin_ask` for the non-routine classes (`faninmcp.NonRoutineClasses`).
+- Source: owner addition 2026-12-05. Test: `internal/decide/decide_test.go`, `pkg/faninmcp/ask_test.go`,
+  `internal/prompt/worker_test.go`. Mark: CHANGES.
+
+**OA-41**
+- Given: a task with a label in `owner.HighImpactLabels`, a call not marked routine, an invalid decision or a wrong
+  run token.
+- Then: `fanin_decide` is refused with an error that says to use `fanin_ask`; nothing is recorded and no event is
+  logged.
+- Source: owner addition 2026-12-05. Test: `internal/decide/decide_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
+
+**OA-42**
+- Given: open worker decisions.
+- Then: `fanin decision list [--open]`, `fanin overview`, the snapshot and the web UI show them with their state
+  (open, confirmed, overturned); `fanin decision confirm <id>` marks one confirmed and logs `decision_reviewed`; an
+  unknown ID is `ErrNotFound`.
+- Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES.
+
+**OA-43**
+- Given: a decision that is already confirmed or overturned.
+- Then: confirm and overturn are refused with `ErrDecisionResolved` (409) and change nothing.
+- Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES.
+
+**OA-44**
+- Given: an open decision is overturned with a correction text.
+- Then: while the task's run is live the correction is delivered to the worker; after the run a follow-up task is
+  queued on the same project and linked on the decision. A failed delivery or queue records nothing, and an empty
+  text is refused.
+- Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`. Mark: CHANGES.

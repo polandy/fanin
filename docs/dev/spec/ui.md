@@ -28,6 +28,10 @@ The nav has four views, chosen by the URL hash; the task page is the link target
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
 
+### Worker decisions (`snapshot.worker_decisions`)
+
+Every routine decision a worker recorded (`wire.Decision`, state `open`, `confirmed` or `overturned`), oldest first. The board card of the project lists them under "Worker decisions" with the question, the chosen option and the worker's reason; an open one has Confirm and an Overturn form with the correction text, a resolved one shows the correction and the follow-up task (SCENARIOS OA-42..OA-44). `fanin overview` prints the open ones per project.
+
 ### Board sections (`snapshot.board`)
 
 One `wire.BoardProject` per project in `snapshot.projects`:

@@ -235,6 +235,9 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
+	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
+	// (SCENARIOS OA-42).
+	WorkerDecisions []Decision `json:"worker_decisions"`
 	// Board is the owner board, one entry per project in Projects order.
 	Board []BoardProject `json:"board"`
 	// Hosts are the worker hosts with their agents; empty when the daemon has no fleet view.

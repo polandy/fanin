@@ -48,6 +48,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 	for _, b := range snap.Board {
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))
+			out.Printf("%s", renderDecisions(snap.WorkerDecisions, b.Project))
 			out.Printf("%s", renderTokens(snap.Tokens, b.Project))
 			out.Printf("%s", renderTaskTokens(snap.TaskTokens, b.Project))
 		}
@@ -86,6 +87,31 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	section("holds", len(b.Holds), holds)
 	section("decisions", len(b.Decisions), taskLines(b.Decisions))
+	return sb.String()
+}
+
+// renderDecisions renders the project's open worker decisions with the commands that review them (SCENARIOS OA-42).
+func renderDecisions(ds []wire.Decision, project string) string {
+	var lines []string
+	for _, d := range ds {
+		if d.Project != project || d.State != string(model.DecisionOpen) {
+			continue
+		}
+		chosen := ""
+		if d.Chosen >= 1 && d.Chosen <= len(d.Options) {
+			chosen = d.Options[d.Chosen-1].Label
+		}
+		lines = append(lines, fmt.Sprintf("%s %s: %s -> %s (%s); fanin decision confirm %s | overturn %s --text ...",
+			d.ID, d.TaskID, d.Question, chosen, d.Why, d.ID, d.ID))
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%sworker decisions to review (%d):\n", overviewIndent, len(lines))
+	if len(lines) == 0 {
+		lines = []string{overviewEmpty}
+	}
+	for _, l := range lines {
+		sb.WriteString(overviewIndent + overviewIndent + l + "\n")
+	}
 	return sb.String()
 }
 
