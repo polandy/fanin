@@ -29,6 +29,8 @@ const (
 	TimerAwait = "await"
 	// TimerCIHold re-reads the base branch of a ci hold; its task is the hold's fix task (SCENARIOS MG-8).
 	TimerCIHold = "ci_hold"
+	// TimerHeadRetry reads a PR head again after a transient forge error (SCENARIOS GH-28).
+	TimerHeadRetry = "head_retry"
 )
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
