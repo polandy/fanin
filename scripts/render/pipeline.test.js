@@ -206,10 +206,10 @@ test('UI-R12 the last merge of a compact lane also comes from the merges of toda
   assert.deepStrictEqual(L.lanes.map((l) => [l.project, l.compact, l.lastMerge]), [['busy', false, ''], ['idle', true, '2026-11-30T10:00:00Z']]);
 });
 
-test('UI-R12 agoLabel names the age in the largest whole unit', () => {
+test('UI-R12 UI-R17 agoLabel names the age in the largest whole unit, under a minute just now', () => {
   const now = Date.parse('2026-11-30T12:00:00Z');
-  assert.deepStrictEqual(['2026-11-30T11:30:00Z', '2026-11-30T07:00:00Z', '2026-11-27T12:00:00Z', ''].map((t) => Pipeline.agoLabel(t, now)),
-    ['30 min ago', '5 h ago', '3 d ago', '']);
+  assert.deepStrictEqual(['2026-11-30T11:59:30Z', '2026-11-30T11:30:00Z', '2026-11-30T07:00:00Z', '2026-11-27T12:00:00Z', ''].map((t) => Pipeline.agoLabel(t, now)),
+    ['just now', '30 min ago', '5 h ago', '3 d ago', '']);
 });
 
 // The render fixture's shape: 8 projects, one with about 120 open tasks (internal/api/testdata/render/large.json).

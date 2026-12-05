@@ -176,6 +176,7 @@ func TestUIR13RedGateKind(t *testing.T) {
 	}{
 		{"RED: review: not ready", wire.AttentionReviewOpen, reasonReviewOpen},
 		{"RED: no review for head abc123", wire.AttentionReviewOpen, reasonReviewOpen},
+		{"RED: review has no verdict", wire.AttentionReviewOpen, reasonReviewOpen},
 		{"RED: CONFLICTING", wire.AttentionConflict, reasonConflict},
 		{"RED: failed: checks failure", wire.AttentionCIRed, reasonCIRed},
 		{"RED: something the gate never said", wire.AttentionCIRed, reasonCIRed},

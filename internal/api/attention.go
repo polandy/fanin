@@ -14,6 +14,7 @@ import (
 const (
 	summaryReviewNotReady = "review: not ready"
 	summaryNoReview       = "no review for head"
+	summaryNoVerdict      = "review has no verdict"
 	summaryConflicting    = "CONFLICTING"
 )
 
@@ -107,7 +108,8 @@ func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
 	switch {
 	case strings.Contains(g.Summary, summaryConflicting):
 		return wire.AttentionConflict, reasonConflict
-	case strings.Contains(g.Summary, summaryReviewNotReady), strings.Contains(g.Summary, summaryNoReview):
+	case strings.Contains(g.Summary, summaryReviewNotReady), strings.Contains(g.Summary, summaryNoReview),
+		strings.Contains(g.Summary, summaryNoVerdict):
 		return wire.AttentionReviewOpen, reasonReviewOpen
 	}
 	return wire.AttentionCIRed, reasonCIRed

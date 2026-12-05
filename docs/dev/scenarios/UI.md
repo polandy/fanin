@@ -260,13 +260,27 @@
 - Source: the owner's review of 2026-12-02 (U8, U9, M26) and the split of UI-R14 of 2026-12-05. Test:
   `scripts/render/a11y.test.js`. Mark: CHANGES (new).
 
+**UI-R17**
+- The Decisions view puts the owner's work first. `#decisions` has no per-project cards: the title "Decisions" with the
+  open count, then "Open (n)" with every open decision across projects, important first, then oldest first ("No open
+  decisions." when there is none), then "Reviewed (n)", a `<details>` closed by default, newest first, left out when
+  nothing was reviewed. One card per decision: a meta line with the project and its colour bar, the task link, the
+  state as a word in a pill, an "important" pill, and the relative time with the absolute time as title; the question
+  (body font, weight 600); "Chose: <label>" with the label in a pill and the option's description; "Why: <why>". No
+  monospace text and no `question -> label (why)` line. Open cards keep Confirm and the Overturn form (same requests,
+  the correction draft survives a re-render, UI-R03). Card text is 15 px, the meta line 13 px; links and buttons are
+  at least 24 px high, 44 px on a touch screen or at 860 px and below, and the page never scrolls sideways at 390 px.
+- Source: the owner's task fanin-519 of 2026-12-05. Test: `scripts/render/decisions.test.js` (1440x900 and 390x844
+  against a stub daemon with 2 open, 2 confirmed and 1 overturned decision, and the empty state),
+  `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
+
 **UI-R13**
 - `attention.owner` (except `go`) decides the owner stage: a queued or running task with an open question is in the
   Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that
   waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
 - A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
-  `review_open` (summary has "review: not ready" or "no review for head"; reason "Review not ready yet: the reviewer
+  `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") or `ci_red` (anything
   else; "CI red: the worker fixes it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
   "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows

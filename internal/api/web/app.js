@@ -479,44 +479,66 @@ function render() {
   setFrozen(frozenReason);
 }
 
-// decisionList shows the project's worker decisions with their state; an open one can be confirmed or overturned.
-function decisionList(project) {
-  const ds = (snap.worker_decisions || []).filter((d) => d.project === project);
-  if (ds.length === 0) return el('p', { class: 'muted' }, 'none');
-  return el('ul', { class: 'plain' }, ds.map((d) => {
-    const chosen = d.options[d.chosen - 1];
-    const review = d.state !== 'open' ? null : el('form', {
-      class: 'free',
-      onsubmit: (ev) => {
-        ev.preventDefault();
-        const text = ev.target.elements.text.value.trim();
-        if (text) actionOverturn(d.id, text).then((ok) => { if (ok) setDraft('decision-' + d.id, ''); });
-      },
-    }, actionConfirmDecision(d.id),
-    el('textarea', { name: 'text', rows: '2', 'data-qid': 'decision-' + d.id, placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id,
-      value: drafts.get('decision-' + d.id) || '', oninput: (ev) => setDraft('decision-' + d.id, ev.target.value) }),
-    el('button', { type: 'submit', 'data-act': true }, 'Overturn'));
-    return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
-      d.important ? el('strong', {}, 'important') : null,
-      el('span', { class: 'muted' }, when(d.decided_at))),
-    el('pre', {}, d.question + ' -> ' + (chosen ? chosen.label : '?') + ' (' + d.why + ')'),
+// DECISION_STATE_COLOR keys each decision state to its pill colour.
+const DECISION_STATE_COLOR = { open: 'owner', confirmed: 'done', overturned: 'paused' };
+
+const statePill = (word, color) => el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, word);
+
+// decisionReview is the Confirm button and the Overturn form of an open decision.
+function decisionReview(d) {
+  return el('form', {
+    class: 'free dreview',
+    onsubmit: (ev) => {
+      ev.preventDefault();
+      const text = ev.target.elements.text.value.trim();
+      if (text) actionOverturn(d.id, text).then((ok) => { if (ok) setDraft('decision-' + d.id, ''); });
+    },
+  }, actionConfirmDecision(d.id),
+  el('textarea', { name: 'text', rows: '2', 'data-qid': 'decision-' + d.id, placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id,
+    value: drafts.get('decision-' + d.id) || '', oninput: (ev) => setDraft('decision-' + d.id, ev.target.value) }),
+  el('button', { type: 'submit', 'data-act': true }, 'Overturn'));
+}
+
+// decisionCard shows one worker decision: where and when, the question, the choice and the reason.
+function decisionCard(d) {
+  const chosen = d.options[d.chosen - 1] || { label: '?' };
+  const info = (snap.project_info || []).find((p) => p.name === d.project) || {};
+  return el('article', { class: 'card dcard', 'data-id': d.id },
+    el('div', { class: 'dmeta' },
+      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id),
+      statePill(d.state, DECISION_STATE_COLOR[d.state] || 'queued'), d.important ? statePill('important', 'failed') : null,
+      el('time', { datetime: d.decided_at, title: when(d.decided_at) }, Pipeline.agoLabel(d.decided_at, Date.now()))),
+    el('p', { class: 'dq' }, d.question),
+    el('p', { class: 'dchose' }, 'Chose: ', el('span', { class: 'pill' }, chosen.label), chosen.description ? el('span', { class: 'muted' }, ' ' + chosen.description) : null),
+    el('p', { class: 'dwhy' }, 'Why: ' + d.why),
     d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
-    d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null, review);
-  }));
+    d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null,
+    d.state === 'open' ? decisionReview(d) : null);
 }
 
 // renderProjects is the pipeline; on a phone the worker decisions follow the project cards.
 function renderProjects() {
   const out = renderPipeline();
-  return pipePhone() && (snap.worker_decisions || []).length ? [...out, el('h2', { class: 'now-h' }, 'Decisions'), ...renderDecisions()] : out;
+  return pipePhone() && (snap.worker_decisions || []).length ? [...out, ...renderDecisions()] : out;
 }
 
-// renderDecisions lists the worker decisions of every project that has any.
+// reviewedOpen keeps the Reviewed fold as the owner left it across live re-renders.
+let reviewedOpen = false;
+
+// renderDecisions lists the open decisions of every project, important then oldest first, and the reviewed ones folded, newest first.
 function renderDecisions() {
-  const mine = (p) => (snap.worker_decisions || []).some((d) => d.project === p);
-  const projects = snap.projects.filter(mine);
-  if (projects.length === 0) return [el('p', { class: 'muted' }, 'No worker decisions.')];
-  return projects.map((p) => el('section', { class: 'card', id: 'decisions-' + p }, el('h2', {}, p), decisionList(p)));
+  const ds = snap.worker_decisions || [];
+  const opened = ds.filter((d) => d.state === 'open')
+    .sort((a, b) => (b.important === true) - (a.important === true) || Date.parse(a.decided_at) - Date.parse(b.decided_at));
+  const resolved = (d) => Date.parse(d.resolved_at || d.decided_at);
+  const reviewed = ds.filter((d) => d.state !== 'open').sort((a, b) => resolved(b) - resolved(a));
+  const out = [
+    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(opened.length))),
+    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + opened.length + ')'),
+      opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions.')),
+  ];
+  if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
+  return out;
 }
 
 function workerRow(w) {
