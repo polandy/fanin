@@ -124,7 +124,7 @@ func TestObserveStatus(t *testing.T) {
 		w.status("working")
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		ev := w.expect(t, runtime.RunEventDialog)[0]
-		if ev.Status != "blocked" || !ev.At.Equal(start) {
+		if ev.Status != hc.StatusBlocked || !ev.At.Equal(start) {
 			t.Errorf("dialog event = %+v, want status blocked at %s", ev, start)
 		}
 		w.status("working")

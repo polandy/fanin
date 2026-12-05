@@ -40,12 +40,10 @@ type fakeCore struct {
 	mu     sync.Mutex
 	// dialErr fails every Dial while set.
 	dialErr error
-	dials   int
 }
 
 func (c *fakeCore) Dial(ctx context.Context, cmd runtime.Cmd) (runtime.Conn, error) {
 	c.mu.Lock()
-	c.dials++
 	err := c.dialErr
 	c.mu.Unlock()
 	if err != nil {
@@ -58,13 +56,6 @@ func (c *fakeCore) Dial(ctx context.Context, cmd runtime.Cmd) (runtime.Conn, err
 	fc := &fakeConn{in: make(chan []byte), out: make(chan string), cancel: cancel, done: ctx.Done()}
 	safego.Go(ctx, logger, func(ctx context.Context) { c.serve(ctx, fc) })
 	return fc, nil
-}
-
-// dialCount is how many connections the adapter opened.
-func (c *fakeCore) dialCount() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.dials
 }
 
 type wireRequest struct {
@@ -178,7 +169,7 @@ func (c *fakeCore) subscribe(ctx context.Context, fc *fakeConn, req wireRequest)
 
 // readResult is terminal.read's answer for a screen of text.
 func readResult(text string) string {
-	b, err := json.Marshal(obj{"complete": true, "how": "screen", "text": text})
+	b, err := json.Marshal(obj{"complete": true, "how": "screen", keyText: text})
 	if err != nil {
 		panic(err)
 	}
@@ -202,7 +193,7 @@ func errorLine(id int64, stderr string) string {
 		return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":%d,"message":%q}}`, id, codeServer, stderr)
 	}
 	code := codeServer
-	if e.Error.Kind == "invalid_params" {
+	if e.Error.Kind == kindInvalidParams {
 		code = codeInvalidParams
 	}
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"error":{"code":%d,"message":%q,"data":{"kind":%q,"hint":%q}}}`,

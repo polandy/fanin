@@ -28,6 +28,11 @@ const (
 	taskID     = "T-3"
 	runID      = "T-3-run-1"
 	session    = project + " · " + title + " · " + agent
+	// hc's error kinds and the params keys the tests name.
+	kindBlocked       = "blocked"
+	kindInvalidParams = "invalid_params"
+	keyTerminal       = "terminal"
+	keyText           = "text"
 
 	removed   = `{"removed":"t7"}`
 	runAnswer = `{"address":"t7","state":"live","exit_code":null}`
@@ -44,10 +49,10 @@ var (
 
 	launch    = []string{"claude", "--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile, "--name", session, prompt}
 	runArgv   = runCall(launch, "")
-	sendArgv  = rpc("terminal.send", obj{"terminal": addr, "text": prompt})
+	sendArgv  = rpc("terminal.send", obj{keyTerminal: addr, keyText: prompt})
 	enterArgv = keysArgv("enter")
-	killArgv  = rpc("terminal.kill", obj{"terminal": addr})
-	rmArgv    = rpc("terminal.rm", obj{"terminal": addr})
+	killArgv  = rpc("terminal.kill", obj{keyTerminal: addr})
+	rmArgv    = rpc("terminal.rm", obj{keyTerminal: addr})
 )
 
 // runCall is the terminal.run of spec with argv, on host on when it is not empty.
@@ -60,12 +65,12 @@ func runCall(argv []string, on string) []string {
 	return rpc("terminal.run", p)
 }
 
-func readArgv(n int) []string { return rpc("terminal.read", obj{"terminal": addr, "lines": n}) }
+func readArgv(n int) []string { return rpc("terminal.read", obj{keyTerminal: addr, "lines": n}) }
 
-func getArgv(name string) []string { return rpc("terminal.get", obj{"terminal": name}) }
+func getArgv(name string) []string { return rpc("terminal.get", obj{keyTerminal: name}) }
 
 func keysArgv(keys ...string) []string {
-	return rpc("terminal.keys", obj{"terminal": addr, "keys": keys})
+	return rpc("terminal.keys", obj{keyTerminal: addr, "keys": keys})
 }
 
 // idleRead is the screen read before a send; the fake screen shows an idle terminal.

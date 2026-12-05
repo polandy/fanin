@@ -81,10 +81,10 @@ func TestOverExecAgainstFakeHC(t *testing.T) {
 	t.Run("HC-7_refused_send_over_exec", func(t *testing.T) {
 		err := execFixture(t).rt.Prompt(t.Context(), want, prompt)
 		var he *hc.Error
-		if !errors.Is(err, runtime.ErrPromptRefused) || !errors.As(err, &he) || he.Kind != "blocked" {
+		if !errors.Is(err, runtime.ErrPromptRefused) || !errors.As(err, &he) || he.Kind != kindBlocked {
 			t.Errorf("Prompt = %v, want ErrPromptRefused wrapping the hc error of kind blocked", err)
 		}
-		mustContain(t, err, "blocked", agent, addr)
+		mustContain(t, err, kindBlocked, agent, addr)
 	})
 	t.Run("HC-16_observe_over_exec", func(t *testing.T) {
 		f := execFixture(t)

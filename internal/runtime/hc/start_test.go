@@ -53,7 +53,7 @@ func TestStartRefusesBadSpecs(t *testing.T) {
 }
 
 func TestStartReady(t *testing.T) {
-	for _, state := range []string{"working", "blocked"} {
+	for _, state := range []string{"working", hc.StatusBlocked} {
 		t.Run("HC-3_first_root_"+state+"_ends_start", func(t *testing.T) {
 			f := newFixture(t)
 			f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
@@ -295,7 +295,7 @@ func TestStartRun(t *testing.T) {
 		f.runner.Done()
 	})
 	for kind, part := range map[string]string{
-		"invalid_params": "invalid_params", "config": "config", "machine_unknown": "hc machine add",
+		kindInvalidParams: kindInvalidParams, "config": "config", "machine_unknown": "hc machine add",
 	} {
 		t.Run("SP-15_"+kind+"_is_invalid_spec_at_once", func(t *testing.T) {
 			f := newFixture(t)

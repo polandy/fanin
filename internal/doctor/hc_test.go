@@ -15,6 +15,8 @@ const (
 	cmdHCVersion  = "hc --version"
 	cmdHCMachines = "hc machine ls --json"
 	cmdHCConnect  = "hc connect"
+	hcUpdate      = "hc update"
+	notJSON       = "not json"
 	helloGen1     = `{"id":0,"jsonrpc":"2.0","result":{"generation":1,"version":"0.1.22"}}` + "\n"
 	hcHost        = "host-a"
 	hcHostsYAML   = "hosts:\n  " + hcHost + ":\n    address: host-a.example.com\n"
@@ -57,18 +59,18 @@ func TestDoctorHC(t *testing.T) {
 		{"HC-18_local_project_on_a_new_enough_hc", alphaOnHC, hcRunner("hc 0.1.22\n"), doctor.OK, []string{"0.1.22", "generation 1"}},
 		{"HC-22_other_generation_fails", alphaOnHC,
 			withHello(`{"id":0,"jsonrpc":"2.0","result":{"generation":2,"version":"0.2.0"}}` + "\n"),
-			doctor.Fail, []string{"generation 2", "hc update"}},
+			doctor.Fail, []string{"generation 2", hcUpdate}},
 		{"HC-22_refused_generation_fails", alphaOnHC,
 			withHello(`{"id":0,"jsonrpc":"2.0","error":{"code":-32000,"message":"no","data":{"kind":"unsupported_generation","hint":"h"}}}` + "\n"),
-			doctor.Fail, []string{"generation 1", "hc update"}},
-		{"HC-22_unreadable_hello_fails", alphaOnHC, withHello("not json\n"), doctor.Fail, []string{"hc connect", "not json"}},
+			doctor.Fail, []string{"generation 1", hcUpdate}},
+		{"HC-22_unreadable_hello_fails", alphaOnHC, withHello(notJSON + "\n"), doctor.Fail, []string{"hc connect", notJSON}},
 		{"HC-22_connect_failure_fails", alphaOnHC, func() *fakeRunner {
 			r := hcRunner("hc 0.1.22\n")
 			r.fails = map[string]error{cmdHCConnect: errors.New("connection refused")}
 			return r
 		}(), doctor.Fail, []string{"connection refused", "hc connect"}},
 		{"HC-18_newer_minor_is_ok", alphaOnHC, hcRunner("hc 0.2.0\n"), doctor.OK, []string{"0.2.0"}},
-		{"HC-18_old_hc_fails", alphaOnHC, hcRunner("hc 0.1.9\n"), doctor.Fail, []string{"0.1.9", "0.1.22", "hc update"}},
+		{"HC-18_old_hc_fails", alphaOnHC, hcRunner("hc 0.1.9\n"), doctor.Fail, []string{"0.1.9", "0.1.22", hcUpdate}},
 		{"HC-18_unreadable_version_fails", alphaOnHC, hcRunner("hc nightly\n"), doctor.Fail, []string{"nightly"}},
 		{"HC-18_remote_host_listed", remote, hcRunner("hc 0.1.22\n"), doctor.OK, []string{hcHost}},
 		{"HC-18_remote_host_not_listed", remote, func() *fakeRunner {
@@ -78,7 +80,7 @@ func TestDoctorHC(t *testing.T) {
 		}(), doctor.Fail, []string{hcHost, "hc machine add " + hcHost}},
 		{"HC-18_machine_list_unreadable_fails", remote, func() *fakeRunner {
 			r := hcRunner("hc 0.1.22\n")
-			r.answers[cmdHCMachines] = "not json"
+			r.answers[cmdHCMachines] = notJSON
 			return r
 		}(), doctor.Fail, []string{hcHost}},
 		{"HC-18_hc_missing_fails", alphaOnHC, func() *fakeRunner {

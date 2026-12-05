@@ -112,7 +112,7 @@ func (c *replayConn) Send(line []byte) error {
 	}
 	if got.Method != rec.request.Method {
 		t.Errorf("request %d: method %s, recorded %s", c.next, got.Method, rec.request.Method)
-	} else if !(c.rp.ignoreHelloParams && got.Method == methodHello) {
+	} else if !c.rp.ignoreHelloParams || got.Method != methodHello {
 		if diff := cmp.Diff(jsonValue(t, rec.request.Params), jsonValue(t, got.Params)); diff != "" {
 			t.Errorf("%s params (-recorded +sent):\n%s", got.Method, diff)
 		}

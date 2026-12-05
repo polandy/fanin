@@ -29,7 +29,7 @@ func TestPrompt(t *testing.T) {
 		want    error
 		retried bool
 	}{
-		{"HC-7_blocked_is_refused", hcErr("blocked", 9), runtime.ErrPromptRefused, false},
+		{"HC-7_blocked_is_refused", hcErr(kindBlocked, 9), runtime.ErrPromptRefused, false},
 		{"HC-7_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused, false},
 		{"HC-7_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused, false},
 		{"HC-7_status_mismatch_is_refused", hcErr("status_mismatch", 10), runtime.ErrPromptRefused, false},
@@ -105,11 +105,11 @@ func TestPrompt(t *testing.T) {
 	t.Run("HC-7_refusal_keeps_hc_kind_and_message", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
-		f.runner.Expect(sendArgv, hcErr("blocked", 9))
+		f.runner.Expect(sendArgv, hcErr(kindBlocked, 9))
 		err := f.rt.Prompt(ctx, want, prompt)
 		mustContain(t, err, "blocked", "blocked happened")
 		var he *hc.Error
-		if !errors.As(err, &he) || he.Kind != "blocked" {
+		if !errors.As(err, &he) || he.Kind != kindBlocked {
 			t.Errorf("Prompt = %v, want the wrapped hc error of kind blocked", err)
 		}
 	})
@@ -133,7 +133,7 @@ func TestPress(t *testing.T) {
 	}{
 		{"OA-3_finished_is_refused", hcErr("finished", 11), runtime.ErrPromptRefused},
 		{"OA-3_not_found_is_refused", hcErr("not_found", 3), runtime.ErrPromptRefused},
-		{"OA-3_invalid_key_is_invalid_spec", hcErr("invalid_params", 2), runtime.ErrInvalidSpec},
+		{"OA-3_invalid_key_is_invalid_spec", hcErr(kindInvalidParams, 2), runtime.ErrInvalidSpec},
 		{"OA-3_unreachable_hc", hcErr("unavailable", 1), runtime.ErrUnreachable},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestPress(t *testing.T) {
 // TestType covers a typed, a refused and a failed free-text dialog answer (see SCENARIOS OA-21).
 func TestType(t *testing.T) {
 	ctx := context.Background()
-	typeArgv := rpc("terminal.send", obj{"terminal": addr, "text": "use blue", "force": true})
+	typeArgv := rpc("terminal.send", obj{keyTerminal: addr, keyText: "use blue", "force": true})
 	t.Run("OA-21_text_sent_into_the_dialog", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(typeArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":3}`})
