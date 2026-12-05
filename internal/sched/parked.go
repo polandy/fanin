@@ -13,7 +13,7 @@ import (
 
 const (
 	parkedAct  = "Resolve the parked PRs"
-	parkedKeep = "Keep waiting"
+	parkedKeep = model.ParkedKeep
 )
 
 // fixParks are the states in which a fix-lane task is parked.

@@ -68,6 +68,9 @@ const (
 	QuestionBlocker QuestionKind = "blocker"
 )
 
+// ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
+const ParkedKeep = "Keep waiting"
+
 // QuestionPermission is a permission prompt of the worker that its project's allowlist does not cover; the answer
 // goes back as the permission hook's decision (see SCENARIOS PM-4).
 const QuestionPermission QuestionKind = "permission"
