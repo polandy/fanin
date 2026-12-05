@@ -56,7 +56,7 @@ test('UI-R15 PR capacity and the queued reason', async (t) => {
   });
 
   await t.test('Now page: PRs after the slots label, warn when full', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#now', ready: '.now-proj' }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#now', ready: '.now-proj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page }) => {
       const full = page.locator('.now-proj', { hasText: 'full' }).locator('.prslbl');
       assert.strictEqual(await full.innerText(), 'PRs 4/4');
       assert.ok(await full.evaluate((n) => n.classList.contains('full')));

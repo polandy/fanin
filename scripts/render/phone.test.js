@@ -271,7 +271,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       const ids = () => page.locator('.mproj[data-project="z"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
       assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2']);
       const stub = page.locator('.mproj[data-project="z"] .mstub');
-      assert.strictEqual((await stub.innerText()).trim(), '1 queued · show');
+      assert.strictEqual((await stub.innerText()).trim(), '1 queued · show\n1 ready');
       await stub.tap();
       assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2', 'z4']);
       assert.strictEqual((await page.locator('.mproj[data-project="z"] .mstub').innerText()).trim(), '1 queued · hide');
