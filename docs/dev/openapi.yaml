@@ -5,14 +5,29 @@ info:
   description: >-
     The HTTP API of fanind under /api/v1. docs/dev/spec/api.md is the spec; internal/api/wire holds the Go types.
     internal/api/openapi_test.go keeps this file equal to the routes and wire types, and make ci fails on a
-    breaking change against origin/main.
+    breaking change against origin/main. Each operation names its auth tier in x-fanin-auth: public, read (the
+    owner for a GET), owner, run or webhook; the drift test compares it with the registry.
 servers:
   - url: http://127.0.0.1:7421
 paths:
+  /api/v1/openapi.yaml:
+    get:
+      summary: This contract
+      description: The embedded copy of this file; needs no credentials.
+      operationId: get_openapi
+      x-fanin-auth: public
+      responses:
+        '200':
+          description: ok
+          content:
+            application/yaml:
+              schema:
+                type: string
   /api/v1/health:
     get:
       summary: Daemon health
       operationId: get_health
+      x-fanin-auth: public
       responses:
         '200':
           description: ok
@@ -25,6 +40,7 @@ paths:
       summary: Who the request is signed in as, and whether sign-in is available
       description: Needs no credentials, so the web UI can tell whether to sign in; every other GET needs the owner.
       operationId: get_whoami
+      x-fanin-auth: public
       responses:
         '200':
           description: ok
@@ -36,6 +52,7 @@ paths:
     get:
       summary: Everything open right now
       operationId: get_snapshot
+      x-fanin-auth: read
       responses:
         '200':
           description: ok
@@ -54,6 +71,7 @@ paths:
         waiting, the stream ends with a `page` event (id and data `EventPage.next`) and closes; reopen with
         `after=<next>`. A replay that fits stays open for new events.
       operationId: get_events
+      x-fanin-auth: read
       parameters:
         - name: after
           in: query
@@ -83,6 +101,7 @@ paths:
     get:
       summary: Open owner questions
       operationId: get_questions
+      x-fanin-auth: read
       responses:
         '200':
           description: ok
@@ -97,6 +116,7 @@ paths:
       summary: Routine decisions workers took, for the owner's review
       description: With open=true only the decisions not confirmed or overturned yet; oldest first.
       operationId: get_decisions
+      x-fanin-auth: read
       parameters:
         - name: open
           in: query
@@ -117,6 +137,7 @@ paths:
     post:
       summary: Confirm an open worker decision
       operationId: post_decisions_id_confirm
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -146,6 +167,7 @@ paths:
         While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on
         the project and linked to the decision.
       operationId: post_decisions_id_overturn
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -181,6 +203,7 @@ paths:
       summary: Wait for the next event
       description: Blocks until an event after the cursor is logged; with owner=true only an event that needs the owner.
       operationId: get_wait
+      x-fanin-auth: read
       parameters:
         - name: after
           in: query
@@ -209,6 +232,7 @@ paths:
     get:
       summary: Open tasks
       operationId: get_tasks
+      x-fanin-auth: read
       parameters:
         - name: project
           in: query
@@ -228,6 +252,7 @@ paths:
     post:
       summary: Add a task
       operationId: post_tasks
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       requestBody:
@@ -255,6 +280,7 @@ paths:
     get:
       summary: One task with its runs, questions and events
       operationId: get_tasks_id
+      x-fanin-auth: read
       parameters:
         - name: id
           in: path
@@ -277,6 +303,7 @@ paths:
     post:
       summary: Answer the open owner question
       operationId: post_tasks_id_answer
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -313,6 +340,7 @@ paths:
     post:
       summary: Release a gating task to merge
       operationId: post_tasks_id_go
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -339,6 +367,7 @@ paths:
     post:
       summary: Cancel a task
       operationId: post_tasks_id_cancel
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -373,6 +402,7 @@ paths:
     post:
       summary: Resume a paused, waiting or failed task
       operationId: post_tasks_id_resume
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -407,6 +437,7 @@ paths:
     post:
       summary: Drop the dead waits of a queued task
       operationId: post_tasks_id_release
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -441,6 +472,7 @@ paths:
     post:
       summary: Set the priority of a queued task
       operationId: post_tasks_id_priority
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -475,6 +507,7 @@ paths:
     post:
       summary: Start a queued or paused task at once through the fix lane
       operationId: post_tasks_id_expedite
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -509,6 +542,7 @@ paths:
     post:
       summary: Queue a backlog task so the scheduler may pick it
       operationId: post_tasks_id_promote
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -543,6 +577,7 @@ paths:
     post:
       summary: Drop a backlog task for good (it ends canceled)
       operationId: post_tasks_id_drop
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -577,6 +612,7 @@ paths:
     post:
       summary: Lift a hold
       operationId: post_holds_id_lift
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -617,6 +653,7 @@ paths:
     post:
       summary: Point a ci hold at its fix task
       operationId: post_holds_id_fix
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -649,6 +686,7 @@ paths:
     post:
       summary: Open a ci hold
       operationId: post_projects_p_holds_ci
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -681,6 +719,7 @@ paths:
     post:
       summary: Pause a project
       operationId: post_projects_p_pause
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -705,6 +744,7 @@ paths:
     post:
       summary: Resume a project
       operationId: post_projects_p_resume
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -729,6 +769,7 @@ paths:
     post:
       summary: Queue the task that writes the project verify skill
       operationId: post_projects_p_verify_init
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       parameters:
@@ -764,6 +805,7 @@ paths:
       summary: Report the result of a run
       description: The body is pkg/faninmcp Report; the bearer token is the run token.
       operationId: post_runs_id_report
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -812,6 +854,7 @@ paths:
     post:
       summary: Report what a run is doing
       operationId: post_runs_id_progress
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -851,6 +894,7 @@ paths:
       summary: Report the token usage of a run
       description: The body is pkg/faninmcp Usage.
       operationId: post_runs_id_usage
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -889,6 +933,7 @@ paths:
       summary: Ask fanind about a worker hook event
       description: The body is pkg/faninmcp Hook, the answer its HookAnswer.
       operationId: post_runs_id_hook
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -940,6 +985,7 @@ paths:
       summary: Ask the owner a question; blocks until it is closed
       description: The body is pkg/faninmcp Ask, the answer its AskAnswer.
       operationId: post_runs_id_ask
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -998,6 +1044,7 @@ paths:
         The body is pkg/faninmcp Decide, the answer its DecideAnswer. A task with a high-impact label refuses it
         with 409 (SCENARIOS OA-41).
       operationId: post_runs_id_decide
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -1054,6 +1101,7 @@ paths:
       summary: Run the project verify steps; blocks until they end
       description: The body is pkg/faninmcp Verify, the answer its VerifyResult.
       operationId: post_runs_id_verify
+      x-fanin-auth: run
       security:
         - runToken: []
       parameters:
@@ -1094,6 +1142,7 @@ paths:
     post:
       summary: Load the config directory again and apply it
       operationId: post_config_reload
+      x-fanin-auth: owner
       security:
         - ownerToken: []
       responses:
@@ -1114,6 +1163,7 @@ paths:
       summary: Receive a forge webhook delivery
       description: Signed with the webhook secret instead of a token. 201 queued, 200 duplicate or ignored, 202 deploying.
       operationId: post_webhooks_name
+      x-fanin-auth: webhook
       security: []
       parameters:
         - name: name
