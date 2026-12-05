@@ -8,7 +8,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -65,7 +64,7 @@ func (s *Scheduler) fireCIHold(ctx context.Context, p config.Project, t store.Ti
 	}
 	s.ciReading[h.ID] = true
 	log := s.logFor(p.Name, h.FixTask, "")
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		lifted, readErr, err := s.recheck(ctx, p, h)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.ciReading, h.ID)
@@ -117,7 +116,7 @@ func (s *Scheduler) ciUnreadable(ctx context.Context, p config.Project, h model.
 	note := notify.Note{Project: p.Name, TaskID: h.FixTask, Text: fmt.Sprintf("%s hold %s: CI of %s unreadable: %v; "+
 		"the hold stays until a read succeeds or 'fanin hold lift %s'", h.Kind, h.ID, p.Base, err, h.ID)}
 	run := model.Run{TaskID: h.FixTask}
-	safego.Go(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
+	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
 }
 
 // fixCancelled reads the base when the fix task of a standing ci hold was cancelled: green lifts the hold, else
@@ -128,7 +127,7 @@ func (s *Scheduler) fixCancelled(ctx context.Context, p config.Project, id model
 		return err
 	}
 	log := s.logFor(p.Name, id, "")
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		if s.d.BaseCI != nil {
 			head, err := s.d.BaseCI.BaseChecks(ctx, p)
 			if err != nil {

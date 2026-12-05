@@ -7,7 +7,6 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -77,7 +76,7 @@ func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.unwatch(run.ID)
 	h := handle(p.Name, run)
-	safego.Go(ctx, log, func(ctx context.Context) {
+	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {

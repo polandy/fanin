@@ -9,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -68,7 +67,7 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: arbiter started", "pr", call.pr, "escalated", call.escalated)
-	safego.Go(actx, log, func(ctx context.Context) {
+	s.goCounted(actx, log, func(ctx context.Context) {
 		res, err := s.d.Arbiter.Rule(ctx, p, run, in)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {

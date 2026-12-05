@@ -2,9 +2,11 @@ package sched
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/safego"
 )
 
 // stuckAskFailed is logged when the owner cannot be asked about a stuck task; the next start asks again.
@@ -139,10 +141,24 @@ func (s *Scheduler) closeAllStale(ctx context.Context) {
 
 // post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
 func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
+	s.background.Add(1)
 	select {
-	case s.done <- fn:
+	case s.done <- func(ctx context.Context) {
+		defer s.background.Add(-1)
+		fn(ctx)
+	}:
 		return true
 	case <-ctx.Done():
+		s.background.Add(-1)
 		return false
 	}
+}
+
+// goCounted runs fn on its own goroutine through safego.Go and counts it in background until fn returns.
+func (s *Scheduler) goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context)) {
+	s.background.Add(1)
+	safego.Go(ctx, log, func(ctx context.Context) {
+		defer s.background.Add(-1)
+		fn(ctx)
+	})
 }

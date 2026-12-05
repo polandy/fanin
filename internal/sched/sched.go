@@ -205,8 +205,8 @@ type Scheduler struct {
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time
-	// applied counts the runtime events and stream ends the loop handled.
-	applied atomic.Int64
+	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
+	applied, background atomic.Int64
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
