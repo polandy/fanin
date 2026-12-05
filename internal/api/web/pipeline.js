@@ -50,8 +50,9 @@ const Pipeline = (() => {
     return { byId, done };
   }
 
-  // pillState is the state shown on the node: blocked, ready for go and CI red refine queued and gating.
+  // pillState is the state shown on the node: asks, blocked, ready for go and CI red refine queued and gating.
   function pillState(task, byId) {
+    if (task.attention && task.attention.kind === 'question') return 'asks';
     if (task.state === 'queued' && task.after.some((a) => byId.has(a) && stageOf(byId.get(a)) !== DONE_STAGE)) return 'blocked';
     const kind = task.attention && task.attention.kind;
     if (kind === 'ci_red') return 'fixing';

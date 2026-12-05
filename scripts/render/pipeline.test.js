@@ -254,3 +254,21 @@ test('CH-16 a project with only backlog still gets a lane', () => {
   assert.strictEqual(L.lanes[0].compact, false);
   assert.ok(L.nodes.some((n) => n.fold === 'backlog'));
 });
+
+test('UI-R13 queued tasks with an owner attention sit in the owner column, never in the queued fold', () => {
+  const ask = { kind: 'question', owner: true, reason: 'Which table?' };
+  const tasks = Array.from({ length: 8 }, (_, i) => task('t' + i, 'p', 'queued', [], i));
+  for (const t of tasks.slice(0, 2)) Object.assign(t, { stage: 'owner', attention: ask });
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  assert.strictEqual(L.nodes.find((n) => n.fold === 'queued').count, 6);
+  assert.strictEqual(L.nodes.filter((n) => !n.fold && n.col === 'owner').length, 2);
+  assert.strictEqual(L.cols.find((c) => c.key === 'owner').count, 2);
+  assert.strictEqual(Pipeline.pillState(tasks[0], L.byId), 'asks');
+  assert.strictEqual(Pipeline.pillState(tasks[7], L.byId), 'queued');
+});
+
+test('UI-R13 an open question wins over blocked in the pill', () => {
+  const blocked = { ...task('b', 'p', 'queued', ['a']), stage: 'owner', attention: { kind: 'question', owner: true, reason: 'q?' } };
+  const L = Pipeline.layout(snapOf(['p'], [task('a', 'p', 'running'), blocked]));
+  assert.strictEqual(Pipeline.pillState(L.byId.get('b'), L.byId), 'asks');
+});

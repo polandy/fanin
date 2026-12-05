@@ -45,7 +45,7 @@
         "short": "waits for your answer",
         "text": "waits for your answer"
       },
-      "stage": "queued",
+      "stage": "owner",
       "attention": {
         "kind": "question",
         "reason": "beta: which?",
