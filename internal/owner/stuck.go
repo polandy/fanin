@@ -38,6 +38,8 @@ const (
 	StuckLiftCIHold = "lift ci hold"
 	// StuckRequeueCIFix queues the fix task of a ci hold again with the owner's hint (MG-17).
 	StuckRequeueCIFix = "requeue fix"
+	// StuckRedirect resumes a runaway task with the owner's text for its next run (AW-40).
+	StuckRedirect = "redirect"
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -384,3 +386,11 @@ const (
 	MockupChanges = "request changes"
 	MockupReject  = "reject"
 )
+
+// RunawayOptions are the options of the question a task parked on a repeated lead asks; the redirect takes text.
+func RunawayOptions() []model.Option {
+	return []model.Option{
+		{Label: StuckCancel, Description: "cancel the task"},
+		{Label: StuckRedirect, Description: "resume the task with your text as the way out of the repeated lead", FreeText: true},
+	}
+}
