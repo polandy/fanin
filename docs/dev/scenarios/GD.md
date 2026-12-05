@@ -61,3 +61,12 @@
   unpushed commit, so no later commit has to repair history. A scan that cannot run, or a lookup of the script that
   fails other than by its absence, denies too (fail closed); a project without the script is not scanned.
 - Source: issue #409. Test: `internal/guard/guard_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**GD-9**
+- Given: a run with an open PR stops while its branch is behind `origin/<base>`, and the project's
+  `stop_requires_base` is `overlap` (the default).
+- Then: the stop is refused only when the forge reports the PR `CONFLICTING`, or `git diff --name-only --no-renames
+  <merge-base>..origin/<base>` intersects the files the PR changes. A PR with disjoint files may stop while behind. An
+  unreadable git or forge answer refuses (fail closed), as does a guard without a forge reader. `stop_requires_base:
+  always` refuses every behind branch, as before.
+- Source: owner task fanin-553. Test: `internal/guard/guard_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
