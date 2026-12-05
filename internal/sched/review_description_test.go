@@ -35,8 +35,8 @@ func TestDescriptionBlocker(t *testing.T) {
 	desc := openBlocker("D1", model.BlockerDescription)
 	t.Run("OC-30_the_nudge_asks_for_the_description_fix", func(t *testing.T) {
 		r, rv := blockerRig(t, []model.Blocker{desc})
-		rv.desc = review.Fingerprint(forge.PR{Title: "old"})
-		r.prs = &livePR{title: "old"}
+		rv.desc = review.Fingerprint(forge.PR{Title: "before"})
+		r.prs = &livePR{title: "before"}
 		r.start()
 		run := r.startPR("a1", "")
 		if got := r.blockerRoundText(run, 1); !strings.Contains(got, DescriptionHint) {
@@ -45,13 +45,13 @@ func TestDescriptionBlocker(t *testing.T) {
 	})
 	t.Run("OC-30_a_changed_description_runs_the_review_again_without_a_second_nudge", func(t *testing.T) {
 		r, rv := blockerRig(t, []model.Blocker{desc}, []model.Blocker{desc})
-		rv.desc = review.Fingerprint(forge.PR{Title: "old"})
-		live := &livePR{title: "old"}
+		rv.desc = review.Fingerprint(forge.PR{Title: "before"})
+		live := &livePR{title: "before"}
 		r.prs = live
 		r.start()
 		run := r.startPR("a1", "")
 		r.blockerRound(run, 1)
-		live.set("new")
+		live.set("after")
 		r.report(run, donePR)
 		r.until(func() bool { return len(rv.reviewed()) == 2 })
 		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
