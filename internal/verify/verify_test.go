@@ -40,6 +40,7 @@ type fakeRuns struct {
 	mu    sync.Mutex
 	runs  map[model.RunID]model.Task
 	notes []string
+	attrs []model.Attrs
 	err   error
 }
 
@@ -54,10 +55,11 @@ func (f *fakeRuns) Current(_ context.Context, id model.RunID, token string) (mod
 	return model.Run{ID: id, TaskID: task.ID, Hint: "fix: " + string(id)}, task, nil
 }
 
-func (f *fakeRuns) Progress(_ context.Context, id model.RunID, _, text string) error {
+func (f *fakeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, string(id)+" "+text)
+	f.attrs = append(f.attrs, attrs)
 	return nil
 }
 
@@ -144,6 +146,11 @@ func TestVerify(t *testing.T) {
 		wantNotes := []string{"r1 verify: lint", "r1 verify: test", "r1 verify: pass"}
 		if diff := cmp.Diff(wantNotes, runs.notes); diff != "" {
 			t.Errorf("progress notes (-want +got):\n%s", diff)
+		}
+		wantAttrs := []model.Attrs{{model.AttrVerifyStep: stepLint}, {model.AttrVerifyStep: stepTest},
+			{model.AttrVerifyOutcome: string(faninmcp.OutcomePass)}}
+		if diff := cmp.Diff(wantAttrs, runs.attrs); diff != "" {
+			t.Errorf("EA-9 progress attrs (-want +got):\n%s", diff)
 		}
 	})
 	t.Run("AW-17_failing_step_stops_with_its_log_tail", func(t *testing.T) {
