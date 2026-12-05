@@ -57,4 +57,33 @@ so utilisation is `sum(busy) / sum(available)` over any window and host set. Unr
 also kept as `unreachable_seconds`. A run counts to its end (`ended_at`), an open run to the horizon, and a host has no
 available time before its first event. An update recomputes from the hour of the old horizon, of the first new
 capacity event or of the first run start of a re-derived task; a rebuild recomputes all hours, so the rows depend on
-the capacity events that are still in the log. The facts version is 2, so databases before this are rebuilt once.
+the capacity events that are still in the log. The facts version is 3 (the rollup tables arrived with it), so databases before this are rebuilt once.
+
+## Rollups, compaction and retention (metrics M06)
+
+Scenarios SF-13 to SF-17. `stats.Rollup` sums the facts, the ledger and `slot_hourly` into `stats_hourly(hour,
+project, metric, dimension, sum, count)`; the metric names are constants in `stats/rollup.go`. Task metrics
+(`finished`, `zero_touch`, `nudges`, `questions`, `red_gates`) land in the hour the task finished, `tokens` (billable,
+by model) in the hour of the ledger row's last booking (a worker's row grows in place, so it lands in the hour of its
+last report), slot metrics (by host, no project) in their hour. Percentiles are not stored; they are computed from
+`task_facts` at query time.
+
+`UpdateStats` recomputes the hourly rows from the creation hour of each re-derived task and from the hour the slot
+rows were recomputed from, in the same transaction; a rebuild recomputes everything not yet compacted. Rows do not
+depend on the order of updates.
+
+Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`stats.FactsRetention`, `model.CIRetention`),
+hourly rows 90 days (`stats.HourlyRetention`), daily rows unlimited. Once per new day (the first update after the
+cutoff, `now - 90 days` rounded down to midnight UTC, moves) the hours before the cutoff are summed into
+`stats_daily` and deleted, with the matching `slot_hourly` rows, and facts of tasks finished over 400 days ago are
+deleted. `stats_state.compacted_to` marks the cutoff; nothing recomputes before it, so a rebuild keeps the days it
+cannot prove. Days are UTC; the chosen zone is applied by the reader.
+
+## Event pruning
+
+`Store.PruneEvents(before)` is the only way event retention may delete: it clamps to the stats watermark. It deletes
+an event only if its sequence is at or below `last_seq`, `at` is before `before`, and it belongs to a task whose facts
+show it finished before `before` and that has no event above the watermark (so a rebuild never sees half a task).
+Daemon events without a task are pruned by age, except `capacity_changed`, which the slot hours need to carry a
+host's slots forward. While the stored facts version differs from `stats.FactsVersion` it deletes nothing, since a
+rebuild would still need the log. Nothing calls it yet: UI-R09's retention policy decides when.
