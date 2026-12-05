@@ -88,10 +88,12 @@ type PR struct {
 	Number int
 	Title  string
 	// Body is the PR description; Forge.PR fills it, ListOpen may leave it empty.
-	Body       string
-	URL        string
-	State      PRState
-	Mergeable  Mergeable
+	Body      string
+	URL       string
+	State     PRState
+	Mergeable Mergeable
+	// Draft marks a PR the forge will not merge until it is marked ready.
+	Draft      bool
 	HeadBranch string
 	HeadSHA    string
 	BaseBranch string
