@@ -26,8 +26,11 @@ var MergeRetryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 60 * 
 var (
 	networkMarkers = []string{
 		"error connecting to", "dial tcp", "i/o timeout", "connection reset", "connection refused",
-		"TLS handshake timeout", "no such host", "HTTP 502", "HTTP 503", "HTTP 504",
+		"TLS handshake timeout", "no such host", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504",
+		"Something went wrong while executing your query",
 	}
+	// authMarkers are gh's answers to a login or token the forge refuses.
+	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
 	headMovedMarkers = []string{"Head branch was modified"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
@@ -92,6 +95,9 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
 	case containsAny(tail, notFoundMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
+	case containsAny(tail, authMarkers):
+		return nil, fmt.Errorf("%w: %s: exit %d: %s; check that gh is authenticated (gh auth status)", forge.ErrAuth,
+			op, exit.Code, tail)
 	default:
 		return nil, fmt.Errorf("forge: %s: exit %d: %s; check that gh is authenticated (gh auth status)", op, exit.Code, tail)
 	}

@@ -35,7 +35,7 @@ const (
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerHeadRetry || gateTimer(kind)
 }
 
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
@@ -159,7 +159,9 @@ type Scheduler struct {
 	reconcileAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
-	busy  map[model.TaskID]turnState
+	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
+	headReads map[model.TaskID]int
+	busy      map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10).
 	slotWaits map[model.TaskID]*slotWait
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
@@ -208,7 +210,7 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
-		gates: map[model.TaskID]gate.State{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},

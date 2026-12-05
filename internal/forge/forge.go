@@ -244,3 +244,9 @@ type Artifacts interface {
 	// DownloadArtifact unpacks a into dir, which it creates.
 	DownloadArtifact(ctx context.Context, repo string, a Artifact, dir string) error
 }
+
+// Transient reports whether a forge read that failed with err may succeed when read again: a network failure or a
+// forge-side 5xx. Auth, not found and every unclassified error are permanent.
+func Transient(err error) bool {
+	return errors.Is(err, ErrNetwork)
+}
