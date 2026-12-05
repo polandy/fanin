@@ -1649,6 +1649,8 @@ components:
           type: integer
         why:
           type: string
+        important:
+          type: boolean
         state:
           type: string
         text:
@@ -1664,7 +1666,7 @@ components:
     Decisions:
       type: object
       description: >-
-        Decisions is the body of GET /api/v1/decisions, oldest first.
+        Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
       required: [decisions]
       properties:
         decisions:

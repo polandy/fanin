@@ -477,14 +477,17 @@ for each run; without them the command refuses to start and names the missing va
   host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
 - `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
-  optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
+  `class` (`secret`, `delete`, `release`, `deploy` or `irreversible`), optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
   free text when allowed) and your answer goes back to the worker as the tool result; nothing is typed into the
   pane. If the run ends first, the question closes with `worker ended: ...`.
-- `fanin_decide` (same `question` and `options`, `chosen` counted from 1, a one-line `why` and `routine: true`): for a
-  routine question the worker takes its own recommendation, records it and works on; it never waits. A task with a
-  high-impact label refuses it and the worker uses `fanin_ask`. Non-routine questions (outside the task's scope,
-  costly rework, secrets, deletion, release or deploy, an incompatible public API or stored format, no clear
-  recommendation) still come to you through `fanin_ask`.
+- `fanin_decide` (same `question` and `options`, `chosen` counted from 1, a one-line `why`, `routine: true` and optional
+  `important`): a worker never stops for a question it can answer with its own recommendation. It records the decision
+  and works on; it never waits. A choice that leaves the task's scope, contradicts its spec, needs costly rework,
+  changes an API or schema incompatibly or has no clear recommendation is decided too, but flagged `important`;
+  `fanin overview`, `fanin decision list` (marked `IMPORTANT`) and the web UI list those first. A task with a
+  high-impact label refuses it and the worker uses `fanin_ask`. Only five classes still come to you through
+  `fanin_ask`: a secret or credential, deleting data, a release, a prod deploy and an irreversible step outside the
+  worker's worktree; a `fanin_ask` for anything else opens no question and tells the worker to use `fanin_decide`.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead; a file

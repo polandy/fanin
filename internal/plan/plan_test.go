@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
@@ -154,6 +155,15 @@ func TestPlanner(t *testing.T) {
 		rev.Previous, rev.Feedback = `{"mode":"review"}`, "fewer tasks"
 		p := plan.Prompt(rev)
 		for _, s := range []string{rev.Previous, "fewer tasks", "did not approve"} {
+			if !strings.Contains(p, s) {
+				t.Errorf("prompt lacks %q:\n%s", s, p)
+			}
+		}
+	})
+
+	t.Run("OA-45_prompt_decides_routine_choices_and_names_the_owner_only_classes", func(t *testing.T) {
+		p := plan.Prompt(req)
+		for _, s := range []string{"Never leave an open question to the owner about a routine choice", faninmcp.NonRoutineText()} {
 			if !strings.Contains(p, s) {
 				t.Errorf("prompt lacks %q:\n%s", s, p)
 			}
