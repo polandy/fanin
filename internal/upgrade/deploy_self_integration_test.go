@@ -55,8 +55,8 @@ func (e *selfEnv) log(t *testing.T) string {
 	return string(b)
 }
 
-// see SCENARIOS DP-3: the deploy records the merged head, waits until fanind is ready for a restart, upgrades that
-// commit and records it as deployed.
+// see SCENARIOS DP-3, DP-7: the deploy records the merged head, drains fanind, waits until it is ready for a restart,
+// upgrades that commit and records it as deployed.
 func TestDeploySelfWaitsThenDeploys(t *testing.T) {
 	e := newSelfEnv(t, "2")
 	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
@@ -66,7 +66,7 @@ func TestDeploySelfWaitsThenDeploys(t *testing.T) {
 	if strings.Count(calls, "fanin deploy ready") != 3 {
 		t.Errorf("want 3 ready polls (2 busy, 1 ready), calls:\n%s", calls)
 	}
-	order := []string{"fanin deploy merged", "fanin deploy ready", "upgrade ", "fanin deploy deployed"}
+	order := []string{"fanin deploy merged", "fanin drain", "fanin deploy ready", "upgrade ", "fanin deploy deployed"}
 	at := 0
 	for _, w := range order {
 		i := strings.Index(calls[at:], w)
@@ -86,6 +86,25 @@ func TestDeploySelfTimesOutBusy(t *testing.T) {
 	}
 	if calls := e.log(t); strings.Contains(calls, "upgrade ") || strings.Contains(calls, "deployed") {
 		t.Errorf("a busy deploy ran the upgrade:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-7: a failed drain (an older fanin without the command) warns and still waits on deploy ready.
+func TestDeploySelfFailedDrainStillWaits(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), `#!/bin/sh
+echo "fanin $*" >> "$CALLS"
+[ "$1" = drain ] && { echo "fanin: unknown command drain" >&2; exit 2; }
+exit 0
+`)
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err != nil || !strings.Contains(out, "unknown command drain") {
+		t.Fatalf("want a warned drain and a deploy, got %v\n%s", err, out)
+	}
+	calls := e.log(t)
+	at := strings.Index(calls, "fanin drain")
+	if at < 0 || !strings.Contains(calls[at:], "fanin deploy ready") || !strings.Contains(calls[at:], "upgrade ") {
+		t.Errorf("calls after a failed drain:\n%s", calls)
 	}
 }
 

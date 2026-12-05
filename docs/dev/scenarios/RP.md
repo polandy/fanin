@@ -99,3 +99,35 @@ again, no second worker is started, no second run exists.
 - Then: the retry after `RetryAfter` also runs the reconciliation pass, which starts the lost activity again; it does
   not wait for the next `ReconcileEvery`.
 - Source: arch review E19. Test: `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
+
+**RP-16**
+- Given: fanind in drain (`fanin drain` or a stop).
+- Then: the scheduler records one `drain_started` event, takes no new lease (each refusal is logged and counted) and
+  spawns no worker; a finished run's gate read, a review, a pre-go check, the picker, a plan and a post-merge hook do
+  not start.
+- Source: —. Test: `internal/sched/drain_test.go`. Mark: CHANGES (new).
+
+**RP-17**
+- Given: SIGTERM while a review is in flight.
+- Then: the review runs to its end and posts; then the loop stops and fanind exits. With nothing in flight the loop
+  stops at once.
+- Source: —. Test: `internal/sched/drain_test.go`. Mark: CHANGES (new).
+
+**RP-18**
+- Given: a stop whose activities outlive `drain_timeout`.
+- Then: at the deadline fanind cancels what is left, records one `activity_cut` event per cut activity (kind and
+  subject in the detail) and exits; the cut activity posts nothing.
+- Source: —. Test: `internal/sched/drain_test.go`. Mark: CHANGES (new).
+
+**RP-19**
+- Given: the config key `drain_timeout` and the systemd unit.
+- Then: `drain_timeout` defaults to 40m; a value not above zero or not below the unit's `TimeoutStopSec=45min`
+  fails validation, naming the key, the value and the rule. The unit sets `KillMode=mixed` and `TimeoutStopSec=45min`.
+- Source: —. Test: `internal/config/drain_test.go`. Mark: CHANGES (new).
+
+**RP-20**
+- Given: fanind in drain.
+- Then: `POST /api/v1/drain` (owner) switches drain on and answers ok, again too. Reads keep serving and the snapshot
+  says draining and lists the verify runs in flight. Commands that start work (go, resume, promote, project resume,
+  task add, verify init, a run's verify) answer 503 `draining`; a verify already running finishes.
+- Source: —. Test: `internal/api/drain_route_test.go`. Mark: CHANGES (new).
