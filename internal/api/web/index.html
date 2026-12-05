@@ -13,9 +13,9 @@
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
     <a href="#decisions" data-view="decisions">Decisions</a>
     <a href="#hosts" data-view="hosts">Hosts</a>
+    <a id="needs-btn" class="needs" href="#needs" data-view="needs">Needs you <span class="badge count">0</span></a>
   </nav>
 
-  <button id="needs-btn" class="needs" type="button">Needs you <span class="badge count">0</span></button>
   <span id="live" class="live" title="event stream">offline</span>
   <span id="who" class="who" hidden></span>
   <button id="signout" class="signout" type="button" hidden>Sign out</button>
@@ -30,7 +30,6 @@
 </nav>
 <div id="sheet-bg" class="sheet-bg" hidden></div>
 <aside id="drawer" class="drawer" aria-label="Task detail" hidden></aside>
-<section id="review" class="review" role="dialog" aria-modal="true" aria-label="Needs you" tabindex="-1" hidden></section>
 <script src="pipeline.js"></script>
 <script src="pipeline-view.js"></script>
 <script src="pipeline-phone.js"></script>

@@ -36,7 +36,7 @@ test('UI-R13 one owner view', async (t) => {
       assert.strictEqual(Number(counter), keys.length);
       assert.strictEqual(await p.page.locator('#needs-tab .count').innerText(), counter);
       assert.strictEqual(await p.page.locator('#now-needs .now-row').count(), keys.length);
-      await d.page.locator('#needs-btn').click();
+      await H.openNeeds(d.page);
       assert.strictEqual(await d.page.locator('#review .pos').innerText(), `1 of ${keys.length}`);
       const seen = [];
       for (let i = 0; i < keys.length; i++) {
@@ -57,11 +57,11 @@ test('UI-R13 one owner view', async (t) => {
     }
   });
 
-  await t.test('the desktop nav has Pipeline, Decisions and Hosts, no Inbox or Board', async () => {
+  await t.test('the desktop nav has Pipeline, Decisions, Hosts and Needs you, no Inbox or Board', async () => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
       const nav = await page.locator('header nav a').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim().replace(/\s+\d+$/, '')));
-      assert.deepStrictEqual(nav, ['Pipeline', 'Decisions', 'Hosts']);
+      assert.deepStrictEqual(nav, ['Pipeline', 'Decisions', 'Hosts', 'Needs you']);
     } finally { await context.close(); }
   });
 });

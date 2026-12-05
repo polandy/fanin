@@ -74,7 +74,7 @@ test('UI-15 the Needs you review mode', async (t) => {
     const { context, page, errors } = await open(browser, daemon);
     try {
       assert.strictEqual(await page.locator('#needs-btn').innerText().then((s) => s.replace(/\s+/g, ' ')), 'Needs you 7');
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await page.waitForSelector('#review:not([hidden])');
       const keys = [];
       for (let i = 0; i < 7; i++) {
@@ -90,7 +90,7 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('an answered item resolves and the mode advances to the next pending one', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       assert.strictEqual(await pos(page), '1 of 7');
       await page.locator('#review .now button', { hasText: 'no' }).click();
       await page.waitForFunction(() => document.querySelector('#review .pos').textContent === '2 of 7');
@@ -105,7 +105,7 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('later skips the item, the end offers the later items again', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await page.keyboard.press('l');
       assert.strictEqual(await cardKey(page), 'q:q1');
       assert.strictEqual((await segs(page))[0], 'later');
@@ -130,7 +130,7 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('an item resolved elsewhere shows as resolved and does not move the position', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await page.keyboard.press('j');
       assert.strictEqual(await cardKey(page), 'q:q1');
       daemon.world.snap.questions = daemon.world.snap.questions.filter((q) => q.id !== 'q1');
@@ -149,27 +149,22 @@ test('UI-15 the Needs you review mode', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('leaving restores the exact view: scroll, hash and drawer selection', async () => {
-    const { context, page } = await open(browser, daemon, { width: 1280, height: 300 });
+  await t.test('leaving the page with Esc goes back to the pipeline, and the other nav links leave it too', async () => {
+    const { context, page } = await open(browser, daemon);
     try {
-      await page.evaluate(() => window.scrollTo(0, 40));
-      await page.evaluate(() => document.querySelector('.node[data-id="down"]').click());
-      await page.waitForSelector('#drawer:not([hidden])');
-      const before = await page.evaluate(() => ({ y: window.scrollY, left: document.getElementById('pipe').scrollLeft, hash: location.hash, sel: document.querySelector('.node.sel').dataset.id }));
-      await page.locator('#needs-btn').click();
-      await page.keyboard.press('j');
+      await H.openNeeds(page);
       await page.keyboard.press('j');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#review', { state: 'hidden' });
-      assert.deepStrictEqual(await page.evaluate(() => ({ y: window.scrollY, left: document.getElementById('pipe').scrollLeft, hash: location.hash, sel: document.querySelector('.node.sel').dataset.id })), before);
-      assert.ok(before.y > 0, 'the page was scrolled');
+      await page.waitForSelector('#pipe[data-ready]');
+      assert.strictEqual(await page.evaluate(() => location.hash), '#pipeline');
+      assert.strictEqual(await page.locator('#review').count(), 0);
     } finally { await context.close(); }
   });
 
   await t.test('keys: go needs a second press, the keys walk the queue, o shows in the pipeline, Esc restores the view', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await walk(page, 2);
       assert.strictEqual(await cardKey(page), 'go:rdy');
       await page.keyboard.press('g');
@@ -185,7 +180,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       await page.keyboard.press('Escape');
       await page.waitForSelector('#review', { state: 'hidden' });
 
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await page.keyboard.press('j');
       await page.keyboard.press('j');
       await page.keyboard.press('o');
@@ -198,7 +193,7 @@ test('UI-15 the Needs you review mode', async (t) => {
   await t.test('lift, resume project and release go through the owner API', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       await walk(page, 4);
       assert.strictEqual(await cardKey(page), 'dead:dw');
       await page.keyboard.press('1');
@@ -256,7 +251,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       s.tasks = s.tasks.filter((x) => !['bad', 'rdy', 'dw'].includes(x.id));
       await refresh(page);
       await page.waitForFunction(() => document.querySelector('#needs-btn .count').textContent === '0');
-      await page.locator('#needs-btn').click();
+      await H.openNeeds(page);
       assert.match(await page.locator('#review .rend').innerText(), /Nothing needs you/);
       await page.keyboard.press('Enter');
       await page.waitForSelector('#review', { state: 'hidden' });
