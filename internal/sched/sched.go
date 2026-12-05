@@ -183,8 +183,7 @@ type Scheduler struct {
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
-	// descReview is the description fingerprint of a task's last review whose open blockers all rest on the PR description (OC-30).
-	descReview map[model.TaskID]string
+	descReview   map[model.TaskID]string // OC-30
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
