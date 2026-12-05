@@ -143,3 +143,30 @@ These scenarios cover starting a worker and handing it its prompt.
   blocks the task (`needs_owner`); no result reads the gate of the task's own PR, and a task without one asks
   the owner. The gate state is dropped on every exit but the read.
 - Source: fanin-364. Test: `internal/sched/gate_noresult_test.go`. Mark: CHANGES.
+
+**SP-22**
+- Given: fanind's environment holds the owner token, the forge tokens and other variables.
+- Then: a child process started through `runtime/exec` (headless picker, plan, review, verify, hooks, hc, herdr,
+  git, gh) gets only the names of `runtime.ChildEnvAllow` from it (`PATH`, `HOME`, `LANG`, `LC_*`, `XDG_*`,
+  `GIT_*` but `GIT_ASKPASS`, ...) plus its command's own `Env`; no owner or forge token variable reaches it.
+- Source: fanin-452 (arch review E11). Test: `internal/runtime/env_test.go`,
+  `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES. The bash loop passed its whole environment on.
+
+**SP-23**
+- Given: a command whose own `Env` names a secret of fanind's secrets list.
+- Then: the variable is stripped all the same, unless the command's `Secrets` allows that name for this call.
+- Source: fanin-452. Test: `internal/runtime/env_test.go`, `internal/runtime/exec/exec_integration_test.go`.
+  Mark: CHANGES.
+
+**SP-24**
+- Given: a GitHub forge whose `token_env` holds a token.
+- Then: every gh call of the forge adapter (and the picker's owner-issue read) gets the token as
+  `GH_TOKEN` in its own `Env`, allowed through for that call; without a token gh uses its own login and gets no
+  `GH_TOKEN`.
+- Source: fanin-452. Test: `internal/forge/github/token_test.go`, `cmd/fanind/childenv_test.go`. Mark: CHANGES.
+
+**SP-25**
+- Given: the config at fanind's start.
+- Then: the secrets list holds `owner_token_env`, every forge's `token_env`, every webhook's `secret_env`,
+  `notify.webhook_header_env`, `notify.ntfy_token_env` and `GH_TOKEN`, each once; an empty name adds nothing.
+- Source: fanin-452. Test: `internal/config/secrets_test.go`, `cmd/fanind/childenv_test.go`. Mark: CHANGES.

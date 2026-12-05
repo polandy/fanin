@@ -22,7 +22,7 @@ type listForge struct {
 
 func (f listForge) ListOpen(context.Context, string) ([]forge.PR, error) { return f.prs, f.err }
 
-func readsFor(t *testing.T, kind forge.Kind, f listForge) (pickReads, *testutil.RecordingRunner) {
+func readsFor(t *testing.T, kind forge.Kind, f forge.Forge) (pickReads, *testutil.RecordingRunner) {
 	t.Helper()
 	res, err := forge.NewResolver(map[string]forge.Named{"f": {Kind: kind, Client: f}}, map[string]string{project: "f"})
 	if err != nil {
