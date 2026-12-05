@@ -1,3 +1,4 @@
+import { Pipeline } from './pipeline.js';
 import { slotsLabel } from './pipeline-view.js';
 import { pipeSelect } from './pipeline-drawer.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
