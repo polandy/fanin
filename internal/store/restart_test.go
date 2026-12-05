@@ -123,3 +123,30 @@ func TestTimerFailures(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS RP-10
+func TestTimersDueTogetherComeInArmingOrder(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+	want := []string{"z", "a", "m"}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, id := range want {
+			if _, err := tx.ArmTimer(ctx, Timer{ID: id, Project: project, Kind: timerPoll, DueAt: t0}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	for name, read := range map[string]func(context.Context) ([]Timer, error){"armed": s.ArmedTimers, "due": s.DueTimers} {
+		timers, err := read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, tm := range timers {
+			got = append(got, tm.ID)
+		}
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("RP-10 %s timers due at one instant (-want +got):\n%s", name, d)
+		}
+	}
+}

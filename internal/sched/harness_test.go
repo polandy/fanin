@@ -136,6 +136,8 @@ type harness struct {
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
+	// onViolation, when set, takes each violation instead of failing the test.
+	onViolation func(string)
 	// snap is the store state at the loop's previous wait.
 	snap *timerSnap
 }
@@ -149,7 +151,17 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Parallel()
 	}
 	clk := clock.NewManual(epoch)
-	path := filepath.Join(t.TempDir(), "fanin.db")
+	// A fuzz corpus entry's name holds '#', which a store path refuses; t.TempDir would carry it.
+	dir, err := os.MkdirTemp("", "fanin-sched-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	path := filepath.Join(dir, "fanin.db")
 	raw, err := migrated()
 	if err != nil {
 		t.Fatal(err)
