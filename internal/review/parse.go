@@ -283,7 +283,7 @@ func withoutFindings(lines []string) []string {
 	open := false
 	for _, l := range lines {
 		switch {
-		case !open && fenceOpen.MatchString(l):
+		case !open && (fenceOpen.MatchString(l) || blockersOpen.MatchString(l)):
 			open = true
 		case open && fencePattern.MatchString(l):
 			open = false

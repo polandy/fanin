@@ -14,7 +14,7 @@ import (
 func block(json string) string { return "```" + review.FindingsFence + "\n" + json + "\n```" }
 
 func commentWith(json string) string {
-	return "## PR quality review\n\n- x.go:3 lacks a test.\n\n" + block(json) + "\n\nMerge readiness: Not ready"
+	return "## PR quality review\n\n- x.go:3 lacks a test.\n\n" + block(json) + "\n\n```fanin-blockers\n[" + openBlocker + "]\n```\n\nMerge readiness: Not ready"
 }
 
 // findingPath is the path of the sample finding.

@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
-	"github.com/polandy/fanin/internal/testutil"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 func blockerBlock(json string) string { return "```" + review.BlockersFence + "\n" + json + "\n```" }
@@ -21,6 +21,9 @@ func withBlockers(blockers, verdict string) string {
 	return "## PR quality review\n\n- x.go:3 lacks a test.\n\n```" + review.FindingsFence + "\n[]\n```\n\n" +
 		blockerBlock(blockers) + "\n\nMerge readiness: " + verdict
 }
+
+// noIDsBody is a Not-ready review without a blockers block.
+const noIDsBody = "## PR quality review\n\n- x.go:3 lacks a test.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Not ready"
 
 const (
 	mustFixJSON = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3",` +
@@ -86,7 +89,7 @@ func TestParseBlockersUnreadable(t *testing.T) {
 			`"acceptance":"","status":"open"}]`, "Not ready"),
 		"OC-23_unknown_key": withBlockers(`[{"id":"B1","class":"must-fix","summary":"s","evidence":"e",`+
 			`"acceptance":"a","status":"open","why":"x"}]`, "Not ready"),
-		"OC-23_not_json": withBlockers(`not json`, "Not ready"),
+		"OC-23_not_json":   withBlockers(`not json`, "Not ready"),
 		"OC-23_two_blocks": withBlockers("["+mustFixJSON+"]", "Not ready") + "\n" + blockerBlock("[]"),
 	}
 	for name, body := range tests {
@@ -139,7 +142,7 @@ func TestReviewBlockers(t *testing.T) {
 		}
 	})
 	t.Run("OC-23_a_not_ready_review_without_ids_is_retried_once_with_a_correction_note", func(t *testing.T) {
-		got, err, rr := runReview(t, request(), notReadyBody, withBlockers("["+mustFixJSON+"]", "Not ready"))
+		got, err, rr := runReview(t, request(), noIDsBody, withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil || got.Verdict != review.NotReady {
 			t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
 		}
@@ -149,7 +152,7 @@ func TestReviewBlockers(t *testing.T) {
 		}
 	})
 	t.Run("OC-23_a_second_review_without_ids_is_unreadable", func(t *testing.T) {
-		_, err, _ := runReview(t, request(), notReadyBody, notReadyBody)
+		_, err, _ := runReview(t, request(), noIDsBody, noIDsBody)
 		if !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}

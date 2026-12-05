@@ -107,6 +107,8 @@ type Request struct {
 	Dir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
 	Claim *model.Result
+	// Ledger is the PR's blocker ledger from earlier rounds; a request with one is a delta review.
+	Ledger []model.Blocker
 	// Waivers are the owner's answered questions of the task; the review does not report what they waived as a blocker.
 	Waivers []Waiver
 }
@@ -132,6 +134,8 @@ type Result struct {
 	Text string
 	// Findings are the findings of the comment's FindingsFence block; nil for a carried or skipped review.
 	Findings []model.Finding
+	// Blockers are the blockers of the comment's BlockersFence block; nil for a carried or skipped review.
+	Blockers []model.Blocker
 	Usage    headless.Usage
 	// Files are the render files the review was given and named as inspected.
 	Files []File
@@ -284,6 +288,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
 	}
+	if openLedger(req.Ledger) {
+		base += deltaNote(req.Ledger, req.Since, pr.HeadSHA)
+	}
 	prompt := base
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
@@ -309,6 +316,12 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
 			res.Findings, err = ParseFindings(c.Body)
+		}
+		if err == nil {
+			res.Blockers, err = ParseBlockers(c.Body, verdict == NotReady || openLedger(req.Ledger))
+		}
+		if err == nil && res.Blockers != nil {
+			err = checkLedger(verdict, res.Blockers, req.Ledger)
 		}
 		if err == nil {
 			err = uninspected(c.Body, ev.files)
@@ -382,6 +395,7 @@ func Prompt(skill string, pr forge.PR) string {
 	fmt.Fprintf(&b, "Post the verdict comment as the skill says: first line `## %s`, last line `%s: %s` or `%s: %s`.\n",
 		CommentMark, VerdictLabel, Ready, VerdictLabel, NotReady)
 	b.WriteString(findingsInstruction)
+	b.WriteString(blockersInstruction)
 	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
 		"skip the CI status and branch freshness sections.\n")
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+

@@ -14,11 +14,11 @@ var findingsInstruction = fmt.Sprintf("Before the verdict line, add one fenced b
 func noCommentCorrection() string {
 	return fmt.Sprintf("\n%s: you posted no review comment. Post it with gh pr comment so its first line is `## %s` "+
 		"and its last line `%s: %s` or `%s: %s`.\n%s", CorrectionNote, CommentMark, VerdictLabel, Ready, VerdictLabel,
-		NotReady, findingsInstruction)
+		NotReady, findingsInstruction+blockersInstruction)
 }
 
 func correction(reason string) string {
 	return fmt.Sprintf("\n%s: it %s. Edit it (gh pr comment --edit-last) so its first line is `## %s` and its "+
 		"last line `%s: %s` or `%s: %s`.\n%s", CorrectionNote, reason, CommentMark, VerdictLabel, Ready, VerdictLabel,
-		NotReady, findingsInstruction)
+		NotReady, findingsInstruction+blockersInstruction)
 }
