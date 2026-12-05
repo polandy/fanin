@@ -78,6 +78,15 @@ func (t *Tx) SetTaskFixLane(ctx context.Context, id model.TaskID, ownerTask bool
 		revision = revision + 1 WHERE id = ?`, boolToDB(ownerTask), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: put task %q in the fix lane: %w", id, err)
 	}
+	return t.stampFixLane(ctx, id)
+}
+
+// stampFixLane gives task id the next place in the fix lane's queue unless it already has one (SCENARIOS CH-21).
+func (t *Tx) stampFixLane(ctx context.Context, id model.TaskID) error {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET fix_lane_seq = (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1
+		FROM tasks) WHERE id = ? AND fix_lane_seq = 0`, string(id)); err != nil {
+		return fmt.Errorf("store: queue task %q in the fix lane: %w", id, err)
+	}
 	return nil
 }
 
