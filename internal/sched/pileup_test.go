@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,68 @@ func (h *harness) parkedQuestions() []model.OwnerQuestion {
 		}
 	}
 	return out
+}
+
+// ownAsked waits until each task of ids has an open question of its own, the stuck question of a parked task.
+func (h *harness) ownAsked(ids ...model.TaskID) {
+	h.t.Helper()
+	h.until(func() bool {
+		asked := map[model.TaskID]bool{}
+		for _, q := range h.openQuestions() {
+			asked[q.TaskID] = true
+		}
+		return !slices.ContainsFunc(ids, func(id model.TaskID) bool { return !asked[id] })
+	})
+}
+
+// closeOwn closes the open questions of the tasks ids on the loop, the gap until the next reconcile asks again, then
+// lets a step run the ceiling pass.
+func (h *harness) closeOwn(ids ...model.TaskID) {
+	h.t.Helper()
+	h.unchecked.Store(true)
+	in := make([]string, len(ids))
+	for i, id := range ids {
+		in[i] = "'" + string(id) + "'"
+	}
+	h.sqlOnLoop(fmt.Sprintf(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN (%s)
+		AND answered_at = 0`, strings.Join(in, ", ")))
+	h.quiet()
+}
+
+// ceilingPass runs one ceiling pass on the loop, which must start nothing, and returns why ready task id waits, as
+// the snapshot says it.
+func (h *harness) ceilingPass(id model.TaskID) model.Waiting {
+	h.t.Helper()
+	var w model.Waiting
+	h.onLoop(func(ctx context.Context) {
+		if _, ok, err := h.s.nextTask(ctx, h.alpha()); err != nil || ok {
+			h.t.Errorf("nextTask = %t, %v, want nothing startable and no error", ok, err)
+		}
+		in, _, err := h.s.livenessInput(ctx, h.alpha())
+		if err != nil {
+			h.t.Errorf("livenessInput = %v", err)
+			return
+		}
+		skips := map[model.TaskID]model.Skip{}
+		for _, sk := range model.Evaluate(in).Skips {
+			skips[sk.Task] = sk
+		}
+		tasks := map[model.TaskID]model.Task{}
+		for _, t := range in.Tasks {
+			tasks[t.ID] = t
+		}
+		qs, err := h.st.OpenQuestions(ctx)
+		if err != nil {
+			h.t.Errorf("OpenQuestions = %v", err)
+			return
+		}
+		asked := map[model.TaskID]bool{}
+		for _, q := range qs {
+			asked[q.TaskID] = true
+		}
+		w, _ = model.WaitingOf(tasks[id], model.WaitInput{Open: tasks, Skips: skips, Asked: asked})
+	})
+	return w
 }
 
 func TestPileUpLimits(t *testing.T) {
@@ -208,6 +271,8 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedOpenPR("a3", model.TaskFailed)
 		h.addTask(ownerTask("a2"))
 		h.start()
+		h.ownAsked("a1", "a3")
+		h.closeOwn("a1", "a3")
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
 		h.quiet()
 		qs := h.parkedQuestions()
@@ -220,6 +285,67 @@ func TestParkedCeiling(t *testing.T) {
 		}
 		if got := h.task("a2").State; got != model.TaskQueued {
 			t.Errorf("a2 = %s, want queued: the question moves no task", got)
+		}
+	})
+
+	t.Run("CH-8_parked_PRs_each_with_their_own_question_ask_no_ceiling_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		for _, id := range []model.TaskID{"a1", "a3", "a4"} {
+			h.seedOpenPR(id, model.TaskPaused)
+		}
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.ownAsked("a1", "a3", "a4")
+		h.quiet()
+		w := h.ceilingPass("a2")
+		if w.Kind != model.WaitParkedCeiling {
+			t.Errorf("waiting of a2 = %+v, want %s", w, model.WaitParkedCeiling)
+		}
+		if qs := h.parkedQuestions(); len(qs) != 0 {
+			t.Errorf("parked questions = %+v, want none: each parked PR has its own question", qs)
+		}
+	})
+
+	t.Run("CH-8_the_ceiling_question_names_only_the_parked_PR_without_a_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		for _, id := range []model.TaskID{"a1", "a3", "a4"} {
+			h.seedOpenPR(id, model.TaskPaused)
+		}
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.ownAsked("a1", "a3", "a4")
+		h.closeOwn("a4")
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.quiet()
+		qs := h.parkedQuestions()
+		if len(qs) != 1 || !strings.Contains(qs[0].Question, "of a4") || strings.Contains(qs[0].Question, "of a1") ||
+			strings.Contains(qs[0].Question, "of a3") {
+			t.Errorf("questions = %+v, want one naming a4 alone", qs)
+		}
+	})
+
+	t.Run("CH-8_an_unreadable_question_store_fails_the_ceiling_pass", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		for _, id := range []model.TaskID{"a1", "a3"} {
+			h.seedOpenPR(id, model.TaskPaused)
+		}
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.ownAsked("a1", "a3")
+		var err, aside, back error
+		h.onLoop(func(ctx context.Context) {
+			aside = h.exec(ctx, `ALTER TABLE owner_questions RENAME TO owner_questions_aside`)
+			_, _, err = h.s.nextTask(ctx, h.alpha())
+			back = h.exec(ctx, `ALTER TABLE owner_questions_aside RENAME TO owner_questions`)
+		})
+		if aside != nil || back != nil {
+			t.Fatalf("rename = %v, restore = %v", aside, back)
+		}
+		if err == nil {
+			t.Errorf("nextTask with owner_questions unreadable = nil, want an error: an unreadable store is no verdict")
 		}
 	})
 
@@ -240,6 +366,8 @@ func TestParkedCeiling(t *testing.T) {
 		h.seedOpenPR("a3", model.TaskFailed)
 		h.addTask(ownerTask("a2"))
 		h.start()
+		h.ownAsked("a1", "a3")
+		h.closeOwn("a1", "a3")
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
 		h.cancelTask("a3")
 		h.sql(`UPDATE tasks SET updated_at = updated_at + 1 WHERE id = 'a2'`)
