@@ -212,17 +212,17 @@ func decodeStrict(path string, m map[string]any, out any) error {
 }
 
 type faninFile struct {
-	Listen        string           `yaml:"listen"`
-	Store         string           `yaml:"store"`
-	Log           Log              `yaml:"log"`
-	OwnerTokenEnv string           `yaml:"owner_token_env"`
-	Notify        Notify           `yaml:"notify"`
-	Redaction     Redaction        `yaml:"redaction"`
-	Models        Models           `yaml:"models"`
-	Prices        []Price          `yaml:"prices"`
-	Defaults      map[string]any   `yaml:"defaults"`
-	TrustedProxy  *TrustedProxy    `yaml:"trusted_proxy"`
-	OIDC          *OIDC            `yaml:"oidc"`
+	Listen        string         `yaml:"listen"`
+	Store         string         `yaml:"store"`
+	Log           Log            `yaml:"log"`
+	OwnerTokenEnv string         `yaml:"owner_token_env"`
+	Notify        Notify         `yaml:"notify"`
+	Redaction     Redaction      `yaml:"redaction"`
+	Models        Models         `yaml:"models"`
+	Prices        []Price        `yaml:"prices"`
+	Defaults      map[string]any `yaml:"defaults"`
+	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
+	OIDC          *OIDC          `yaml:"oidc"`
 }
 
 type hostsFile struct {

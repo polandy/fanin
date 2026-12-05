@@ -123,8 +123,6 @@ type Config struct {
 	Metrics http.Handler
 	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
 	ForgeTokens func() []wire.ForgeToken
-	// Prices answers the model list prices by model name; a model without one has no USD-eq (SCENARIOS OB-9).
-	Prices func() map[string]model.Price
 	// StateDir holds the self-deploy record; without it the snapshot carries none.
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
@@ -188,14 +186,6 @@ func (s *Server) placement() []ProjectPlacement {
 		return nil
 	}
 	return s.cfg.Placement()
-}
-
-// prices is the model list prices, none without the Prices function.
-func (s *Server) prices() map[string]model.Price {
-	if s.cfg.Prices == nil {
-		return nil
-	}
-	return s.cfg.Prices()
 }
 
 // Metrics returns the metrics handler, nil when none is configured.

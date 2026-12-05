@@ -54,9 +54,13 @@ func (t *Tx) AddTokenUsage(ctx context.Context, u model.TokenUsage) error {
 }
 
 func (t *Tx) writeUsage(ctx context.Context, u model.TokenUsage) error {
+	tab := t.cost
+	u.Model = tab.Normalize(u.Model)
+	var usd sql.NullFloat64
+	usd.Float64, usd.Valid = tab.USD(u.Model, t.now, u.TokenCount)
 	query := `INSERT INTO token_usage (project, task_id, run_id, shape, model, phase, label, input_tokens,
-		cache_creation_tokens, cache_read_tokens, output_tokens, missing, model_calls, late_calls, subagent, at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		cache_creation_tokens, cache_read_tokens, output_tokens, missing, model_calls, late_calls, subagent, at, usd_eq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if isWorkerPhase(u.Phase) {
 		query += ` ON CONFLICT (run_id, phase, label, model, subagent) WHERE phase IN ` + workerPhaseSQL + ` DO UPDATE SET
 			model_calls = model_calls + excluded.model_calls, late_calls = late_calls + excluded.late_calls,
@@ -64,11 +68,12 @@ func (t *Tx) writeUsage(ctx context.Context, u model.TokenUsage) error {
 			cache_creation_tokens = cache_creation_tokens + excluded.cache_creation_tokens,
 			cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
 			output_tokens = output_tokens + excluded.output_tokens,
-			missing = missing + excluded.missing, at = excluded.at`
+			missing = missing + excluded.missing, at = excluded.at,
+			usd_eq = CASE WHEN usd_eq IS NULL OR excluded.usd_eq IS NULL THEN NULL ELSE usd_eq + excluded.usd_eq END`
 	}
 	_, err := t.tx.ExecContext(ctx, query, u.Project, string(u.TaskID), string(u.RunID), string(u.Shape), u.Model,
 		string(u.Phase), u.Label, u.Input, u.CacheCreation, u.CacheRead, u.Output, u.Missing, u.ModelCalls, u.LateCalls,
-		u.Subagent, toDB(t.now))
+		u.Subagent, toDB(t.now), usd)
 	if err != nil {
 		return fmt.Errorf("store: book %s tokens of task %q: %w", u.Phase, u.TaskID, err)
 	}
@@ -167,9 +172,10 @@ func (s *Store) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
 // totalsSQL sums a group of ledger rows in the order totalsDest scans them.
 const totalsSQL = `COUNT(*), SUM(missing), SUM(model_calls), SUM(late_calls),
 	SUM(CASE WHEN subagent THEN input_tokens + cache_creation_tokens + cache_read_tokens + output_tokens ELSE 0 END),
-	SUM(input_tokens), SUM(cache_creation_tokens), SUM(cache_read_tokens), SUM(output_tokens)`
+	SUM(input_tokens), SUM(cache_creation_tokens), SUM(cache_read_tokens), SUM(output_tokens),
+	CASE WHEN COUNT(usd_eq) = COUNT(*) THEN SUM(usd_eq) END`
 
 func totalsDest(g *model.TokenTotal) []any {
 	return []any{&g.Calls, &g.Missing, &g.ModelCalls, &g.LateCalls, &g.Subagent, &g.Input, &g.CacheCreation,
-		&g.CacheRead, &g.Output}
+		&g.CacheRead, &g.Output, &g.USDEq}
 }
