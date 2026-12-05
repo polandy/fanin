@@ -583,3 +583,129 @@ func TestSecondResultIsLate(t *testing.T) {
 		})
 	}
 }
+
+// gate puts t1 into gating with r2 reported, as the scheduler does after a done_pr.
+func (e *env) gate(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+			return err
+		}
+		return tx.SetRunState(ctx, "r2", model.RunReported, "")
+	}); err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+}
+
+// TestIdenticalResultIsUnchanged covers SCENARIOS WD-18 and WD-19: the same result again, also one that differs only
+// in whitespace, is ErrUnchanged with no event and no state change; a different one is handled as WD-15.
+func TestIdenticalResultIsUnchanged(t *testing.T) {
+	blocked := model.Result{Kind: model.ResultBlocked, Text: "stuck", Reason: model.ReasonNeedsDecision}
+	cases := []struct {
+		name       string
+		first, second model.Result
+		unchanged  bool
+	}{
+		{"WD-18_same_done_pr", model.Result{Kind: model.ResultDonePR, PR: 42}, model.Result{Kind: model.ResultDonePR, PR: 42}, true},
+		{"WD-19_whitespace_only", blocked, model.Result{Kind: model.ResultBlocked, Text: "  stuck \n",
+			Reason: " needs_decision "}, true},
+		{"WD-18_different_pr", model.Result{Kind: model.ResultDonePR, PR: 42}, model.Result{Kind: model.ResultDonePR, PR: 43}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			e := newEnv(t)
+			if err := e.svc.Report(ctx, "r2", curToken, tc.first); err != nil {
+				t.Fatalf("first Report = %v", err)
+			}
+			e.gate(t)
+			err := e.svc.Report(ctx, "r2", curToken, tc.second)
+			late := e.events(t, model.EventLateResult)
+			if tc.unchanged {
+				if !errors.Is(err, ErrUnchanged) {
+					t.Fatalf("second Report = %v, want ErrUnchanged", err)
+				}
+				if len(late) != 0 {
+					t.Errorf("late_result events = %d, want 0", len(late))
+				}
+			} else {
+				if !errors.Is(err, ErrResultStands) {
+					t.Fatalf("second Report = %v, want ErrResultStands", err)
+				}
+				if len(late) != 1 {
+					t.Errorf("late_result events = %d, want 1", len(late))
+				}
+			}
+			if got := e.events(t, model.EventResultReported); len(got) != 1 {
+				t.Errorf("result_reported events = %d, want 1", len(got))
+			}
+			if diff := cmp.Diff(&tc.first, e.result(t, "r2")); diff != "" {
+				t.Errorf("run result (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// TestLateResultOncePerKind covers SCENARIOS WD-20: a further late result of one kind on a run writes nothing.
+func TestLateResultOncePerKind(t *testing.T) {
+	ctx := context.Background()
+	t.Run("reported_run", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.svc.Report(ctx, "r2", curToken, model.Result{Kind: model.ResultDonePR, PR: 42}); err != nil {
+			t.Fatalf("first Report = %v", err)
+		}
+		e.gate(t)
+		blocked := func(text string) model.Result {
+			return model.Result{Kind: model.ResultBlocked, Text: text, Reason: model.ReasonNeedsDecision}
+		}
+		if err := e.svc.Report(ctx, "r2", curToken, blocked("a")); !errors.Is(err, ErrResultStands) {
+			t.Fatalf("second Report = %v, want ErrResultStands", err)
+		}
+		if err := e.svc.Report(ctx, "r2", curToken, blocked("b")); !errors.Is(err, ErrUnchanged) {
+			t.Fatalf("third Report = %v, want ErrUnchanged", err)
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 1 {
+			t.Errorf("late_result events = %d, want 1", len(got))
+		}
+		if err := e.svc.Report(ctx, "r2", curToken, model.Result{Kind: model.ResultNothing, Text: "n"}); !errors.Is(err, ErrResultStands) {
+			t.Fatalf("other kind Report = %v, want ErrResultStands", err)
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 2 {
+			t.Errorf("late_result events = %d, want 2 (one per kind)", len(got))
+		}
+	})
+	t.Run("handed_over_run", func(t *testing.T) {
+		e := newEnv(t)
+		for i, want := range []error{nil, ErrUnchanged} {
+			err := e.svc.Report(ctx, "r1", oldToken, model.Result{Kind: model.ResultNothing, Text: "late " + string(rune('a'+i))})
+			if !errors.Is(err, want) {
+				t.Fatalf("Report %d = %v, want %v", i, err, want)
+			}
+		}
+		if got := e.events(t, model.EventLateResult); len(got) != 1 {
+			t.Errorf("late_result events = %d, want 1", len(got))
+		}
+	})
+}
+
+// TestUnchangedCheckStoreError covers SCENARIOS WD-21: an unreadable store is an error, never ErrUnchanged.
+func TestUnchangedCheckStoreError(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	res := model.Result{Kind: model.ResultDonePR, PR: 42}
+	if err := e.svc.Report(ctx, "r2", curToken, res); err != nil {
+		t.Fatalf("first Report = %v", err)
+	}
+	e.gate(t)
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err := e.svc.Report(ctx, "r2", curToken, res)
+	if err == nil || errors.Is(err, ErrUnchanged) || errors.Is(err, ErrResultStands) {
+		t.Fatalf("Report on a closed store = %v, want a plain error", err)
+	}
+}

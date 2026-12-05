@@ -269,3 +269,64 @@ func TestUsageRoute(t *testing.T) {
 		})
 	}
 }
+
+// TestReportRouteUnchanged covers SCENARIOS WD-18 and WD-21: an identical repeated report is 200 {"status":"unchanged"}
+// with no second event; an unreadable store is a 5xx, never unchanged.
+func TestReportRouteUnchanged(t *testing.T) {
+	ctx := context.Background()
+	post := func(e *reportEnv, body string) (int, string) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url+faninmcp.ReportPath("r2"), strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+runToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out wire.Ack
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out.Status
+	}
+	gate := func(e *reportEnv) {
+		err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, "r2", model.RunReported, "")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("WD-18_identical_report_is_200_unchanged", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		const body = `{"kind":"done_pr","pr":42}`
+		if code, st := post(e, body); code != http.StatusOK || st != wire.StatusOK {
+			t.Fatalf("first = %d %q, want 200 ok", code, st)
+		}
+		gate(e)
+		if code, st := post(e, body); code != http.StatusOK || st != wire.StatusUnchanged {
+			t.Fatalf("second = %d %q, want 200 unchanged", code, st)
+		}
+		if got := e.reported(t); len(got) != 1 {
+			t.Errorf("events = %v, want one result_reported", got)
+		}
+	})
+	t.Run("WD-21_store_error_is_5xx", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		const body = `{"kind":"done_pr","pr":42}`
+		post(e, body)
+		gate(e)
+		if err := e.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if code, st := post(e, body); code < 500 || st == wire.StatusUnchanged {
+			t.Fatalf("on a closed store = %d %q, want 5xx", code, st)
+		}
+	})
+}

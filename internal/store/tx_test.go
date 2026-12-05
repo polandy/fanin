@@ -463,3 +463,35 @@ func TestSetRunResultOncePerTransition(t *testing.T) {
 		})
 	}
 }
+
+// WD-20: the unique index lets one late_result per run and kind in; the second is ErrAlreadyRecorded.
+func TestLateResultUniquePerRunAndKind(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "t1")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1})
+	})
+	late := func(kind model.ResultKind) error {
+		return s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.SetLateResult(ctx, "r1", model.Result{Kind: kind, Text: "x", Reason: model.ReasonNeedsDecision})
+		})
+	}
+	if err := late(model.ResultNothing); err != nil {
+		t.Fatalf("first late = %v", err)
+	}
+	if err := late(model.ResultNothing); !errors.Is(err, ErrAlreadyRecorded) {
+		t.Fatalf("second late of the kind = %v, want ErrAlreadyRecorded", err)
+	}
+	if err := late(model.ResultBlocked); err != nil {
+		t.Fatalf("late of another kind = %v", err)
+	}
+	n := 0
+	for _, typ := range eventTypes(t, s, "t1") {
+		if typ == model.EventLateResult {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("late_result events = %d, want 2", n)
+	}
+}
