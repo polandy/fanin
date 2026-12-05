@@ -118,14 +118,6 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
 }
 
-// laneOrder orders two fix-lane tasks by their place in the lane's queue; any other pair ties (CH-21).
-func laneOrder(a, b model.Task) int {
-	if a.FixLaneSeq == 0 || b.FixLaneSeq == 0 {
-		return 0
-	}
-	return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq)
-}
-
 func boolOrder(b bool) int {
 	if b {
 		return 1
