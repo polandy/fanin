@@ -17,7 +17,7 @@ const (
 	headSHA = "abc123def456"
 	token   = "ghp_0123456789abcdefghijABCDEFGHIJ012345"
 
-	viewFields = "number,title,body,url,state,mergeable,headRefName,headRefOid,baseRefName,statusCheckRollup"
+	viewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup"
 	netStderr  = "error connecting to api.github.com: dial tcp: i/o timeout"
 
 	title         = "feat: add the widget"

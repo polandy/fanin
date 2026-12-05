@@ -16,20 +16,28 @@ const (
 	gatedGoHint = "run fanin go for the task; the PR merges"
 	gatedLeave  = "Leave it"
 	gatedLeaveH = "no change; the PR stays in ready for go"
+	// DraftNote ends the verdict and the question of a green PR that is still a draft.
+	DraftNote = "the PR is a draft; mark it ready on the forge, then fanin go"
 )
 
 // needsGo records the green verdict of a PR whose merge needs the owner's go because its diff loosens a guarded
 // file, lands it in ready for go and asks the owner once (SCENARIOS MG-15, QL-6).
 func (s *Scheduler) needsGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
+	return s.awaitGo(ctx, p, run, v, res, res.String())
+}
+
+// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once.
+func (s *Scheduler) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result, why string) error {
 	delete(s.slotWaits, run.TaskID)
 	delete(s.goAgain, run.TaskID)
-	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, res.String()
+	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
 	s.bindReady(run.TaskID, res.Head)
 	if err := s.ready(ctx, p, run, v); err != nil {
 		return err
 	}
-	return s.askGated(ctx, p, run.TaskID, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, res.String()))
+	return s.askGated(ctx, p, run.TaskID, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 }
 
 // askGated asks the owner about task once while no gated question of it is open.
