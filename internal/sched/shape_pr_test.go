@@ -384,11 +384,6 @@ func TestPRHead(t *testing.T) {
 				})
 			},
 			want: "#42 is claimed by task b1"},
-		{name: "GH-14_a_PR_whose_head_is_not_the_run_branch_is_blocked", pr: greenPR(), res: donePR,
-			setup: func(r *mergeRig, run model.Run) {
-				r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/other") })
-			},
-			want: "#42 heads feat/alpha-42, not the run's branch feat/other"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1105,4 +1100,49 @@ func (r *mergeRig) repolled() {
 	r.t.Helper()
 	r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
 	r.advance(ReviewRepoll)
+}
+
+func TestPRFromNewBranchIsAdopted(t *testing.T) {
+	t.Run("GH-31_a_PR_from_another_branch_than_the_run_branch_is_gated_and_its_branch_adopted", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/other") })
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.run(run.ID).Branch; got != headBranch {
+			t.Errorf("run branch = %q, want the PR head %q", got, headBranch)
+		}
+		if got := r.task("a1").Branch; got != headBranch {
+			t.Errorf("task branch = %q, want the PR head %q", got, headBranch)
+		}
+	})
+
+	t.Run("GH-31_the_next_spawn_prepares_the_worktree_on_the_adopted_branch", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/other") })
+		r.report(run, donePR)
+		r.until(func() bool { return r.task("a1").Branch == headBranch })
+		task := r.task("a1")
+		tree, ok := treeOf(r.cfg.Projects[0], task, "")
+		if !ok || tree.Branch != headBranch || !tree.Adopt {
+			t.Errorf("next tree = %+v (%v), want branch %q adopted", tree, ok, headBranch)
+		}
+	})
+
+	t.Run("GH-31_a_PR_another_task_claims_is_still_blocked", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.start()
+		other := r.startPR("b1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, other.ID, headBranch) })
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, "feat/other") })
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.task("a1").Branch; got != "" {
+			t.Errorf("task branch = %q, want none for a blocked PR", got)
+		}
+	})
 }
