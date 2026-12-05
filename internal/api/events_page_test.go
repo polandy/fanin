@@ -52,7 +52,7 @@ func TestUIR09ReplayIsPaged(t *testing.T) {
 func TestUIR09ShortReplayStaysOpen(t *testing.T) {
 	e := newEnv(t)
 	evs := seedTasks(t, e, "t1", "t2")
-	stream := openStream(t, e, "/api/v1/events?after=0&limit=2")
+	stream := openStream(t, e, "/api/v1/events?after=0&limit=3")
 	for _, want := range evs {
 		if ev := <-stream; ev.id != strconv.FormatInt(want.Seq, 10) {
 			t.Fatalf("event id = %q, want %d", ev.id, want.Seq)

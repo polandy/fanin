@@ -20,7 +20,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const token = "owner-secret"
+const (
+	token        = "owner-secret"
+	projectAlpha = "alpha"
+)
 
 func start(t *testing.T) (*store.Store, *httptest.Server) {
 	t.Helper()
@@ -54,7 +57,7 @@ func TestClientHealthAndSnapshot(t *testing.T) {
 	st, srv := start(t)
 	ctx := context.Background()
 	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "first", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projectAlpha, Title: "first", Shape: model.ShapePR})
 	})
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
@@ -102,7 +105,7 @@ func TestClientEventsStreamsStoreWrites(t *testing.T) {
 	})
 	<-ready
 	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "first", Shape: model.ShapePR})
+		return tx.CreateTask(ctx, model.Task{ID: "t1", Project: projectAlpha, Title: "first", Shape: model.ShapePR})
 	})
 	if err != nil {
 		t.Fatalf("Transition: %v", err)
@@ -125,7 +128,7 @@ func TestUIR09ClientEventsFollowsThePages(t *testing.T) {
 	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		for i := range total {
 			id := model.TaskID("t" + strconv.Itoa(i))
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: "alpha", Title: "x", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projectAlpha, Title: "x", Shape: model.ShapePR}); err != nil {
 				return err
 			}
 		}
