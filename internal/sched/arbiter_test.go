@@ -284,8 +284,9 @@ func TestArbiterLadder(t *testing.T) {
 			t.Errorf("ledger classes after the split = %s %s %s, want must-fix and two follow-ups", l[0].Class,
 				l[1].Class, l[2].Class)
 		}
-		run3 := r.run(RunID("a1", 3))
-		r.stallAgain(run3, 6)
+		// Round 6 is the round cap, so the first review of run 3 escalates.
+		r.f.answer(noReviewPR("h6"))
+		r.report(r.run(RunID("a1", 3)), donePR)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		pq := r.openQuestion("a1")
 		if !strings.Contains(pq.Question, "B1") || !strings.Contains(pq.Question, "TestPrecise_B1") || pq.Recommended != 0 {
