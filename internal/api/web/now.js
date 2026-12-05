@@ -3,7 +3,7 @@
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
 
 const NOW_RUN_STAGES = ['running', 'gating', 'merging'];
-const NOW_ATTENTION_WORD = { ci_red: 'CI red', dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
+const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, r]) => [k, r.label])), dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
 const NOW_SECTIONS = [
   { key: 'needs', title: 'Needs you', empty: 'Nothing needs you' },
   { key: 'running', title: 'Running', empty: 'Nothing is running' },

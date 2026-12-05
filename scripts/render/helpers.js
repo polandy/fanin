@@ -22,6 +22,12 @@ const task = (id, project, state, extra = {}) => ({
   id, project, title: 'Task ' + id, prompt: 'do ' + id, shape: 'pr', state, after: [], model: 'sonnet', revision: 3, created_at: at(0), ...extra,
 });
 
+// redGateTasks is one gating task per kind of red gate, with the summaries the gate writes (internal/gate/github.go).
+const redGateTasks = (project = 'p') => [
+  ['g-review', 'RED: review: not ready'], ['g-conflict', 'RED: CONFLICTING'], ['g-ci', 'RED: failed: checks failure'],
+].map(([id, summary], i) => task(id, project, 'gating', { pr: 40 + i, created_at: at(30 + i),
+  gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 40 + i, head: 'abc1234def5678', summary } }));
+
 const emptyBoard = (project) => ({ project, done: { count: 0, newest: [] }, next: [], waiting: [], ready: [], holds: [], decisions: [] });
 
 // withStages gives each task without a stage the stage and attention the daemon would deliver (internal/api/attention.go
@@ -41,7 +47,11 @@ function withStages(snap, force = false) {
     const g = t.gate_verdict;
     if (t.state === 'failed') return { kind: 'failed', owner: true, reason: 'the run failed' };
     if (t.state === 'gating' && g && g.ready) return { kind: 'go', owner: true, reason: 'ready for your go: ' + (g.summary || '') };
-    if (t.state === 'gating' && g && g.state === 'red') return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+    if (t.state === 'gating' && g && g.state === 'red') {
+      if ((g.summary || '').includes('CONFLICTING')) return { kind: 'conflict', owner: false, reason: 'Merge conflict: the worker rebases' };
+      if (/review: not ready|no review for head/.test(g.summary || '')) return { kind: 'review_open', owner: false, reason: 'Review not ready yet: the reviewer or the worker continues' };
+      return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+    }
     if (t.state === 'paused') return { kind: 'paused', owner: false, reason: 'the task is paused' };
     if (t.state === 'needs_owner') return { kind: 'asks', owner: false, reason: 'asks you, but no open question is recorded' };
     if (t.state !== 'queued') return undefined;
@@ -201,5 +211,5 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
+  apiError, at, task, redGateTasks, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
 };

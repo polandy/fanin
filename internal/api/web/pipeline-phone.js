@@ -17,7 +17,7 @@ function phoneBucket(t, byId) {
   const ps = Pipeline.pillState(t, byId);
   const kind = t.attention && t.attention.kind;
   if (Pipeline.stageOf(t) === 'owner' || ps === 'ready') return 'you';
-  if (ps === 'fixing' || kind === 'dead_wait') return 'stuck';
+  if (Pipeline.isGateRed(ps) || kind === 'dead_wait') return 'stuck';
   if (t.state === 'running') return 'running';
   if (['gating', 'post_merge'].includes(t.state)) return 'gate';
   if (t.state === 'backlog') return 'backlog';
