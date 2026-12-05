@@ -136,3 +136,11 @@ func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, ru
 	}
 	return review.Fingerprint(live) != seen
 }
+
+// descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
+func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
+	if _, only := s.descReview[id]; only {
+		return " " + DescriptionHint
+	}
+	return ""
+}

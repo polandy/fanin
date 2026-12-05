@@ -309,10 +309,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 			return err
 		}
-		hint := s.reviewHint(ctx, p, run, pr, why)
-		if _, only := s.descReview[run.TaskID]; only {
-			hint += " " + DescriptionHint
-		}
+		hint := s.reviewHint(ctx, p, run, pr, why) + s.descriptionSuffix(run.TaskID)
 		key := reviewKey(res.Head, hint)
 		if s.nudgedReview[run.ID].key == key {
 			return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")
