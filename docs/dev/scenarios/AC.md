@@ -2,7 +2,7 @@
 
 The HTTP API and the CLI are contracts: `docs/dev/openapi.yaml` describes `/api/v1`, and a golden file lists the CLI's
 commands and flags ([spec](spec/api.md#contract)); the breaking-change check
-against `origin/main` is `make api-breaking`, tested by `scripts/test-checks.sh`.
+against the merge base with `origin/main` is `make api-breaking`, tested by `scripts/test-checks.sh`.
 
 **AC-1**
 - Given: the routes the server registers under `/api/v1` and the exported types of `internal/api/wire`.
@@ -15,6 +15,12 @@ against `origin/main` is `make api-breaking`, tested by `scripts/test-checks.sh`
 - Then: they equal `cmd/fanin/testdata/cli-surface.golden`; a removed or renamed command or flag fails the test, and
   `go test ./cmd/fanin -update` rewrites the file for a deliberate change.
 - Source: issue #185. Test: `cmd/fanin/cli_surface_test.go`. Mark: CHANGES (new).
+
+**AC-3**
+- Given: a branch that does not touch the spec, while main gained an API path after the branch point.
+- Then: `make api-breaking` compares against the merge base of `HEAD` and `origin/main` and passes; a path the branch
+  removed from the merge base still fails (exit 1); a clone without the merge base exits 2 and says to fetch more history.
+- Source: issue #541. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **AP-1**
 - Given: the daemon's API without a token.

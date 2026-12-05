@@ -255,10 +255,10 @@ answers and error codes, and one schema per `internal/api/wire` type. Three chec
   `internal/api/wire`: an undocumented route or type, an extra one, a field whose name, kind or required-ness differs
   from the Go type, a command route whose scheme is not its `Auth`, or a dangling `$ref` fails the test. The bodies of
   the worker routes (`/runs/{id}/...`) are `pkg/faninmcp` types and are written inline.
-- `make api-breaking` (in `make ci`) runs `oasdiff breaking` of the file on `origin/main` against the one in the branch
+- `make api-breaking` (in `make ci`) runs `oasdiff breaking` of the file at the merge base with `origin/main` (not its moving tip) against the one in the branch
   (`scripts/check-api-breaking.sh`). A removed route, parameter or field, a narrowed type or a removed optional
   response field fails; an added route or field passes. `oasdiff` is pinned by the flake; nothing is fetched at run time.
-  A deliberate break is a new API version, not an edit of `/api/v1`. When `origin/main` has no file yet, the check passes.
+  A deliberate break is a new API version, not an edit of `/api/v1`. When the merge base has no file yet, the check passes.
 - `cmd/fanin/cli_surface_test.go` (AC-2) compares the CLI's commands and flags with `cmd/fanin/testdata/cli-surface.golden`.
   A removed or renamed flag fails the test; a deliberate change runs `go test ./cmd/fanin -update` and says so in the PR.
   Flags are read from the `flag.FlagSet` calls and `"--name"` constants in `cmd/fanin`; a flag defined any other way is not seen.
