@@ -2,6 +2,9 @@ package sched
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -62,6 +65,30 @@ func TestDescriptionBlocker(t *testing.T) {
 		r.until(func() bool { return len(rv.reviewed()) == 2 })
 		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
 			t.Errorf("OC-30: nudges = %d, want 1: a new description reviews again, it does not nudge again", got)
+		}
+	})
+}
+
+// errView is a PRViews whose read always fails.
+type errView struct{}
+
+func (errView) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	return forge.PR{}, errors.New("forge down")
+}
+
+// see SCENARIOS OC-30
+func TestDescriptionChangedUnreadable(t *testing.T) {
+	t.Run("OC-30_an_unreadable_PR_is_no_description_change", func(t *testing.T) {
+		id := model.TaskID("t1")
+		s := &Scheduler{
+			d:          Deps{PRs: errView{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))},
+			descReview: map[model.TaskID]string{id: "seen"},
+		}
+		if s.descriptionChanged(context.Background(), config.Project{Name: "p"}, model.Run{TaskID: id}, 1) {
+			t.Error("OC-30: an unreadable PR counted as a changed description, want no re-review")
+		}
+		if _, ok := s.descReview[id]; !ok {
+			t.Error("OC-30: the seen description was dropped on a read error, want it kept for the next try")
 		}
 	})
 }
