@@ -212,7 +212,8 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 			if err != nil {
 				return err
 			}
-			if _, err := tx.SaveBlockers(ctx, task, res.round.pr, res.round.out); err != nil {
+			if _, err := tx.SaveBlockers(ctx, task, res.round.pr, res.round.out.Ledger,
+				res.round.out.FollowUps, res.round.out.Progress); err != nil {
 				return err
 			}
 		}

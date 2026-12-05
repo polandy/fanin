@@ -19,7 +19,7 @@ func blocker(id string, class model.BlockerClass, status model.BlockerStatus) mo
 // follow-up blocker becomes a queued task in the same transaction.
 func TestBlockerLedger(t *testing.T) {
 	ctx := context.Background()
-	parent := model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}
+	parent := model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}
 	t.Run("OC-25_a_PR_without_a_ledger_reads_empty", func(t *testing.T) {
 		s, _ := newStore(t)
 		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)
@@ -35,7 +35,7 @@ func TestBlockerLedger(t *testing.T) {
 			if err := tx.CreateTask(ctx, parent); err != nil {
 				return err
 			}
-			_, err := tx.SaveBlockers(ctx, parent, 7, out)
+			_, err := tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress)
 			return err
 		})
 		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)
@@ -59,7 +59,7 @@ func TestBlockerLedger(t *testing.T) {
 				return err
 			}
 			var err error
-			ids, err = tx.SaveBlockers(ctx, parent, 7, out)
+			ids, err = tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress)
 			return err
 		})
 		if len(ids) != 1 {
@@ -79,7 +79,7 @@ func TestBlockerLedger(t *testing.T) {
 			if err := tx.CreateTask(ctx, parent); err != nil {
 				return err
 			}
-			if _, err := tx.SaveBlockers(ctx, bad, 7, out); err != nil {
+			if _, err := tx.SaveBlockers(ctx, bad, 7, out.Ledger, out.FollowUps, out.Progress); err != nil {
 				return err
 			}
 			return nil
@@ -98,7 +98,7 @@ func TestBlockerLedger(t *testing.T) {
 			if err := tx.CreateTask(ctx, parent); err != nil {
 				return err
 			}
-			_, err := tx.SaveBlockers(ctx, parent, 7, first)
+			_, err := tx.SaveBlockers(ctx, parent, 7, first.Ledger, first.FollowUps, first.Progress)
 			return err
 		})
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -107,7 +107,7 @@ func TestBlockerLedger(t *testing.T) {
 				return err
 			}
 			second := ledger.Apply(prev, prog, []model.Blocker{blocker("B1", model.BlockerMustFix, model.BlockerDone)})
-			_, err = tx.SaveBlockers(ctx, parent, 7, second)
+			_, err = tx.SaveBlockers(ctx, parent, 7, second.Ledger, second.FollowUps, second.Progress)
 			return err
 		})
 		got, prog, err := s.BlockerLedger(ctx, cursorAlpha, 7)

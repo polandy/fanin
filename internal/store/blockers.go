@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -44,13 +43,14 @@ func readBlockers(_ context.Context, row *sql.Row, project string, pr int) ([]mo
 
 // SaveBlockers stores the ledger and progress of one review round of parent's PR and queues a PR task for each
 // follow-up blocker of the round, in this transaction; it returns the new task IDs (see SCENARIOS OC-25, OC-28).
-func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, out ledger.Outcome) ([]model.TaskID, error) {
-	raw, err := json.Marshal(out.Ledger)
+func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blockers, followUps []model.Blocker,
+	prog model.BlockerProgress) ([]model.TaskID, error) {
+	raw, err := json.Marshal(blockers)
 	if err != nil {
 		return nil, fmt.Errorf("store: encode blocker ledger of %s#%d: %w", parent.Project, pr, err)
 	}
 	var ids []model.TaskID
-	for _, b := range out.FollowUps {
+	for _, b := range followUps {
 		id, err := t.NextTaskID(ctx, parent.Project)
 		if err != nil {
 			return nil, err
@@ -67,8 +67,8 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, out le
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO blocker_ledgers (project, pr, task_id, ledger, rounds, stalled, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (project, pr) DO UPDATE SET task_id = excluded.task_id,
 		ledger = excluded.ledger, rounds = excluded.rounds, stalled = excluded.stalled,
-		updated_at = excluded.updated_at`, parent.Project, pr, string(parent.ID), string(raw), out.Progress.Rounds,
-		out.Progress.Stalled, toDB(t.now)); err != nil {
+		updated_at = excluded.updated_at`, parent.Project, pr, string(parent.ID), string(raw), prog.Rounds,
+		prog.Stalled, toDB(t.now)); err != nil {
 		return nil, fmt.Errorf("store: save blocker ledger of %s#%d: %w", parent.Project, pr, err)
 	}
 	return ids, nil

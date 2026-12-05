@@ -168,7 +168,7 @@ func TestBlockerRoundCap(t *testing.T) {
 		prior := ledger.Outcome{Ledger: stored, Progress: model.BlockerProgress{Rounds: ledger.MaxRounds - 1}}
 		parent := r.task("a1")
 		err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SaveBlockers(ctx, parent, 42, prior)
+			_, err := tx.SaveBlockers(ctx, parent, 42, prior.Ledger, prior.FollowUps, prior.Progress)
 			return err
 		})
 		if err != nil {

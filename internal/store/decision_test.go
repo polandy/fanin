@@ -17,7 +17,7 @@ func TestDecisions(t *testing.T) {
 		t.Helper()
 		var id string
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			var err error
@@ -61,7 +61,7 @@ func TestDecisions(t *testing.T) {
 		bad := valid
 		bad.Why = ""
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			_, err := tx.AddDecision(ctx, bad)

@@ -101,7 +101,7 @@ func TestParseBlockersUnreadable(t *testing.T) {
 	}
 }
 
-func runReview(t *testing.T, req review.Request, bodies ...string) (review.Result, error, *testutil.RecordingRunner) {
+func runReview(t *testing.T, req review.Request, bodies ...string) (review.Result, *testutil.RecordingRunner, error) {
 	t.Helper()
 	rr := testutil.NewRecordingRunner(t)
 	replies := make([]testutil.Reply, len(bodies))
@@ -114,13 +114,13 @@ func runReview(t *testing.T, req review.Request, bodies ...string) (review.Resul
 		cs = append(cs, []forge.Comment{comment(9, b)})
 	}
 	got, err := newSetup(rr, newForge(cs...)).reviewer().Review(context.Background(), req)
-	return got, err, rr
+	return got, rr, err
 }
 
 // see SCENARIOS OC-23
 func TestReviewBlockers(t *testing.T) {
 	t.Run("OC-23_the_prompt_asks_for_ids_classes_evidence_and_acceptance", func(t *testing.T) {
-		_, err, rr := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
+		_, rr, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
@@ -133,7 +133,7 @@ func TestReviewBlockers(t *testing.T) {
 		}
 	})
 	t.Run("OC-23_the_result_carries_the_blockers", func(t *testing.T) {
-		got, err, _ := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
+		got, _, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
@@ -142,7 +142,7 @@ func TestReviewBlockers(t *testing.T) {
 		}
 	})
 	t.Run("OC-23_a_not_ready_review_without_ids_is_retried_once_with_a_correction_note", func(t *testing.T) {
-		got, err, rr := runReview(t, request(), noIDsBody, withBlockers("["+mustFixJSON+"]", "Not ready"))
+		got, rr, err := runReview(t, request(), noIDsBody, withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil || got.Verdict != review.NotReady {
 			t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
 		}
@@ -152,27 +152,27 @@ func TestReviewBlockers(t *testing.T) {
 		}
 	})
 	t.Run("OC-23_a_second_review_without_ids_is_unreadable", func(t *testing.T) {
-		_, err, _ := runReview(t, request(), noIDsBody, noIDsBody)
+		_, _, err := runReview(t, request(), noIDsBody, noIDsBody)
 		if !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
 	t.Run("OC-23_a_not_ready_review_needs_an_open_blocking_blocker", func(t *testing.T) {
-		_, err, _ := runReview(t, request(), withBlockers("["+followUpJSON+"]", "Not ready"),
+		_, _, err := runReview(t, request(), withBlockers("["+followUpJSON+"]", "Not ready"),
 			withBlockers("["+doneJSON+"]", "Not ready"))
 		if !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable: follow-up and done blockers do not make a review not ready", err)
 		}
 	})
 	t.Run("OC-23_a_ready_review_with_an_open_must_fix_blocker_is_unreadable", func(t *testing.T) {
-		_, err, _ := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Ready"),
+		_, _, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Ready"),
 			withBlockers("["+mustFixJSON+"]", "Ready"))
 		if !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
 	t.Run("OC-23_a_ready_review_may_carry_a_follow_up", func(t *testing.T) {
-		got, err, _ := runReview(t, request(), withBlockers("["+followUpJSON+"]", "Ready"))
+		got, _, err := runReview(t, request(), withBlockers("["+followUpJSON+"]", "Ready"))
 		if err != nil || got.Verdict != review.Ready || len(got.Blockers) != 1 {
 			t.Errorf("Review = %+v, %v; want ready with the follow-up", got, err)
 		}
@@ -190,7 +190,7 @@ func TestReviewDelta(t *testing.T) {
 		return r
 	}
 	t.Run("OC-24_the_prompt_carries_the_ledger_the_answers_and_the_diff_since_the_last_review", func(t *testing.T) {
-		_, err, rr := runReview(t, req(), withBlockers("["+doneJSON+"]", "Ready"))
+		_, rr, err := runReview(t, req(), withBlockers("["+doneJSON+"]", "Ready"))
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
@@ -203,13 +203,13 @@ func TestReviewDelta(t *testing.T) {
 		}
 	})
 	t.Run("OC-24_the_reviewer_sets_each_blocker_done_or_open", func(t *testing.T) {
-		got, err, _ := runReview(t, req(), withBlockers("["+doneJSON+"]", "Ready"))
+		got, _, err := runReview(t, req(), withBlockers("["+doneJSON+"]", "Ready"))
 		if err != nil || got.Verdict != review.Ready || got.Blockers[0].Status != model.BlockerDone {
 			t.Errorf("Review = %+v, %v; want ready with B1 done", got, err)
 		}
 	})
 	t.Run("OC-24_a_review_that_leaves_a_ledger_blocker_out_is_retried", func(t *testing.T) {
-		got, err, rr := runReview(t, req(), withBlockers("[]", "Ready"), withBlockers("["+doneJSON+"]", "Ready"))
+		got, rr, err := runReview(t, req(), withBlockers("[]", "Ready"), withBlockers("["+doneJSON+"]", "Ready"))
 		if err != nil || got.Blockers[0].ID != "B1" {
 			t.Fatalf("Review = %+v, %v; want B1 on the retry", got, err)
 		}
@@ -218,13 +218,13 @@ func TestReviewDelta(t *testing.T) {
 		}
 	})
 	t.Run("OC-24_a_delta_review_without_a_block_is_unreadable", func(t *testing.T) {
-		_, err, _ := runReview(t, req(), readyBody, readyBody)
+		_, _, err := runReview(t, req(), readyBody, readyBody)
 		if !errors.Is(err, review.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
 	t.Run("OC-24_without_a_ledger_there_is_no_delta_note", func(t *testing.T) {
-		_, err, rr := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
+		_, rr, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
