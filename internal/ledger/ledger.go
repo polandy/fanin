@@ -22,7 +22,7 @@ type Escalation string
 // The escalations.
 const (
 	EscalationNone    Escalation = ""
-	EscalationStalled Escalation = "stalled"
+	EscalationStalled Escalation = "no-progress"
 	EscalationCap     Escalation = "cap"
 )
 

@@ -1,0 +1,97 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/ledger"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// The details and options of the moves a blocker ledger causes.
+const (
+	// NoProgressDetail is the task detail of a task whose review rounds made no progress.
+	NoProgressDetail = "review rounds without progress: "
+	// CapDetail is the task detail of a task that spent its review rounds.
+	CapDetail = "review round cap reached: "
+	// BlockerParkedDetail is the task detail of a PR parked on an owner-decision blocker.
+	BlockerParkedDetail = "parked on an owner decision: "
+)
+
+// The options of the owner-decision question of a blocker.
+var blockerOptions = []model.Option{
+	{Label: "Fix it in this PR", Description: "the worker fixes the blocker; resume the task"},
+	{Label: "Accept as it is", Description: "the blocker is waived; resume the task and the review does not raise it again"},
+	{Label: "Defer it", Description: "queue a follow-up task for it and merge this PR without it"},
+}
+
+// blockerRound is one review round of the blocker ledger of PR pr.
+type blockerRound struct {
+	pr  int
+	out ledger.Outcome
+}
+
+// reviewPosted records a posted review, with its ledger round when it carried blockers, then applies the ledger's
+// policy: an owner decision parks the PR, a round without progress or the round cap hands the task to the owner
+// (SCENARIOS OC-26 to OC-29).
+func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
+	res := reviewResult{verdict: out.Verdict, head: out.Head}
+	if out.Blockers != nil {
+		prev, prog, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
+		if err != nil {
+			return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)
+		}
+		res.round = &blockerRound{pr: pr, out: ledger.Apply(prev, prog, out.Blockers)}
+	}
+	if err := s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, out.Head, nil), s.d.Clock.Now(), res,
+		out.Findings...); err != nil {
+		return err
+	}
+	if res.round == nil {
+		return nil
+	}
+	o := res.round.out
+	switch {
+	case len(o.Decisions) > 0:
+		return s.parkOnDecision(ctx, p, run, pr, o.Decisions)
+	case o.Escalate == ledger.EscalationStalled:
+		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, NoProgressDetail+openIDs(o.Ledger)+
+			fmt.Sprintf(" (%d rounds in a row without progress, round %d)", o.Progress.Stalled, o.Progress.Rounds))
+	case o.Escalate == ledger.EscalationCap:
+		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, CapDetail+openIDs(o.Ledger)+
+			fmt.Sprintf(" (%d of %d rounds)", o.Progress.Rounds, ledger.MaxRounds))
+	}
+	return nil
+}
+
+// parkOnDecision parks the PR and asks the owner one question for the owner-decision blockers, in one transaction;
+// the task is paused, so its worker slot is free and the project keeps running.
+func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run model.Run, pr int,
+	decisions []model.Blocker) error {
+	var lines []string
+	for _, b := range decisions {
+		lines = append(lines, fmt.Sprintf("%s: %s (evidence: %s; done when: %s)", b.ID, b.Summary, b.Evidence,
+			b.Acceptance))
+	}
+	text := fmt.Sprintf("%s: the review of PR #%d needs your decision:\n%s", p.Name, pr, strings.Join(lines, "\n"))
+	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionBlocker,
+			AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
+		return BlockerParkedDetail + openIDs(decisions), err
+	})
+	return err
+}
+
+// openIDs lists the IDs of the open blockers of l.
+func openIDs(l []model.Blocker) string {
+	var ids []string
+	for _, b := range l {
+		if b.Open() {
+			ids = append(ids, b.ID)
+		}
+	}
+	return strings.Join(ids, ", ")
+}

@@ -146,7 +146,7 @@ func TestBlockerOwnerDecision(t *testing.T) {
 		if len(open) != 1 || len(open[0].Options) < model.MinOptions || !strings.Contains(open[0].Question, "B1") {
 			t.Fatalf("open blocker questions = %+v, want one naming B1 with options", open)
 		}
-		if got := model.ClassOf(r.task("a1").State); got != model.ClassParked {
+		if got := model.ClassOf(r.task("a1").State, false); got != model.ClassParked {
 			t.Errorf("task class = %v, want parked", got)
 		}
 		if diff := cmp.Diff(model.RunCanceled, r.run(run.ID).State); diff != "" {

@@ -50,6 +50,8 @@ type ReviewOutcome struct {
 	Head     string
 	Verdict  model.ReviewVerdict
 	Findings []model.Finding
+	// Blockers are the blockers of the comment's block; nil when it carried none.
+	Blockers []model.Blocker
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -103,8 +105,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 				delete(s.reviewFails, run.TaskID)
 				s.reviewed[run.TaskID] = out.Head
 				log.InfoContext(ctx, ReviewPosted, "pr", pr, "head", out.Head)
-				err = s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, out.Head, nil),
-					s.d.Clock.Now(), reviewResult{verdict: out.Verdict, head: out.Head}, out.Findings...)
+				err = s.reviewPosted(ctx, p, run, pr, out)
 			}
 			if err != nil {
 				s.fail(ctx, err)
@@ -164,6 +165,8 @@ func reviewDetail(pr int, head string, err error) string {
 type reviewResult struct {
 	verdict model.ReviewVerdict
 	head    string
+	// round is the blocker ledger round of PR pr to store with the result; nil stores none.
+	round *blockerRound
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
@@ -201,6 +204,15 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 			}
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewFinding, Project: p.Name,
 				TaskID: run.TaskID, RunID: run.ID, Detail: string(d)}); err != nil {
+				return err
+			}
+		}
+		if res.round != nil {
+			task, err := tx.Task(ctx, run.TaskID)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.SaveBlockers(ctx, task, res.round.pr, res.round.out); err != nil {
 				return err
 			}
 		}
