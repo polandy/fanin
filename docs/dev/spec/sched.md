@@ -262,7 +262,7 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 
 ## Budgets (C-BUDGET)
 
-Each `token_usage` event checks the run's budget against the project's `budgets`. A Claude worker's status line
+Each queued budget check (UI-R09) tests the run's budget against the project's `budgets`. A Claude worker's status line
 sends the tokens and the context share through `report.Service.Usage` ([worker contract](worker-contract.md#usage),
 AW-14):
 

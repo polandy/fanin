@@ -235,3 +235,14 @@
 - Source: the owner-approved web UI review of 2026-12-02 (E2 option b, E8 option b, A4, A2, U6, U7, D9, D6) and the
   phone review and mockup (M1, M2, M10, M24, M27; E-M1, E-M7). Test: `internal/api/attention_test.go`,
   `scripts/render/now.test.js`, `scripts/render/needs.test.js`, `scripts/render/actions.test.js`. Mark: CHANGES (new).
+
+**UI-R09**
+- The event log keeps no per-report noise. A worker's usage report adds to the run's running total (`runs.total_tokens`,
+  `billable_tokens`, the ledger) and appends no `token_usage` event; the scheduler's budget check is a queued check per
+  run, cleared once it ran. Migration 0035 deletes the old per-report `token_usage` events of runs and keeps the totals
+  and the headless calls' events (pick, plan, review). `/api/v1/events` replays at most a page (`limit`, default 500,
+  at most 2000); a longer replay ends with a `page` event naming the next cursor (`after=<next>`) and closes, and a
+  replay that fits stays open for new events. The Go client and the web UI follow the pages.
+- Source: the owner-approved web UI review of 2026-12-02 (A8). Test: `internal/store/budgetcheck_test.go`
+  (`TestUIR09*`), `internal/api/events_page_test.go`, `internal/api/client/client_test.go`
+  (`TestUIR09ClientEventsFollowsThePages`). Mark: CHANGES (new).

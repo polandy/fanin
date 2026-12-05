@@ -17,8 +17,9 @@ document below.
 | a working run past `worker_max_wall` (WD-5) | `wall time spent: running for <d>, limit <max>` | `paused` |
 | a second stall after the stall nudge (AW-10) | `no progress for <stall_after> after the stall nudge; tail: <last words>` | `needs_owner` |
 
-The budgets are read from `token_usage` events, which `Tx.SetRunBudget` appends when a Claude worker's status line
-sends its usage ([worker contract](worker-contract.md#usage), AW-14). All limits come from the
+The budgets are checked from the run's running total: `Tx.SetRunBudget` stores it when a Claude worker's status line
+sends its usage and queues one budget check per run (no event, UI-R09); the scheduler works the queue on each pass
+and clears a check only after it ran ([worker contract](worker-contract.md#usage), AW-14). All limits come from the
 project's `budgets` in the config.
 
 The token budget counts billable-weighted tokens (AW-38), not tokens processed: uncached input weighs 1, cache
