@@ -5,6 +5,8 @@
 export const PHONE_MAX_W = 860;
 // NARROW_MAX_W is the second, style-only breakpoint (small phones).
 export const NARROW_MAX_W = 600;
+// TARGET_MAX_W is the style-only width up to which targets are 44 px whatever the pointer (tablets).
+export const TARGET_MAX_W = 1100;
 
 // The task states, once: the pill label and colour and the stage column of each. The first ten rows are the state
 // constants of internal/model; the rest refine them for the pill (pillState).
