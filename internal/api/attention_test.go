@@ -10,6 +10,11 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const (
+	earlyID = "early"
+	lateID  = "late"
+)
+
 func TestUIR13StageAndAttention(t *testing.T) {
 	asked := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	run := func(task, state string, res *wire.Result) wire.Run {
@@ -108,15 +113,15 @@ func TestUIR13MergedToday(t *testing.T) {
 	now := time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC)
 	done := []model.Task{
 		{ID: "old", Project: "p", Title: "yesterday", UpdatedAt: now.Add(-20 * time.Hour)},
-		{ID: "early", Project: "p", Title: "early", UpdatedAt: now.Add(-14 * time.Hour)},
-		{ID: "late", Project: "q", Title: "late", UpdatedAt: now.Add(-time.Hour)},
+		{ID: earlyID, Project: "p", Title: earlyID, UpdatedAt: now.Add(-14 * time.Hour)},
+		{ID: lateID, Project: "q", Title: lateID, UpdatedAt: now.Add(-time.Hour)},
 	}
 	got := mergedToday(done, now)
 	var ids []string
 	for _, m := range got {
 		ids = append(ids, m.ID)
 	}
-	if diff := cmp.Diff([]string{"late", "early"}, ids); diff != "" {
+	if diff := cmp.Diff([]string{lateID, earlyID}, ids); diff != "" {
 		t.Errorf("merged today (-want +got):\n%s", diff)
 	}
 	if got := mergedToday(nil, now); got == nil || len(got) != 0 {
