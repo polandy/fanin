@@ -14,6 +14,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// telemetryRun is the first run of task a1.
+const telemetryRun = model.RunID("a1-run-1")
+
 // telemetry writes one telemetry row of run through the store's non-signalling path.
 func (h *harness) telemetry(run model.Run, kind model.TelemetryKind) {
 	h.t.Helper()
@@ -160,7 +163,7 @@ func TestTelemetryRetention(t *testing.T) {
 		cfg.TelemetryRetention = config.Duration(retention)
 		h := newHarness(t, cfg)
 		h.start()
-		run := model.Run{ID: "a1-run-1", TaskID: "a1"}
+		run := model.Run{ID: telemetryRun, TaskID: "a1"}
 		day := h.clk.Now().UTC().Format(time.DateOnly)
 		h.telemetry(run, model.TelemetryHookProgress)
 		h.telemetry(run, model.TelemetryHookProgress)
@@ -189,7 +192,7 @@ func TestTelemetryRetention(t *testing.T) {
 		cfg.TelemetryRetention = config.Duration(retention)
 		h := newHarness(t, cfg)
 		h.start()
-		run := model.Run{ID: "a1-run-1", TaskID: "a1"}
+		run := model.Run{ID: telemetryRun, TaskID: "a1"}
 		h.telemetry(run, model.TelemetryHookProgress)
 		h.fault("telemetry", "DELETE")
 		h.advance(retention + time.Hour)

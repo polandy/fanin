@@ -137,6 +137,11 @@ func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, cause error)
 	return nil
 }
 
+// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
+func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
+	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
+}
+
 // holdProject holds project for RetryAfter after a failed step of its own; the other projects move on (SCENARIOS
 // FP-12). A stop by ctx is not logged.
 func (s *Scheduler) holdProject(ctx context.Context, project string, log *slog.Logger, err error) {

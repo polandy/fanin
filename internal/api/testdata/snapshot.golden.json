@@ -190,16 +190,16 @@
   ],
   "latest": [
     {
-      "seq": 12,
-      "type": "token_usage",
+      "seq": 10,
+      "type": "worker_nudged",
       "project": "alpha",
       "task_id": "t1",
-      "run_id": "",
+      "run_id": "r1",
       "at": "2026-03-04T05:06:07Z",
-      "detail": "review: usage missing"
+      "detail": "nudge-fix"
     },
     {
-      "seq": 15,
+      "seq": 13,
       "type": "project_paused",
       "project": "beta",
       "task_id": "",
@@ -208,7 +208,7 @@
       "detail": "pause requested"
     },
     {
-      "seq": 14,
+      "seq": 12,
       "type": "hold_set",
       "project": "gamma",
       "task_id": "t9",
@@ -501,5 +501,5 @@
       "error": "project config unreadable: \"gone\""
     }
   ],
-  "last_seq": 15
+  "last_seq": 13
 }

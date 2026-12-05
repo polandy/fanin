@@ -22,3 +22,8 @@ func (t *Tx) SetTaskBranch(ctx context.Context, id model.TaskID, branch string) 
 	}
 	return nil
 }
+
+// SetRunBranch stores the branch the run's worker named; it appends no event.
+func (t *Tx) SetRunBranch(ctx context.Context, id model.RunID, branch string) error {
+	return t.setRun(ctx, id, "branch", `UPDATE runs SET branch = ? WHERE id = ?`, branch, string(id))
+}

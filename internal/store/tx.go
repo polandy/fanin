@@ -21,6 +21,8 @@ type Tx struct {
 	cost model.CostTable
 	// written lists the event types appended, for the write hook's op.
 	written []string
+	// quiet marks a Quiet transaction: it signals no change and appends no event.
+	quiet bool
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -57,6 +59,9 @@ func (s *Store) signalChanged() {
 
 // AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
+	if t.quiet {
+		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
+	}
 	if _, err := model.ParseEventType(string(ev.Type)); err != nil {
 		return 0, fmt.Errorf("%w: event: %w", ErrInvalid, err)
 	}
@@ -357,11 +362,6 @@ func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) er
 // SetRunTail stores the worker's pane tail at its latest stop; it appends no event (SCENARIOS AW-12).
 func (t *Tx) SetRunTail(ctx context.Context, id model.RunID, tail string) error {
 	return t.setRun(ctx, id, "tail", `UPDATE runs SET tail = ? WHERE id = ?`, tail, string(id))
-}
-
-// SetRunBranch stores the branch the run's worker named; it appends no event.
-func (t *Tx) SetRunBranch(ctx context.Context, id model.RunID, branch string) error {
-	return t.setRun(ctx, id, "branch", `UPDATE runs SET branch = ? WHERE id = ?`, branch, string(id))
 }
 
 // setRun runs one UPDATE of a run row; a missing run is ErrNotFound.

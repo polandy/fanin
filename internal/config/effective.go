@@ -34,6 +34,8 @@ type EffectiveDaemon struct {
 	Store      string    `yaml:"store"`
 	Log        Log       `yaml:"log"`
 	OwnerToken SecretRef `yaml:"owner_token"`
+	// TelemetryRetention is fanin.yaml's telemetry_retention or its default.
+	TelemetryRetention Duration `yaml:"telemetry_retention"`
 }
 
 // EffectiveForge is the forge of a project with its token as a reference.
@@ -53,8 +55,9 @@ func (c Config) Effective(name string, sec Secrets) (Effective, error) {
 	}
 	f := c.Forges[p.Forge]
 	return Effective{
-		Daemon: EffectiveDaemon{Listen: c.Listen, Store: c.Store, Log: c.Log, OwnerToken: ref(sec, c.OwnerTokenEnv)},
-		Name:   name, Project: p, Host: c.HostOf(p),
+		Daemon: EffectiveDaemon{Listen: c.Listen, Store: c.Store, Log: c.Log, OwnerToken: ref(sec, c.OwnerTokenEnv),
+			TelemetryRetention: c.TelemetryRetention},
+		Name: name, Project: p, Host: c.HostOf(p),
 		Forge: EffectiveForge{Name: p.Forge, Kind: f.Kind, URL: f.URL, Token: ref(sec, f.TokenEnv)},
 		Kind:  c.WorkerKinds[p.WorkerKind],
 	}, nil

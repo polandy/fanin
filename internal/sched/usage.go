@@ -26,7 +26,7 @@ func (s *Scheduler) recordUsage(ctx context.Context, p config.Project, id model.
 	if u.Missing {
 		rec.Missing = 1
 	}
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.d.Store.Quiet(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.AddTokenUsage(ctx, rec)
 	})
 	if err != nil {

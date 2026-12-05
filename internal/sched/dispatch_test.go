@@ -104,7 +104,7 @@ func TestDispatch(t *testing.T) {
 				h.start()
 				h.addTask(model.Task{ID: "a1", Title: titleLoop})
 				h.until(tc.done(h))
-				want := []model.TelemetryUsage{{Label: "pick", Model: modelHaiku, Input: 10, Output: 5, CacheRead: 100}}
+				want := []model.TelemetryUsage{{Label: "pick", Model: model.UnknownModel, Input: 10, Output: 5, CacheRead: 100}}
 				if diff := cmp.Diff(want, h.usage("a1")); diff != "" {
 					t.Errorf("token_usage telemetry (-want +got):\n%s", diff)
 				}

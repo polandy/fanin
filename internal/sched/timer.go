@@ -269,10 +269,15 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 	return s.fireTimeout(ctx, p, t, task, run, act)
 }
 
-// activity is the newest sign of work of run: its start, a progress event, an owner answer or a runtime working
-// event.
+// activity is the newest sign of work of run: its start, a progress event, a telemetry heartbeat (SCENARIOS OB-16),
+// an owner answer or a runtime working event.
 func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, error) {
 	act := run.StartedAt
+	if seen, ok, err := s.d.Store.LastSeen(ctx, run.ID); err != nil {
+		return time.Time{}, fmt.Errorf("sched: read the heartbeats of run %s: %w", run.ID, err)
+	} else if ok && seen.After(act) {
+		act = seen
+	}
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
 	if err != nil {
 		return time.Time{}, err
@@ -353,18 +358,6 @@ func disarm(ctx context.Context, tx *store.Tx, timers []store.Timer) error {
 		}
 	}
 	return nil
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
-}
-
-// fromHooks reports whether a progress detail came from the worker's agent hooks (SCENARIOS AW-21, AW-22).
-func fromHooks(detail string) bool {
-	return detail == model.ProgressHook || detail == model.ProgressStopRefused
 }
 
 // FooterWait is the pause between two looks at a footer-held stop: every wait fits into one stall_after.

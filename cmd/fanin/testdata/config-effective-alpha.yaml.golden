@@ -7,6 +7,7 @@ daemon:
   owner_token:
     env: FANIN_OWNER_TOKEN # fanin.yaml:7
     set: false # environment
+  telemetry_retention: 336h0m0s # default
 project: alpha # projects/alpha.yaml
 settings:
   path: /path/to/repo # projects/alpha.yaml:1

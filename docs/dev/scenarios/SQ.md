@@ -94,7 +94,7 @@
 **SQ-18**
 - `PruneTelemetry(before)` rolls every telemetry row older than `before` into `telemetry_daily` (per UTC day: the
   liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows, in one
-  transaction. Newer rows stay; a later pass adds to an existing day. Events are never deleted.
+  transaction. Newer rows stay; a later pass adds to an existing day. It deletes no event.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-19**

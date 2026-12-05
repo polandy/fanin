@@ -4,8 +4,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 )
@@ -137,8 +135,9 @@ type Config struct {
 	// Triggers are the intake sources of triggers.yaml.
 	Triggers Triggers
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
-	TrustedProxy *TrustedProxy
-	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off
+	TrustedProxy       *TrustedProxy
+	OIDC               *OIDC    // browser sign-in through an identity provider; nil leaves it off
+	TelemetryRetention Duration // how long telemetry rows stay before the daily pass sums them (OB-17)
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }
@@ -386,15 +385,4 @@ func (c Config) HostOf(p Project) Host {
 		return Host{Name: HostLocal, Local: true}
 	}
 	return c.Hosts[p.Host]
-}
-
-// Logger returns the slog logger the Log section selects, writing to w.
-func (c Config) Logger(w io.Writer) *slog.Logger {
-	levels := map[string]slog.Level{LevelDebug: slog.LevelDebug, LevelInfo: slog.LevelInfo,
-		LevelWarn: slog.LevelWarn, LevelError: slog.LevelError}
-	opts := &slog.HandlerOptions{Level: levels[c.Log.Level]}
-	if c.Log.Format == LogText {
-		return slog.New(slog.NewTextHandler(w, opts))
-	}
-	return slog.New(slog.NewJSONHandler(w, opts))
 }
