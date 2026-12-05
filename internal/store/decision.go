@@ -10,7 +10,7 @@ import (
 )
 
 const decisionColumns = `id, task_id, run_id, project, question, options, chosen, why, state, text, follow_up,
-	decided_at, resolved_at`
+	decided_at, resolved_at, important`
 
 // AddDecision stores a validated worker decision as open, with a new ID when d.ID is empty, and appends
 // worker_decided. The task and its questions stay as they are (see SCENARIOS OA-40).
@@ -30,8 +30,8 @@ func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) 
 		return "", fmt.Errorf("store: encode options of decision %q: %w", d.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO decisions (`+decisionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0)`, d.ID, string(d.TaskID), string(d.RunID), task.Project,
-		d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionOpen), toDB(t.now)); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?)`, d.ID, string(d.TaskID), string(d.RunID), task.Project,
+		d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionOpen), toDB(t.now), d.Important); err != nil {
 		return "", fmt.Errorf("store: add decision %q of task %q: %w", d.ID, d.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventWorkerDecided, Project: task.Project, TaskID: d.TaskID,
@@ -82,13 +82,13 @@ func (s *Store) Decision(ctx context.Context, id string) (model.Decision, error)
 	return d, nil
 }
 
-// Decisions returns every decision, or only the open ones, oldest first.
+// Decisions returns every decision, or only the open ones: important ones first, each group oldest first.
 func (s *Store) Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error) {
 	q := `SELECT ` + decisionColumns + ` FROM decisions`
 	if openOnly {
 		q += ` WHERE state = '` + string(model.DecisionOpen) + `'`
 	}
-	rows, err := s.db.QueryContext(ctx, q+` ORDER BY decided_at, rowid`)
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY important DESC, decided_at, rowid`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read decisions: %w", err)
 	}
@@ -100,9 +100,10 @@ func scanDecision(sc scanner) (model.Decision, error) {
 		d                               model.Decision
 		task, run, opt, state, followUp string
 		decided, resolved               int64
+		important                       int64
 	)
 	if err := sc.Scan(&d.ID, &task, &run, &d.Project, &d.Question, &opt, &d.Chosen, &d.Why, &state, &d.Text,
-		&followUp, &decided, &resolved); err != nil {
+		&followUp, &decided, &resolved, &important); err != nil {
 		return model.Decision{}, err
 	}
 	var err error
@@ -113,6 +114,7 @@ func scanDecision(sc scanner) (model.Decision, error) {
 		return model.Decision{}, corrupt("decision", d.ID, err)
 	}
 	d.TaskID, d.RunID, d.FollowUp = model.TaskID(task), model.RunID(run), model.TaskID(followUp)
+	d.Important = important != 0
 	d.DecidedAt, d.ResolvedAt = fromDB(decided), fromDB(resolved)
 	return d, nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // The review run's limits (SCENARIOS OC-3, OC-5); the defaults of its settings live in the config schema.
@@ -373,6 +374,11 @@ func addUsage(a, b headless.Usage) headless.Usage {
 		Missing: a.Missing || b.Missing}
 }
 
+// routineRule keeps a reviewer from asking the owner about a routine choice.
+var routineRule = "Ask the owner nothing about a routine choice (design, UI, wording, scope detail, implementation): " +
+	"decide it with your own recommendation and state the decision and why in the verdict comment. Only a question where " +
+	faninmcp.NonRoutineText() + " is the owner's.\n"
+
 // Prompt is the review run's prompt: the skill with the PR number, then fanin's rules for the run.
 func Prompt(skill string, pr forge.PR) string {
 	var b strings.Builder
@@ -384,6 +390,7 @@ func Prompt(skill string, pr forge.PR) string {
 	b.WriteString(findingsInstruction)
 	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
 		"skip the CI status and branch freshness sections.\n")
+	b.WriteString(routineRule)
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()

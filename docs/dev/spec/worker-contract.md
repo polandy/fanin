@@ -130,13 +130,18 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 
 ## Decide
 
-A routine question is not asked: the worker takes its own recommendation, records it with `fanin_decide` and works on (SCENARIOS OA-40). `fanin_ask` stays for the non-routine classes, one list (`faninmcp.NonRoutineClasses`) shared by the worker prompt, the tool description and the refusal text: leaving the task's stated scope or contradicting its spec or an earlier owner decision; costly rework if decided wrong; secrets, credentials, deletion of data, a release or a deploy; an incompatible change to a public API, schema or stored format; no clear recommendation.
+A worker never stops for a question it can answer with its own recommendation, in any project (SCENARIOS OA-40, OA-45): every design, UI, wording, scope-detail or implementation choice, and also a choice that leaves the task's scope, contradicts its spec, needs costly rework, changes an API or schema incompatibly or has no clear recommendation. It takes its recommendation, records it with `fanin_decide` and works on. Such a weighty decision is flagged `important`, so `fanin overview`, `fanin decision list` and the web UI list it first for the owner's review (SCENARIOS OA-46).
+
+`fanin_ask` stays for five owner-only classes, one list (`faninmcp.NonRoutineClasses`, each with a key) shared by the worker prompts, both tool descriptions and the refusal text: `secret` (a secret or credential), `delete` (deleting data), `release`, `deploy` (a prod deploy), `irreversible` (an irreversible step outside the worker's worktree). A `fanin_ask` without one of these keys in `class` is routine: the tool answers with the instruction to use `fanin_decide`, opens no question and moves no task; an unknown key is 400.
+
+A planner and a reviewer have no `fanin_decide`; their prompts carry the same rule: a routine choice is decided, not asked, and the decision is named in the plan's summary or risks, or in the verdict comment.
 
 | Field | Value |
 |---|---|
 | `question`, `options`, `chosen` | as for `fanin_ask`; `chosen` is the taken option counted from 1 |
 | `why` | one line on why the worker took it |
-| `routine` | true confirms none of the non-routine classes applies; false is refused with the class list |
+| `routine` | true confirms none of the owner-only classes applies; false is refused with the class list |
+| `important` | optional; true flags a decision the owner reviews first (scope, spec, costly rework, API or schema, no clear recommendation) |
 
 - `internal/decide` checks the run token, refuses a task with a label in `owner.HighImpactLabels` (409, "ask the owner with fanin_ask instead") and a call not marked routine (400), validates and stores the decision as `open` and logs `worker_decided` (owner attention). A refusal records nothing (SCENARIOS OA-41).
 - It never blocks: no question is opened and the task keeps its state. The answer is `decision_id`.

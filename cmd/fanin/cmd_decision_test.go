@@ -26,6 +26,17 @@ func addDecision(t *testing.T, st *store.Store) string {
 	return id
 }
 
+func TestDecisionLineImportant(t *testing.T) {
+	d := wire.Decision{ID: "d1", State: "open", TaskID: "a1", Question: "q?", Chosen: 1, Why: "w", Options: []wire.Option{{Label: "x"}}}
+	if got := decisionLine(d); strings.Contains(got, decisionImportant) {
+		t.Errorf("decisionLine = %q, want no important marker", got)
+	}
+	d.Important = true
+	if got := decisionLine(d); !strings.Contains(got, decisionImportant) {
+		t.Errorf("OA-46: decisionLine = %q, want the important marker", got)
+	}
+}
+
 func TestDecisionCommand(t *testing.T) {
 	t.Run("OA-42_list_shows_the_state_and_confirm_resolves_it", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
@@ -95,6 +106,14 @@ func TestRenderDecisions(t *testing.T) {
 		if !strings.Contains(got, "worker decisions to review (1):") || !strings.Contains(got, "d1 a1: parse or read? -> read (matches)") ||
 			strings.Contains(got, "d2") || strings.Contains(got, "d3") {
 			t.Errorf("renderDecisions = %q", got)
+		}
+	})
+	t.Run("OA-46_important_decisions_come_first_and_are_marked", func(t *testing.T) {
+		mixed := []wire.Decision{ds[0], {ID: "d4", TaskID: "a1", Project: projAlpha, Question: "scope?", State: string(model.DecisionOpen),
+			Chosen: 1, Important: true, Options: []wire.Option{{Label: "keep"}}}}
+		got := renderDecisions(mixed, projAlpha)
+		if i4, i1 := strings.Index(got, "d4"), strings.Index(got, "d1"); i4 < 0 || i1 < 0 || i4 > i1 || !strings.Contains(got, decisionImportant) {
+			t.Errorf("renderDecisions = %q, want d4 (important) before d1", got)
 		}
 	})
 	t.Run("OA-42_an_empty_section_prints_a_dash", func(t *testing.T) {

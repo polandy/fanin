@@ -112,5 +112,5 @@ func toDecision(task model.Task, run model.RunID, in faninmcp.Decide) (model.Dec
 		opts = append(opts, model.Option{Label: o.Label, Description: o.Description})
 	}
 	return model.Decision{TaskID: task.ID, RunID: run, Question: in.Question, Options: opts, Chosen: in.Chosen - 1,
-		Why: in.Why}, nil
+		Why: in.Why, Important: in.Important}, nil
 }

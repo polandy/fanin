@@ -345,7 +345,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   one-line why.
 - Then: fanind stores an open decision on the task and logs `worker_decided`; it opens no question, the task stays
   `running` and exactly one event is added. The prompt tells the worker to decide a routine question itself and to
-  use `fanin_ask` for the non-routine classes (`faninmcp.NonRoutineClasses`).
+  use `fanin_ask` only for the owner-only classes (`faninmcp.NonRoutineClasses`).
 - Source: owner addition 2026-12-05. Test: `internal/decide/decide_test.go`, `pkg/faninmcp/ask_test.go`,
   `internal/prompt/worker_test.go`. Mark: CHANGES.
 
@@ -374,3 +374,19 @@ These scenarios cover how owner answers reach workers and what the owner session
   queued on the same project and linked on the decision. A failed delivery or queue records nothing, and an empty
   text is refused.
 - Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`. Mark: CHANGES.
+
+**OA-45**
+- Given: a running task and its worker calls `fanin_ask` without an owner-only `class` (secret, delete, release,
+  deploy, irreversible), or with an unknown one.
+- Then: without a class the tool answers that the question is routine and to use `fanin_decide`; fanind stores no
+  question, the task state and its events stay as they are. An unknown class is refused (400). Each of the five
+  classes still opens an owner question and waits. The planner and reviewer prompts carry the same rule.
+- Source: owner addition 2026-12-05 (fanin-412). Test: `internal/ask/ask_test.go`, `pkg/faninmcp/ask_test.go`,
+  `internal/plan/plan_test.go`, `internal/review/review_test.go`. Mark: CHANGES.
+
+**OA-46**
+- Given: worker decisions of which some carry the `important` flag (set through `fanin_decide`).
+- Then: the flag is stored and shown in the API, `fanin decision list` (`IMPORTANT`), `fanin overview` and the web UI,
+  and important decisions are listed before the others.
+- Source: owner addition 2026-12-05 (fanin-412). Test: `internal/store/decision_test.go`,
+  `internal/decide/decide_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES.

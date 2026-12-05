@@ -356,6 +356,7 @@ function decisionList(project) {
     el('input', { name: 'text', placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id }),
     el('button', { type: 'submit' }, 'Overturn'));
     return el('li', {}, el('div', { class: 'row' }, taskLink(d.task_id), el('strong', {}, d.state),
+      d.important ? el('strong', {}, 'important') : null,
       el('span', { class: 'muted' }, when(d.decided_at))),
     el('pre', {}, d.question + ' -> ' + (chosen ? chosen.label : '?') + ' (' + d.why + ')'),
     d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
