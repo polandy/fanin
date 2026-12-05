@@ -209,7 +209,17 @@ async function armNextAnswer(answer, client, base = fixtureBase()) {
   if (resp.status !== 204) throw new Error(`arming ${answer} answered ${resp.status}; is the fixture server current?`);
 }
 
+// contrastOf is the WCAG contrast of the element's text colour against the first opaque background up its ancestors.
+const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
+  const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+  const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  let bg = n;
+  while (bg && (rgb(getComputedStyle(bg).backgroundColor)[3] ?? 1) === 0) bg = bg.parentElement;
+  const [a, b] = [lum(rgb(getComputedStyle(n).color)), lum(rgb(bg ? getComputedStyle(bg).backgroundColor : 'rgb(255,255,255)'))];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+});
+
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, redGateTasks, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer,
+  apiError, at, task, redGateTasks, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };
