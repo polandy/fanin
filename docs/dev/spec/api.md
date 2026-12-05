@@ -11,6 +11,9 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   `busy`, `internal`.
   An unknown path is a JSON 404 too.
 - An unreadable store is a 500 `internal`, never an empty answer.
+- Every route is in `docs/dev/openapi.yaml` with its auth tier in `x-fanin-auth`: `public` (no credentials), `read`
+  (a GET, needs the owner), `owner` or `run` (a command and its token) or `webhook` (signature); see
+  [OpenAPI spec](#openapi-spec).
 
 ## Owner token
 
@@ -256,6 +259,15 @@ answers and error codes, and one schema per `internal/api/wire` type. Three chec
 - `cmd/fanin/cli_surface_test.go` (AC-2) compares the CLI's commands and flags with `cmd/fanin/testdata/cli-surface.golden`.
   A removed or renamed flag fails the test; a deliberate change runs `go test ./cmd/fanin -update` and says so in the PR.
   Flags are read from the `flag.FlagSet` calls and `"--name"` constants in `cmd/fanin`; a flag defined any other way is not seen.
+
+## OpenAPI spec
+
+`GET /api/v1/openapi.yaml` serves `docs/dev/openapi.yaml` with no token (SCENARIOS AP-1). The file is embedded by the
+`docs/dev` package (`docs/dev/embed.go`), so `docs/` stays the only source. Each operation carries `x-fanin-auth`;
+`internal/api/openapi_contract_test.go` compares the `(method, path)` set and the tier of each with the registry, so a
+route without a spec entry fails (AP-2), and validates the real snapshot, tasks and questions answers against the
+spec's schemas with a validator for the subset the file uses (AP-3). A schema keyword outside the subset fails the
+test; extend `validate` first.
 
 ## Go client
 
