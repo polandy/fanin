@@ -41,8 +41,11 @@ const (
 	noBlockBody  = "## PR quality review\n\n- No findings.\n\nMerge readiness: Ready"
 	readyBody    = "## PR quality review\n\nHead " + headSHA + ".\n\n- No findings.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
 	notReadyBody = "## PR quality review\n\n- internal/x.go:3 lacks a test.\n\n```fanin-findings\n" +
-		`[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"}]` + "\n```\n\n**Merge readiness**: not ready"
+		`[{"rule":"test-names","layer":"check","path":"` + findingPath + `","severity":"major"}]` + "\n```\n\n```fanin-blockers\n[" + openBlocker + "]\n```\n\n**Merge readiness**: not ready"
 )
+
+// openBlocker is the one must-fix blocker of the Not-ready fixtures.
+const openBlocker = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
 
 const (
 	gitBin        = "git"

@@ -231,6 +231,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: a transient error (`forge.ErrNetwork`: transport failure, HTTP 5xx, gh's `GraphQL: Something went wrong while
   executing your query`) reads the head again after 60 s on the injected clock, at most 3 reads in all; the last error
   then goes to `needs_owner`. A permanent error (`forge.ErrAuth`, `forge.ErrNotFound`, anything unclassified) goes to
-  `needs_owner` at once. Only the forge API read is repeated, never CI checks or tests.
+  `needs_owner` at once. Only the forge API read is repeated, never CI checks or tests. The reconcile pass never disarms the retry timer of
+  a reported run.
 - Source: owner addition 2026-12-05 (#257). Test: `internal/sched/shape_pr_test.go`,
-  `internal/forge/github/read_test.go`. Mark: CHANGES.
+  `internal/sched/shape_pr_gap_test.go`, `internal/forge/github/read_test.go`. Mark: CHANGES.

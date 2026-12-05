@@ -1,0 +1,115 @@
+// Package ledger decides one review round of a PR's blocker ledger: which blockers are admitted, whether the round
+// made progress and whether the task escalates (SCENARIOS OC-25 to OC-27). It reads and writes nothing.
+package ledger
+
+import (
+	"slices"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// The review budget.
+const (
+	// MaxRounds is the hard cap on review rounds of one task.
+	MaxRounds = 6
+	// MaxStalled is the number of consecutive rounds without progress that escalates.
+	MaxStalled = 2
+)
+
+// Escalation says why a task goes to the owner after a round.
+type Escalation string
+
+// The escalations.
+const (
+	EscalationNone    Escalation = ""
+	EscalationStalled Escalation = "no-progress"
+	EscalationCap     Escalation = "cap"
+)
+
+// Outcome is the ledger after one round.
+type Outcome struct {
+	// Ledger is every blocker of the PR, in the order they were raised.
+	Ledger []model.Blocker
+	// FollowUps are the blockers first raised this round as follow-up, demoted ones included; each becomes a task.
+	FollowUps []model.Blocker
+	// Decisions are the open owner-decision blockers first raised this round.
+	Decisions []model.Blocker
+	// Demoted are the IDs of late blockers that were turned into follow-ups.
+	Demoted  []string
+	Progress model.BlockerProgress
+	// Counted is true when the round used budget: the open blocking set did not shrink.
+	Counted  bool
+	Escalate Escalation
+}
+
+// Apply merges the blockers of a review round into prev. A known blocker takes only its status from the review; one
+// the review leaves out stays open. From round 2 a new blocker is admitted only when it lies in the fix diff, is
+// critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
+// later round counts when blockers stand and their number did not shrink.
+func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
+	round := st.Rounds + 1
+	byID := make(map[string]model.Blocker, len(reported))
+	for _, b := range reported {
+		byID[b.ID] = b
+	}
+	out := Outcome{Ledger: slices.Clone(prev)}
+	known := make(map[string]bool, len(prev))
+	for i, b := range out.Ledger {
+		known[b.ID] = true
+		if r, ok := byID[b.ID]; ok {
+			out.Ledger[i].Status = r.Status
+		}
+	}
+	for _, r := range reported {
+		if known[r.ID] {
+			continue
+		}
+		known[r.ID] = true
+		r.Round = round
+		if round > 1 && r.Open() && !admitted(r) {
+			r.Class = model.BlockerFollowUp
+			out.Demoted = append(out.Demoted, r.ID)
+		}
+		switch r.Class {
+		case model.BlockerFollowUp:
+			out.FollowUps = append(out.FollowUps, r)
+		case model.BlockerOwnerDecision:
+			if r.Open() {
+				out.Decisions = append(out.Decisions, r)
+			}
+		}
+		out.Ledger = append(out.Ledger, r)
+	}
+	before, after := openBlocking(prev), openBlocking(out.Ledger)
+	out.Progress = model.BlockerProgress{Rounds: round, Stalled: st.Stalled}
+	switch {
+	case round > 1 && after > 0 && after >= before:
+		out.Counted = true
+		out.Progress.Stalled++
+	case after < before:
+		out.Progress.Stalled = 0
+	}
+	switch {
+	case after == 0:
+	case out.Progress.Stalled >= MaxStalled:
+		out.Escalate = EscalationStalled
+	case round >= MaxRounds:
+		out.Escalate = EscalationCap
+	}
+	return out
+}
+
+// admitted reports whether a late blocker passes the owner's rule on late findings.
+func admitted(b model.Blocker) bool {
+	return b.InFixDiff || b.Class == model.BlockerCritical || b.RuleQuote != ""
+}
+
+func openBlocking(l []model.Blocker) int {
+	n := 0
+	for _, b := range l {
+		if b.Open() && b.Class.Blocking() {
+			n++
+		}
+	}
+	return n
+}

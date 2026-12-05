@@ -98,7 +98,7 @@ func TestReview(t *testing.T) {
 	t.Run("OC-3_text_is_cut_to_1500_chars", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON})
-		long := "## PR quality review\n" + strings.Repeat("- ä finding\n", 400) + "```fanin-findings\n[]\n```\nMerge readiness: Not ready"
+		long := "## PR quality review\n" + strings.Repeat("- ä finding\n", 400) + "```fanin-findings\n[]\n```\n```fanin-blockers\n[" + openBlocker + "]\n```\nMerge readiness: Not ready"
 		f := newForge(nil, []forge.Comment{comment(9, long)})
 		got, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
 		if err != nil {

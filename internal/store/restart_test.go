@@ -13,7 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const tRunning = "t-running"
+const (
+	tRunning   = "t-running"
+	buildTitle = "build"
+)
 
 func TestRestartReloadsOpenTasksAndTimers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
