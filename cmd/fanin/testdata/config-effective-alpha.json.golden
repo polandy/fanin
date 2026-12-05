@@ -9,7 +9,8 @@
       "env": "FANIN_OWNER_TOKEN",
       "set": false
     },
-    "store": "<config>/fanin.db"
+    "store": "<config>/fanin.db",
+    "telemetry_retention": "336h0m0s"
   },
   "forge": {
     "kind": "github",
@@ -30,6 +31,7 @@
     "/daemon/owner_token/env": "fanin.yaml:7",
     "/daemon/owner_token/set": "environment",
     "/daemon/store": "fanin.yaml:3",
+    "/daemon/telemetry_retention": "default",
     "/forge/kind": "forges.yaml:4",
     "/forge/name": "projects/alpha.yaml:3",
     "/forge/token/env": "forges.yaml:5",

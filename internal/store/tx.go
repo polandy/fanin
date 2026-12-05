@@ -19,6 +19,8 @@ type Tx struct {
 	actor string
 	// cost is the alias and price table at the start of the transition.
 	cost model.CostTable
+	// quiet marks a Quiet transaction: it signals no change and appends no event.
+	quiet bool
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -53,6 +55,9 @@ func (s *Store) signalChanged() {
 
 // AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
+	if t.quiet {
+		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
+	}
 	if _, err := model.ParseEventType(string(ev.Type)); err != nil {
 		return 0, fmt.Errorf("%w: event: %w", ErrInvalid, err)
 	}

@@ -39,9 +39,14 @@ models:
     opus: claude-opus-5-5
 prices:                             # optional; dated USD per million tokens, for the USD-eq
   - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
+telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
+
+`telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
+a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the
+token ledger and everything else stay. Zero or unset is the default, 14 days; the key is live.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
 local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4

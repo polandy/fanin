@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,6 +13,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The files of the config directory.
@@ -223,6 +226,8 @@ type faninFile struct {
 	Defaults      map[string]any `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
 	OIDC          *OIDC          `yaml:"oidc"`
+	// TelemetryRetention zero means model.DefaultTelemetryRetention.
+	TelemetryRetention Duration `yaml:"telemetry_retention"`
 }
 
 type hostsFile struct {
@@ -248,7 +253,8 @@ func (t tree) build() (Config, error) {
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
 		Models: f.Models, Prices: f.Prices, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
-		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
+		Hosts:              map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 	}

@@ -133,6 +133,8 @@ type Config struct {
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off
+	// TelemetryRetention is how long telemetry rows stay before the daily pass rolls them into sums (SCENARIOS OB-17).
+	TelemetryRetention Duration
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }

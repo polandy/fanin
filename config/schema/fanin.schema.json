@@ -137,6 +137,11 @@
       }
     },
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
+    "telemetry_retention": {
+      "description": "how long heartbeats and headless token readings stay before the daily pass rolls them into sums",
+      "$ref": "settings.schema.json#/$defs/duration",
+      "default": "336h"
+    },
     "defaults": {
       "description": "project settings every project file may override",
       "$ref": "settings.schema.json#/$defs/settings",

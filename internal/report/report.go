@@ -174,16 +174,17 @@ func (s *Service) pushedToPR(ctx context.Context, tx *store.Tx, run model.Run, r
 	return res, nil
 }
 
-// Progress appends a progress event with text cut to one line of model.FieldCap characters.
+// Progress appends a progress event with text cut to one line of model.FieldCap characters; without text it is a
+// heartbeat (SCENARIOS OB-15).
 func (s *Service) Progress(ctx context.Context, id model.RunID, token, text string) error {
+	detail := model.CapField(text)
+	if detail == "" {
+		return s.heartbeat(ctx, id, token, model.TelemetryHeartbeat, heartbeatDetail)
+	}
 	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, project, err := s.current(ctx, tx, id, token)
 		if err != nil {
 			return err
-		}
-		detail := model.CapField(text)
-		if detail == "" {
-			detail = heartbeatDetail
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{
 			Type: model.EventProgress, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail,
@@ -228,6 +229,15 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		_, _, err := s.Current(ctx, id, token)
 		return faninmcp.HookAnswer{}, err
 	}
+	if h.Event == faninmcp.HookTool {
+		if err := s.heartbeat(ctx, id, token, model.TelemetryHookProgress, model.ProgressHook); err != nil {
+			return faninmcp.HookAnswer{}, err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.beats[id] = now
+		return faninmcp.HookAnswer{}, nil
+	}
 	var ans faninmcp.HookAnswer
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, project, err := s.current(ctx, tx, id, token)
@@ -236,8 +246,6 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		}
 		ev := model.Event{Type: model.EventWorkerStopped, Project: project, TaskID: run.TaskID, RunID: id}
 		switch {
-		case h.Event == faninmcp.HookTool:
-			ev.Type, ev.Detail = model.EventProgress, model.ProgressHook
 		case h.Event == faninmcp.HookEnd:
 			ev.Detail = model.CapField(model.StopSessionEnd + h.Reason)
 		case run.Result != nil:
@@ -254,12 +262,9 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	switch h.Event {
-	case faninmcp.HookTool:
-		s.beats[id] = now
-	case faninmcp.HookEnd:
+	if h.Event == faninmcp.HookEnd {
+		s.mu.Lock()
+		defer s.mu.Unlock()
 		delete(s.beats, id)
 	}
 	return ans, nil
@@ -283,14 +288,6 @@ func (s *Service) stopGuard(ctx context.Context, id model.RunID, token string, h
 		return err
 	})
 	return faninmcp.HookAnswer{Block: true, Reason: reason}, true, err
-}
-
-// beatSince reports whether run's last tool-call heartbeat was recorded less than HookEvery before now.
-func (s *Service) beatSince(id model.RunID, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	last, ok := s.beats[id]
-	return ok && now.Sub(last) < HookEvery
 }
 
 // UsageFromWire turns a status line's usage into a model.Usage.
@@ -353,13 +350,14 @@ func (s *Service) book(ctx context.Context, tx *store.Tx, id model.RunID, u mode
 	return tx.AddWorkerTokens(ctx, id, in, out)
 }
 
-// Current returns run id and its task when token is the run's and the run is its task's current one.
+// Current returns run id and its task when token is the run's and the run is its task's current one. It only reads,
+// so it signals no store change.
 func (s *Service) Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error) {
 	var (
 		run  model.Run
 		task model.Task
 	)
-	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.st.Quiet(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		if run, _, err = s.current(ctx, tx, id, token); err != nil {
 			return err

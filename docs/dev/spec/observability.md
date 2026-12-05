@@ -50,7 +50,8 @@ ticker (`Feeder.Run`, every quarter of the interval) feeds instead, so the unit'
 ## Token accounting (scenario OB-6)
 
 The `token_usage` table is the ledger; `run_phase` holds the phase each run is in. Headless calls (pick, plan,
-review) book one row each, with the model that ran them, and a `token_usage` event with counts only. A worker's
+review) book one row each, with the model that ran them, and a `token_usage` telemetry row with counts and model,
+never an event (SQ-14). A worker's
 usage updates add to the row of the run's current phase (`implementation` until the first nudge); `nudgeWith` opens
 the next phase in the same transaction that counts the nudge: `fix-N` when it counted a fix round, else
 `nudge-<template>`. A phase left with no update books one missing reading. `headless.Usage.Missing` marks an
@@ -135,6 +136,19 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is
 scrubbed of the configured token values and of anything that looks like a credential. A project on a remote host
 is a `skip` with its reason: run `fanin doctor` there.
+
+## Telemetry and liveness (scenarios OB-15 to OB-17)
+
+Heartbeats, hook tool-call beats and headless token readings go to the `telemetry` table, not the event log
+(see [store](store.md#retention)). They wake no scheduler step and reach no SSE client (OB-15).
+
+- **OB-16** The stall timer counts a run's newest heartbeat or hook beat as activity, next to its newest event; a
+  quiet pane is ignored once the run has a `hook_progress` row. The loop's stall check with no busy worker
+  (`LastEventAt`) still reads events only.
+- **OB-17** fanind runs a retention pass at start and then every 24 hours (`sched.RetentionEvery`): telemetry
+  older than `telemetry_retention` (default 14 days) is rolled into `telemetry_daily` and deleted. The pass logs
+  `sched: telemetry pruned` with the row count; a failure logs `sched: telemetry retention failed` and retries
+  after an hour (`sched.RetentionRetry`). Events are never deleted.
 
 ## Logs
 

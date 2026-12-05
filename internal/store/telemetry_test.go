@@ -102,7 +102,7 @@ func TestSQ14TelemetryIsNoEvent(t *testing.T) {
 		t.Errorf("AppendEvent in Quiet = %v, want ErrInvalid", err)
 	}
 	err = s.Quiet(ctx, func(ctx context.Context, tx *Tx) error {
-		return tx.AddTelemetry(ctx, model.Telemetry{Project: project, Kind: "nope"})
+		return tx.AddTelemetry(ctx, model.Telemetry{Project: project, Kind: usageUnknown})
 	})
 	if !errors.Is(err, model.ErrUnknownValue) {
 		t.Errorf("AddTelemetry of an unknown kind = %v, want ErrUnknownValue", err)
@@ -115,8 +115,8 @@ func TestSQ14HeadlessUsageIsTelemetry(t *testing.T) {
 	ctx := context.Background()
 	createTasks(t, s, "t1")
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", Model: "opus", Phase: model.PhasePick,
-			Label: "pick", TokenCount: model.TokenCount{Input: 4, Output: 3}})
+		return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", Model: usageModelB, Phase: model.PhasePick,
+			Label: usageLabel, TokenCount: model.TokenCount{Input: 4, Output: 3}})
 	})
 	for _, typ := range eventTypes(t, s, "t1") {
 		if typ == model.EventTokenUsage {
@@ -128,7 +128,7 @@ func TestSQ14HeadlessUsageIsTelemetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.Telemetry{{ID: rows[0].ID, At: t0, Project: project, TaskID: "t1", Kind: model.TelemetryTokenUsage,
-		Usage: &model.TelemetryUsage{Label: "pick", Model: "opus", Input: 4, Output: 3}}}
+		Usage: &model.TelemetryUsage{Label: usageLabel, Model: usageModelB, Input: 4, Output: 3}}}
 	if d := cmp.Diff(want, rows); d != "" {
 		t.Errorf("telemetry (-want +got):\n%s", d)
 	}
@@ -140,12 +140,12 @@ func TestSQ15RetentionKeepsDailySums(t *testing.T) {
 	ctx := context.Background()
 	usage := func(mdl string, in, out int64) model.Telemetry {
 		return model.Telemetry{Project: project, TaskID: "t1", Kind: model.TelemetryTokenUsage,
-			Usage: &model.TelemetryUsage{Label: "pick", Model: mdl, Input: in, Output: out}}
+			Usage: &model.TelemetryUsage{Label: usageLabel, Model: mdl, Input: in, Output: out}}
 	}
 	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), beat("r1", model.TelemetryHookProgress),
-		beat("r2", model.TelemetryHeartbeat), usage("opus", 10, 1), usage("opus", 5, 2), usage("haiku", 1, 1))
+		beat("r2", model.TelemetryHeartbeat), usage(usageModelB, 10, 1), usage(usageModelB, 5, 2), usage("haiku", 1, 1))
 	clk.Advance(day)
-	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), usage("opus", 7, 7))
+	addTelemetry(t, s, beat("r1", model.TelemetryHookProgress), usage(usageModelB, 7, 7))
 	clk.Advance(14 * day)
 
 	n, err := s.PruneTelemetry(ctx, clk.Now().Add(-14*day))
@@ -161,7 +161,7 @@ func TestSQ15RetentionKeepsDailySums(t *testing.T) {
 		{Day: d0, Kind: model.TelemetryHookProgress, Project: project, RunID: "r1", Count: 2},
 		{Day: d0, Kind: model.TelemetryTokenUsage, Project: project, Model: "haiku", Count: 1,
 			TokenCount: model.TokenCount{Input: 1, Output: 1}},
-		{Day: d0, Kind: model.TelemetryTokenUsage, Project: project, Model: "opus", Count: 2,
+		{Day: d0, Kind: model.TelemetryTokenUsage, Project: project, Model: usageModelB, Count: 2,
 			TokenCount: model.TokenCount{Input: 15, Output: 3}},
 	}
 	got, err := s.TelemetryDaily(ctx)
@@ -225,7 +225,7 @@ func TestSQ17MigrationMovesTelemetryEvents(t *testing.T) {
 		(4, 'progress', 'alpha', 't1', 'r1', 4, 'heartbeat'),
 		(5, 'token_usage', 'alpha', 't1', '', 5, 'pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)'),
 		(6, 'progress', 'alpha', 't1', 'r1', 6, 'hook: stop refused, no result'),
-		(7, 'run_state', 'alpha', 't1', 'r1', 7, 'stalled')`); err != nil {
+		(7, 'run_state', 'alpha', 't1', 'r1', 7, 'merged')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {
@@ -251,7 +251,7 @@ func TestSQ17MigrationMovesTelemetryEvents(t *testing.T) {
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	wantEvs := []ev{{1, "x"}, {3, "tests green"}, {6, model.ProgressStopRefused}, {7, "stalled"}}
+	wantEvs := []ev{{1, "x"}, {3, "tests green"}, {6, model.ProgressStopRefused}, {7, "merged"}}
 	if d := cmp.Diff(wantEvs, evs); d != "" {
 		t.Errorf("events after the migration (-want +got):\n%s", d)
 	}
@@ -260,9 +260,9 @@ func TestSQ17MigrationMovesTelemetryEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.Telemetry{
-		{At: fromDB(2), Project: "alpha", TaskID: "t1", RunID: "r1", Kind: model.TelemetryHookProgress},
-		{At: fromDB(4), Project: "alpha", TaskID: "t1", RunID: "r1", Kind: model.TelemetryHeartbeat},
-		{At: fromDB(5), Project: "alpha", TaskID: "t1", Kind: model.TelemetryTokenUsage, Usage: &model.TelemetryUsage{
+		{At: fromDB(2), Project: cursorAlpha, TaskID: "t1", RunID: "r1", Kind: model.TelemetryHookProgress},
+		{At: fromDB(4), Project: cursorAlpha, TaskID: "t1", RunID: "r1", Kind: model.TelemetryHeartbeat},
+		{At: fromDB(5), Project: cursorAlpha, TaskID: "t1", Kind: model.TelemetryTokenUsage, Usage: &model.TelemetryUsage{
 			Detail: "pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)"}},
 	}
 	if d := cmp.Diff(want, got, cmpIgnoreID); d != "" {

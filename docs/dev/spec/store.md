@@ -174,10 +174,21 @@ A restart opens the same file and reads:
 
 ## Retention
 
-The store keeps everything. Tasks, runs, events, lifted holds, disarmed timers and answered questions are never
-deleted or rewritten: the event log is the audit trail that status, overview and the per-project Markdown log
-are rendered from. Rows are small, so one file holds years of history. Archiving or pruning, if it is ever
-needed, is a separate decision with its own ADR and runs as an explicit owner command, never automatically.
+The store keeps everything but telemetry. Tasks, runs, events, lifted holds, disarmed timers and answered
+questions are never deleted or rewritten: the event log is the audit trail that status, overview and the
+per-project Markdown log are rendered from. Rows are small, so one file holds years of history. Archiving or
+pruning them, if it is ever needed, is a separate decision with its own ADR and runs as an explicit owner command.
+
+Telemetry is the exception (ADR-0009, SCENARIOS SQ-14 to SQ-17). `telemetry(id, at, project, task_id, run_id, kind,
+attrs)` holds the high-frequency signals no decision reads from the event log: `heartbeat` (a `fanin_progress`
+without a note), `hook_progress` (a hook tool-call beat) and `token_usage` (the counts of one headless call, in
+`attrs`). `Store.Quiet` writes them in a transaction that signals no change, so a row wakes no scheduler step and
+reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads the newest row of
+a run (index `telemetry_run_at`). `PruneTelemetry(before)` rolls every older row into `telemetry_daily`, heartbeats
+as a count per run, kind and UTC day, token_usage as sums per project, model and day, and deletes them, in one
+transaction; a failed delete rolls the sums back too. Events are never deleted. Migration 0039 moved the existing
+`progress` events with detail `heartbeat` or `hook` and the `token_usage` events to telemetry; their seqs stay as
+gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
 Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.

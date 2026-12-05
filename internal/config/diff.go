@@ -40,6 +40,7 @@ var topLevel = []struct {
 	{"oidc", ClassRestart, func(c Config) any { return c.OIDC }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
+	{"telemetry_retention", ClassLive, func(c Config) any { return c.TelemetryRetention }},
 	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
 	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},

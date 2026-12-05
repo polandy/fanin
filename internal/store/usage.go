@@ -17,9 +17,9 @@ func isWorkerPhase(p model.Phase) bool {
 	return p == model.PhaseImplementation || p == model.PhaseFix || p == model.PhaseNudge
 }
 
-// AddTokenUsage books one ledger entry. A headless call (pick, plan, review) also appends a token_usage event with
-// counts only; a worker's phase rows grow in place and append none, as SetRunBudget already does. An empty Shape
-// or Model is the task's.
+// AddTokenUsage books one ledger entry. A headless call (pick, plan, review) also writes a token_usage telemetry row
+// with its counts, never an event (SCENARIOS SQ-14); a worker's phase rows grow in place and write none, as
+// SetRunBudget already does. An empty Shape or Model is the task's.
 func (t *Tx) AddTokenUsage(ctx context.Context, u model.TokenUsage) error {
 	if u.Project == "" || u.Phase == "" || u.Label == "" {
 		return fmt.Errorf("%w: token usage of task %q has project %q, phase %q, label %q; set all three", ErrInvalid,
@@ -37,20 +37,16 @@ func (t *Tx) AddTokenUsage(ctx context.Context, u model.TokenUsage) error {
 			u.Model = task.Model()
 		}
 	}
+	u.Model = t.cost.Normalize(u.Model)
 	if err := t.writeUsage(ctx, u); err != nil {
 		return err
 	}
 	if isWorkerPhase(u.Phase) {
 		return nil
 	}
-	detail := u.Label + ": usage missing"
-	if u.Missing == 0 {
-		detail = fmt.Sprintf("%s: %d tokens (input %d, output %d, cache creation %d, cache read %d)", u.Label,
-			u.Total(), u.Input, u.Output, u.CacheCreation, u.CacheRead)
-	}
-	_, err := t.AppendEvent(ctx, model.Event{Type: model.EventTokenUsage, Project: u.Project, TaskID: u.TaskID,
-		RunID: u.RunID, Detail: detail})
-	return err
+	return t.AddTelemetry(ctx, model.Telemetry{Project: u.Project, TaskID: u.TaskID, RunID: u.RunID,
+		Kind: model.TelemetryTokenUsage, Usage: &model.TelemetryUsage{Label: u.Label, Model: u.Model, Input: u.Input,
+			CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output, Missing: int64(u.Missing)}})
 }
 
 func (t *Tx) writeUsage(ctx context.Context, u model.TokenUsage) error {

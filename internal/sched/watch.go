@@ -172,6 +172,13 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			break
 		}
 		w.bgSince = time.Time{}
+		if !w.hooked && ev.Reason == runtime.StallQuiet {
+			// A hook beat is telemetry and reaches onStoreEvent no more (SCENARIOS OB-16).
+			if _, w.hooked, err = s.d.Store.LastSeen(ctx, w.run.ID, model.TelemetryHookProgress); err != nil {
+				err = fmt.Errorf("sched: read the hook heartbeats of run %s: %w", w.run.ID, err)
+				break
+			}
+		}
 		if w.hooked && ev.Reason == runtime.StallQuiet {
 			s.logFor(w.project, w.run.TaskID, w.run.ID).InfoContext(ctx,
 				"sched: quiet pane ignored, the hooks send the heartbeat", "agent", w.run.Worker.Agent)
