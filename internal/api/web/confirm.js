@@ -13,6 +13,46 @@ let answerSeq = 0;
 // answerPicks holds the option number chosen by key or radio, by question id.
 const answerPicks = new Map();
 
+// DRAFT_KEY holds the half-typed free-text answers by question id, so a reload keeps them.
+const DRAFT_KEY = 'fanin-drafts';
+const drafts = loadDrafts();
+
+function loadDrafts() {
+  try { return new Map(Object.entries(JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}'))); } catch (e) { return new Map(); }
+}
+
+function saveDrafts() {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(drafts))); } catch (e) { /* the draft stays in memory */ }
+}
+
+// setDraft keeps value as the draft of question id; an empty value drops it.
+function setDraft(id, value) {
+  if (value) drafts.set(id, value); else drafts.delete(id);
+  saveDrafts();
+}
+
+// pruneDrafts drops the drafts of questions that are no longer open.
+function pruneDrafts(open) {
+  let dropped = false;
+  for (const id of drafts.keys()) if (!open.has(id)) { drafts.delete(id); dropped = true; }
+  if (dropped) saveDrafts();
+}
+
+// focusedField is the free-text field that has focus, with its caret, so a repaint can give it back.
+function focusedField() {
+  const f = document.activeElement;
+  if (!f || !f.matches || !f.matches('textarea[name=text][data-qid]')) return null;
+  return { qid: f.dataset.qid, start: f.selectionStart, end: f.selectionEnd };
+}
+
+function restoreFocus(saved) {
+  if (!saved) return;
+  const f = [...document.querySelectorAll('textarea[name=text][data-qid]')].find((n) => n.dataset.qid === saved.qid);
+  if (!f) return;
+  f.focus();
+  f.setSelectionRange(saved.start, saved.end);
+}
+
 const touchInput = () => window.matchMedia('(pointer: coarse)').matches;
 
 // confirmShow sets one button to its armed or idle look; the countdown rounds up so the first paint says 4s.
@@ -97,10 +137,11 @@ function answerUI(q, send) {
       return b;
     });
   }
-  const free = q.allow_text ? el('form', { class: 'free', onsubmit: (ev) => {
+  const free = q.allow_text ? el('form', { class: 'free', onsubmit: async (ev) => {
     ev.preventDefault();
     const text = ev.target.elements.text.value.trim();
-    if (text) send(text);
-  } }, el('input', { name: 'text', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer' }), el('button', { type: 'submit', 'data-act': true }, 'Send')) : null;
+    if (text && await send(text)) setDraft(q.id, '');
+  } }, el('textarea', { name: 'text', rows: '2', 'data-qid': q.id, placeholder: 'Free-text answer', 'aria-label': 'Free-text answer',
+    value: drafts.get(q.id) || '', oninput: (ev) => setDraft(q.id, ev.target.value) }), el('button', { type: 'submit', 'data-act': true }, 'Send')) : null;
   return { nodes: [el('div', { class: 'options' }, opts), free], send: sendBtn };
 }

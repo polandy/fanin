@@ -226,7 +226,7 @@ test('UI-R16 a failed send keeps the input and offers Retry', async (t) => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ...view }, async ({ context, page }) => {
       await H.openNeeds(page);
       const card = page.locator('#review .rcard');
-      const input = card.locator('input[name="text"]');
+      const input = card.locator('textarea[name="text"]');
       await input.fill('ship it, but measure first');
       await context.route('**/api/v1/tasks/ask/answer', (route) => route.abort('connectionrefused'));
       await card.locator('form.free button[type="submit"]').click();
@@ -249,7 +249,7 @@ test('UI-R16 a failed send keeps the input and offers Retry', async (t) => {
       await H.withPage(browser, refused.base, { hash: '#pipeline', ...view }, async ({ page }) => {
         await H.openNeeds(page);
         const card = page.locator('#review .rcard');
-        await card.locator('input[name="text"]').fill('x');
+        await card.locator('textarea[name="text"]').fill('x');
         await card.locator('form.free button[type="submit"]').click();
         await card.locator('.qerr').waitFor();
         assert.strictEqual(await card.locator('.qerr button', { hasText: 'Retry' }).count(), 0);
