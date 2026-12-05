@@ -47,8 +47,8 @@ type fakeReviewer struct {
 	blockers [][]model.Blocker
 	// desc is the description fingerprint every review returns.
 	desc string
-	hold     chan struct{}
-	held     chan struct{}
+	hold chan struct{}
+	held chan struct{}
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,

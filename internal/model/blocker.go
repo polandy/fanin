@@ -13,14 +13,19 @@ const (
 	BlockerOwnerDecision BlockerClass = "owner-decision"
 	// BlockerCritical is a security, data loss or access control defect.
 	BlockerCritical BlockerClass = "critical"
+	// BlockerDescription rests only on the PR title or body: the worker edits it, the owner is not asked.
+	BlockerDescription BlockerClass = "description"
 )
 
 // AllBlockerClasses lists every BlockerClass.
-var AllBlockerClasses = []BlockerClass{BlockerMustFix, BlockerFollowUp, BlockerOwnerDecision, BlockerCritical}
+var AllBlockerClasses = []BlockerClass{BlockerMustFix, BlockerFollowUp, BlockerOwnerDecision, BlockerCritical,
+	BlockerDescription}
 
 // Blocking reports whether an open blocker of class c keeps the PR from merging through a worker fix: the open
-// must-fix and critical blockers are the set the progress budget counts.
-func (c BlockerClass) Blocking() bool { return c == BlockerMustFix || c == BlockerCritical }
+// must-fix, critical and description blockers are the set the progress budget counts.
+func (c BlockerClass) Blocking() bool {
+	return c == BlockerMustFix || c == BlockerCritical || c == BlockerDescription
+}
 
 // BlockerStatus is whether a blocker still stands.
 type BlockerStatus string

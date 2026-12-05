@@ -294,6 +294,10 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	case gate.CauseClosed:
 		return s.closedPR(ctx, p, run, pr, why)
 	case gate.CauseReview, gate.CauseNoReview:
+		if res.Cause == gate.CauseReview && s.descriptionChanged(ctx, p, run, pr) {
+			delete(s.reviewed, run.TaskID)
+			return s.review(ctx, p, run, pr, res.Head)
+		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			s.d.Stats.NudgeAvoided()
 			detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, cur.Budget.ReviewNudges, ReviewNudges)
@@ -306,6 +310,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			return err
 		}
 		hint := s.reviewHint(ctx, p, run, pr, why)
+		if _, only := s.descReview[run.TaskID]; only {
+			hint += " " + DescriptionHint
+		}
 		key := reviewKey(res.Head, hint)
 		if s.nudgedReview[run.ID].key == key {
 			return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")
