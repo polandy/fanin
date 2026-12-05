@@ -408,9 +408,9 @@ func TestAnalysisPR(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})
-		for range gate.MaxReadErrors - 1 {
+		for n := range gate.MaxReadErrors - 1 {
 			h.until(func() bool { _, ok := h.timers("a1")[gate.TimerRetry]; return ok })
-			h.advance(gate.RetryInterval)
+			h.advance(gate.RetryInterval << n)
 		}
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
 		if got := h.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail+"#42: ") {
