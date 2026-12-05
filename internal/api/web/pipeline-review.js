@@ -83,15 +83,8 @@ function reviewClose(hash) {
   location.hash = '#' + (hash || defaultView());
 }
 
-// reviewStash keeps a half-typed free-text answer across the repaint of the main area.
-function reviewStash() {
-  const typed = review && document.querySelector('#review input[name=text]');
-  if (typed) review.draft = { value: typed.value, focus: typed === document.activeElement };
-}
-
 // reviewView is the routed page: the walk starts with it, and a repaint keeps it.
 function reviewView() {
-  reviewStash();
   if (!review) { review = { items: [], idx: 0, timer: 0 }; reviewSync(); review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending')); }
   return [el('section', { id: 'review', class: 'review', 'aria-label': 'Needs you' })];
 }
@@ -218,13 +211,11 @@ function reviewEnd() {
   return el('section', { class: 'rend' }, ...body);
 }
 
-// renderReview paints the page from the walk; a half-typed free-text answer survives the repaint.
+// renderReview paints the page from the walk; a half-typed free-text answer lives in the draft store.
 function renderReview() {
   const box = document.getElementById('review');
   if (!box) return;
-  reviewStash();
-  const { value: draft = '', focus: refocus = false } = review.draft || {};
-  review.draft = null;
+  const focus = focusedField();
   const { items, idx } = review;
   const end = idx >= items.length;
   const bar = el('div', { class: 'bar', 'aria-hidden': 'true' }, items.map((it, i) => el('i', {
@@ -245,8 +236,7 @@ function renderReview() {
     step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
     pipePhone() ? el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to Now', onclick: () => reviewClose() }, '×') : null);
   box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card), foot);
-  const input = box.querySelector('input[name=text]');
-  if (input && draft) { input.value = draft; if (refocus) input.focus(); }
+  restoreFocus(focus);
 }
 
 // renderNeeds keeps the header count live and repaints an open review from the new snapshot.
