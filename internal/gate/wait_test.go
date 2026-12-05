@@ -67,7 +67,7 @@ func repeat(n int, s string) []string {
 func pendingPR(checks ...forge.Check) forge.PR { return openPR(checks...) }
 
 func TestGateUnreachable(t *testing.T) {
-	t.Run("GH-6_three_failed_reads_60s_apart_then_unreachable", func(t *testing.T) {
+	t.Run("GH-6_failed_reads_back_off_then_unreachable", func(t *testing.T) {
 		f := failing(errBroken)
 		step, armed := drive(t, f, limits(), githubTarget())
 		if !errors.Is(step.Err, gate.ErrUnreachable) || !errors.Is(step.Err, errBroken) {
@@ -76,7 +76,8 @@ func TestGateUnreachable(t *testing.T) {
 		if step.Result.Verdict != "" {
 			t.Errorf("unreachable gate gave verdict %q; nobody may be nudged", step.Result.Verdict)
 		}
-		if diff := cmp.Diff(repeat(2, "gate_retry+1m0s"), kinds(armed)); diff != "" {
+		want := []string{"gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+4m0s", "gate_retry+8m0s"}
+		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
 		if f.prCalls != gate.MaxReadErrors {
@@ -84,6 +85,16 @@ func TestGateUnreachable(t *testing.T) {
 		}
 		if armed[0].Project != project || armed[0].TaskID != taskID {
 			t.Errorf("timer %+v, want project %s task %s", armed[0], project, taskID)
+		}
+	})
+	t.Run("GH-6_one_transient_error_then_success_is_green", func(t *testing.T) {
+		f := &fakeForge{reads: []read{{err: forge.ErrNetwork}, {pr: openPR()}}}
+		step, armed := drive(t, f, limits(), githubTarget())
+		if step.Err != nil || step.Result.Verdict != gate.Green {
+			t.Fatalf("final step %+v, want GREEN", step)
+		}
+		if diff := cmp.Diff([]string{"gate_retry+1m0s"}, kinds(armed)); diff != "" {
+			t.Errorf("timers (-want +got):\n%s", diff)
 		}
 	})
 	t.Run("GH-6_a_good_read_resets_the_errors", func(t *testing.T) {
