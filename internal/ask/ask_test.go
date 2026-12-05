@@ -276,3 +276,42 @@ func TestAskValidation(t *testing.T) {
 		})
 	}
 }
+
+func scopeQuestion(paths ...string) faninmcp.Ask {
+	return faninmcp.Ask{Question: "fanin/scope is red; widen?", Recommended: 1, WidenPaths: paths,
+		Options: []faninmcp.AskOption{{Label: model.ScopeWiden}, {Label: optWait}}}
+}
+
+func TestAskScope(t *testing.T) {
+	ctx := context.Background()
+	t.Run("SC-3_scope_question_needs_no_class_and_widens_on_the_widen_option", func(t *testing.T) {
+		e := newEnv(t)
+		id, ch := e.askAsync(t, scopeQuestion("docs/dev/"))
+		q, err := e.st.Question(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q.Kind != model.QuestionScope || !cmp.Equal(q.WidenPaths, []string{"docs/dev/"}) {
+			t.Fatalf("question = %+v, want a scope question carrying docs/dev/", q)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		if r := <-ch; r.err != nil || r.a.Answer != model.ScopeWiden {
+			t.Errorf("Ask = %+v %v, want the widen answer", r.a, r.err)
+		}
+		task, err := e.st.Task(ctx, taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cmp.Equal(task.AllowedPaths, []string{"docs/dev/"}) {
+			t.Errorf("allowed_paths = %v, want [docs/dev/]", task.AllowedPaths)
+		}
+	})
+	t.Run("SC-3_scope_question_with_an_invalid_glob_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.Ask(ctx, runID, testToken, scopeQuestion("/etc/passwd")); !errors.Is(err, model.ErrInvalidQuestion) {
+			t.Fatalf("Ask = %v, want ErrInvalidQuestion", err)
+		}
+	})
+}

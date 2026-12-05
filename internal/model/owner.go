@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -66,7 +67,13 @@ const (
 	// QuestionBlocker asks the owner one targeted question about an owner-decision blocker of a review; the PR is
 	// parked until the owner acts (see SCENARIOS OC-29).
 	QuestionBlocker QuestionKind = "blocker"
+	// QuestionScope is a worker's tool question about a red fanin/scope; its ScopeWiden option adds the question's
+	// WidenPaths to the task's allowed_paths (see SCENARIOS SC-3).
+	QuestionScope QuestionKind = "scope"
 )
+
+// ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
+const ScopeWiden = "Widen allowed_paths"
 
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
@@ -77,10 +84,12 @@ const QuestionPermission QuestionKind = "permission"
 
 // AnswerInResult reports whether the answer to a question of kind k travels back in a tool or hook result, so that
 // nothing is typed into the worker's pane.
-func (k QuestionKind) AnswerInResult() bool { return k == QuestionTool || k == QuestionPermission }
+func (k QuestionKind) AnswerInResult() bool {
+	return k == QuestionTool || k == QuestionPermission || k == QuestionScope
+}
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {
@@ -110,6 +119,8 @@ type OwnerQuestion struct {
 	// Question stands on its own: the project, what is asked and why.
 	Question string
 	Options  []Option
+	// WidenPaths are the globs the worker names on a scope question; the ScopeWiden option adds them.
+	WidenPaths []string
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).
@@ -151,9 +162,32 @@ func (q OwnerQuestion) Validate() error {
 		}
 		seen[label] = true
 	}
+	if err := q.validateScope(); err != nil {
+		return err
+	}
 	if q.Recommended < 0 || q.Recommended >= len(q.Options) {
 		return fmt.Errorf("%w: recommended %d; pick an option index from 0 to %d",
 			ErrInvalidQuestion, q.Recommended, len(q.Options)-1)
+	}
+	return nil
+}
+
+// validateScope checks that a scope question names paths and has the ScopeWiden option, and no other kind has paths.
+func (q OwnerQuestion) validateScope() error {
+	if q.Kind != QuestionScope {
+		if len(q.WidenPaths) > 0 {
+			return fmt.Errorf("%w: widen paths on a %s question; only a %s question takes them", ErrInvalidQuestion,
+				q.Kind, QuestionScope)
+		}
+		return nil
+	}
+	if len(q.WidenPaths) == 0 {
+		return fmt.Errorf("%w: a %s question names no paths; give the globs to add to allowed_paths",
+			ErrInvalidQuestion, QuestionScope)
+	}
+	if !slices.ContainsFunc(q.Options, func(o Option) bool { return o.Label == ScopeWiden }) {
+		return fmt.Errorf("%w: a %s question needs an option labelled %q", ErrInvalidQuestion, QuestionScope,
+			ScopeWiden)
 	}
 	return nil
 }

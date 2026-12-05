@@ -925,3 +925,57 @@ func TestExpediteRoute(t *testing.T) {
 		}
 	})
 }
+
+// scopeDocs is the glob the scope route tests add.
+const scopeDocs = "docs/"
+
+func TestScopeRoute(t *testing.T) {
+	ctx := context.Background()
+	t.Run("SC-3_widen_adds_the_globs_and_records_scope_widened", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		ack, err := e.c.WidenScope(ctx, "t1", []string{"docs/dev/", "cmd/**"}, "schema registration")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Status != wire.StatusOK {
+			t.Errorf("ack = %+v, want %s", ack, wire.StatusOK)
+		}
+		if got, err := e.st.Task(ctx, "t1"); err != nil || !slices.Contains(got.AllowedPaths, "docs/dev/") || !slices.Contains(got.AllowedPaths, "cmd/**") {
+			t.Errorf("allowed_paths = %v %v, want both globs", got.AllowedPaths, err)
+		}
+		if evs := e.events(t, model.EventScopeWidened); len(evs) != 1 || evs[0].TaskID != "t1" {
+			t.Errorf("scope_widened events %+v, want one for t1", evs)
+		}
+	})
+	t.Run("SC-3_an_invalid_glob_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.WidenScope(ctx, "t1", []string{"/etc/passwd"}, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if evs := e.events(t, model.EventScopeWidened); len(evs) != 0 {
+			t.Errorf("scope_widened events %+v, want none", evs)
+		}
+	})
+	t.Run("SC-3_no_globs_is_a_bad_request", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.WidenScope(ctx, "t1", nil, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("SC-3_widen_of_an_unknown_task", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := e.c.WidenScope(ctx, "nope", []string{scopeDocs}, "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+	t.Run("SC-3_widen_of_a_finished_task_is_a_conflict", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "t1", model.TaskCanceled, "")
+		})
+		_, err := e.c.WidenScope(ctx, "t1", []string{scopeDocs}, "")
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+	})
+	t.Run("SC-3_widen_needs_the_owner_token", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t1", []string{scopeDocs}, "")
+		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+	})
+}

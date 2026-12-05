@@ -89,6 +89,7 @@ fanin task release t2 --reason "t1 is obsolete"                     # drop t2's 
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
+fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
@@ -137,6 +138,10 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
   waits until its waits are done.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
+- `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
+  `allowed_paths`, up to 20 in all. An invalid glob or a finished task is refused. fanind logs `scope_widened` and posts
+  `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
+  question. A worker's scope question (`Widen allowed_paths`) does the same with the paths it names.
 - `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
   required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
   slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a

@@ -62,3 +62,53 @@ func withScope(head forge.PR, state forge.StatusState, at time.Time) *forge.PR {
 	head.Checks = checks
 	return &head
 }
+
+// repostScope posts fanin/scope again on the current head of the task's latest PR from its widened allowed paths;
+// the gate reads it with the next report (SCENARIOS SC-3).
+func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.TaskID) error {
+	if s.d.Scopes == nil || s.d.Gates == nil {
+		return nil
+	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	if task.State.Terminal() || len(runs) == 0 {
+		return nil
+	}
+	run := runs[len(runs)-1]
+	if run.Result == nil || run.Result.Kind != model.ResultDonePR {
+		return nil
+	}
+	pr := run.Result.PR
+	ref := "#" + strconv.Itoa(pr)
+	r, target, err := s.d.Gates.For(ctx, p, pr)
+	if err != nil {
+		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+	}
+	log := s.logFor(p.Name, id, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		head, err := r.PR(ctx, target.Repo, target.Number)
+		if err == nil {
+			var state forge.StatusState
+			if state, err = s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task.AllowedPaths); err == nil {
+				log.InfoContext(ctx, "sched: fanin scope posted again", "pr", pr, "head", head.HeadSHA, "state", state)
+				return
+			}
+		}
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || s.gone(ctx, id) {
+				return
+			}
+			detail := fmt.Sprintf("%s%s: %s not posted after the widening: %v", GateErrorDetail, ref, scope.Context, err)
+			if err := s.askOwner(ctx, p, run, detail); err != nil {
+				s.fail(ctx, fmt.Errorf("sched: post the widened scope of %s of %s: %w", ref, id, err))
+			}
+		})
+	})
+	return nil
+}
