@@ -72,8 +72,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
     the target is queued again exactly once (BR-6).
   - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
     is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
-  - At `max_parked_prs` with a ready task refused for it, the owner gets one question that names each parked PR,
-    its reason and its trigger; no ordinary task starts meanwhile and the question closes once a PR is unparked. A
+  - At `max_parked_prs` with a ready task refused for it, no ordinary task starts and the refused task waits with
+    the ceiling as its reason. The owner gets one question only while a parked PR waits for the owner (not a hold
+    or a red outside the diff) and has no open question of its own; it names those PRs and closes once none is left
+    or a PR is unparked. A
     fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
   - The answer acts: any option but `Keep waiting` queues a parked fix-lane task for a fresh run (like
     `fanin resume`); `Keep waiting` leaves it as it is, and the same question is not asked again until the task

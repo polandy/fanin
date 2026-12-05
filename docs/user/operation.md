@@ -95,8 +95,9 @@ fanin task expedite t3 --reason "unblocks the release"              # start t3 n
   it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
-  no ordinary task starts and you get one question that names each parked PR, why it is parked and what unparks
-  it. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
+  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. You get one question only for a
+  parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
+  hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, one task at a time: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
@@ -338,6 +339,23 @@ second `pushed` goes to you.
 
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
+
+## Stuck reviews and the arbiter
+
+When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
+`<id>: disputed: <reason>` in its report, fanind starts a fresh `arbiter_model` agent (no worker slot). It rules per
+blocker: confirmed with a precise acceptance test, downgraded to a follow-up, or an owner decision. It never
+downgrades a critical blocker and never marks the PR ready.
+
+- `arbiter: recommend` (default): the ruling reaches you as a `blocker` question with a recommendation; nothing
+  changes until you answer.
+- `arbiter: decide`: the arbiter itself downgrades non-critical blockers, which become `follow-up:` tasks and are
+  logged in the `arbiter_ruled` event. Set it only after you decided to trust it.
+
+After the ruling: a fresh worker takes the task with the ledger (on `model_rules.upgrade` where set, within
+`max_runs_per_task`); a second stall with independent parts splits the task into follow-up tasks; the last step pauses
+the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
+error, as before.
 
 ## When fanind cannot gate its own fix
 

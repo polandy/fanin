@@ -24,9 +24,9 @@ func (s *Scheduler) watchFixPark(ctx context.Context, p config.Project) error {
 	return s.watchParked(ctx, p, nil, "", false)
 }
 
-// watchParked asks the owner when the project's parked PRs reached max_parked_prs and a ready task is refused
-// for it (ceilingTask), and when a fix-lane task parks, naming the chain it blocks; it closes each question once its
-// cause is gone (SCENARIOS CH-8).
+// watchParked asks the owner when the project's parked PRs reached max_parked_prs, a ready task is refused for it
+// (ceilingTask) and a parked PR waits for the owner without its own open question, and when a fix-lane task parks,
+// naming the chain it blocks; it closes each question once its cause is gone (SCENARIOS CH-8).
 func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []model.OpenPR,
 	ceilingTask model.TaskID, ceilingPass bool) error {
 	if s.d.Owner == nil {
@@ -40,13 +40,14 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 	if err != nil {
 		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
+	need := ownerParked(open, qs)
 	asked := map[model.TaskID]bool{}
 	for _, q := range qs {
 		if q.Project != p.Name || q.Kind != model.QuestionParked {
 			continue
 		}
 		asked[q.TaskID] = true
-		keep := ceilingTask != "" || !ceilingPass
+		keep := ceilingTask != "" && len(need) > 0 || !ceilingPass
 		for _, t := range tasks {
 			if t.ID == q.TaskID && t.FixLane {
 				keep = slices.Contains(fixParks, t.State)
@@ -59,8 +60,9 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 			delete(asked, q.TaskID)
 		}
 	}
-	if ceilingPass && ceilingTask != "" && !s.askedCeiling(tasks, asked) && !s.keptWaiting(ctx, ceilingTask, tasks) {
-		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open), parkedAct); err != nil {
+	if ceilingPass && ceilingTask != "" && len(need) > 0 && !s.askedCeiling(tasks, asked) &&
+		!s.keptWaiting(ctx, ceilingTask, tasks) {
+		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open, need), parkedAct); err != nil {
 			return err
 		}
 	}
@@ -120,17 +122,28 @@ func (s *Scheduler) askParked(ctx context.Context, p config.Project, task model.
 	return nil
 }
 
-// ceilingText names each parked PR with its reason and what unparks it.
-func ceilingText(p config.Project, open []model.OpenPR) string {
+// ownerParked returns the parked PRs only the owner unparks that have no open question of their own; a hold or a
+// red outside the diff unparks without the owner.
+func ownerParked(open []model.OpenPR, qs []model.OwnerQuestion) []model.OpenPR {
+	var need []model.OpenPR
+	for _, o := range open {
+		if o.Class == model.ClassParked && o.Unpark == model.UnparkOwner &&
+			!slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool { return q.TaskID == o.Task }) {
+			need = append(need, o)
+		}
+	}
+	return need
+}
+
+// ceilingText names each parked PR in need, which waits for the owner, with its reason.
+func ceilingText(p config.Project, open, need []model.OpenPR) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Project %s: %d parked PRs, the ceiling max_parked_prs is %d, so no new ordinary task starts. ",
 		p.Name, countClass(open, model.ClassParked), p.MaxParkedPRs)
-	for _, o := range open {
-		if o.Class == model.ClassParked {
-			fmt.Fprintf(&b, "PR %s is parked (%s), unparked by %s. ", o.Label(), o.Reason, o.Unpark)
-		}
+	for _, o := range need {
+		fmt.Fprintf(&b, "PR %s is parked (%s) and waits for you. ", o.Label(), o.Reason)
 	}
-	b.WriteString("Recommended: resolve the oldest one.")
+	fmt.Fprintf(&b, "Recommended: resolve PR %s.", need[0].Label())
 	return b.String()
 }
 

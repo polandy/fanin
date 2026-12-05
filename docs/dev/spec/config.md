@@ -138,6 +138,8 @@ Settings, in a project file or under `defaults`:
 | `push_verify_timeout` | duration | `45m` | longest push guard hook: the verify tier it runs before a worker's `git push` (GD-1) |
 | `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question (PM-1, [spec](permission.md)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |
+| `arbiter` | `recommend` \| `decide` | `recommend` | how far the arbiter of a stuck review reaches: `recommend` sends its ruling to the owner question, `decide` lets it downgrade non-critical blockers to follow-up tasks (OC-31) |
+| `arbiter_model` | string | `opus` | model of the arbiter agent |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
 | `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
@@ -153,7 +155,7 @@ Settings, in a project file or under `defaults`:
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
-| `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts and the owner is asked (CH-8) |
+| `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts; the owner is asked only about a parked PR without its own question (CH-8) |
 | `loop_stall_after` | duration | `30m` | a project with a ready task, no worker and no event this long opens a stalled-loop owner question (WD-13) |
 | `auto_answer` | bool | `true` | fanind answers a routine `stuck` question (`resume`, `retry gate`) with its recommendation after `auto_answer_grace` (OA-23, OA-25) |
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |

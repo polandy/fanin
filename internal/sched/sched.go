@@ -120,9 +120,9 @@ type Deps struct {
 	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
 	OCDeliver OCDelivery
 	OCReview  OCReviewer
-	// Reviewer reviews a PR head with green CI and no fanin/review status; nil leaves it to the worker's nudge
-	// (SCENARIOS OC-3, concept D5).
+	// Reviewer reviews a green PR head without fanin/review; nil leaves it to the worker's nudge (SCENARIOS OC-3, D5).
 	Reviewer PRReviewer
+	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes ScopeChecks
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
