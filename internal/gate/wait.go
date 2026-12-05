@@ -216,7 +216,7 @@ func (w *Watcher) giteaNext(st State, res Result) Step {
 	}
 	if res.Wait == WaitNoChecks {
 		if st.NoCheckPolls >= lim.NociAfterPolls {
-			return Step{Final: true, State: st, Result: Result{Verdict: NoCI, Head: res.Head,
+			return Step{Final: true, State: st, Result: Result{Verdict: NoCI,
 				Reasons: []string{fmt.Sprintf("%s after %d polls", res.Wait, st.NoCheckPolls)}}}
 		}
 		st.NoCheckPolls++

@@ -233,6 +233,7 @@ func TestPRGreen(t *testing.T) {
 			r := prRig(t, cfg, tc.prs...)
 			r.f.files = []string{codeFile}
 			r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+			r.m.greenHeads = func(int) []string { return []string{greenPR().HeadSHA} } // NOCI: the re-gate's head
 			r.start()
 			run := r.startPR("a1", "")
 			r.report(run, donePR)
@@ -251,6 +252,9 @@ func TestPRGreen(t *testing.T) {
 			r.until(r.taskIn("a1", model.TaskDone))
 			if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 				t.Errorf("merges (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff([]string{greenPR().HeadSHA}, r.m.boundHeads()); diff != "" {
+				t.Errorf("bound heads (-want +got):\n%s", diff)
 			}
 		})
 	}

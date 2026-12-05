@@ -21,8 +21,6 @@ func TestGiteaVerdicts(t *testing.T) {
 		return pr
 	}
 	running := runningFor(1, 0)
-	noChecks := pendingFor(gate.WaitNoChecks)
-	noChecks.Head = headSHA
 	tests := []struct {
 		name  string
 		pr    forge.PR
@@ -35,9 +33,10 @@ func TestGiteaVerdicts(t *testing.T) {
 			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},
 		{"GT-3_claude_md_is_green_code", openPR(ci), []string{"CLAUDE.md"},
 			gate.Result{Verdict: gate.GreenCode, Title: title, Head: headSHA}},
-		{"GT-4_MG-20_no_status_yet_names_the_head", openPR([]forge.Check{}...), nil, noChecks},
+		{"GT-4_no_status_yet", openPR([]forge.Check{}...), nil,
+			pendingFor(gate.WaitNoChecks)},
 		{"SC-2_a_scope_status_alone_is_no_status", openPR(check(scope.Context, forge.CheckSuccess, 1)), nil,
-			noChecks},
+			pendingFor(gate.WaitNoChecks)},
 		{"GT-4_running_checks", openPR(ci, check("build", forge.CheckPending, 1)), nil, running},
 		{"GT-5_failed_check", openPR(ci, check("build", forge.CheckFailure, 1)), nil,
 			redFor(gate.CauseCI, "failed: build failure")},

@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -111,4 +114,54 @@ func TestMergeBinding(t *testing.T) {
 			t.Errorf("PR reads = %d, want %d: the persisted head binds without a re-gate", got, reads)
 		}
 	})
+
+	t.Run("MG-20_GT-8_checks_that_start_between_the_re-gate_reads_of_a_NOCI_PR_merge_nothing", func(t *testing.T) {
+		r := nociReady(t)
+		r.f.answer(noChecksPR(), pendingPR())
+		r.goMerge("a1")
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		if got := r.f.prReads(); got < 2 {
+			t.Errorf("PR reads = %d, want the re-gate and its head read", got)
+		}
+		if got := r.m.boundHeads(); len(got) != 0 {
+			t.Errorf("merge calls = %q, want none", got)
+		}
+	})
+
+	t.Run("MG-20_GT-8_an_unreadable_head_of_a_NOCI_PR_asks_the_owner_and_merges_nothing", func(t *testing.T) {
+		r := nociReady(t)
+		r.f.answer(noChecksPR())
+		r.f.mu.Lock()
+		r.f.prs, r.f.errs = []forge.PR{noChecksPR(), {}}, []error{nil, forge.ErrNetwork}
+		r.f.mu.Unlock()
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.Contains(got, "re-gate unreadable") {
+			t.Errorf("task detail = %q, want re-gate unreadable", got)
+		}
+		if got := r.m.boundHeads(); len(got) != 0 {
+			t.Errorf("merge calls = %q, want none", got)
+		}
+	})
+}
+
+// nociReady is a merge rig whose Gitea PR without CI got its NOCI ready verdict.
+func nociReady(t *testing.T) *mergeRig {
+	t.Helper()
+	cfg := mergeConfig()
+	cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 1,
+		MaxPolls: 2}
+	r := prRig(t, cfg, noChecksPR())
+	r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+	r.start()
+	r.report(r.startPR("a1", ""), donePR)
+	for !r.hasEvent("a1", model.EventGateVerdict)() {
+		r.until(func() bool {
+			_, ok := r.timers("a1")[gate.TimerPoll]
+			return ok || r.hasEvent("a1", model.EventGateVerdict)()
+		})
+		r.advance(time.Minute)
+	}
+	r.quiet()
+	return r
 }

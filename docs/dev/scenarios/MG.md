@@ -244,9 +244,10 @@ These scenarios cover how merges are serialised and what happens after one.
   - With no head known (no ready head, e.g. loop state of an older version), nothing merges: the merge re-gates
     under the lock and is logged; only a head the re-gate reads green merges.
   - A restart between the verdict and the merge binds the persisted ready head.
-  - A Gitea PR without CI (NOCI, GT-8) records its head too; the re-gate after its go merges that same head with
-    still no checks, a moved head gets a new gate turn.
+  - A Gitea PR without CI (NOCI, GT-8) has no verdict head: its go re-gates, reads the head and merges it only
+    while that read still finds no checks; checks that started meanwhile give a new gate turn, an unreadable head
+    asks the owner.
   - `Merger.Merge` with an empty head is `forge.ErrNoHead` in every adapter and calls no forge.
 - Source: arch review E05. Test: `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
-  `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/gate/gitea_test.go`,
-  `internal/gate/wait_test.go`. Mark: NEW.
+  `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/sched/shape_pr_test.go`.
+  Mark: NEW.
