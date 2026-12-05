@@ -96,7 +96,7 @@ func TestReadOnlyOpen(t *testing.T) {
 		if _, err := s.db.Exec(`INSERT INTO a (x) VALUES (1)`); err == nil {
 			t.Fatal("write through a read-only store succeeded")
 		}
-		err = s.inTx(ctx, func(tx *sql.Tx) error {
+		err = s.inTx(ctx, named("test"), func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO a (x) VALUES (1)`)
 			return err
 		})

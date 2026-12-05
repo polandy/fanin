@@ -37,7 +37,7 @@ func (s *Store) UpdateStats(ctx context.Context) (StatsResult, error) {
 // moves; its error rolls the transaction back.
 func (s *Store) updateStats(ctx context.Context, beforeMark func() error) (StatsResult, error) {
 	var res StatsResult
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("UpdateStats"), func(tx *sql.Tx) error {
 		var last int64
 		var version int
 		if err := tx.QueryRowContext(ctx, `SELECT last_seq, facts_version FROM stats_state WHERE id = 1`).
@@ -60,7 +60,7 @@ func (s *Store) updateStats(ctx context.Context, beforeMark func() error) (Stats
 // SF-6). Facts of a task whose events are gone stay.
 func (s *Store) RebuildStats(ctx context.Context) (StatsResult, error) {
 	var res StatsResult
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("RebuildStats"), func(tx *sql.Tx) error {
 		var err error
 		res, err = deriveStats(ctx, tx, 0, nil)
 		return err

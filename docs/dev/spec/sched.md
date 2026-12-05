@@ -23,7 +23,8 @@ scheduler's state. Pickers, starts and observers run in `safego.Go` and hand the
 
 A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
 on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
-write. Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
+write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed
+timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unreadable event cursor, or a failure while resuming, ends `Run` with an error.
 
 - **Per-project hold (FP-12).** A failure that belongs to one project (an event of it, its timer, its slot fill, a
   hand-off to the owner of one of its runs, its merge) holds that project only, logged with its `project`. A held

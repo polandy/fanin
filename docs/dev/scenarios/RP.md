@@ -73,3 +73,29 @@ again, no second worker is started, no second run exists.
 - Then: while it still breaks an invariant the test passes; once it holds, the test fails and asks to remove the
   entry. Every entry carries a reason.
 - Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
+
+**RP-12**
+- Given: the random-order driver on a store with a write hook, a seed replayed once per write index n, once with a
+  crash at write n (that write and every later one fail, the scheduler stops and a fresh one starts on the same DB
+  file) and once with a single failed write n; 4 seeds in `make ci`, every seed with `-sched.crash=all`.
+- Then: after the restart the scheduler invariants hold, and no PR head is merged twice, no merge runs its hook
+  twice, no head gets two green verdicts; a failure prints the replay command with seed, mode and index.
+- Source: arch review E19. Test: `internal/sched/crash_test.go`. Mark: CHANGES (new).
+
+**RP-13**
+- Given: a merge on the owner's go, with the store crashing at each of the merge's writes in turn, up to the release
+  of the merge lock.
+- Then: after the restart the merger was called exactly once; a merge the forge already reports is finished without
+  a second call.
+- Source: arch review E19. Test: `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
+
+**RP-14**
+- Given: the same merge with the crash at a write between the hook's start and its end.
+- Then: the post-merge hook ran at most once; a hook cut off by the crash is not run again but held for the owner.
+- Source: arch review E19. Test: `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
+
+**RP-15**
+- Given: a step that fails on a store write and leaves a task without its activity, e.g. a lost gate-read lease.
+- Then: the retry after `RetryAfter` also runs the reconciliation pass, which starts the lost activity again; it does
+  not wait for the next `ReconcileEvery`.
+- Source: arch review E19. Test: `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
