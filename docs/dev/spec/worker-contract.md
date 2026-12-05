@@ -103,12 +103,13 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 |---|---|
 | no or empty bearer, or a token that is not the run's (also the owner token) | 401 `unauthorized` |
 | a run that is not its task's current run, or has ended; a report of a timed-out or handed-over run is kept as a late result instead (see below) | 409 `conflict` |
+| a report that repeats the run's stored result (text fields and reason compared trimmed) or a late result of a kind already recorded for the run (SCENARIOS WD-18 to WD-20) | 200 `{"status":"unchanged"}`, no event, no state change |
 | an unknown run | 404 `not_found` |
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over 1 MiB | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
 | ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
-| an unreadable store, a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
+| an unreadable store while the repeat is checked (never `unchanged`, WD-21), a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
 

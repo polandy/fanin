@@ -270,7 +270,7 @@ func TestUsageRoute(t *testing.T) {
 	}
 }
 
-// TestReportRouteUnchanged covers SCENARIOS WD-18 and WD-21: an identical repeated report is 200 {"status":"unchanged"}
+// TestReportRouteUnchanged: see SCENARIOS WD-18, WD-21: an identical repeated report is 200 {"status":"unchanged"}
 // with no second event; an unreadable store is a 5xx, never unchanged.
 func TestReportRouteUnchanged(t *testing.T) {
 	ctx := context.Background()

@@ -6,6 +6,9 @@ import "time"
 // StatusOK is the status of a healthy fanind.
 const StatusOK = "ok"
 
+// StatusUnchanged answers a worker report that repeats what fanind holds (SCENARIOS WD-18).
+const StatusUnchanged = "unchanged"
+
 // Error codes of the JSON error format.
 const (
 	CodeNotFound     = "not_found"
@@ -359,7 +362,8 @@ type Questions struct {
 	Questions []Question `json:"questions"`
 }
 
-// Ack is the answer of an owner command; Detail says what it did.
+// Ack is the answer of an owner command; Detail says what it did. A worker report that repeats what fanind
+// holds is answered with status "unchanged".
 type Ack struct {
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`

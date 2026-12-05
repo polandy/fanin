@@ -601,14 +601,14 @@ func (e *env) gate(t *testing.T) {
 	}
 }
 
-// TestIdenticalResultIsUnchanged covers SCENARIOS WD-18 and WD-19: the same result again, also one that differs only
+// TestIdenticalResultIsUnchanged: see SCENARIOS WD-18, WD-19: the same result again, also one that differs only
 // in whitespace, is ErrUnchanged with no event and no state change; a different one is handled as WD-15.
 func TestIdenticalResultIsUnchanged(t *testing.T) {
 	blocked := model.Result{Kind: model.ResultBlocked, Text: "stuck", Reason: model.ReasonNeedsDecision}
 	cases := []struct {
-		name       string
+		name          string
 		first, second model.Result
-		unchanged  bool
+		unchanged     bool
 	}{
 		{"WD-18_same_done_pr", model.Result{Kind: model.ResultDonePR, PR: 42}, model.Result{Kind: model.ResultDonePR, PR: 42}, true},
 		{"WD-19_whitespace_only", blocked, model.Result{Kind: model.ResultBlocked, Text: "  stuck \n",
@@ -650,7 +650,7 @@ func TestIdenticalResultIsUnchanged(t *testing.T) {
 	}
 }
 
-// TestLateResultOncePerKind covers SCENARIOS WD-20: a further late result of one kind on a run writes nothing.
+// TestLateResultOncePerKind: see SCENARIOS WD-20: a further late result of one kind on a run writes nothing.
 func TestLateResultOncePerKind(t *testing.T) {
 	ctx := context.Background()
 	t.Run("reported_run", func(t *testing.T) {
@@ -692,7 +692,7 @@ func TestLateResultOncePerKind(t *testing.T) {
 	})
 }
 
-// TestUnchangedCheckStoreError covers SCENARIOS WD-21: an unreadable store is an error, never ErrUnchanged.
+// TestUnchangedCheckStoreError: see SCENARIOS WD-21: an unreadable store is an error, never ErrUnchanged.
 func TestUnchangedCheckStoreError(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)

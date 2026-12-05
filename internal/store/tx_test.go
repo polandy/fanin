@@ -464,7 +464,7 @@ func TestSetRunResultOncePerTransition(t *testing.T) {
 	}
 }
 
-// WD-20: the unique index lets one late_result per run and kind in; the second is ErrAlreadyRecorded.
+// see SCENARIOS WD-20: the unique index lets one late_result per run and kind in; the second is ErrAlreadyRecorded.
 func TestLateResultUniquePerRunAndKind(t *testing.T) {
 	s, _ := newStore(t)
 	createTasks(t, s, "t1")
@@ -473,7 +473,11 @@ func TestLateResultUniquePerRunAndKind(t *testing.T) {
 	})
 	late := func(kind model.ResultKind) error {
 		return s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
-			return tx.SetLateResult(ctx, "r1", model.Result{Kind: kind, Text: "x", Reason: model.ReasonNeedsDecision})
+			res := model.Result{Kind: kind, Text: "x"}
+			if kind == model.ResultBlocked {
+				res.Reason = model.ReasonNeedsDecision
+			}
+			return tx.SetLateResult(ctx, "r1", res)
 		})
 	}
 	if err := late(model.ResultNothing); err != nil {

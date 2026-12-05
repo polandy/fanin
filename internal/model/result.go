@@ -85,12 +85,13 @@ type Result struct {
 	Test string `json:",omitempty"`
 }
 
-// Normalize returns r with Branch and Text cut to one line of at most FieldCap characters.
+// Normalize returns r with Branch and Text cut to one line of at most FieldCap characters and Reason and IssueURL trimmed.
 func (r Result) Normalize() Result {
 	r.Branch = CapField(r.Branch)
 	r.Text = CapField(r.Text)
 	r.Test = CapField(r.Test)
 	r.IssueURL = strings.TrimSpace(r.IssueURL)
+	r.Reason = BlockedReason(strings.TrimSpace(string(r.Reason)))
 	return r
 }
 

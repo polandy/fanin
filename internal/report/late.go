@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/model"
@@ -45,5 +46,13 @@ func (s *Service) lateOfReported(ctx context.Context, tx *store.Tx, run model.Ru
 		"run_id", string(run.ID), "project", task.Project, "kind", string(res.Kind))
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: task.Project, TaskID: run.TaskID,
 		RunID: run.ID, Detail: string(res.Kind)})
+	return err
+}
+
+// unchanged turns the store's refusal of a late result it holds already into ErrUnchanged.
+func unchanged(err error) error {
+	if errors.Is(err, store.ErrAlreadyRecorded) {
+		return ErrUnchanged
+	}
 	return err
 }

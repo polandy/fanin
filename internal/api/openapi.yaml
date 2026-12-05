@@ -1259,11 +1259,13 @@ components:
     Ack:
       type: object
       description: >-
-        Ack is the answer of an owner command; Detail says what it did.
+        Ack is the answer of an owner command; Detail says what it did. A worker report that repeats what fanind
+        holds is answered with status "unchanged".
       required: [status]
       properties:
         status:
           type: string
+          description: '"ok", or "unchanged" for a repeated worker report (SCENARIOS WD-18)'
         detail:
           type: string
     AnswerRequest:

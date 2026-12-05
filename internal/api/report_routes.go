@@ -59,19 +59,23 @@ func registerReport(r *Registry) {
 			return ack, err
 		})
 	}
-	worker("POST /api/v1/runs/{id}/report", func(s *Server, r *http.Request, token string) (wire.Ack, error) {
+	answer("POST /api/v1/runs/{id}/report", func(s *Server, r *http.Request, token string) (any, error) {
 		var in faninmcp.Report
 		if err := decodeStrict(r.Body, &in); err != nil {
-			return wire.Ack{}, &reportBodyError{err: err}
+			return nil, &reportBodyError{err: err}
 		}
 		res, err := report.FromWire(in)
 		if err != nil {
-			return wire.Ack{}, err
+			return nil, err
 		}
-		if err := s.cfg.Reports.Report(r.Context(), model.RunID(r.PathValue("id")), token, res); err != nil {
-			return wire.Ack{}, err
+		err = s.cfg.Reports.Report(r.Context(), model.RunID(r.PathValue("id")), token, res)
+		switch {
+		case errors.Is(err, report.ErrUnchanged):
+			return wire.Ack{Status: wire.StatusUnchanged}, nil
+		case err != nil:
+			return nil, err
 		}
-		return wire.Ack{Detail: detailReported + " " + string(res.Kind)}, nil
+		return wire.Ack{Status: wire.StatusOK, Detail: detailReported + " " + string(res.Kind)}, nil
 	})
 	worker("POST /api/v1/runs/{id}/progress", func(s *Server, r *http.Request, token string) (wire.Ack, error) {
 		var in faninmcp.Progress

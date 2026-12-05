@@ -25,6 +25,8 @@ const walMode = "wal"
 
 // The store's sentinels.
 var (
+	// ErrAlreadyRecorded is an event the store holds already, refused by its unique index (SCENARIOS WD-20).
+	ErrAlreadyRecorded = errors.New("store: already recorded")
 	// ErrNotFound is returned when the row asked for does not exist.
 	ErrNotFound = errors.New("store: not found")
 	// ErrInvalid is returned for a record that misses a field the store needs.

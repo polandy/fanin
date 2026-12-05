@@ -27,6 +27,9 @@ var (
 	ErrStaleRun = errors.New("report: not the current run")
 	// ErrCommitRefused is a committed report from a worker kind that opens its own PR.
 	ErrCommitRefused = errors.New("report: committed refused")
+	// ErrUnchanged is a report that repeats the stored result or a recorded late result; nothing was written and
+	// the worker is answered 200 unchanged (SCENARIOS WD-18).
+	ErrUnchanged = errors.New("report: unchanged")
 	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
 	ErrResultStands = errors.New("report: the run already reported")
 )
@@ -105,7 +108,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 				if lerr != nil {
 					return lerr
 				}
-				return tx.SetLateResult(ctx, id, res)
+				return unchanged(tx.SetLateResult(ctx, id, res))
 			}
 		}
 		if err != nil {
@@ -116,9 +119,12 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
+			if run.Result.Normalize() == res.Normalize() {
+				return ErrUnchanged
+			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
 				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
-			return s.lateOfReported(ctx, tx, run, res)
+			return unchanged(s.lateOfReported(ctx, tx, run, res))
 		}
 		if res.Kind == model.ResultCommitted && s.commits != nil {
 			if err := s.refuseCommit(ctx, tx, run); err != nil {
@@ -136,42 +142,6 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		return err
 	}
 	return stands
-}
-
-// refuseCommit fails for a run whose worker kind opens its own PR; the worker sees the message.
-func (s *Service) refuseCommit(ctx context.Context, tx *store.Tx, run model.Run) error {
-	task, err := tx.Task(ctx, run.TaskID)
-	if err != nil {
-		return err
-	}
-	kind, ok := s.commits(task)
-	if ok {
-		return nil
-	}
-	s.log.WarnContext(ctx, "report: committed refused", "task_id", string(run.TaskID), "run_id", string(run.ID),
-		"project", task.Project, "kind", kind)
-	return fmt.Errorf("%w: a %s worker does not commit without a PR; keep working, wait for your verify, push the "+
-		"branch, open the PR and report %s with its number", ErrCommitRefused, kind, model.ResultDonePR)
-}
-
-// pushedToPR turns pushed into done_pr for the PR the run reported before or its task continues; else res stays.
-func (s *Service) pushedToPR(ctx context.Context, tx *store.Tx, run model.Run, res model.Result) (model.Result,
-	error) {
-	task, err := tx.Task(ctx, run.TaskID)
-	if err != nil || task.Shape != model.ShapePR {
-		return res, err
-	}
-	pr := task.PR
-	if run.Result != nil && run.Result.Kind == model.ResultDonePR && run.Result.PR > 0 {
-		pr = run.Result.PR
-	}
-	if pr == 0 {
-		return res, nil
-	}
-	s.log.InfoContext(ctx, "report: pushed to a known PR, recorded as done_pr", "task_id", string(run.TaskID),
-		"run_id", string(run.ID), "project", task.Project, "pr", pr)
-	res.Kind, res.PR = model.ResultDonePR, pr
-	return res, nil
 }
 
 // Progress appends a progress event with text cut to one line of model.FieldCap characters.
