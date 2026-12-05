@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -30,6 +31,8 @@ const (
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
+	detailScope         = "scope widened by "
+	detailScopeSame     = "every path is already in scope"
 	detailExpedited     = "in the fix lane"
 	detailDropped       = "dropped from the backlog"
 	detailPromoted      = "queued from the backlog"
@@ -43,6 +46,7 @@ const (
 	shapeSupersede = `{"by": "<task id>", "reason": "<text>"}`
 
 	shapePriority = `{"priority": "high|normal"}`
+	shapeScope    = `{"allow": ["<path or glob>", ...]}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
@@ -78,6 +82,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
+	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
 	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
 	cmd("POST /api/v1/tasks/{id}/drop", withReason(detailDropped, Owner.Drop))
 	cmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
@@ -209,6 +214,22 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
 }
 
+// widenScope runs Owner.WidenScope with the wire.ScopeRequest body (SCENARIOS OA-50).
+func widenScope(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.ScopeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeScope, err: err}
+	}
+	added, err := s.cfg.Owner.WidenScope(r.Context(), model.TaskID(r.PathValue("id")), req.Allow)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	if len(added) == 0 {
+		return wire.Ack{Detail: detailScopeSame}, nil
+	}
+	return wire.Ack{Detail: detailScope + "+" + strings.Join(added, ", +")}, nil
+}
+
 // holdFix runs Owner.SetCIHoldFix with the wire.CIHoldRequest body; only Fix is read (SCENARIOS MG-8).
 func holdFix(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.CIHoldRequest
@@ -256,13 +277,13 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask):
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrFixLaneBusy),
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrScopeClosed), errors.Is(err, owner.ErrNoScope), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrFixLaneBusy),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):

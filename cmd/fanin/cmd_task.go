@@ -27,6 +27,7 @@ const (
 	taskResume   = "resume"
 	taskRelease  = "release"
 	taskPriority = "priority"
+	taskScope    = "scope"
 	taskExpedite = "expedite"
 	taskPromote  = "promote"
 	taskDrop     = "drop"
@@ -38,16 +39,16 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|cancel|supersede|resume|release|priority|scope|expedite|promote|drop (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote,
-			taskDrop)
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskScope, taskExpedite,
+			taskPromote, taskDrop)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -67,6 +68,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskRelease(ctx, g, out, args[1:])
 	case taskPriority:
 		return runTaskPriority(ctx, g, out, args[1:])
+	case taskScope:
+		return runTaskScope(ctx, g, out, args[1:])
 	case taskExpedite:
 		return runTaskReason(ctx, g, out, args[1:], taskExpedite, "why the task starts now",
 			(*client.Client).ExpediteTask)
@@ -76,9 +79,9 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
-		taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
-		taskPromote, taskDrop)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0], taskAdd,
+		taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskScope,
+		taskExpedite, taskPromote, taskDrop)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.

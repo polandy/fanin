@@ -59,6 +59,10 @@ var (
 	ErrInvalidPriority = errors.New("owner: invalid priority")
 	// ErrNotQueued is a priority change on a task that is not queued.
 	ErrNotQueued = errors.New("owner: task is not queued")
+	// ErrScopeClosed is a scope change on a task that is done or canceled.
+	ErrScopeClosed = errors.New("owner: task scope is closed")
+	// ErrNoScope is a scope change on a task without allowed_paths; adding one would restrict it.
+	ErrNoScope = errors.New("owner: task has no scope")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
 	ErrNotStranded = errors.New("owner: task is not stranded")
 	// ErrNotWaiting is a retry gate or mark done on a task that is not needs_owner, or a retry gate without a PR.

@@ -42,6 +42,12 @@ type PriorityRequest struct {
 	Priority string `json:"priority"`
 }
 
+// ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the paths to add to the task's allowed_paths
+// (SCENARIOS OA-50).
+type ScopeRequest struct {
+	Allow []string `json:"allow"`
+}
+
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`

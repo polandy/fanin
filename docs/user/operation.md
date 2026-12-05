@@ -88,6 +88,7 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task scope t3 --allow cmd/fanind/ --allow docs/dev/          # add paths to t3's allowed_paths in place
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
@@ -172,6 +173,10 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
+  When the PR legitimately needs another path, `fanin task scope <task> --allow <path>` (repeatable, owner token
+  needed) adds it to a task that is not done or canceled, keeping its id, runs and dependents. It never removes a
+  path, refuses a task without `allowed_paths` (adding one would restrict it) and logs `task_scope_widened`. The
+  next PR head fanind reads is checked against the widened scope.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:

@@ -135,6 +135,9 @@ error, as is a failed post. The gate reads `fanin/scope` as one more CI check, s
 a branch protection can require it like `fanin/review`. It never counts as the project's CI: a head whose only
 check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 
+`SC-2` reads the task's `allowed_paths` from the store on every head, so `Owner.WidenScope` (OA-50) takes effect on
+the next head without touching the open PR's old status.
+
 ## Causes
 
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed

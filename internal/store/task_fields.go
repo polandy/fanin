@@ -52,6 +52,23 @@ func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Prior
 	return nil
 }
 
+// SetTaskAllowedPaths replaces the allowed paths of task id; the owner package checks the rules and logs
+// task_scope_widened (see SCENARIOS OA-50).
+func (t *Tx) SetTaskAllowedPaths(ctx context.Context, id model.TaskID, paths []string) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	enc, err := json.Marshal(nonNil(paths))
+	if err != nil {
+		return fmt.Errorf("store: encode allowed paths of task %q: %w", id, err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET allowed_paths = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, string(enc), toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set allowed paths of task %q: %w", id, err)
+	}
+	return nil
+}
+
 // SetTaskFixLane puts task id in the fix lane for good; ownerTask also marks it an owner task, so it spawns its own
 // prompt (see SCENARIOS OA-32).
 func (t *Tx) SetTaskFixLane(ctx context.Context, id model.TaskID, ownerTask bool) error {
