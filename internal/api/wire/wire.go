@@ -340,6 +340,20 @@ type Event struct {
 	Actor string `json:"actor,omitempty"`
 }
 
+// The page size of the event stream's replay: the default, and the most a limit may ask for.
+const (
+	EventPageSize = 500
+	EventPageMax  = 2000
+)
+
+// EventPageType is the SSE event type that ends a replay page; its id is the last event of the page.
+const EventPageType = "page"
+
+// EventPage is the data of the page event: Next is the cursor to resume from (after=Next).
+type EventPage struct {
+	Next int64 `json:"next"`
+}
+
 // Questions is the answer of GET /api/v1/questions: the open owner questions, oldest first.
 type Questions struct {
 	Questions []Question `json:"questions"`

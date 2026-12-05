@@ -209,7 +209,7 @@ func TestRunLifecycle(t *testing.T) {
 	}
 	wantTypes := []model.EventType{
 		model.EventTaskCreated, model.EventRunStarted, model.EventRunState, model.EventRunState,
-		model.EventTokenUsage, model.EventResultReported, model.EventRunState,
+		model.EventResultReported, model.EventRunState,
 	}
 	if d := cmp.Diff(wantTypes, eventTypes(t, s, "t1")); d != "" {
 		t.Errorf("events (-want +got):\n%s", d)

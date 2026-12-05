@@ -117,44 +117,69 @@ func readError(resp *http.Response) error {
 	return &Error{Status: resp.StatusCode, Code: b.Error.Code, Message: b.Error.Message}
 }
 
-// Events streams GET /api/v1/events after seq and calls fn for each event until ctx ends or fn fails. ready, when
-// not nil, is called once the stream is open. A cancelled ctx returns its error.
+// Events streams GET /api/v1/events after seq and calls fn for each event until ctx ends or fn fails. A replay longer
+// than a page ends with a page event; Events then reopens the stream at its cursor. ready, when not nil, is called
+// once, when the first stream is open. A cancelled ctx returns its error.
 func (c *Client) Events(ctx context.Context, after int64, ready func(), fn func(wire.Event) error) error {
+	for {
+		next, err := c.eventPage(ctx, after, ready, fn)
+		if err != nil || next == 0 {
+			return err
+		}
+		after, ready = next, nil
+	}
+}
+
+// eventPage reads one stream; next is the cursor of the following page, 0 when the stream ended without one.
+func (c *Client) eventPage(ctx context.Context, after int64, ready func(), fn func(wire.Event) error) (next int64, err error) {
 	path := "/api/v1/events?after=" + url.QueryEscape(strconv.FormatInt(after, 10))
 	req, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("api: GET %s: %w", path, err)
+		return 0, fmt.Errorf("api: GET %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
-		return readError(resp)
+		return 0, readError(resp)
 	}
 	if ready != nil {
 		ready()
 	}
 	sc := bufio.NewScanner(resp.Body)
+	page := false
 	for sc.Scan() {
-		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+		line := sc.Text()
+		if typ, ok := strings.CutPrefix(line, "event: "); ok {
+			page = typ == wire.EventPageType
+			continue
+		}
+		data, ok := strings.CutPrefix(line, "data: ")
 		if !ok {
 			continue
 		}
+		if page {
+			var p wire.EventPage
+			if err := json.Unmarshal([]byte(data), &p); err != nil {
+				return 0, fmt.Errorf("api: decode page %q: %w", data, err)
+			}
+			return p.Next, nil
+		}
 		var ev wire.Event
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			return fmt.Errorf("api: decode event %q: %w", data, err)
+			return 0, fmt.Errorf("api: decode event %q: %w", data, err)
 		}
 		if err := fn(ev); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if err := sc.Err(); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
-			return ctxErr
+			return 0, ctxErr
 		}
-		return fmt.Errorf("api: read event stream: %w", err)
+		return 0, fmt.Errorf("api: read event stream: %w", err)
 	}
-	return ctx.Err()
+	return 0, ctx.Err()
 }
