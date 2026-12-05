@@ -76,8 +76,8 @@ func New(d Deps) (*Service, error) {
 }
 
 // Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
-// when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or with private data in its
-// added lines is denied, anything else passes.
+// when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or
+// with private data in its added lines is denied, anything else passes.
 func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
