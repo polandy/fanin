@@ -136,3 +136,60 @@ func TestCIInvalid(t *testing.T) {
 		}
 	})
 }
+
+func TestCIStoreFailures(t *testing.T) {
+	t.Run("CI-5_an_unreadable_table_is_an_error_and_rolls_back", func(t *testing.T) {
+		red := ciRun("unit-tests", "h1", model.CIConclusionFailure, t0)
+		green := ciRun("unit-tests", "h1", model.CIConclusionSuccess, t0.Add(time.Hour))
+		for _, tc := range []struct {
+			name, drop string
+			runs       []model.CIRun
+			title      string
+		}{
+			{"runs", "ci_runs", nil, "feat: x"},
+			{"reverts", "ci_reverts", nil, "feat: x"},
+			{"insert", "ci_runs", []model.CIRun{red}, "feat: x"},
+			{"flake", "ci_runs", []model.CIRun{green}, "feat: x"},
+			{"events", "events", nil, "Revert \"feat: x (#3)\""},
+		} {
+			s, _ := newStore(t)
+			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+				if _, err := tx.tx.ExecContext(ctx, `DROP TABLE `+tc.drop); err != nil {
+					return err
+				}
+				return tx.RecordCI(ctx, model.CIObservation{Project: project, PR: 7, Head: "h1", Title: tc.title, Runs: tc.runs})
+			})
+			if err == nil {
+				t.Errorf("CI-5: %s: RecordCI on a missing %s table returned nil, want an error", tc.name, tc.drop)
+			}
+		}
+	})
+	t.Run("CI-5_a_run_without_check_or_finish_is_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.RecordCI(ctx, model.CIObservation{Project: project, PR: 1, Head: "h", Runs: []model.CIRun{{Check: "c"}}})
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("CI-5: err = %v, want ErrInvalid", err)
+		}
+	})
+	t.Run("CI-1_a_cancelled_run_is_stored_without_a_flake_mark", func(t *testing.T) {
+		s, _ := newStore(t)
+		observe(t, s, "h1", "feat: x", ciRun("unit-tests", "h1", model.CIConclusionCancelled, t0))
+		if got := ciRuns(t, s); len(got) != 1 || got[0].Flake {
+			t.Errorf("CI-1: cancelled run rows = %+v, want one without a flake mark", got)
+		}
+	})
+	t.Run("CI-5_a_closed_store_fails_the_reads", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.CIRuns(context.Background(), project); err == nil {
+			t.Error("CI-5: CIRuns on a closed store returned nil, want an error")
+		}
+		if _, err := s.CIReverts(context.Background(), project); err == nil {
+			t.Error("CI-5: CIReverts on a closed store returned nil, want an error")
+		}
+	})
+}
