@@ -205,7 +205,7 @@ func TestLoad(t *testing.T) {
 		if beta.ReviewKind != ReviewKindClaude {
 			t.Errorf("beta review_kind %q, want %s (OC-11)", beta.ReviewKind, ReviewKindClaude)
 		}
-		if beta.Arbiter != "recommend" || beta.ArbiterModel != "opus" {
+		if beta.Arbiter != "recommend" || beta.ArbiterModel != modelOpus {
 			t.Errorf("beta arbiter %q model %q, want the defaults recommend and opus (OC-31)", beta.Arbiter, beta.ArbiterModel)
 		}
 		if beta.ReviewModel != "sonnet" || beta.ReviewTimeout != Duration(30*time.Minute) {

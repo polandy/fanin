@@ -14,6 +14,11 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
+const (
+	baseMain  = "main"
+	modelOpus = "opus"
+)
+
 func blocker(id string, class model.BlockerClass) model.Blocker {
 	return model.Blocker{ID: id, Class: class, Summary: "fix " + id, Evidence: "x.go:1", Acceptance: "done " + id,
 		Status: model.BlockerOpen}
@@ -198,7 +203,7 @@ func TestDisputed(t *testing.T) {
 
 // see SCENARIOS OC-31
 func TestPrompt(t *testing.T) {
-	p := Prompt(Input{Task: "task a1: add the thing", Base: "main", Claim: "B2: disputed: it is fine",
+	p := Prompt(Input{Task: "task a1: add the thing", Base: baseMain, Claim: "B2: disputed: it is fine",
 		Ledger: []model.Blocker{blocker("B2", model.BlockerMustFix)}})
 	for _, want := range []string{"task a1: add the thing", "git diff origin/main...HEAD", "B2", "x.go:1", "done B2",
 		"B2: disputed: it is fine", "never downgrade a critical", Fence} {
@@ -228,8 +233,8 @@ func TestRule(t *testing.T) {
 	t.Run("OC-31_the_arbiter_runs_headless_on_its_model_and_its_ruling_is_checked", func(t *testing.T) {
 		f := &fakeRunner{out: answer}
 		a := New(headless.New(f))
-		got, _, err := a.Rule(t.Context(), Config{Model: "opus", Timeout: time.Minute}, "/wt",
-			Input{Task: "t", Base: "main", Ledger: ledger})
+		got, _, err := a.Rule(t.Context(), Config{Model: modelOpus, Timeout: time.Minute}, "/wt",
+			Input{Task: "t", Base: baseMain, Ledger: ledger})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,8 +247,8 @@ func TestRule(t *testing.T) {
 	})
 	t.Run("OC-31_an_unchecked_ruling_is_an_error_not_a_verdict", func(t *testing.T) {
 		f := &fakeRunner{out: answer}
-		_, _, err := New(headless.New(f)).Rule(t.Context(), Config{Model: "opus", Timeout: time.Minute}, "/wt",
-			Input{Task: "t", Base: "main", Ledger: []model.Blocker{blocker("B1", model.BlockerMustFix),
+		_, _, err := New(headless.New(f)).Rule(t.Context(), Config{Model: modelOpus, Timeout: time.Minute}, "/wt",
+			Input{Task: "t", Base: baseMain, Ledger: []model.Blocker{blocker("B1", model.BlockerMustFix),
 				blocker("B2", model.BlockerMustFix)}})
 		if !errors.Is(err, ErrUnruled) {
 			t.Errorf("error = %v, want ErrUnruled", err)
@@ -252,7 +257,7 @@ func TestRule(t *testing.T) {
 	t.Run("OC-31_a_failed_run_is_an_error", func(t *testing.T) {
 		boom := errors.New("boom")
 		_, _, err := New(headless.New(&fakeRunner{err: boom})).Rule(t.Context(),
-			Config{Model: "opus", Timeout: time.Minute}, "/wt", Input{Task: "t", Base: "main", Ledger: ledger})
+			Config{Model: modelOpus, Timeout: time.Minute}, "/wt", Input{Task: "t", Base: baseMain, Ledger: ledger})
 		if !errors.Is(err, boom) {
 			t.Errorf("error = %v, want the run's error", err)
 		}

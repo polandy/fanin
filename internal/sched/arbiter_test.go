@@ -16,6 +16,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// preciseTest is the acceptance test the arbiter fake names.
+const preciseTest = "TestPrecise_B1"
+
 // fakeArbiter answers its rulings in turn and records what it was asked.
 type fakeArbiter struct {
 	mu      sync.Mutex
@@ -150,7 +153,7 @@ func TestArbiterFirstRung(t *testing.T) {
 		if spec.Model != modelOpus {
 			t.Errorf("fresh worker model = %q, want the upgrade model %q", spec.Model, modelOpus)
 		}
-		for _, want := range []string{"B1", "TestPrecise_B1", "arbiter"} {
+		for _, want := range []string{"B1", preciseTest, "arbiter"} {
 			if !strings.Contains(spec.Prompt, want) {
 				t.Errorf("fresh worker prompt lacks %q:\n%s", want, spec.Prompt)
 			}
@@ -164,7 +167,7 @@ func TestArbiterFirstRung(t *testing.T) {
 		if n := len(r.events("a1", model.EventArbiterRuled)); n != 1 {
 			t.Errorf("arbiter_ruled events = %d, want 1", n)
 		}
-		if got := r.ledgerOf(42)[0].Acceptance; got != "TestPrecise_B1" {
+		if got := r.ledgerOf(42)[0].Acceptance; got != preciseTest {
 			t.Errorf("ledger acceptance = %q, want the arbiter's precise test", got)
 		}
 		in := ar.asked()
@@ -289,7 +292,7 @@ func TestArbiterLadder(t *testing.T) {
 		r.report(r.run(RunID("a1", 3)), donePR)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		pq := r.openQuestion("a1")
-		if !strings.Contains(pq.Question, "B1") || !strings.Contains(pq.Question, "TestPrecise_B1") || pq.Recommended != 0 {
+		if !strings.Contains(pq.Question, "B1") || !strings.Contains(pq.Question, preciseTest) || pq.Recommended != 0 {
 			t.Errorf("park question = %+v, want B1 with the arbiter's acceptance test and fix recommended", pq)
 		}
 		if d := r.lastDetail("a1"); !strings.Contains(d, ArbiterParkedDetail) {
@@ -323,7 +326,7 @@ func TestArbiterLadder(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.stall(run)
 		r.until(r.taskIn("a1", model.TaskPaused))
-		if q := r.openQuestion("a1"); !strings.Contains(q.Question, "TestPrecise_B1") {
+		if q := r.openQuestion("a1"); !strings.Contains(q.Question, preciseTest) {
 			t.Errorf("question = %q, want the arbiter's acceptance test", q.Question)
 		}
 	})
@@ -344,7 +347,7 @@ func TestArbiterDispute(t *testing.T) {
 		if len(in) != 1 || !strings.Contains(in[0].Claim, "B1: disputed") {
 			t.Fatalf("arbiter input = %+v, want the worker's dispute as its position", in)
 		}
-		if got := r.ledgerOf(42)[0].Acceptance; got != "TestPrecise_B1" {
+		if got := r.ledgerOf(42)[0].Acceptance; got != preciseTest {
 			t.Errorf("ledger acceptance = %q, want the arbiter's precise test", got)
 		}
 		if got := len(r.rt.starts()); got != 1 {
