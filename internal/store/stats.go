@@ -97,6 +97,9 @@ func deriveStats(ctx context.Context, tx *sql.Tx, seq int64, beforeMark func() e
 		res.Tasks++
 		res.Runs += runs
 	}
+	if err := updateSlots(ctx, tx, seq, newLast, ids); err != nil {
+		return res, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM stats_dirty`); err != nil {
 		return res, fmt.Errorf("store: clear the tasks marked for the stats update: %w", err)
 	}

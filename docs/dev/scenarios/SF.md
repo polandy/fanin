@@ -53,3 +53,30 @@
 - fanind updates the facts when an event is committed, not on a timer: it runs `UpdateStats` at start and
   after each committed transition.
 - Source: —. Test: `cmd/fanind/stats_test.go`. Mark: CHANGES (metrics M03).
+
+**SF-9**
+- `capacity_changed` is an event of fanind itself (no project). Its attrs are `host` (non-empty), `slots` (a whole
+  number, 0 allowed) and `reachable` (`true` or `false`); any other key or value is `ErrInvalidAttrs`.
+- Source: —. Test: `internal/model/attrs_test.go`, `internal/model/event_test.go`. Mark: CHANGES (metrics M04).
+
+**SF-10**
+- `stats.SlotHours` gives busy, available and unreachable slot-seconds per hour and host, from the capacity timeline
+  and the run spans: a run over an hour boundary splits between the hours, a capacity change in the middle of an hour
+  weights each part by its time, a capacity from before the window carries in, an open run lasts to the horizon and a
+  host without a capacity event has no available time. Time in which a host is unreachable counts as available and
+  is also listed as unreachable.
+- Source: —. Test: `internal/stats/slots_test.go`. Mark: CHANGES (metrics M04).
+
+**SF-11**
+- `UpdateStats` writes `slot_hourly` from the `capacity_changed` events and `run_facts`, up to the time of the last
+  event, in the transaction of the facts. A later update recomputes from the hour of the old horizon or of the first
+  new change, and an update without news leaves the rows as they are; `RebuildStats` gives the same rows.
+- Source: —. Test: `internal/store/slots_test.go`. Mark: CHANGES (metrics M04).
+
+**SF-12**
+- fanind records the slots of each host (the `max_parallel` of the projects placed there; hosts without projects
+  have 0) at start and after each config reload, and `Store.RecordCapacity` appends a `capacity_changed` event only
+  for a host whose slots or reachability differ from its last event; an invalid host entry appends nothing. fanind
+  has no reachability probe yet, so it records every host as reachable.
+- Source: —. Test: `internal/store/slots_test.go`, `cmd/fanind/capacity_test.go`, `internal/reload/reload_test.go`.
+  Mark: CHANGES (metrics M04).
