@@ -16,9 +16,12 @@ func (e *env) parkRunaway(t *testing.T) string {
 	e.to(t, "runaway: 2 runs in a row hit \"which db?\"", model.TaskPaused)
 	var id string
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		var err error
+		opts, err := RunawayOptions(ctx, tx, taskID)
+		if err != nil {
+			return err
+		}
 		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, Kind: model.QuestionStuck, AllowText: true,
-			Question: "t1 is parked", Options: RunawayOptions()})
+			Question: "t1 is parked", Options: opts, Recommended: RunawayRecommended})
 		return err
 	}); err != nil {
 		t.Fatal(err)
