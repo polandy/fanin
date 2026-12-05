@@ -1,6 +1,6 @@
 # hc runtime spec
 
-Status: spec of record. Its scenarios are HC-1 to HC-18 in [`scenarios/HC.md`](../scenarios/HC.md).
+Status: spec of record. Its scenarios are HC-1 to HC-22 in [`scenarios/HC.md`](../scenarios/HC.md).
 
 `internal/runtime/hc` is a second `WorkerRuntime` adapter (concept D2) beside
 [`runtime-herdr.md`](runtime-herdr.md). It drives `hc` (herdr-core, 0.1.22 or newer) instead of `herdr`. The spike
@@ -9,7 +9,8 @@ in [`hc-program-status.md`](hc-program-status.md) is the evidence for every stat
 [ADR-0003](../adr/0003-worker-runtime-hc.md) makes hc the target runtime for interactive workers, with `fanind` as
 its only client; this spec covers the adapter as it is today.
 
-Every `hc` call goes through `runtime.Runner`, every wait through the injected `Clock`. The adapter supports
+Every `hc` call is a JSON-RPC request on an `hc connect` process opened through `runtime.Dialer`; every wait goes
+through the injected `Clock`. The adapter supports
 `Kind` claude only; an opencode spec is `ErrInvalidSpec` before any `hc` call (see Config).
 
 ## Terminals and `RunHandle`
@@ -19,7 +20,7 @@ One run is one hc terminal. hc has no workspace or tab: the terminal is the unit
 
 - **Name.** The terminal's `--name` is the agent name. hc's name rule (1 to 32 of `[a-z0-9_-]`, unique among live
   terminals of one core) is the agent rule of SP-14, so the same check runs before any `hc` call.
-- **Address.** `hc run` answers with the terminal's `address`: `t7` on this host, `<machine>/t7` on another.
+- **Address.** `terminal.run` answers with the terminal's `address`: `t7` on this host, `<machine>/t7` on another.
   The adapter keeps that address, never the name, for every later call: a name can be reused once the terminal
   finished, an address cannot.
 - **Host.** `RunSpec.Host` empty or `local` runs here; any other host runs with `--on <host>`. The hc machine name
@@ -36,38 +37,58 @@ stay empty. Code that asks "does this run have a live worker" keeps reading `Pan
 `Runtime` with the worker columns, and the daemon picks the adapter by the handle's `Runtime`, not by the current
 config: a run started under herdr finishes under herdr after the project switches.
 
-## hc commands
+## hc API
 
-Every call passes `--json`; `read` answers plain text. An error is `{error: {kind, message, hint}}` on stderr with
-a non-zero exit code. The adapter matches on `kind`, never on the message.
+The adapter speaks hc's JSON-RPC 2.0 API, one message per line, through `hc connect` (plain mode). The
+`runtime.Dialer` seam (`Dial(ctx, Cmd) (Conn, error)`; a `Conn` sends lines to stdin and yields stdout lines until
+the process ends) has the exec implementation in `internal/runtime/exec` and a hand-written fake for tests.
 
-| Step | argv after `hc` | Answer read |
+- **Generation.** Every connection starts with `hello {generation: 1}`. hc answers its `version` and `generation`;
+  a refusal (`unsupported_generation`) or another generation is `ErrOddAnswer` naming `hc update`. `hc.Generation`
+  is the one fanin speaks.
+- **Calls.** One shared `hc connect` per `Runtime` carries every call. Requests carry their own id, so calls from
+  many runs share it; a reader routes each answer to its call. Each call waits at most `runtime.PaneTimeout`. When
+  the process ends, the waiting calls fail and the next call dials a new one. `Runtime.Close` ends it.
+- **Events.** In plain mode a connection that ran `events.subscribe` carries only notifications after it. So each
+  observed run subscribes on its own `hc connect`: `hello` (id 0), then `events.subscribe {terminal}` (id 1). The
+  subscribe answer, the terminal's snapshot, comes as the first line, inside the caller's heartbeat or ready window;
+  the process ends with the observer's `ctx`. hc's framed mode would carry both on one connection, but its frame
+  layout is not documented; it waits for that.
+- **Errors.** An error answer is `{code, message, data: {kind, hint}}` (`code` -32602 for `invalid_params`,
+  -32000 otherwise), returned as `*hc.Error`. The adapter matches on `kind`, never on the message.
+
+| Step | Method and params | Result read |
 |---|---|---|
-| start | `run --bg --json --no-parent --no-notify [--on <host>] --name <agent> --cwd <worktree> --label fanin.task=<id> --label fanin.run=<id> --label fanin.project=<p> -- <launch>` | `.address`, `.state`, `.exit_code` |
-| state | `get --json <addr>` | `.state` (`live` \| `finished`), `.status`, `.records`, `.reported`, `.turn`, `.labels` |
-| events | `events --json --terminal <addr>` (long-lived, see Observe) | one JSON line per fact |
-| screen | `read --lines <n> <addr>` | plain text |
-| prompt | `send --json <addr> <text>` | `.started`, `.status`, `.turn` |
-| key | `keys --json <addr> <key>` (an owner's option number, OA-1, or `enter`) | `.status`, `.turn` |
-| typed text | `send --force --json <addr> <text>` (a free-text dialog answer, OA-21) | `.status`, `.turn` |
-| stop | `kill --json <addr>`, then `rm --json <addr>` | exit code |
-| version | `--version` (doctor only) | `hc <semver>` |
-| machines | `machine ls --json` (doctor only) | machine names |
+| start | `terminal.run {argv, name, cwd, no_parent, no_notify, labels, on?}` | `.address`, `.state`, `.exit_code` |
+| state | `terminal.get {terminal}` | `.state` (`live` \| `finished`), `.status`, `.records`, `.reported`, `.turn`, `.labels` |
+| events | `events.subscribe {terminal}` on its own connection (see Observe) | the snapshot, then one notification per fact |
+| screen | `terminal.read {terminal, lines}` | `.text` |
+| prompt | `terminal.send {terminal, text}` | `.started`, `.status`, `.turn` |
+| key | `terminal.keys {terminal, keys: [<key>]}` (an owner's option number, OA-1, or `enter`) | `.status`, `.turn` |
+| typed text | `terminal.send {terminal, text, force: true}` (a free-text dialog answer, OA-21) | `.status`, `.turn` |
+| stop | `terminal.kill {terminal}`, then `terminal.rm {terminal}` | none |
+| version | `hc --version` (doctor only) | `hc <semver>` |
+| generation | `hello` through a one-shot `hc connect` (doctor only) | `.generation` |
+| machines | `hc machine ls --json` (doctor only) | machine names |
+
+A contract test replays sessions recorded from hc 0.1.22 (`internal/runtime/hc/testdata/connect-*-0.1.22.txt`):
+every request the adapter sends must equal the recorded one but for its id, and the recorded answers must read as
+the adapter expects (HC-22).
 
 `<launch>` is the claude command line of the herdr adapter: `claude --permission-mode auto --strict-mcp-config
 --mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`. The prompt goes in as claude's
 first argument, so no send can be dropped while claude boots. With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
-status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
+status reports reach hc. The argv shows in `terminal.get` and `hc ls`; a prompt never carries a secret.
 
-`send --force` answers a dialog, so only Type uses it. Never used: `wait --children` (see Observe), `interrupt`,
-`server stop` or `server restart`, `keep`.
+`force` answers a dialog, so only Type uses it. Never used: `terminal.wait` (see Observe), `terminal.interrupt`,
+`server.stop` or `server.restart`, `terminal.keep`.
 
 ## Start (HC-1 to HC-6)
 
 1. Refuse a bad agent name or a kind other than claude with `ErrInvalidSpec` (HC-1).
-2. `hc run`. On an error kind:
-   - `name_taken`: `hc get` on the name (`<host>/<agent>` for a remote host); a live terminal labelled with this run is the run's own (started,
+2. `terminal.run`. On an error kind:
+   - `name_taken`: `terminal.get` on the name (`<host>/<agent>` for a remote host); a live terminal labelled with this run is the run's own (started,
      go on, like SP-3); any other is `ErrAgentTaken`, no prompt.
    - `invalid_params`, `invalid_template`, `config`: `ErrInvalidSpec` at once, never retried (SP-15).
    - A missing `hc` executable (`runtime.ErrProgramMissing`) is `ErrStartFailed` at once with the unit PATH hint (HC-19).
@@ -78,45 +99,40 @@ status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never 
 3. Open the event stream (Observe) and wait up to `ReadyWindow` for the first root status:
    - `working` or `blocked`: the start is done (HC-3).
    - `idle`: claude is at its prompt and did not take the first argument. Read 6 screen lines: an empty input box
-     gets `hc send` with the prompt again, any other box gets `hc keys enter` (SP-6). After `WorkChecks` without
+     gets `terminal.send` with the prompt again, any other box gets `terminal.keys` enter (SP-6). After `WorkChecks` without
      `working` it is `ErrNotWorking` with the status.
    - The terminal finishes: `ErrStartFailed` with its exit code and the last 30 screen lines (HC-4).
    - No report at all (`reported=false`): read 30 screen lines. claude's `trust this folder` dialog is
      `ErrTrustDialog`, naming the address; the terminal stays for the owner (SP-4, HC-5). Anything else is
      `ErrStartFailed` with the screen tail. A missing report alone is never taken as a trust dialog: a slow start
      reports nothing either.
-4. Any failure after `hc run` answered, except a trust dialog, runs Stop on the terminal; a failed stop is named
+4. Any failure after `terminal.run` answered, except a trust dialog, runs Stop on the terminal; a failed stop is named
    in the error with `stop it by hand` (SP-16, HC-6).
 
 A failed screen read, resend or key during Start is an error, not a skipped step.
 
 ## Prompt, Press and Type
 
-- **Prompt** is `hc send <addr> <text>`, never with `--force` and never with `--if`. Error kinds:
-  `blocked` (exit 9: the worker waits on a dialog), `finished` (exit 11), `not_found`, `cancelled` and
-  `status_mismatch` are `ErrPromptRefused` with hc's kind and message (SP-5, AW-13, HC-7). `unavailable` or an
+- **Prompt** is `terminal.send`, never with `force`. Error kinds `blocked` (the worker waits on a dialog),
+  `finished`, `not_found`, `cancelled` and `status_mismatch` are `ErrPromptRefused` with hc's kind and message (SP-5, AW-13, HC-7). `unavailable` or an
   unreadable answer is `ErrUnreachable`. hc wants a read of the screen before each send, so Prompt reads first
-  (`hc read`); a send that fails without a kind is retried once after a fresh read, and a second failure is
+  (`terminal.read`); a send that fails without a kind is retried once after a fresh read, and a second failure is
   `ErrUnreachable` (HC-8, HC-20). `not_found` on the read or the send also wraps `ErrTerminalGone` (HC-21).
-- **Press** is `hc keys <addr> <key>`. hc lets keys through to a blocked terminal, which is the point: an owner's
+- **Press** is `terminal.keys`. hc lets keys through to a blocked terminal, which is the point: an owner's
   option number answers the dialog (OA-1). `finished` and `not_found` are `ErrPromptRefused`; `invalid_params` is
   `ErrInvalidSpec`; `unavailable` is `ErrUnreachable`.
-- **Type** is `hc send --force <addr> <text>`, after Press opened a dialog's free-text field (OA-21): plain `send`
+- **Type** is `terminal.send` with `force`, after Press opened a dialog's free-text field (OA-21): plain `send`
   is refused while the terminal is blocked. `finished` and `not_found` are `ErrPromptRefused`; anything else is
   `ErrUnreachable` and is never resent on its own.
 
 ## Observe (HC-9 to HC-16)
 
-Observe is event-driven. One long-lived `hc events --json --terminal <addr>` per run delivers a snapshot, then
+Observe is event-driven. One `events.subscribe` per run, on its own `hc connect` (see hc API), delivers a snapshot, then
 every fact change in order (`status`, `turn`, `title`, `finished`, `lost`, `restarted`, `removed`, ...), a
 `heartbeat` every 15 s, and `missed` plus a fresh snapshot when the reader fell behind. Each line carries `seq`;
 after a `missed` snapshot, lines whose `seq` is not above the snapshot's are dropped. The exact line shapes are
-pinned by a fixture recorded from hc 0.1.22 under `internal/runtime/hc/testdata`, the first commit of the code PR.
-
-`runtime.Runner` only runs and waits. The adapter needs a second seam, `runtime.Streamer`
-(`Stream(ctx, Cmd) (<-chan string, error)`: stdout lines until the process ends or `ctx` ends), with the exec
-implementation in `internal/runtime/exec` and a hand-written fake for tests. The goroutine that reads it starts
-through `safego.Go`.
+pinned by fixtures recorded from hc 0.1.22 under `internal/runtime/hc/testdata`. A subscribe error answer (for
+example `not_found`) is a failed open, retried like an ended stream.
 
 ### Status mapping
 
@@ -144,7 +160,7 @@ waits on its own background shell, and that shell's exit later starts an unpromp
 
 ### Screen reads
 
-Program status removes the state guessing, not the screen parsing. `hc read --lines 200 <addr>` runs only for:
+Program status removes the state guessing, not the screen parsing. `terminal.read` of 200 lines runs only for:
 
 - **Trust dialog** at Start (see Start): it gives no status at all.
 - **Permission options.** The status names the command, not the options (`Yes`, `Yes, and always allow ...`,
@@ -170,7 +186,7 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
   `BGShellWindow` are counted in heartbeats (`Heartbeat`, 15 s each), not read from the clock: a line is then
   judged by what came before it, never by when the reader happened to wake.
 - **Resume (AW-8).** On Observe's start, the snapshot is the first sample. An idle root with text left in the input
-  box gets `hc keys enter` within `ResumeGrace`, at most `ResumeEnters` times, as in the herdr adapter.
+  box gets `terminal.keys` enter within `ResumeGrace`, at most `ResumeEnters` times, as in the herdr adapter.
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
   while `ctx` lives, re-opens the stream up to `ReadRetries` times, `ReadRetryInterval` apart. The fresh snapshot
   is compared with the last known root record, so a change made while the stream was down still produces its
@@ -182,7 +198,7 @@ Every event carries the root `state` as `Status` and the clock time `At`. The ch
 
 ## Stop
 
-`hc kill <addr>`, then `hc rm <addr>`. `not_found` on either is done already. `live` on `rm` (the kill did not
+`terminal.kill`, then `terminal.rm`. `not_found` on either is done already. `live` on `rm` (the kill did not
 take) and any other error are returned, naming the address (FP-7, MG-7: only the run's own terminal). Stop never
 touches a terminal without the run's `fanin.run` label.
 
@@ -192,16 +208,16 @@ Fail closed: an unreadable `hc` answer is an error, never a verdict.
 
 | hc answer | Start | Prompt / Press | Observe |
 |---|---|---|---|
-| exit 3 `not_found` | `ErrStartFailed` | `ErrPromptRefused` | `gone` once `hc get` also says `not_found`, else `unreachable` |
-| exit 9 `blocked` | n/a | `ErrPromptRefused`, never retried with `--force` | n/a |
-| exit 10 `status_mismatch` | n/a | `ErrPromptRefused` | n/a |
-| exit 11 `finished` | `ErrStartFailed` | `ErrPromptRefused` | `gone` |
+| `not_found` | `ErrStartFailed` | `ErrPromptRefused` | `gone` once `terminal.get` also says `not_found`, else `unreachable` |
+| `blocked` | n/a | `ErrPromptRefused`, never retried with `--force` | n/a |
+| `status_mismatch` | n/a | `ErrPromptRefused` | n/a |
+| `finished` | `ErrStartFailed` | `ErrPromptRefused` | `gone` |
 | `name_taken` | `ErrAgentTaken`, or adopt its own run | n/a | n/a |
 | `invalid_params`, `config`, `machine_unknown` | `ErrInvalidSpec` | `ErrInvalidSpec` | `unreachable` |
-| `unavailable`, timeout, other exit | retry, then `ErrStartFailed` | `ErrUnreachable` | retry, then `unreachable` |
+| `unavailable`, timeout, an ended `hc connect` | retry, then `ErrStartFailed` | `ErrUnreachable` | retry, then `unreachable` |
 | JSON without the read field, unknown status word | `ErrOddAnswer` | `ErrOddAnswer` | `unreachable` wrapping `ErrOddAnswer` |
 
-Each error wraps the `*runtime.ExitError` where there is one and names the agent and the address.
+Each error wraps the `*hc.Error` where there is one and names the agent and the address.
 
 ## Limits
 
@@ -237,8 +253,8 @@ A project setting picks the terminal runtime; herdr stays the default.
   kind (pickers, reviews) is not affected.
 - `worker_runtime: hc` with an opencode `worker_kind` or `fallback` is a load error (rule `runtime-kind`): the
   opencode sandbox wrapper only wraps herdr.
-- `fanin doctor` checks, for each project on `hc`: `hc --version` is 0.1.22 or newer, and the project's host is
-  `local` or listed by `hc machine ls`. A failed check names the project, the host and the fix.
+- `fanin doctor` checks, for each project on `hc`: `hc --version` is 0.1.22 or newer, `hc connect` answers
+  `hello` with protocol generation 1, and the project's host is `local` or listed by `hc machine ls`. A failed check names the project, the host and the fix.
 - The switch takes effect for new runs; a live run keeps the runtime in its handle (see Terminals).
 
 The key goes into [`config.md`](config.md) and the JSON Schema with the code PR, not before: a documented key the
@@ -251,12 +267,12 @@ In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 | ID | Scenario |
 |---|---|
 | HC-1 | a bad agent name or a non-claude kind is `ErrInvalidSpec` before any `hc` call |
-| HC-2 | an `hc run` answer without `address` is `ErrOddAnswer` and nothing is prompted |
+| HC-2 | a `terminal.run` answer without `address` is `ErrOddAnswer` and nothing is prompted |
 | HC-3 | the first root `working` or `blocked` within `ReadyWindow` ends Start |
 | HC-4 | a terminal that finishes before any report is `ErrStartFailed` with its exit code and screen tail |
 | HC-5 | no report and a trust dialog on screen is `ErrTrustDialog`, the terminal stays; no report and no dialog is `ErrStartFailed` |
-| HC-6 | a failed Start after `hc run` kills and removes the terminal |
-| HC-7 | `hc send` refused as `blocked` is `ErrPromptRefused`; no call ever carries `--force` |
+| HC-6 | a failed Start after `terminal.run` kills and removes the terminal |
+| HC-7 | `terminal.send` refused as `blocked` is `ErrPromptRefused`; no prompt ever carries `force` |
 | HC-8 | a failed send is not resent by the adapter |
 | HC-9 | root `working`, `blocked` and `done` map to `working`, `dialog` and `idle`; a repeat makes no event |
 | HC-10 | a question block takes `Dialog` and `Options` from `msg` without a screen read |
@@ -269,6 +285,9 @@ In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 | HC-17 | `worker_runtime` picks the runtime per project, herdr by default; a run keeps the runtime it started in |
 | HC-18 | `fanin doctor` checks hc's version and host for each project on hc, and resolves tools on the fanind unit's PATH |
 | HC-19 | a missing `hc` executable fails the start at once, never retried |
+| HC-20 | Prompt reads the screen before each send; a send failed without a kind is retried once |
+| HC-21 | `not_found` on a prompt wraps `ErrTerminalGone` |
+| HC-22 | recorded hc 0.1.22 sessions replay; a core of another protocol generation is refused, by the adapter and by `fanin doctor` |
 
 ## Not yet
 

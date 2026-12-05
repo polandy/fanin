@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// The methods of an `hc events` line; a line without one is a snapshot.
+// The methods of an events.subscribe notification; a line without one is a snapshot.
 const (
 	methodEvent     = "event"
 	methodHeartbeat = "heartbeat"

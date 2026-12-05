@@ -80,11 +80,20 @@ type Runner interface {
 	Run(ctx context.Context, cmd Cmd) (Result, error)
 }
 
-// Streamer runs a long-lived process and hands its stdout over line by line.
-type Streamer interface {
-	// Stream starts cmd and returns its stdout lines; the channel closes when the process ends or ctx ends.
-	// cmd.Timeout is not used: ctx bounds the stream.
-	Stream(ctx context.Context, cmd Cmd) (<-chan string, error)
+// Dialer starts a long-lived process and talks to it line by line over its stdin and stdout.
+type Dialer interface {
+	// Dial starts cmd; ctx bounds the process and cmd.Timeout is not used. A missing program wraps ErrProgramMissing.
+	Dial(ctx context.Context, cmd Cmd) (Conn, error)
+}
+
+// Conn is one dialled process.
+type Conn interface {
+	// Send writes line and a newline to the process's stdin.
+	Send(line []byte) error
+	// Lines are the process's stdout lines; the channel closes once the process has ended.
+	Lines() <-chan string
+	// Close ends the process.
+	Close() error
 }
 
 // ExitError reports a process that ran and exited non-zero.

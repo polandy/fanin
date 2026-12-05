@@ -175,8 +175,9 @@ One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.
 1. The hc adapter (`worker_runtime: hc`, [`spec/runtime-hc.md`](spec/runtime-hc.md)). Done. Next: one low-risk
    Claude project switches to hc and runs real tasks.
 2. `docs`: ADR-0003. Done.
-3. `feat(runtime)`: hc JSON-RPC client over one `hc connect` per core; it replaces the per-call CLI and the
-   `hc events` process. Contract test on recorded fixtures; `fanin doctor` checks version and protocol generation.
+3. `feat(runtime)`: hc JSON-RPC client over `hc connect`; it replaces the per-call CLI and the `hc events`
+   process. Contract test on recorded fixtures; `fanin doctor` checks version and protocol generation. Done: calls
+   share one connection per core, each observed run subscribes on its own until hc documents its framed mode.
 4. `feat(runtime)`: `Screen`, `Interrupt` and `Attach` (stream plus input) on `WorkerRuntime`; herdr answers
    `Attach` with a "not supported" sentinel.
 5. `feat(api)`: `GET /runs/{id}/screen`, `POST /runs/{id}/prompt`, `/keys`, `/interrupt`, `/kill` and their CLI

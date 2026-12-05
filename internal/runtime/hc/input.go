@@ -8,6 +8,22 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
+type terminalParams struct {
+	Terminal string `json:"terminal"`
+}
+
+// sendParams is terminal.send; Force is set by Type only.
+type sendParams struct {
+	Terminal string `json:"terminal"`
+	Text     string `json:"text"`
+	Force    bool   `json:"force,omitempty"`
+}
+
+type keysParams struct {
+	Terminal string   `json:"terminal"`
+	Keys     []string `json:"keys"`
+}
+
 // refusedPrompt are the hc kinds that say the terminal did not take a prompt (SCENARIOS SP-5, AW-13, HC-7).
 var refusedPrompt = []string{kindBlocked, kindFinished, kindNotFound, kindCancelled, kindStatusMismatch}
 
@@ -32,7 +48,7 @@ func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string,
 				return r.promptFailed(h, err)
 			}
 		}
-		_, err := r.hc(ctx, "send", "--json", h.Pane, text)
+		err := r.call(ctx, methodSend, sendParams{Terminal: h.Pane, Text: text}, nil)
 		if err == nil {
 			r.notePrompt(h)
 			return nil
@@ -66,7 +82,7 @@ func (r *Runtime) promptFailed(h runtime.RunHandle, err error) error {
 
 // Press sends key to the run's terminal, as fanin input like a prompt; hc lets keys through to a dialog (OA-1, OA-3).
 func (r *Runtime) Press(ctx context.Context, h runtime.RunHandle, key string) error {
-	if _, err := r.hc(ctx, "keys", "--json", h.Pane, key); err != nil {
+	if err := r.call(ctx, methodKeys, keysParams{Terminal: h.Pane, Keys: []string{key}}, nil); err != nil {
 		switch k := hcKind(err); {
 		case slices.Contains(refusedKey, k):
 			return fmt.Errorf("%w: hc refused key %s to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, key, h.Agent, h.Pane, k, err)
@@ -80,9 +96,9 @@ func (r *Runtime) Press(ctx context.Context, h runtime.RunHandle, key string) er
 	return nil
 }
 
-// Type submits text into the run's open dialog text field with `send --force`, the one forced send (OA-21).
+// Type submits text into the run's open dialog text field with a forced send, the only one (OA-21).
 func (r *Runtime) Type(ctx context.Context, h runtime.RunHandle, text string) error {
-	if _, err := r.hc(ctx, "send", "--force", "--json", h.Pane, text); err != nil {
+	if err := r.call(ctx, methodSend, sendParams{Terminal: h.Pane, Text: text, Force: true}, nil); err != nil {
 		if k := hcKind(err); slices.Contains(refusedKey, k) {
 			return fmt.Errorf("%w: hc refused the text to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, k, err)
 		}
@@ -93,7 +109,7 @@ func (r *Runtime) Type(ctx context.Context, h runtime.RunHandle, text string) er
 	return nil
 }
 
-// terminal is what `hc get` says about one terminal.
+// terminal is what terminal.get says about one terminal.
 type terminal struct {
 	Address string            `json:"address"`
 	State   string            `json:"state"`
@@ -102,16 +118,12 @@ type terminal struct {
 
 // get asks hc about the terminal at target, an address or a name.
 func (r *Runtime) get(ctx context.Context, target string) (terminal, error) {
-	out, err := r.hc(ctx, "get", "--json", target)
-	if err != nil {
+	var t terminal
+	if err := r.call(ctx, methodGet, terminalParams{Terminal: target}, &t); err != nil {
 		return terminal{}, err
 	}
-	var t terminal
-	if err := decode(out, &t); err != nil {
-		return terminal{}, fmt.Errorf("hc get %s: %w", target, err)
-	}
 	if t.State == "" {
-		return terminal{}, fmt.Errorf("%w: hc get %s names no state: %s", runtime.ErrOddAnswer, target, tail(out))
+		return terminal{}, fmt.Errorf("%w: hc %s %s names no state", runtime.ErrOddAnswer, methodGet, target)
 	}
 	return t, nil
 }
@@ -132,13 +144,13 @@ func (r *Runtime) Stop(ctx context.Context, h runtime.RunHandle) error {
 		return fmt.Errorf("terminal %s carries %s=%q, not run %s; left untouched", h.Pane, LabelRun, run, h.RunID)
 	}
 	if t.State != StateFinished {
-		if _, err := r.hc(ctx, "kill", "--json", h.Pane); hcKind(err) == kindNotFound {
+		if err := r.call(ctx, methodKill, terminalParams{Terminal: h.Pane}, nil); hcKind(err) == kindNotFound {
 			return nil
 		} else if err != nil {
 			return fmt.Errorf("cannot kill terminal %s of %s: %w", h.Pane, h.Agent, err)
 		}
 	}
-	if _, err := r.hc(ctx, "rm", "--json", h.Pane); err != nil && hcKind(err) != kindNotFound {
+	if err := r.call(ctx, methodRemove, terminalParams{Terminal: h.Pane}, nil); err != nil && hcKind(err) != kindNotFound {
 		return fmt.Errorf("cannot remove terminal %s of %s: %w", h.Pane, h.Agent, err)
 	}
 	r.forget(h)

@@ -29,8 +29,8 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: —. Test: `internal/runtime/hc/start_test.go`. Mark: CHANGES (new).
 
 **HC-7**
-- `hc send` refused as `blocked` (or `finished`, `not_found`, `cancelled`, `status_mismatch`) is
-  `ErrPromptRefused`; no call ever carries `--force`.
+- `terminal.send` refused as `blocked` (or `finished`, `not_found`, `cancelled`, `status_mismatch`) is
+  `ErrPromptRefused`; no prompt ever carries `force`.
 - Source: —. Test: `internal/runtime/hc/input_test.go`, `internal/runtime/hc/hc_integration_test.go`. Mark: CHANGES (new).
 
 **HC-8**
@@ -90,10 +90,11 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   Mark: CHANGES (C-CONFIG).
 
 **HC-19**
-- Given: `hc run` cannot start because the `hc` executable is not on the PATH of the process.
+- Given: `hc run` or `hc connect` cannot start because the `hc` executable is not on the PATH of the process.
 - Then: no retry: the start fails at once with `ErrStartFailed` wrapping `ErrProgramMissing`, naming the unit PATH fix.
 - Source: incident 2026-12 (8 tries of `exec: hc: executable file not found`). Test:
-  `internal/runtime/hc/start_test.go`, `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES.
+  `internal/runtime/hc/start_test.go`, `internal/runtime/exec/dial_integration_test.go`,
+  `internal/runtime/exec/exec_integration_test.go`. Mark: CHANGES.
 
 **HC-20**
 - Given: hc wants a read of the screen before each send, and a send can fail without a verdict.
@@ -107,3 +108,12 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Then: the error wraps `ErrPromptRefused` and `ErrTerminalGone`; a nudge that meets it queues the task again with a
   `task_resumed` event, so a new run continues it, instead of failing the task.
 - Source: incident 2026-12. Test: `internal/runtime/hc/input_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (new).
+
+**HC-22**
+- Given: sessions of `hc connect` recorded from hc 0.1.22: the calls of a run's life, a subscription to its end,
+  and a subscription to a removed terminal.
+- Then: every request the adapter sends equals the recorded one but for its id, and each recorded answer reads as
+  the adapter expects (address, state, screen text, error kinds and codes, snapshot and events to `gone`). A core
+  that refuses protocol generation 1 or answers another one is `ErrOddAnswer` naming `hc update`; `fanin doctor`
+  FAILs its `hc` row the same way, after a one-shot `hello` through `hc connect`.
+- Source: ADR-0003 step 3. Test: `internal/runtime/hc/contract_test.go`, `internal/doctor/hc_test.go`. Mark: CHANGES (new).

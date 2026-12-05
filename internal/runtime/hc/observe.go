@@ -47,7 +47,7 @@ type observer struct {
 	lastErr                                               error
 }
 
-// Observe follows the run's terminal through `hc events` until it is gone, hc stays unreadable or ctx ends (HC-9..HC-16).
+// Observe follows the run's terminal through its event subscription until it is gone, hc stays unreadable or ctx ends (HC-9..HC-16).
 func (r *Runtime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runtime.RunEvent, error) {
 	if h.Pane == "" {
 		return nil, fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; nothing to observe", runtime.ErrInvalidSpec, h.Agent)
@@ -79,11 +79,11 @@ func (o *observer) run(ctx context.Context) {
 	}
 }
 
-// stream reads one `hc events` stream until it ends, falls silent for HeartbeatMiss or a line stops the observation.
+// stream reads one event subscription until it ends, falls silent for HeartbeatMiss or a line stops the observation.
 func (o *observer) stream(ctx context.Context) error {
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	lines, err := o.r.streamer.Stream(sctx, eventsCmd(o.h.Pane))
+	ev, err := o.r.subscribe(sctx, o.h.Pane)
 	if err != nil {
 		return fmt.Errorf("cannot open the events of terminal %s: %w", o.h.Pane, err)
 	}
@@ -100,9 +100,13 @@ func (o *observer) stream(ctx context.Context) error {
 				return fmt.Errorf("the events of terminal %s were silent for %s", o.h.Pane, silent)
 			}
 			alive = o.r.clock.After(miss - silent)
-		case text, ok := <-lines:
+		case text, ok := <-ev.lines:
 			if !ok {
 				return fmt.Errorf("the events of terminal %s ended", o.h.Pane)
+			}
+			text, err := ev.line(o.h.Pane, text)
+			if err != nil {
+				return err
 			}
 			last = o.r.clock.Now()
 			if err := o.line(ctx, text); err != nil {

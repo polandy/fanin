@@ -46,7 +46,7 @@ const (
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
 	CheckReviewImage = "review-image"
-	// CheckHC checks hc's version and machines for a project on worker_runtime hc (HC-18).
+	// CheckHC checks hc's version, protocol generation and machines for a project on worker_runtime hc (HC-18, HC-22).
 	CheckHC = "hc"
 	// CheckDaemonPath checks that fanind's tools resolve on the PATH of the fanind unit, not the shell's (HC-18).
 	CheckDaemonPath = "daemon-path"

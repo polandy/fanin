@@ -67,40 +67,49 @@ func validate(s runtime.RunSpec) error {
 
 func remote(host string) bool { return host != "" && host != LocalHost }
 
-// runArgv is `hc run` with the run's labels and claude's command line after the `--`.
-func runArgv(s runtime.RunSpec) []string {
-	argv := []string{"run", "--bg", "--json", "--no-parent", "--no-notify"}
+// runParams is terminal.run; the CLI's --bg is the API's default.
+type runParams struct {
+	Argv     []string          `json:"argv"`
+	Name     string            `json:"name"`
+	Cwd      string            `json:"cwd"`
+	On       string            `json:"on,omitempty"`
+	Labels   map[string]string `json:"labels,omitempty"`
+	NoParent bool              `json:"no_parent"`
+	NoNotify bool              `json:"no_notify"`
+}
+
+// newRun is terminal.run with the run's labels and claude's command line.
+func newRun(s runtime.RunSpec) runParams {
+	p := runParams{Name: s.Agent, Cwd: s.Worktree, NoParent: true, NoNotify: true,
+		Labels: map[string]string{LabelTask: string(s.TaskID), LabelRun: string(s.RunID), LabelProject: s.Project}}
 	if remote(s.Host) {
-		argv = append(argv, "--on", s.Host)
+		p.On = s.Host
 	}
-	argv = append(argv, "--name", s.Agent, "--cwd", s.Worktree, "--label", LabelTask+"="+string(s.TaskID),
-		"--label", LabelRun+"="+string(s.RunID), "--label", LabelProject+"="+s.Project, "--")
 	if s.PathDir != "" {
-		argv = append(argv, "sh", "-c", pathScript, s.PathDir)
+		p.Argv = append(p.Argv, "sh", "-c", pathScript, s.PathDir)
 	}
-	argv = append(argv, claudeProgram, "--permission-mode", permissionArg, "--strict-mcp-config", "--mcp-config", s.MCPConfig)
+	p.Argv = append(p.Argv, claudeProgram, "--permission-mode", permissionArg, "--strict-mcp-config", "--mcp-config", s.MCPConfig)
 	if s.Settings != "" {
-		argv = append(argv, "--settings", s.Settings)
+		p.Argv = append(p.Argv, "--settings", s.Settings)
 	}
 	if s.Model != "" {
-		argv = append(argv, "--model", s.Model)
+		p.Argv = append(p.Argv, "--model", s.Model)
 	}
-	return append(argv, "--name", s.SessionName(), s.Prompt)
+	p.Argv = append(p.Argv, "--name", s.SessionName(), s.Prompt)
+	return p
 }
 
 // run creates the terminal, retrying what may pass (SCENARIOS SP-2, SP-3, SP-15, HC-2).
 func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec) (runAnswer, error) {
-	argv := runArgv(spec)
+	params := newRun(spec)
 	for attempt := 1; ; attempt++ {
-		out, runErr := r.hc(ctx, argv...)
+		var a runAnswer
+		runErr := r.call(ctx, methodRun, params, &a)
 		if runErr == nil {
-			var a runAnswer
-			if runErr = decode(out, &a); runErr == nil {
-				if a.Address == "" {
-					return a, fmt.Errorf("%w: hc run for %s answered no address: %s", runtime.ErrOddAnswer, spec.Agent, tail(out))
-				}
-				return a, nil
+			if a.Address == "" {
+				return a, fmt.Errorf("%w: hc run for %s answered no address", runtime.ErrOddAnswer, spec.Agent)
 			}
+			return a, nil
 		}
 		if errors.Is(runErr, runtime.ErrProgramMissing) {
 			return runAnswer{}, fmt.Errorf("%w: %s is not on the PATH of the fanind service; add its directory to the unit's path: %w",
@@ -152,7 +161,7 @@ func (r *Runtime) ready(ctx context.Context, spec runtime.RunSpec, h runtime.Run
 	}
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	lines, err := r.streamer.Stream(sctx, eventsCmd(h.Pane))
+	ev, err := r.subscribe(sctx, h.Pane)
 	if err != nil {
 		return fmt.Errorf("%w: cannot read the events of terminal %s: %w", runtime.ErrStartFailed, h.Pane, err)
 	}
@@ -174,9 +183,13 @@ func (r *Runtime) ready(ctx context.Context, spec runtime.RunSpec, h runtime.Run
 				return err
 			}
 			check = r.clock.After(r.cfg.WorkCheckInterval)
-		case text, ok := <-lines:
+		case text, ok := <-ev.lines:
 			if !ok {
 				return fmt.Errorf("%w: the events of terminal %s ended before claude reported", runtime.ErrStartFailed, h.Pane)
+			}
+			text, err := ev.line(h.Pane, text)
+			if err != nil {
+				return fmt.Errorf("%w: %w", runtime.ErrStartFailed, err)
 			}
 			l, err := parse(text)
 			switch {
@@ -204,10 +217,6 @@ func (r *Runtime) ready(ctx context.Context, spec runtime.RunSpec, h runtime.Run
 			}
 		}
 	}
-}
-
-func eventsCmd(addr string) runtime.Cmd {
-	return runtime.Cmd{Argv: []string{Program, "events", "--json", "--terminal", addr}}
 }
 
 // kick resends the prompt into an empty input box, or presses Enter on text left in it (SCENARIOS SP-6).

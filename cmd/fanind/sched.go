@@ -126,7 +126,7 @@ func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger) (runtime.
 	oc.ShimDir = filepath.Join(filepath.Dir(cfg.Store), OCShimDir)
 	return runtime.Switch{
 			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{}, clk, log, herdr.DefaultConfig()), exec.Runner{}, oc),
-			runtime.RuntimeHC:    hc.New(exec.Runner{}, exec.Streamer{Log: log}, clk, log, hc.DefaultConfig()),
+			runtime.RuntimeHC:    hc.New(exec.Dialer{Log: log}, clk, log, hc.DefaultConfig()),
 		},
 		pick.New(headless.New(exec.Runner{Clock: clk}), pick.Config{Model: cfg.Picker.Model})
 }

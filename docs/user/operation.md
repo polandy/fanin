@@ -527,8 +527,8 @@ session is told its branch, base and open PR.
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
-  qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
-  (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
+  qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, `hc connect` speaking
+  protocol generation 1, and a host hc knows (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
   fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
   have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so

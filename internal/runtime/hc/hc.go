@@ -15,7 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// The hc program and the words of its command line.
+// The hc program and the words the adapter sends it.
 const (
 	Program = "hc"
 	// LocalHost is the hosts.yaml name of this host; it and an empty host run without --on.
@@ -119,49 +119,35 @@ func DefaultConfig() Config {
 	}
 }
 
-// Runtime drives hc through a runtime.Runner and reads its event stream through a runtime.Streamer.
+// Runtime speaks hc's JSON-RPC API over `hc connect` processes started by a runtime.Dialer: one shared process for
+// every call, and one per observed terminal for its events.
 type Runtime struct {
-	runner   runtime.Runner
-	streamer runtime.Streamer
-	clock    clock.Clock
-	logger   *slog.Logger
-	cfg      Config
-	mu       sync.Mutex
+	dialer runtime.Dialer
+	clock  clock.Clock
+	logger *slog.Logger
+	cfg    Config
+	mu     sync.Mutex
 	// prompted is when fanin last sent each terminal input, keyed by address.
 	prompted map[string]time.Time
+	connMu   sync.Mutex
+	// sess is the shared call session; nil until the first call or after its process ended.
+	sess *session
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
 
 // New returns an hc runtime.
-func New(runner runtime.Runner, streamer runtime.Streamer, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
-	return &Runtime{runner: runner, streamer: streamer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}}
-}
-
-// hc runs one hc command and returns its stdout.
-func (r *Runtime) hc(ctx context.Context, args ...string) ([]byte, error) {
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: append([]string{Program}, args...), Timeout: runtime.PaneTimeout})
-	if err != nil {
-		return nil, fmt.Errorf("hc %s: %w", args[0], err)
-	}
-	return res.Stdout, nil
+func New(dialer runtime.Dialer, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
+	return &Runtime{dialer: dialer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}}
 }
 
 // hcKind returns the kind of hc's error answer in err; empty when err carries none.
 func hcKind(err error) string {
-	var ee *runtime.ExitError
-	if !errors.As(err, &ee) {
+	var re *Error
+	if !errors.As(err, &re) {
 		return ""
 	}
-	var answer struct {
-		Error struct {
-			Kind string `json:"kind"`
-		} `json:"error"`
-	}
-	if json.Unmarshal([]byte(ee.StderrTail), &answer) != nil {
-		return ""
-	}
-	return answer.Error.Kind
+	return re.Kind
 }
 
 func (r *Runtime) wait(ctx context.Context, d time.Duration) error {
@@ -173,13 +159,22 @@ func (r *Runtime) wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// readScreen returns the last lines of the terminal's screen.
+type readParams struct {
+	Terminal string `json:"terminal"`
+	Lines    int    `json:"lines"`
+}
+
+type readResult struct {
+	Text string `json:"text"`
+}
+
+// readScreen returns the screen and lines of history above it.
 func (r *Runtime) readScreen(ctx context.Context, addr string, lines int) (string, error) {
-	out, err := r.hc(ctx, "read", "--lines", fmt.Sprint(lines), addr)
-	if err != nil {
+	var res readResult
+	if err := r.call(ctx, methodRead, readParams{Terminal: addr, Lines: lines}, &res); err != nil {
 		return "", fmt.Errorf("cannot read terminal %s: %w", addr, err)
 	}
-	return string(out), nil
+	return res.Text, nil
 }
 
 // notePrompt records that fanin just sent input to h's terminal.

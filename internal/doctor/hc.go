@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/runtime/hc"
 )
 
 // hcProgram is the hc binary; hcMinVersion is the oldest release whose events and error kinds fanin reads.
@@ -17,7 +18,7 @@ const (
 	hcMinVersion = "0.1.22"
 )
 
-// hc checks hc's version and, for a remote host, that hc knows the host; a herdr project gets no row.
+// hc checks hc's version, protocol generation and, for a remote host, that hc knows it; a herdr project gets no row.
 func (d *doctor) hc(ctx context.Context, p config.Project) {
 	if p.WorkerRuntime != config.WorkerRuntimeHC {
 		return
@@ -41,6 +42,11 @@ func (d *doctor) hc(ctx context.Context, p config.Project) {
 		d.add(CheckHC, p.Name, err)
 		return
 	}
+	if err := d.hcGeneration(ctx); err != nil {
+		d.add(CheckHC, p.Name, err)
+		return
+	}
+	v = fmt.Sprintf("%s generation %d", v, hc.Generation)
 	if p.Host == config.HostLocal {
 		d.add(CheckHC, p.Name, nil, "hc "+v+" on host "+p.Host)
 		return
@@ -50,6 +56,22 @@ func (d *doctor) hc(ctx context.Context, p config.Project) {
 		return
 	}
 	d.add(CheckHC, p.Name, nil, "hc "+v+" reaches host "+p.Host)
+}
+
+// hcGeneration says hello through a one-shot hc connect and checks the protocol generation hc speaks.
+func (d *doctor) hcGeneration(ctx context.Context) error {
+	hello, err := hc.HelloRequest()
+	if err != nil {
+		return err
+	}
+	out, err := d.run(ctx, hello, hcProgram, "connect")
+	if err != nil {
+		return fmt.Errorf("hc connect did not answer hello: %w; check that hc connect starts on this host", err)
+	}
+	if _, err := hc.CheckHello(out); err != nil {
+		return fmt.Errorf("hc connect: %w", err)
+	}
+	return nil
 }
 
 // hcKnows asks hc for its machines and reports a host it does not list.
