@@ -317,7 +317,8 @@ func (t *Tx) LatestRun(ctx context.Context, task model.TaskID) (model.Run, error
 	return r, nil
 }
 
-// SetRunBudget stores what the run has spent so far and appends token_usage.
+// SetRunBudget stores what the run has spent so far as the run's running total and queues a budget check for the
+// scheduler; it appends no event (SCENARIOS UI-R09).
 func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) error {
 	run, project, err := t.runWithProject(ctx, id)
 	if err != nil {
@@ -326,11 +327,7 @@ func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) e
 	if err := t.writeBudget(ctx, id, b); err != nil {
 		return err
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
-		Type: model.EventTokenUsage, Project: project, TaskID: run.TaskID, RunID: id,
-		Detail: fmt.Sprintf("%d tokens", b.TotalTokens),
-	})
-	return err
+	return t.queueBudgetCheck(ctx, id, project, run.TaskID)
 }
 
 // SetRunCounts stores the run's ladder counts (fix rounds, nudges, stalls, footer waits, compactions) and appends no

@@ -89,7 +89,7 @@ func (s *Scheduler) readEvents(ctx context.Context) error {
 		}
 	}
 	s.cursor = s.lowest(from)
-	return nil
+	return s.checkBudgets(ctx)
 }
 
 // applyEvent applies ev. A failure holds ev's project; the EventAttempts-th failure quarantines ev instead.

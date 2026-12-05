@@ -198,7 +198,7 @@ status line is replaced by fanin's.
   adds each new response's counts to the run's `input_tokens`, `output_tokens` and `total_tokens` and stores the
   share as `context_pct` (`model.Budget.Add`). An update whose counts equal the last counted one (`seen_input`,
   `seen_output`) only moves the share; it comes from a mode change or a refresh, not a new response.
-- A changed budget is written through `Tx.SetRunBudget`, which appends the `token_usage` event that checks
+- A changed budget is written through `Tx.SetRunBudget`, which queues the budget check of
   `max_tokens_per_run` and `rollover_pct` ([handover](handover.md)). An unchanged one writes nothing.
 - The total counts tokens processed, like the SPEC's accounting: each response's whole context counts again.
   `max_tokens_per_run` checks `billable_tokens` instead: the part of the context the last response already had
