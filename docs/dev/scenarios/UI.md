@@ -250,6 +250,16 @@
 - Source: the owner's render review of 2026-12-05 (follow-up to UI-R13). Test: `scripts/render/ownerview.test.js`
   (Needs you, Pipeline and Hosts at 1440x900 and 390x844, the empty state), `scripts/render/review.test.js`. Mark: CHANGES (new).
 
+**UI-R14a**
+- Focus, dialogs and names. The task drawer is a `<dialog>` labelled by its title (non-modal on the desktop, modal
+  on the phone): opening it moves focus to the title, Esc closes it and focus goes back to the node. The review pass
+  stays a page (UI-R13b): entering it focuses the item heading, leaving it focuses the opener again, never a hidden
+  button. The phone tab reads "Now 3 need you" to a screen reader. A node's name starts with its visible title, then
+  state and id; nodes sit in the DOM in lane and column order. A skip link is the first tab stop, and each view has its
+  own title with the counter ("(8) Pipeline · fanin"). axe-core finds no violation on any view of the render fixture.
+- Source: the owner's review of 2026-12-02 (U8, U9, M26) and the split of UI-R14 of 2026-12-05. Test:
+  `scripts/render/a11y.test.js`. Mark: CHANGES (new).
+
 **UI-R13**
 - One owner view. The snapshot delivers per open task its `stage` (queued, owner, running, gating, merging, done) and
   its `attention` (`kind`, `reason`, `owner`, and `dead` for a dead wait), derived in Go; per project `slots_used`

@@ -60,7 +60,7 @@ test('UI-14 the detail drawer', async (t) => {
       assert.strictEqual(sy, 120);
 
       await pick(page, 'rdy');
-      await page.waitForSelector('#drawer:not([hidden])');
+      await page.waitForSelector('#drawer[open]');
       const seen = await page.evaluate(() => {
         const n = document.querySelector('.node[data-id="rdy"]').getBoundingClientRect();
         const d = document.getElementById('drawer').getBoundingClientRect();
@@ -235,7 +235,7 @@ test('UI-14 the detail drawer', async (t) => {
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'fix');
-      await page.waitForSelector('#drawer:not([hidden])');
+      await page.waitForSelector('#drawer[open]');
       await page.keyboard.press('Escape');
       await page.waitForSelector('#drawer', { state: 'hidden' });
     } finally { await context.close(); }

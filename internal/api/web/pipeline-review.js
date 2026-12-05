@@ -9,6 +9,9 @@ const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'F
 const REVIEW_EDGE_PX = 30;
 
 let review = null;
+// reviewOpener finds the control that opened the walk again (focusKey); closing the walk focuses it.
+let reviewOpener = null;
+let reviewClicked = null;
 
 const reviewByTime = (a, b) => Date.parse(a) - Date.parse(b);
 
@@ -57,7 +60,8 @@ function reviewSync() {
 
 // reviewOpen starts the walk, at the item with key when given, else at the first pending one.
 function reviewOpen(key) {
-  review = { items: [], idx: 0, timer: 0 };
+  reviewNoteOpener();
+  review = { items: [], idx: 0, timer: 0, fresh: true };
   reviewSync();
   const at = key ? review.items.findIndex((i) => i.key === key) : -1;
   review.idx = at >= 0 ? at : Math.max(0, review.items.findIndex((i) => i.status === 'pending'));
@@ -77,16 +81,27 @@ function reviewDispose() {
   confirmDisarm();
 }
 
-// reviewClose ends the walk and goes to hash, the start page by default.
+// reviewClose ends the walk and goes to hash, the start page by default; focus goes back to the opener once it is drawn.
 function reviewClose(hash) {
   reviewDispose();
+  const opener = reviewOpener;
+  reviewOpener = null;
+  // Added after app.js's render listener, so it runs once the view is drawn.
+  window.addEventListener('hashchange', () => focusBack(opener), { once: true });
   location.hash = '#' + (hash || defaultView());
+}
+
+// reviewNoteOpener remembers what opened the walk: the focused control, else the one clicked last.
+function reviewNoteOpener() {
+  if (review) return;
+  reviewOpener = focusKey(document.activeElement) || reviewClicked;
+  reviewClicked = null;
 }
 
 // reviewView is the routed page: the walk starts with it, and a repaint keeps it.
 function reviewView() {
-  if (!review) { review = { items: [], idx: 0, timer: 0 }; reviewSync(); review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending')); }
-  return [el('section', { id: 'review', class: 'review', 'aria-label': 'Needs you' })];
+  if (!review) { review = { items: [], idx: 0, timer: 0, fresh: true }; reviewSync(); review.idx = Math.max(0, review.items.findIndex((i) => i.status === 'pending')); }
+  return [el('section', { id: 'review', class: 'review', 'aria-label': 'Needs you', tabindex: '-1' })];
 }
 
 function reviewGo(idx) {
@@ -216,6 +231,7 @@ function renderReview() {
   const box = document.getElementById('review');
   if (!box) return;
   const focus = focusedField();
+  const had = box.contains(document.activeElement) && document.activeElement !== box;
   const { items, idx } = review;
   const end = idx >= items.length;
   const bar = el('div', { class: 'bar', 'aria-hidden': 'true' }, items.map((it, i) => el('i', {
@@ -226,7 +242,7 @@ function renderReview() {
   const rmain = el('div', { class: 'rmain' });
   if (acts) rmain.append(...acts.children);
   if (acts) acts.remove();
-  const step = (cls, label, key, fn, disabled, aria) => el('button', { class: cls, type: 'button', disabled, 'aria-label': aria || label, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
+  const step = (cls, label, key, fn, disabled, aria) => el('button', { class: cls, type: 'button', disabled, 'aria-label': aria, onclick: fn }, label, el('kbd', { 'aria-hidden': 'true' }, key));
   const foot = el('footer', { class: 'rfoot' }, rmain,
     el('div', { class: 'rsub' }, step('rlater', 'Later', 'l', reviewLater, end || cur.status === 'done'),
       step('rshow', 'Open task', 'o', reviewShow, end || !cur.task)));
@@ -237,6 +253,13 @@ function renderReview() {
     pipePhone() ? el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to Now', onclick: () => reviewClose() }, '×') : null);
   box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card), foot);
   restoreFocus(focus);
+  // On open, and when a repaint took the focused control away, focus moves to the item's heading.
+  if (review.fresh || (had && !box.contains(document.activeElement))) {
+    review.fresh = false;
+    const h = box.querySelector('h2') || box;
+    h.tabIndex = -1;
+    h.focus({ preventScroll: true });
+  }
 }
 
 // renderNeeds keeps the header count live and repaints an open review from the new snapshot.
@@ -247,6 +270,8 @@ function renderNeeds() {
     btn.querySelector('.count').textContent = String(n);
     btn.classList.toggle('quiet', n === 0);
   }
+  document.querySelector('#needs-tab .count-sr').textContent = n === 1 ? ' needs you' : ' need you';
+  document.title = pageTitle(n);
   if (!review || !document.getElementById('review')) return;
   reviewSync();
   if (review.idx > review.items.length) review.idx = review.items.length;
@@ -281,6 +306,10 @@ document.addEventListener('keydown', (ev) => {
     if (b.matches('button.opt')) { answerPicks.set(b.dataset.qid, Number(ev.key)); renderReview(); } else b.click();
   }
 });
+
+document.addEventListener('click', (ev) => { reviewClicked = focusKey(ev.target.closest && ev.target.closest('a, button')); }, true);
+// Runs before app.js's render listener, while the control that left the page still has focus.
+window.addEventListener('hashchange', () => { if (route().view === 'needs') reviewNoteOpener(); });
 
 let reviewTouch = null;
 document.addEventListener('touchstart', (ev) => {

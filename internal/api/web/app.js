@@ -23,6 +23,9 @@ const FRESH_TICK_MS = 1000;
 const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
+// VIEW_TITLE names each view in the document title; a task page uses the task's title.
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', hosts: 'Hosts', needs: 'Needs you' };
+const APP_TITLE = 'fanin';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
   answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
@@ -420,6 +423,31 @@ function route() {
   return { view: viewFor(h) };
 }
 
+// pageTitle is the document title of the view on screen with the owner counter, e.g. "(8) Pipeline · fanin".
+function pageTitle(n) {
+  const r = route();
+  let name = VIEW_TITLE[r.view];
+  if (r.view === 'task') {
+    const t = snap.tasks.find((x) => x.id === r.id) || (tpEntry && tpEntry.id === r.id && tpEntry.detail && tpEntry.detail.task);
+    name = (t && t.title) || r.id;
+  }
+  return (n ? '(' + n + ') ' : '') + name + ' · ' + APP_TITLE;
+}
+
+// focusKey describes a control so it can be found again after a repaint: its id, or its tag, classes and position.
+function focusKey(n) {
+  if (!n || n === document.body || !n.tagName) return null;
+  if (n.id) return { sel: '#' + CSS.escape(n.id), i: 0 };
+  const sel = n.tagName.toLowerCase() + [...n.classList].map((c) => '.' + CSS.escape(c)).join('');
+  return { sel, i: [...document.querySelectorAll(sel)].indexOf(n) };
+}
+
+// focusBack focuses the control of key when it is shown, else the main content; never a hidden control.
+function focusBack(key) {
+  const n = key && document.querySelectorAll(key.sel)[Math.max(0, key.i)];
+  (n && n.getClientRects().length ? n : main).focus({ preventScroll: true });
+}
+
 function taskLink(id, title) {
   return el('a', { href: '#task/' + encodeURIComponent(id) }, title || id);
 }
@@ -533,6 +561,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', resync);
 setInterval(paintFresh, FRESH_TICK_MS);
 document.getElementById('signout').addEventListener('click', signOut);
+// The skip link focuses the content; following its href would change the route.
+document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
 refresh().then(async () => {
   if (snap) await replayPending();
