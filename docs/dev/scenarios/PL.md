@@ -31,3 +31,9 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   and the feedback as the next revision.
 - Source: —. Test: `internal/sched/plan_test.go`, `internal/store/plan_test.go`, `internal/plan/plan_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**PL-5**
+- The planner prompt asks for tasks of at most about 400 changed lines and 15 files and to split larger ones into
+  `after`-chained tasks, so a review chain delivers one finding cluster per PR. The cap is soft: no check rejects a
+  larger task or plan.
+- Source: project-potential report 2026-12-02 (measure 7). Test: `internal/plan/plan_test.go`. Mark: CHANGES (C-LOOP).
