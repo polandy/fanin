@@ -21,6 +21,9 @@ const (
 	WaitFixLane       WaitKind = "fix_lane"
 )
 
+// waitsForAnswer is the line of a task that waits on an owner question.
+const waitsForAnswer = "waits for your answer"
+
 // Waiting is the reason one queued task waits: a kind, a short line for a row and the full text for the detail.
 type Waiting struct {
 	Kind  WaitKind
@@ -66,7 +69,7 @@ func WaitingOf(t Task, in WaitInput) (Waiting, bool) {
 func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 	switch sk, skipped := in.Skips[t.ID]; {
 	case in.Asked[t.ID]:
-		return Waiting{Kind: WaitOwnerQuestion, Short: "waits for your answer", Text: "waits for your answer"}, true
+		return Waiting{Kind: WaitOwnerQuestion, Short: waitsForAnswer, Text: waitsForAnswer}, true
 	case in.Paused:
 		return Waiting{Kind: WaitProjectPaused, Short: "project paused",
 			Text: "project paused: resume it to start queued tasks"}, true
@@ -153,7 +156,7 @@ func stateWord(s TaskState) string {
 	case TaskPostMerge:
 		return "is merging"
 	case TaskNeedsOwner:
-		return "waits for your answer"
+		return waitsForAnswer
 	case TaskPaused:
 		return "is paused"
 	case TaskFailed:

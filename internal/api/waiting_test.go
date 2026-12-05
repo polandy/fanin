@@ -98,7 +98,7 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 		e := newEnvConfig(t, func(c *Config) { c.ProjectInfo = testProjectInfo })
 		seedWait(t, e, model.Task{ID: "a2"})
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldStop, Reason: "main is red"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldStop, Reason: "base is red"})
 			return err
 		})
 		if w := waitingOf(t, snapshot(t, e), "a2"); w == nil || w.Kind != string(model.WaitHold) {

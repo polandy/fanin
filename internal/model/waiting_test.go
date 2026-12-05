@@ -59,7 +59,7 @@ func TestWaitingOfKinds(t *testing.T) {
 			in := waitIn(queued("a2"))
 			in.Asked["a2"] = true
 			return in
-		}, WaitOwnerQuestion, "waits for your answer"},
+		}, WaitOwnerQuestion, waitsForAnswer},
 		{"UI-R15_fix_lane", Task{ID: "f2", Project: "p", State: TaskQueued, FixLane: true}, func() WaitInput {
 			return waitIn(Task{ID: "f1", Project: "p", State: TaskRunning, FixLane: true},
 				Task{ID: "f2", Project: "p", State: TaskQueued, FixLane: true})
