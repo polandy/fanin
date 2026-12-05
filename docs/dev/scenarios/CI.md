@@ -5,7 +5,7 @@
   expected or one of fanin's own `fanin/review` and `fanin/verify`) is stored once as a `ci_runs` row: project, task, PR, head, check name, conclusion,
   start, finish, duration, branch kind `pr`, reason. The gate makes no extra forge call and nothing of a log is stored.
   A re-read of the same check run adds no row; a re-run of the check (new finish time) adds one.
-- Source: —. Test: `internal/store/ci_test.go`, `internal/gate/seen_test.go`, `internal/sched/ci_test.go`.
+- Source: —. Test: `internal/store/ci_test.go`, `internal/sched/ci_test.go`.
   Mark: CHANGES (metrics M05).
 
 **CI-2**

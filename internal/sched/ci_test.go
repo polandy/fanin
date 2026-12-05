@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -54,6 +55,21 @@ func TestCIRunsFromGate(t *testing.T) {
 		r.quiet()
 		if got := r.ciRuns(); len(got) != 0 {
 			t.Errorf("ci_runs = %+v, want none after an unreadable gate (%v)", got, gate.ErrUnreadable)
+		}
+	})
+
+	t.Run("CI-5_a_store_write_that_fails_is_logged_and_the_verdict_stands", func(t *testing.T) {
+		pr := redPR()
+		pr.Checks = append(pr.Checks, forge.Check{State: forge.CheckSuccess, UpdatedAt: epoch})
+		r := prRig(t, mergeConfig(), pr)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		if got := r.ciRuns(); len(got) != 0 {
+			t.Errorf("ci_runs = %+v, want none after a failed write", got)
+		}
+		if logs := r.logs.String(); !strings.Contains(logs, "sched: CI runs not stored") {
+			t.Errorf("log lacks the CI write failure:\n%s", logs)
 		}
 	})
 }
