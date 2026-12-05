@@ -307,3 +307,58 @@ func TestCIHoldMarksFixLane(t *testing.T) {
 
 // shaABC is the commit SHA the hold and loop tests share.
 const shaABC = "abc"
+
+// TestHoldEventAttrs: hold_set and hold_lifted carry the kind, id and reason as attrs (SCENARIOS EA-8).
+func TestHoldEventAttrs(t *testing.T) {
+	t.Run("EA-8_set_and_lift_events_carry_kind_id_and_reason", func(t *testing.T) {
+		s, _ := newStore(t)
+		var id string
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			var err error
+			id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldMerge, Reason: "post-merge red"})
+			return err
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.LiftHoldBecause(ctx, id, "fixed") })
+		evs, err := s.EventsAfter(context.Background(), 0, 10)
+		if err != nil || len(evs) != 2 {
+			t.Fatalf("EventsAfter = %v, %v; want two events", evs, err)
+		}
+		want := []model.Attrs{
+			{model.AttrHoldKind: string(model.HoldMerge), model.AttrHoldID: id, model.AttrReason: "post-merge red"},
+			{model.AttrHoldKind: string(model.HoldMerge), model.AttrHoldID: id, model.AttrReason: "fixed"},
+		}
+		got := []model.Attrs{evs[0].Attrs, evs[1].Attrs}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("hold attrs (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("EA-8_a_lift_without_a_reason_has_no_reason_attr", func(t *testing.T) {
+		s, _ := newStore(t)
+		var id string
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			var err error
+			id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldStop})
+			return err
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.LiftHold(ctx, id) })
+		evs, err := s.EventsAfter(context.Background(), 0, 10)
+		if err != nil || len(evs) != 2 {
+			t.Fatalf("EventsAfter = %v, %v; want two events", evs, err)
+		}
+		want := model.Attrs{model.AttrHoldKind: string(model.HoldStop), model.AttrHoldID: id}
+		if diff := cmp.Diff(want, evs[1].Attrs); diff != "" {
+			t.Errorf("hold_lifted attrs (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("EA-11_a_hold_attr_with_an_unknown_kind_is_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventHoldSet, Project: project,
+				Attrs: model.Attrs{model.AttrHoldKind: "bogus", model.AttrHoldID: "h"}})
+			return err
+		})
+		if !errors.Is(err, model.ErrInvalidAttrs) || !errors.Is(err, ErrInvalid) {
+			t.Errorf("AppendEvent err = %v, want ErrInvalid wrapping model.ErrInvalidAttrs", err)
+		}
+	})
+}
