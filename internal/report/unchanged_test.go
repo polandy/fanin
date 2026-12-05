@@ -99,7 +99,7 @@ func TestUnchangedReport(t *testing.T) {
 	t.Run("WD-20_a_second_late_result_of_the_same_kind_writes_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		e.hold(t, donePR)
-		blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which port?"}
+		blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which socket?"}
 		if err := e.svc.Report(ctx, "r2", curToken, blocked); !errors.Is(err, ErrResultStands) {
 			t.Fatalf("second Report = %v, want ErrResultStands", err)
 		}

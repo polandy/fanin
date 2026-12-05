@@ -283,7 +283,7 @@ func (e *reportEnv) postReport(t *testing.T, body string) (int, wire.Ack) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var ack wire.Ack
 	_ = json.NewDecoder(resp.Body).Decode(&ack)
 	return resp.StatusCode, ack
