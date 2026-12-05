@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/client"
@@ -95,5 +96,65 @@ func TestSupersedeRoute(t *testing.T) {
 		if evs := e.events(t, model.EventTaskSuperseded); len(evs) != 0 {
 			t.Errorf("task_superseded events %+v, want none", evs)
 		}
+	})
+}
+
+func TestResolveAfterCycle(t *testing.T) {
+	ctx := context.Background()
+	t.Run("CH-17_a_supersede_cycle_marks_only_its_dependent_and_the_answers_stay_200", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.cancelWithDependent(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			for _, tk := range []model.Task{{ID: "ca", Project: projAlpha, Title: "ca", Shape: model.ShapePR},
+				{ID: "cb", Project: projAlpha, Title: "cb", Shape: model.ShapePR},
+				{ID: "cd", Project: projAlpha, Title: "cd", Shape: model.ShapePR, After: []model.TaskID{"ca"}}} {
+				if err := tx.CreateTask(ctx, tk); err != nil {
+					return err
+				}
+			}
+			for _, pair := range [][2]model.TaskID{{"ca", "cb"}, {"cb", "ca"}} {
+				if err := tx.SetTaskState(ctx, pair[0], model.TaskCanceled, ""); err != nil {
+					return err
+				}
+				if err := tx.SetTaskSupersededBy(ctx, pair[0], pair[1]); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		check := func(t *testing.T, where string, ts []wire.Task) {
+			t.Helper()
+			marked := 0
+			for _, tk := range ts {
+				switch {
+				case tk.ID == "cd":
+					marked++
+					if !strings.Contains(tk.AfterError, "cycle") || !slices.Equal(tk.After, []string{"ca"}) {
+						t.Errorf("%s: cd after %v marked %q, want the raw [ca] marked with the cycle", where, tk.After,
+							tk.AfterError)
+					}
+				case tk.AfterError != "":
+					t.Errorf("%s: %s marked %q, want only cd marked", where, tk.ID, tk.AfterError)
+				}
+			}
+			if marked != 1 {
+				t.Errorf("%s lists cd %d times, want once", where, marked)
+			}
+		}
+		list, err := e.c.Tasks(ctx, "")
+		if err != nil {
+			t.Fatalf("task list with a cycle = %v, want 200", err)
+		}
+		check(t, "task list", list.Tasks)
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatalf("snapshot with a cycle = %v, want 200", err)
+		}
+		check(t, "snapshot", snap.Tasks)
+		d, err := e.c.Task(ctx, "cd")
+		if err != nil {
+			t.Fatalf("task detail with a cycle = %v, want 200", err)
+		}
+		check(t, "task detail", []wire.Task{d.Task})
 	})
 }
