@@ -1,6 +1,14 @@
-'use strict';
+import { Pipeline, indexSnapshot } from './pipeline.js';
+import { renderPipeline } from './pipeline-view.js';
+import { pipePhone } from './pipeline-phone.js';
+import { renderDrawer } from './pipeline-drawer.js';
+import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
+import { renderNow } from './now.js';
+import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
+import { actionConfirmDecision, actionOverturn } from './actions.js';
+import { renderTask, tpEntry, tpScroll } from './taskpage.js';
 
-const API = '/api/v1';
+export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
 const LOGOUT_PATH = '/auth/logout';
 // PENDING_KEY holds a command a 401 interrupted (never a token); it is replayed once after sign-in.
@@ -32,14 +40,22 @@ const DONE_TEXT = {
   lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
 };
 
-let snap = null;
+export let snap = null;
+
+const indexes = new WeakMap();
+
+// snapIndex is the task-by-id and last-run-by-task maps of the current snapshot, built once per snapshot.
+export function snapIndex() {
+  if (!indexes.has(snap)) indexes.set(snap, indexSnapshot(snap));
+  return indexes.get(snap);
+}
 // snapShown is the serialized snapshot the view was last painted from; an identical read repaints nothing.
 let snapShown = '';
 let refreshTimer = null;
 // who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
 let who = null;
 
-const main = document.getElementById('main');
+export const main = document.getElementById('main');
 
 // el builds an element; children are text or nodes, never HTML.
 // setStyle applies 'a:b;c:d' through the CSSOM; the policy forbids inline style attributes.
@@ -50,7 +66,7 @@ function setStyle(node, css) {
   }
 }
 
-function el(tag, attrs, ...children) {
+export function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'class') node.className = v;
@@ -90,7 +106,7 @@ function confirmed(msg) {
 const answerErrors = new Map();
 
 // newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
-function newestQuestion(taskId) {
+export function newestQuestion(taskId) {
   let newest = null;
   for (const q of snap.questions) {
     if (q.task_id === taskId && (!newest || Date.parse(q.asked_at) >= Date.parse(newest.asked_at))) newest = q;
@@ -99,7 +115,7 @@ function newestQuestion(taskId) {
 }
 
 // questionNote is the text under a question: the server's refusal of its answer, or that a newer question took over.
-function questionNote(q) {
+export function questionNote(q) {
   const notes = [];
   const err = answerErrors.get(q.id);
   if (err) {
@@ -111,13 +127,13 @@ function questionNote(q) {
 }
 
 // superseded reports whether a newer open question of the task takes the answer instead of q.
-function superseded(q) {
+export function superseded(q) {
   const newest = newestQuestion(q.task_id);
   return newest !== null && newest.id !== q.id;
 }
 
 // supersededNote replaces the answer controls of a question that is not the task's newest open one.
-function supersededNote() {
+export function supersededNote() {
   return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
@@ -169,7 +185,7 @@ function signIn(pending) {
 }
 
 // needSignIn handles a 401 on a read: sign in when the daemon offers it, else say what to do.
-async function needSignIn() {
+export async function needSignIn() {
   await loadWho(true);
   if (signIn(null)) return;
   notice('Not signed in, and this daemon has no sign-in configured. Add an oidc block to fanin.yaml (docs/user/operation.md).');
@@ -205,7 +221,7 @@ async function readError(resp) {
 }
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
-async function post(path, body, errorKey) {
+export async function post(path, body, errorKey) {
   const fail = (msg, retryable) => {
     if (errorKey) {
       answerErrors.set(errorKey, { msg, retry: retryable ? () => post(path, body, errorKey) : null });
@@ -246,7 +262,7 @@ let lastDataAt = 0;
 let loadNote = '';
 let frozenReason = '';
 
-async function refresh() {
+export async function refresh() {
   clearTimeout(retryTimer);
   let next;
   try {
@@ -387,7 +403,7 @@ function openStream() {
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
-function resync() {
+export function resync() {
   refresh();
   openStream();
 }
@@ -404,7 +420,7 @@ const EVENT_TYPES = [
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
-function defaultView() {
+export function defaultView() {
   return pipePhone() ? 'now' : 'pipeline';
 }
 
@@ -415,7 +431,7 @@ function viewFor(h) {
   return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
-function route() {
+export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
     if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
@@ -424,18 +440,18 @@ function route() {
 }
 
 // pageTitle is the document title of the view on screen with the owner counter, e.g. "(8) Pipeline · fanin".
-function pageTitle(n) {
+export function pageTitle(n) {
   const r = route();
   let name = VIEW_TITLE[r.view];
   if (r.view === 'task') {
-    const t = snap.tasks.find((x) => x.id === r.id) || (tpEntry && tpEntry.id === r.id && tpEntry.detail && tpEntry.detail.task);
+    const t = snapIndex().taskById.get(r.id) || (tpEntry && tpEntry.id === r.id && tpEntry.detail && tpEntry.detail.task);
     name = (t && t.title) || r.id;
   }
   return (n ? '(' + n + ') ' : '') + name + ' · ' + APP_TITLE;
 }
 
 // focusKey describes a control so it can be found again after a repaint: its id, or its tag, classes and position.
-function focusKey(n) {
+export function focusKey(n) {
   if (!n || n === document.body || !n.tagName) return null;
   if (n.id) return { sel: '#' + CSS.escape(n.id), i: 0 };
   const sel = n.tagName.toLowerCase() + [...n.classList].map((c) => '.' + CSS.escape(c)).join('');
@@ -443,12 +459,12 @@ function focusKey(n) {
 }
 
 // focusBack focuses the control of key when it is shown, else the main content; never a hidden control.
-function focusBack(key) {
+export function focusBack(key) {
   const n = key && document.querySelectorAll(key.sel)[Math.max(0, key.i)];
   (n && n.getClientRects().length ? n : main).focus({ preventScroll: true });
 }
 
-function taskLink(id, title) {
+export function taskLink(id, title) {
   return el('a', { href: '#task/' + encodeURIComponent(id) }, title || id);
 }
 
@@ -456,7 +472,7 @@ function when(iso) {
   return iso ? new Date(iso).toLocaleString() : '';
 }
 
-function render() {
+export function render() {
   if (!snap) return;
   const h = location.hash.replace(/^#/, '');
   if (REDIRECTS.includes(h)) { location.replace('#' + defaultView()); return; }
@@ -578,6 +594,9 @@ function renderHosts() {
   });
 }
 
+// An error nothing caught shows in the message line instead of only in the console.
+window.onerror = (message, source, line, col, err) => { notice('Unexpected error: ' + (err && err.message ? err.message : message)); };
+window.addEventListener('unhandledrejection', (ev) => { notice('Unexpected error: ' + (ev.reason && ev.reason.message ? ev.reason.message : ev.reason)); });
 window.addEventListener('hashchange', render);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(); });
 window.addEventListener('online', resync);

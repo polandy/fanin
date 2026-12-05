@@ -2,7 +2,8 @@
 // SCENARIOS UI-12: the layout logic of the pipeline view.
 const test = require('node:test');
 const assert = require('node:assert');
-const Pipeline = require('../../internal/api/web/pipeline.js');
+let Pipeline;
+test.before(async () => { ({ Pipeline } = await import('../../internal/api/web/pipeline.js')); });
 
 // The daemon delivers the stage (internal/api/attention.go); these fixtures spell it out.
 const STAGE = { needs_owner: 'owner', paused: 'owner', failed: 'owner', running: 'running', gating: 'gating', post_merge: 'merging', done: 'done', canceled: 'done', backlog: 'backlog' };

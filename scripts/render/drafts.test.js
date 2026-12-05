@@ -47,7 +47,7 @@ test('UI-R03 drafts survive rendering', async (t) => {
       await page.locator(FIELD).focus();
       flags.rev++;
       daemon.state.snapshot = () => snapshotOf({ tasks: [H.task('one', 'p', 'needs_owner', { title: 'Renamed' }), H.task('two', 'p', 'needs_owner')] });
-      await page.evaluate(() => refresh());
+      await page.evaluate(async () => (await import('./app.js')).refresh());
       await page.locator('#drawer h2', { hasText: 'Renamed' }).waitFor();
       assert.strictEqual(await page.locator(FIELD).inputValue(), 'sqlite, but measure first');
       assert.ok(await focused(page), 'the field keeps focus');
@@ -58,7 +58,7 @@ test('UI-R03 drafts survive rendering', async (t) => {
     const { context, page } = await open(browser, daemon.base);
     try {
       await page.evaluate(() => { document.getElementById('main').firstElementChild.dataset.mark = 'kept'; });
-      await page.evaluate(() => refresh());
+      await page.evaluate(async () => (await import('./app.js')).refresh());
       assert.strictEqual(await page.evaluate(() => document.getElementById('main').firstElementChild.dataset.mark), 'kept');
     } finally { await context.close(); }
   });
@@ -89,7 +89,7 @@ test('UI-R03 drafts survive rendering', async (t) => {
       daemon.dropStreams();
       await page.locator('#live:not(.on)').waitFor();
       daemon.state.eventsStatus = 200;
-      await page.evaluate(() => resync());
+      await page.evaluate(async () => (await import('./app.js')).resync());
       await page.locator('#live.on').waitFor();
       assert.strictEqual(await page.locator(FIELD).inputValue(), 'survives the drop');
       await page.reload();
@@ -108,7 +108,7 @@ test('UI-R03 drafts survive rendering', async (t) => {
       const field = page.locator('textarea[aria-label="Correction for d1"]');
       await field.fill('use postgres');
       daemon.state.snapshot = () => withDecision('b');
-      await page.evaluate(() => refresh());
+      await page.evaluate(async () => (await import('./app.js')).refresh());
       await page.waitForFunction(() => document.getElementById('live').textContent.includes('updated'));
       assert.strictEqual(await field.inputValue(), 'use postgres');
       await page.reload();

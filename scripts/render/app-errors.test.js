@@ -15,7 +15,7 @@ const isCommand = (r) => r.request().method() === 'POST' && r.url().includes('/a
 // foreignCommand is an owner command of another client, as the test files that run at the same time send them.
 const foreignCommand = () => fetch(`${H.fixtureBase()}${ANSWER_PATH}`, { method: 'POST', body: '{}' });
 const answerCdn = (page) => Promise.all([page.waitForResponse(isCommand), page.locator(`${CDN} button`, { hasText: 'Cloudflare Images' }).click()]);
-const refreshed = (page) => Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.evaluate(() => refresh())]);
+const refreshed = (page) => Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.evaluate(async () => (await import('./app.js')).refresh())]);
 
 test('UI-R05 a refused command is shown where the owner looks', async (t) => {
   const browser = await chromium.launch();
@@ -93,7 +93,7 @@ test('UI-R05 the first load fails', async (t) => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '' }, async ({ page }) => {
       await page.locator('#main', { hasText: 'fanind does not answer.' }).waitFor();
       daemon.state.snapshotStatus = 200;
-      await page.evaluate(() => refresh());
+      await page.evaluate(async () => (await import('./app.js')).refresh());
       await page.locator('#main', { hasText: 'Nothing is in the pipeline' }).waitFor();
     });
   });
@@ -117,7 +117,7 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
     await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, client }) => {
       await H.reviewTo(page, 'images are 40 %');
       await H.armNextAnswer('503', client);
-      await page.evaluate(() => post('/tasks/stella-cdn-1/go', {}));
+      await page.evaluate(async () => (await import('./app.js')).post('/tasks/stella-cdn-1/go', {}));
       await page.locator('#notice:not([hidden])').waitFor();
       assert.match(await page.locator('#notice').innerText(), /Not done: .*daemon is busy/);
       await refreshed(page);
@@ -132,11 +132,11 @@ test('UI-R05 what the owner sees survives a refresh', async (t) => {
     try {
       await H.withPage(browser, daemon.base, { hash: '#pipeline' }, async ({ page }) => {
         daemon.state.snapshotStatus = 503;
-        await page.evaluate(() => refresh());
+        await page.evaluate(async () => (await import('./app.js')).refresh());
         await page.locator('#loadnote:not([hidden])').waitFor();
         assert.match(await page.locator('#loadnote').innerText(), /Cannot read the snapshot.*shows the last state/);
         daemon.state.snapshotStatus = 200;
-        await page.evaluate(() => refresh());
+        await page.evaluate(async () => (await import('./app.js')).refresh());
         await page.locator('#loadnote').waitFor({ state: 'hidden' });
       });
     } finally { daemon.close(); }
@@ -169,9 +169,19 @@ test('UI-R05 the event stream drops', async (t) => {
       await page.locator('#live:not(.on)').waitFor();
       assert.match(await page.locator('#live').innerText(), /^reconnecting/);
       assert.match(await page.locator('#main').innerText(), /Nothing is in the pipeline/);
-      await page.evaluate(() => refresh());
+      await page.evaluate(async () => (await import('./app.js')).refresh());
       assert.strictEqual(await page.locator('#notice').isHidden(), true, 'a read still works without the stream');
       assert.deepStrictEqual(errors, []);
     });
+  });
+});
+
+test('UI-R11 an unexpected error shows in the message line', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page }) => {
+    await page.evaluate(() => { setTimeout(() => { throw new Error('boom from a timer'); }, 0); });
+    await page.locator('#notice:not([hidden])').waitFor();
+    assert.match(await page.locator('#notice').innerText(), /Unexpected error: boom from a timer/);
   });
 });

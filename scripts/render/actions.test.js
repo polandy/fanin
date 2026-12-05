@@ -26,27 +26,43 @@ test('UI-R13 one function per owner action sends one request', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
   const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
   t.after(() => context.close());
-  const sent = async (expr) => {
+  // each action runs inside the page, through the same modules the page loaded
+  const sent = async (key) => {
     daemon.posts.length = 0;
     const resp = page.waitForResponse((r) => r.request().method() === 'POST');
-    await page.evaluate(expr);
+    await page.evaluate(async (k) => {
+      const act = await import('./actions.js');
+      const { snap } = await import('./app.js');
+      const confirmed = (b) => { document.body.append(b); b.click(); b.click(); };
+      const run = {
+        answer: () => act.actionAnswer(snap.questions[0], '2'),
+        go: () => confirmed(act.actionGo(snap.tasks[0])),
+        'resume task': () => act.actionResumeTask(snap.tasks[2]).click(),
+        cancel: () => confirmed(act.actionCancel(snap.tasks[1])),
+        release: () => act.actionRelease(snap.tasks[4], 'gone').click(),
+        lift: () => confirmed(act.actionLift(snap.holds[0])),
+        'resume project': () => confirmed(act.actionResumeProject('p')),
+        overturn: () => act.actionOverturn('d1', 'use sqlite'),
+        'confirm decision': () => act.actionConfirmDecision('d1').click(),
+      }[k];
+      run();
+    }, key);
     await resp;
     return daemon.posts.map((p) => [p.url, p.body]);
   };
-  const confirmed = (make) => `(() => { const b = ${make}; document.body.append(b); b.click(); b.click(); })()`;
 
   const cases = [
-    ['answer', 'actionAnswer(snap.questions[0], "2")', [['/api/v1/tasks/rdy/answer', { answer: '2', question_id: 'q1', revision: 3 }]]],
-    ['go', confirmed('actionGo(snap.tasks[0])'), [['/api/v1/tasks/rdy/go', {}]]],
-    ['resume task', 'actionResumeTask(snap.tasks[2]).click()', [['/api/v1/tasks/pz/resume', {}]]],
-    ['cancel', confirmed('actionCancel(snap.tasks[1])'), [['/api/v1/tasks/bad/cancel', {}]]],
-    ['release', 'actionRelease(snap.tasks[4], "gone").click()', [['/api/v1/tasks/dw/release', { drop_after: 'gone' }]]],
-    ['lift', confirmed('actionLift(snap.holds[0])'), [['/api/v1/holds/h1/lift', {}]]],
-    ['resume project', confirmed('actionResumeProject("p")'), [['/api/v1/projects/p/resume', {}]]],
-    ['overturn', 'actionOverturn("d1", "use sqlite")', [['/api/v1/decisions/d1/overturn', { text: 'use sqlite' }]]],
-    ['confirm decision', 'actionConfirmDecision("d1").click()', [['/api/v1/decisions/d1/confirm', {}]]],
+    ['answer', [['/api/v1/tasks/rdy/answer', { answer: '2', question_id: 'q1', revision: 3 }]]],
+    ['go', [['/api/v1/tasks/rdy/go', {}]]],
+    ['resume task', [['/api/v1/tasks/pz/resume', {}]]],
+    ['cancel', [['/api/v1/tasks/bad/cancel', {}]]],
+    ['release', [['/api/v1/tasks/dw/release', { drop_after: 'gone' }]]],
+    ['lift', [['/api/v1/holds/h1/lift', {}]]],
+    ['resume project', [['/api/v1/projects/p/resume', {}]]],
+    ['overturn', [['/api/v1/decisions/d1/overturn', { text: 'use sqlite' }]]],
+    ['confirm decision', [['/api/v1/decisions/d1/confirm', {}]]],
   ];
-  for (const [name, expr, want] of cases) {
-    await t.test(name, async () => assert.deepStrictEqual(await sent(expr), want));
+  for (const [name, want] of cases) {
+    await t.test(name, async () => assert.deepStrictEqual(await sent(name), want));
   }
 });
