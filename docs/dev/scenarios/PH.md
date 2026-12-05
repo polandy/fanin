@@ -20,7 +20,7 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 **PH-3**
 - Given: the base does not merge cleanly into the branch, or the merge fails for another reason.
 - Then: a conflict is aborted (`git merge --abort`) and nothing is pushed; the gate reads `CONFLICTING` and sends the
-  one conflict nudge (CF-1, CF-2). Any other merge failure is an error that asks the owner.
+  one conflict nudge (CF-1, CF-2), confirmed first (CF-5, CF-6). Any other merge failure is an error that asks the owner.
 - Source: owner addition 2026-11-30. Test: `internal/hygiene/hygiene_test.go`, `internal/sched/hygiene_test.go`.
   Mark: CHANGES (new).
 

@@ -815,20 +815,47 @@ func TestPRRed(t *testing.T) {
 		}
 	})
 
-	t.Run("CF-2_a_conflict_that_stays_after_the_nudge_pauses_with_budget_left", func(t *testing.T) {
+	t.Run("CF-2_a_confirmed_conflict_after_the_nudge_nudges_again_instead_of_pausing", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), conflictPR())
 		r.start()
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.report(run, donePR)
-		r.until(r.taskIn("a1", model.TaskPaused))
-		if got := r.lastDetail("a1"); !strings.HasPrefix(got, PausedDetail+"a1-1: #42 RED: CONFLICTING") {
-			t.Errorf("task detail = %q, want paused CONFLICTING", got)
+		if text := r.nudgedWith(run, 2); !strings.Contains(text, "origin/main") {
+			t.Errorf("second conflict nudge = %q, want merge origin/main", text)
 		}
-		if got := r.run(run.ID).Budget.FixRounds; got >= testBudgets.FixRoundsPerRun {
-			t.Errorf("fix rounds = %d, want budget left", got)
+		if diff := cmp.Diff([]string{string(prompt.NudgeConflict), string(prompt.NudgeConflict)},
+			r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
 		}
 		r.noMerge()
+	})
+
+	t.Run("CF-5_a_stale_CONFLICTING_the_forge_re-read_clears_is_gated_again_not_paused", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), conflictPR(), conflictPR(), greenPR(), greenPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.report(run, donePR)
+		r.repolled()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{string(prompt.NudgeConflict)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("CF-6_a_CONFLICTING_branch_that_already_holds_the_base_head_is_gated_again_not_paused", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), conflictPR(), conflictPR(), conflictPR(), greenPR())
+		r.branches = &containingBranches{}
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.report(run, donePR)
+		r.repolled()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{string(prompt.NudgeConflict)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
 	})
 
 	t.Run("CF-3_a_conflict_at_the_merge_re-gate_gets_the_conflict_nudge_then_merges", func(t *testing.T) {
@@ -1064,4 +1091,18 @@ func TestPRContinuedHead(t *testing.T) {
 		r.report(r.run(RunID("a1", 1)), donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
+}
+
+// containingBranches answers that every branch already holds the base head.
+type containingBranches struct{ fakeBranchWork }
+
+func (*containingBranches) ContainsBase(context.Context, config.Project, string, string) (bool, error) {
+	return true, nil
+}
+
+// repolled waits for the re-gate timer a not confirmed conflict arms and fires it.
+func (r *mergeRig) repolled() {
+	r.t.Helper()
+	r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+	r.advance(ReviewRepoll)
 }
