@@ -161,7 +161,9 @@ type Scheduler struct {
 	gates map[model.TaskID]gate.State
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
 	headReads map[model.TaskID]int
-	busy      map[model.TaskID]turnState
+	// filesReads counts the failed changed-files reads of each gating task (SCENARIOS GH-29).
+	filesReads map[model.TaskID]int
+	busy       map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10).
 	slotWaits map[model.TaskID]*slotWait
 	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
@@ -210,7 +212,7 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
-		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
 		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},

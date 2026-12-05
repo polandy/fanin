@@ -66,8 +66,11 @@ type fakeForge struct {
 	errs     []error
 	files    []string
 	filesErr error
-	patches  []forge.FilePatch
-	reads    int
+	// filesFail is how many Files reads fail with filesErr before one succeeds; 0 fails every read.
+	filesFail int
+	filesRead int
+	patches   []forge.FilePatch
+	reads     int
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
@@ -91,7 +94,13 @@ func (f *fakeForge) PR(context.Context, string, int) (forge.PR, error) {
 }
 
 func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
-	return f.files, f.filesErr
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.filesRead++
+	if f.filesErr != nil && (f.filesFail == 0 || f.filesRead <= f.filesFail) {
+		return nil, f.filesErr
+	}
+	return f.files, nil
 }
 
 // answer replaces the queue with prs, as a post on the forge would.
@@ -399,9 +408,9 @@ func TestAnalysisPR(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})
-		for range gate.MaxReadErrors - 1 {
+		for n := range gate.MaxReadErrors - 1 {
 			h.until(func() bool { _, ok := h.timers("a1")[gate.TimerRetry]; return ok })
-			h.advance(gate.RetryInterval)
+			h.advance(gate.RetryInterval << n)
 		}
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
 		if got := h.lastDetail("a1"); !strings.HasPrefix(got, GateErrorDetail+"#42: ") {
