@@ -39,6 +39,33 @@ func spent(b model.Budget, lim config.Budgets) (string, model.RolloverReason) {
 	return "", ""
 }
 
+// checkBudgets checks each run whose budget moved since the last pass (SCENARIOS UI-R09). A held project keeps its
+// checks; one that fails is held and retried, never dropped.
+func (s *Scheduler) checkBudgets(ctx context.Context) error {
+	checks, err := s.d.Store.BudgetChecks(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the budget checks: %w", err)
+	}
+	for _, c := range checks {
+		p, ok := s.project(c.Project)
+		if !ok || s.errHeld(c.Project) {
+			continue
+		}
+		ev := model.Event{Type: model.EventTokenUsage, Project: c.Project, TaskID: c.TaskID, RunID: c.RunID}
+		if err := s.checkBudget(ctx, p, ev); err != nil {
+			if ctx.Err() != nil {
+				return err
+			}
+			s.holdProject(ctx, c.Project, s.logFor(c.Project, c.TaskID, c.RunID), err)
+			continue
+		}
+		if err := s.d.Store.ClearBudgetCheck(ctx, c); err != nil {
+			return fmt.Errorf("sched: %w", err)
+		}
+	}
+	return nil
+}
+
 // checkBudget hands a live run whose budget is spent over to a fresh run, or pauses its task once the task has
 // used max_runs_per_task runs; a reported run is gated, never paused (AW-15).
 func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.Event) error {
