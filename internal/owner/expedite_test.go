@@ -2,6 +2,7 @@ package owner
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -123,23 +124,67 @@ func TestExpedite(t *testing.T) {
 		{"a_queued_lane_task_that_waits_for_a_slot", nil},
 		{"a_paused_lane_task", []model.TaskState{model.TaskRunning, model.TaskPaused}},
 	} {
-		t.Run("OA-32_a_busy_lane_with_"+tc.name+"_is_refused_naming_its_holder", func(t *testing.T) {
+		t.Run("CH-21_a_busy_lane_with_"+tc.name+"_queues_the_expedite_after_it", func(t *testing.T) {
 			e := newEnv(t)
 			e.laneTask(t, laneID, laneText, true, tc.states...)
 			e.laneTask(t, nextID, laneText, false)
-			err := e.svc.Expedite(ctx, nextID, whyLane)
-			if !errors.Is(err, ErrFixLaneBusy) || !strings.Contains(err.Error(), string(laneID)) {
-				t.Errorf("Expedite = %v, want ErrFixLaneBusy naming %s", err, laneID)
+			if err := e.svc.Expedite(ctx, nextID, whyLane); err != nil {
+				t.Fatalf("Expedite = %v, want it queued, not refused", err)
 			}
-			if e.task(t, nextID).FixLane {
-				t.Errorf("%s is in the fix lane, want it unchanged", nextID)
+			next, first := e.task(t, nextID), e.task(t, laneID)
+			if !next.FixLane || next.FixLaneSeq <= first.FixLaneSeq {
+				t.Errorf("lane order = %s %d, %s %d, want %s after %s", laneID, first.FixLaneSeq, nextID, next.FixLaneSeq,
+					nextID, laneID)
 			}
-			if got := e.events(t, model.EventTaskExpedited); len(got) != 0 {
-				t.Errorf("task_expedited events %v, want none", got)
+			if got := e.events(t, model.EventTaskExpedited); len(got) != 1 {
+				t.Errorf("task_expedited events %v, want one", got)
 			}
 		})
 	}
-	t.Run("OA-32_a_finished_lane_task_does_not_hold_the_lane", func(t *testing.T) {
+	t.Run("CH-21_expediting_again_keeps_the_place_in_the_lane", func(t *testing.T) {
+		e := newEnv(t)
+		e.laneTask(t, laneID, laneText, false)
+		e.laneTask(t, nextID, laneText, false)
+		for _, id := range []model.TaskID{laneID, nextID, laneID} {
+			if err := e.svc.Expedite(ctx, id, whyLane); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if a, b := e.task(t, laneID).FixLaneSeq, e.task(t, nextID).FixLaneSeq; a == 0 || a >= b {
+			t.Errorf("lane order = %s %d, %s %d, want the first expedite first", laneID, a, nextID, b)
+		}
+	})
+	t.Run("CH-23_a_store_error_while_queueing_is_reported_and_changes_nothing", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
+		e.laneTask(t, laneID, laneText, true)
+		e.laneTask(t, nextID, laneText, false)
+		db, err := sql.Open("sqlite", "file:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.ExecContext(ctx, `CREATE TRIGGER lane_fault BEFORE UPDATE OF fix_lane ON tasks
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+			t.Fatal(err)
+		}
+		err = e.svc.Expedite(ctx, nextID, whyLane)
+		if err == nil || !strings.Contains(err.Error(), "injected fault") {
+			t.Errorf("Expedite = %v, want the store's error", err)
+		}
+		if e.task(t, nextID).FixLane {
+			t.Errorf("%s is in the fix lane, want it unchanged", nextID)
+		}
+		if got := e.events(t, model.EventTaskExpedited); len(got) != 0 {
+			t.Errorf("task_expedited events %v, want none", got)
+		}
+	})
+	t.Run("OA-32_a_finished_lane_task_does_not_hold_a_slot", func(t *testing.T) {
 		e := newEnv(t)
 		e.laneTask(t, laneID, laneText, true, model.TaskRunning, model.TaskGating, model.TaskPostMerge, model.TaskDone)
 		e.laneTask(t, nextID, laneText, false)
