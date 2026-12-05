@@ -13,7 +13,7 @@ import (
 
 const (
 	parkedAct  = "Resolve the parked PRs"
-	parkedKeep = "Keep waiting"
+	parkedKeep = model.ParkedKeep
 )
 
 // fixParks are the states in which a fix-lane task is parked.
@@ -59,13 +59,13 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 			delete(asked, q.TaskID)
 		}
 	}
-	if ceilingPass && ceilingTask != "" && !s.askedCeiling(tasks, asked) {
+	if ceilingPass && ceilingTask != "" && !s.askedCeiling(tasks, asked) && !s.keptWaiting(ctx, ceilingTask, tasks) {
 		if err := s.askParked(ctx, p, ceilingTask, ceilingText(p, open), parkedAct); err != nil {
 			return err
 		}
 	}
 	for _, t := range tasks {
-		if t.FixLane && slices.Contains(fixParks, t.State) && !asked[t.ID] {
+		if t.FixLane && slices.Contains(fixParks, t.State) && !asked[t.ID] && !s.keptWaiting(ctx, t.ID, tasks) {
 			text, err := s.fixParkText(ctx, p, t)
 			if err != nil {
 				return err
@@ -76,6 +76,27 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 		}
 	}
 	return nil
+}
+
+// keptWaiting reports whether the owner's newest parked answer for task is Keep waiting and the task is unchanged
+// since it was asked, so the same question stays closed until something moves.
+func (s *Scheduler) keptWaiting(ctx context.Context, task model.TaskID, tasks []model.Task) bool {
+	qs, err := s.d.Store.TaskQuestions(ctx, task)
+	if err != nil {
+		s.logFor("", task, "").WarnContext(ctx, "sched: read the parked answers, asking again", "err", err)
+		return false
+	}
+	for i := len(qs) - 1; i >= 0; i-- {
+		q := qs[i]
+		if q.Kind != model.QuestionParked {
+			continue
+		}
+		if q.Answer != parkedKeep {
+			return false
+		}
+		return slices.ContainsFunc(tasks, func(t model.Task) bool { return t.ID == task && t.Revision == q.TaskRevision })
+	}
+	return false
 }
 
 // askedCeiling reports whether an open parked question belongs to no fix-lane task, so it is the ceiling's.
