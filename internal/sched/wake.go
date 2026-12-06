@@ -43,6 +43,7 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	}
 	next = earliest(next, s.stallWake)
 	next = earliest(next, s.drainUntil)
+	next = earliest(next, s.retentionAt)
 	if next.IsZero() {
 		return nil, nil
 	}
