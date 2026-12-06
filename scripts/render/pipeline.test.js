@@ -313,3 +313,27 @@ test('UI-R04 an edge between columns keeps its side-to-side path', () => {
   assert.deepStrictEqual(startOf(d), [pos.get('b').x, pos.get('b').y + 35]);
   assert.deepStrictEqual(endOf(d), [pos.get('a').x + pos.get('a').w, pos.get('a').y + 35]);
 });
+
+test('UI-R12 an empty column collapses to a stub and the columns right of it move left', () => {
+  const tasks = [task('q', 'p', 'queued', [], 0), task('r', 'p', 'running', [], 1), task('g', 'p', 'gating', ['r'], 2)];
+  const L = Pipeline.layout(snapOf(['p'], tasks, [board('p', 2, ['d1'])]));
+  assert.strictEqual(Pipeline.STUB_W, 56);
+  assert.deepStrictEqual(L.cols.map((c) => c.w), [252, 56, 214, 214, 56, 150]);
+  assert.deepStrictEqual(L.cols.map((c) => !!c.stub), [false, true, false, false, true, false]);
+  assert.strictEqual(L.W, 942);
+  for (const n of L.nodes) {
+    const col = L.cols.find((c) => c.key === n.col);
+    assert.ok(n.x >= col.x && n.x + n.w <= col.x + col.w, `${n.id} is inside ${n.col}`);
+  }
+  const owned = Pipeline.layout(snapOf(['p'], [...tasks, task('o', 'p', 'needs_owner', [], 3)], [board('p', 2, ['d1'])]));
+  assert.strictEqual(owned.cols.find((c) => c.key === 'owner').w, 214);
+  assert.strictEqual(nodeOf(owned, 'r').x - nodeOf(L, 'r').x, 158);
+  assert.strictEqual(owned.W, 942 + 158);
+});
+
+test('UI-R12 queued and done are no stubs while they hold only a fold', () => {
+  const tasks = Array.from({ length: Pipeline.QUEUED_FOLD_MIN + 1 }, (_, i) => task('q' + i, 'p', 'queued', [], i));
+  const L = Pipeline.layout(snapOf(['p'], tasks, [board('p', 3)]));
+  assert.ok(L.nodes.every((n) => n.fold), 'only folds are placed');
+  assert.deepStrictEqual(L.cols.map((c) => c.w), [252, 56, 56, 56, 56, 150]);
+});

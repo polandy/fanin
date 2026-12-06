@@ -138,7 +138,13 @@ The stats view (`stats.js`), built on [stats](stats.md).
   (4/8/12/16/24), `--r-1/-2` (6/10 px) and the target sizes `--target` 44, `--target-main` 52, `--target-gap` 8. No view
   sets a font size outside the scale; form fields keep `max(16px, 1rem)` so iOS does not zoom on focus.
 - **No canvas zoom.** The pipeline keeps its size and scrolls sideways when it is wider than the page, so 12 px text
-  stays 12 px.
+  stays 12 px; the lane head stays at the left edge (`position: sticky`).
+- **Column widths.** Queued 252, Needs you 214, Running 214, Gating 214, Merging 214, Done 150 px (`COLUMNS` in
+  `pipeline.js`, 1298 px in all). `layout()` computes them per render: a column without a node or fold in any lane is a
+  stub of `STUB_W` 56 px (head class `stub`, title rotated, count hidden at 0, tooltip "<name>: empty", no dashed
+  separator in the lanes), so with Needs you and Merging empty the graph is 942 px and fits a 1100 px window. A stub
+  expands on the render that gives it its first node; the selected node stays selected and scrolls back out from under
+  the drawer when the change pushed it there.
 - **Targets.** `@media (pointer: coarse), (max-width: 1100px)` gives buttons, summaries, fields, list links and the
   radio inputs of question options 44 px; the main action is 52 px; two targets are 8 px apart. Radio inputs are drawn
   at 44 px there.
@@ -310,7 +316,10 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 `scripts/render/drafts.test.js`: a free-text draft and its focus survive an event, a draft stays with its question when the selection changes, a draft survives a dropped connection and a reload, free text is a 16 px textarea, an unchanged snapshot repaints nothing (UI-R03).
 `scripts/render/app-requests.test.js`: the answer request without any Authorization header, a listener for
 every event type, the page loading as one module script (UI-R05, UI-R11).
-`scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12). The shooter
+`scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12; stub widths, UI-R12).
+`scripts/render/stubs.test.js`: stub columns in a real browser: two empty columns fit 1100 px without scrolling or a
+transform, stub heads and edges on their nodes at 1440 px, all columns scroll sideways under a visible lane name, a
+stub that gets a node expands and the selection stays in view (UI-R12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
