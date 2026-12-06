@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/reload"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -76,6 +77,11 @@ func startHangups(ctx context.Context, hangups <-chan os.Signal, svc *reload.Ser
 // projectsOf lists the project names of the current config (CR-8).
 func projectsOf(src config.Source) func() []string {
 	return func() []string { return src.Current().ProjectNames() }
+}
+
+// statsTargetsOf answers the current config's stats targets, so a live reload changes what the stats API judges.
+func statsTargetsOf(src config.Source) func() stats.Targets {
+	return func() stats.Targets { return src.Current().StatsTargets() }
 }
 
 // placementOf lists the placement of the current config's projects (UI-9, CR-8).
