@@ -391,13 +391,14 @@
   queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
   counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
   fold states are remembered. The pipeline is not zoomed (UI-R14b): when it is wider than the page it scrolls sideways under a
-  fixed lane head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  fixed lane head; node text is at least 12 px. A column without a node or fold in any lane collapses to a 56 px stub
+  with a rotated title (with Needs you and Merging empty the graph is 942 px) and expands with its first node. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
   opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
   state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
   (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,
   at 390 px the page stays within its budget.
 - Source: the owner-approved web UI review of 2026-12-02 (D1, D4, E4 option c) and phone review (M3, M23, M4), owner
-  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
+  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/stubs.test.js`, `scripts/render/phone.test.js`,
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
 

@@ -1,7 +1,7 @@
 import { actionProjectMenu } from './actions.js';
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
-import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
+import { pipeReveal, pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
 import { timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
@@ -169,22 +169,22 @@ export function renderPipeline() {
   const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set });
   setPipeTasks(L.byId);
   const old = document.getElementById('pipe');
-  const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
+  const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY, widths: old.dataset.widths } : null;
   const strip = renderInsight();
   if (L.nodes.length === 0) {
     requestAnimationFrame(() => insightFit(strip));
     return [strip, el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
   }
   const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
-  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',
-    title: c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
+  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px', class: c.stub ? 'stub' + (c.count ? '' : ' zero') : null,
+    title: c.stub ? c.label + ': empty' : c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
   // Each lane is followed by its nodes, column by column and top to bottom: the reading and tab order.
   const order = (a, b) => a.x - b.x || a.y - b.y;
   for (const lane of L.lanes) {
     if (lane.compact) { canvas.append(pipeCompactLane(lane)); continue; }
     canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
-      L.cols.map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
+      L.cols.filter((c) => !c.stub).map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
     for (const n of L.nodes.filter((x) => x.project === lane.project).sort(order)) canvas.append(pipeNode(n, L.byId));
   }
   const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
@@ -197,7 +197,7 @@ export function renderPipeline() {
   svg.append(defs);
   canvas.append(svg);
   const scaler = el('div', { class: 'scaler' }, head, canvas);
-  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe' }, scaler);
+  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe', 'data-widths': L.cols.map((c) => c.w).join(' ') }, scaler);
   pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip);
   return [strip, pipe];
 }
@@ -234,6 +234,7 @@ function pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip) {
     scaler.style.width = L.W + 'px';
     pipe.style.height = Math.ceil(L.H + 40) + 'px';
     if (keep) { pipe.scrollLeft = keep.left; window.scrollTo(keep.x, keep.y); }
+    if (keep && pipeSel && keep.widths !== pipe.dataset.widths) pipeReveal(pipeSel);
     pipe.dataset.ready = 'true';
   });
 }

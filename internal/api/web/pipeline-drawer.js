@@ -68,11 +68,11 @@ function pipeClose() {
 }
 
 // pipeReveal scrolls by the smallest amount that uncovers the node: the page for the viewport, the graph for the drawer.
-function pipeReveal(id) {
+export function pipeReveal(id) {
   const pipe = document.getElementById('pipe');
   const drawer = document.getElementById('drawer');
   const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"]');
-  if (!node) return;
+  if (!node || !drawer) return;
   const behavior = pipeReduceMotion() ? 'auto' : 'smooth';
   const pr = pipe.getBoundingClientRect();
   const nr = node.getBoundingClientRect();

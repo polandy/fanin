@@ -124,6 +124,8 @@ main:has(> .insight) { padding-top: 0; }
 .colhead { display: flex; border-bottom: 1px solid var(--line); }
 .colhead > div { padding: 9px 12px 8px; font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; font-weight: 700;
   color: var(--muted); display: flex; align-items: center; gap: 7px; border-right: 1px dashed var(--line); flex: none; }
+.colhead > .stub { writing-mode: vertical-rl; padding: 9px 0 8px; align-items: center; font-size: var(--fs-meta); }
+.colhead > .stub.zero .c { display: none; }
 .colhead .c { font-size: var(--fs-meta); letter-spacing: 0; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); }
 .canvas { position: relative; }
 .lane { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
