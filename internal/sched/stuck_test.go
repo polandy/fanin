@@ -237,7 +237,7 @@ func TestStuckQuestion(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-14_the_dependents_of_a_canceled_task_are_asked", func(t *testing.T) {
+	t.Run("OA-22_the_dependent_of_a_canceled_task_drops_the_wait_and_runs_with_one_decision", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
 		h.start()
@@ -246,7 +246,29 @@ func TestStuckQuestion(t *testing.T) {
 		if err := svc.Cancel(t.Context(), "a1", "", "obsolete"); err != nil {
 			t.Fatal(err)
 		}
-		h.checkStuck(h.stuckQuestion("a2"), []string{owner.StuckRelease, owner.StuckCancel}, "a2 waits on canceled a1")
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.checkReleased("a2")
+	})
+
+	t.Run("OA-22_on_start_a_stuck_question_on_a_canceled_wait_is_released_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.addTask(model.Task{ID: "a1", Title: "obsolete predecessor"})
+		h.addTask(model.Task{ID: "a2", Title: dependentTitle, After: []model.TaskID{"a1"}})
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "a1", model.TaskCanceled, "obsolete"); err != nil {
+				return err
+			}
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a2", Kind: model.QuestionStuck,
+				Question: "a2 waits on canceled a1", Options: []model.Option{{Label: owner.StuckRelease},
+					{Label: owner.StuckCancel}}})
+			return err
+		})
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.checkReleased("a2")
+		h.restart()
+		h.checkReleased("a2")
 	})
 
 	t.Run("OA-14_a_wait_on_a_paused_task_is_not_stranded", func(t *testing.T) {
@@ -264,4 +286,25 @@ func TestStuckQuestion(t *testing.T) {
 			t.Errorf("open questions of a2 = %d, want none behind a paused task", n)
 		}
 	})
+}
+
+// checkReleased checks that task id has no open question and exactly one open release decision.
+func (h *harness) checkReleased(id model.TaskID) {
+	h.t.Helper()
+	if n := h.questionsOf(id); n != 0 {
+		h.t.Errorf("open questions of %s = %d, want none", id, n)
+	}
+	ds, err := h.st.Decisions(h.t.Context(), true)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	n := 0
+	for _, d := range ds {
+		if d.TaskID == id && d.Why == owner.ReleaseDecisionWhy && d.Options[d.Chosen].Label == owner.StuckRelease {
+			n++
+		}
+	}
+	if n != 1 {
+		h.t.Errorf("release decisions of %s = %d, want exactly one", id, n)
+	}
 }

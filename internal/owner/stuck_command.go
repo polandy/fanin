@@ -34,7 +34,7 @@ func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d
 		}
 		return nil, nil
 	case StuckCancel:
-		return cancelTx(ctx, tx, q.TaskID, "", reason)
+		return cancelTx(ctx, tx, q.TaskID, "", reason, false)
 	case StuckRetryGate:
 		return nil, retryGateTx(ctx, tx, q.TaskID, reason)
 	case StuckMarkDone:

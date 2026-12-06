@@ -212,10 +212,14 @@ These scenarios cover how owner answers reach workers and what the owner session
   `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
   `failed` or `canceled`, or that waits (directly or through others) on a task whose wait moves to it, so the
   rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
-- Without a replacement the same transaction asks each queued dependent that has no open question its `stuck`
-  question at once (`<task> waits on canceled <id>`, `release` recommended, `cancel`) and pushes a note, before the
-  scheduler sees the cancel. The question closes when the owner answers it (OA-15), cancels the dependent, or the
-  wait no longer strands it (OA-18). No LLM is asked.
+- Without a replacement the same transaction drops the wait of each queued dependent on the canceled task, as the
+  answer `release` would: `task_released`, one open decision (`fanin decision list --open`: chosen `release`, why
+  `predecessor canceled without replacement`) and no owner question, no note. A `stuck` question of that kind
+  already open (an earlier version) is closed and released the same way at start-up, once. A dependent that
+  still waits on a failed task is asked as in OA-14. No LLM is asked.
+- With `--cascade` (`CancelRequest.cascade`, `fanin_cancel` `cascade`) the same transaction cancels the queued
+  dependents too, recursively, with the same reason: no question, no decision. A cascade with a replacement is
+  refused with 409.
 - Source: owner addition 2026-12-01 (a canceled task stranded its chain until the next stuck sweep). Test:
   `internal/owner/cancel_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES.
