@@ -223,6 +223,7 @@ test('UI-14 the detail drawer', async (t) => {
     try {
       daemon.posts.length = 0;
       await pick(page, 'bad');
+      await page.locator('#drawer .now details.more summary').click();
       const cancel = page.locator('#drawer .now button.danger');
       await cancel.click();
       assert.match(await cancel.innerText(), /Confirm/);

@@ -597,3 +597,15 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .now-today-cells .stats-error { grid-column: span 2; margin: 0; }
 .now-today-cells .stats-skel { grid-column: span 2; min-height: 3.5rem; }
 .now-today-all { display: inline-flex; align-items: center; min-height: var(--target); }
+
+/* the "More actions" and project "⋯" menus */
+details.more { position: relative; }
+details.more > summary { cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: var(--fs-meta); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > .menu { position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; min-width: 12rem; }
+details.more > .menu button { min-height: var(--target); text-align: left; }
+.lanehead > details.project-menu { margin-left: auto; }
+.lanehead > details.project-menu > summary { min-width: var(--target); text-align: center; }
+.now .dz details.more > .menu { right: 0; }
+.reason-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); margin: .4rem 0; }
+.mproj-acts { margin-top: .4rem; justify-content: flex-end; }

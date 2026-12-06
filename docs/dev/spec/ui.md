@@ -184,6 +184,14 @@ The stats view (`stats.js`), built on [stats](stats.md).
 - **Gate.** `scripts/render/a11y.test.js` runs axe-core (exact version in `package.json`) on every view of the render
   fixture at 1280 px and on the phone views at 390 px, the drawer open included, and fails on any violation.
 
+## Owner actions on the task page and the lane head (SCENARIOS UI-R22)
+
+The task page and the drawer show at most one primary action button (resume of a failed or paused task, release of a dead
+wait); every other valid action (cancel, further releases) sits behind one "More actions" menu (`actionMenu` in
+`actions.js`). Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. Project pause
+and resume sit behind the "⋯" button at the end of the lane head (`actionProjectMenu`; on the phone at the top of the
+card's expanded part). A refused command shows the API's message in the notice. Pipeline nodes and Now rows carry no buttons.
+
 ## Confirmation and answers (SCENARIOS UI-R07)
 
 `confirm.js` holds the one confirmation and the one answer pattern; every view uses them.

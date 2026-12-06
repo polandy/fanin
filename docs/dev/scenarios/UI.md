@@ -503,3 +503,15 @@
 - Source: the owner's task fanin-538 (M11, stats view part 2; fanin-285) and the metrics dashboard mockup. Test:
   `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
   Mark: CHANGES (new).
+
+**UI-R22**
+- Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
+  and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
+  other valid actions (cancel of a failed task, further releases) sit behind one "More actions" menu, at least 44 px
+  high on touch. Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. No
+  button sits on a pipeline node or a Now row. A task in a state without the action shows no button for it. A refused
+  command (409) shows the API's message. Pause and resume of a project sit behind the "⋯" button at the end of the
+  lane head (on the phone at the top of the project card's expanded part); the lane head stays on one line at
+  1440x900, 1024x768 and 390x844.
+- Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
+  `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
