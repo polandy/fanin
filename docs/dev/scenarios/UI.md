@@ -161,8 +161,8 @@
 
 **UI-R04**
 - Layout fixes. The sticky rule applies to the page header only (`body > header`), so the drawer head is no second
-  banner. The drawer head lays out explicitly: the task id on the first line, the title below it, the state pill at the
-  start of its own line, the 44x44 px close button at the top right; an id of 30 characters stays on one line with an
+  banner. The drawer head lays out explicitly: the title on the full first line, the meta line below it (state pill at the
+  start, then the task id), the 44x44 px close button at the top right; an id of 30 characters stays on one line with an
   ellipsis. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
   bottom of its predecessor (`Pipeline.edgePath`, the layout hands over `sameCol`). Render checks: no edge ends outside
   its node, a folded queue draws none to a hidden task, and no more than three edge ends lie within 8 px of one point.

@@ -214,11 +214,11 @@ export function renderDrawer() {
   drawer.replaceChildren(
     el('div', { class: 'dh' },
       el('div', { class: 'handle' }),
-      el('div', { class: 'row' },
-        el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-        el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : '')),
-        el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×')),
+      el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×'),
       el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),
+      el('div', { class: 'dmetaline' },
+        el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
+        el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : ''))),
       el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
     el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.

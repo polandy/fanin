@@ -243,3 +243,37 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 });
+
+// UI-R04: the drawer head holds a 30-character id on one line, the close button is 44x44 at the top right, and the
+// page header is the only banner.
+test('UI-R04 the drawer head layout', async (t) => {
+  const id = 'long-task-id-0123456789-abcdef';
+  assert.strictEqual(id.length, 30);
+  const snap = H.snapshotOf({ tasks: [task(id, 'running', { title: 'A title that is long enough to take more than one line in the drawer head' })],
+    project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue' }] });
+  const daemon = await H.startDaemon({ snapshot: () => snap });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [width, height] of [[1440, 900], [1024, 768]]) {
+    await t.test(`${width}x${height}`, async () => {
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width, height } });
+      try {
+        await pick(page, id);
+        await page.waitForSelector('#drawer[open] .dclose');
+        const m = await page.evaluate(() => {
+          const r = (s) => document.querySelector(s).getBoundingClientRect();
+          const tid = document.querySelector('#drawer .tid');
+          return { drawer: r('#drawer'), close: r('#drawer .dclose'), title: r('#drawer h2'), meta: r('#drawer .dmetaline'), pill: r('#drawer .dmetaline .pill'),
+            tidHeight: tid.getBoundingClientRect().height, tidLine: parseFloat(getComputedStyle(tid).lineHeight) || tid.getBoundingClientRect().height,
+            banners: document.querySelectorAll('header, [role="banner"]').length };
+        });
+        assert.deepStrictEqual([m.close.width, m.close.height], [44, 44]);
+        assert.ok(m.drawer.right - m.close.right < 16 && m.close.top - m.drawer.top < 16, `close sits at the top right: ${JSON.stringify(m)}`);
+        assert.ok(m.title.bottom <= m.meta.top, 'the meta line is below the title');
+        assert.ok(m.tidHeight <= m.tidLine * 1.5, 'the id stays on one line');
+        assert.ok(m.pill.left - m.meta.left < 1, 'the kind pill starts at the left');
+        assert.strictEqual(m.banners, 1, 'one banner landmark');
+      } finally { await context.close(); }
+    });
+  }
+});
