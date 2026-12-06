@@ -177,7 +177,7 @@ func TestUIR08SnapshotETagCoversDrain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		t.Cleanup(func() { _ = resp.Body.Close() })
 		return resp.StatusCode, resp.Header.Get("ETag")
 	}
 	code, tag := snap("")
