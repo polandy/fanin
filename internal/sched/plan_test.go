@@ -336,3 +336,76 @@ func TestPlanRequeued(t *testing.T) {
 		}
 	})
 }
+
+// extPlan is testPlan whose first task also waits on the existing task ext.
+func extPlan(ext string) plan.Plan {
+	pl := testPlan("")
+	pl.Tasks[0].After = []string{ext}
+	return pl
+}
+
+func TestPlanExternalAfter(t *testing.T) {
+	open := model.Task{ID: "x1", Title: "open", Prompt: "open", OwnerTask: true, State: model.TaskBacklog}
+
+	t.Run("PL-6_approve_queues_the_edge_on_an_open_existing_task", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
+		h.addTask(open)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		if qs := h.openQuestions(); len(qs) != 1 || !strings.Contains(qs[0].Question, "waits on existing tasks: x1") {
+			t.Fatalf("open questions = %+v, want the external edge listed", qs)
+		}
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskDone))
+		if diff := cmp.Diff([]model.TaskID{"x1"}, h.task("p1-schema").After); diff != "" {
+			t.Errorf("p1-schema after (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]model.TaskID{"p1-schema"}, h.task("p1-sched").After); diff != "" {
+			t.Errorf("p1-sched after (-want +got):\n%s", diff)
+		}
+	})
+
+	refused := map[string]model.Task{
+		"unknown_id": {},
+		"other_project": {ID: "x1", Project: projBash, Title: "o", Prompt: "o", OwnerTask: true,
+			State: model.TaskBacklog},
+		"done_task":     {ID: "x1", Title: "d", Prompt: "d", OwnerTask: true, State: model.TaskDone},
+		"failed_task":   {ID: "x1", Title: "f", Prompt: "f", OwnerTask: true, State: model.TaskFailed},
+		"canceled_task": {ID: "x1", Title: "c", Prompt: "c", OwnerTask: true, State: model.TaskCanceled},
+	}
+	for name, ext := range refused {
+		t.Run("PL-6_"+name+"_fails_the_plan_naming_the_entry", func(t *testing.T) {
+			h, _ := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
+			if ext.ID != "" {
+				h.addTask(ext)
+			}
+			h.addTask(planTask("p1"))
+			h.until(h.taskIn("p1", model.TaskFailed))
+			if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, `"x1"`) {
+				t.Errorf("detail = %q, want a plan failure naming x1", got)
+			}
+			if qs := h.openQuestions(); len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
+				t.Errorf("open questions = %+v, want the stuck question only", qs)
+			}
+		})
+	}
+
+	t.Run("PL-6_approve_after_the_external_task_was_canceled_refuses_and_queues_nothing", func(t *testing.T) {
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
+		h.addTask(open)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		h.cancelTask("x1")
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if got := h.lastDetail("p1"); !strings.Contains(got, `"x1"`) || !strings.Contains(got, string(model.TaskCanceled)) {
+			t.Errorf("detail = %q, want the canceled entry x1 named", got)
+		}
+		for _, id := range []model.TaskID{"p1-schema", "p1-sched"} {
+			if _, err := h.st.Task(t.Context(), id); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("%s = %v, want ErrNotFound: nothing queued halfway", id, err)
+			}
+		}
+	})
+}

@@ -225,3 +225,41 @@ func TestQuestion(t *testing.T) {
 		}
 	})
 }
+
+func TestExternalAfter(t *testing.T) {
+	ext := strings.Replace(optionsJSON, `"after":["schema"]`, `"after":["schema","t3"]`, 1)
+	t.Run("PL-6_an_after_that_is_no_plan_key_is_an_external_task_id", func(t *testing.T) {
+		p, err := plan.Parse(fenced(ext))
+		if err != nil {
+			t.Fatalf("Parse: %v, want a plan: an existing task ID is allowed in after", err)
+		}
+		if diff := cmp.Diff([]string{"t3"}, p.External(p.Tasks[1])); diff != "" {
+			t.Errorf("External (-want +got):\n%s", diff)
+		}
+		if got := p.External(p.Tasks[0]); len(got) != 0 {
+			t.Errorf("External of the first task = %v, want none", got)
+		}
+	})
+	t.Run("PL-6_a_later_or_own_key_in_after_stays_ErrBadPlan", func(t *testing.T) {
+		own := strings.Replace(optionsJSON, `"after":["schema"]`, `"after":["sched"]`, 1)
+		if _, err := plan.Parse(fenced(own)); !errors.Is(err, plan.ErrBadPlan) {
+			t.Errorf("Parse = %v, want ErrBadPlan", err)
+		}
+	})
+	t.Run("PL-6_the_question_lists_the_external_edges_per_task", func(t *testing.T) {
+		p, err := plan.Parse(fenced(ext))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := plan.Question("fanin", "p1", 1, p)
+		if want := "waits on existing tasks: t3"; !strings.Contains(q, want) {
+			t.Errorf("question lacks %q:\n%s", want, q)
+		}
+	})
+	t.Run("PL-6_the_prompt_allows_open_task_ids_in_after", func(t *testing.T) {
+		got := plan.Prompt(plan.Request{Project: "fanin", Base: "main", Text: "goal"})
+		if want := "ID of an open task of project fanin"; !strings.Contains(got, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	})
+}
