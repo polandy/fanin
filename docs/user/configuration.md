@@ -40,10 +40,25 @@ models:
     opus: claude-opus-5-5
 prices:                             # optional; dated USD per million tokens, for the USD-eq
   - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
+stats:                              # optional; what the stats API judges against, every key optional
+  targets:                          # {min, max} per measure; cycle times as durations
+    cycle_time_p50: {max: 45m}
+    cycle_time_p85: {max: 2h}       # the service level expectation: 85 % of merges within 2 h
+    first_review_ready_ratio: {min: 0.60}
+    zero_touch_ratio: {min: 0.40}
+    tokens_per_merge: {max: 1500000}
+    ci_red_ratio: {max: 0.10}
+    slot_utilisation: {min: 0.35, max: 0.80}
+  regression: {relative: 0.20, min_sample: 20}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
+
+`stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
+defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
+worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
+`min` above its `max` is an error.
 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the

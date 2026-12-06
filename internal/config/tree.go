@@ -225,6 +225,7 @@ type faninFile struct {
 	Redaction     Redaction      `yaml:"redaction"`
 	Models        Models         `yaml:"models"`
 	Prices        []Price        `yaml:"prices"`
+	Stats         Stats          `yaml:"stats"`
 	Defaults      map[string]any `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
 	OIDC          *OIDC          `yaml:"oidc"`
@@ -255,7 +256,7 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Models: f.Models, Prices: f.Prices, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
+		Models: f.Models, Prices: f.Prices, Stats: f.Stats, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		Hosts:              map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {

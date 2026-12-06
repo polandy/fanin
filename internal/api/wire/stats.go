@@ -16,6 +16,28 @@ type StatsMetric struct {
 	// USDEq is the list-price equivalent beside a token measure; null when a row is unpriced or the measure has none.
 	USDEq         *float64 `json:"usd_eq"`
 	LowerIsBetter bool     `json:"lower_is_better"`
+	// TargetMin and TargetMax are the configured bound; null where a side is open or the measure has no target.
+	TargetMin *float64 `json:"target_min"`
+	TargetMax *float64 `json:"target_max"`
+	// Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).
+	Status string `json:"status"`
+	// Regressed is set when the value got worse than the previous window past the configured rule.
+	Regressed bool `json:"regressed"`
+	// Change is (value - previous) / |previous|; null without a comparable previous value.
+	Change *float64 `json:"change"`
+}
+
+// StatsSLE is the service level expectation of cycle time: Percentile of the merged tasks merge within TargetSeconds.
+type StatsSLE struct {
+	Percentile    float64  `json:"percentile"`
+	TargetSeconds *float64 `json:"target_seconds"`
+	// ObservedSeconds is the cycle time at Percentile over the range; null without samples.
+	ObservedSeconds *float64 `json:"observed_seconds"`
+	// WithinTarget is the share of merged tasks within the target.
+	WithinTarget *float64 `json:"within_target"`
+	Samples      int      `json:"samples"`
+	// Met is null when the target or the observation is unknown.
+	Met *bool `json:"met"`
 }
 
 // StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
@@ -25,6 +47,7 @@ type StatsSummary struct {
 	To      time.Time     `json:"to"`
 	Project string        `json:"project"`
 	Metrics []StatsMetric `json:"metrics"`
+	SLE     StatsSLE      `json:"sle"`
 }
 
 // StatsPoint is one bucket of a series; Start is the bucket's UTC start, the first one clipped to the window.

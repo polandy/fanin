@@ -36,6 +36,7 @@ type statsQuery struct {
 	project string
 	reader  StatsReader
 	params  url.Values
+	targets stats.Targets
 }
 
 // load reads the data of (from, to], narrowed to the project when one was asked for.
@@ -62,7 +63,10 @@ func statsHandler(serve func(ctx context.Context, q statsQuery) (any, error)) fu
 				return
 			}
 			q := statsQuery{rng: rng, window: rng.Window(s.Clock().Now()), project: r.URL.Query().Get("project"),
-				reader: s.cfg.StatsRead, params: r.URL.Query()}
+				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: stats.DefaultTargets()}
+			if s.cfg.StatsTargets != nil {
+				q.targets = s.cfg.StatsTargets()
+			}
 			body, err := serve(r.Context(), q)
 			var bad *badParam
 			switch {
@@ -106,10 +110,18 @@ func statsSummary(ctx context.Context, q statsQuery) (any, error) {
 		Metrics: []wire.StatsMetric{}}
 	for _, m := range stats.Measures {
 		cur, before := stats.Compute(m, d, q.window.Whole()), stats.Compute(m, d, prev.Whole())
-		out.Metrics = append(out.Metrics, wire.StatsMetric{Metric: string(m), Unit: string(m.Unit()), Value: cur.Value,
+		a := q.targets.Assess(m, cur, before)
+		wm := wire.StatsMetric{Metric: string(m), Unit: string(m.Unit()), Value: cur.Value,
 			Previous: before.Value, Samples: cur.Samples, Coverage: cur.Coverage, USDEq: cur.USD,
-			LowerIsBetter: m.LowerIsBetter()})
+			LowerIsBetter: m.LowerIsBetter(), Status: string(a.Status), Regressed: a.Regressed, Change: a.Change}
+		if a.Target != nil {
+			wm.TargetMin, wm.TargetMax = a.Target.Min, a.Target.Max
+		}
+		out.Metrics = append(out.Metrics, wm)
 	}
+	sle := q.targets.SLE(d, q.window.Whole())
+	out.SLE = wire.StatsSLE{Percentile: sle.Percentile, TargetSeconds: sle.TargetSeconds,
+		ObservedSeconds: sle.Observed, WithinTarget: sle.WithinTarget, Samples: sle.Samples, Met: sle.Met}
 	return out, nil
 }
 
