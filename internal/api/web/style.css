@@ -162,6 +162,15 @@ main:has(> .insight) { padding-top: 0; }
 .node .ring { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid;
   place-items: center; font-size: var(--fs-meta); font-weight: 800; color: #fff; background: var(--s-failed); }
 .node.fold { text-align: center; color: var(--s-done); min-height: var(--target); }
+/* the open queue: compact rows grouped by waiting cause (UI-R23) */
+.qblock { position: absolute; z-index: 2; }
+.qhead { position: absolute; height: 28px; line-height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qrow { position: absolute; display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 8px;
+  border-radius: 6px; font-size: 12px; color: var(--fg); text-decoration: none; white-space: nowrap; }
+.qrow:hover { background: var(--bg); }
+.qrow .qid { flex: none; width: 150px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.qrow .qti { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .edges { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
 .edge { fill: none; stroke: var(--edge); stroke-width: 1.6; }
 .edge.hot, .edge.dead { stroke: var(--edge-dead); }
@@ -171,9 +180,15 @@ marker.hot path, marker.dead path { fill: var(--edge-dead); }
 
 /* pipeline detail drawer: fixed over the right edge, the graph keeps its width and zoom */
 .pipe { overflow-x: auto; overflow-y: hidden; }
+<<<<<<< HEAD
 .pipe.with-drawer { padding-right: 408px; }
 .node.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
 .drawer { position: fixed; right: 16px; top: 60px; bottom: 16px; left: auto; width: 360px; height: auto; max-width: calc(100vw - 32px); max-height: none;
+=======
+.pipe.with-drawer { padding-right: 448px; }
+.node.sel, .qrow.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.drawer { position: fixed; right: 16px; top: 60px; bottom: 16px; left: auto; width: 400px; height: auto; max-width: calc(100vw - 32px); max-height: none;
+>>>>>>> origin/main
   margin: 0; padding: 0; z-index: 40; overflow: auto; color: var(--fg);
   background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 .drawer:not([open]) { display: none; }
