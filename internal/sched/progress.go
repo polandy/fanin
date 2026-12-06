@@ -180,6 +180,9 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 			pr.leased[l.TaskID] = true
 		}
 	}
+	for k := range s.retries.pending {
+		pr.leased[k.id] = true
+	}
 	if s.d.Owner != nil {
 		if pr.questions, err = s.d.Store.OpenQuestions(ctx); err != nil {
 			return pr, fmt.Errorf("sched: reconcile: read the open questions: %w", err)

@@ -182,3 +182,13 @@ again, no second worker is started, no second run exists.
   second attempt.
 - Source: arch review E43. Test: `internal/sched/restart_results_test.go`, `internal/config/config_test.go`.
   Mark: NEW.
+
+**RP-27**
+- Given: a store error inside a merge, with `merge.retry_attempts` (default 3).
+- Then:
+  - Before the forge merge (lock, re-gate, holds), the merge runs again after a backoff of 1, 2 and 4 min.
+  - After a successful forge merge, only the record (merged event, `post_merge`, hook) is retried; `Merger.Merge`
+    is never called again, so the PR merges once and records one `merged` event.
+  - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
+    `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.

@@ -531,7 +531,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
    `OCPRBody`, which names the reviewer of the project's `review_kind` (the Claude review with its skill and
    model, or opencode in the sandbox).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, RP-27, LN-6)
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -566,6 +566,11 @@ runs at a time:
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
   merge goes to the owner.
+- A store error in the merge is retried after the backoff of an expired lease (1, 2 and 4 min, at most
+  `merge.retry_attempts`), each retry a `merge_retried` event with `reason=store_error` (RP-27). Before the forge
+  call the whole merge runs again; after a forge merge only the record is retried and `Merge` is never called
+  again. Once the attempts are spent the error stands as a failed step. A store error after the record (the CI
+  hold or the hook) is not retried.
 - The squash commit reads like a hand-written Conventional Commit (MG-6): the subject is the PR title plus
   ` (#<n>)`, the body is a summary of the PR description followed by one trailer paragraph: the `merge.trailers` lines, then the trailers of the PR commits and of the
   PR description's trailing trailer block, deduplicated. The summary
@@ -948,11 +953,17 @@ A restart or report that fails fails the step, and the next pass retries it befo
 - `gate_read`: the gate is read again while the task gates and its merge is not in flight.
 - `review`: the run counts as a failed review run on its head; the gate retries it after `gate.RetryInterval`, and
   the `ReviewAttempts`-th failure asks the owner.
-- `pre_go`: the owner is asked with `pre-go check #<n>: sched: background work ran past its lease`; nothing merges.
+- `pre_go`: while its run still gates, the check runs again after a backoff of 1, 2 and 4 min
+  (`sched.RetryBackoff`), for at most `merge.retry_attempts` (default 3), each retry a `merge_retried` event
+  (attrs `attempt`, `reason=pre_go_lease`). After that the owner is asked with
+  `pre-go check #<n>: sched: background work ran past its lease`; nothing merges (MG-22).
 - `pick`: the task spawns without a hint, as after a failed pick (PK-4).
 - `plan`: a queued plan task ends failed with `plan failed: sched: background work ran past its lease`.
-- `merge`: the owner is asked with `ERROR #<n>: sched: background work ran past its lease`. The merge lock is not
-  released; it frees when its own lease ends, since the merge may still be running.
+- `merge`: while its run still gates, the merge runs again after the same backoff and limit
+  (`reason=merge_lease`). The retry reads the PR first: a merged PR is recorded once and never merged again, an
+  unreadable one is an error, never a verdict. After the last attempt, and for a task already past its merge
+  record (`post_merge`), the owner is asked with `ERROR #<n>: sched: background work ran past its lease`. The
+  merge lock is not released; it frees when its own lease ends, since the merge may still be running (MG-22).
 
 An expiry the store cannot record fails the step and reports nothing until a later pass records it. At start,
 `Run` deletes the leases of its scheduled projects: their activities died with the process before, and the loop
@@ -1051,8 +1062,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
-- A store error inside a merge is logged as a failed step and the merge is not retried in place; the next
-  reconciliation pass reads the gate again (WD-25).
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,

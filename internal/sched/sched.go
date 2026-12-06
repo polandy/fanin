@@ -181,6 +181,7 @@ type Scheduler struct {
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
+	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	// cutReviews are the review leases with a result file a stop left; hookResults the hook result file of each
 	// task whose merge lease a stop left (SCENARIOS RP-21 to RP-25).
 	cutReviews  []store.Lease

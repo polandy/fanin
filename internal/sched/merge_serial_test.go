@@ -79,7 +79,7 @@ type fakeMerger struct {
 	during     func()
 	heads      []string
 	greenHeads func(pr int) []string
-	// bindMu guards unbound apart from mu, which a blocking during holds.
+	// bindMu guards unbound apart from mu.
 	bindMu  sync.Mutex
 	unbound []string
 }
@@ -97,8 +97,10 @@ func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head str
 		f.bindMu.Unlock()
 	}
 	f.log.add("merge #" + strconv.Itoa(pr))
-	if f.during != nil {
-		f.during()
+	if during := f.during; during != nil {
+		f.mu.Unlock()
+		during()
+		f.mu.Lock()
 	}
 	if first := f.first; first != nil {
 		f.first = nil
