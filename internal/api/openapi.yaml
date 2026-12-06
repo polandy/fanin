@@ -874,7 +874,10 @@ paths:
   /api/v1/runs/{id}/report:
     post:
       summary: Report the result of a run
-      description: The body is pkg/faninmcp Report; the bearer token is the run token.
+      description: >-
+        The body is pkg/faninmcp Report; the bearer token is the run token. A report identical to the run's recorded
+        result, or a late result of a kind already recorded, is answered 200 with status "unchanged" and records
+        nothing.
       operationId: post_runs_id_report
       x-fanin-auth: run
       security:

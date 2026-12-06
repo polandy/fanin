@@ -29,6 +29,10 @@ var (
 	ErrCommitRefused = errors.New("report: committed refused")
 	// ErrResultStands is a further result on a run that already reported; it is kept as a late result only.
 	ErrResultStands = errors.New("report: the run already reported")
+	// ErrUnchanged is a result identical to the run's last recorded one, or a late result already recorded for its
+	// kind; nothing was written and the worker is told 200 unchanged (WD-18, WD-20). It is an ErrResultStands, so
+	// the result watcher drops its file.
+	ErrUnchanged = fmt.Errorf("report: result unchanged: %w", ErrResultStands)
 )
 
 // HookEvery is the least time between two recorded tool-call heartbeats of one run; the calls between are dropped.
@@ -95,15 +99,20 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
 // late result (WD-10); pushed on a PR task whose PR is known is stored as done_pr for that PR (GH-18). A further
-// result on a reported run is a late result only and fails with ErrResultStands (WD-15).
+// result on a reported run is a late result only and fails with ErrResultStands (WD-15). A result identical to the
+// run's recorded one, or a late result of a kind already recorded, writes nothing and fails with ErrUnchanged (WD-18, WD-20).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
+	res = normalized(res)
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, _, err := s.current(ctx, tx, id, token)
 		if errors.Is(err, ErrStaleRun) {
 			if late, lerr := s.late(ctx, tx, id); lerr != nil || late {
 				if lerr != nil {
 					return lerr
+				}
+				if same, err := sameResult(ctx, tx, id, res); err != nil || same {
+					return unchanged(err, id)
 				}
 				return tx.SetLateResult(ctx, id, res)
 			}
@@ -116,6 +125,9 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
+			if normalized(*run.Result) == res {
+				return unchanged(nil, id)
+			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
 				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
 			return s.lateOfReported(ctx, tx, run, res)
@@ -132,46 +144,30 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 		}
 		return tx.SetRunResult(ctx, id, res)
 	})
+	if errors.Is(err, store.ErrLateRecorded) {
+		return fmt.Errorf("%w: run %q already has a late result of kind %s", ErrUnchanged, id, res.Kind)
+	}
 	if err != nil {
 		return err
 	}
 	return stands
 }
 
-// refuseCommit fails for a run whose worker kind opens its own PR; the worker sees the message.
-func (s *Service) refuseCommit(ctx context.Context, tx *store.Tx, run model.Run) error {
-	task, err := tx.Task(ctx, run.TaskID)
+// sameResult reports whether run id's stored result equals res.
+func sameResult(ctx context.Context, tx *store.Tx, id model.RunID, res model.Result) (bool, error) {
+	run, err := tx.Run(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return run.Result != nil && normalized(*run.Result) == res, nil
+}
+
+// unchanged is err when set, else ErrUnchanged for run id.
+func unchanged(err error, id model.RunID) error {
 	if err != nil {
 		return err
 	}
-	kind, ok := s.commits(task)
-	if ok {
-		return nil
-	}
-	s.log.WarnContext(ctx, "report: committed refused", "task_id", string(run.TaskID), "run_id", string(run.ID),
-		"project", task.Project, "kind", kind)
-	return fmt.Errorf("%w: a %s worker does not commit without a PR; keep working, wait for your verify, push the "+
-		"branch, open the PR and report %s with its number", ErrCommitRefused, kind, model.ResultDonePR)
-}
-
-// pushedToPR turns pushed into done_pr for the PR the run reported before or its task continues; else res stays.
-func (s *Service) pushedToPR(ctx context.Context, tx *store.Tx, run model.Run, res model.Result) (model.Result,
-	error) {
-	task, err := tx.Task(ctx, run.TaskID)
-	if err != nil || task.Shape != model.ShapePR {
-		return res, err
-	}
-	pr := task.PR
-	if run.Result != nil && run.Result.Kind == model.ResultDonePR && run.Result.PR > 0 {
-		pr = run.Result.PR
-	}
-	if pr == 0 {
-		return res, nil
-	}
-	s.log.InfoContext(ctx, "report: pushed to a known PR, recorded as done_pr", "task_id", string(run.TaskID),
-		"run_id", string(run.ID), "project", task.Project, "pr", pr)
-	res.Kind, res.PR = model.ResultDonePR, pr
-	return res, nil
+	return fmt.Errorf("%w: run %q already recorded this result", ErrUnchanged, id)
 }
 
 // Progress appends a progress event with text cut to one line of model.FieldCap characters.

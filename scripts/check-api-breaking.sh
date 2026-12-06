@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# Fails when the OpenAPI file breaks the API against the same file on the base ref (default origin/main).
+# Fails when the OpenAPI file breaks the API against the same file on the base ref (default: merge base of HEAD and main).
 # Usage: check-api-breaking.sh [base-ref] [spec-path]
 set -uo pipefail
 
+main_ref=origin/main
+
 script_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$(git rev-parse --show-toplevel)" || exit 2
-base=${1:-origin/main}
+base=${1:-}
 spec=${2:-docs/dev/openapi.yaml}
 
+if [[ -z $base ]]; then
+  base=$(git merge-base HEAD "$main_ref" 2>/dev/null) ||
+    { echo "check-api-breaking: no merge base of HEAD and $main_ref; fetch more history (git fetch --unshallow, or fetch-depth: 0)" >&2; exit 2; }
+fi
 oasdiff=${OASDIFF:-oasdiff}
 command -v "$oasdiff" >/dev/null || { echo "check-api-breaking: $oasdiff not on PATH; run inside nix develop" >&2; exit 2; }
 git rev-parse --verify --quiet "$base^{commit}" >/dev/null ||

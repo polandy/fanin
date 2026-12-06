@@ -107,7 +107,7 @@ none of the existing ones.
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config |
-| `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md) |
+| `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
 | `POST /api/v1/tasks/{id}/priority` | body `wire.PriorityRequest` (`priority`: `high` or `normal`); `wire.Ack`; 409 `conflict` when the task is not queued, 404 when unknown, 400 on an unknown priority or a body that is no JSON (SCENARIOS OA-20) |
 | `POST /api/v1/tasks/{id}/expedite` | body `wire.ReasonRequest` (`reason`, required); `wire.Ack`; 409 `conflict` when the task is not queued or paused (a full lane queues it, CH-21), 404 when unknown, 400 without a reason or on a body that is no JSON (SCENARIOS OA-32) |
@@ -255,10 +255,10 @@ answers and error codes, and one schema per `internal/api/wire` type. Three chec
   `internal/api/wire`: an undocumented route or type, an extra one, a field whose name, kind or required-ness differs
   from the Go type, a command route whose scheme is not its `Auth`, or a dangling `$ref` fails the test. The bodies of
   the worker routes (`/runs/{id}/...`) are `pkg/faninmcp` types and are written inline.
-- `make api-breaking` (in `make ci`) runs `oasdiff breaking` of the file on `origin/main` against the one in the branch
+- `make api-breaking` (in `make ci`) runs `oasdiff breaking` of the file at the merge base with `origin/main` (not its moving tip) against the one in the branch
   (`scripts/check-api-breaking.sh`). A removed route, parameter or field, a narrowed type or a removed optional
   response field fails; an added route or field passes. `oasdiff` is pinned by the flake; nothing is fetched at run time.
-  A deliberate break is a new API version, not an edit of `/api/v1`. When `origin/main` has no file yet, the check passes.
+  A deliberate break is a new API version, not an edit of `/api/v1`. When the merge base has no file yet, the check passes.
 - `cmd/fanin/cli_surface_test.go` (AC-2) compares the CLI's commands and flags with `cmd/fanin/testdata/cli-surface.golden`.
   A removed or renamed flag fails the test; a deliberate change runs `go test ./cmd/fanin -update` and says so in the PR.
   Flags are read from the `flag.FlagSet` calls and `"--name"` constants in `cmd/fanin`; a flag defined any other way is not seen.
