@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
-	"github.com/polandy/fanin/internal/worktree"
+	faninworktree "github.com/polandy/fanin/internal/worktree"
 )
 
 func realGit(t *testing.T, dir string, args ...string) string {
@@ -47,7 +47,7 @@ func TestLeftoverRealGitOC38(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(wt, "stale.go"), []byte("package stale\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := worktree.New(exec.Runner{}).RemoveDetached(context.Background(), config.Project{Name: "alpha", Path: dir}, wt); err != nil {
+			if err := faninworktree.New(exec.Runner{}).RemoveDetached(context.Background(), config.Project{Name: "alpha", Path: dir}, wt); err != nil {
 				t.Fatalf("RemoveDetached: %v", err)
 			}
 			if got := realGit(t, dir, "worktree", "list", "--porcelain"); strings.Contains(got, wt) {
