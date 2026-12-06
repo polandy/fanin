@@ -126,3 +126,30 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 }
+
+func TestReapEndsOnlyAnOpenRun(t *testing.T) {
+	t.Run("WD-23_a_run_the_owner_ended_meanwhile_is_left_alone", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.cancelTask("a1")
+		h.stop()
+		before := h.lastSeq()
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return endRun(ctx, tx, run.ID, model.TaskCanceled) })
+		if got := h.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run state = %s, want %s", got, model.RunCanceled)
+		}
+		if got := h.lastSeq(); got != before {
+			t.Errorf("last event seq = %d, want %d: an ended run gets no second run_state", got, before)
+		}
+	})
+}
+
+func (h *harness) lastSeq() int64 {
+	h.t.Helper()
+	seq, err := h.st.LastEventSeq(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return seq
+}
