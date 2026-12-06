@@ -24,7 +24,7 @@ var _ sched.Arbiter = (*arbiters)(nil)
 
 // newArbiters returns the arbiter; st records each ruling's token usage.
 func newArbiters(runner runtime.Runner, st *store.Store) *arbiters {
-	return &arbiters{a: arbiter.New(headless.New(runner)), events: storeEvents{st}}
+	return &arbiters{a: arbiter.New(headless.New(runner)), events: storeEvents{st: st}}
 }
 
 // Rule asks the arbiter for its ruling on in.Ledger and books its token usage on the task.

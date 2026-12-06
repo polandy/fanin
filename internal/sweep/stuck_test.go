@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -16,12 +15,17 @@ import (
 // failingSource fails every read.
 type failingSource struct{ err error }
 
-func (f failingSource) OpenResources(context.Context, string) ([]model.Resource, error) { return nil, f.err }
+func (f failingSource) OpenResources(context.Context, string) ([]model.Resource, error) {
+	return nil, f.err
+}
 
 var start = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
+// testProject is the project the sweep tests use.
+const testProject = "alpha"
+
 const (
-	stuckProject = "alpha"
+	stuckProject = testProject
 	stuckTree    = "/srv/alpha-fix"
 )
 

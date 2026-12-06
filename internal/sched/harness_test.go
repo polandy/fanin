@@ -123,9 +123,9 @@ type harness struct {
 	// drainSw is the drain switch the scheduler reads; nil never drains.
 	drainSw *drain.State
 	// reap is the trigger of one reaper pass; nil has none.
-	reap *ReapTrigger
-	files   RunFiles
-	skills  Provisioner
+	reap   *ReapTrigger
+	files  RunFiles
+	skills Provisioner
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
 	beatFn  func()
 	stats   *metrics.Loop

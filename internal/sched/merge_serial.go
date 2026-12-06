@@ -49,7 +49,7 @@ type Merger interface {
 
 // Cleaner removes the branches and worktree of a merged PR; *cleanup.Cleaner is the real one.
 type Cleaner interface {
-	Cleanup(ctx context.Context, p config.Project, pr int) error
+	Cleanup(ctx context.Context, p config.Project, task model.TaskID, pr int) error
 }
 
 // Worktrees creates or reuses a run's worktree and branch; *worktree.Maker is the real one (SCENARIOS SP-12).

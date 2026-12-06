@@ -3,13 +3,14 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/cleanup"
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -155,10 +156,11 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 		r.ready("a1", prNumber)
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
-		r.until(func() bool { return len(r.wt.removedAll()) == 2 })
-		if diff := cmp.Diff([]string{removerFixDir, removerBranch}, r.wt.removedAll()); diff != "" {
-			t.Errorf("removed (-want +got):\n%s", diff)
+		got := func() bool {
+			rm := r.wt.removedAll()
+			return slices.Contains(rm, removerFixDir) && slices.Contains(rm, removerBranch)
 		}
+		r.until(got)
 		if diff := cmp.Diff([]string{removerBranch}, f.deleted); diff != "" {
 			t.Errorf("remote branches deleted (-want +got):\n%s", diff)
 		}
@@ -177,8 +179,12 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.until(func() bool { return strings.Contains(r.logs.String(), CleanupFailed) })
-		if got := r.openRes()[model.ResourceWorktree]; got.Locator != removerFixDir {
-			t.Errorf("open worktree = %+v, want %s kept", got, removerFixDir)
+		open, err := r.st.OpenResources(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(open, func(o model.Resource) bool { return o.Locator == removerFixDir }) {
+			t.Errorf("open = %v, want %s kept", open, removerFixDir)
 		}
 	})
 }

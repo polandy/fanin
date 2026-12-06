@@ -273,8 +273,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-38**
 - Given: a review worktree `.claude/worktrees/fanin-review-<n>` that a fanind restart left behind, registered with
   git or as a bare directory.
-- Then: the next review of PR `<n>` removes it (`git worktree remove --force`, the directory, `git worktree prune`)
-  before its `worktree add` and runs as usual, so the gate gets its review and no hold; fanind also sweeps every
-  `fanin-review-*` worktree and prunes once per `loop: fanin` project at start, where a failure only warns.
+- Then: a leftover the reaper knows (registered) is released through its removal function before the next review of
+  PR `<n>` registers its own worktree, so the gate gets its review and no hold; the first reaper pass after the start
+  removes every registered leftover. A directory nothing registered stops the `worktree add` with an error that names
+  `git worktree remove --force`, and a failed release is an error that posts nothing.
 - Source: the same task. Test: `internal/review/leftover_test.go`, `internal/review/leftover_integration_test.go`,
-  `cmd/fanind/review_test.go`. Mark: CHANGES.
+  `internal/worktree/reap_test.go`, `internal/sched/remover_test.go`. Mark: CHANGES.

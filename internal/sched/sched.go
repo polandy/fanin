@@ -88,6 +88,8 @@ type Deps struct {
 	Stats *metrics.Loop
 	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
 	Drain *drain.State
+	// Reap asks for a reaper pass outside the reconcile clock (SCENARIOS SW-16); nil has none.
+	Reap *ReapTrigger
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
@@ -323,6 +325,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-s.drainStop:
 			s.beginStop()
 			s.startDrain(ctx)
+		case <-s.d.Reap.C():
+			s.reconcileAt = time.Time{}
 		case fn := <-s.done:
 			fn(ctx)
 		}

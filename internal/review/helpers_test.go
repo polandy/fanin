@@ -23,22 +23,25 @@ import (
 )
 
 const (
-	project     = "alpha"
-	repo        = "acme/widget"
-	number      = 42
-	repoDir     = "/path/to/repo"
-	headBranch  = "feat/widget"
-	headSHA     = "abc123def4567890"
-	newSHA      = "fed987cba6543210"
-	parentSHA   = "0123456789abcdef"
-	baseSHA     = "9876543210fedcba"
-	reviewModel = "sonnet"
-	reqTask     = "t-1"
-	reqRun      = "r-1"
-	claudeBin   = "claude"
-	gitWorktree = "worktree"
-	commentURL  = "https://github.com/acme/widget/pull/42#issuecomment-9"
-	okJSON      = `{"is_error":false,"result":"review posted","usage":` +
+	project      = "alpha"
+	repo         = "acme/widget"
+	number       = 42
+	repoDir      = "/path/to/repo"
+	headBranch   = "feat/widget"
+	headSHA      = "abc123def4567890"
+	newSHA       = "fed987cba6543210"
+	parentSHA    = "0123456789abcdef"
+	baseSHA      = "9876543210fedcba"
+	reviewModel  = "sonnet"
+	reqTask      = "t-1"
+	reqRun       = "r-1"
+	claudeBin    = "claude"
+	gitWorktree  = "worktree"
+	gitRemove    = "remove"
+	callRemove   = "release"
+	callRegister = "register"
+	commentURL   = "https://github.com/acme/widget/pull/42#issuecomment-9"
+	okJSON       = `{"is_error":false,"result":"review posted","usage":` +
 		`{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":3,"cache_read_input_tokens":7}}`
 	noBlockBody  = "## PR quality review\n\n- No findings.\n\nMerge readiness: Ready"
 	readyBody    = "## PR quality review\n\nHead " + headSHA + ".\n\n- No findings.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Ready"
@@ -66,7 +69,7 @@ var (
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
 	addArgv     = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
-	removeArgv  = []string{gitBin, "-C", repoDir, gitWorktree, "remove", "--force", worktree}
+	removeArgv  = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}
 	claudeArgv  = []string{claudeBin, "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
 		strings.Join(review.AllowedTools, ",")}
 	start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
@@ -271,7 +274,7 @@ type fakeEvents struct {
 func (e *fakeEvents) RemoveResource(_ context.Context, _, _ string, _ model.ResourceKind, locator string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.calls = append(e.calls, "remove")
+	e.calls = append(e.calls, callRemove)
 	e.removed = append(e.removed, locator)
 	if e.removeFn != nil {
 		e.removeFn(locator)
@@ -282,7 +285,7 @@ func (e *fakeEvents) RemoveResource(_ context.Context, _, _ string, _ model.Reso
 func (e *fakeEvents) RegisterResource(_ context.Context, r model.Resource) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.calls = append(e.calls, "register")
+	e.calls = append(e.calls, callRegister)
 	if e.regErr != nil {
 		return e.regErr
 	}

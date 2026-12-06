@@ -671,16 +671,22 @@ Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
 
-fanind removes the worktree and run directory of a `done` or `canceled` task 7 days after its last change, but only a
-worktree that is clean and fully pushed. A dirty or unpushed one stays; fanind logs a warning with its path.
+fanind records every worktree, review worktree, pane, local branch and run directory it creates, before it creates
+it, and its reaper is the only thing that removes them: after a merge, after a restart and in each reconcile pass.
+There is no separate sweep.
 
-fanind also records every worktree, review worktree, pane, local branch and run directory it creates, before it
-creates it. Each reconcile pass (every minute) removes those of a `done` or `canceled` task, run directories after 7
+Each reconcile pass (every minute) removes those of a `done` or `canceled` task, run directories after 7
 days, and the panes and review worktrees of a `failed` task or of an ended run that is not the task's latest. A
 worktree with uncommitted files stays: the task's feed shows one `resource_kept` event with its path; commit or clean
 the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
+
+`fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
+uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
+--now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of
+waiting for the next minute. A worktree that existed before the resource table has no row and stays; list it with
+`worktrees`.
 
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
 when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then

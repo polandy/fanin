@@ -16,9 +16,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-// notWorktree is git's answer to a worktree remove of a directory it has not registered.
-var notWorktree = testutil.Reply{ExitCode: 128, Stderr: "fatal: '.claude/worktrees/fanin-review-42' is not a working tree"}
-
 // leftover makes the review worktree directory of PR number below a fresh clone directory, as a restart leaves it.
 func leftover(t *testing.T) (dir, wt string) {
 	t.Helper()
@@ -51,7 +48,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		rr.Expect(git(gitWorktree, "add", "-q", "--detach", wt, headSHA), testutil.Reply{})
 		rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
-		rr.Expect(git(gitWorktree, "remove", "--force", wt), testutil.Reply{})
+		rr.Expect(git(gitWorktree, gitRemove, "--force", wt), testutil.Reply{})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		req := request()
 		req.Dir = dir
@@ -68,7 +65,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		if diff := cmp.Diff([]string{wt}, s.events.removed); diff != "" {
 			t.Errorf("removed (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]string{"remove", "register"}, s.events.calls); diff != "" {
+		if diff := cmp.Diff([]string{callRemove, callRegister}, s.events.calls); diff != "" {
 			t.Errorf("the leftover goes before the registration (-want +got):\n%s", diff)
 		}
 		if r := headGate(t, f); r.Verdict != gate.Green {
@@ -84,7 +81,7 @@ func TestReviewLeftoverWorktreeOC38(t *testing.T) {
 		rr.Expect(git("rev-list", "--parents", "-n", "1", headSHA), ownCommit)
 		rr.Expect(git(gitWorktree, "add", "-q", "--detach", wt, headSHA), testutil.Reply{})
 		rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
-		rr.Expect(git(gitWorktree, "remove", "--force", wt), testutil.Reply{})
+		rr.Expect(git(gitWorktree, gitRemove, "--force", wt), testutil.Reply{})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		req := request()
 		req.Dir = dir

@@ -208,7 +208,7 @@ func (r *renderSetup) script(claude ...testutil.Reply) {
 	for _, c := range claude {
 		r.rr.Expect(claudeArgv, c)
 	}
-	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "remove", "--force", r.wt}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, gitRemove, "--force", r.wt}, testutil.Reply{})
 }
 
 func (r *renderSetup) review() (review.Result, error) {

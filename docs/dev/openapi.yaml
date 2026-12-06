@@ -245,6 +245,23 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/reap:
+    post:
+      summary: Ask for a reaper pass now
+      description: The scheduler removes the resources of finished tasks and ended runs at the next loop step instead of the next reconcile pass; fanin sweep --now calls it.
+      operationId: post_reap
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks:
     get:
       summary: Open tasks
