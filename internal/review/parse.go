@@ -2,8 +2,10 @@ package review
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -58,6 +60,9 @@ func Parse(body string) (Verdict, string, error) {
 		}
 	}
 	if header < 0 {
+		if at := inlineHeader(body); at > 0 {
+			return Parse(body[at:])
+		}
 		return "", "", errNoHeader
 	}
 	verdictLine, verdict := -1, Verdict("")
@@ -94,6 +99,38 @@ func Parse(body string) (Verdict, string, error) {
 	}
 	out = append(out, "", VerdictLabel+": "+string(verdict))
 	return verdict, strings.Join(out, "\n"), nil
+}
+
+// inlineHeader is the offset of a "## PR quality review" that follows text on its line, -1 for none.
+func inlineHeader(body string) int {
+	return strings.Index(strings.ToLower(body), strings.ToLower("## "+CommentMark))
+}
+
+// Preamble is the text before the review header of body, trimmed; "" when the review starts at its header.
+func Preamble(body string) string {
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	lines := strings.Split(body, "\n")
+	off := 0
+	for _, l := range lines {
+		if strings.HasPrefix(strings.ToLower(bare(l)), strings.ToLower(CommentMark)) {
+			return strings.TrimSpace(body[:off])
+		}
+		off += len(l) + 1
+	}
+	if at := inlineHeader(body); at > 0 {
+		return strings.TrimSpace(body[:at])
+	}
+	return ""
+}
+
+// ReviewPreambleDropped is logged when a review comment had text before its header and the review starts at the header.
+const ReviewPreambleDropped = "review: text before the ## " + CommentMark + " header dropped"
+
+func logPreamble(ctx context.Context, req Request, body string) {
+	if pre := Preamble(body); pre != "" {
+		slog.WarnContext(ctx, ReviewPreambleDropped, "task_id", req.TaskID, "run_id", req.RunID, "pr", req.Number,
+			"dropped", oneLine(pre, TextLimit))
+	}
 }
 
 func bare(s string) string { return strings.TrimLeft(s, headerLeadChars) }
