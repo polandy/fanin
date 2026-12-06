@@ -170,3 +170,22 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: the secrets list holds `owner_token_env`, every forge's `token_env`, every webhook's `secret_env`,
   `notify.webhook_header_env`, `notify.ntfy_token_env` and `GH_TOKEN`, each once; an empty name adds nothing.
 - Source: fanin-452. Test: `internal/config/secrets_test.go`, `cmd/fanind/childenv_test.go`. Mark: CHANGES.
+
+**SP-26**
+- Given: two ref-updating git calls (fetch, pull, push, worktree, branch, update-ref, tag, remote, gc, pack-refs) in
+  one project clone or its worktrees at the same time, from any fanind path (spawn, pre-go hook, hygiene, stop guard).
+- Then: the runner runs them one after the other, so two fetches never race on one `refs/remotes/origin/*` ref
+  ("cannot lock ref"); a waiter whose context ends returns without running; a read-only git call never waits.
+- Test: `internal/runtime/gitlock_test.go`. Mark: NEW.
+
+**SP-27**
+- Given: ref-updating git calls in the clones of two different projects.
+- Then: they run in parallel.
+- Test: `internal/runtime/gitlock_test.go`. Mark: NEW.
+
+**SP-28**
+- Given: a spawn whose git call fails on a lock held outside fanind (`cannot lock ref`, `Unable to create ...lock`).
+- Then: the run ends failed and the task is queued again through the normal dispatch, once (`git lock busy: ...`);
+  a second lock error of the task, or any other git error, fails the spawn as SP-8 does, and the stuck question
+  follows.
+- Test: `internal/sched/worktree_test.go`, `internal/runtime/gitlock_test.go`. Mark: NEW.

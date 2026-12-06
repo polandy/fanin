@@ -268,3 +268,6 @@ func minTime(a, b time.Time) time.Time {
 func fromHooks(detail string) bool {
 	return detail == model.ProgressHook || detail == model.ProgressStopRefused
 }
+
+// LockRequeueDetail leads the detail of a run whose spawn met a git lock held outside fanind; its task is queued again once.
+const LockRequeueDetail = "git lock busy: "
