@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The park of a PR whose only red is the red base a ci hold stands on (SCENARIOS GH-39, GH-40).
+// The park of a PR whose only red is the red base a ci hold stands on (SCENARIOS GH-49, GH-50).
 const (
 	// HoldCheckKey leads the suspect key of a base check a ci hold names, to tell it from a test.
 	HoldCheckKey = "check:"
@@ -27,7 +27,7 @@ const (
 
 // parkOnHold parks the task of run on the fix of the project's ci hold when every red check of res is one the hold
 // names; parked is false when the PR is red on its own: another check or cause, or a test the hold's cause does not
-// name (SCENARIOS GH-39).
+// name (SCENARIOS GH-49).
 func (s *Scheduler) parkOnHold(ctx context.Context, p config.Project, run model.Run, pr int,
 	res gate.Result) (bool, error) {
 	if res.Cause != gate.CauseCI || len(res.Also) > 0 || len(res.Failed) == 0 {

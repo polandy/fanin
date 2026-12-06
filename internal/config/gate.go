@@ -29,6 +29,8 @@ type Gate struct {
 	Gitea  GiteaGate  `yaml:"gitea"`
 	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
 	RequiredChecks []string `yaml:"required_checks,omitempty"`
+	// ReviewParallel starts the review of a head with its gate turn instead of after green CI (GH-44).
+	ReviewParallel bool `yaml:"review_parallel"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).

@@ -153,6 +153,13 @@ func TestLoad(t *testing.T) {
 			t.Errorf("hook.retry = %v and beta %v, want false and the default true", got.Hook.Retry, beta.Hook.Retry)
 		}
 	})
+	t.Run("GH-48_gate_review_parallel_defaults_to_true_and_a_project_opts_out", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  review_parallel: false\n"}))
+		if got, _ := cfg.Project("alpha"); got.Gate.ReviewParallel || !beta.Gate.ReviewParallel {
+			t.Errorf("gate.review_parallel = %v and beta %v, want false and the default true", got.Gate.ReviewParallel,
+				beta.Gate.ReviewParallel)
+		}
+	})
 	t.Run("AW-17_verify_steps_and_timeout", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"verify:\n  - name: lint\n    run: make lint\n  - name: test\n    run: make test\n    heavy: true\n"}))
@@ -210,7 +217,7 @@ func TestLoad(t *testing.T) {
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), RequiredWait: Duration(15 * time.Minute), MaxWaits: 12,
 			MaxWatchFailures: 6}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
-		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt}, beta.Gate); diff != "" {
+		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
 		if beta.ReviewKind != ReviewKindClaude {

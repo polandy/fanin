@@ -13,7 +13,7 @@ import (
 // resumeFixWaiters moves on, once, each task paused on a suspect test or a base check that task fix fixes, and
 // forgets the waits: a PR whose live worker holds its reported result is gated again, any other waiter is queued
 // again; a waiter the owner already moved on is only forgotten. It runs when fix merges and when its ci hold is
-// lifted (SCENARIOS BR-6, GH-40).
+// lifted (SCENARIOS BR-6, GH-50).
 func (s *Scheduler) resumeFixWaiters(ctx context.Context, project string, fix model.TaskID) error {
 	if fix == "" {
 		return nil

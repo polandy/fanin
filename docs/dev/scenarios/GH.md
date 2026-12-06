@@ -329,6 +329,76 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   Mark: CHANGES (GH-21).
 
 **GH-39**
+- Given: a PR task is running with a known PR (an earlier `done_pr` named it) and the worker pushes a new head
+  without any report.
+- Then: the next reconcile pass reads the PR head; a head other than the task's `gated_head` starts a gate turn on
+  it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
+  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-40**
+- Given: a forge webhook delivers a `push` of a branch, and the reconcile pass then reads the same head.
+- Then: the push is only a trigger: fanind reads the head from the forge (never the payload sha) for each open PR
+  task of the webhook's project whose run branch is the pushed one, and starts one gate turn for the new head; the
+  reconcile pass on that head starts none, so the task has exactly one `gate_started` per head. A new head on a
+  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. Tag pushes and branch
+  deletions are ignored.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
+  `internal/intake/push_test.go`. Mark: CHANGES.
+
+**GH-41**
+- Given: the gate was started on a head without a report, and the worker then reports `done_pr`.
+- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-42**
+- Given: the head read of a head trigger fails (the forge or the gate target is unreadable).
+- Then: fanind logs an error and starts nothing; no verdict is recorded and the task keeps its state. The next
+  reconcile pass reads again.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+
+**GH-43**
+- Given: fanind restarts after a head-triggered gate start.
+- Then: `task_loop.gated_head` survives the restart, so the same head starts no second gate turn.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
+  `internal/store/loop_test.go`. Mark: CHANGES.
+
+**GH-44**
+- Given: a gate turn starts on a head of a GitHub project with `gate.review_parallel` true (the default).
+- Then: fanind starts the review of that head at once under a review lease and waits for CI in parallel. The task is
+  green only when CI and a ready `fanin/review` are both green on the same head; a ready review with CI still
+  pending keeps the gate pending, and the head is reviewed once.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`.
+  Mark: CHANGES.
+
+**GH-45**
+- Given: CI of the head goes red while its parallel review still runs.
+- Then: the worker gets the fix nudge; going back to work cancels the review (its context is cancelled and its lease
+  ends), and its late result is dropped by the lease token mismatch: no `review_posted`, no blockers, no second
+  nudge.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`. Mark: CHANGES.
+
+**GH-46**
+- Given: the parallel review posts blockers (a red `fanin/review`) while CI of the same head is pending.
+- Then: the gate is RED with cause review at once and the worker gets the review nudge without waiting for CI. A red
+  check and a red review of the same head go to the worker in one nudge (GH-17).
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`.
+  Mark: CHANGES.
+
+**GH-47**
+- Given: a new head is seen while the review of the older head runs.
+- Then: the older review is cancelled; no review starts until it has returned, its late result is dropped by the
+  lease token mismatch (logged, no `review_posted`), and the new head is then reviewed in parallel with its CI.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`. Mark: CHANGES.
+
+**GH-48**
+- Given: a project sets `gate.review_parallel: false`.
+- Then: the old order holds: the review starts only after CI of the head is green, and a red review while CI runs
+  waits for CI.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`,
+  `internal/config/config_test.go`. Mark: CHANGES.
+
+**GH-49**
 - Given: a project with an active ci hold on base checks `<checks>` and its fix task, and a run that reports
   `done_pr` whose gate is RED on CI only.
 - Then: when every red check of the PR is one the hold names, the task pauses on the hold before any nudge: one
@@ -339,8 +409,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   the normal fix round. An unreadable hold is an error; an unreadable log names no test of its own.
 - Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
 
-**GH-40**
-- Given: tasks parked on a ci hold as in GH-39.
+**GH-50**
+- Given: tasks parked on a ci hold as in GH-49.
 - When: the hold is lifted, by the merge of its fix PR or by a green base.
 - Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
   reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on

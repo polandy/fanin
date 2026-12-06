@@ -32,6 +32,9 @@ const (
 	eventIssues     = "issues"
 	eventIssueLabel = "issue_label"
 	eventRelease    = "release"
+	eventPush       = "push"
+	// branchRef prefixes the ref of a branch push.
+	branchRef       = "refs/heads/"
 	alertFiring     = "firing"
 	actionPublished = "published"
 	// alertIDHex is the hex length of the alert hash in an alert task ID.
@@ -59,6 +62,12 @@ type Releaser interface {
 	Submit(ev ReleaseEvent) error
 }
 
+// Heads takes the push of a branch, so the scheduler reads the head of an open PR on it (SCENARIOS GH-40).
+type Heads interface {
+	// HeadSeen hands the push of branch in project to the scheduler; an error is a push it did not take.
+	HeadSeen(ctx context.Context, project, branch string) error
+}
+
 // Delivery is what a webhook delivery did.
 type Delivery struct {
 	Outcome Outcome
@@ -72,6 +81,7 @@ type Webhooks struct {
 	secrets  map[string][]byte
 	intake   Enqueuer
 	releases Releaser
+	heads    Heads
 }
 
 // NewWebhooks reads each webhook's secret through getenv; an unset secret is an error, so fanind does not start.
@@ -93,6 +103,11 @@ func NewWebhooks(cfg config.Config, getenv func(string) string, e Enqueuer, r Re
 	return w, nil
 }
 
+// UseHeads hands the branch pushes of forge webhooks to h; without it a push is ignored. Call it before Receive.
+func (w *Webhooks) UseHeads(h Heads) {
+	w.heads = h
+}
+
 // Receive checks the signature of body and queues what the delivery asks for; on an error nothing is queued.
 func (w *Webhooks) Receive(ctx context.Context, name string, h http.Header, body []byte) (Delivery, error) {
 	hook, ok := w.hooks[name]
@@ -109,6 +124,9 @@ func (w *Webhooks) Receive(ctx context.Context, name string, h http.Header, body
 	}
 	switch hook.Kind {
 	case config.WebhookForge:
+		if event == eventPush {
+			return w.push(ctx, hook, body)
+		}
 		return w.issue(ctx, hook, event, body)
 	case config.WebhookAlert:
 		return w.alert(ctx, hook, body)
@@ -173,6 +191,27 @@ func (w *Webhooks) issue(ctx context.Context, hook config.Webhook, event string,
 	text := strings.Join([]string{p.Issue.Title, p.Issue.Body, p.Issue.URL}, "\n\n")
 	return w.enqueue(ctx, TaskRequest{ID: model.TaskID(fmt.Sprintf("%s-issue-%d", hook.Project, p.Issue.Number)),
 		Project: hook.Project, Task: text, Model: hook.Model, Labels: labelNames(p.Issue.Labels)})
+}
+
+// push hands the branch of a push to the scheduler; tags, deletions and pushes without a head are ignored
+// (SCENARIOS GH-40).
+func (w *Webhooks) push(ctx context.Context, hook config.Webhook, body []byte) (Delivery, error) {
+	var p struct {
+		Ref     string `json:"ref"`
+		After   string `json:"after"`
+		Deleted bool   `json:"deleted"`
+	}
+	if err := decode(body, &p); err != nil {
+		return Delivery{}, err
+	}
+	branch, ok := strings.CutPrefix(p.Ref, branchRef)
+	if !ok || branch == "" || p.Deleted || strings.Trim(p.After, "0") == "" || w.heads == nil {
+		return Delivery{Outcome: OutcomeIgnored}, nil
+	}
+	if err := w.heads.HeadSeen(ctx, hook.Project, branch); err != nil {
+		return Delivery{}, fmt.Errorf("intake: push of %s in %s: %w", branch, hook.Project, err)
+	}
+	return Delivery{Outcome: OutcomeHeadSeen}, nil
 }
 
 // labelNames lists the names of labels.

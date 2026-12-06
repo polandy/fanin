@@ -21,7 +21,8 @@ its description carries the review's reasons. Every other check is CI. The first
 | PR not open | RED `PR is MERGED, not OPEN` |
 | `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
-| A check pending | PENDING `checks running` (review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
+| `Target.ReviewParallel` and a review on the head with a verdict that is not ready | RED `review: not ready: <description>`, cause `review`, while CI still runs (GH-46) |
+| A check pending | PENDING `checks running` (without `Target.ReviewParallel` review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
 | A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
@@ -34,7 +35,7 @@ A GREEN GitHub verdict names the review that passed: `Result.Reviewer` is `fanin
 none.
 
 Review reasons are appended only for a review on the head without a ready verdict; a head without a review adds
-none, as fanin reviews a head only once its checks are green. So one RED names everything a worker must fix on
+none: a missing review is no reason while CI still runs or failed. So one RED names everything a worker must fix on
 that head (GH-17). A PR that cannot be read (GH-5), including a review status without a readable time, is an
 error.
 
@@ -121,6 +122,14 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
+## Gate start (SCENARIOS GH-39 to GH-43)
+
+Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
+that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A
+turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched.md#pr-head-trigger-gh-39-to-gh-43)).
+A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
+`gate_started`. A head that cannot be read starts nothing and records no verdict.
+
 ## Task scope (SCENARIOS SC-1 to SC-8)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
@@ -177,7 +186,7 @@ checks; on Gitea any other RED), `no_review` (a GitHub head without any review, 
 reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
-checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-39).
+checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
 
 ## Docs-only (SCENARIOS GH-12)
 

@@ -82,9 +82,9 @@ a merge hold, with a reason and unpark trigger from `parkOf` (a hold or waits on
 a suspect wait: `fix_merged`; else `owner`). `nextTask`, `picked` and the stalled-loop `skipOf` all call it. An
 ordinary task waits at `max_active_prs` and is refused at `max_parked_prs`, which counts only the parked PRs whose
 trigger is the owner; the others are named in the reason (`not counted, waiting on a hold or fix: …`) and never
-raise the ceiling, nor do they count for the ceiling question or the liveness check (CH-38); let through are the holder itself, a task that continues that PR (same `pr` or `branch`), a plan
-task and the fix lane. A chain task (`after`) has no exemption. An unreadable task, run, hold or suspect row fails
-the step and spawns nothing.
+raise the ceiling, nor do they count for the ceiling question or the liveness check (CH-38); let through are the
+holder itself, a task that continues that PR (same `pr` or `branch`), a plan task and the fix lane. A chain task (`after`) has no
+exemption. An unreadable task, run, hold or suspect row fails the step and spawns nothing.
 
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
 fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past
@@ -338,7 +338,7 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   on the key is dropped, so a second merge resumes nothing. A waiter the owner moved on is only forgotten. fanind
   does not read main's checks: the new run's own verify decides, and a still red key pauses it again (BR-5).
 
-### Parked on a ci hold (SCENARIOS GH-39, GH-40)
+### Parked on a ci hold (SCENARIOS GH-49, GH-50)
 
 `redPR` asks `parkOnHold` before any nudge. When the RED has cause `ci` alone, the project has an active ci hold whose
 fix task is another task, and every failed check is one the hold's reason names (`fix red CI on <base>: <checks>`),
@@ -399,7 +399,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
-| RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-39): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
+| RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
 | RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
@@ -465,6 +465,28 @@ A ready PR waits gating for the owner's go. A red re-gate under the merge (see M
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
+## PR head trigger (GH-39 to GH-43)
+
+The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is
+`gating`, or `running` with a known PR (a `done_pr` result of an earlier run, and a latest run that works, stalls or
+was reported by a head move). Two triggers read it: a forge `push` webhook for the PR's branch (`sched.HeadSeen`,
+see [intake](intake.md#webhooks)) and each reconcile pass (`ReconcileEvery`) as the fallback. A task with a head
+read or a gate read in flight is read by the next pass.
+
+- head = `gated_head`: nothing.
+- head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
+  moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
+  and the gate starts on that head.
+- head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
+  unless a gate read, a merge or a hold is in flight; the next pass retries then.
+- head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error
+  level; nothing starts and no verdict is recorded.
+- an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
+
+`gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
+dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+already `gating` and its gate timers stay armed (GH-41).
+
 ## Review run (OC-3, concept D5)
 
 A GitHub head whose checks are all green and that has no `fanin/review` status is RED with cause `no_review` and
@@ -479,9 +501,17 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
   conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
   the owner like PH-4. A head that is not behind is reviewed at once.
-- The run checks on its own read that the PR still has that head and that no check on it is pending (OC-13). If
+- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-44): a
+  gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
+  and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
+  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-46), a red check and blockers of one head one
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-39), cancels the running review: its lease ends,
+  its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
+  GH-45, GH-47). No new review of the task starts until that result is back; then a gating task gets a
+  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-48).
+- The run checks on its own read that the PR still has that head (OC-13). If
   not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
-  `gate.WatchInterval`; the gate reads the head again and the review starts once its checks are green.
+  `gate.WatchInterval`; the gate reads the head again and reviews the head it finds.
 - Every run ends with one log line and one event, both with the PR and the head (OC-14): `review_posted`
   (`sched: fanin review posted`), `review_timed_out` (a `headless.ErrTimeout`: `ReviewTimedOut`) or
   `review_failed` (`ReviewFailed`, or `ReviewWaits` when not settled); the last counted attempt logs
