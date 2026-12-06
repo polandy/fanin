@@ -152,7 +152,7 @@ func TestSquashMerge(t *testing.T) {
 	t.Run("MG-23_an_auth_failure_on_merge_keeps_the_auth_hint", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 401: Bad credentials"})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "gh auth login required (HTTP 401)"})
 		err := c.SquashMerge(context.Background(), squash)
 		if !errors.Is(err, forge.ErrAuth) || errors.Is(err, forge.ErrNotMergeable) || !strings.Contains(err.Error(), "gh auth status") {
 			t.Errorf("err = %v, want auth with the hint", err)
