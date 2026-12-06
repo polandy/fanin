@@ -730,10 +730,11 @@ func TestPRRed(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		for n := 1; n <= 3; n++ {
-			r.f.answer(headed(redPR(), fmt.Sprintf("run%d", n)))
+			check := fmt.Sprintf("ci%d", n)
+			r.f.answer(causePR(check, n))
 			for i := 1; i <= testBudgets.FixRoundsPerRun; i++ {
 				text := r.redRound(run, i)
-				if !strings.Contains(text, "#42 RED: failed: ci failure") {
+				if !strings.Contains(text, "#42 RED: failed: "+check+" failure") {
 					t.Errorf("run %d fix nudge %d = %q, want the reasons", n, i, text)
 				}
 			}

@@ -54,7 +54,7 @@ func TestPRRepeatRed(t *testing.T) {
 		r.noMerge()
 	})
 
-	t.Run("GH-32_a_new_head_takes_the_normal_flow", func(t *testing.T) {
+	t.Run("GH-32_a_new_head_opens_no_hold_and_is_left_to_the_red_cause_breaker", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), buildRedPR("h1"))
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r.start()
@@ -67,7 +67,7 @@ func TestPRRepeatRed(t *testing.T) {
 		r.f.answer(buildRedPR("h2"))
 		run2 := r.run(RunID("a1", 2))
 		r.report(run2, donePR)
-		r.nudgedWith(run2, 1)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none for a new head", hs)
 		}
