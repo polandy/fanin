@@ -46,6 +46,17 @@ func TestNudges(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-38_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
+		lint := "a.go:3:1: use X instead (r1)"
+		out := mustRender(t, NudgeFix, Vars{Hint: "#42 RED", Lint: lint})
+		if !strings.Contains(out, "```\n"+lint+"\n```") || !strings.Contains(out, LintInstruction) {
+			t.Errorf("fix nudge = %q, want the findings in a fence and %q", out, LintInstruction)
+		}
+		if out := mustRender(t, NudgeFix, Vars{Hint: "#42 RED"}); strings.Contains(out, LintInstruction) {
+			t.Errorf("fix nudge without findings = %q, want no instruction", out)
+		}
+	})
+
 	t.Run("GH-9_GH-10_fix_and_review_nudges_carry_the_reasons", func(t *testing.T) {
 		for _, n := range []Name{NudgeFix, NudgeReview} {
 			if out := mustRender(t, n, Vars{Hint: "#42 RED: failed: ci FAILURE"}); !strings.Contains(out,
