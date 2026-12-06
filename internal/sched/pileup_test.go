@@ -392,7 +392,7 @@ func TestParkedCeiling(t *testing.T) {
 			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
 		}
 		if got := q.Options[q.Recommended].Label; got != "Unpark "+string(fixID) || !strings.Contains(q.Question, "Recommended: unpark it") {
-			t.Errorf("recommended option = %q in %q, want the unpark option the text recommends (CH-39)", got, q.Question)
+			t.Errorf("recommended option = %q in %q, want the unpark option the text recommends (CH-40)", got, q.Question)
 		}
 	})
 

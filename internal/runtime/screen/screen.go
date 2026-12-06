@@ -192,8 +192,24 @@ func UnsentInput(text string) bool {
 	ls := lines(text)
 	i := inputBox(ls)
 	if i < 0 {
-		return false
+		return pasteLeft(bottom(ls, pasteLines))
 	}
 	typed := strings.TrimSpace(strings.TrimPrefix(unframe(ls[i]), inputMark))
 	return typed != "" && !strings.HasPrefix(typed, inputHint)
+}
+
+// pasteLines is how far up the pane the placeholder of a paste left in the input line is looked for.
+const pasteLines = 6
+
+// pastePlaceholder is claude's input line for a pasted block, e.g. `❯ [Pasted text #1 +42 lines]`.
+var pastePlaceholder = regexp.MustCompile(`^` + inputMark + ` *\[Pasted text #\d+( \+\d+ lines)?\]`)
+
+// pasteLeft reports a paste placeholder on an input line, found without the frame claude draws around the box.
+func pasteLeft(ls []string) bool {
+	for _, l := range ls {
+		if pastePlaceholder.MatchString(unframe(l)) {
+			return true
+		}
+	}
+	return false
 }

@@ -49,9 +49,14 @@ func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha strin
 const ciTitleTests = 3
 
 // ciFixTask is the title and prompt of the fix task of the red base head sha: title, the names of the failing tests
-// and the digest of the head's failed run, then the fix guide.
-func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string) {
+// and the digest of the head's failed run, then the fix guide; the cause is the digest's key and test names (empty
+// key when no test is named, so a check name alone never matches, SCENARIOS CH-39).
+func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string, model.FixCause) {
 	d := s.baseFailLog(ctx, p, sha)
+	cause := model.FixCause{}.WithTests(d.Tests()...)
+	if len(cause.Tests) > 0 {
+		cause.Key = d.Cause().Key()
+	}
 	if tests := d.Tests(); len(tests) > 0 {
 		title += " (" + strings.Join(tests[:min(len(tests), ciTitleTests)], ", ") + ")"
 	}
@@ -59,7 +64,7 @@ func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha 
 	if d.Jobs != nil || d.Unreadable != "" {
 		text += "\n\n" + d.Render(digest.MaxBytes)
 	}
-	return title, text + CIFixGuide
+	return title, text + CIFixGuide, cause
 }
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
@@ -80,7 +85,7 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 			if slices.ContainsFunc(rows, func(r model.SuspectTest) bool { return r.TaskID == run.TaskID }) {
 				continue
 			}
-			fix, err := queueSuspectFix(ctx, tx, p, run, key, text)
+			fix, err := queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
 			if err != nil {
 				return err
 			}

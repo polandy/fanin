@@ -443,7 +443,7 @@ export const EVENT_TYPES = [
   'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',

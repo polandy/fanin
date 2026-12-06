@@ -301,9 +301,26 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/hold_park_test.go`. Mark: CHANGES.
 
 **CH-39**
+- Given: an open fix-lane task of the project (a ci-hold or suspect fix of fanind, or an owner task) and a second
+  task that enters the lane (`task expedite`, `task add --fix-for`) or that fanind would create (suspect fix, ci-hold
+  fix) for the same cause: the same digest cause key, a shared test name or a shared repository file path, read
+  literally from the task's text (a check name alone is no match).
+- Then: the second task does not enter the lane. It stays queued with `duplicate_of` the open task, a
+  `fix_duplicate` event names both, its waiting reason (kind `duplicate`) says so, and a live worker of the open
+  task gets its text as a note. fanind creates no second task of its own for the cause; the open task is the fix
+  task. `task expedite --force` and `task add --fix-for ... --force` enter the lane anyway. When the open task
+  merges its duplicates are cancelled and superseded by it; when it fails or is cancelled, the oldest duplicate
+  enters the lane and the rest wait behind it. An unreadable lane task or cause is an error: the task is not marked
+  a duplicate and the command reports it.
+- Source: owner addition 2026-12-06. Test: `internal/sched/lane_dedupe_test.go`, `internal/store/fixcause_test.go`,
+  `internal/model/fixcause_test.go`, `internal/api/owner_routes_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES (new).
+
+**CH-40**
 - Given: a question that names its recommendation in its text: the parked-PR question (ceiling or fix lane), the
   stalled-loop question, the deadlock question.
 - Then: its `recommended` option is the one the text recommends (the act option, never "Keep waiting"); text and
   index come from one constant, so they cannot disagree.
 - Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
   `internal/sched/pileup_test.go`. Mark: CHANGES (new).
+

@@ -8,7 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// TestQuestionRecommendationAgrees covers CH-39: a question whose text names a recommendation recommends that option.
+// TestQuestionRecommendationAgrees covers CH-40: a question whose text names a recommendation recommends that option.
 func TestQuestionRecommendationAgrees(t *testing.T) {
 	p := config.Project{Name: projAlpha, MaxParkedPRs: 1}
 	open := []model.OpenPR{{Task: "a1", PR: 7}}
@@ -26,7 +26,7 @@ func TestQuestionRecommendationAgrees(t *testing.T) {
 			"lift", deadlockKeepHint), stalledAct},
 	}
 	for _, tt := range tests {
-		t.Run("CH-39_"+tt.name, func(t *testing.T) {
+		t.Run("CH-40_"+tt.name, func(t *testing.T) {
 			if !strings.Contains(tt.q.Question, "Recommended: ") {
 				t.Fatalf("question = %q, want a recommendation in the text", tt.q.Question)
 			}

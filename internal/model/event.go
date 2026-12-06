@@ -46,6 +46,9 @@ const (
 	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
 	EventTaskExpedited EventType = "task_expedited"
+	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
+	// (SCENARIOS CH-39).
+	EventFixDuplicate EventType = "fix_duplicate"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
 	EventScopeWidened   EventType = "scope_widened"
 	EventGateRetried    EventType = "gate_retried"
@@ -165,7 +168,7 @@ var AllEventTypes = []EventType{
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected,
+	EventClashDetected, EventFixDuplicate,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

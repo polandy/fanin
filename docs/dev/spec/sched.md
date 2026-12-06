@@ -103,6 +103,17 @@ order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 00
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
+One fix-lane task per red cause (CH-39): a lane task records its cause in `fix_causes` (`model.FixCause`: the digest
+cause key when fanind made the task and a test is named, test names and repository file paths read literally from its
+text with `model.CauseOfText`; a task without a record is read from its own text). `store.EnterFixLane` is the one
+way into the lane for `Expedite`, `--fix-for`; `queueSuspectFix` and `setCIHold` call `LaneMatch` first and return
+or adopt the open task instead of creating a second one. A match is the same key, a shared test name or a shared
+file, never a check name alone. Without `force`, a match leaves the task queued with `tasks.duplicate_of` set
+(`store.Ready` skips it), appends `fix_duplicate`, and `noteDuplicate` prompts the open task's live worker with the
+duplicate's text (`DupNoteHeader`). `settleDuplicates` runs on the open task's `merged` (duplicates cancelled and
+superseded by it) and on its failed or canceled state (the oldest live duplicate enters the lane, the others are
+re-pointed to it). A store error reading the lane tasks or a cause aborts the transaction: nothing is marked.
+
 `model.Admit` lets a `high` task through the parked ceiling, and the ceiling reason lists the parked PRs that hold it.
 
 `watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
