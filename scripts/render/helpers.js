@@ -126,6 +126,19 @@ function snapshotOf(over = {}) {
   });
 }
 
+// largeSnapshot is the large render fixture (internal/api/testdata/render/large.json) as a snapshot; a task with an
+// after waits on its predecessor, the way the daemon words it.
+function largeSnapshot() {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, '../../internal/api/testdata/render/large.json'), 'utf8'));
+  const tasks = fx.tasks.map((t) => task(t.ID, t.Project, t.State, { title: t.Title, after: t.After || [], pr: t.PR || undefined,
+    created_at: t.CreatedAt, updated_at: t.UpdatedAt,
+    waiting: t.State === 'queued' && (t.After || []).length ? { kind: 'predecessor', short: 'after ' + t.After.join(', '), text: '' } : undefined }));
+  const board = fx.projects.map((p) => ({ ...emptyBoard(p), done: { count: fx.done.filter((t) => t.Project === p).length,
+    newest: fx.done.filter((t) => t.Project === p).map((t) => ({ id: t.ID, title: t.Title, state: 'done', updated_at: t.UpdatedAt })) } }));
+  return snapshotOf({ projects: fx.projects, tasks, board,
+    project_info: fx.project_info.map((i) => ({ ...i, paused: false, color: 'blue' })) });
+}
+
 const question = (id, taskId, extra = {}) => ({
   id, task_id: taskId, project: 'p', kind: 'choice', allow_text: false, question: 'Ship it?', recommended: 1,
   options: [{ label: 'yes' }, { label: 'no' }], task_revision: 3, asked_at: at(1), ...extra,
@@ -298,5 +311,5 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
+  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };
