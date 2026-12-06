@@ -401,7 +401,7 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 			t.Fatalf("prompts %v after the answer = %q, want none yet", stallAfter-time.Minute, got)
 		}
 		h.advance(time.Minute)
-		if got := h.rt.sent(run.Worker.Agent); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeStall)}) {
+		if got := h.nudged(run.Worker.Agent, 1); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeStall)}) {
 			t.Errorf("prompts one stall_after after the answer = %q, want one stall nudge", got)
 		}
 		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {

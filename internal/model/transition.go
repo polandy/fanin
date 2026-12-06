@@ -18,7 +18,7 @@ var taskTransitions = map[TaskState][]TaskState{
 	TaskGating: {
 		TaskRunning, TaskPostMerge, TaskDone, TaskNeedsOwner, TaskPaused, TaskFailed, TaskCanceled,
 	},
-	TaskPostMerge:  {TaskDone},
+	TaskPostMerge:  {TaskDone, TaskGating, TaskNeedsOwner},
 	TaskNeedsOwner: {TaskQueued, TaskRunning, TaskDone, TaskCanceled},
 	TaskPaused:     {TaskQueued, TaskCanceled},
 	TaskFailed:     {TaskQueued, TaskCanceled},

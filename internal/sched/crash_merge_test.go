@@ -23,6 +23,7 @@ const crashRestarts = 3
 const (
 	opTakeLease   = "TakeLease"
 	opReleaseLock = "ReleaseLock"
+	opSaveCursors = "SaveEventCursors"
 )
 
 // crashMergeRig is a merge rig on a hooked store whose forge reports PR 42 merged once the merger merged it.
@@ -132,9 +133,12 @@ func TestCrashMerge(t *testing.T) {
 	if last < 0 {
 		t.Fatalf("writes after the go = %v, want one that releases the merge lock", writes)
 	}
-	// the cursor saves after the release race the loop's passes; the random driver covers them
+	// the cursor saves race the loop's passes; the random driver covers them
 	seen := map[string]int{}
 	for k, op := range writes[:last+1] {
+		if op == opSaveCursors {
+			continue
+		}
 		seen[op]++
 		if k == 0 {
 			continue

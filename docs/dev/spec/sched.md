@@ -723,6 +723,20 @@ transaction with the repair where the repair is a store write:
   never left silent, when its gate timer fires or after a restart (SP-21): a latest `blocked` result asks the
   owner with the worker's text, any other kind blocks the task, no result reads the gate of the task's own PR,
   and a task without a PR asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
+- A running task whose latest run has ended, or whose run's pane is gone and its stream closed, with no picker in
+  flight (`running task without a live run: handed over`): a live run with a gone pane hands over to a fresh run
+  with rollover reason `lost`; an ended run requeues the task with `task_resumed`, so the dispatcher continues it
+  with a handover (as HC-11). A spent `max_runs_per_task` moves the task to `needs_owner` with the blocked detail.
+- A `post_merge` task with no live activity lease and no PR read of the pass in flight: its PR is read off the
+  loop. Merged, the post-merge path ends as after a restart: the hook runs if it never started, then the cleanup
+  (`post_merge task without its merge: PR read again`). Not merged, the task moves back to `gating` in the same
+  transaction and the gate is read on the current head. An unreadable PR is logged
+  (`sched: reconcile: cannot read the PR of a post_merge task; the next pass reads again`), changes nothing and is
+  not counted; the next pass reads again.
+- A gating task whose last merge attempt ended in an error (a mark on the loop, cleared by the next merge or gate
+  read) with no gate wait, gate turn, held merge, live activity lease or gate timer: the gate is read on the
+  current PR head and the owner's go still stands, so a green head merges (`gating task idle after a merge error:
+  gate read again`).
 - A paused, failed or `needs_owner` task, or a queued task that waits on a failed or canceled task, without an open
   question: the owner gets the stuck question (`stopped task without an owner question: owner asked`).
 - A late result (`late_result`, WD-10) of a `timed_out` or `rolled_over` run that no pass decided on:
@@ -738,7 +752,8 @@ transaction with the repair where the repair is a store write:
 
 ### Bounded repairs (WD-16)
 
-The pass counts its repairs per task and reason (`unwatched`, `no_timers`, `no_gate`) in the task's loop state
+The pass counts its repairs per task and reason (`unwatched`, `no_timers`, `no_gate`, `no_run`, `post_merge`,
+`merge_error`) in the task's loop state
 (`task_loop.repairs`, JSON), so a restart keeps the count. The wait after the n-th repair is 60 s, 2 min, 4 min
 (`ReconcileBackoff`); a gap seen sooner is left for the next pass. Three repairs run (`ReconcileMaxRepairs`); when
 the gap still stands after the third wait, the pass records `reconcile_loop` (reason code and count as detail),
@@ -1026,10 +1041,9 @@ the open tasks of scheduled projects and re-derives each task from the store and
   read by fanind yet.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
-- The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is
-  not in flight, and a gating task with nothing in flight after a merge error; each needs the owner today.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
-- A store error inside a merge is logged as a failed step and the merge is not retried; the owner gives the go again.
+- A store error inside a merge is logged as a failed step and the merge is not retried in place; the next
+  reconciliation pass reads the gate again (WD-25).
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
   remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
