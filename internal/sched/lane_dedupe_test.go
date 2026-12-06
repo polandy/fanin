@@ -243,3 +243,38 @@ func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
 		}
 	})
 }
+
+func TestFixLaneStoreFailures(t *testing.T) {
+	t.Run("CH-38_an_unreadable_cause_fails_the_ci_hold_and_the_settle_instead_of_guessing", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.suspectFix("f1")
+		h.namingTask("a2", "Fix "+dupFile)
+		h.start()
+		if _, err := h.expediteMatched("a2", false); err != nil {
+			t.Fatal(err)
+		}
+		h.quiet()
+		h.sql(`DROP TABLE fix_causes`)
+		p := h.cfg.Projects[0]
+		if _, err := h.s.setCIHold(t.Context(), p, []string{"ci"}, "abc123", ""); err == nil {
+			t.Error("setCIHold = nil error, want the unreadable lane cause reported")
+		}
+		if err := h.s.settleDuplicates(t.Context(), p, "f1", false); err == nil {
+			t.Error("settleDuplicates = nil error, want the unreadable cause reported")
+		}
+		if err := h.s.settleDuplicates(t.Context(), p, "f1", true); err != nil {
+			t.Errorf("settleDuplicates(merged) = %v, want the duplicate cancelled without a cause read", err)
+		}
+		if got := h.task("a2").State; got != model.TaskCanceled {
+			t.Errorf("a2 = %s, want canceled", got)
+		}
+	})
+	t.Run("CH-38_a_note_for_an_unknown_task_is_an_error", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.start()
+		ev := model.Event{Type: model.EventFixDuplicate, TaskID: "nope"}
+		if err := h.s.noteDuplicate(t.Context(), h.cfg.Projects[0], ev); err == nil {
+			t.Error("noteDuplicate = nil error, want the unknown task reported")
+		}
+	})
+}
