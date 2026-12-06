@@ -33,8 +33,10 @@ const (
 	StalledDetail     = "stalled: "
 	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
 	MessageNotSubmitted = "message not submitted"
-	unpushedNone        = "none"
-	unpushedUnknown     = "unknown"
+	// NoStatus names the cause of a worker that stopped without a result.
+	NoStatus        = "no status"
+	unpushedNone    = "none"
+	unpushedUnknown = "unknown"
 )
 
 // markStalled moves a working run to stalled and counts the stall; it reports whether the run moved.
@@ -161,7 +163,7 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	cause := "no status"
+	cause := NoStatus
 	if screen.UnsentInput(ev.Tail) {
 		cause = MessageNotSubmitted
 	}

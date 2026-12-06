@@ -142,8 +142,8 @@ func TestStallLadder(t *testing.T) {
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
 		h.until(func() bool { return len(h.runs("a1")) == 2 })
-		if got := h.lastTaskDetail("a1"); strings.Contains(got, "needs_owner") {
-			t.Errorf("task detail = %q, want the run resumed, no owner question", got)
+		if got := h.task("a1").State; got == model.TaskNeedsOwner {
+			t.Errorf("task state = %q, want the run resumed, no owner question", got)
 		}
 	})
 
@@ -266,6 +266,21 @@ func TestSilentStopLadder(t *testing.T) {
 		}
 		if got := h.lastTaskDetail("a1"); !strings.Contains(got, "unpushed: none") {
 			t.Errorf("task detail = %q, want unpushed: none", got)
+		}
+	})
+
+	t.Run("AW-8_an_idle_stop_with_a_paste_left_in_the_box_names_message_not_submitted", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.nudged(run.Worker.Agent, 1)
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle, LastWords: "all set",
+			Tail: "all set\n\n❯ [Pasted text #1 +42 lines]\n"})
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		want := "blocked a1-1: message not submitted; unpushed: none; tail: all set"
+		if got := h.lastTaskDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
 		}
 	})
 
