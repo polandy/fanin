@@ -17,8 +17,11 @@ import (
 const etagBytes = 8
 
 // matchesETag reports whether the If-None-Match header of r names tag (or is "*").
+// headerIfNoneMatch is the conditional request header of a cached read.
+const headerIfNoneMatch = "If-None-Match"
+
 func matchesETag(r *http.Request, tag string) bool {
-	for _, part := range strings.Split(r.Header.Get("If-None-Match"), ",") {
+	for _, part := range strings.Split(r.Header.Get(headerIfNoneMatch), ",") {
 		part = strings.TrimPrefix(strings.TrimSpace(part), "W/")
 		if part == tag || part == "*" {
 			return true

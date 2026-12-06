@@ -1,7 +1,6 @@
 package api
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -232,70 +231,6 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
 	}
 	return snap, nil
-}
-
-// pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8),
-// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15).
-func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
-	info []wire.ProjectInfo, withHolds bool) map[string]model.Skip {
-	fixes := map[model.TaskID]bool{}
-	state := map[model.TaskID]model.Task{}
-	for _, t := range tasks {
-		state[t.ID] = t
-		fixes[t.ID] = t.FixLane
-	}
-	limits := map[string]model.Limits{}
-	for _, p := range info {
-		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
-			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs)}
-	}
-	classified := classify(tasks, holds, open)
-	out := map[string]model.Skip{}
-	for _, t := range tasks {
-		if t.State != model.TaskQueued {
-			continue
-		}
-		lim, ok := limits[t.Project]
-		if !ok {
-			lim = model.Limits{Active: model.DefaultMaxActivePRs, Parked: model.DefaultMaxParkedPRs}
-		}
-		in := model.LivenessInput{Ready: []model.Task{t}, Open: classified[t.Project], Limits: lim, FixLane: fixes,
-			Tasks: tasks, Asked: true}
-		for _, h := range holds {
-			if withHolds && h.Project == t.Project {
-				in.Holds = append(in.Holds, h)
-			}
-		}
-		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
-			out[string(t.ID)] = sk[0]
-		}
-	}
-	return out
-}
-
-// classify gives each open PR the class of its task (SCENARIOS CH-8).
-func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string][]model.OpenPR {
-	state := map[model.TaskID]model.Task{}
-	for _, t := range tasks {
-		state[t.ID] = t
-	}
-	out := map[string][]model.OpenPR{}
-	for project, prs := range open {
-		for _, o := range prs {
-			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
-			out[project] = append(out[project], o)
-		}
-	}
-	return out
-}
-
-// mergeHeld reports whether an active hold of project stops the merge of task: any merge or stop hold, and a ci hold
-// unless task is its fix task.
-func mergeHeld(holds []model.Hold, project string, task model.TaskID) bool {
-	return slices.ContainsFunc(holds, func(h model.Hold) bool {
-		return h.Project == project && (h.Kind != model.HoldCI || h.FixTask != task)
-	})
 }
 
 // projectOrder lists the configured projects in order, then every other project in seen, sorted.

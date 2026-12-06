@@ -17,6 +17,9 @@ const KeepAliveEvery = 25 * time.Second
 // eventBatch is how many events one store read returns.
 const eventBatch = 100
 
+// contentTypeSSE is the media type of the event stream.
+const contentTypeSSE = "text/event-stream"
+
 func init() { RegisterBuiltin(registerEvents) }
 
 func registerEvents(r *Registry) {
@@ -97,7 +100,7 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 	}
 	changed := src.Changed()
 	keepAlive := s.Clock().After(KeepAliveEvery)
-	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Content-Type", contentTypeSSE)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()

@@ -107,12 +107,12 @@ func TestUIR08SnapshotETag(t *testing.T) {
 	if first.StatusCode != http.StatusOK || tag == "" {
 		t.Fatalf("first snapshot = %d ETag %q, want 200 and an ETag", first.StatusCode, tag)
 	}
-	again := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, map[string]string{"If-None-Match": tag})
+	again := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, map[string]string{headerIfNoneMatch: tag})
 	if again.StatusCode != http.StatusNotModified || len(again.Body) != 0 || again.Header.Get("ETag") != tag {
 		t.Errorf("repeat = %d, %d body bytes, ETag %q; want 304, no body, the same ETag", again.StatusCode, len(again.Body), again.Header.Get("ETag"))
 	}
 	appendFor(t, e, "t1")
-	next := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, map[string]string{"If-None-Match": tag})
+	next := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, map[string]string{headerIfNoneMatch: tag})
 	if next.StatusCode != http.StatusOK || next.Header.Get("ETag") == tag {
 		t.Errorf("after a new event = %d ETag %q, want 200 and a new ETag", next.StatusCode, next.Header.Get("ETag"))
 	}
@@ -188,7 +188,7 @@ func TestUIR08GzipForJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Type") != "text/event-stream" {
+	if resp.Header.Get("Content-Encoding") != "" || resp.Header.Get("Content-Type") != contentTypeSSE {
 		t.Errorf("stream: Content-Encoding %q, Content-Type %q; want a plain event stream", resp.Header.Get("Content-Encoding"), resp.Header.Get("Content-Type"))
 	}
 }
@@ -201,7 +201,7 @@ func TestUIR08StaticETag(t *testing.T) {
 	if first.StatusCode != http.StatusOK || tag == "" {
 		t.Fatalf("GET app.js = %d ETag %q, want 200 and an ETag", first.StatusCode, tag)
 	}
-	again := e.do(t, http.MethodGet, "/ui/app.js", "", map[string]string{"If-None-Match": tag})
+	again := e.do(t, http.MethodGet, "/ui/app.js", "", map[string]string{headerIfNoneMatch: tag})
 	if again.StatusCode != http.StatusNotModified || len(again.Body) != 0 {
 		t.Errorf("repeat = %d with %d body bytes, want 304 and none", again.StatusCode, len(again.Body))
 	}

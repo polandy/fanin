@@ -10,12 +10,14 @@ import (
 )
 
 // UI-R08: the events of one task after a cursor, in order, capped by the limit.
+const flowTwo = "two"
+
 func TestUIR08TaskEventsAfter(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t)
-	createTasks(t, s, "one", "two")
+	createTasks(t, s, usageTask, flowTwo)
 	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-		for _, task := range []model.TaskID{"two", "one", "one"} {
+		for _, task := range []model.TaskID{flowTwo, usageTask, usageTask} {
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: project, TaskID: task}); err != nil {
 				return err
 			}
@@ -25,16 +27,16 @@ func TestUIR08TaskEventsAfter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	all, err := s.TaskEventsAfter(ctx, "one", 0, 10)
+	all, err := s.TaskEventsAfter(ctx, usageTask, 0, 10)
 	if err != nil || len(all) != 3 {
 		t.Fatalf("TaskEventsAfter(one, 0) = %d events, %v; want 3 (task_created and two progress)", len(all), err)
 	}
 	for _, ev := range all {
-		if ev.TaskID != "one" {
+		if ev.TaskID != usageTask {
 			t.Errorf("event %d belongs to %q, want one", ev.Seq, ev.TaskID)
 		}
 	}
-	rest, err := s.TaskEventsAfter(ctx, "one", all[0].Seq, 1)
+	rest, err := s.TaskEventsAfter(ctx, usageTask, all[0].Seq, 1)
 	if err != nil || len(rest) != 1 || rest[0].Seq != all[1].Seq {
 		t.Errorf("TaskEventsAfter(one, %d, 1) = %v, %v; want only event %d", all[0].Seq, rest, err, all[1].Seq)
 	}
@@ -44,13 +46,13 @@ func TestUIR08TaskEventsAfter(t *testing.T) {
 func TestUIR08BatchReads(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t)
-	createTasks(t, s, "one", "two", "three")
+	createTasks(t, s, usageTask, flowTwo, "three")
 	const fix = "nudge-fix"
 	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
 		for _, r := range []model.Run{
-			{ID: "r1", TaskID: "one", Number: 1, State: model.RunStarting},
-			{ID: "r2", TaskID: "one", Number: 2, State: model.RunStarting},
-			{ID: "r3", TaskID: "two", Number: 1, State: model.RunStarting},
+			{ID: "r1", TaskID: usageTask, Number: 1, State: model.RunStarting},
+			{ID: "r2", TaskID: usageTask, Number: 2, State: model.RunStarting},
+			{ID: "r3", TaskID: flowTwo, Number: 1, State: model.RunStarting},
 		} {
 			if err := tx.CreateRun(ctx, r); err != nil {
 				return err
@@ -59,7 +61,7 @@ func TestUIR08BatchReads(t *testing.T) {
 		for _, run := range []struct {
 			task model.TaskID
 			id   model.RunID
-		}{{"one", "r1"}, {"one", "r1"}, {"two", "r3"}, {"three", "r9"}} {
+		}{{usageTask, "r1"}, {usageTask, "r1"}, {flowTwo, "r3"}, {"three", "r9"}} {
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: project,
 				TaskID: run.task, RunID: run.id, Detail: fix}); err != nil {
 				return err
@@ -70,14 +72,14 @@ func TestUIR08BatchReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	runs, err := s.RunsOf(ctx, []model.TaskID{"one", "two", "three"})
+	runs, err := s.RunsOf(ctx, []model.TaskID{usageTask, flowTwo, "three"})
 	if err != nil {
 		t.Fatalf("RunsOf: %v", err)
 	}
-	if len(runs["one"]) != 2 || runs["one"][0].Number != 1 || runs["one"][1].Number != 2 || len(runs["two"]) != 1 || len(runs["three"]) != 0 {
+	if len(runs[usageTask]) != 2 || runs[usageTask][0].Number != 1 || runs[usageTask][1].Number != 2 || len(runs[flowTwo]) != 1 || len(runs["three"]) != 0 {
 		t.Errorf("RunsOf = %v; want two runs of one by number, one of two, none of three", runs)
 	}
-	nudges, err := s.NudgeCountsOf(ctx, []model.TaskID{"one", "two"})
+	nudges, err := s.NudgeCountsOf(ctx, []model.TaskID{usageTask, flowTwo})
 	if err != nil {
 		t.Fatalf("NudgeCountsOf: %v", err)
 	}
