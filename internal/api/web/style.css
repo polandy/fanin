@@ -48,7 +48,7 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 .live { font-size: var(--fs-meta); color: var(--bad); }
 .live.on { color: var(--ok); }
 .who { font-size: var(--fs-meta); color: var(--muted); }
-.signout, #theme { font-size: var(--fs-meta); padding: .2rem .6rem; }
+.signout, #theme, .menu-link { font-size: var(--fs-meta); padding: .2rem .6rem; }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
 .band { position: sticky; top: 0; z-index: 5; }
 .notice.done { background: var(--ok); }
@@ -614,7 +614,7 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .mproj-acts { margin-top: .4rem; justify-content: flex-end; }
 
 /* New task form (UI-R23); the link is as high as the theme button on desktop and a touch target in the ⋯ menu */
-.menu-link { display: inline-flex; align-items: center; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); text-decoration: none; white-space: nowrap; }
+.menu-link { display: inline-flex; align-items: center; margin-right: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); text-decoration: none; white-space: nowrap; }
 .menu-link[aria-current="page"] { border-color: var(--accent); }
 .newtask { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 40rem; }
 .nt-field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
