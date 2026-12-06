@@ -61,7 +61,7 @@ func resumeNumber(q model.OwnerQuestion) int {
 
 // parseTyped reads text as the answer to a free-text dialog option, or to a question that allows text.
 func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
-	if q.Kind == model.QuestionMockup || (q.Kind == model.QuestionStuck && slices.ContainsFunc(q.Options,
+	if q.Kind == model.QuestionMockup || q.Kind == model.QuestionMilestone || (q.Kind == model.QuestionStuck && slices.ContainsFunc(q.Options,
 		func(o model.Option) bool { return o.FreeText })) {
 		return parseMockupText(q, raw, text)
 	}

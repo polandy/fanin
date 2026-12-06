@@ -87,6 +87,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`EA`](scenarios/EA.md): 44. Event attrs
 - [`CI`](scenarios/CI.md): 45. CI run statistics
 - [`SF`](scenarios/SF.md): 46. Stats facts
+- [`MS`](scenarios/MS.md): 47. Milestones
 
 ## Adding a scenario
 

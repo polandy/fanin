@@ -32,7 +32,8 @@ import (
 // The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
 // no scheduler and parts.sched is nil (CR-10).
 func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *config.Live, st *store.Store,
-	notifier notify.Notifier, svc *owner.Service, loop *metrics.Loop, log *slog.Logger, d deps) (reloadParts, func(), error) {
+	notifier notify.Notifier, svc *owner.Service, ms sched.Milestones, loop *metrics.Loop, log *slog.Logger,
+	d deps) (reloadParts, func(), error) {
 	cfg := live.Current()
 	feeder, warn, err := newFeeder(log, d)
 	if err != nil {
@@ -47,6 +48,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	}
 	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
 	sd.Owner = svc
+	sd.Milestones = ms
 	sd.Stats = loop
 	sd.Beat = func() {
 		if err := feeder.Feed(); err != nil {

@@ -502,6 +502,7 @@
     }
   ],
   "leases": [],
+  "milestones": [],
   "drain": {
     "draining": false,
     "verifying": []
