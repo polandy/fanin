@@ -19,6 +19,9 @@ let tpReads = 0;
 // tpList is the list a row was opened from, {hash, y}, so back restores its scroll.
 let tpList = null;
 let tpPrev = null;
+// tpPaneY is the scroll of the tablet task column, kept across repaints of the same route; tpFocusId wants its heading focused.
+let tpPaneY = 0;
+let tpFocusId = null;
 // The page restores list scroll itself; the browser would put it back at the wrong height before the list is drawn.
 try { history.scrollRestoration = 'manual'; } catch { /* a browser without it keeps its own */ }
 
@@ -147,7 +150,7 @@ function tpBody(d) {
   return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
     el('section', { class: 'card tp-head' },
       el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
-      el('h2', { class: 'tp-title' }, d.task.title || t.id),
+      el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
       el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, t.branch, t.pr ? tpPRLink(t, t.pr) : null]))),
     open ? pipeStages(t) : null,
     tpNow(d, open),
@@ -167,6 +170,15 @@ function tpPaint(root, id) {
   if (e) root.setAttribute('data-ready', '');
   renderNeeds();
   restoreFocus(focus);
+  tpFocusHead();
+}
+
+// tpFocusHead moves focus to the heading of a task selected beside the list once its page is drawn.
+function tpFocusHead() {
+  const h = tpFocusId && tpEntry && tpEntry.id === tpFocusId && document.querySelector('.split-detail .tp-title');
+  if (!h) return;
+  tpFocusId = null;
+  h.focus({ preventScroll: true });
 }
 
 // tpLoad reads the task and repaints root when the page still shows it; the newest read wins.
@@ -203,8 +215,12 @@ export function tpOpen(id) {
 // tpScroll starts a task page at the top and gives a list the scroll it had when a row left it; a refresh in place keeps it.
 export function tpScroll(r) {
   const key = r.view === 'task' ? 'task/' + r.id : location.hash;
-  if (key === tpPrev) return;
+  const pane = document.querySelector('.split-detail');
+  if (pane) pane.addEventListener('scroll', () => { tpPaneY = pane.scrollTop; });
+  if (key === tpPrev) { if (pane) pane.scrollTop = tpPaneY; return; }
   tpPrev = key;
+  tpPaneY = 0;
+  if (r.view === 'task' && pane) { tpFocusId = r.id; tpFocusHead(); return; }
   if (r.view === 'task') { window.scrollTo(0, 0); return; }
   if (tpList && tpList.hash === location.hash) window.scrollTo(0, tpList.y);
   tpList = null;

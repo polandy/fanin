@@ -1,6 +1,8 @@
 import { Pipeline } from './pipeline.js';
 import { prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSelect } from './pipeline-drawer.js';
+import { pipeSplit } from './pipeline-phone.js';
+import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
 import { el, snap } from './app.js';
@@ -28,18 +30,22 @@ function nowGroups(s) {
   };
 }
 
+// The tablet task column sticks under the header, whatever its height.
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--hdr-h', e.target.offsetHeight + 'px')).observe(document.querySelector('body > header'));
+
 const nowColor = (project) => {
   const info = (snap.project_info || []).find((p) => p.name === project);
   return 'var(--pal-' + ((info && info.color) || 'blue') + ')';
 };
 
-// nowRow draws one line: the project bar, project and title, state as word and color, and a detail.
-function nowRow({ project, title, state, tone, detail, onclick }) {
+// nowRow draws one line: the project bar, project and title, state as word and color, and a detail; sel marks the task shown beside it.
+function nowRow({ id, sel, project, title, state, tone, detail, onclick }) {
   const bar = el('span', { class: 'now-bar', style: 'background:' + nowColor(project) });
   const body = el('span', { class: 'now-main' },
     el('span', { class: 'now-line' }, bar, el('span', { class: 'now-project' }, project), el('span', { class: 'now-title' }, title)),
     el('span', { class: 'now-sub' }, el('span', { class: 'now-state st-' + tone }, state), detail ? el('span', { class: 'now-detail' }, detail) : null));
-  return el('li', { class: 'now-row' }, onclick ? el('button', { type: 'button', onclick }, body) : body);
+  const on = id !== undefined && id === sel;
+  return el('li', { class: 'now-row' + (on ? ' sel' : ''), 'data-id': id }, onclick ? el('button', { type: 'button', onclick, 'aria-current': on ? 'true' : null }, body) : body);
 }
 
 // nowDuration is how long the task's latest run has been going.
@@ -53,25 +59,26 @@ function nowTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function nowRows(key, g) {
+// nowRows draws a section's rows; beside a task page (sel given) a Needs-you row with a task selects it instead of the review.
+function nowRows(key, g, sel) {
   const open = (t) => () => pipeSelect(t.id);
   if (key === 'needs') {
-    return g.needs.map((i) => nowRow({ project: i.project, title: i.task ? i.task.title || i.task.id : i.kind, state: REVIEW_KIND_LABEL[i.kind],
-      tone: 'owner', detail: i.reason, onclick: () => reviewOpenAt(i.key) }));
+    return g.needs.map((i) => nowRow({ id: i.task && i.task.id, sel, project: i.project, title: i.task ? i.task.title || i.task.id : i.kind, state: REVIEW_KIND_LABEL[i.kind],
+      tone: 'owner', detail: i.reason, onclick: sel !== undefined && i.task ? open(i.task) : () => reviewOpenAt(i.key) }));
   }
   if (key === 'running') {
-    return g.running.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: t.stage, tone: t.stage,
+    return g.running.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: t.stage, tone: t.stage,
       detail: nowDuration(t), onclick: open(t) }));
   }
   if (key === 'watch') {
-    return g.watch.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
+    return g.watch.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
       tone: 'watch', detail: t.attention.reason, onclick: open(t) }));
   }
   return g.merged.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: nowTime(m.merged_at) }));
 }
 
-function nowSection(sec, g) {
-  const rows = nowRows(sec.key, g);
+function nowSection(sec, g, sel) {
+  const rows = nowRows(sec.key, g, sel);
   const kids = [el('h2', {}, sec.title)];
   if (sec.key === 'needs' && rows.length) {
     kids.push(el('a', { class: 'now-review', href: '#now', onclick: (ev) => { ev.preventDefault(); reviewOpen(); } }, 'Review all'));
@@ -93,10 +100,28 @@ function nowProjects() {
     rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, 'No projects'));
 }
 
-export function renderNow() {
+// renderNow is the page; sel is the task shown beside it in the tablet layout, null for none, undefined on a phone.
+export function renderNow(sel) {
   const g = nowGroups(snap);
   const tiles = el('div', { class: 'now-tiles' }, NOW_SECTIONS.map((sec) => el('a', { class: 'now-tile', 'data-section': sec.key, href: '#now-' + sec.key,
     onclick: (ev) => { ev.preventDefault(); document.getElementById('now-' + sec.key).scrollIntoView({ block: 'start' }); } },
   el('b', {}, String(g[sec.key].length)), ' ', el('span', {}, sec.title))));
-  return [el('div', { class: 'now' }, tiles, NOW_SECTIONS.map((sec) => nowSection(sec, g)), nowProjects())];
+  return [el('div', { class: 'now' }, tiles, NOW_SECTIONS.map((sec) => nowSection(sec, g, sel)), nowProjects())];
+}
+
+// renderSplit is the tablet layout (UI-R18): Now on the left, on the right the task of the route, else the first
+// Needs-you task, else a one-line hint.
+export function renderSplit(r) {
+  const needs = needsItems(snap);
+  const first = needs.find((i) => i.task);
+  const id = r.view === 'task' ? r.id : first ? first.task.id : null;
+  const hint = (needs.length ? '' : 'Nothing needs you. ') + 'Pick a task on the left.';
+  return [el('div', { class: 'split' },
+    el('section', { class: 'split-list', 'aria-label': 'Now' }, renderNow(id)),
+    el('section', { class: 'split-detail', 'aria-label': 'Task' }, id ? renderTask({ id }) : el('p', { class: 'split-hint muted' }, hint)))];
+}
+
+// nowView is the Now route: two columns in the tablet range, the list alone on a phone.
+export function nowView(r) {
+  return pipeSplit() ? renderSplit(r) : renderNow();
 }
