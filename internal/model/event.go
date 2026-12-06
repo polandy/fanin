@@ -106,6 +106,15 @@ const (
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
+	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
+	// blockers (SCENARIOS DP-9).
+	EventDeployWaiting EventType = "deploy_waiting"
+	// EventDeployStarted records a self-deploy fanind triggered after a merge of its own project (SCENARIOS DP-8).
+	EventDeployStarted EventType = "deploy_started"
+	// EventDeployFailed records a self-deploy that failed or did not restart fanind (SCENARIOS DP-10, DP-11).
+	EventDeployFailed EventType = "deploy_failed"
+	// EventDeployed records the first start on the commit a self-deploy built (SCENARIOS DP-9).
+	EventDeployed EventType = "deployed"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -140,7 +149,8 @@ var AllEventTypes = []EventType{
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
-	EventDrainStarted, EventActivityCut, EventBreakerOpened, EventMergeRetried,
+	EventDrainStarted, EventActivityCut, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
+	EventDeployStarted, EventDeployFailed, EventDeployed,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

@@ -96,3 +96,44 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   `drained`; an unreachable fanind fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
   failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-8**
+- With `self_deploy` set in `fanin.yaml`, fanind itself triggers the deploy of its own project: once a merge of
+  that project has passed its merge and post-merge step, it runs the `self_deploy.command` (`sh -c`, in the state
+  directory, with `FANIN_STATE_DIR` set) within one tick (30s, or at once on the next store change) and records
+  `deploy_started` (attrs `reason`, `waited_s` since the first merge it covers, `merges`, `from` the running
+  commit) before it runs the command. Merges that come in before the trigger share it; without a new merge
+  nothing is triggered again. Before this, nothing triggered a deploy: a merge waited for a hand restart (p75 225
+  min, p90 665 min over 101 merges, 2026-12-04 to 2026-12-06).
+- Source: —. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+
+**DP-9**
+- Only a merge in flight (a live project lock, `merge`) or a post-merge step (`post_merge`) holds the trigger back;
+  an expired lock or one whose holder has ended does not. Activities and spawns do not hold it back: the deploy's
+  drain waits for them (DP-7). Each wait is recorded as `deploy_waiting` (attr `reason`: `merge`, `post_merge`,
+  `activity`, `spawn`, `build` or `retry`; detail: the blockers as `fanin deploy ready` names them), once per
+  change. `deploy_started` carries the last wait class before it, and the first start on a new commit records
+  `deployed` (attrs `reason` the last wait during the deploy, `from`, `head`, `waited_s` since the trigger,
+  `since_merge_s` since the merge).
+- Source: —. Test: `internal/selfdeploy/selfdeploy_test.go`, `internal/deploy/blockers_test.go`. Mark: CHANGES (new).
+
+**DP-10**
+- The trigger's state is the event log, not memory: a merge whose trigger a restart lost is triggered on the next
+  start. A deploy that ended without a restart (fanind is not in drain `StartGrace` after the trigger) while the
+  record says fanind is behind (a failed build, doctor or health check) is `deploy_failed` with reason
+  `not_restarted`; one that had nothing to deploy (DP-4) is no failure.
+- Source: —. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+
+**DP-11**
+- A deploy command that fails is `deploy_failed` with reason `command` and its error. A restart still blocked
+  `DrainLimit` (1h) after the trigger is `deploy_failed` `not_restarted`, naming the blockers. After a failure
+  fanind waits `self_deploy.retry_after` (recorded as `deploy_waiting` `retry`) and triggers again, even in drain.
+  A store that cannot be read or written is an error, never a trigger; a drain without a pending self-deploy
+  triggers nothing.
+- Source: —. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+
+**DP-12**
+- `self_deploy` is optional and restart-only: `project` must name a configured project, `command` is required,
+  `retry_after` (default `20m`) must be above zero; an unknown key is an error. fanind refuses to start the
+  trigger without a known running commit.
+- Source: —. Test: `internal/config/selfdeploy_test.go`, `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).

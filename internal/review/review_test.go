@@ -495,6 +495,8 @@ func TestParse(t *testing.T) {
 			plainBody},
 		{"OC-5_preamble_is_dropped", "Here is my review.\n\n## PR quality review\n- ok\nMerge readiness: ready",
 			review.Ready, plainBody},
+		{"OC-39_a_preamble_on_the_header_line_is_dropped", "Here is my review: ## PR quality review\n- ok\nMerge readiness: ready",
+			review.Ready, plainBody},
 		{"OC-5_fences_are_dropped", "```markdown\n## PR quality review of #42\n- ok\n```\nMerge readiness: Not ready",
 			review.NotReady, "## PR quality review of #42\n- ok\n\nMerge readiness: Not ready"},
 		{"OC-5_bold_reworded_not_ready", "**PR quality review**\n- x.go:1 bug\n**Merge readiness:** NOT READY ❌",
@@ -640,15 +642,15 @@ func TestReviewNotSettled(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OC-39
+// see SCENARIOS OC-40
 func TestReviewParallel(t *testing.T) {
 	pendingCI := []forge.Check{{Name: "ci", State: forge.CheckPending, UpdatedAt: start}}
 	tests := []struct {
 		name string
 		ci   []forge.Check
 	}{
-		{"OC-39_a_pending_check_is_reviewed", pendingCI},
-		{"OC-39_a_head_without_CI_is_reviewed", []forge.Check{{Name: scope.Context, State: forge.CheckSuccess, UpdatedAt: start}}},
+		{"OC-40_a_pending_check_is_reviewed", pendingCI},
+		{"OC-40_a_head_without_CI_is_reviewed", []forge.Check{{Name: scope.Context, State: forge.CheckSuccess, UpdatedAt: start}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -662,7 +664,7 @@ func TestReviewParallel(t *testing.T) {
 			rr.Done()
 		})
 	}
-	t.Run("OC-39_a_moved_head_is_still_refused", func(t *testing.T) {
+	t.Run("OC-40_a_moved_head_is_still_refused", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
 		f.ci = pendingCI

@@ -131,11 +131,20 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 				err = s.reviewPosted(ctx, p, run, pr, out)
 			}
 			if err != nil {
+				s.keepGateWait(run.TaskID)
 				s.fail(ctx, err)
 			}
 		})
 	})
 	return nil
+}
+
+// keepGateWait marks task id as waiting on its gate when a step failed before it armed the next read, so the
+// reconciler reads the gate again and a review retry has a driver.
+func (s *Scheduler) keepGateWait(id model.TaskID) {
+	if _, waits := s.gates[id]; !waits {
+		s.gates[id] = gate.State{}
+	}
 }
 
 // reviewFailed counts a failed review run on head: the gate retries it after gate.RetryInterval, and the

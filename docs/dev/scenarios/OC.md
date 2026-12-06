@@ -282,6 +282,18 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `internal/worktree/reap_test.go`, `internal/sched/remover_test.go`. Mark: CHANGES.
 
 **OC-39**
+- Given: a fanin review run that fails (unreadable comment, killed run, runtime error, a store error while its end is
+  recorded) on a head whose CI is green.
+- Then: the gate keeps a driver. A failed run is retried after `gate.RetryInterval`, at most `ReviewAttempts` times per
+  head (a restart that cuts a run off re-runs it and counts no try); a store error while recording the failure keeps
+  the gate wait, so the reconciler reads the gate again and the review runs. The failure past the bound is one owner
+  question that names the review failure and no `reconcile_loop`; a `no_gate` loop over a failed review names the
+  review failure in its question. A review comment with text before `## PR quality review`, even on its line, is
+  read from the heading on and the dropped text is logged; one without the heading stays unreadable.
+- Source: task `fix(gate): a failed fanind review neither stalls the gate nor ends in a reconcile loop`.
+  Test: `internal/sched/review_failure_test.go`, `internal/review/review_test.go`. Mark: CHANGES.
+
+**OC-40**
 - Given: a review request on the gated head whose checks are still pending or not posted yet, as a parallel
   review (`gate.review_parallel`, the default) starts it.
 - Then: the review runs on that head without waiting for CI; a head that moved away from the gated one still
