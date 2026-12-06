@@ -32,6 +32,7 @@ const (
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
 	detailExpedited     = "in the fix lane"
+	detailForce         = "; pass force to enter the lane anyway"
 	detailScope         = "allowed_paths widened by "
 	detailDropped       = "dropped from the backlog"
 	detailPromoted      = "queued from the backlog"
@@ -41,7 +42,7 @@ const (
 const (
 	shapeAnswer    = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
 	shapeCancel    = `{"reason": "<text>", "replacement": "<task id>"} or no body`
-	shapeReason    = `{"reason": "<text>"} or no body`
+	shapeReason    = `{"reason": "<text>", "force": <bool>} or no body`
 	shapeSupersede = `{"by": "<task id>", "reason": "<text>"}`
 
 	shapePriority = `{"priority": "high|normal"}`
@@ -88,7 +89,7 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
 	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
-	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
+	cmd("POST /api/v1/tasks/{id}/expedite", expedite)
 	cmd("POST /api/v1/tasks/{id}/drop", withReason(detailDropped, Owner.Drop))
 	startCmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
@@ -197,6 +198,20 @@ func withReason(detail string, run func(Owner, context.Context, model.TaskID, st
 		}
 		return wire.Ack{Detail: detail}, run(s.cfg.Owner, r.Context(), model.TaskID(r.PathValue("id")), req.Reason)
 	}
+}
+
+// expedite runs Owner.ExpediteMatched; a task that duplicates an open lane task stays queued and the ack names the
+// match (SCENARIOS OA-32, CH-38).
+func expedite(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.ReasonRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		return wire.Ack{}, &bodyError{shape: shapeReason, err: err}
+	}
+	m, err := s.cfg.Owner.ExpediteMatched(r.Context(), model.TaskID(r.PathValue("id")), req.Reason, req.Force)
+	if err != nil || m.Task == "" {
+		return wire.Ack{Detail: detailExpedited}, err
+	}
+	return wire.Ack{Detail: m.DuplicateWaiting() + detailForce}, nil
 }
 
 // release runs Owner.ReleaseTask with the optional wire.ReleaseRequest body (SCENARIOS OA-12).

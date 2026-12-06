@@ -63,6 +63,8 @@ type TaskRequest struct {
 	Upgrade bool
 	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
 	FixFor string
+	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-38).
+	Force bool
 	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
 	Backlog bool
 	// Replaces names a failed or canceled task the new task supersedes (SCENARIOS OA-49).
@@ -218,11 +220,15 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return "", err
 	}
-	task.FixLane = r.FixFor != ""
+	task.FixLane = false
 	if err := tx.CreateTask(ctx, task); err != nil {
 		return "", err
 	}
 	if r.FixFor != "" {
+		cause := model.CauseOfText("", task.Title+"\n"+task.Prompt)
+		if _, _, err := tx.EnterFixLane(ctx, task.ID, task.OwnerTask, cause, r.Force); err != nil {
+			return "", err
+		}
 		if err := linkFix(ctx, tx, r, task.ID); err != nil {
 			return "", err
 		}

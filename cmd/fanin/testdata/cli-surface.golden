@@ -62,6 +62,7 @@ cmd_task.go runTaskAdd: --allow value
 cmd_task.go runTaskAdd: --analyze string
 cmd_task.go runTaskAdd: --branch string
 cmd_task.go runTaskAdd: --fix-for string
+cmd_task.go runTaskAdd: --force bool
 cmd_task.go runTaskAdd: --label value
 cmd_task.go runTaskAdd: --milestone string
 cmd_task.go runTaskAdd: --model string
@@ -75,6 +76,8 @@ cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string
 cmd_task.go runTaskCancel: --reason string
 cmd_task.go runTaskCancel: --replacement string
+cmd_task.go runTaskExpedite: --force bool
+cmd_task.go runTaskExpedite: --reason string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string

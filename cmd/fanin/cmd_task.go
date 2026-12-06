@@ -70,8 +70,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskPriority:
 		return runTaskPriority(ctx, g, out, args[1:])
 	case taskExpedite:
-		return runTaskReason(ctx, g, out, args[1:], taskExpedite, "why the task starts now",
-			(*client.Client).ExpediteTask)
+		return runTaskExpedite(ctx, g, out, args[1:])
 	case taskPromote:
 		return runTaskReason(ctx, g, out, args[1:], taskPromote, "why the idea becomes a task",
 			(*client.Client).PromoteTask)
@@ -114,6 +113,36 @@ func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string
 	ack, err := call(c, ctx, id, *reason)
 	if err != nil {
 		return fmt.Errorf("task %s %s: %w", action, id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runTaskExpedite runs fanin task expedite <task> [--reason TEXT] [--force]; --force enters the fix lane although an
+// open lane task fixes the same cause (SCENARIOS OA-32, CH-38).
+func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task expedite needs exactly one task: fanin task expedite <task> [--reason TEXT] [--force]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	id := args[0]
+	fs := flag.NewFlagSet("task expedite", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reason := fs.String("reason", "", "why the task starts now")
+	force := fs.Bool("force", false, "enter the fix lane although an open lane task fixes the same cause")
+	if err := parseTaskFlags(fs, args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return cli.Usagef("%s", usage)
+	}
+	c, err := daemonClient(g, "task expedite")
+	if err != nil {
+		return err
+	}
+	ack, err := c.ExpediteTask(ctx, id, *reason, *force)
+	if err != nil {
+		return fmt.Errorf("task expedite %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
 	return nil
@@ -265,6 +294,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
+	force := fs.Bool("force", false, "with --fix-for: enter the fix lane although an open lane task fixes the same cause")
 	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
 	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
 	ms := fs.String("milestone", "", "milestone the task joins")
@@ -273,7 +303,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Replaces: *replaces,
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Force: *force, Replaces: *replaces,
 		Milestone: *ms, Size: *size}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
@@ -292,6 +322,10 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return taskError("task add", err)
 	}
 	out.Println(t.ID)
+	if t.DuplicateOf != "" {
+		out.Println(t.ID + ": " + model.FixMatch{Task: model.TaskID(t.DuplicateOf)}.DuplicateWaiting() +
+			"; --force enters the lane anyway")
+	}
 	return nil
 }
 

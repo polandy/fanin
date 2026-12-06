@@ -159,6 +159,14 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+- One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)
+  and the fix tasks it would create itself (suspect fix, ci-hold fix) with the project's open lane tasks. A match is
+  the same CI cause (check, kind and failing tests), a shared test name (`TestFoo`) or a shared repository file path
+  that the task's text names; a check name alone is no match. The new task then does not take a lane slot: it stays
+  queued, `task list` shows `duplicate of <task>`, the event is `fix_duplicate`, and the open task's worker gets
+  the new text as a note. fanind makes no second fix task for that cause. `task expedite` and `task add --fix-for`
+  print the match; `--force` enters the lane anyway. When the open task merges, its duplicates are cancelled as
+  superseded; when it fails or is cancelled, the oldest duplicate enters the lane.
 - The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
   `--fix-for`). The scheduler never picks a backlog task, it has no waiting reason, and it counts in neither the
   owner counter nor the Now page. `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;

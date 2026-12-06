@@ -62,6 +62,11 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		s.onStuck(ctx, ev.TaskID)
+		if ev.To == model.TaskFailed {
+			return s.settleDuplicates(ctx, p, ev.TaskID, false)
+		}
+	case model.EventFixDuplicate:
+		return s.noteDuplicate(ctx, p, ev)
 	case model.EventTaskCreated:
 		s.onStuck(ctx, ev.TaskID)
 	case model.EventProjectResumed:
@@ -79,8 +84,14 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
 			return err
 		}
+		if err := s.settleDuplicates(ctx, p, ev.TaskID, false); err != nil {
+			return err
+		}
 		return s.fixCancelled(ctx, p, ev.TaskID)
 	case model.EventMerged:
+		if err := s.settleDuplicates(ctx, p, ev.TaskID, true); err != nil {
+			return err
+		}
 		return s.resumeFixWaiters(ctx, ev)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)

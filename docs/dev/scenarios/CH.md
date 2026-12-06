@@ -285,3 +285,19 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the worker as in CH-35 or CH-36 (the standing go stays), and the standing go merges the next green head. The status is success when
   there is no clash.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-38**
+- Given: an open fix-lane task of the project (a ci-hold or suspect fix of fanind, or an owner task) and a second
+  task that enters the lane (`task expedite`, `task add --fix-for`) or that fanind would create (suspect fix, ci-hold
+  fix) for the same cause: the same digest cause key, a shared test name or a shared repository file path, read
+  literally from the task's text (a check name alone is no match).
+- Then: the second task does not enter the lane. It stays queued with `duplicate_of` the open task, a
+  `fix_duplicate` event names both, its waiting reason (kind `duplicate`) says so, and a live worker of the open
+  task gets its text as a note. fanind creates no second task of its own for the cause; the open task is the fix
+  task. `task expedite --force` and `task add --fix-for ... --force` enter the lane anyway. When the open task
+  merges its duplicates are cancelled and superseded by it; when it fails or is cancelled, the oldest duplicate
+  enters the lane and the rest wait behind it. An unreadable lane task or cause is an error: the task is not marked
+  a duplicate and the command reports it.
+- Source: owner addition 2026-12-06. Test: `internal/sched/lane_dedupe_test.go`, `internal/store/fixcause_test.go`,
+  `internal/model/fixcause_test.go`, `internal/api/owner_routes_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES (new).

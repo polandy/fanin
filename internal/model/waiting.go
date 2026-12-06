@@ -19,6 +19,7 @@ const (
 	WaitPredecessor   WaitKind = "predecessor"
 	WaitOwnerQuestion WaitKind = "owner_question"
 	WaitFixLane       WaitKind = "fix_lane"
+	WaitDuplicate     WaitKind = "duplicate"
 )
 
 // waitsForAnswer is the line of a task that waits on an owner question.
@@ -68,6 +69,9 @@ func WaitingOf(t Task, in WaitInput) (Waiting, bool) {
 // ownWaiting is WaitingOf without the predecessors.
 func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 	switch sk, skipped := in.Skips[t.ID]; {
+	case t.DuplicateOf != "":
+		return Waiting{Kind: WaitDuplicate, Short: "duplicate of " + string(t.DuplicateOf),
+			Text: FixMatch{Task: t.DuplicateOf}.DuplicateWaiting()}, true
 	case in.Asked[t.ID]:
 		return Waiting{Kind: WaitOwnerQuestion, Short: waitsForAnswer, Text: waitsForAnswer}, true
 	case in.Paused:
