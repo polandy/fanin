@@ -110,6 +110,8 @@ type mergeEnd struct {
 	head string
 	// clashed are the clashes the merge would land: the worker renumbers and the standing go merges its next green.
 	clashed []clashNote
+	// conflict is a merge the forge refused as not mergeable: a fresh run merges the base in, owner is the detail if the owner is asked (MG-23).
+	conflict bool
 	// owner moves the task to needs_owner with this detail.
 	owner string
 	// merged ends the merged task done with this detail.
@@ -289,6 +291,8 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	switch {
 	case errors.Is(err, forge.ErrMergePolicy):
 		return mergeEnd{policy: true, head: head, owner: owner}
+	case errors.Is(err, forge.ErrNotMergeable):
+		return mergeEnd{conflict: true, owner: owner}
 	case err != nil:
 		return mergeEnd{owner: owner}
 	}
@@ -354,6 +358,9 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.moved:
 		delete(s.goHead, j.run.TaskID)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+	case end.conflict:
+		delete(s.policyRefused, j.run.TaskID)
+		err = s.conflictRun(ctx, j, end.owner)
 	case end.merged != "":
 		delete(s.policyRefused, j.run.TaskID)
 		err = s.mergeDone(ctx, j, end.merged)
