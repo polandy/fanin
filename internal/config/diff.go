@@ -42,6 +42,7 @@ var topLevel = []struct {
 	{"self_deploy", ClassRestart, func(c Config) any { return c.SelfDeploy }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
+	{"stats", ClassLive, func(c Config) any { return c.Stats }},
 	{"telemetry_retention", ClassLive, func(c Config) any { return c.TelemetryRetention }},
 	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
@@ -57,7 +58,7 @@ var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "budgets": ClassLive,
-	"merge": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "auto_answer_grace": ClassLive,
+	"merge": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,

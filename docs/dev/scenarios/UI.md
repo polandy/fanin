@@ -453,3 +453,53 @@
   The render check shoots `hosts` at 1280, 390 and 320 px in light and dark.
 - Source: the owner-approved phone review of 2026-12-02 (M2, E-M7) and the hosts mockup (`#hosts`). Test:
   `scripts/render/hosts.test.js`. Mark: CHANGES (new).
+
+**UI-R08**
+- Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
+  streams only that task's events; on a reconnect `Last-Event-ID` wins over `?after=`. The snapshot carries an `ETag`
+  from a hash of the encoded body (a change without an event, such as drain, changes it), and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
+  one batch each, not per task. JSON is gzipped (never the event stream), embedded static files carry an `ETag` from
+  the build hash and content, and the HTTP server has an `IdleTimeout`. In the browser, `progress` and `token_usage`
+  trigger no snapshot read; a 304 repaints nothing and counts as fresh data (UI-R16); the task page opens its stream
+  once per task after its read, appends events and reads the task again only for a run, question or state change; a
+  dropped task stream shows "reconnecting" and reopens from its cursor; one render shell keeps focus, caret and scroll
+  by key across every repaint.
+- Source: the owner-approved web UI review of 2026-12-02 (C2, A1, C4, C9, C8) and the phone review (M20). Test:
+  `internal/api/event_flow_test.go`, `internal/store/eventflow_test.go`, `cmd/fanind/idle_test.go`,
+  `scripts/render/eventflow.test.js`. Mark: CHANGES (new).
+
+**UI-R20**
+- Stats is a top-level desktop nav entry: Pipeline, Decisions, Stats, Hosts (only with host data), then "Needs you".
+  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/summary` and
+  `breakdown?metric=merged&by=project` for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
+  12h, 24h, 2d, 7d, 30d, default 24h, an unknown one falls back); a range or project click replaces the history entry.
+  Six headline cards (merged PRs, cycle time p50 with p85, first review ready, zero-touch merges, tokens per merged PR
+  with the USD equivalent, slot utilisation) show value, target and status; the throughput card has the total and one
+  row per project with its colour, by count, zero-merge projects last, honouring the filter; the flow card has lead
+  time p50, cycle time p50 and p85 and the service level expectation. A read in flight shows skeletons with
+  `aria-busy`; a range without finished work says "No finished work in this range" and offers 30 days of all
+  projects; an unreadable answer shows its cause and Retry, never numbers. The phone has no Stats tab: Now has a
+  "Today" section above Projects (merged today, median cycle time, tokens with USD, read with `range=today`) that fits
+  one screen at 390x844 and 820x1180 and links "All stats" to `#stats`, a page with a back link to Now and no sideways
+  scroll. Value, label and count text keep a contrast of 4.5 in light and dark. The render check shoots `stats` in
+  light and dark.
+- Source: the owner's task fanin-550 (M10, stats view part 1) and the metrics dashboard mockup. Test:
+  `scripts/render/stats.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR20_FixtureServesStats`).
+  Mark: CHANGES (new).
+
+**UI-R21**
+- Below throughput and flow, the Stats view has five cards: Utilisation (slot utilisation, by host), Quality (first
+  review ready, red CI on PRs, red CI by project), Cost (tokens and tokens per merged PR with USD, tokens by model with
+  USD), Autonomy (zero-touch merges, real owner questions, runs per merged PR) and Health (lag, facts version, one
+  line per gap with its count or "Nothing limits these numbers", coverage below 100%). Breakdown rows sort by value.
+  Every number of the twelve measures links to `#stats/<measure>?range=…&project=…`: on the desktop a drawer
+  (`role="dialog"`, titled with measure and value, focus on the title) lists the tasks of `GET
+  /api/v1/stats/tasks`, worst first, each linking its task page, a row without a task reading "No task", and the sum
+  of tasks and samples; slot utilisation lists its hosts. Escape or Close leave it and focus returns to the opener.
+  Loading sets `aria-busy`, an empty answer says "No task contributed to this number in the range", a failed read
+  shows its cause and Retry. An unknown measure falls back to `#stats`. At 390x844 and 820x1180 the drill-down is a
+  page with "← Stats" and no sideways scroll. Rows, title, values and gap lines keep a contrast of 4.5 in light and
+  dark. The render check shoots `stats-drill` in light and dark.
+- Source: the owner's task fanin-538 (M11, stats view part 2; fanin-285) and the metrics dashboard mockup. Test:
+  `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
+  Mark: CHANGES (new).

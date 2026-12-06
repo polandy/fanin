@@ -88,6 +88,8 @@ type Deps struct {
 	Stats *metrics.Loop
 	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
 	Drain *drain.State
+	// Reap asks for a reaper pass at once (SCENARIOS SW-16); nil has none.
+	Reap *ReapTrigger
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
@@ -148,6 +150,8 @@ type Scheduler struct {
 	closing map[model.RunID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
+	// changed caches the changed files of each PR head (SCENARIOS CH-25).
+	changed map[changedKey][]string
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
 	retryAt time.Time
@@ -171,12 +175,15 @@ type Scheduler struct {
 	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
+	// mergeErr marks a task whose last merge attempt ended in an error; prReading one whose PR the pass reads.
+	mergeErr, prReading map[model.TaskID]bool
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
 	policyRefused map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
+	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	// cutReviews are the review leases with a result file a stop left; hookResults the hook result file of each
 	// task whose merge lease a stop left (SCENARIOS RP-21 to RP-25).
 	cutReviews  []store.Lease
@@ -223,11 +230,12 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[changedKey][]string{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
+		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
@@ -305,12 +313,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.fail(ctx, err)
 		}
 		s.observeGates()
-		if s.d.Beat != nil {
-			s.d.Beat()
-		}
-		if s.d.Waiting != nil {
-			s.d.Waiting()
-		}
+		s.signalIdle()
 		select {
 		case <-ctx.Done():
 			s.unwatchAll()
@@ -318,14 +321,24 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-changed:
 		case <-wake:
 		case <-s.drainStart:
-			s.startDrain(ctx)
+			s.stopAndDrain(ctx)
 		case <-s.drainStop:
-			s.startDrain(ctx)
-			s.drainStop = nil
-			s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
+			s.stopAndDrain(ctx)
+		case <-s.d.Reap.C():
+			s.reconcileAt = time.Time{}
 		case fn := <-s.done:
 			fn(ctx)
 		}
+	}
+}
+
+// beginStop sets the drain deadline once a stop is seen; it runs before the drain_started event is written.
+func (s *Scheduler) beginStop() {
+	select {
+	case <-s.drainStop:
+		s.drainStop = nil
+		s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
+	default:
 	}
 }
 

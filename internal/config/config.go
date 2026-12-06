@@ -111,6 +111,7 @@ type Config struct {
 	Redaction Redaction
 	Models    Models  // Models holds the aliases of the ledger's model names.
 	Prices    []Price // Prices are the dated list prices; none means no USD-eq.
+	Stats     Stats   // Stats are the targets and the regression rule of the stats API.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.
@@ -249,7 +250,9 @@ type Project struct {
 	PostMergeFail string `yaml:"post_merge_fail"`
 	// PostMergeHookTimeout kills a hook past it; the hook then counts as failed (SCENARIOS MG-10).
 	PostMergeHookTimeout Duration `yaml:"post_merge_hook_timeout"`
-	PreGoCheck           string   `yaml:"pre_go_check,omitempty"`
+	// Hook is the post-merge hook's contract block (SCENARIOS MG-21, RP-26).
+	Hook       Hook   `yaml:"hook"`
+	PreGoCheck string `yaml:"pre_go_check,omitempty"`
 	// Verify is the fast tier the fanin_verify tool runs in a run's worktree (SCENARIOS AW-17).
 	Verify []VerifyStep `yaml:"verify,omitempty"`
 	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).

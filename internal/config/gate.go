@@ -1,11 +1,19 @@
 package config
 
+// Hook is a project's hook block with the schema defaults applied.
+type Hook struct {
+	// Retry runs a hook a restart cut off once more with attempt 2; false keeps the unknown-state hold (RP-26).
+	Retry bool `yaml:"retry"`
+}
+
 // Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`
 	LockLease Duration `yaml:"lock_lease"`
 	// Policy is MergePolicyAuto or MergePolicyGo.
 	Policy string `yaml:"policy"`
+	// RetryAttempts bounds the retries of an expired pre-go or merge lease and of a store error in the merge (MG-22).
+	RetryAttempts int `yaml:"retry_attempts"`
 	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).

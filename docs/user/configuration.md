@@ -44,10 +44,25 @@ models:
     opus: claude-opus-5-5
 prices:                             # optional; dated USD per million tokens, for the USD-eq
   - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
+stats:                              # optional; what the stats API judges against, every key optional
+  targets:                          # {min, max} per measure; cycle times as durations
+    cycle_time_p50: {max: 45m}
+    cycle_time_p85: {max: 2h}       # the service level expectation: 85 % of merges within 2 h
+    first_review_ready_ratio: {min: 0.60}
+    zero_touch_ratio: {min: 0.40}
+    tokens_per_merge: {max: 1500000}
+    ci_red_ratio: {max: 0.10}
+    slot_utilisation: {min: 0.35, max: 0.80}
+  regression: {relative: 0.20, min_sample: 20}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 ```
+
+`stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
+defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
+worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
+`min` above its `max` is an error.
 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the
@@ -156,8 +171,23 @@ worktrees under `state/prego/`.
 ### Post-merge hook
 
 While the hook runs, and after it fails, the project is held. A hook fails when it exits non-zero, runs past
-`post_merge_hook_timeout`, or `fanind` stops inside it (the deploy state is then unknown). The hold stays until
+`post_merge_hook_timeout`, or `fanind` stops inside it twice (the deploy state is then unknown). The hold stays until
 `fanin hold lift <id>`; `fanin status` and `fanin overview` show it with the hook's last output line.
+
+The hook gets these variables on top of fanind's environment:
+
+| Variable | Value |
+|---|---|
+| `FANIN_PROJECT` | the project name |
+| `FANIN_PR` | the merged PR number |
+| `FANIN_MERGE_SHA` | the PR head the merge merged |
+| `FANIN_HOOK_RUN_ID` | `<task id>-<merge sha, 7 characters>`, the same for every attempt of one merge |
+| `FANIN_HOOK_ATTEMPT` | `1`, or `2` on the retry after a restart |
+
+Contract: a hook must be safe to run twice for the same `FANIN_HOOK_RUN_ID`. When `fanind` restarts while the hook
+runs, it runs the hook once more with `FANIN_HOOK_ATTEMPT=2` under the same hold; exit 0 lifts the hold, a failure
+keeps it like any failed hook, and a second cut leaves the unknown-state hold. A hook that is not safe to run twice
+sets `hook.retry: false`: a cut then leaves the unknown-state hold at once.
 
 - `post_merge_fail: hold_merges` (the default) holds every further merge of the project; new workers still start.
 - `post_merge_fail: stop_all` also starts no new worker of the project. Running workers go on and their PRs wait
@@ -364,8 +394,10 @@ Settings, in a project file or under `defaults`:
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
+| `hook.retry` | bool | `true` | a `post_merge_hook` a `fanind` restart cut off runs once more with `FANIN_HOOK_ATTEMPT=2`; `false` for a hook that is not safe to run twice (see Post-merge hook) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
+| `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go check or merge and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (title type or scope `release`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
 | `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |

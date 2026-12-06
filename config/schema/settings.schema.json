@@ -94,6 +94,14 @@
         "stop_requires_base": {"description": "a run with an open PR may not stop behind the base: always refuses every behind branch, overlap only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (GD-9)", "enum": ["always", "overlap"], "default": "overlap"},
         "post_merge_fail": {"description": "a failed post_merge_hook holds merges (hold_merges) or also new workers (stop_all) until fanin hold lift (MG-9)", "enum": ["hold_merges", "stop_all"], "default": "hold_merges"},
         "post_merge_hook_timeout": {"description": "a post_merge_hook past this is killed and counts as failed (MG-10)", "$ref": "#/$defs/duration", "default": "30m"},
+        "hook": {
+          "description": "the post-merge hook's contract (MG-21, RP-26)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "retry": {"description": "a hook a fanind restart cut off runs once more with FANIN_HOOK_ATTEMPT=2 and the same FANIN_HOOK_RUN_ID; set false for a hook that is not safe to run twice (RP-26)", "type": "boolean", "default": true}
+          }
+        },
         "verify_timeout": {"description": "a fanin_verify step past this is killed and counts as timed out; a heavy step waits at most this long for the host lease (AW-18, AW-19)", "$ref": "#/$defs/duration", "default": "15m"},
         "push_verify_timeout": {"description": "the push guard hook runs the verify steps before a worker's git push and is killed past this; set it above the whole suite (GD-1)", "$ref": "#/$defs/duration", "default": "45m"},
         "permissions": {
@@ -117,6 +125,7 @@
             "lock_wait": {"description": "a merge waits this long for the project lock, then goes to the owner (MG-2)", "$ref": "#/$defs/duration", "default": "1h"},
             "lock_lease": {"description": "lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3)", "$ref": "#/$defs/duration", "default": "10m"},
             "policy": {"description": "auto merges a green PR; go leaves it ready until the owner's go (MG-12)", "enum": ["auto", "go"], "default": "auto"},
+            "retry_attempts": {"description": "retries, after 1, 2 and 4 min and doubling, of a pre-go check or merge whose lease expired and of a store error in the merge; after the last the owner is asked (MG-22, RP-27)", "type": "integer", "minimum": 0, "maximum": 10, "default": 3},
             "auto_paths": {"description": "under policy go, a PR whose changed files all match these globs merges without the go (MG-12)", "type": "array", "items": {"type": "string"}},
             "trailers": {"description": "Key: Value lines that end every squash commit body (MG-6)", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+: \\S.*$"}},
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}

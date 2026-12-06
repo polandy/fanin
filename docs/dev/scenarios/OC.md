@@ -220,8 +220,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: the review prompt carries the PR title and body read at review time, and a blocker that rests only on that
   text is class `description`; it blocks but never parks the PR. The nudge tells the worker to fix the title or body
   (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
-  on the same head instead of re-reading the PR until it pauses the task.
-- Source: the owner's task 422. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
+  on the same head instead of re-reading the PR until it pauses the task. The fingerprint is stored with the
+  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not.
+- Source: the owner's task 422 and 582. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
 
 **OC-31**
 - Given: a project setting `arbiter` (`recommend` default, or `decide`) and `arbiter_model` (default `opus`).
@@ -273,8 +274,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-38**
 - Given: a review worktree `.claude/worktrees/fanin-review-<n>` that a fanind restart left behind, registered with
   git or as a bare directory.
-- Then: the next review of PR `<n>` removes it (`git worktree remove --force`, the directory, `git worktree prune`)
-  before its `worktree add` and runs as usual, so the gate gets its review and no hold; fanind also sweeps every
-  `fanin-review-*` worktree and prunes once per `loop: fanin` project at start, where a failure only warns.
+- Then: a leftover the reaper knows (registered) is released through its removal function before the next review of
+  PR `<n>` registers its own worktree, so the gate gets its review and no hold; the first reaper pass after the start
+  removes every registered leftover. A directory nothing registered stops the `worktree add` with an error that names
+  `git worktree remove --force`, and a failed release is an error that posts nothing.
 - Source: the same task. Test: `internal/review/leftover_test.go`, `internal/review/leftover_integration_test.go`,
-  `cmd/fanind/review_test.go`. Mark: CHANGES.
+  `internal/worktree/reap_test.go`, `internal/sched/remover_test.go`. Mark: CHANGES.

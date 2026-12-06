@@ -54,8 +54,8 @@ again, no second worker is started, no second run exists.
 - Given: the random-order driver: each step one seeded action (a task added, a worker result of any shape, a new
   head, CI green/red/pending, a review verdict, an owner answer, the clock moved by a multiple of the reconcile
   interval, a fanind restart), then the loop settles; 32 fixed seeds of 200 steps each.
-- Then: the scheduler invariants hold after every step of every seed, except the seeds `knownFailing` lists with a
-  reason; a failure names the seed and prints the step trace, one line per action.
+- Then: the scheduler invariants (WD-8, and after each reconcile pass WD-25) hold after every step of every seed,
+  except the seeds `knownFailing` lists with a reason; a failure names the seed and prints the step trace, one line per action.
 - Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
 
 **RP-9**
@@ -142,10 +142,10 @@ again, no second worker is started, no second run exists.
 
 **RP-22**
 - Given: fanin's review in flight when fanind stops, so no result file exists.
-- Then: the start removes the review's worktree below the clone (as `clearLeftover` does) and runs the review again
+- Then: the start releases the review's worktree through the reaper's removal function (`clearLeftover`'s guard) and runs the review again
   on the same head at once; the task ends with one `review_result` and the PR merges once.
-- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`.
-  Mark: CHANGES (new).
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`,
+  `cmd/fanind/review_test.go`. Mark: CHANGES (new).
 
 **RP-23**
 - Given: the review lease's result file is unreadable or malformed (not JSON, another head or run, an unknown
@@ -164,8 +164,31 @@ again, no second worker is started, no second run exists.
   Mark: CHANGES (new).
 
 **RP-25**
-- Given: the post-merge hook cut off by the stop, so no result file exists (or it is malformed).
+- Given: the post-merge hook cut off by the stop, so no result file exists (or it is malformed), and no retry is
+  due: the project sets `hook.retry: false`, the attempt cut was already the retry, or the merge has no recorded
+  head (RP-26).
 - Then: today's handling stays: `hook_failed`, the running hold kept and the task ends `ERROR #<n>: post-merge hook
   cut off by a fanind restart; the deploy state is unknown; ...`.
 - Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
   Mark: CHANGES (new).
+
+**RP-26**
+- Given: the post-merge hook lease found at start without a result file, `hook.retry` true (the default) and the
+  cut attempt was the first (one `hook_started` since the task's `merged`).
+- Then: the stale merge lock is released and the hook runs once more under the lock with `FANIN_HOOK_ATTEMPT=2`, the
+  same `FANIN_HOOK_RUN_ID` and `FANIN_MERGE_SHA` (MG-21), keeping the running hold. Exit 0 lifts it and ends the task
+  `merged #<n>`; a failed attempt 2 keeps the hold as `failed: <last line>` like any failed hook. A second cut
+  (two `hook_started` without an end) ends in RP-25's unknown-state hold. `hook.retry: false` keeps RP-25 and runs no
+  second attempt.
+- Source: arch review E43. Test: `internal/sched/restart_results_test.go`, `internal/config/config_test.go`.
+  Mark: NEW.
+
+**RP-27**
+- Given: a store error inside a merge, with `merge.retry_attempts` (default 3).
+- Then:
+  - Before the forge merge (lock, re-gate, holds), the merge runs again after a backoff of 1, 2 and 4 min.
+  - After a successful forge merge, only the record (merged event, `post_merge`, hook) is retried; `Merger.Merge`
+    is never called again, so the PR merges once and records one `merged` event.
+  - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
+    `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.

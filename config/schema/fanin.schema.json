@@ -5,6 +5,32 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["listen", "store", "owner_token_env"],
+  "$defs": {
+    "durationTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {"$ref": "settings.schema.json#/$defs/duration"},
+        "max": {"$ref": "settings.schema.json#/$defs/duration"}
+      }
+    },
+    "ratioTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {"type": "number", "minimum": 0, "maximum": 1},
+        "max": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "numberTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {"type": "number", "minimum": 0},
+        "max": {"type": "number", "minimum": 0}
+      }
+    }
+  },
   "properties": {
     "listen": {"description": "host:port of the HTTP API", "type": "string", "minLength": 1},
     "store": {"description": "SQLite file; a relative path is taken from the config directory", "type": "string", "minLength": 1},
@@ -153,6 +179,34 @@
       "description": "how long heartbeats and headless token readings stay before the daily pass rolls them into sums",
       "$ref": "settings.schema.json#/$defs/duration",
       "default": "336h"
+    },
+    "stats": {
+      "description": "targets the stats API judges the measures against, and when a measure counts as regressed",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cycle_time_p50": {"$ref": "#/$defs/durationTarget"},
+            "cycle_time_p85": {"$ref": "#/$defs/durationTarget"},
+            "first_review_ready_ratio": {"$ref": "#/$defs/ratioTarget"},
+            "zero_touch_ratio": {"$ref": "#/$defs/ratioTarget"},
+            "tokens_per_merge": {"$ref": "#/$defs/numberTarget"},
+            "ci_red_ratio": {"$ref": "#/$defs/ratioTarget"},
+            "slot_utilisation": {"$ref": "#/$defs/ratioTarget"}
+          }
+        },
+        "regression": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "relative": {"description": "share a value may get worse than the window before (default 0.2)", "type": "number", "minimum": 0},
+            "min_sample": {"description": "samples a value needs to be judged (default 20)", "type": "integer", "minimum": 0}
+          }
+        }
+      }
     },
     "defaults": {
       "description": "project settings every project file may override",

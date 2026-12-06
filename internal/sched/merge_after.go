@@ -14,13 +14,18 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// afterMerge records the merge, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
+// afterMerge records the merge of head, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
 // whatever the hook does (SCENARIOS MG-4).
-func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) mergeEnd {
+func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
 	detail := MergedDetail + j.ref()
+	j.mergedHead = head
+	var attrs model.Attrs
+	if j.mergedHead != "" {
+		attrs = model.Attrs{model.AttrHead: j.mergedHead}
+	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,
-			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail}); err != nil {
+			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail, Attrs: attrs}); err != nil {
 			return err
 		}
 		if fixFor != "" {
@@ -31,12 +36,12 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) m
 		return tx.SetTaskState(ctx, j.run.TaskID, model.TaskPostMerge, detail)
 	})
 	if err != nil {
-		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err)}
+		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
-			return mergeEnd{err: err}
+			return mergeEnd{err: err, retry: retryNone}
 		}
 	}
 	return s.runHook(ctx, j, lift)
@@ -47,7 +52,8 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 	detail := MergedDetail + j.ref()
 	kind, stopped := hookHold(j.p)
 	err := s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
-		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j)})
+		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j),
+		MergeSHA: j.mergedHead, Attempt: j.hookAttempt, HoldID: j.hookHold})
 	var failed *hook.FailedError
 	switch {
 	case errors.As(err, &failed):
@@ -55,7 +61,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 		note := notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail}
 		s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
 	case err != nil:
-		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err)}
+		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err), retry: retryNone}
 	}
 	return mergeEnd{merged: detail + lift}
 }
@@ -92,7 +98,7 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
-			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.pr)
+			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.run.TaskID, j.pr)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, j.run.ID)

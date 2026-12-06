@@ -4,13 +4,14 @@ import { pipePhone, pipeSplit } from './pipeline-phone.js';
 import { renderDrawer } from './pipeline-drawer.js';
 import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
-import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
+import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
+import { renderShell } from './shell.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
-import { renderTask, tpEntry, tpScroll } from './taskpage.js';
+import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
-import { insightFocus, insightRefocus } from './insight.js';
+import { renderStats } from './stats.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -22,7 +23,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts', 'needs'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
@@ -30,7 +31,7 @@ const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
-const RETRY_MS = [1000, 2000, 5000, 10000];
+export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
 const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
@@ -38,7 +39,7 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', hosts: 'Hosts', needs: 'Needs you' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you' };
 const APP_TITLE = 'fanin';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
@@ -57,6 +58,8 @@ export function snapIndex() {
 }
 // snapShown is the serialized snapshot the view was last painted from; an identical read repaints nothing.
 let snapShown = '';
+// snapTag is the ETag of that snapshot; the next read asks If-None-Match with it.
+let snapTag = '';
 let refreshTimer = null;
 // who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
 let who = null;
@@ -212,7 +215,7 @@ async function signOut() {
 
 // readError reads the daemon's error body {error: {code, message}}; a string error is its message, and a body that is
 // not JSON or has no error falls back to the status line.
-async function readError(resp) {
+export async function readError(resp) {
   let msg = resp.status + ' ' + resp.statusText;
   let code = '';
   try {
@@ -272,9 +275,19 @@ export async function refresh() {
   clearTimeout(retryTimer);
   let next;
   try {
-    const resp = await fetch(API + '/snapshot');
+    const resp = await fetch(API + '/snapshot', snap !== null && snapTag ? { headers: { 'If-None-Match': snapTag } } : {});
     if (resp.status === 401) { await needSignIn(); return; }
+    if (resp.status === 304 && snap !== null) {
+      // Nothing changed since the last read: no render, but the data is fresh.
+      loadFailures = 0;
+      loadNote = '';
+      lastDataAt = Date.now();
+      if (!stream || streamBlind) openStream();
+      paintFresh();
+      return;
+    }
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
+    snapTag = resp.headers.get('ETag') || '';
     next = await resp.json();
   } catch (e) {
     loadFailed(e);
@@ -404,8 +417,8 @@ function openStream() {
     }
   };
   es.onmessage = scheduleRefresh;
-  // The server names each SSE event after its type; listen to every one.
-  for (const type of EVENT_TYPES) es.addEventListener(type, scheduleRefresh);
+  // The server names each SSE event after its type; listen to every one, quiet ones change no snapshot.
+  for (const type of EVENT_TYPES) es.addEventListener(type, QUIET_EVENTS.includes(type) ? () => {} : scheduleRefresh);
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
@@ -414,7 +427,18 @@ export function resync() {
   openStream();
 }
 
-const EVENT_TYPES = [
+// QUIET_EVENTS change nothing the snapshot shows, so they trigger no refresh.
+export const QUIET_EVENTS = ['progress', 'token_usage'];
+
+// streamStatus sets the header word from a stream other than the main one (the task page's).
+export function streamStatus(state) {
+  streamState = state;
+  if (state === 'live') lastDataAt = Date.now();
+  paintFresh();
+}
+
+// EVENT_TYPES lists every event type the server names on the wire.
+export const EVENT_TYPES = [
   'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
   'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
@@ -422,7 +446,7 @@ const EVENT_TYPES = [
   'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'scope_widened', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
-  'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut',
+  'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut', 'breaker_opened', 'merge_retried',
   'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed',
 ];
 
@@ -433,13 +457,20 @@ export function defaultView() {
 
 // viewFor maps a hash to a view: the phone has Now and Projects, the desktop the pipeline; a retired or foreign name lands on the start page.
 function viewFor(h) {
+  h = viewPart(h);
   if (!VIEWS.includes(h)) return defaultView();
   if (pipePhone()) return h === 'pipeline' ? 'projects' : h;
   return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
+// viewPart is the view of a hash; #stats/<measure> is the Stats view with a drill-down.
+const viewPart = (h) => {
+  const path = h.split('?')[0];
+  return path.startsWith('stats/') ? 'stats' : path;
+};
+
 // isKnownRoute is true for a view, a retired view or a task page.
-const isKnownRoute = (h) => VIEWS.includes(h) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
 
 export function route() {
   const h = location.hash.replace(/^#/, '');
@@ -495,18 +526,17 @@ export function render() {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  main.classList.toggle('wide', r.view === 'pipeline');
+  main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
-  document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
-  const focus = focusedField();
-  const strip = insightFocus();
-  main.replaceChildren(...views[r.view](r));
-  insightRefocus(strip);
-  tpScroll(r);
-  renderDrawer();
-  renderNeeds();
-  restoreFocus(focus);
+  for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
+  renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
+    main.replaceChildren(...views[r.view](r));
+    tpScroll(r);
+    renderDrawer();
+    renderNeeds();
+  });
+  tpSettle();
   setFrozen(frozenReason);
 }
 

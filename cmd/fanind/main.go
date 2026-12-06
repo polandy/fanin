@@ -50,6 +50,14 @@ const envShadow = "FANIN_SHADOW"
 // ShutdownGrace is how long open requests get to finish once fanind is stopped.
 const ShutdownGrace = 10 * time.Second
 
+// IdleTimeout is how long a keep-alive connection may wait for its next request; event streams are never idle.
+const IdleTimeout = 2 * time.Minute
+
+// newHTTPServer is the API server: header and idle timeouts, and requests that end with reqCtx.
+func newHTTPServer(h http.Handler, baseContext func(net.Listener) context.Context) *http.Server {
+	return &http.Server{Handler: h, BaseContext: baseContext, ReadHeaderTimeout: ShutdownGrace, IdleTimeout: IdleTimeout}
+}
+
 // The start-up errors.
 var (
 	errUsage        = errors.New("fanind: usage")
@@ -80,6 +88,8 @@ type deps struct {
 	secrets []string
 	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-16 to RP-20).
 	drain *drain.State
+	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
+	reap *sched.ReapTrigger
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -137,6 +147,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	log := cfg.Logger(d.logOut)
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
+	d.reap = sched.NewReapTrigger()
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -233,8 +244,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain,
+		StatsRead: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
+		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -316,8 +327,7 @@ func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.S
 func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger, d deps, drainFirst func()) error {
 	reqCtx, cancelReqs := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelReqs()
-	srv := &http.Server{Handler: h, BaseContext: func(net.Listener) context.Context { return reqCtx },
-		ReadHeaderTimeout: ShutdownGrace}
+	srv := newHTTPServer(h, func(net.Listener) context.Context { return reqCtx })
 	served := make(chan error, 1)
 	safego.Go(ctx, log, func(context.Context) { served <- srv.Serve(ln) })
 	log.Info("fanind: serving", "version", version.String("fanind"), "addr", ln.Addr().String())

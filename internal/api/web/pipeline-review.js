@@ -1,7 +1,8 @@
 import { Pipeline } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { pipeNow, pipeQuestion, pipeReduceMotion, pipeSelect, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
-import { ageText, answerPicks, confirmDisarm, focusedField, restoreFocus } from './confirm.js';
+import { ageText, answerPicks, confirmDisarm } from './confirm.js';
+import { captureState, restoreState } from './shell.js';
 import { actionLabel, actionLift, actionRelease, actionResumeProject } from './actions.js';
 import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, snapIndex, superseded } from './app.js';
 // The "Needs you" page (#needs, docs/dev/mockups/pipeline/concept.md "Review mode"): a routed view that walks every item
@@ -250,7 +251,7 @@ function reviewEnd() {
 function renderReview() {
   const box = document.getElementById('review');
   if (!box) return;
-  const focus = focusedField();
+  const saved = captureState();
   const had = box.contains(document.activeElement) && document.activeElement !== box;
   const { items, idx } = review;
   const end = idx >= items.length;
@@ -272,7 +273,7 @@ function renderReview() {
     step('rnext', '›', 'j', () => reviewGo(idx + 1), end, 'Next'),
     pipePhone() ? el('button', { class: 'rclose', type: 'button', 'aria-label': 'Back to Now', onclick: () => reviewClose() }, '×') : null);
   box.replaceChildren(nav, bar, el('div', { class: 'rbody' }, card));
-  restoreFocus(focus);
+  restoreState(saved, false);
   // On open, and when a repaint took the focused control away, focus moves to the item's heading.
   if (review.fresh || (had && !box.contains(document.activeElement))) {
     review.fresh = false;

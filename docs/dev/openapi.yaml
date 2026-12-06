@@ -51,23 +51,40 @@ paths:
   /api/v1/snapshot:
     get:
       summary: Everything open right now
+      description: >-
+        The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
+        and no body.
       operationId: get_snapshot
       x-fanin-auth: read
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: The ETag of the snapshot the client holds.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
+          headers:
+            ETag:
+              description: Names the snapshot by build and last_seq.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Snapshot'
+        '304':
+          description: The client's snapshot is current; no body.
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/events:
     get:
       summary: Server-sent event stream
       description: >-
-        Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the `after` cursor or
-        the Last-Event-ID header. A replay sends at most `limit` events (default 500, at most 2000). When more are
+        Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the Last-Event-ID
+        header of a reconnect, else the `after` cursor. With `task` only that task's events are sent. A replay sends at most `limit` events (default 500, at most 2000). When more are
         waiting, the stream ends with a `page` event (id and data `EventPage.next`) and closes; reopen with
         `after=<next>`. A replay that fits stays open for new events.
       operationId: get_events
@@ -79,6 +96,12 @@ paths:
           description: Event sequence to read after.
           schema:
             type: integer
+        - name: task
+          in: query
+          required: false
+          description: Task ID; only this task's events are streamed.
+          schema:
+            type: string
         - name: limit
           in: query
           required: false
@@ -245,6 +268,23 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/reap:
+    post:
+      summary: Ask for a reaper pass now
+      description: The scheduler removes the resources of finished tasks and ended runs at the next loop step instead of the next reconcile pass; fanin sweep --now calls it.
+      operationId: post_reap
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks:
     get:
       summary: Open tasks
@@ -318,6 +358,42 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/events:
+    get:
+      summary: Server-sent event stream of one task
+      description: >-
+        The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+      operationId: get_tasks_id_events
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: after
+          in: query
+          required: false
+          description: Event sequence to read after.
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: Events one replay sends before the page event; default 500, at most 2000.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
   /api/v1/tasks/{id}/answer:
     post:
       summary: Answer the open owner question
@@ -2789,7 +2865,7 @@ components:
       type: object
       description: >-
         StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
-      required: [metric, unit, value, previous, samples, coverage, usd_eq, lower_is_better]
+      required: [metric, unit, value, previous, samples, coverage, usd_eq, lower_is_better, target_min, target_max, status, regressed, change]
       properties:
         metric:
           type: string
@@ -2815,11 +2891,54 @@ components:
           description: 'USDEq is the list-price equivalent beside a token measure; null when a row is unpriced or the measure has none.'
         lower_is_better:
           type: boolean
+        target_min:
+          type: number
+          nullable: true
+          description: 'TargetMin and TargetMax are the configured bound; null where a side is open or the measure has no target.'
+        target_max:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+        regressed:
+          type: boolean
+          description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
+        change:
+          type: number
+          nullable: true
+          description: 'Change is (value - previous) / |previous|; null without a comparable previous value.'
+    StatsSLE:
+      type: object
+      description: >-
+        StatsSLE is the service level expectation of cycle time: percentile of the merged tasks merge within
+        target_seconds.
+      required: [percentile, target_seconds, observed_seconds, within_target, samples, met]
+      properties:
+        percentile:
+          type: number
+        target_seconds:
+          type: number
+          nullable: true
+        observed_seconds:
+          type: number
+          nullable: true
+          description: 'ObservedSeconds is the cycle time at percentile over the range; null without samples.'
+        within_target:
+          type: number
+          nullable: true
+          description: 'WithinTarget is the share of merged tasks within the target.'
+        samples:
+          type: integer
+        met:
+          type: boolean
+          nullable: true
+          description: 'Met is null when the target or the observation is unknown.'
     StatsSummary:
       type: object
       description: >-
         StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
-      required: [range, from, to, project, metrics]
+      required: [range, from, to, project, metrics, sle]
       properties:
         range:
           type: string
@@ -2835,6 +2954,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsMetric'
+        sle:
+          $ref: '#/components/schemas/StatsSLE'
     StatsPoint:
       type: object
       description: >-

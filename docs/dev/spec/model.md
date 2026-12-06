@@ -39,7 +39,7 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
 | `queued` | Unclaimed, RetryQueued | `running`, `canceled` |
 | `running` | Claimed + Running | `gating`, `queued`, `needs_owner`, `paused`, `done`, `failed`, `canceled` |
 | `gating` | — **fanin** (forge gates) | `running`, `post_merge`, `done`, `needs_owner`, `paused`, `failed`, `canceled` |
-| `post_merge` | — **fanin** (post-merge hooks) | `done` |
+| `post_merge` | — **fanin** (post-merge hooks) | `done`, `gating`, `needs_owner` |
 | `needs_owner` | — **fanin** | `queued`, `running`, `done`, `canceled` |
 | `paused` | — **fanin** (budget spent) | `queued`, `canceled` |
 | `failed` | Released (error) | `queued`, `canceled` |
@@ -50,6 +50,8 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
 - `gating -> running` is a fix round: CI or review is red and the worker is nudged.
 - `gating -> done` is a merge without a post-merge hook; `post_merge -> done` follows the hook whether it
   passes or fails, since a failed hook leaves a `merge` hold, not a failed task (SCENARIOS MG-4).
+- `post_merge -> gating` is the reconciliation pass finding the PR of a stranded `post_merge` task not merged;
+  `post_merge -> needs_owner` is that repair's bound (SCENARIOS WD-25).
 - Any change not in the table returns an error wrapping `model.ErrTransition`.
 
 ## Run states
@@ -104,7 +106,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the
-  reason as its detail, see [sched](sched.md#reconciliation-wd-8); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
+  reason as its detail, see [sched](sched.md#reconciliation-wd-8); a retried pre-go check or merge logs `merge_retried` (attrs `attempt` and `reason`: `pre_go_lease`, `merge_lease` or `store_error`, MG-22, RP-27); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
   `event_quarantined`, see [sched](sched.md#reactor). A pick the model made because the todo file did not parse logs
   `pick_fallback`, see [headless picker](headless-picker.md#todo-picker).
 

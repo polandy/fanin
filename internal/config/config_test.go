@@ -147,6 +147,12 @@ func TestLoad(t *testing.T) {
 			t.Errorf("worktree_dir = %q and %q, want /work/trees and none", got.WorktreeDir, beta.WorktreeDir)
 		}
 	})
+	t.Run("RP-26_hook_retry_defaults_to_true_and_a_project_opts_out", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "hook:\n  retry: false\n"}))
+		if got, _ := cfg.Project("alpha"); got.Hook.Retry || !beta.Hook.Retry {
+			t.Errorf("hook.retry = %v and beta %v, want false and the default true", got.Hook.Retry, beta.Hook.Retry)
+		}
+	})
 	t.Run("AW-17_verify_steps_and_timeout", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"verify:\n  - name: lint\n    run: make lint\n  - name: test\n    run: make test\n    heavy: true\n"}))
@@ -232,7 +238,7 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, AutoPaths: []string{"docs/", "**/*.md"}}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}
@@ -336,6 +342,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
 			alpha, []string{"/post_merge_hook_timeout"}},
+		{"RP-26_hook_retry_not_a_bool", map[string]string{alpha: alphaYAML + "hook:\n  retry: maybe\n"}, alpha,
+			[]string{"/hook/retry"}},
 		{"MG-12_unknown_merge_policy", map[string]string{alpha: alphaYAML + "merge:\n  policy: later\n"}, alpha,
 			[]string{"/merge/policy"}},
 		{"MG-12_auto_path_outside_the_repo", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [../x]\n"},

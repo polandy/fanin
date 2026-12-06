@@ -24,7 +24,7 @@ const (
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
 	AttrRound = "round"
-	// AttrHead is the PR head commit a review_result is for.
+	// AttrHead is the PR head commit a review_result is for, or the head a merged event merged.
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
@@ -59,6 +59,8 @@ const (
 	AttrFrom = "from"
 	// AttrSinceMergeS is how many seconds a deployed commit took from the merge to the start.
 	AttrSinceMergeS = "since_merge_s"
+	// AttrAttempt is the attempt of a merge_retried, counted from 1.
+	AttrAttempt = "attempt"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -131,6 +133,22 @@ const (
 // AllStallReasons lists every StallReason.
 var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat}
 
+// MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
+type MergeRetryReason string
+
+// The merge retry reasons.
+const (
+	// RetryPreGoLease is a pre-go check that ran past its lease.
+	RetryPreGoLease MergeRetryReason = "pre_go_lease"
+	// RetryMergeLease is a merge that ran past its lease.
+	RetryMergeLease MergeRetryReason = "merge_lease"
+	// RetryStoreError is a store error inside the merge.
+	RetryStoreError MergeRetryReason = "store_error"
+)
+
+// AllMergeRetryReasons lists every MergeRetryReason.
+var AllMergeRetryReasons = []MergeRetryReason{RetryPreGoLease, RetryMergeLease, RetryStoreError}
+
 // RolloverReason says why a run was handed over to a fresh run.
 type RolloverReason string
 
@@ -145,11 +163,13 @@ const (
 	RolloverDiagnosis   RolloverReason = "diagnosis"
 	// RolloverArbiter is a fresh worker after the arbiter ruled on a stuck review (SCENARIOS OC-33).
 	RolloverArbiter RolloverReason = "arbiter"
+	// RolloverLost is a fresh worker after the pass found the run's pane gone (SCENARIOS WD-25).
+	RolloverLost RolloverReason = "lost"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string
@@ -274,8 +294,10 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
 	EventDeployWaiting: {AttrReason: waitSpec},

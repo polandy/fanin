@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
@@ -143,7 +144,13 @@ func TestRestartReviewResult(t *testing.T) {
 // hookCutByStop merges a1, stops fanind while its hook runs and returns the merged run and the merge lease.
 func hookCutByStop(t *testing.T) (*mergeRig, model.Run, store.Lease) {
 	t.Helper()
-	r := newMergeRig(t, mergeConfig())
+	return hookCutByStopWith(t, mergeConfig())
+}
+
+// hookCutByStopWith is hookCutByStop under cfg.
+func hookCutByStopWith(t *testing.T, cfg config.Config) (*mergeRig, model.Run, store.Lease) {
+	t.Helper()
+	r := newMergeRig(t, cfg)
 	r.blockHook()
 	r.start()
 	run := r.ready("a1", prNumber)
@@ -206,7 +213,9 @@ func TestRestartHookResult(t *testing.T) {
 	})
 
 	t.Run("RP-25_a_hook_cut_off_without_a_result_keeps_the_unknown_state_hold", func(t *testing.T) {
-		r, _, l := hookCutByStop(t)
+		cfg := mergeConfig()
+		cfg.Projects[0].Hook.Retry = false
+		r, _, l := hookCutByStopWith(t, cfg)
 		if _, err := os.Stat(l.Result); !os.IsNotExist(err) {
 			t.Fatalf("hook result file stat = %v, want none for a cut-off hook", err)
 		}
@@ -223,6 +232,116 @@ func TestRestartHookResult(t *testing.T) {
 		}
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 			t.Errorf("merges and hooks (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// retryConfig is mergeConfig with hook.retry on, the schema default.
+func retryConfig() config.Config {
+	cfg := mergeConfig()
+	cfg.Projects[0].Hook.Retry = true
+	return cfg
+}
+
+// unblockHook lets the next hook runs end at once.
+func (r *mergeRig) unblockHook() {
+	r.hr.mu.Lock()
+	defer r.hr.mu.Unlock()
+	r.hr.hold = nil
+}
+
+// hookEnv lists the value of key in each hook run.
+func (r *mergeRig) hookEnv(key string) []string {
+	var out []string
+	for _, c := range r.hr.calls() {
+		out = append(out, envOf(c, key))
+	}
+	return out
+}
+
+// see SCENARIOS RP-26, MG-21
+func TestRestartHookRetry(t *testing.T) {
+	t.Run("RP-26_a_cut_hook_runs_once_more_with_attempt_2_and_the_same_run_id", func(t *testing.T) {
+		r, _, _ := hookCutByStopWith(t, retryConfig())
+		r.unblockHook()
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{"a1-abc123", "a1-abc123"}, r.hookEnv(hook.EnvHookRunID)); diff != "" {
+			t.Errorf("hook run ids (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{"1", "2"}, r.hookEnv(hook.EnvHookAttempt)); diff != "" {
+			t.Errorf("hook attempts (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{headFirst, headFirst}, r.hookEnv(hook.EnvMergeSHA)); diff != "" {
+			t.Errorf("hook merge shas (-want +got):\n%s", diff)
+		}
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want the running hold lifted", hs)
+		}
+		if got, want := r.lastDetail("a1"), MergedDetail+"#42"; got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
+		if n := len(r.events("a1", model.EventHookFinished)); n != 1 {
+			t.Errorf("hook_finished events = %d, want 1", n)
+		}
+		if diff := cmp.Diff([]string{merged42, hooked42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges and hooks (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("RP-26_a_second_cut_ends_in_the_unknown_state_hold", func(t *testing.T) {
+		r, _, _ := hookCutByStopWith(t, retryConfig())
+		r.restartWith(func(*fakeRuntime) {})
+		r.await(r.hr.in)
+		r.stop()
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].Reason != hook.RunningReason(prNumber) {
+			t.Fatalf("holds = %+v, want the running hold kept", hs)
+		}
+		want := MergeErrorDetail + "#42: " + HookCutOffLine + "; merging held for all slots until 'fanin hold lift " +
+			hs[0].ID + "'"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
+		if diff := cmp.Diff([]string{"1", "2"}, r.hookEnv(hook.EnvHookAttempt)); diff != "" {
+			t.Errorf("hook attempts (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("RP-26_a_failed_attempt_2_keeps_the_hold_with_its_last_line", func(t *testing.T) {
+		r, _, _ := hookCutByStopWith(t, retryConfig())
+		r.unblockHook()
+		r.hr.set(errMerge)
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].Reason != hook.FailedPrefix+hookLast {
+			t.Fatalf("holds = %+v, want one hold %q", hs, hook.FailedPrefix+hookLast)
+		}
+		want := MergeErrorDetail + "#42: post-merge hook failed: " + hookLast +
+			"; merging held for all slots until 'fanin hold lift " + hs[0].ID + "'"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
+		if diff := cmp.Diff([]string{"1", "2"}, r.hookEnv(hook.EnvHookAttempt)); diff != "" {
+			t.Errorf("hook attempts (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("RP-26_hook_retry_false_keeps_the_hold_and_runs_no_second_attempt", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Hook.Retry = false
+		r, _, _ := hookCutByStopWith(t, cfg)
+		r.unblockHook()
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		if hs := r.holds(); len(hs) != 1 || hs[0].Reason != hook.RunningReason(prNumber) {
+			t.Errorf("holds = %+v, want the running hold kept", hs)
+		}
+		if n := len(r.hr.calls()); n != 1 {
+			t.Errorf("hook runs = %d, want 1", n)
 		}
 	})
 }

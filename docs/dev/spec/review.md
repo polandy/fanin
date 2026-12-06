@@ -38,9 +38,11 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
    Otherwise check for an incremental review (see below), then
    `git -C <dir> worktree add -q --detach <dir>/.claude/worktrees/fanin-review-<n> <head sha>` with
-   `GIT_LFS_SKIP_SMUDGE=1`. A directory already at that path is a restart's leftover: `git worktree remove
-   --force`, delete what is left, `git worktree prune`, then the add (OC-38). `review.Sweep` does the same for every
-   `fanin-review-*` directory once per project at fanind's start. All git goes through `runtime.Runner`.
+   `GIT_LFS_SKIP_SMUDGE=1`. A directory already at that path is a restart's leftover: before registering its own worktree the review
+   releases a registered one through the reaper's removal function (`Events.RemoveResource`, `sched.Remover`;
+   OC-38). A directory nothing registered stops the add with an error naming `git worktree remove --force`. The first
+   reaper pass after fanind's start removes every other registered leftover (SW-15). All git goes through
+   `runtime.Runner`.
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
    sections. The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
@@ -59,7 +61,7 @@ and the new head has no status until it is reviewed again or carries the review 
 
 A run that returns leaves its verdict in `<run dir>/review-<head>.json`, written atomically by the scheduler before
 the loop applies it; the review lease names the file. A fanind stop between the two applies that verdict once at the
-next start. A stop that cut the run off leaves no file: `review.ClearWorktree` removes the worktree with the
+next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
 verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched.md` Activity leases).
 
@@ -194,7 +196,7 @@ attempt as for the findings.
   progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
   PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
-  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger). When every open
+  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open
   blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
   one the review saw, the gate reviews the same head again instead of nudging or pausing (OC-30); an unreadable PR
   is no change.

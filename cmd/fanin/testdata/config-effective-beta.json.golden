@@ -63,6 +63,7 @@
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
     "/settings/gate/github/watch_timeout": "default",
+    "/settings/hook/retry": "default",
     "/settings/host": "projects/beta.yaml:2",
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
@@ -72,6 +73,7 @@
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
     "/settings/merge/policy": "default",
+    "/settings/merge/retry_attempts": "default",
     "/settings/oc_merge": "projects/beta.yaml:6",
     "/settings/path": "projects/beta.yaml:1",
     "/settings/permissions/allow": "default",
@@ -123,6 +125,9 @@
         "watch_timeout": "30m0s"
       }
     },
+    "hook": {
+      "retry": true
+    },
     "host": "host-a",
     "loop": "bash",
     "loop_stall_after": "30m0s",
@@ -132,7 +137,8 @@
     "merge": {
       "lock_lease": "10m0s",
       "lock_wait": "1h0m0s",
-      "policy": "auto"
+      "policy": "auto",
+      "retry_attempts": 3
     },
     "oc_merge": "manual",
     "path": "/path/to/repo",

@@ -11,7 +11,8 @@ import (
 )
 
 // ready records the ready verdict of a PR that waits for the owner's go. With a pre_go_check the check runs first
-// and its output ends the verdict; a failed or missing check asks the owner and never merges (SCENARIOS GT-8, FP-6).
+// and its output ends the verdict; a failed or missing check asks the owner and never merges (SCENARIOS GT-8, FP-6);
+// one past its lease runs again (SCENARIOS MG-22).
 func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error {
 	if p.PreGoCheck == "" {
 		return s.readyVerdict(ctx, p, run, v)
@@ -26,8 +27,9 @@ func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, 
 	}
 	req := hook.PreGoRequest{Project: p.Name, PR: v.PR, Path: p.Path, Base: p.Base, Branch: run.Branch,
 		Command: p.PreGoCheck, Dir: s.d.StateDir}
+	orig := v
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeasePreGo, ref, func(ctx context.Context) error {
-		return s.askLive(ctx, p, run, PreGoFailedDetail+ref+": "+ErrLeaseExpired.Error())
+		return s.preGoExpired(ctx, p, run, orig)
 	})
 	if err != nil {
 		return err
@@ -39,6 +41,7 @@ func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, 
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
 			}
+			s.retryDone(run.TaskID, model.LeasePreGo)
 			switch {
 			case err != nil:
 				err = s.askOwner(ctx, p, run, PreGoFailedDetail+ref+": "+err.Error())

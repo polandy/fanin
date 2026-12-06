@@ -122,8 +122,10 @@ type harness struct {
 	stateDir string
 	// drainSw is the drain switch the scheduler reads; nil never drains.
 	drainSw *drain.State
-	files   RunFiles
-	skills  Provisioner
+	// reap is the trigger of one reaper pass; nil has none.
+	reap   *ReapTrigger
+	files  RunFiles
+	skills Provisioner
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
 	beatFn  func()
 	stats   *metrics.Loop
@@ -148,6 +150,9 @@ type harness struct {
 	// storeOpts are added to each reopen of the store; faults, when set, is the write fault the store's hook injects.
 	storeOpts []store.Option
 	faults    *faultState
+	// passAt is the due time of the next pass at the previous wait; passed says a pass ran since (WD-25).
+	passAt time.Time
+	passed bool
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
@@ -207,7 +212,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
@@ -247,8 +252,8 @@ func (h *harness) settle() {
 	select {
 	case <-h.waiting:
 	case err := <-h.done:
+		h.done <- err // stop reads it in the cleanup; without it that read waits forever
 		if h.faults.exitedOn(err) {
-			h.done <- err
 			h.faults.unwindOnCrash()
 		}
 		h.t.Fatalf("Run returned early: %v", err)

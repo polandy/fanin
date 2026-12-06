@@ -19,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -60,7 +61,13 @@ type Source interface {
 	PausedProjects(ctx context.Context) ([]string, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]store.Lease, error)
+	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
+	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
+	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
+	NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
+	// TaskEventsAfter is EventsAfter for the events of one task.
+	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
 	Changed() <-chan struct{}
@@ -109,6 +116,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
+	StatsTargets func() stats.Targets
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.
@@ -143,6 +152,8 @@ type Config struct {
 	OIDC *OIDC
 	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
 	Drain *drain.State
+	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
+	Reap Reaper
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -250,7 +261,7 @@ func New(cfg Config) (http.Handler, error) {
 		}
 		mux.Handle(rt.Pattern, h)
 	}
-	return securityHeaders(mux), nil
+	return securityHeaders(gzipJSON(mux)), nil
 }
 
 // isCommand reports whether the pattern's method changes state; a pattern without a method serves every method.
@@ -317,6 +328,9 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
 }
+
+// Reaper asks for one reaper pass now; *sched.ReapTrigger is the real one.
+type Reaper interface{ Request() }
 
 // writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
 func writeDraining(w http.ResponseWriter) {

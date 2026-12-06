@@ -37,6 +37,7 @@ settings:
     lock_wait: 1h0m0s # default
     lock_lease: 10m0s # default
     policy: auto # default
+    retry_attempts: 3 # default
   stall_after: 15m0s # default
   worker_timeout: 45m0s # default
   worker_max_wall: 1h30m0s # default
@@ -62,6 +63,8 @@ settings:
   stop_requires_base: overlap # default
   post_merge_fail: hold_merges # default
   post_merge_hook_timeout: 30m0s # default
+  hook:
+    retry: true # default
   verify: # projects/alpha.yaml:11
     - name: lint
       run: make lint

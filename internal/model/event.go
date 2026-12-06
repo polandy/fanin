@@ -46,6 +46,9 @@ const (
 	EventScopeWidened   EventType = "scope_widened"
 	EventGateRetried    EventType = "gate_retried"
 	EventTaskMarkedDone EventType = "task_marked_done"
+	// EventBreakerOpened records the red-cause breaker: a diagnosis run or a pause for a cause that came back
+	// (SCENARIOS GH-33).
+	EventBreakerOpened EventType = "breaker_opened"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
 	EventAutoAnswered   EventType = "auto_answered"
@@ -98,6 +101,9 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
+	// (SCENARIOS MG-22, RP-27).
+	EventMergeRetried EventType = "merge_retried"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -141,7 +147,8 @@ var AllEventTypes = []EventType{
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
-	EventDrainStarted, EventActivityCut, EventDeployWaiting, EventDeployStarted, EventDeployFailed, EventDeployed,
+	EventDrainStarted, EventActivityCut, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
+	EventDeployStarted, EventDeployFailed, EventDeployed,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

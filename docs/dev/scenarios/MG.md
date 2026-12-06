@@ -55,7 +55,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
 
 **MG-7**
-- After a merge: delete the remote branch, worktree and local branch, and prune.
+- After a merge: delete the remote branch on the forge, release the task's worktree and local branch through the
+  reaper's removal function, and prune the remote refs.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
 - Then close the pane (never the tab). The bash tab title restore is not carried over.
@@ -251,3 +252,24 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: arch review E05. Test: `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
   `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/sched/shape_pr_test.go`.
   Mark: NEW.
+
+**MG-21**
+- Given: a post-merge hook run after a merge.
+- Then: the hook's environment carries `FANIN_PROJECT`, `FANIN_PR`, `FANIN_MERGE_SHA` (the merged PR head),
+  `FANIN_HOOK_RUN_ID` (`<task id>-<merge sha short>`, the same for every attempt of that merge) and
+  `FANIN_HOOK_ATTEMPT` (`1`, or `2` on the retry after a restart, RP-26). A hook must be safe to run twice for the
+  same `FANIN_HOOK_RUN_ID`; a project whose hook is not opts out with `hook.retry: false`. A retry reuses the running
+  hold of the cut attempt.
+- Source: arch review E43. Test: `internal/hook/hook_test.go`, `internal/sched/merge_serial_test.go`,
+  `internal/sched/restart_results_test.go`. Mark: NEW.
+
+**MG-22**
+- Given: a merge or a pre-go check whose activity lease expired (WD-9), with `merge.retry_attempts` (default 3).
+- Then:
+  - The step starts again after a backoff of 1, 2 and 4 min; each retry is a `merge_retried` event with
+    `attempt` and `reason` (`merge_lease`, `pre_go_lease`) and counts in `fanin_merge_retries_total{reason}`.
+  - A merge retry reads the PR first: merged records the merge once (no second forge merge, no question); open
+    merges it; unreadable goes to the owner as `ERROR #<n>: merge state unreadable ...`, never a verdict.
+  - A pre-go retry runs the check again; the standing go merges on its ready verdict.
+  - Only the expiry after the last retry asks the owner, once, as WD-9 does.
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.

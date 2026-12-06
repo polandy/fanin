@@ -1,13 +1,16 @@
 package sched
 
 import (
+	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // testDrainTimeout bounds the drain of the tests well below every lease term, so no lease expires first.
@@ -173,4 +176,35 @@ func TestDrainDeadlineCuts(t *testing.T) {
 			t.Error("a cut review posted")
 		}
 	})
+}
+
+// see SCENARIOS RP-18
+func TestDrainDeadlineBeforeStart(t *testing.T) {
+	for i := range 20 {
+		t.Run(fmt.Sprintf("RP-18_the_deadline_is_set_before_drain_started_%d", i), func(t *testing.T) {
+			r := newMergeRig(t, mergeConfig())
+			var armed, early atomic.Bool
+			r.storeOpts = []store.Option{store.WithWriteHook(func(_ int, op string) error {
+				if armed.Load() && strings.Contains(op, string(model.EventDrainStarted)) {
+					early.Store(!r.s.drainUntil.IsZero())
+				}
+				return nil
+			})}
+			r.reopen()
+			r.drainSw = drain.New()
+			r.drainSw.Stop()
+			armed.Store(true)
+			r.start()
+			// The stop ends the loop on its own; loopEnded waits for that instead of racing the exit.
+			if err := r.loopEnded(); err != nil {
+				t.Fatalf("Run after the stop = %v, want nil", err)
+			}
+			if n := len(r.daemonEvents(model.EventDrainStarted)); n != 1 {
+				t.Fatalf("drain_started events = %d, want 1", n)
+			}
+			if !early.Load() {
+				t.Fatal("drain_started was written before the drain deadline was set")
+			}
+		})
+	}
 }

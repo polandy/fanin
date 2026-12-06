@@ -22,6 +22,10 @@ const (
 	ReconcileNoGate        = "gate wait without a gate read: gate read again"
 	ReconcileNoQuestion    = "stopped task without an owner question: owner asked"
 	ReconcileStaleQuestion = "owner question no longer needed: closed"
+	// The three states without a driver the pass drives on (SCENARIOS WD-25).
+	ReconcileNoRun      = "running task without a live run: handed over"
+	ReconcilePostMerge  = "post_merge task without its merge: PR read again"
+	ReconcileMergeError = "gating task idle after a merge error: gate read again"
 	// The late results of a handed-over run (SCENARIOS WD-10); the run id and result kind follow.
 	ReconcileLateAdopted    = "late result adopted: "
 	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
@@ -34,6 +38,7 @@ const (
 const (
 	reconcileAskFailed   = "sched: reconcile: cannot ask the owner about a stuck task; the next pass asks again"
 	reconcileCloseFailed = "sched: reconcile: cannot close a stale stuck question; the next pass tries again"
+	reconcilePRUnread    = "sched: reconcile: cannot read the PR of a post_merge task; the next pass reads again"
 )
 
 // runTimers are the timers a working run of a running task needs.
@@ -94,6 +99,11 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 		if !open[id] {
 			delete(s.repairs, id)
 			delete(s.quiet, id)
+		}
+	}
+	for id := range s.mergeErr {
+		if !open[id] {
+			delete(s.mergeErr, id)
 		}
 	}
 	for id, timers := range pr.timers {
@@ -170,6 +180,9 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 			pr.leased[l.TaskID] = true
 		}
 	}
+	for k := range s.retries.pending {
+		pr.leased[k.id] = true
+	}
 	if s.d.Owner != nil {
 		if pr.questions, err = s.d.Store.OpenQuestions(ctx); err != nil {
 			return pr, fmt.Errorf("sched: reconcile: read the open questions: %w", err)
@@ -190,6 +203,10 @@ type gaps struct {
 	noGate    bool
 	// unasked marks a stopped or queued task without an open question; the owner decides whether it is stuck.
 	unasked bool
+	// noRun, postMerge and mergeErr are the three gaps of SCENARIOS WD-25.
+	noRun     bool
+	postMerge bool
+	mergeErr  bool
 }
 
 // gapsOf derives from task t's runs, its armed timers, whether it has an open question and whether a live lease
@@ -216,6 +233,10 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 		g.missing = missingRunTimers(t, g.run, kept)
 	}
 	g.noGate = s.gateStranded(t, kept, leased)
+	_, picking := s.picking[t.ID]
+	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
+	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
+	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
@@ -240,7 +261,7 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)
-	if g.unwatched || g.noGate || len(g.missing) > 0 {
+	if g.unwatched || g.noGate || len(g.missing) > 0 || g.noRun || g.postMerge || g.mergeErr {
 		s.driverless++
 	}
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
@@ -281,6 +302,14 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 			return err
 		})
 	}
+	switch {
+	case g.noRun:
+		return s.driveNoRun(ctx, p, t, runs, g.run)
+	case g.postMerge:
+		return s.drivePostMerge(ctx, p, t, runs)
+	case g.mergeErr:
+		return s.driveMergeError(ctx, p, t, runs)
+	}
 	if s.d.Owner == nil || !g.unasked {
 		return nil
 	}
@@ -307,18 +336,6 @@ func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []strin
 		}
 	}
 	return missing
-}
-
-// gateStranded reports whether gating task t waits on a gate that nothing reads again: no turn, held merge or
-// leased work (a check, merge or review) runs and no gate timer is armed.
-func (s *Scheduler) gateStranded(t model.Task, timers []store.Timer, leased bool) bool {
-	if _, waits := s.gates[t.ID]; !waits || t.State != model.TaskGating {
-		return false
-	}
-	if _, held := s.held[t.ID]; held || s.busy[t.ID] != turnIdle || leased {
-		return false
-	}
-	return !slices.ContainsFunc(timers, func(tm store.Timer) bool { return gateTimer(tm.Kind) })
 }
 
 // disarmStale disarms timers, each with a reconciled event that names its kind.
@@ -375,13 +392,4 @@ func (s *Scheduler) recordReconciled(ctx context.Context, p config.Project, id m
 	}
 	s.logFor(p.Name, id, run).InfoContext(ctx, "sched: reconciled", "reason", reason)
 	return nil
-}
-
-// reconcileBy has the reconciliation pass run no later than at and returns at, so the retry of a failed step repairs
-// the gap the failure left (SCENARIOS RP-15).
-func (s *Scheduler) reconcileBy(at time.Time) time.Time {
-	if at.Before(s.reconcileAt) {
-		s.reconcileAt = at
-	}
-	return at
 }

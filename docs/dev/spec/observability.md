@@ -19,10 +19,11 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_merges_total` | counter | `project` | `merged` events |
 | `fanin_reconcile_repairs_total` | counter | `project` | `reconciled` events (OB-11) |
 | `fanin_reconcile_loops_total` | counter | `reason` | repairs that kept failing and went to the owner; restarts at 0 with the daemon (WD-16) |
+| `fanin_merge_retries_total` | counter | `reason` | retries of a pre-go check or merge (`pre_go_lease`, `merge_lease`, `store_error`); restarts at 0 with the daemon (MG-22, RP-27) |
 | `fanin_resources_open` | gauge | `kind` | registered resources not yet released, summed over projects, every kind listed (SW-6) |
 | `fanin_pick_fallbacks_total` | counter | `project` | `pick_fallback` events (PK-11) |
 | `fanin_late_reports_total` | counter | `project` | `late_result` events (OB-11) |
-| `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate); 0 until the first pass (OB-11) |
+| `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate, running without a live run, `post_merge` without its merge, gating idle after a merge error); 0 until the first pass (OB-11) |
 | `fanin_nudges_avoided_total` | counter | | nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent; counted in the process, so it restarts at 0 (OB-11) |
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |

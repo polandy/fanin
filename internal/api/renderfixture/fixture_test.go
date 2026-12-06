@@ -438,3 +438,70 @@ func TestUIR12_LargeFixtureLoads(t *testing.T) {
 		t.Errorf("open tasks of harbor = %d, want at least 120", open["harbor"])
 	}
 }
+
+// see SCENARIOS UI-R20: the fixture serves the stats routes from its stats rows, narrowed to the asked window.
+func TestUIR20_FixtureServesStats(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	merged := func(rng string) float64 {
+		t.Helper()
+		var s wire.StatsSummary
+		if code := get(t, srv, "/api/v1/stats/summary?range="+rng, &s); code != http.StatusOK {
+			t.Fatalf("summary %s status = %d, want 200", rng, code)
+		}
+		for _, m := range s.Metrics {
+			if m.Metric == "merged" && m.Value != nil {
+				return *m.Value
+			}
+		}
+		t.Fatalf("summary %s has no merged value: %+v", rng, s.Metrics)
+		return 0
+	}
+	if day, hour, month := merged("24h"), merged("1h"), merged("30d"); hour >= day || day >= month || hour == 0 {
+		t.Errorf("merged 1h/24h/30d = %v/%v/%v, want 0 < 1h < 24h < 30d", hour, day, month)
+	}
+	var b wire.StatsBreakdown
+	if code := get(t, srv, "/api/v1/stats/breakdown?metric=merged&by=project&range=24h", &b); code != http.StatusOK {
+		t.Fatalf("breakdown status = %d, want 200", code)
+	}
+	if len(b.Groups) < 2 || len(b.Groups) >= len(fx.Projects) {
+		t.Errorf("breakdown groups = %+v, want at least 2 projects and one without a merge", b.Groups)
+	}
+}
+
+func TestUIR21_FixtureServesDrill(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	var tasks wire.StatsTasks
+	if code := get(t, srv, "/api/v1/stats/tasks?metric=cycle_time_p50&range=24h", &tasks); code != http.StatusOK {
+		t.Fatalf("tasks status = %d, want 200", code)
+	}
+	if len(tasks.Tasks) == 0 {
+		t.Errorf("tasks for cycle_time_p50 = none, want the drill-down rows of the shot")
+	}
+	for _, q := range []string{"metric=slot_utilisation&by=host", "metric=tokens&by=model", "metric=ci_red_ratio&by=project"} {
+		var b wire.StatsBreakdown
+		if code := get(t, srv, "/api/v1/stats/breakdown?"+q+"&range=24h", &b); code != http.StatusOK {
+			t.Fatalf("breakdown %s status = %d, want 200", q, code)
+		}
+		if len(b.Groups) == 0 {
+			t.Errorf("breakdown %s has no groups, want at least one for the cards", q)
+		}
+	}
+	var health wire.StatsHealth
+	if code := get(t, srv, "/api/v1/stats/health", &health); code != http.StatusOK {
+		t.Fatalf("health status = %d, want 200", code)
+	}
+}

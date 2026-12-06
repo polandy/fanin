@@ -29,6 +29,9 @@ func (t tree) checkRefs(c Config) error {
 	if err := t.checkOIDC(c.OIDC); err != nil {
 		return err
 	}
+	if err := t.checkStats(c); err != nil {
+		return err
+	}
 	if err := t.checkCost(c); err != nil {
 		return err
 	}

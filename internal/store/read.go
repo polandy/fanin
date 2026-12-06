@@ -182,6 +182,47 @@ func (s *Store) Events(ctx context.Context, task model.TaskID) ([]model.Event, e
 	return scanAll(rows, scanEvent)
 }
 
+// TaskEventsAfter returns up to limit events of task with a sequence number above seq, in append order.
+func (s *Store) TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE task_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
+		string(task), seq, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: read events of task %q after %d: %w", task, seq, err)
+	}
+	return scanAll(rows, scanEvent)
+}
+
+// taskMarks is the placeholders and arguments of an IN list over ids.
+func taskMarks(ids []model.TaskID) (string, []any) {
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		args = append(args, string(id))
+	}
+	return strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", "), args
+}
+
+// RunsOf returns the runs of every task in ids by number, grouped by task, in one read; a task without runs is absent.
+func (s *Store) RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error) {
+	out := map[model.TaskID][]model.Run{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	marks, args := taskMarks(ids)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE task_id IN (`+marks+`) ORDER BY task_id, number`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: read runs of %d tasks: %w", len(ids), err)
+	}
+	runs, err := scanAll(rows, scanRun)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range runs {
+		out[r.TaskID] = append(out[r.TaskID], r)
+	}
+	return out, nil
+}
+
 // OpenTasks returns every task that is not in a terminal state, oldest first; a restart resumes these.
 func (s *Store) OpenTasks(ctx context.Context) ([]model.Task, error) {
 	var terminal []any

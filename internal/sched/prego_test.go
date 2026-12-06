@@ -37,14 +37,15 @@ type preGoRunner struct {
 func (f *preGoRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, cmd.Argv)
+	block := f.block
 	f.mu.Unlock()
 	if cmd.Argv[0] != "sh" {
 		return runtime.Result{}, nil
 	}
-	if f.block != nil {
+	if block != nil {
 		f.in <- struct{}{}
 		select {
-		case <-f.block:
+		case <-block:
 		case <-ctx.Done():
 			return runtime.Result{}, ctx.Err()
 		}
@@ -53,6 +54,13 @@ func (f *preGoRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result,
 		return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 1, StderrTail: f.err.Error()}
 	}
 	return runtime.Result{Stdout: []byte(f.out)}, nil
+}
+
+// unblock lets every later check return at once.
+func (f *preGoRunner) unblock() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.block = nil
 }
 
 func (f *preGoRunner) argvs() []string {
@@ -68,7 +76,12 @@ func (f *preGoRunner) argvs() []string {
 // preGoRig is a Gitea green-code PR rig whose project runs preGoCmd before the go.
 func preGoRig(t *testing.T, fr *preGoRunner) *mergeRig {
 	t.Helper()
-	cfg := mergeConfig()
+	return preGoRigWith(t, fr, mergeConfig())
+}
+
+// preGoRigWith is preGoRig on cfg.
+func preGoRigWith(t *testing.T, fr *preGoRunner, cfg config.Config) *mergeRig {
+	t.Helper()
 	cfg.Projects[0].PreGoCheck = preGoCmd
 	cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 1, MaxPolls: 2}
 	r := prRig(t, cfg)
