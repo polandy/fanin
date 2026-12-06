@@ -61,7 +61,13 @@ type Source interface {
 	PausedProjects(ctx context.Context) ([]string, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]store.Lease, error)
+	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
+	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
+	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
+	NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
+	// TaskEventsAfter is EventsAfter for the events of one task.
+	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
 	Changed() <-chan struct{}
@@ -253,7 +259,7 @@ func New(cfg Config) (http.Handler, error) {
 		}
 		mux.Handle(rt.Pattern, h)
 	}
-	return securityHeaders(mux), nil
+	return securityHeaders(gzipJSON(mux)), nil
 }
 
 // isCommand reports whether the pattern's method changes state; a pattern without a method serves every method.
