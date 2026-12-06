@@ -2,8 +2,10 @@ package review
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -119,6 +121,16 @@ func Preamble(body string) string {
 		return strings.TrimSpace(body[:at])
 	}
 	return ""
+}
+
+// ReviewPreambleDropped is logged when a review comment had text before its header and the review starts at the header.
+const ReviewPreambleDropped = "review: text before the ## " + CommentMark + " header dropped"
+
+func logPreamble(ctx context.Context, req Request, body string) {
+	if pre := Preamble(body); pre != "" {
+		slog.WarnContext(ctx, ReviewPreambleDropped, "task_id", req.TaskID, "run_id", req.RunID, "pr", req.Number,
+			"dropped", oneLine(pre, TextLimit))
+	}
 }
 
 func bare(s string) string { return strings.TrimLeft(s, headerLeadChars) }

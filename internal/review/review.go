@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -65,9 +64,6 @@ var (
 	// ErrSudoPassword is a run that stopped at a sudo password prompt.
 	ErrSudoPassword = errors.New("review: the run asked for a sudo password")
 )
-
-// ReviewPreambleDropped is logged when a review comment had text before its header and the review starts at the header.
-const ReviewPreambleDropped = "review: text before the ## " + CommentMark + " header dropped"
 
 var (
 	shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
@@ -319,10 +315,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
-			if pre := Preamble(c.Body); pre != "" {
-				slog.WarnContext(ctx, ReviewPreambleDropped, "task_id", req.TaskID, "run_id", req.RunID,
-					"pr", req.Number, "dropped", oneLine(pre, TextLimit))
-			}
+			logPreamble(ctx, req, c.Body)
 			res.Findings, err = ParseFindings(c.Body)
 		}
 		if err == nil {
