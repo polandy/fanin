@@ -81,7 +81,7 @@ cannot prove. Days are UTC; the chosen zone is applied by the reader.
 
 ## Stats API (metrics M07)
 
-Five owner-read routes answer the dashboard: `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
+Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
 `health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d` and `30d` are rolling
 windows `(from, now]`; `today` starts at 00:00 UTC and an empty range is `7d`. The half-open window counts a fact at
 the boundary once: at `from` in the window before, at now in this one. Series buckets are UTC hours up to `2d` and

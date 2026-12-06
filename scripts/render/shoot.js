@@ -26,6 +26,8 @@ const VIEWS = [
   { name: 'decisions', hash: '#decisions' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
   { name: 'hosts', hash: '#hosts' },
+  // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
+  { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },
   // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.
   { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1280'], check: checkPipeline },
   { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', viewports: PHONE_VIEWPORTS, check: checkPipelinePhone },
@@ -212,8 +214,9 @@ async function main(argv) {
         const url = `${v.fixture === 'large' ? largeBase : base}/ui/${v.hash}`;
         const { width, height } = vp;
         await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
-        if (!compare.has(v.name) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
-        await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark' }, `${v.name} dark at ${vp.name}`);
+        if (!(compare.has(v.name) || v.dark) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
+        await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark', ready: v.ready }, `${v.name} dark at ${vp.name}`);
+        if (!compare.has(v.name)) continue;
         await shoot(`mock-${v.name}-${vp.name}.png`, { url: pathToFileURL(mock).href + v.hash, width, height }, `mock ${v.name} at ${vp.name}`);
       }
     }
