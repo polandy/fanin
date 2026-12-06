@@ -486,3 +486,20 @@
 - Source: the owner's task fanin-550 (M10, stats view part 1) and the metrics dashboard mockup. Test:
   `scripts/render/stats.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR20_FixtureServesStats`).
   Mark: CHANGES (new).
+
+**UI-R21**
+- Below throughput and flow, the Stats view has five cards: Utilisation (slot utilisation, by host), Quality (first
+  review ready, red CI on PRs, red CI by project), Cost (tokens and tokens per merged PR with USD, tokens by model with
+  USD), Autonomy (zero-touch merges, real owner questions, runs per merged PR) and Health (lag, facts version, one
+  line per gap with its count or "Nothing limits these numbers", coverage below 100%). Breakdown rows sort by value.
+  Every number of the twelve measures links to `#stats/<measure>?range=…&project=…`: on the desktop a drawer
+  (`role="dialog"`, titled with measure and value, focus on the title) lists the tasks of `GET
+  /api/v1/stats/tasks`, worst first, each linking its task page, a row without a task reading "No task", and the sum
+  of tasks and samples; slot utilisation lists its hosts. Escape or Close leave it and focus returns to the opener.
+  Loading sets `aria-busy`, an empty answer says "No task contributed to this number in the range", a failed read
+  shows its cause and Retry. An unknown measure falls back to `#stats`. At 390x844 and 820x1180 the drill-down is a
+  page with "← Stats" and no sideways scroll. Rows, title, values and gap lines keep a contrast of 4.5 in light and
+  dark. The render check shoots `stats-drill` in light and dark.
+- Source: the owner's task fanin-538 (M11, stats view part 2; fanin-285) and the metrics dashboard mockup. Test:
+  `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
+  Mark: CHANGES (new).

@@ -1,7 +1,8 @@
 import { pipePhone } from './pipeline-phone.js';
 import { API, el, needSignIn, readError, render, snap } from './app.js';
-// The Stats view (docs/dev/spec/ui.md "Stats", SCENARIOS UI-R20): headline, range and project, throughput and flow, read
-// from GET /api/v1/stats; the phone's Today section on Now reads the same summary for today.
+// The Stats view (docs/dev/spec/ui.md "Stats", SCENARIOS UI-R20, UI-R21): headline, range and project, throughput, flow,
+// utilisation, quality, cost, autonomy and health, and the drill-down behind each number, read from GET /api/v1/stats;
+// the phone's Today section on Now reads the same summary for today.
 
 export const STATS_RANGES = ['1h', '12h', '24h', '2d', '7d', '30d'];
 export const STATS_DEFAULT_RANGE = '24h';
@@ -31,6 +32,26 @@ const STATS_KPIS = [
   { metric: 'slot_utilisation', label: 'Slot utilisation', sub: () => 'busy share of the worker slots' },
 ];
 
+// STATS_LABEL names each measure on a card and in its drill-down.
+const STATS_LABEL = {
+  merged: 'Merged PRs', cycle_time_p50: 'Cycle time p50', cycle_time_p85: 'Cycle time p85', lead_time_p50: 'Lead time p50',
+  first_review_ready_ratio: 'First review ready', zero_touch_ratio: 'Zero-touch merges', runs_per_merge: 'Runs per merged PR',
+  tokens_per_merge: 'Tokens per merged PR', tokens: 'Tokens', real_questions: 'Real owner questions', ci_red_ratio: 'Red CI on PRs',
+  slot_utilisation: 'Slot utilisation',
+};
+// STATS_HOST_DRILL is the one measure whose drill-down lists hosts, not tasks.
+const STATS_HOST_DRILL = 'slot_utilisation';
+
+// STATS_GAP_WORDS says what each health gap means; its count leads the line.
+const STATS_GAP_WORDS = {
+  stale_facts: ['task fact comes from an older fanind and is due for a rebuild', 'task facts come from an older fanind and are due for a rebuild'],
+  events_behind: ['event is not in the stats yet', 'events are not in the stats yet'],
+  legacy_facts: ['task predates the facts and misses some fields', 'tasks predate the facts and miss some fields'],
+  unpriced_tokens: ['token row has no list price, so the USD figure is low', 'token rows have no list price, so the USD figure is low'],
+  no_capacity: ['host hour had no slot capacity', 'host hours had no slot capacity'],
+};
+const counted = (n, [one, many]) => n + ' ' + (n === 1 ? one : many);
+
 // STATS_STATUS_WORD names each target status beside its dot.
 const STATS_STATUS_WORD = { ok: 'on target', missed: 'target missed', regressed: 'worse than before', too_little_data: 'too little data' };
 
@@ -40,8 +61,14 @@ const STATS_FLOW = [
   ['cycle_time_p85', 'Cycle time p85', '85% of merges were this fast'],
 ];
 
-// statsCache holds the read per range and project: {at, loading, data, error}.
+// statsCache holds the read per range and project: {at, loading, data, error}; drillCache the drill-down per measure too.
 const statsCache = new Map();
+const drillCache = new Map();
+// drillFrom is the hash a link of this page opened the drill-down from; closing goes back there when it is the view.
+let drillFrom = null;
+// drillShown is the drill-down on screen, drillReturn the measure whose link gets focus once it closes.
+let drillShown = null;
+let drillReturn = null;
 
 class StatsReadError extends Error {}
 
@@ -63,20 +90,20 @@ async function statsRead(route, params) {
 
 const rangeParams = (range, project) => (project ? { range, project } : { range });
 
-// statsLoad answers the cached read of range and project and starts a new one when there is none or it is old;
-// withBreakdown adds the merged PRs by project. A finished read paints again.
-function statsLoad(range, project, withBreakdown) {
-  const key = range + '\u0000' + project + '\u0000' + withBreakdown;
-  const c = statsCache.get(key);
+// STATS_BREAKDOWNS are the splits the full view reads beside the summary: the name in the answer, metric and by.
+const STATS_BREAKDOWNS = [
+  ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'], ['breakdown', 'merged', 'project'],
+];
+
+// cachedRead answers the cached read of key from cache and starts read() when there is none or it is old; the old
+// answer stays while a newer read runs, a failure clears it. A finished read paints again.
+function cachedRead(cache, key, read) {
+  const c = cache.get(key);
   if (c && (c.loading || Date.now() - c.at < STATS_TTL_MS)) return c;
   const entry = { at: Date.now(), loading: true, data: c && !c.error ? c.data : null, error: null };
-  statsCache.set(key, entry);
-  const p = rangeParams(range, project);
-  Promise.all([
-    statsRead('summary', p),
-    withBreakdown ? statsRead('breakdown', { metric: 'merged', by: 'project', ...p }) : null,
-  ]).then(([summary, breakdown]) => {
-    entry.data = { summary, breakdown };
+  cache.set(key, entry);
+  read().then((data) => {
+    entry.data = data;
   }, (e) => {
     entry.data = null;
     entry.error = e instanceof StatsReadError ? e.message : 'The stats could not be read: ' + e.message;
@@ -88,9 +115,31 @@ function statsLoad(range, project, withBreakdown) {
   return entry;
 }
 
+// statsLoad reads the summary of range and project; full adds the breakdowns and the health of the full view.
+function statsLoad(range, project, full) {
+  const p = rangeParams(range, project);
+  return cachedRead(statsCache, range + '\u0000' + project + '\u0000' + full, async () => {
+    const [summary, health, ...splits] = await Promise.all([
+      statsRead('summary', p),
+      full ? statsRead('health', p) : null,
+      ...(full ? STATS_BREAKDOWNS : []).map(([, metric, by]) => statsRead('breakdown', { metric, by, ...p })),
+    ]);
+    return { summary, health, ...Object.fromEntries(splits.map((b, i) => [STATS_BREAKDOWNS[i][0], b])) };
+  });
+}
+
+// drillLoad reads what a measure was computed from: the tasks, or the hosts for slot utilisation.
+function drillLoad(metric, range, project) {
+  const p = rangeParams(range, project);
+  return cachedRead(drillCache, metric + '\u0000' + range + '\u0000' + project, () => (metric === STATS_HOST_DRILL
+    ? statsRead('breakdown', { metric, by: 'host', ...p })
+    : statsRead('tasks', { metric, ...p })));
+}
+
 // statsRetry drops the cached reads so the next render reads again.
 function statsRetry() {
   statsCache.clear();
+  drillCache.clear();
   render();
 }
 
@@ -102,9 +151,37 @@ export function statsFilter() {
   return { range, project };
 }
 
+// statsDrill is the measure of a drill-down URL (#stats/cycle_time_p50?range=7d): '' without one, null for an unknown one.
+function statsDrill() {
+  const path = location.hash.replace(/^#/, '').split('?')[0];
+  if (!path.startsWith('stats/')) return '';
+  const metric = path.slice('stats/'.length);
+  return Object.hasOwn(STATS_LABEL, metric) ? metric : null;
+}
+
+const statsHref = (range, project) => '#stats?' + new URLSearchParams(rangeParams(range, project));
+const drillHref = (metric, range, project) => '#stats/' + metric + '?' + new URLSearchParams(rangeParams(range, project));
+
+// drillLink opens the drill-down of metric; label names it when the link has no text of its own.
+function drillLink(metric, f, label, ...children) {
+  return el('a', { class: 'stats-drill-go', href: drillHref(metric, f.range, f.project), 'data-drill': metric, 'aria-label': label,
+    onclick: () => { drillFrom = location.hash; } }, ...children);
+}
+
+// drillClose leaves the drill-down for the view of the same filter: back in history when it came from there, else by replacing the URL.
+function drillClose(ev, metric, f) {
+  if (ev) ev.preventDefault();
+  drillReturn = metric;
+  const to = statsHref(f.range, f.project);
+  const back = drillFrom === to;
+  drillFrom = null;
+  if (back) history.back();
+  else location.replace(to);
+}
+
 // statsGo replaces the URL with range and project, so a filter click adds no history entry, and paints at once.
 function statsGo(range, project) {
-  location.replace('#stats?' + new URLSearchParams(rangeParams(range, project)));
+  location.replace(statsHref(range, project));
   render();
 }
 
@@ -150,16 +227,23 @@ function targetText(m) {
 // valueNodes is the value with its USD equivalent beside a token count.
 const valueNodes = (m) => [fmtValue(m), m.usd_eq != null && m.value != null ? el('small', {}, ' ' + fmtUSD(m.usd_eq)) : null];
 
-function kpiCard(k, s) {
+// statusNodes is the status dot and its word.
+const statusNodes = (status) => [el('span', { class: 'stats-state-dot', 'aria-hidden': 'true' }), STATS_STATUS_WORD[status] || status];
+
+// behindWords names what a drill-down lists.
+const behindWords = (metric) => (metric === STATS_HOST_DRILL ? 'the hosts behind it' : 'the tasks behind it');
+
+function kpiCard(k, s, f) {
   const m = metricOf(s, k.metric);
   const target = targetText(m);
   const status = m.status || 'too_little_data';
   return el('article', { class: 'card stats-kpi', 'data-metric': k.metric, 'data-status': status },
+    drillLink(k.metric, f, k.label + ': ' + behindWords(k.metric), el('span', { 'aria-hidden': 'true' }, '›')),
     el('div', { class: 'stats-kpi-label' }, k.label),
     el('div', { class: 'stats-kpi-value' }, valueNodes(m)),
     el('div', { class: 'stats-kpi-sub' }, k.sub(m, s)),
     target ? el('div', { class: 'stats-kpi-target' }, target) : null,
-    el('div', { class: 'stats-kpi-state' }, el('span', { class: 'stats-state-dot', 'aria-hidden': 'true' }), STATS_STATUS_WORD[status] || status));
+    el('div', { class: 'stats-kpi-state' }, statusNodes(status)));
 }
 
 const projectColor = (project) => {
@@ -175,12 +259,13 @@ function throughputRows(breakdown, project) {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-function throughputCard(s, breakdown, project) {
+function throughputCard(s, breakdown, f) {
+  const project = f.project;
   const rows = throughputRows(breakdown, project);
   const max = Math.max(1, ...rows.map((r) => r.count));
   return el('section', { class: 'card stats-card stats-throughput', 'aria-label': 'Throughput' },
     el('h2', {}, 'Throughput'),
-    el('p', { class: 'stats-total-line' }, el('span', { class: 'stats-total' }, fmtValue(metricOf(s, 'merged'))), ' ',
+    el('p', { class: 'stats-total-line' }, el('span', { class: 'stats-total' }, drillLink('merged', f, null, fmtValue(metricOf(s, 'merged')))), ' ',
       el('span', { class: 'muted' }, 'merged PRs in ' + rangeWords(s.range))),
     el('ul', { class: 'stats-tp' }, rows.map((r) => el('li', { class: 'stats-tp-row' + (r.count ? '' : ' zero'), 'data-project': r.name },
       el('span', { class: 'stats-dot', 'aria-hidden': 'true', style: '--pc:' + projectColor(r.name) }),
@@ -197,12 +282,81 @@ function sleText(sle) {
   return 'Service level: ' + goal + '; ' + fmtPercent(sle.within_target) + ' made it' + (sle.met ? ', met.' : ', missed.');
 }
 
-function flowCard(s) {
+function flowCard(s, f) {
   return el('section', { class: 'card stats-card stats-flow', 'aria-label': 'Flow' },
     el('h2', {}, 'Flow'),
     el('dl', { class: 'stats-flow-list' }, STATS_FLOW.map(([metric, label, hint]) => el('div', { class: 'stats-flow-row' },
-      el('dt', {}, label), el('dd', {}, fmtValue(metricOf(s, metric))), el('dd', { class: 'stats-flow-hint muted' }, hint)))),
+      el('dt', {}, label), el('dd', {}, drillLink(metric, f, null, fmtValue(metricOf(s, metric)))), el('dd', { class: 'stats-flow-hint muted' }, hint)))),
     el('p', { class: 'stats-sle' + (s.sle && s.sle.met === false ? ' missed' : '') }, sleText(s.sle)));
+}
+
+// statLine is one number of a card: label, value with its drill-down, and the target with its status where one is set.
+function statLine(metric, s, f) {
+  const m = metricOf(s, metric);
+  const target = targetText(m);
+  const status = m.status || 'too_little_data';
+  return el('div', { class: 'stats-stat', 'data-metric': metric, 'data-status': status },
+    el('span', { class: 'stats-stat-label' }, STATS_LABEL[metric]),
+    el('span', { class: 'stats-stat-value' }, drillLink(metric, f, null, valueNodes(m))),
+    target ? el('span', { class: 'stats-stat-target' }, target, ' · ', el('span', { class: 'stats-stat-state' }, statusNodes(status))) : null);
+}
+
+// groupValue is a breakdown group's value, with the USD equivalent beside tokens.
+const groupValue = (unit, g) => [fmtNumber(unit, g.value), g.usd_eq != null ? el('small', {}, ' ' + fmtUSD(g.usd_eq)) : null];
+
+// groupRows is one row per group of a breakdown, largest first, with a bar: ratios on their own scale, the rest
+// against the largest; over marks a value past the bound in red. none is the line without any group.
+function groupRows(b, { none, color = () => null, over = () => false }) {
+  const unit = b && b.unit;
+  const groups = ((b && b.groups) || []).filter((g) => g.value != null)
+    .sort((x, y) => y.value - x.value || x.key.localeCompare(y.key));
+  if (!groups.length) return el('p', { class: 'muted stats-none' }, none);
+  const max = unit === 'ratio' ? 1 : Math.max(...groups.map((g) => g.value)) || 1;
+  return el('ul', { class: 'stats-rows' }, groups.map((g) => el('li', { class: 'stats-row' + (over(g) ? ' over' : ''), 'data-key': g.key },
+    el('span', { class: 'stats-row-name' }, color(g.key) ? el('span', { class: 'stats-dot', 'aria-hidden': 'true', style: '--pc:' + color(g.key) }) : null, g.key),
+    el('span', { class: 'stats-tp-bar', 'aria-hidden': 'true' },
+      el('span', { style: 'width:' + Math.round(Math.min(g.value / max, 1) * PERCENT) + '%' + (color(g.key) ? ';--pc:' + color(g.key) : '') })),
+    el('span', { class: 'stats-row-value' }, groupValue(unit, g)))));
+}
+
+const statsCard = (cls, title, hint, ...body) => el('section', { class: 'card stats-card ' + cls, 'aria-label': title },
+  el('h2', {}, title), hint ? el('p', { class: 'stats-hint muted' }, hint) : null, ...body);
+
+const subhead = (text) => el('h3', { class: 'stats-subhead' }, text);
+
+function healthCard(h) {
+  const behind = h.behind || 0;
+  const stale = h.facts_version !== h.want_version;
+  const thin = (h.coverage || []).filter((c) => c.coverage != null && c.coverage < 1);
+  return statsCard('stats-health', 'Health', 'What limits these numbers over the last 30 days.',
+    el('p', { class: 'stats-health-state' + (behind || stale ? ' behind' : '') }, behind
+      ? 'Catching up: the newest events are not counted yet.'
+      : 'Up to date: every event is in the stats.'),
+    stale ? el('p', { class: 'stats-health-state behind' }, 'The facts have version ' + h.facts_version + ', this fanind derives version ' + h.want_version + ': a rebuild is due.') : null,
+    (h.gaps || []).length
+      ? el('ul', { class: 'stats-gaps' }, h.gaps.map((g) => el('li', { class: 'stats-gap', 'data-kind': g.kind },
+        STATS_GAP_WORDS[g.kind] ? counted(g.count, STATS_GAP_WORDS[g.kind]) : g.count + ' × ' + g.kind)))
+      : el('p', { class: 'muted stats-none' }, 'Nothing limits these numbers.'),
+    thin.length ? [subhead('Coverage'), el('dl', { class: 'stats-coverage' }, thin.map((c) => el('div', { 'data-metric': c.metric },
+      el('dt', {}, STATS_LABEL[c.metric] || c.metric), el('dd', {}, fmtPercent(c.coverage)))))] : null);
+}
+
+// moreCards are the cards below throughput and flow: utilisation, quality, cost, autonomy and health.
+function moreCards(d, f) {
+  const s = d.summary;
+  const red = metricOf(s, 'ci_red_ratio');
+  return el('div', { class: 'stats-more' },
+    statsCard('stats-util', 'Utilisation', 'Busy share of the worker slots, by host.', statLine('slot_utilisation', s, f),
+      groupRows(d.hosts, { none: 'No slot hours in this range.' })),
+    statsCard('stats-quality', 'Quality', 'Reviews that pass first time and CI runs that end red.',
+      statLine('first_review_ready_ratio', s, f), statLine('ci_red_ratio', s, f), subhead('Red CI by project'),
+      groupRows(d.red, { none: 'No CI run in this range.', color: projectColor, over: (g) => red.target_max != null && g.value > red.target_max })),
+    statsCard('stats-cost', 'Cost', 'Billable tokens with their USD equivalent at list price.',
+      statLine('tokens', s, f), statLine('tokens_per_merge', s, f), subhead('By model'),
+      groupRows(d.models, { none: 'No tokens booked in this range.' })),
+    statsCard('stats-autonomy', 'Autonomy', 'Work that merged without the owner.',
+      statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
+    healthCard(d.health || {}));
 }
 
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
@@ -241,24 +395,106 @@ function emptyNote() {
     el('button', { type: 'button', onclick: () => statsGo(STATS_EMPTY_RANGE, '') }, 'Show 30 days, all projects'));
 }
 
-function body(c, project) {
+function body(c, f) {
   if (c.error) return errorNote(c.error);
   if (!c.data) return skeleton();
   const s = c.data.summary;
   if (statsEmpty(s)) return emptyNote();
   return [
-    el('div', { class: 'stats-kpis' }, STATS_KPIS.map((k) => kpiCard(k, s))),
-    el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, project), flowCard(s)),
+    el('div', { class: 'stats-kpis' }, STATS_KPIS.map((k) => kpiCard(k, s, f))),
+    el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, f), flowCard(s, f)),
+    moreCards(c.data, f),
   ];
 }
 
-// renderStats is the #stats route; on a phone it is a page of its own with a way back to Now.
+// drillTitle is the measure with its value once the summary is read, e.g. "Cycle time p50: 40 min".
+function drillTitle(metric, c) {
+  const m = c.data && metricOf(c.data.summary, metric);
+  return STATS_LABEL[metric] + (m && m.value != null ? ': ' + fmtValue(m) : '');
+}
+
+const drillCell = (...children) => el('td', {}, ...children);
+
+// drillTable lists the hosts of slot utilisation or the tasks of any other measure, with the count and the samples
+// they add up to; a ledger row booked without a task reads "No task".
+function drillTable(metric, d) {
+  if (metric === STATS_HOST_DRILL) {
+    const groups = [...(d.groups || [])].sort((x, y) => (y.value || 0) - (x.value || 0) || x.key.localeCompare(y.key));
+    if (!groups.length) return el('p', { class: 'muted stats-drill-empty' }, 'No host had worker slots in the range.');
+    const hours = groups.reduce((n, g) => n + (g.samples || 0), 0);
+    return [el('table', { class: 'stats-drill-table' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Host'), el('th', {}, 'Busy share'), el('th', {}, 'Slot hours'))),
+      el('tbody', {}, groups.map((g) => el('tr', { class: 'stats-drill-row', 'data-host': g.key },
+        drillCell(g.key), drillCell(g.value == null ? NO_SAMPLE : fmtPercent(g.value)), drillCell(String(g.samples)))))),
+    el('p', { class: 'stats-drill-sum muted' }, counted(groups.length, ['host', 'hosts']) + ', ' + counted(hours, ['slot hour', 'slot hours']) + '.')];
+  }
+  const rows = d.tasks || [];
+  if (!rows.length) return el('p', { class: 'muted stats-drill-empty' }, 'No task contributed to this number in the range.');
+  const samples = rows.reduce((n, r) => n + (r.samples || 0), 0);
+  return [el('table', { class: 'stats-drill-table' },
+    el('thead', {}, el('tr', {}, el('th', {}, 'Task'), el('th', {}, 'Project'), el('th', {}, 'Value'), el('th', {}, 'Samples'))),
+    el('tbody', {}, rows.map((r) => el('tr', { class: 'stats-drill-row', 'data-task': r.task_id },
+      drillCell(r.task_id ? el('a', { href: '#task/' + encodeURIComponent(r.task_id) }, r.task_id) : el('span', { class: 'muted' }, 'No task')),
+      drillCell(r.project), drillCell(valueNodes({ unit: d.unit, value: r.value, usd_eq: r.usd_eq })), drillCell(String(r.samples)))))),
+  el('p', { class: 'stats-drill-sum muted' }, counted(rows.length, ['task', 'tasks']) + ', ' + counted(samples, ['sample', 'samples']) +
+    ': the exact set the number was computed from.')];
+}
+
+function drillBody(metric, dc) {
+  if (dc.error) return errorNote(dc.error);
+  if (!dc.data) return el('div', { class: 'stats-drill-loading stats-skel', 'aria-label': 'Loading ' + behindWords(metric) });
+  return drillTable(metric, dc.data);
+}
+
+const drillHead = (metric, c, f) => [
+  el('h2', { id: 'stats-drill-title', tabindex: '-1' }, drillTitle(metric, c)),
+  el('p', { class: 'stats-sub muted' }, 'Worst first · ' + rangeWords(f.range) + ' · ' + (f.project || 'all projects')),
+];
+
+// drillView is the drill-down of metric: a page with a back link on the phone, a drawer over the view on the desktop.
+function drillView(metric, c, f) {
+  const dc = drillLoad(metric, f.range, f.project);
+  const busy = String(!dc.data && !dc.error);
+  if (pipePhone()) {
+    return el('div', { class: 'stats stats-drill-page', 'aria-busy': busy },
+      el('a', { class: 'tp-back', href: statsHref(f.range, f.project), onclick: (ev) => drillClose(ev, metric, f) }, '← Stats'),
+      drillHead(metric, c, f), drillBody(metric, dc));
+  }
+  return [
+    el('div', { class: 'stats-scrim', onclick: (ev) => drillClose(ev, metric, f) }),
+    el('aside', { class: 'stats-drawer', role: 'dialog', 'aria-labelledby': 'stats-drill-title', 'aria-busy': busy,
+      onkeydown: (ev) => { if (ev.key === 'Escape') drillClose(ev, metric, f); } },
+    el('div', { class: 'stats-drawer-head' }, el('div', {}, drillHead(metric, c, f)),
+      el('button', { type: 'button', id: 'stats-drill-close', 'aria-label': 'Close', onclick: (ev) => drillClose(ev, metric, f) }, '×')),
+    el('div', { class: 'stats-drawer-body' }, drillBody(metric, dc))),
+  ];
+}
+
+// drillFocus moves focus once the paint is done: to the drill-down's title when it opens, back to its link when it closed.
+function drillFocus(metric) {
+  if (metric === drillShown) return;
+  drillShown = metric;
+  const back = metric ? null : drillReturn;
+  drillReturn = null;
+  queueMicrotask(() => {
+    const target = metric ? document.getElementById('stats-drill-title')
+      : back && document.querySelector('#main a.stats-drill-go[data-drill="' + CSS.escape(back) + '"]');
+    if (target) target.focus({ preventScroll: true });
+  });
+}
+
+// renderStats is the #stats route; on a phone it is a page of its own with a way back to Now. #stats/<measure> adds
+// the drill-down; an unknown measure falls back to the view.
 export function renderStats() {
-  const { range, project } = statsFilter();
-  const c = statsLoad(range, project, true);
+  const f = statsFilter();
+  const metric = statsDrill();
+  if (metric === null) location.replace(statsHref(f.range, f.project));
+  const c = statsLoad(f.range, f.project, true);
+  drillFocus(metric || '');
+  if (metric && pipePhone()) return [drillView(metric, c, f)];
   return [el('div', { class: 'stats', 'aria-busy': String(!c.data && !c.error) },
     pipePhone() ? el('a', { class: 'tp-back', href: '#now' }, '← Now') : null,
-    head(c, range, project), toolbar(range, project), body(c, project))];
+    head(c, f.range, f.project), toolbar(f.range, f.project), body(c, f)), metric ? drillView(metric, c, f) : null].flat().filter(Boolean);
 }
 
 // statsToday is the phone's headline for today: the median cycle time and the tokens with their USD equivalent,
