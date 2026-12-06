@@ -25,7 +25,7 @@ type fakeCleaner struct {
 	err           error
 }
 
-func (f *fakeCleaner) Cleanup(_ context.Context, p config.Project, pr int) error {
+func (f *fakeCleaner) Cleanup(_ context.Context, p config.Project, _ model.TaskID, pr int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.prs) == 0 && f.stop != nil {

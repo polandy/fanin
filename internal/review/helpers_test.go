@@ -260,11 +260,29 @@ type fakeEvents struct {
 	regErr     error
 	registered []model.Resource
 	released   []string
+	// removeErr fails RemoveResource; removeFn runs before it answers, as the reaper's removal does; calls lists the
+	// order of RemoveResource and RegisterResource.
+	removeErr error
+	removeFn  func(locator string)
+	removed   []string
+	calls     []string
+}
+
+func (e *fakeEvents) RemoveResource(_ context.Context, _, _ string, _ model.ResourceKind, locator string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.calls = append(e.calls, "remove")
+	e.removed = append(e.removed, locator)
+	if e.removeFn != nil {
+		e.removeFn(locator)
+	}
+	return e.removeErr
 }
 
 func (e *fakeEvents) RegisterResource(_ context.Context, r model.Resource) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.calls = append(e.calls, "register")
 	if e.regErr != nil {
 		return e.regErr
 	}

@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 func realGit(t *testing.T, dir string, args ...string) string {
@@ -25,8 +27,8 @@ func realGit(t *testing.T, dir string, args ...string) string {
 	return string(res.Stdout)
 }
 
-// see SCENARIOS OC-38: after a restart's leftovers, real git adds the review worktree again.
-func TestSweepRealGitOC38(t *testing.T) {
+// see SCENARIOS OC-38: after a restart's leftovers, the reaper's removal clears them and real git adds the review worktree again.
+func TestLeftoverRealGitOC38(t *testing.T) {
 	for _, registered := range []bool{true, false} {
 		name := "OC-38_unregistered_leftover_directory"
 		if registered {
@@ -45,8 +47,8 @@ func TestSweepRealGitOC38(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(wt, "stale.go"), []byte("package stale\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := review.Sweep(context.Background(), exec.Runner{}, dir); err != nil {
-				t.Fatalf("Sweep: %v", err)
+			if err := worktree.New(exec.Runner{}).RemoveDetached(context.Background(), config.Project{Name: "alpha", Path: dir}, wt); err != nil {
+				t.Fatalf("RemoveDetached: %v", err)
 			}
 			if got := realGit(t, dir, "worktree", "list", "--porcelain"); strings.Contains(got, wt) {
 				t.Errorf("worktree list still names %s:\n%s", wt, got)
