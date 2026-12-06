@@ -109,7 +109,7 @@ scenario-check:
 
 # The OpenAPI file never breaks the API against origin/main (oasdiff, pinned in the flake).
 api-breaking:
-	scripts/check-api-breaking.sh origin/main docs/dev/openapi.yaml
+	scripts/check-api-breaking.sh "" docs/dev/openapi.yaml
 
 # Workflow lint: syntax and shell (actionlint), security and unpinned actions (zizmor, offline).
 workflow-lint:

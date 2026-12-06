@@ -28,6 +28,8 @@ const walMode = "wal"
 var (
 	// ErrNotFound is returned when the row asked for does not exist.
 	ErrNotFound = errors.New("store: not found")
+	// ErrLateRecorded is a late_result of a run and kind that already has one (SCENARIOS WD-20); nothing was written.
+	ErrLateRecorded = errors.New("store: late result already recorded")
 	// ErrInvalid is returned for a record that misses a field the store needs.
 	ErrInvalid = errors.New("store: invalid record")
 	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.

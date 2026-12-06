@@ -32,7 +32,7 @@ const (
 	// StopHeldDetail is logged for a task a stop hold keeps from a fresh worker (SCENARIOS MG-9, GH-20).
 	StopHeldDetail = "paused: stop hold, no new worker"
 	// CIFixTitle leads the title of the owner task a red base branch creates.
-	CIFixTitle = "fix red CI on "
+	CIFixTitle = model.CIFixPrefix
 	// CleanupFailed is logged when the cleanup after a merge left something behind.
 	CleanupFailed = "sched: cleanup after the merge left something behind; remove it by hand"
 	// liftNote leads the part of a merged detail that names a lifted CI hold and its nudges.

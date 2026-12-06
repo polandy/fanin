@@ -37,7 +37,7 @@ func (s *Scheduler) openCIHold(ctx context.Context, j mergeJob, sha string, red 
 	if fix != "" {
 		s.logFor(j.p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", sha)
 	}
-	if err := s.setCIHold(ctx, j.p, red, sha, fix); err != nil {
+	if _, err := s.setCIHold(ctx, j.p, red, sha, fix); err != nil {
 		return mergeEnd{err: err}, true
 	}
 	return mergeEnd{}, false

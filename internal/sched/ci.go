@@ -94,3 +94,18 @@ func (s *Scheduler) recordCI(ctx context.Context, p config.Project, run model.Ru
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: CI runs not stored", "pr", obs.PR, "err", err)
 	}
 }
+
+// stampRed is the step's result with the head and failed checks of the PR the gate read set on a final CI red.
+func (c *ciTap) stampRed(step gate.Step) gate.Result {
+	res := step.Result
+	if !step.Final || step.Err != nil || res.Verdict != gate.Red || res.Cause != gate.CauseCI || !c.ok {
+		return res
+	}
+	res.Head = c.pr.HeadSHA
+	for _, ch := range forge.LatestPerCheck(c.pr.Checks) {
+		if ch.Name != gate.ReviewContext && (ch.State == forge.CheckFailure || ch.State == forge.CheckCancelled) {
+			res.Failed = append(res.Failed, ch.Name)
+		}
+	}
+	return res
+}

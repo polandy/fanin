@@ -191,6 +191,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
+		return "", err
+	}
 	if task.ID == "" {
 		id, err := tx.NextTaskID(ctx, r.Project)
 		if err != nil {
@@ -260,4 +263,25 @@ func title(text string) string {
 		return string(r[:maxTitleRunes])
 	}
 	return line
+}
+
+// refuseDuplicateFix refuses a CI fix task of a base and checks that an open task of the project already fixes, so
+// a hand-queued and an auto-queued fix never both run (SCENARIOS GH-32).
+func refuseDuplicateFix(ctx context.Context, tx *store.Tx, task model.Task) error {
+	base, checks, ok := model.FixChecks(task.Title)
+	if !ok {
+		return nil
+	}
+	tasks, err := tx.ProjectTasks(ctx, task.Project)
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		b, c, ok := model.FixChecks(t.Title)
+		if ok && b == base && slices.Equal(c, checks) && !t.State.Terminal() {
+			return invalidf("a fix of %s on %s is already queued as task %s; wait for it or cancel it first", strings.Join(checks, ", "),
+				base, t.ID)
+		}
+	}
+	return nil
 }

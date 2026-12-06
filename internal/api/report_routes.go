@@ -55,7 +55,9 @@ func registerReport(r *Registry) {
 	worker := func(pattern string, fn func(s *Server, r *http.Request, token string) (wire.Ack, error)) {
 		answer(pattern, func(s *Server, r *http.Request, token string) (any, error) {
 			ack, err := fn(s, r, token)
-			ack.Status = wire.StatusOK
+			if ack.Status == "" {
+				ack.Status = wire.StatusOK
+			}
 			return ack, err
 		})
 	}
@@ -68,7 +70,11 @@ func registerReport(r *Registry) {
 		if err != nil {
 			return wire.Ack{}, err
 		}
-		if err := s.cfg.Reports.Report(r.Context(), model.RunID(r.PathValue("id")), token, res); err != nil {
+		err = s.cfg.Reports.Report(r.Context(), model.RunID(r.PathValue("id")), token, res)
+		if errors.Is(err, report.ErrUnchanged) {
+			return wire.Ack{Status: wire.StatusUnchanged, Detail: err.Error()}, nil
+		}
+		if err != nil {
 			return wire.Ack{}, err
 		}
 		return wire.Ack{Detail: detailReported + " " + string(res.Kind)}, nil

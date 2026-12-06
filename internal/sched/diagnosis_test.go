@@ -58,6 +58,7 @@ func TestDiagnosisRun(t *testing.T) {
 		next := RunID("a1", 2)
 		r.until(r.runIn(next, model.RunWorking))
 		run = r.run(next)
+		r.f.answer(headed(redPR(), "run2"))
 		for i := 1; i <= 4; i++ {
 			r.redRound(run, i)
 		}

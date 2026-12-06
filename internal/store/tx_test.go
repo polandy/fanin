@@ -463,3 +463,35 @@ func TestSetRunResultOncePerTransition(t *testing.T) {
 		})
 	}
 }
+
+// WD-20: a second late_result of a run and kind is ErrLateRecorded and leaves the first result and event.
+func TestSetLateResultOncePerKind(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "t1")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1})
+	})
+	late := func(res model.Result) error {
+		return s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			return tx.SetLateResult(ctx, "r1", res)
+		})
+	}
+	if err := late(model.Result{Kind: model.ResultDonePR, PR: 7}); err != nil {
+		t.Fatalf("first SetLateResult = %v", err)
+	}
+	if err := late(model.Result{Kind: model.ResultDonePR, PR: 8}); !errors.Is(err, ErrLateRecorded) {
+		t.Fatalf("second SetLateResult = %v, want ErrLateRecorded", err)
+	}
+	if err := late(model.Result{Kind: model.ResultNothing, Text: "x"}); err != nil {
+		t.Fatalf("a late result of another kind = %v, want it kept", err)
+	}
+	n := 0
+	for _, typ := range eventTypes(t, s, "t1") {
+		if typ == model.EventLateResult {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Errorf("late_result events = %d, want 2", n)
+	}
+}

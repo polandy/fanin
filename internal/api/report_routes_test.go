@@ -269,3 +269,68 @@ func TestUsageRoute(t *testing.T) {
 		})
 	}
 }
+
+// postReport sends body as a report of run r2 and returns the status and the decoded answer.
+func (e *reportEnv) postReport(t *testing.T, body string) (int, wire.Ack) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, e.url+"/api/v1/runs/r2/report",
+		strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+runToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var ack wire.Ack
+	_ = json.NewDecoder(resp.Body).Decode(&ack)
+	return resp.StatusCode, ack
+}
+
+// TestReportUnchangedRoute covers SCENARIOS WD-18 and WD-21 on the wire.
+func TestReportUnchangedRoute(t *testing.T) {
+	ctx := context.Background()
+	const body = `{"kind":"done_pr","pr":42}`
+	hold := func(t *testing.T, e *reportEnv) {
+		t.Helper()
+		if code, _ := e.postReport(t, body); code != http.StatusOK {
+			t.Fatalf("first report = %d, want 200", code)
+		}
+		err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "t1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			return tx.SetRunState(ctx, "r2", model.RunReported, "")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("WD-18_an_identical_repeat_is_200_unchanged_with_one_event", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		hold(t, e)
+		code, ack := e.postReport(t, `{"kind":"done_pr","pr":42}`)
+		if code != http.StatusOK || ack.Status != wire.StatusUnchanged {
+			t.Fatalf("repeat = %d %+v, want 200 %q", code, ack, wire.StatusUnchanged)
+		}
+		if got := e.reported(t); len(got) != 1 {
+			t.Errorf("result events = %v, want one", got)
+		}
+	})
+	t.Run("WD-21_a_store_error_is_a_5xx_never_unchanged", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		hold(t, e)
+		if err := e.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		code, ack := e.postReport(t, body)
+		if code < 500 || ack.Status == wire.StatusUnchanged {
+			t.Errorf("report = %d %+v, want a 5xx", code, ack)
+		}
+	})
+}
