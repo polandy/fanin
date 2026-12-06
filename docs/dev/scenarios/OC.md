@@ -92,9 +92,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: —. Test: `cmd/fanind/oc_test.go`. Mark: CHANGES (fanind left both unwired).
 
 **OC-13**
-- fanin's review of a head starts only once every check of that head is green: the run reads the PR itself and a
-  moved head or a pending check reviews nothing, counts no failed attempt, and the gate reads
-  the head again.
+- fanin's review runs only on the head the gate read: the run reads the PR itself and a moved head reviews
+  nothing, counts no failed attempt, and the gate reads the head again. When the review starts against CI is the
+  scheduler's order, `gate.review_parallel` (GH-39, GH-43); the run itself waits for no check (OC-39).
 - Source: the journal (reviews of a head whose checks were still running). Test: `internal/review/review_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
 
@@ -280,3 +280,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `git worktree remove --force`, and a failed release is an error that posts nothing.
 - Source: the same task. Test: `internal/review/leftover_test.go`, `internal/review/leftover_integration_test.go`,
   `internal/worktree/reap_test.go`, `internal/sched/remover_test.go`. Mark: CHANGES.
+
+**OC-39**
+- Given: a review request on the gated head whose checks are still pending or not posted yet, as a parallel
+  review (`gate.review_parallel`, the default) starts it.
+- Then: the review runs on that head without waiting for CI; a head that moved away from the gated one still
+  reviews nothing and counts no attempt (OC-13).
+- Source: arch review E09 (#560). Test: `internal/review/review_test.go`. Mark: CHANGES.

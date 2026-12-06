@@ -241,3 +241,35 @@ func TestCancelledCheckByStart(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS GH-39, GH-41
+func TestGitHubParallelReview(t *testing.T) {
+	ci := check("ci", forge.CheckPending, 1)
+	tests := []struct {
+		name     string
+		pr       forge.PR
+		parallel bool
+		want     gate.Result
+	}{
+		{"GH-41_review_blockers_while_CI_runs_are_a_review_red", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
+			true, redAt(gate.CauseReview, "review: not ready: no docs")},
+		{"GH-39_a_ready_review_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckSuccess, 5, "")),
+			true, runningFor(1, 0)},
+		{"GH-39_a_review_in_progress_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckPending, 5, "")),
+			true, runningFor(1, 0)},
+		{"GH-39_no_review_while_CI_runs_stays_pending", openPR(ci), true, runningFor(1, 0)},
+		{"GH-43_serial_review_blockers_while_CI_runs_wait_for_CI", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
+			false, runningFor(1, 0)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tg := githubTarget()
+			tg.ReviewParallel = tc.parallel
+			got := mustRead(t, answer(tc.pr), tg)
+			got.Pending = nil
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("Read (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

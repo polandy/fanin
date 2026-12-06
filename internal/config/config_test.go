@@ -153,6 +153,13 @@ func TestLoad(t *testing.T) {
 			t.Errorf("hook.retry = %v and beta %v, want false and the default true", got.Hook.Retry, beta.Hook.Retry)
 		}
 	})
+	t.Run("GH-43_gate_review_parallel_defaults_to_true_and_a_project_opts_out", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  review_parallel: false\n"}))
+		if got, _ := cfg.Project("alpha"); got.Gate.ReviewParallel || !beta.Gate.ReviewParallel {
+			t.Errorf("gate.review_parallel = %v and beta %v, want false and the default true", got.Gate.ReviewParallel,
+				beta.Gate.ReviewParallel)
+		}
+	})
 	t.Run("AW-17_verify_steps_and_timeout", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"verify:\n  - name: lint\n    run: make lint\n  - name: test\n    run: make test\n    heavy: true\n"}))

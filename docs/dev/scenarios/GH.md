@@ -317,3 +317,38 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: `task_loop.gated_head` survives the restart, so the same head starts no second gate turn.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/store/loop_test.go`. Mark: CHANGES.
+
+**GH-39**
+- Given: a gate turn starts on a head of a GitHub project with `gate.review_parallel` true (the default).
+- Then: fanind starts the review of that head at once under a review lease and waits for CI in parallel. The task is
+  green only when CI and a ready `fanin/review` are both green on the same head; a ready review with CI still
+  pending keeps the gate pending, and the head is reviewed once.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`.
+  Mark: CHANGES.
+
+**GH-40**
+- Given: CI of the head goes red while its parallel review still runs.
+- Then: the worker gets the fix nudge; going back to work cancels the review (its context is cancelled and its lease
+  ends), and its late result is dropped by the lease token mismatch: no `review_posted`, no blockers, no second
+  nudge.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`. Mark: CHANGES.
+
+**GH-41**
+- Given: the parallel review posts blockers (a red `fanin/review`) while CI of the same head is pending.
+- Then: the gate is RED with cause review at once and the worker gets the review nudge without waiting for CI. A red
+  check and a red review of the same head go to the worker in one nudge (GH-17).
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`.
+  Mark: CHANGES.
+
+**GH-42**
+- Given: a new head is seen while the review of the older head runs.
+- Then: the older review is cancelled; no review starts until it has returned, its late result is dropped by the
+  lease token mismatch (logged, no `review_posted`), and the new head is then reviewed in parallel with its CI.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`. Mark: CHANGES.
+
+**GH-43**
+- Given: a project sets `gate.review_parallel: false`.
+- Then: the old order holds: the review starts only after CI of the head is green, and a red review while CI runs
+  waits for CI.
+- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`,
+  `internal/config/config_test.go`. Mark: CHANGES.
