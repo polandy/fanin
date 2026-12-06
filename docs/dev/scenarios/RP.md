@@ -164,8 +164,21 @@ again, no second worker is started, no second run exists.
   Mark: CHANGES (new).
 
 **RP-25**
-- Given: the post-merge hook cut off by the stop, so no result file exists (or it is malformed).
+- Given: the post-merge hook cut off by the stop, so no result file exists (or it is malformed), and no retry is
+  due: the project sets `hook.retry: false`, the attempt cut was already the retry, or the merge has no recorded
+  head (RP-26).
 - Then: today's handling stays: `hook_failed`, the running hold kept and the task ends `ERROR #<n>: post-merge hook
   cut off by a fanind restart; the deploy state is unknown; ...`.
 - Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
   Mark: CHANGES (new).
+
+**RP-26**
+- Given: the post-merge hook lease found at start without a result file, `hook.retry` true (the default) and the
+  cut attempt was the first (one `hook_started` since the task's `merged`).
+- Then: the stale merge lock is released and the hook runs once more under the lock with `FANIN_HOOK_ATTEMPT=2`, the
+  same `FANIN_HOOK_RUN_ID` and `FANIN_MERGE_SHA` (MG-21), keeping the running hold. Exit 0 lifts it and ends the task
+  `merged #<n>`; a failed attempt 2 keeps the hold as `failed: <last line>` like any failed hook. A second cut
+  (two `hook_started` without an end) ends in RP-25's unknown-state hold. `hook.retry: false` keeps RP-25 and runs no
+  second attempt.
+- Source: arch review E43. Test: `internal/sched/restart_results_test.go`, `internal/config/config_test.go`.
+  Mark: NEW.
