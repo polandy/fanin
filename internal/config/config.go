@@ -103,8 +103,8 @@ type Config struct {
 	// Store is the SQLite file, absolute after Load.
 	Store string
 	Log   Log
-	// OwnerTokenEnv names the environment variable that holds the owner token; the token is never in the files.
-	OwnerTokenEnv string
+	// OwnerTokenEnv and QueueTokenEnv name the variables of the owner token and the queue token (empty: none).
+	OwnerTokenEnv, QueueTokenEnv string
 	// Notify is the push channel for owner notes.
 	Notify Notify
 	// Redaction is the operator part of the filter on text posted to a forge.

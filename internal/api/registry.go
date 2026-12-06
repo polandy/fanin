@@ -13,6 +13,8 @@ type Auth int
 const (
 	// AuthOwner needs the owner: the owner token, a signed-in session or a trusted proxy user.
 	AuthOwner Auth = iota
+	// AuthQueue needs the queue token or anything AuthOwner accepts; the queue token opens no other route.
+	AuthQueue
 	// AuthRun needs a bearer token that the handler checks against the run in the path.
 	AuthRun
 	// AuthWebhook needs no token: the handler checks the delivery's HMAC signature.

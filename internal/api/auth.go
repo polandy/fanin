@@ -48,6 +48,19 @@ func (s *Server) identify(w http.ResponseWriter, r *http.Request) identity {
 	return identity{}
 }
 
+// commandActor returns who a command acts for: the queue token on an AuthQueue route, else the owner.
+func (s *Server) commandActor(w http.ResponseWriter, r *http.Request, auth Auth) string {
+	if auth == AuthQueue && s.queueSet {
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix); ok && token != "" {
+			sum := sha256.Sum256([]byte(token))
+			if subtle.ConstantTimeCompare(sum[:], s.queueHash[:]) == 1 {
+				return model.ActorQueue
+			}
+		}
+	}
+	return s.ownerActor(w, r, true)
+}
+
 // ownerActor returns who a request acts for. It writes the refusal and returns empty otherwise; a wrong token is
 // never rescued by a session or the proxy, and a command by session or proxy must come from the UI's own origin.
 func (s *Server) ownerActor(w http.ResponseWriter, r *http.Request, command bool) string {

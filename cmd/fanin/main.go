@@ -30,7 +30,7 @@ func run(ctx context.Context, reg *Registry, args []string, getenv func(string) 
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&g.Config, "config", getenv(envConfig), "path to the config directory ($"+envConfig+")")
 	fs.StringVar(&g.DaemonURL, "daemon-url", getenv(envURL), "daemon base URL ($"+envURL+")")
-	fs.StringVar(&g.Token, "token", getenv(envToken), "API token ($"+envToken+")")
+	fs.StringVar(&g.Token, "token", getenv(envToken), "API token ($"+envToken+"): the owner token, or the queue token for task add")
 
 	if err := fs.Parse(args); err != nil {
 		return fail(reg, out, cli.Usagef("%v", err))

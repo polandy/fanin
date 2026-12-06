@@ -309,9 +309,10 @@ paths:
     post:
       summary: Add a task
       operationId: post_tasks
-      x-fanin-auth: owner
+      x-fanin-auth: queue
       security:
         - ownerToken: []
+        - queueToken: []
       requestBody:
         required: true
         content:
@@ -1738,6 +1739,10 @@ components:
       type: http
       scheme: bearer
       description: The owner token of fanind. Every GET except health and whoami needs it too, or the signed-in session cookie; behind a configured trusted proxy the user header replaces it.
+    queueToken:
+      type: http
+      scheme: bearer
+      description: The queue token of fanind (queue_token_env). It adds tasks (POST /api/v1/tasks) and calls no other endpoint.
     runToken:
       type: http
       scheme: bearer

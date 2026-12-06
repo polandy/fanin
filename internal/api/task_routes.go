@@ -57,7 +57,7 @@ func registerTasks(r *Registry) {
 			WriteJSON(w, http.StatusCreated, taskDTO(t))
 		})
 	}})
-	r.Add(Route{Pattern: "POST /api/v1/tasks", StartsWork: true, Handler: func(s *Server) http.Handler {
+	r.Add(Route{Pattern: "POST /api/v1/tasks", Auth: AuthQueue, StartsWork: true, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.Intake == nil {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,

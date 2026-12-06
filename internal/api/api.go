@@ -101,6 +101,8 @@ type Config struct {
 	Source Source
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
+	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
+	QueueToken string
 	Clock      clock.Clock
 	Logger     *slog.Logger
 	Registry   *Registry
@@ -187,6 +189,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	// queueHash is the hash of the queue token; queueSet is false for an empty one, which never matches.
+	queueHash [sha256.Size]byte
+	queueSet  bool
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -249,6 +254,8 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
 		seen: map[string]time.Time{}, oidc: oc}
+	s.queueSet = cfg.QueueToken != ""
+	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -296,7 +303,7 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				return
 			}
 		default:
-			actor := s.ownerActor(w, r, true)
+			actor := s.commandActor(w, r, auth)
 			if actor == "" {
 				return
 			}
