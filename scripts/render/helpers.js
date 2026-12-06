@@ -23,6 +23,9 @@ const STATS_MEASURES = [
   ['merged', 'count'], ['cycle_time_p50', 'seconds'], ['cycle_time_p85', 'seconds'], ['lead_time_p50', 'seconds'],
   ['first_review_ready_ratio', 'ratio'], ['zero_touch_ratio', 'ratio'], ['runs_per_merge', 'count'], ['tokens_per_merge', 'tokens'],
   ['tokens', 'tokens'], ['real_questions', 'count'], ['ci_red_ratio', 'ratio'], ['slot_utilisation', 'ratio'],
+  ['return_slot_wait_p50', 'seconds'], ['return_slot_wait_p85', 'seconds'], ['pr_open_time_p50', 'seconds'],
+  ['pr_open_time_p85', 'seconds'], ['queued_wait', 'seconds'], ['conflict_nudges_per_merge', 'count'],
+  ['slot_occupancy', 'slots'], ['peak_workers', 'count'],
 ];
 
 // statsSummary is a /stats/summary answer (internal/api/wire StatsSummary); values maps a measure to its value or to

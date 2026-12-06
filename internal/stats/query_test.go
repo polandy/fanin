@@ -69,6 +69,9 @@ func queryData() Data {
 const (
 	noValue   = "nil"
 	twoThirds = "0.6666666666666666"
+	oneThird  = "0.3333333333333333"
+	half      = "0.5"
+	oneIn24   = "0.041666666666666664"
 )
 
 func f64(v *float64) string {
@@ -161,13 +164,13 @@ func TestComputeSF19(t *testing.T) {
 		{MeasureCycleP50, "3600", twoThirds, noValue, 2},
 		{MeasureCycleP85, "10800", twoThirds, noValue, 2},
 		{MeasureLeadP50, "7200", twoThirds, noValue, 2},
-		{MeasureFirstReview, "0.3333333333333333", "1", noValue, 3},
-		{MeasureZeroTouch, "0.3333333333333333", "1", noValue, 3},
+		{MeasureFirstReview, oneThird, "1", noValue, 3},
+		{MeasureZeroTouch, oneThird, "1", noValue, 3},
 		{MeasureRunsPerMerge, "1.3333333333333333", "1", noValue, 3},
 		{MeasureTokensPerMerge, "2000", "1", noValue, 3},
 		{MeasureTokens, "4600", "1", noValue, 4},
 		{MeasureRealQuestions, "3", "1", noValue, 2},
-		{MeasureCIRed, "0.5", "1", noValue, 4},
+		{MeasureCIRed, half, "1", noValue, 4},
 		{MeasureSlotUtilisation, "0.45454545454545453", "1", noValue, 3},
 	} {
 		t.Run("SF-19_"+string(tc.m), func(t *testing.T) {
@@ -268,7 +271,7 @@ func TestBreakdownSF21(t *testing.T) {
 	for _, g := range Breakdown(MeasureSlotUtilisation, DimHost, d, w) {
 		got[g.Key] = f64(g.Value.Value)
 	}
-	if diff := cmp.Diff(map[string]string{modelO: "1600", modelS: "3000", hostA: "0.5", hostB: "0"}, got); diff != "" {
+	if diff := cmp.Diff(map[string]string{modelO: "1600", modelS: "3000", hostA: half, hostB: "0"}, got); diff != "" {
 		t.Errorf("tokens by model and utilisation by host (-want +got):\n%s", diff)
 	}
 	for _, tc := range []struct {
@@ -288,7 +291,7 @@ func TestDrillSF22(t *testing.T) {
 	for _, m := range Measures {
 		t.Run("SF-22_"+string(m), func(t *testing.T) {
 			rows, err := Drill(m, d, w.Whole())
-			if m == MeasureSlotUtilisation {
+			if m == MeasureSlotUtilisation || m == MeasurePeakWorkers || m == MeasureSlotOccupancy {
 				if !errors.Is(err, ErrNoDrill) {
 					t.Errorf("Drill(%s) = %v; want ErrNoDrill", m, err)
 				}
@@ -327,4 +330,118 @@ func TestDrillSF22(t *testing.T) {
 	if len(bucket) != 2 {
 		t.Errorf("drill-down of the 09:00 bucket = %+v; want a1 and a3", bucket)
 	}
+}
+
+// slotData: alpha and beta tasks with gate-return waits, PR open times, queued kinds and conflict nudges, held
+// slot hours by class and host hours with a peak, within the last 3 hours.
+func slotData() Data {
+	h9, h10 := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	conflict := string(model.NudgeKindConflict)
+	return Data{
+		Tasks: []TaskFacts{
+			{TaskID: "a1", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(time.Hour), FirstStartedAt: ago(2 * time.Hour),
+				FirstGatingAt: ago(90 * time.Minute), SlotWaits: 1, ReturnSlotWaitSeconds: 300, PROpenedAt: ago(80 * time.Minute),
+				PROpenSeconds: 1200, QueuedSeconds: 600, Nudges: map[string]int{conflict: 2},
+				QueuedByKind: map[string]int64{string(model.WaitSlotsBusy): 600}},
+			{TaskID: "a2", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(2 * time.Hour), FirstStartedAt: ago(3 * time.Hour),
+				FirstGatingAt: ago(150 * time.Minute), QueuedSeconds: 60,
+				QueuedByKind: map[string]int64{string(model.WaitSlotsBusy): 20, string(model.WaitPredecessor): 40}},
+			{TaskID: "b1", Project: projB, Outcome: OutcomeMerged, FinishedAt: ago(30 * time.Minute), FirstStartedAt: ago(time.Hour),
+				FirstGatingAt: ago(50 * time.Minute), SlotWaits: 2, ReturnSlotWaitSeconds: 900, PROpenedAt: ago(45 * time.Minute),
+				PROpenSeconds: 900, QueuedSeconds: 0},
+		},
+		Slots: []SlotHour{
+			{Hour: h9, Host: hostA, Busy: 3600, Available: 7200, Peak: 3},
+			{Hour: h10, Host: hostA, Busy: 1800, Available: 3600, Peak: 1},
+			{Hour: h10, Host: hostB, Available: 1800, Peak: 2},
+		},
+		Classes: []ClassHour{
+			{Hour: h9, Project: projA, Class: ClassFresh, Busy: 3600},
+			{Hour: h9, Project: projA, Class: ClassGateReturn, Busy: 1800},
+			{Hour: h10, Project: projB, Class: ClassFixLane, Busy: 900},
+		},
+	}
+}
+
+// TestSlotMeasuresSF34: see SCENARIOS SF-34. The slot-wait, PR open, queued, conflict and occupancy measures, their
+// breakdowns and the empty sample.
+func TestSlotMeasuresSF34(t *testing.T) {
+	w := Window{From: ago(3 * time.Hour), To: queryNow}
+	for _, tc := range []struct {
+		m            Measure
+		value, cover string
+		samples      int
+	}{
+		{MeasureReturnWaitP50, "300", twoThirds, 2},
+		{MeasureReturnWaitP85, "900", twoThirds, 2},
+		{MeasurePROpenP50, "900", twoThirds, 2},
+		{MeasurePROpenP85, "1200", twoThirds, 2},
+		{MeasureQueuedWait, "220", "1", 3},
+		{MeasureConflictNudges, twoThirds, "1", 3},
+		// 3600+1800 of the 09:00 hour and half of the 900 of the 10:00 hour, over the 3 hours.
+		{MeasureSlotOccupancy, "0.5416666666666666", "1", 3},
+		{MeasurePeakWorkers, "3", "1", 3},
+	} {
+		t.Run("SF-34_"+string(tc.m), func(t *testing.T) {
+			v := Compute(tc.m, slotData(), w.Whole())
+			got := []any{f64(v.Value), v.Samples, f64(v.Coverage)}
+			if d := cmp.Diff([]any{tc.value, tc.samples, tc.cover}, got); d != "" {
+				t.Errorf("Compute(%s) value, samples, coverage (-want +got):\n%s", tc.m, d)
+			}
+		})
+	}
+	t.Run("SF-34_no_wait_and_no_pr_is_null_not_zero", func(t *testing.T) {
+		d := Data{Tasks: []TaskFacts{{TaskID: "a2", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(time.Hour),
+			FirstStartedAt: ago(2 * time.Hour), FirstGatingAt: ago(90 * time.Minute)}}}
+		for _, m := range []Measure{MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85} {
+			if v := Compute(m, d, w.Whole()); v.Value != nil || v.Samples != 0 || f64(v.Coverage) != "0" {
+				t.Errorf("%s = %s over %d samples, coverage %s; want nil, 0, 0", m, f64(v.Value), v.Samples, f64(v.Coverage))
+			}
+		}
+	})
+	t.Run("SF-34_project_filter", func(t *testing.T) {
+		d := slotData().ForProject(projB)
+		if v := Compute(MeasureSlotOccupancy, d, w.Whole()); f64(v.Value) != oneIn24 {
+			t.Errorf("beta occupancy = %s, want 450/10800", f64(v.Value))
+		}
+		if v := Compute(MeasureReturnWaitP50, d, w.Whole()); f64(v.Value) != "900" {
+			t.Errorf("beta return wait = %s, want 900", f64(v.Value))
+		}
+	})
+	t.Run("SF-34_breakdowns", func(t *testing.T) {
+		got := map[string]string{}
+		for _, tc := range []struct {
+			m  Measure
+			by Dimension
+		}{{MeasureSlotOccupancy, DimProject}, {MeasureSlotOccupancy, DimClass}, {MeasureQueuedWait, DimKind},
+			{MeasurePeakWorkers, DimHost}, {MeasureReturnWaitP50, DimProject}} {
+			for _, g := range Breakdown(tc.m, tc.by, slotData(), w.Whole()) {
+				got[string(tc.m)+"/"+g.Key] = f64(g.Value.Value)
+			}
+		}
+		want := map[string]string{
+			"slot_occupancy/" + projA: half, "slot_occupancy/" + projB: oneIn24,
+			"slot_occupancy/fresh": oneThird, "slot_occupancy/gate_return": "0.16666666666666666",
+			"slot_occupancy/fix_lane": oneIn24,
+			"queued_wait/slots_busy":  "310", "queued_wait/predecessor": "40",
+			"peak_workers/" + hostA: "3", "peak_workers/" + hostB: "2",
+			"return_slot_wait_p50/" + projA: "300", "return_slot_wait_p50/" + projB: "900",
+		}
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("breakdowns (-want +got):\n%s", d)
+		}
+	})
+	t.Run("SF-34_dimensions", func(t *testing.T) {
+		for _, tc := range []struct {
+			m  Measure
+			by string
+			ok bool
+		}{{MeasureSlotOccupancy, "class", true}, {MeasureSlotOccupancy, string(DimProject), true}, {MeasureQueuedWait, "kind", true},
+			{MeasurePeakWorkers, "host", true}, {MeasurePeakWorkers, string(DimProject), false}, {MeasureMerged, "class", false},
+			{MeasureMerged, "kind", false}} {
+			if _, err := ParseDimension(tc.m, tc.by); (err == nil) != tc.ok {
+				t.Errorf("ParseDimension(%s, %s) = %v; want ok %v", tc.m, tc.by, err, tc.ok)
+			}
+		}
+	})
 }

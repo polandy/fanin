@@ -373,3 +373,95 @@ func TestStatsSummarySF28(t *testing.T) {
 		}
 	})
 }
+
+// slotFixture adds slot waits, a PR open time, queued kinds, conflict nudges and held class hours to statsFixture:
+// alpha's fast task waited 120s for a slot, kept its PR open 900s and queued 60s on busy slots; each project held
+// 1800s in the hour before t0's.
+func slotFixture() *fakeStatsReader {
+	f := statsFixture()
+	fast := &f.data.Tasks[1]
+	fast.FirstGatingAt, fast.SlotWaits, fast.ReturnSlotWaitSeconds = t0.Add(-45*time.Minute), 1, 120
+	fast.PROpenedAt, fast.PROpenSeconds = t0.Add(-45*time.Minute), 900
+	fast.QueuedSeconds, fast.QueuedByKind = 60, map[string]int64{"slots_busy": 60}
+	fast.Nudges = map[string]int{"conflict": 2}
+	hour := t0.Truncate(time.Hour).Add(-time.Hour)
+	f.data.Classes = []stats.ClassHour{
+		{Hour: hour, Project: projAlpha, Class: stats.ClassFresh, Busy: 1800},
+		{Hour: hour, Project: projBeta, Class: stats.ClassGateReturn, Busy: 1800},
+	}
+	return f
+}
+
+// TestStatsSlotMetricsSF34: see SCENARIOS SF-34. The summary answers the slot and wait metrics, null without a
+// sample; the project filter narrows them and the class and kind breakdowns split them.
+func TestStatsSlotMetricsSF34(t *testing.T) {
+	newMetrics := []stats.Measure{stats.MeasureReturnWaitP50, stats.MeasureReturnWaitP85, stats.MeasurePROpenP50,
+		stats.MeasurePROpenP85, stats.MeasureQueuedWait, stats.MeasureConflictNudges, stats.MeasureSlotOccupancy,
+		stats.MeasurePeakWorkers}
+	summary := func(t *testing.T, f *fakeStatsReader, project string) map[string]any {
+		t.Helper()
+		q := url.Values{paramRange: {string(stats.Range24h)}}
+		if project != "" {
+			q.Set(paramProject, project)
+		}
+		var got wire.StatsSummary
+		if resp := statsGet(t, statsEnv(t, f), routeSummary, q, &got); resp.StatusCode != http.StatusOK {
+			t.Fatalf("summary = %d %s", resp.StatusCode, resp.Body)
+		}
+		out := map[string]any{}
+		for _, m := range newMetrics {
+			out[string(m)] = num(metricOf(t, got, m).Value)
+		}
+		return out
+	}
+	t.Run("SF-34_empty_samples_are_null_not_zero", func(t *testing.T) {
+		f := statsFixture()
+		f.data.Tasks = nil
+		want := map[string]any{}
+		for _, m := range newMetrics {
+			want[string(m)] = nil
+		}
+		if d := cmp.Diff(want, summary(t, f, "")); d != "" {
+			t.Errorf("empty summary (-want +got):\n%s", d)
+		}
+	})
+	t.Run("SF-34_values_and_project_filter", func(t *testing.T) {
+		want := map[string]any{"return_slot_wait_p50": 120.0, "return_slot_wait_p85": 120.0,
+			"pr_open_time_p50": 900.0, "pr_open_time_p85": 900.0, "queued_wait": 60.0,
+			"conflict_nudges_per_merge": 1.0, "slot_occupancy": 3600.0 / 86400, "peak_workers": nil}
+		if d := cmp.Diff(want, summary(t, slotFixture(), "")); d != "" {
+			t.Errorf("summary (-want +got):\n%s", d)
+		}
+		want = map[string]any{"return_slot_wait_p50": nil, "return_slot_wait_p85": nil, "pr_open_time_p50": nil,
+			"pr_open_time_p85": nil, "queued_wait": nil, "conflict_nudges_per_merge": nil, "slot_occupancy": 1800.0 / 86400,
+			"peak_workers": nil}
+		if d := cmp.Diff(want, summary(t, slotFixture(), projBeta)); d != "" {
+			t.Errorf("beta summary (-want +got):\n%s", d)
+		}
+	})
+	for _, tc := range []struct {
+		m    stats.Measure
+		by   string
+		want map[string]any
+	}{
+		{stats.MeasureSlotOccupancy, "class", map[string]any{"fresh": 1800.0 / 86400, "gate_return": 1800.0 / 86400}},
+		{stats.MeasureSlotOccupancy, paramProject, map[string]any{projAlpha: 1800.0 / 86400, projBeta: 1800.0 / 86400}},
+		{stats.MeasureQueuedWait, "kind", map[string]any{"slots_busy": 60.0}},
+	} {
+		t.Run("SF-34_"+string(tc.m)+"_by_"+tc.by, func(t *testing.T) {
+			var got wire.StatsBreakdown
+			resp := statsGet(t, statsEnv(t, slotFixture()), routeBreakdown, url.Values{paramMetric: {string(tc.m)},
+				paramBy: {tc.by}, paramRange: {string(stats.Range24h)}}, &got)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("breakdown = %d %s", resp.StatusCode, resp.Body)
+			}
+			keys := map[string]any{}
+			for _, g := range got.Groups {
+				keys[g.Key] = num(g.Value)
+			}
+			if d := cmp.Diff(tc.want, keys); d != "" {
+				t.Errorf("%s by %s (-want +got):\n%s", tc.m, tc.by, d)
+			}
+		})
+	}
+}

@@ -60,7 +60,8 @@ func rollupSince(ctx context.Context, tx *sql.Tx, seq int64, tasks []model.TaskI
 	return from, ok, nil
 }
 
-// rewriteHourly replaces the rows from the hour from on with the rollup of the facts, the ledger and slot_hourly.
+// rewriteHourly replaces the rows from the hour from on with the rollup of the facts, the ledger, slot_hourly and
+// slot_class_hourly.
 func rewriteHourly(ctx context.Context, tx *sql.Tx, from time.Time) error {
 	in := stats.RollupInput{}
 	rows, err := tx.QueryContext(ctx, taskFactsSQL+` WHERE finished_at >= ? AND finished_at > 0`, toDB(from))
@@ -98,6 +99,9 @@ func rewriteHourly(ctx context.Context, tx *sql.Tx, from time.Time) error {
 		return r, err
 	}); err != nil {
 		return fmt.Errorf("store: read the slot hours to roll up: %w", err)
+	}
+	if in.Classes, err = slotClassHourly(ctx, tx, `hour >= ?`, toDB(from)); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM stats_hourly WHERE hour >= ?`, toDB(from)); err != nil {
 		return fmt.Errorf("store: clear the hourly rollup: %w", err)
@@ -146,7 +150,7 @@ func compactStats(ctx context.Context, tx *sql.Tx, now, cutoff time.Time) error 
 		int64(stats.Day), c); err != nil {
 		return fmt.Errorf("store: fold the hourly rollup into days: %w", err)
 	}
-	for _, table := range []string{"stats_hourly", "slot_hourly"} {
+	for _, table := range []string{"stats_hourly", "slot_hourly", "slot_class_hourly"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE hour < ?`, c); err != nil {
 			return fmt.Errorf("store: delete the compacted rows of %s: %w", table, err)
 		}
@@ -166,6 +170,9 @@ func deleteOldFacts(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM run_facts WHERE task_id IN
 		(SELECT task_id FROM task_facts WHERE finished_at > 0 AND finished_at < ?)`, cut); err != nil {
 		return fmt.Errorf("store: delete the old run facts: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM slot_spans WHERE ended_at > 0 AND ended_at < ?`, cut); err != nil {
+		return fmt.Errorf("store: delete the old slot spans: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM task_facts WHERE finished_at > 0 AND finished_at < ?`, cut); err != nil {
 		return fmt.Errorf("store: delete the old task facts: %w", err)

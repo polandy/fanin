@@ -1039,7 +1039,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy or peak_workers; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -1076,13 +1076,13 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy or peak_workers; any other value is a 400.'
           schema:
             type: string
         - name: by
           in: query
           required: true
-          description: 'project for every metric but slot_utilisation, host for slot_utilisation, model for tokens; any other is a 400.'
+          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait; any other is a 400.'
           schema:
             type: string
         - name: range
@@ -1112,14 +1112,14 @@ paths:
     get:
       summary: The tasks behind a stats metric
       description: >-
-        The drill-down of a metric, worst first; the samples add up to the metric's. slot_utilisation has none and is a 400 (SCENARIOS SF-22).
+        The drill-down of a metric, worst first; the samples add up to the metric's. slot_utilisation, peak_workers and slot_occupancy have none and are a 400 (SCENARIOS SF-22, SF-34).
       operationId: get_stats_tasks
       x-fanin-auth: read
       parameters:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy or peak_workers; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -3178,7 +3178,7 @@ components:
           type: string
         unit:
           type: string
-          description: 'Unit is count, seconds, ratio or tokens.'
+          description: 'Unit is count, seconds, ratio, tokens or slots (mean slots held).'
         value:
           type: number
           nullable: true

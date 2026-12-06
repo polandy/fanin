@@ -1,0 +1,145 @@
+package stats
+
+import (
+	"math"
+	"slices"
+	"time"
+)
+
+func computeTokens(rows []TokenRow, sc Scope) Value {
+	var sum int64
+	var usd float64
+	n, known := 0, true
+	for _, r := range rows {
+		if !sc.has(r.At) {
+			continue
+		}
+		n++
+		sum += r.Billable
+		if r.USD == nil {
+			known = false
+		} else {
+			usd += *r.USD
+		}
+	}
+	out := Value{Value: ptr(float64(sum)), Samples: n, Coverage: ratio(n, n)}
+	if known {
+		out.USD = ptr(usd)
+	}
+	return out
+}
+
+func computeCI(rows []CIRow, sc Scope) Value {
+	var vals []float64
+	for _, r := range rows {
+		if sc.has(r.At) {
+			vals = append(vals, flag(r.Red))
+		}
+	}
+	return Value{Value: mean(vals), Samples: len(vals), Coverage: ratio(len(vals), len(vals))}
+}
+
+// computeSlots weights each slot hour by the part of it inside the scope.
+func computeSlots(rows []SlotHour, sc Scope) Value {
+	from, to := sc.Span()
+	var busy, avail float64
+	n := 0
+	for _, r := range rows {
+		lo, hi := maxTime(from, r.Hour), minTime(to, r.Hour.Add(time.Hour))
+		if !hi.After(lo) {
+			continue
+		}
+		frac := hi.Sub(lo).Seconds() / time.Hour.Seconds()
+		n++
+		busy += float64(r.Busy) * frac
+		avail += float64(r.Available) * frac
+	}
+	out := Value{Samples: n, Coverage: ratio(n, n)}
+	if avail > 0 {
+		out.Value = ptr(busy / avail)
+	}
+	return out
+}
+
+// inHour is the part of the hour starting at h inside [from, to), as a fraction of an hour.
+func inHour(h, from, to time.Time) float64 {
+	lo, hi := maxTime(from, h), minTime(to, h.Add(time.Hour))
+	if !hi.After(lo) {
+		return 0
+	}
+	return hi.Sub(lo).Seconds() / time.Hour.Seconds()
+}
+
+// computeOccupancy is the mean number of slots held over the scope: held slot-seconds by the scope's seconds
+// (SCENARIOS SF-34). Without a held hour it has no value.
+func computeOccupancy(rows []ClassHour, sc Scope) Value {
+	from, to := sc.Span()
+	var busy float64
+	n := 0
+	for _, r := range rows {
+		if frac := inHour(r.Hour, from, to); frac > 0 {
+			n++
+			busy += float64(r.Busy) * frac
+		}
+	}
+	out := Value{Samples: n, Coverage: ratio(n, n)}
+	if n > 0 && to.After(from) {
+		out.Value = ptr(busy / to.Sub(from).Seconds())
+	}
+	return out
+}
+
+// computePeak is the most runs alive on one host at once in any hour that overlaps the scope.
+func computePeak(rows []SlotHour, sc Scope) Value {
+	from, to := sc.Span()
+	most, n := 0, 0
+	for _, r := range rows {
+		if inHour(r.Hour, from, to) > 0 {
+			n++
+			most = max(most, r.Peak)
+		}
+	}
+	out := Value{Samples: n, Coverage: ratio(n, n)}
+	if n > 0 {
+		out.Value = ptr(float64(most))
+	}
+	return out
+}
+
+func valueOr(v *float64) float64 {
+	if v == nil {
+		return math.Inf(-1)
+	}
+	return *v
+}
+
+func ptr(v float64) *float64 { return &v }
+
+func ratio(n, of int) *float64 {
+	if of == 0 {
+		return nil
+	}
+	return ptr(float64(n) / float64(of))
+}
+
+func mean(vals []float64) *float64 {
+	if len(vals) == 0 {
+		return nil
+	}
+	var s float64
+	for _, v := range vals {
+		s += v
+	}
+	return ptr(s / float64(len(vals)))
+}
+
+// percentile is the nearest-rank percentile p of vals; nil without values.
+func percentile(vals []float64, p float64) *float64 {
+	if len(vals) == 0 {
+		return nil
+	}
+	s := slices.Clone(vals)
+	slices.Sort(s)
+	i := int(math.Ceil(p*float64(len(s)))) - 1
+	return ptr(s[max(i, 0)])
+}

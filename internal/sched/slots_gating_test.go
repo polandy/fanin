@@ -263,3 +263,31 @@ func TestSlotWaitFailClosed(t *testing.T) {
 		h.st = st
 	})
 }
+
+// see SCENARIOS SF-29
+func TestSlotWaitStartedOnce(t *testing.T) {
+	t.Run("SF-29_a_waiting_return_appends_slot_wait_started_once_across_re-polls", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 1, 4
+		cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute),
+			NociAfterPolls: 5, MaxPolls: 10}
+		r := prRig(t, cfg, pendingPR())
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitea}
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.run(first.ID).State == model.RunReported })
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(redPR())
+		r.awaitSlotWait("a1")
+		for range 2 {
+			r.clk.Advance(SlotRepoll)
+			r.awaitSlotWait("a1")
+		}
+		if got := r.events("a1", model.EventSlotWaitStarted); len(got) != 1 {
+			t.Errorf("slot_wait_started events = %d (%v), want 1 across three polls", len(got), got)
+		}
+	})
+}
