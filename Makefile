@@ -44,14 +44,17 @@ build:
 vet:
 	go vet $(GO_PKGS)
 
-# checkptr stays on for our own code; the vendored SQLite transpilation is a third of the race-run CPU under it.
-RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0'
+# Race and checkptr instrumentation stay on for our own code only; see docs/dev/guidelines.md "Race-run speed".
+RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0 -race=false'
+# The shuffle run's per-package timeout in seconds; check-test-time.sh warns past TEST_TIME_WARN percent of it.
+SHUFFLE_TIMEOUT ?= 120
+TEST_TIME_WARN ?= 75
 
 test:
 	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
 
 test-shuffle:
-	go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=120s $(GO_PKGS)
+	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(GO_PKGS)
 
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
