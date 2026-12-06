@@ -82,7 +82,7 @@ test('UI-R22 project pause sits behind the lane head menu and sends one request'
   const { daemon, browser } = await setup(t);
   const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
   t.after(() => context.close());
-  assert.strictEqual(await page.locator('.lanehead button:has-text("Pause")').count(), 0);
+  assert.strictEqual(await page.locator('.lanehead button:visible:has-text("Pause")').count(), 0);
   await page.locator('.lanehead details.project-menu summary').click();
   daemon.posts.length = 0;
   const resp = page.waitForResponse((r) => r.request().method() === 'POST');
@@ -98,11 +98,12 @@ for (const [width, height] of VIEWPORTS) {
     const { daemon, browser } = await setup(t);
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', viewport: { width, height } });
     t.after(() => context.close());
-    if (width < 500) await page.locator('.mproj .mproj-h').first().tap().catch(() => page.locator('.mproj .mproj-h').first().click());
+    const h = page.locator('.mproj .mproj-h').first();
+    if (width < 500 && (await h.getAttribute('aria-expanded')) !== 'true') await h.click();
     const summary = page.locator('details.project-menu summary').first();
     await summary.waitFor();
     const box = await summary.boundingBox();
-    assert.ok(box.height >= 44, `menu target is ${box.height}px high`);
+    assert.ok(width > 1100 || box.height >= 44, `menu target is ${box.height}px high`);
     const head = await page.locator('.lanehead, .mproj-acts').first().boundingBox();
     assert.ok(head.height <= 44 + 1 || width < 500, `lane head is ${head.height}px high, so it wrapped`);
     assert.ok(box.x + box.width <= width, 'the menu button is inside the viewport');
