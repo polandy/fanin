@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -90,6 +92,9 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 
 // spawnFailed ends the run and its task failed (SCENARIOS SP-8); a run that already ended, as by a cancel, stays.
 func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model.Run, cause error) {
+	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
+		return
+	}
 	detail := fmt.Sprintf("%s%s: %v", SpawnFailedDetail, run.Worker.Agent, cause)
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: spawn failed", "agent", run.Worker.Agent,
 		"err", cause)
@@ -105,6 +110,41 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: record the failed spawn of %s: %w", run.ID, err))
 	}
+}
+
+// requeueLocked ends the run and queues its task again when the spawn met a git lock held outside fanind and no
+// earlier run of the task did (SP-28); it reports whether it did.
+func (s *Scheduler) requeueLocked(ctx context.Context, p config.Project, run model.Run, cause error) bool {
+	detail := fmt.Sprintf("%s%s: %v", LockRequeueDetail, run.Worker.Agent, cause)
+	events, err := s.d.Store.Events(ctx, run.TaskID)
+	if err != nil {
+		s.fail(ctx, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err))
+		return false
+	}
+	if slices.ContainsFunc(events, func(e model.Event) bool { return strings.HasPrefix(e.Detail, LockRequeueDetail) }) {
+		return false
+	}
+	requeued := false
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil || cur.State.Terminal() {
+			return err
+		}
+		if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
+			return err
+		}
+		requeued = true
+		return tx.SetTaskState(ctx, run.TaskID, model.TaskQueued, detail)
+	})
+	if err != nil {
+		s.fail(ctx, fmt.Errorf("sched: record the requeued spawn of %s: %w", run.ID, err))
+		return true
+	}
+	if requeued {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: spawn met a held git lock, task queued again",
+			"agent", run.Worker.Agent, "err", cause)
+	}
+	return requeued
 }
 
 // end moves a queued task through running to done, or to failed, with detail.
@@ -272,3 +312,6 @@ func minTime(a, b time.Time) time.Time {
 func fromHooks(detail string) bool {
 	return detail == model.ProgressHook || detail == model.ProgressStopRefused
 }
+
+// LockRequeueDetail leads the detail of a run whose spawn met a git lock held outside fanind; its task is queued again once.
+const LockRequeueDetail = "git lock busy: "
