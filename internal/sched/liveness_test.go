@@ -55,7 +55,7 @@ func TestLivenessInvariant(t *testing.T) {
 				t.Errorf("question = %q, want it to contain %q", q.Question, want)
 			}
 		}
-		if q.Recommended < 1 || q.Recommended > len(q.Options) || h.stats.StallAlarms() != 1 {
+		if q.Recommended < 0 || q.Recommended >= len(q.Options) || h.stats.StallAlarms() != 1 {
 			t.Errorf("recommended = %d of %d options, alarms = %d, want a recommendation and one alarm", q.Recommended,
 				len(q.Options), h.stats.StallAlarms())
 		}

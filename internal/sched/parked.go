@@ -112,14 +112,18 @@ func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool
 }
 
 func (s *Scheduler) askParked(ctx context.Context, p config.Project, task model.TaskID, text, act string) error {
-	q := model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: p.Name, Kind: model.QuestionParked, Question: text,
-		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
-		Recommended: 1}
-	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+	if _, err := s.d.Owner.AskNote(ctx, parkedQuestion(p.Name, task, text, act)); err != nil {
 		return fmt.Errorf("sched: ask the owner about the parked PRs of %s: %w", p.Name, err)
 	}
 	s.logFor(p.Name, task, "").WarnContext(ctx, "sched: parked PRs asked about", "question", text)
 	return nil
+}
+
+// parkedQuestion builds the parked-PR question; its text recommends the act option, so that option is recommended.
+func parkedQuestion(project string, task model.TaskID, text, act string) model.OwnerQuestion {
+	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Question: text,
+		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
+		Recommended: recommendAct}
 }
 
 // ownerParked returns the parked PRs only the owner unparks that have no open question of their own; a hold or a

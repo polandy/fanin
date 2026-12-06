@@ -315,3 +315,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-12-06. Test: `internal/sched/lane_dedupe_test.go`, `internal/store/fixcause_test.go`,
   `internal/model/fixcause_test.go`, `internal/api/owner_routes_test.go`, `internal/intake/intake_test.go`.
   Mark: CHANGES (new).
+
+**CH-40**
+- Given: a question that names its recommendation in its text: the parked-PR question (ceiling or fix lane), the
+  stalled-loop question, the deadlock question.
+- Then: its `recommended` option is the one the text recommends (the act option, never "Keep waiting"); text and
+  index come from one constant, so they cannot disagree.
+- Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).
