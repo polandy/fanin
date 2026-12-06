@@ -113,3 +113,46 @@
   `capacity_changed` event, and nothing while the stored facts version differs from `stats.FactsVersion`. A rebuild
   after pruning keeps the facts of the pruned tasks.
 - Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
+
+**SF-18**
+- `range` on the stats routes is `today`, `1h`, `12h`, `24h`, `2d`, `7d` or `30d`, a rolling window `(from, now]`;
+  `today` starts at 00:00 UTC and an empty range is `7d`. A merge exactly at `from` counts in the window before, one
+  exactly at now in this one. An unknown range, metric, `by` or `bucket` is a 400 that names the parameter and the
+  valid values, and the store is not read.
+- Source: —. Test: `internal/stats/query_test.go`, `internal/store/statsquery_test.go`,
+  `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M07).
+
+**SF-19**
+- `GET /api/v1/stats/summary` answers every metric over the range and over the same span before it: merged PRs,
+  cycle time p50/p85, lead time p50, first-review ready ratio, zero-touch ratio, runs and tokens per merge, tokens,
+  real owner questions, red CI ratio and slot utilisation, each with samples, coverage and, beside tokens, the USD
+  list-price equivalent (null when a row is unpriced). A ratio, percentile or mean without samples is null, a count
+  is 0. An unreadable store is a 500, never an empty answer. Responses match the OpenAPI schemas.
+- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+  (metrics M07).
+
+**SF-20**
+- `GET /api/v1/stats/series` answers one metric per hour for ranges up to `2d` and `today`, per UTC day for `7d`
+  and `30d`. Buckets are UTC-aligned, the first one clipped to the window, and the counts add up to the summary's.
+- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+  (metrics M07).
+
+**SF-21**
+- `GET /api/v1/stats/breakdown` splits a metric by `project` (every metric but slot utilisation, any range), `host`
+  (slot utilisation) or `model` (tokens), sorted by key. A project with finished tasks but no merge shows merged 0.
+- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+  (metrics M07).
+
+**SF-22**
+- `GET /api/v1/stats/tasks` lists the tasks behind a metric, worst first, with their page link (`/#/task/<id>`);
+  their samples add up to the metric's. `bucket` (the RFC 3339 start of a series bucket) narrows it to that bucket.
+  Ledger rows without a task form one row without an ID; slot utilisation has no drill-down (400).
+- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+  (metrics M07).
+
+**SF-23**
+- `GET /api/v1/stats/health` answers the facts watermark against the newest event, the facts version against this
+  fanind's, the compaction and slot horizons, coverage per metric over 30 days and the gaps: stale facts, events
+  behind, legacy facts, unpriced ledger rows and host hours without capacity.
+- Source: —. Test: `internal/store/statsquery_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+  (metrics M07).

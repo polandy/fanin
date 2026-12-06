@@ -59,11 +59,41 @@ async function checkPipeline(page) {
   if (info.laneNodes.some((n) => n === 0)) problems.push('a pipeline lane has no node');
   if (info.nodes === 0) problems.push('pipeline has no task node');
   if (info.edges === 0) problems.push('pipeline draws no dependency edge');
+  problems.push(...(await checkEdgeGeometry(page)));
   if (!info.folds.some((f) => /^\d+ done/.test(f))) problems.push('pipeline has no "n done" toggle');
   const before = await page.locator('.node.done').count();
   await page.locator('.node.fold:not(.queued-fold)').first().click();
   await page.waitForSelector('.node.done');
   if ((await page.locator('.node.done').count()) <= before) problems.push('the "n done" toggle did not unfold the done tasks');
+  return problems;
+}
+
+const EDGE_TOLERANCE_PX = 1.5;
+const ARROW_RADIUS_PX = 8;
+const ARROW_STACK_MAX = 3;
+
+// checkEdgeGeometry reads where every drawn edge starts and ends: both ends lie on their nodes (a folded queue draws no
+// edge to a point outside its target), and no more than ARROW_STACK_MAX arrowheads stack within ARROW_RADIUS_PX.
+async function checkEdgeGeometry(page) {
+  const info = await page.evaluate(() => {
+    const box = (id) => {
+      const n = document.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+      return n ? { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight } : null;
+    };
+    return [...document.querySelectorAll('path.edge')].map((p) => {
+      const end = p.getPointAtLength(p.getTotalLength());
+      const start = p.getPointAtLength(0);
+      return { from: p.dataset.from, to: p.dataset.to, start: { x: start.x, y: start.y }, end: { x: end.x, y: end.y }, a: box(p.dataset.from), b: box(p.dataset.to) };
+    });
+  });
+  const on = (pt, b) => b && pt.x >= b.x - EDGE_TOLERANCE_PX && pt.x <= b.x + b.w + EDGE_TOLERANCE_PX && pt.y >= b.y - EDGE_TOLERANCE_PX && pt.y <= b.y + b.h + EDGE_TOLERANCE_PX;
+  const problems = [];
+  for (const e of info) {
+    if (!on(e.start, e.a)) problems.push(`edge ${e.from}->${e.to} starts outside its waiting node`);
+    if (!on(e.end, e.b)) problems.push(`edge ${e.from}->${e.to} ends outside its target node`);
+  }
+  const stacked = info.filter((e) => info.filter((o) => Math.hypot(o.end.x - e.end.x, o.end.y - e.end.y) <= ARROW_RADIUS_PX).length > ARROW_STACK_MAX);
+  if (stacked.length) problems.push(`${stacked.length} arrowheads stack on one point (more than ${ARROW_STACK_MAX} within ${ARROW_RADIUS_PX} px)`);
   return problems;
 }
 
@@ -82,6 +112,14 @@ async function checkPipelineLarge(page) {
   const hidden = info.heads.filter((b) => b > info.inner).length;
   if (hidden) problems.push(`${hidden} lane heads lie below the first screen (${info.inner} px)`);
   if (info.scroll > info.inner) problems.push(`the page scrolls vertically: scrollHeight ${info.scroll} > ${info.inner}`);
+  // with every queue unfolded (more than 20 tasks) the arrowheads still do not stack
+  const closed = '.node.queued-fold[aria-expanded="false"]';
+  const folds = await page.locator(closed).count();
+  for (let i = 0; i < folds; i++) {
+    await page.locator(closed).first().evaluate((n) => n.click());
+    await page.waitForSelector('#pipe[data-ready]');
+  }
+  problems.push(...(await checkEdgeGeometry(page)));
   return problems;
 }
 

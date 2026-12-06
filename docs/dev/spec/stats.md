@@ -79,6 +79,41 @@ cutoff, `now - 90 days` rounded down to midnight UTC, moves) the hours before th
 deleted. `stats_state.compacted_to` marks the cutoff; nothing recomputes before it, so a rebuild keeps the days it
 cannot prove. Days are UTC; the chosen zone is applied by the reader.
 
+## Stats API (metrics M07)
+
+Five owner-read routes answer the dashboard: `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
+`health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d` and `30d` are rolling
+windows `(from, now]`; `today` starts at 00:00 UTC and an empty range is `7d`. The half-open window counts a fact at
+the boundary once: at `from` in the window before, at now in this one. Series buckets are UTC hours up to `2d` and
+`today`, UTC days above, the first one clipped to the window.
+
+Rolling windows do not align with `stats_hourly`, so the routes compute from the rows themselves: `task_facts` by
+`finished_at`, the token ledger by booking time, PR check runs (`ci_runs`, branch `pr`) by finish and `slot_hourly`
+weighted by the part of each hour inside the window. `stats.Compute` is the one formula; series, breakdown and
+drill-down call it on a narrower scope, so the drill-down's samples add up to the summary's. Each value carries its
+samples and coverage (share of candidate rows that yielded a sample, null without candidates); a ratio, percentile
+or mean without samples is null, a count is 0. Percentiles are nearest-rank.
+
+| Metric | Value | Rows |
+| --- | --- | --- |
+| `merged` | count | tasks with outcome merged |
+| `cycle_time_p50`, `cycle_time_p85` | seconds | merged: first start to finish |
+| `lead_time_p50` | seconds | merged: creation to finish |
+| `first_review_ready_ratio` | ratio | finished with a first review verdict |
+| `zero_touch_ratio`, `runs_per_merge`, `tokens_per_merge` | ratio, count, tokens | merged |
+| `tokens` | tokens | ledger rows; USD equivalent beside it |
+| `real_questions` | count | finished tasks with a real owner question |
+| `ci_red_ratio` | ratio | PR check runs, red = failure |
+| `slot_utilisation` | ratio | busy over available slot-seconds, fleet-wide |
+
+`project` filters every metric but slot utilisation, which belongs to hosts. `breakdown` takes `by=project` (all
+but slot utilisation), `host` (slot utilisation) or `model` (tokens). `tasks` lists the tasks behind a metric, worst
+first, optionally for one series `bucket`; ledger rows without a task form one row without an ID and slot utilisation
+has none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
+`compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
+`legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
+store is a 500. Targets and status colours (M08) and period comparison markers (M12) build on these routes.
+
 ## Event pruning
 
 `Store.PruneEvents(before)` is the only way event retention may delete: it clamps to the stats watermark. It deletes

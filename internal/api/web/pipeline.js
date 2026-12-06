@@ -88,6 +88,7 @@ export const Pipeline = (() => {
   const QUEUED_FOLD_MIN = 5;
   const NODE_INSET = 12;
   const DEPTH_INDENT = 18;
+  const EDGE_INSET = 24;
   const FOLD_ID = 'fold:';
   const QUEUED_FOLD_ID = 'fold-queued:';
   const BACKLOG_STAGE = 'backlog';
@@ -327,16 +328,32 @@ export const Pipeline = (() => {
       for (const a of n.task.after) {
         const up = byId.get(a);
         if (!up || !placed.has(a)) continue;
+        const upNode = nodes.find((m) => m.id === a);
         let cls = '';
         if (DEAD_STATES.includes(up.state)) cls = 'dead';
         else if (isStuck(up)) cls = 'hot';
-        edges.push({ from: n.id, to: a, cls });
+        edges.push({ from: n.id, to: a, cls, sameCol: n.col === upNode.col });
       }
     }
     const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key],
       count: c.key === DONE_STAGE ? [...done.values()].reduce((s, v) => s + v.count, 0)
         : nodes.filter((n) => !n.fold && n.col === c.key).length + (c.key === 'queued' ? hiddenQueued : 0) }));
     return { W, H: y, cols, lanes, nodes, edges, byId };
+  }
+
+  // edgePath is the SVG path of a wait from the waiting node to its dependency; pos maps a node id to its measured
+  // x, y, w and h. Two nodes of one column are joined vertically, top of the waiting node to bottom of its predecessor.
+  function edgePath(e, pos) {
+    const me = pos.get(e.from);
+    const dep = pos.get(e.to);
+    const mid = (n) => n.y + n.h / 2;
+    if (e.sameCol) {
+      const x = me.x + EDGE_INSET;
+      return 'M' + x + ' ' + me.y + ' L' + x + ' ' + (dep.y + dep.h);
+    }
+    if (dep.x > me.x) return 'M' + (me.x + me.w) + ' ' + mid(me) + ' L' + dep.x + ' ' + mid(dep);
+    const x2 = dep.x + dep.w;
+    return 'M' + me.x + ' ' + mid(me) + ' C' + (me.x - 30) + ' ' + mid(me) + ' ' + (x2 + 30) + ' ' + mid(dep) + ' ' + x2 + ' ' + mid(dep);
   }
 
   // agoLabel is how long before nowMs the ISO time iso lies, in the largest whole unit; empty when it is unknown.
@@ -351,7 +368,7 @@ export const Pipeline = (() => {
   }
 
   return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
-    RED_KINDS, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
+    RED_KINDS, edgePath, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
 export const { STAGES, LANE_HEAD } = Pipeline;
