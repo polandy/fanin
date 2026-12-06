@@ -50,6 +50,9 @@ RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0' \
 # The shuffle run's per-package timeout in seconds; check-test-time.sh warns past TEST_TIME_WARN percent of it.
 SHUFFLE_TIMEOUT ?= 120
 TEST_TIME_WARN ?= 75
+# Per-package timeouts in seconds of the coverage and integration runs, warned the same way.
+COVERAGE_TIMEOUT ?= 300
+INTEGRATION_TIMEOUT ?= 120
 
 test:
 	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
@@ -60,12 +63,13 @@ test-shuffle:
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
 	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
-	go test -count=1 -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
+	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
 	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS)
 
-# Real-process tests against fake herdr, gh, claude and git on PATH.
+# Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
+INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))
 integration:
-	go test -count=1 -tags integration $(GO_PKGS)
+	scripts/check-test-time.sh $(INTEGRATION_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -tags integration -timeout=$(INTEGRATION_TIMEOUT)s $(INTEGRATION_PKGS)
 
 fmt-check:
 	@out="$$(gofmt -l $(GO_DIRS))"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
