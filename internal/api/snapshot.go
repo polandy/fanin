@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
@@ -19,25 +20,40 @@ func init() { RegisterBuiltin(registerSnapshot) }
 func registerSnapshot(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/snapshot", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			snap, err := buildSnapshot(s, r)
+			// The cursor first: an event committed while we read is then replayed by the stream, never lost.
+			seq, err := s.Source().LastEventSeq(r.Context())
+			if err != nil {
+				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"the store could not be read: read last event: "+err.Error())
+				return
+			}
+			tag := snapshotETag(seq)
+			if matchesETag(r, tag) {
+				writeNotModified(w, tag)
+				return
+			}
+			snap, err := buildSnapshot(s, r, seq)
 			if err != nil {
 				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
 					"the store could not be read: "+err.Error())
 				return
 			}
+			w.Header().Set("ETag", tag)
+			w.Header().Set("Cache-Control", "no-cache")
 			WriteJSON(w, http.StatusOK, snap)
 		})
 	}})
 }
 
-func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
+// snapshotETag names the snapshot at seq; the build is part of it, so a new build never answers 304 to an old page.
+func snapshotETag(seq int64) string {
+	return `"` + version.CommitID() + "-" + strconv.FormatInt(seq, 10) + `"`
+}
+
+func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error) {
 	ctx, src := r.Context(), s.Source()
-	// The cursor first: an event committed while we read is then replayed by the stream, never lost.
-	seq, err := src.LastEventSeq(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read last event: %w", err)
-	}
 	tasks, err := src.OpenTasks(ctx)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read tasks: %w", err)
@@ -111,6 +127,18 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
 	slots := map[string]int{}
 	started := map[model.TaskID]bool{}
+	ids := make([]model.TaskID, 0, len(tasks))
+	for _, t := range tasks {
+		ids = append(ids, t.ID)
+	}
+	runsByTask, err := src.RunsOf(ctx, ids)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read runs of the open tasks: %w", err)
+	}
+	nudges, err := src.NudgeCountsOf(ctx, ids)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("count the nudges of the open tasks: %w", err)
+	}
 	for _, t := range tasks {
 		dto := taskDTO(t)
 		s.resolveAfter(ctx, t, &dto)
@@ -124,20 +152,13 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Tasks = append(snap.Tasks, dto)
 		projects[t.Project] = true
 		live[string(t.ID)] = true
-		runs, err := src.Runs(ctx, t.ID)
-		if err != nil {
-			return wire.Snapshot{}, fmt.Errorf("read runs of task %q: %w", t.ID, err)
-		}
+		runs := runsByTask[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
 			open[t.Project] = append(open[t.Project], o)
 		}
 		started[t.ID] = len(runs) > 0
 		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
 			slots[t.Project]++
-		}
-		nudges, err := src.NudgeCounts(ctx, t.ID)
-		if err != nil {
-			return wire.Snapshot{}, fmt.Errorf("count the nudges of task %q: %w", t.ID, err)
 		}
 		for _, run := range runs {
 			rd := runDTO(run, t, s.cfg.Kinds)
