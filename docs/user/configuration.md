@@ -279,7 +279,8 @@ with its defaults.
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
-`owner` and waits for your go for that PR; a tightening diff passes. The rest of the block is only read and checked
+`owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
+them in the repo file `gate.owner_paths_file` names. The rest of the block is only read and checked
 for now.
 
 ## worker-kinds.yaml
@@ -419,6 +420,7 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
+| `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments. The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
