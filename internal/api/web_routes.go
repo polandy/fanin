@@ -34,6 +34,6 @@ func registerWeb(r *Registry) {
 		return http.RedirectHandler(uiPath, http.StatusFound)
 	}, Auth: AuthPublic})
 	r.Add(Route{Pattern: "GET " + uiPath, Handler: func(*Server) http.Handler {
-		return http.StripPrefix(uiPath, http.FileServerFS(files))
+		return buildETag(http.StripPrefix(uiPath, http.FileServerFS(files)), files)
 	}, Auth: AuthPublic})
 }

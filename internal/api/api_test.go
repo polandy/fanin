@@ -523,7 +523,7 @@ func openStream(t *testing.T, e *env, path string) <-chan sseEvent {
 		t.Fatalf("GET %s: %v", path, err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
-	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+	if ct := resp.Header.Get("Content-Type"); ct != contentTypeSSE {
 		t.Fatalf("Content-Type = %q, want text/event-stream", ct)
 	}
 	out := make(chan sseEvent)

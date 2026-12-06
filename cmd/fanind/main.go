@@ -50,6 +50,14 @@ const envShadow = "FANIN_SHADOW"
 // ShutdownGrace is how long open requests get to finish once fanind is stopped.
 const ShutdownGrace = 10 * time.Second
 
+// IdleTimeout is how long a keep-alive connection may wait for its next request; event streams are never idle.
+const IdleTimeout = 2 * time.Minute
+
+// newHTTPServer is the API server: header and idle timeouts, and requests that end with reqCtx.
+func newHTTPServer(h http.Handler, baseContext func(net.Listener) context.Context) *http.Server {
+	return &http.Server{Handler: h, BaseContext: baseContext, ReadHeaderTimeout: ShutdownGrace, IdleTimeout: IdleTimeout}
+}
+
 // The start-up errors.
 var (
 	errUsage        = errors.New("fanind: usage")
@@ -318,8 +326,7 @@ func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.S
 func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger, d deps, drainFirst func()) error {
 	reqCtx, cancelReqs := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelReqs()
-	srv := &http.Server{Handler: h, BaseContext: func(net.Listener) context.Context { return reqCtx },
-		ReadHeaderTimeout: ShutdownGrace}
+	srv := newHTTPServer(h, func(net.Listener) context.Context { return reqCtx })
 	served := make(chan error, 1)
 	safego.Go(ctx, log, func(context.Context) { served <- srv.Serve(ln) })
 	log.Info("fanind: serving", "version", version.String("fanind"), "addr", ln.Addr().String())

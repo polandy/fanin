@@ -38,21 +38,6 @@ export function pruneDrafts(open) {
   if (dropped) saveDrafts();
 }
 
-// focusedField is the free-text field that has focus, with its caret, so a repaint can give it back.
-export function focusedField() {
-  const f = document.activeElement;
-  if (!f || !f.matches || !f.matches('textarea[name=text][data-qid]')) return null;
-  return { qid: f.dataset.qid, start: f.selectionStart, end: f.selectionEnd };
-}
-
-export function restoreFocus(saved) {
-  if (!saved) return;
-  const f = [...document.querySelectorAll('textarea[name=text][data-qid]')].find((n) => n.dataset.qid === saved.qid);
-  if (!f) return;
-  f.focus();
-  f.setSelectionRange(saved.start, saved.end);
-}
-
 const touchInput = () => window.matchMedia('(pointer: coarse)').matches;
 
 // confirmShow sets one button to its armed or idle look; the countdown rounds up so the first paint says 4s.

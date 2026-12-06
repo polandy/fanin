@@ -17,19 +17,34 @@ const KeepAliveEvery = 25 * time.Second
 // eventBatch is how many events one store read returns.
 const eventBatch = 100
 
+// contentTypeSSE is the media type of the event stream.
+const contentTypeSSE = "text/event-stream"
+
 func init() { RegisterBuiltin(registerEvents) }
 
 func registerEvents(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/events", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { streamEvents(s, w, r) })
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			streamEvents(s, w, r, model.TaskID(r.URL.Query().Get("task")))
+		})
+	}})
+	r.Add(Route{Pattern: "GET /api/v1/tasks/{id}/events", Handler: func(s *Server) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id := r.PathValue("id")
+			if msg := checkTaskID(id); msg != "" {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
+				return
+			}
+			streamEvents(s, w, r, model.TaskID(id))
+		})
 	}})
 }
 
-// cursor reads the resume point: ?after=N, else the Last-Event-ID header, else 0 (the whole log).
+// cursor reads the resume point: the Last-Event-ID header of a reconnect, else ?after=N, else 0 (the whole log).
 func cursor(r *http.Request) (int64, error) {
-	raw := r.URL.Query().Get("after")
+	raw := r.Header.Get("Last-Event-ID")
 	if raw == "" {
-		raw = r.Header.Get("Last-Event-ID")
+		raw = r.URL.Query().Get("after")
 	}
 	if raw == "" {
 		return 0, nil
@@ -55,7 +70,12 @@ func pageLimit(raw string) (int, error) {
 	return min(n, wire.EventPageMax), nil
 }
 
-func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
+// streamEvents streams the log from the cursor; a non-empty task limits it to that task's events.
+func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.TaskID) {
+	if msg := checkTaskIDOptional(task); msg != "" {
+		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
+		return
+	}
 	last, err := cursor(r)
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
@@ -72,14 +92,20 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, src := r.Context(), s.Source()
+	read := func(after int64, n int) ([]model.Event, error) {
+		if task == "" {
+			return src.EventsAfter(ctx, after, n)
+		}
+		return src.TaskEventsAfter(ctx, task, after, n)
+	}
 	changed := src.Changed()
 	keepAlive := s.Clock().After(KeepAliveEvery)
-	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Content-Type", contentTypeSSE)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 	for sent := 0; ; {
-		events, err := src.EventsAfter(ctx, last, min(eventBatch, limit-sent))
+		events, err := read(last, min(eventBatch, limit-sent))
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -98,7 +124,7 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 		if sent == limit {
-			more, err := src.EventsAfter(ctx, last, 1)
+			more, err := read(last, 1)
 			if err != nil {
 				if ctx.Err() == nil {
 					s.Logger().ErrorContext(ctx, "api: read events", "after", last, "err", err)
@@ -146,4 +172,12 @@ func writeEvent(w http.ResponseWriter, ev model.Event) error {
 func writePage(w http.ResponseWriter, next int64) {
 	data, _ := json.Marshal(wire.EventPage{Next: next})
 	_, _ = fmt.Fprintf(w, "retry: 100\nid: %d\nevent: %s\ndata: %s\n\n", next, wire.EventPageType, data)
+}
+
+// checkTaskIDOptional is checkTaskID for ?task=, where empty means every task.
+func checkTaskIDOptional(task model.TaskID) string {
+	if task == "" {
+		return ""
+	}
+	return checkTaskID(string(task))
 }

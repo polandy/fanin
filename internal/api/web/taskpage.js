@@ -1,8 +1,8 @@
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { renderNeeds } from './pipeline-review.js';
-import { focusedField, restoreFocus } from './confirm.js';
-import { API, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, taskLink } from './app.js';
+import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
+import { captureState, restoreState } from './shell.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -19,8 +19,7 @@ let tpReads = 0;
 // tpList is the list a row was opened from, {hash, y}, so back restores its scroll.
 let tpList = null;
 let tpPrev = null;
-// tpPaneY is the scroll of the tablet task column, kept across repaints of the same route; tpFocusId wants its heading focused.
-let tpPaneY = 0;
+// tpFocusId wants the heading of a task selected beside the list focused.
 let tpFocusId = null;
 // The page restores list scroll itself; the browser would put it back at the wrong height before the list is drawn.
 try { history.scrollRestoration = 'manual'; } catch { /* a browser without it keeps its own */ }
@@ -161,7 +160,6 @@ function tpBody(d) {
 
 // tpPaint fills the page from the last read; a half-typed answer lives in the draft store.
 function tpPaint(root, id) {
-  const focus = focusedField();
   const e = tpEntry && tpEntry.id === id ? tpEntry : null;
   if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
   else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
@@ -169,7 +167,6 @@ function tpPaint(root, id) {
   else root.replaceChildren(...tpBody(e.detail));
   if (e) root.setAttribute('data-ready', '');
   renderNeeds();
-  restoreFocus(focus);
   tpFocusHead();
 }
 
@@ -179,6 +176,13 @@ function tpFocusHead() {
   if (!h) return;
   tpFocusId = null;
   h.focus({ preventScroll: true });
+}
+
+// tpRepaint paints in place and keeps focus and scroll.
+function tpRepaint(root, id) {
+  const saved = captureState();
+  tpPaint(root, id);
+  restoreState(saved);
 }
 
 // tpLoad reads the task and repaints root when the page still shows it; the newest read wins.
@@ -196,13 +200,17 @@ async function tpLoad(root, id) {
   }
   if (mine !== tpReads || !root.isConnected) return;
   tpEntry = entry;
-  tpPaint(root, id);
+  tpRepaint(root, id);
+  if (entry.detail) tpOpenStream(id);
 }
 
 export function renderTask(r) {
   const root = el('div', { id: 'taskpage' });
   tpPaint(root, r.id);
-  tpLoad(root, r.id);
+  // A task already read is not read again per render: its stream appends events and re-reads on a run change.
+  if (!tpEntry || tpEntry.id !== r.id || tpEntry.error) tpLoad(root, r.id);
+  tpWant = r.id;
+  if (tpEntry && tpEntry.id === r.id && tpEntry.detail) tpOpenStream(r.id);
   return [root];
 }
 
@@ -212,16 +220,83 @@ export function tpOpen(id) {
   location.hash = '#task/' + encodeURIComponent(id);
 }
 
-// tpScroll starts a task page at the top and gives a list the scroll it had when a row left it; a refresh in place keeps it.
+// tpScroll starts a task page at the top and gives a list the scroll it had when a row left it; a refresh in place keeps
+// it (the render shell restores that).
 export function tpScroll(r) {
   const key = r.view === 'task' ? 'task/' + r.id : location.hash;
-  const pane = document.querySelector('.split-detail');
-  if (pane) pane.addEventListener('scroll', () => { tpPaneY = pane.scrollTop; });
-  if (key === tpPrev) { if (pane) pane.scrollTop = tpPaneY; return; }
+  if (key === tpPrev) return;
   tpPrev = key;
-  tpPaneY = 0;
-  if (r.view === 'task' && pane) { tpFocusId = r.id; tpFocusHead(); return; }
+  if (r.view === 'task' && document.querySelector('.split-detail')) { tpFocusId = r.id; tpFocusHead(); return; }
   if (r.view === 'task') { window.scrollTo(0, 0); return; }
   if (tpList && tpList.hash === location.hash) window.scrollTo(0, tpList.y);
   tpList = null;
+}
+
+// Events that change a run or a question: the task is read again, others are appended.
+const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state'];
+let tpStream = null;
+let tpStreamId = '';
+let tpStreamFailures = 0;
+let tpStreamTimer = 0;
+let tpWant = '';
+
+// tpCursor is the highest event sequence the page shows.
+function tpCursor() {
+  const ev = tpEntry && tpEntry.detail ? tpEntry.detail.events : [];
+  return ev.reduce((m, e) => Math.max(m, e.seq || 0), 0);
+}
+
+// tpOpenStream opens the task's event stream once per task, after its read gives the cursor; a render of the same task keeps it.
+function tpOpenStream(id) {
+  if (tpStream && tpStreamId === id) return;
+  tpCloseStream();
+  tpStreamId = id;
+  tpConnect();
+}
+
+// tpSettle ends the stream when the render just done shows no task page; renderShell's caller runs it after each paint.
+export function tpSettle() {
+  if (tpStream && tpWant !== tpStreamId) tpCloseStream();
+  tpWant = '';
+}
+
+function tpCloseStream() {
+  clearTimeout(tpStreamTimer);
+  if (tpStream) tpStream.close();
+  tpStream = null;
+  tpStreamId = '';
+}
+
+// tpConnect (re)opens the stream from the page's cursor; a closed stream is reopened on the backoff.
+function tpConnect() {
+  clearTimeout(tpStreamTimer);
+  if (tpStream) tpStream.close();
+  const id = tpStreamId;
+  const es = new EventSource(API + '/events?task=' + encodeURIComponent(id) + '&after=' + tpCursor());
+  tpStream = es;
+  es.onopen = () => {
+    if (tpStream !== es) return;
+    tpStreamFailures = 0;
+    streamStatus('live');
+  };
+  es.onerror = () => {
+    if (tpStream !== es) return;
+    streamStatus('reconnecting');
+    if (es.readyState === EventSource.CLOSED) tpStreamTimer = setTimeout(tpConnect, RETRY_MS[Math.min(tpStreamFailures++, RETRY_MS.length - 1)]);
+  };
+  for (const type of EVENT_TYPES) es.addEventListener(type, (m) => tpOnEvent(id, m));
+}
+
+// tpOnEvent appends one streamed event to the page, or re-reads the task when it changes a run.
+function tpOnEvent(id, m) {
+  if (tpStreamId !== id || !tpEntry || tpEntry.id !== id || !tpEntry.detail) return;
+  let ev;
+  try { ev = JSON.parse(m.data); } catch { return; }
+  const root = document.getElementById('taskpage');
+  if (!root) return;
+  if (TP_RELOAD_TYPES.includes(ev.type)) { tpLoad(root, id); return; }
+  const events = tpEntry.detail.events;
+  if (events.some((e) => e.seq === ev.seq)) return;
+  events.push(ev);
+  tpRepaint(root, id);
 }

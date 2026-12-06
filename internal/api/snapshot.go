@@ -1,8 +1,10 @@
 package api
 
 import (
-	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -19,25 +21,47 @@ func init() { RegisterBuiltin(registerSnapshot) }
 func registerSnapshot(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/snapshot", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			snap, err := buildSnapshot(s, r)
+			// The cursor first: an event committed while we read is then replayed by the stream, never lost.
+			seq, err := s.Source().LastEventSeq(r.Context())
+			if err != nil {
+				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"the store could not be read: read last event: "+err.Error())
+				return
+			}
+			snap, err := buildSnapshot(s, r, seq)
 			if err != nil {
 				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
 					"the store could not be read: "+err.Error())
 				return
 			}
-			WriteJSON(w, http.StatusOK, snap)
+			body, err := json.Marshal(snap)
+			if err != nil {
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal, "encode the snapshot: "+err.Error())
+				return
+			}
+			tag := snapshotETag(body)
+			if matchesETag(r, tag) {
+				writeNotModified(w, tag)
+				return
+			}
+			w.Header().Set("ETag", tag)
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(append(body, '\n'))
 		})
 	}})
 }
 
-func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
+// snapshotETag names the encoded snapshot, so any change a client could see, event or not, changes the tag.
+func snapshotETag(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:etagBytes]) + `"`
+}
+
+func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error) {
 	ctx, src := r.Context(), s.Source()
-	// The cursor first: an event committed while we read is then replayed by the stream, never lost.
-	seq, err := src.LastEventSeq(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read last event: %w", err)
-	}
 	tasks, err := src.OpenTasks(ctx)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read tasks: %w", err)
@@ -111,6 +135,18 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
 	slots := map[string]int{}
 	started := map[model.TaskID]bool{}
+	ids := make([]model.TaskID, 0, len(tasks))
+	for _, t := range tasks {
+		ids = append(ids, t.ID)
+	}
+	runsByTask, err := src.RunsOf(ctx, ids)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read runs of the open tasks: %w", err)
+	}
+	nudges, err := src.NudgeCountsOf(ctx, ids)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("count the nudges of the open tasks: %w", err)
+	}
 	for _, t := range tasks {
 		dto := taskDTO(t)
 		s.resolveAfter(ctx, t, &dto)
@@ -124,20 +160,13 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Tasks = append(snap.Tasks, dto)
 		projects[t.Project] = true
 		live[string(t.ID)] = true
-		runs, err := src.Runs(ctx, t.ID)
-		if err != nil {
-			return wire.Snapshot{}, fmt.Errorf("read runs of task %q: %w", t.ID, err)
-		}
+		runs := runsByTask[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
 			open[t.Project] = append(open[t.Project], o)
 		}
 		started[t.ID] = len(runs) > 0
 		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
 			slots[t.Project]++
-		}
-		nudges, err := src.NudgeCounts(ctx, t.ID)
-		if err != nil {
-			return wire.Snapshot{}, fmt.Errorf("count the nudges of task %q: %w", t.ID, err)
 		}
 		for _, run := range runs {
 			rd := runDTO(run, t, s.cfg.Kinds)
@@ -211,70 +240,6 @@ func buildSnapshot(s *Server, r *http.Request) (wire.Snapshot, error) {
 		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
 	}
 	return snap, nil
-}
-
-// pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8),
-// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15).
-func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
-	info []wire.ProjectInfo, withHolds bool) map[string]model.Skip {
-	fixes := map[model.TaskID]bool{}
-	state := map[model.TaskID]model.Task{}
-	for _, t := range tasks {
-		state[t.ID] = t
-		fixes[t.ID] = t.FixLane
-	}
-	limits := map[string]model.Limits{}
-	for _, p := range info {
-		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
-			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs)}
-	}
-	classified := classify(tasks, holds, open)
-	out := map[string]model.Skip{}
-	for _, t := range tasks {
-		if t.State != model.TaskQueued {
-			continue
-		}
-		lim, ok := limits[t.Project]
-		if !ok {
-			lim = model.Limits{Active: model.DefaultMaxActivePRs, Parked: model.DefaultMaxParkedPRs}
-		}
-		in := model.LivenessInput{Ready: []model.Task{t}, Open: classified[t.Project], Limits: lim, FixLane: fixes,
-			Tasks: tasks, Asked: true}
-		for _, h := range holds {
-			if withHolds && h.Project == t.Project {
-				in.Holds = append(in.Holds, h)
-			}
-		}
-		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
-			out[string(t.ID)] = sk[0]
-		}
-	}
-	return out
-}
-
-// classify gives each open PR the class of its task (SCENARIOS CH-8).
-func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string][]model.OpenPR {
-	state := map[model.TaskID]model.Task{}
-	for _, t := range tasks {
-		state[t.ID] = t
-	}
-	out := map[string][]model.OpenPR{}
-	for project, prs := range open {
-		for _, o := range prs {
-			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
-			out[project] = append(out[project], o)
-		}
-	}
-	return out
-}
-
-// mergeHeld reports whether an active hold of project stops the merge of task: any merge or stop hold, and a ci hold
-// unless task is its fix task.
-func mergeHeld(holds []model.Hold, project string, task model.TaskID) bool {
-	return slices.ContainsFunc(holds, func(h model.Hold) bool {
-		return h.Project == project && (h.Kind != model.HoldCI || h.FixTask != task)
-	})
 }
 
 // projectOrder lists the configured projects in order, then every other project in seen, sorted.
