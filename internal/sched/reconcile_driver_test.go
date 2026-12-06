@@ -227,6 +227,11 @@ func TestReconcileDriver(t *testing.T) {
 			r.s.reconcileAt = r.clk.Now().Add(time.Hour)
 		})
 		r.quiet()
+		// The check sees a pass that left the gap: its due time moved and nothing drove the task.
+		r.onLoop(func(ctx context.Context) {
+			r.passAt = time.Time{}
+			r.checkProgress(ctx)
+		})
 		if !slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, violationNoDriver) }) {
 			t.Errorf("violations = %q, want one naming %q", found, violationNoDriver)
 		}
