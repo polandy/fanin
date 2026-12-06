@@ -327,6 +327,7 @@ test('UI-R04b the drawer focus, live re-render and reveal', async (t) => {
       const top = await page.evaluate(() => document.getElementById('drawer').scrollTop);
       assert.ok(top > 0, 'the drawer scrolls at this height');
       snap = mk('Ask one, renamed');
+      daemon.push({ seq: 1, type: 'task_state', task_id: 'ask', run_id: '', detail: 'x' });
       await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Ask one, renamed');
       assert.strictEqual(await active(page), label);
       assert.strictEqual(await page.evaluate(() => document.getElementById('drawer').scrollTop), top);

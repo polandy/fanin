@@ -175,7 +175,13 @@ The stats view (`stats.js`), built on [stats](stats.md).
 - **Drawer.** The task drawer is a `<dialog>` labelled by its title. On the desktop it opens non-modal (`show()`), so the
   graph stays usable beside it; the phone sheet opens modal (`showModal()`) over a backdrop, and a tap on the backdrop
   closes it. Opening it, or picking another node while it is open, moves focus to the title; Esc and the close button
-  close it and give focus back to the node (or the phone row's button), and to `main` when that node is gone.
+  close it and give focus back to the node (or the phone row's button), and to `main` when that node is gone. It carries
+  `aria-modal="false"` on the desktop (`"true"` as a sheet). A live re-render keeps the focused control (same place in
+  the drawer) and the drawer's scroll position. The head is a grid `minmax(0, 1fr) 44px`: row 1 the task id (13 px,
+  muted, one line with ellipsis, full id as tooltip) and the 44 x 44 close button "Close task details" at the top right,
+  row 2 the title (h2, 15 px, 600, wraps), row 3 the chips in one wrapping row (state pill, project, PR link, shape,
+  model, branch, task page). Width 400 px from 1200 px, 360 px from 1100 to 1199 px (below that the tablet and phone
+  layouts replace the drawer); opening scrolls the graph so the node ends at least 16 px left of the drawer.
 - **Review pass.** `#needs` stays a routed page (UI-R13b), not a dialog. Entering it moves focus to the item heading,
   and every repaint that takes focus from inside it does the same; Esc or the phone's close button gives focus back to
   the control that opened it ("Needs you", "Review all"), or `main` when that control is gone. Focus never lands on a
@@ -322,7 +328,7 @@ transform, stub heads and edges on their nodes at 1440 px, all columns scroll si
 stub that gets a node expands and the selection stays in view (UI-R12). The shooter
 also renders `#pipeline` at 1280 px only and fails when a column, lane, edge or the done toggle is missing (UI-13).
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
-`scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14).
+`scripts/render/drawer.test.js`: the drawer in a real browser against a stub daemon: scroll into view and exact restore on close, the request of each action, the confirm click for go and lift (UI-14); the head layout, focus to the title and back on Escape, focus and scroll across a live re-render, width and node clearance (UI-R04b).
 `scripts/render/queued-why.test.js` and `scripts/render/pr-capacity.test.js`: `queuedWhy` grouping, order and cap; the full PR chip, the fold's reason line, no chip without a limit, no overflow of the lane head at 1024 px, the phone card and the Now row (UI-R15).
 
 `scripts/render/tablet.test.js`: at 768x1024, 820x1180 and 1024x768, light and dark, both columns show with the left 360 px wide and no sideways scroll; selection, route, focus and back; Projects fills both columns; 1100x800 shows the pipeline (UI-R18).
