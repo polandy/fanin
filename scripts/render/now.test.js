@@ -39,10 +39,10 @@ test('UI-R13 the phone start page Now', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
   const open = (hash = '') => H.openPage(browser, daemon.base, { hash, ready: '.now', viewport: PHONE, hasTouch: true, isMobile: true });
 
-  await t.test('the phone opens on Now with the five sections in the fixed order', async () => {
+  await t.test('the phone opens on Now with its sections in the fixed order, Today above Projects (UI-R20)', async () => {
     const { context, page, errors } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Being fixed', 'Merged today', 'Projects']);
+      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Being fixed', 'Merged today', 'Today', 'Projects']);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
