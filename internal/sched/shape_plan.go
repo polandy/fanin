@@ -195,7 +195,7 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 
 // requeuePlan records that a plan run ended because fanind stops and reports whether it did; the task is still
 // queued, so the next start runs revision rev again with the owner's answer. A refused write is logged and the
-// run fails the task as any other (SCENARIOS PL-7).
+// run fails the task as any other (SCENARIOS PL-6).
 func (s *Scheduler) requeuePlan(ctx context.Context, p config.Project, id model.TaskID, rev int, perr error) bool {
 	select {
 	case <-s.d.Drain.Stopping():
