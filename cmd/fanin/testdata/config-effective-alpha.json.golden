@@ -69,6 +69,7 @@
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
     "/settings/merge/policy": "default",
+    "/settings/merge/retry_attempts": "default",
     "/settings/model": "projects/alpha.yaml:6",
     "/settings/oc_merge": "default",
     "/settings/path": "projects/alpha.yaml:1",
@@ -135,7 +136,8 @@
     "merge": {
       "lock_lease": "10m0s",
       "lock_wait": "1h0m0s",
-      "policy": "auto"
+      "policy": "auto",
+      "retry_attempts": 3
     },
     "model": "sonnet",
     "oc_merge": "auto",

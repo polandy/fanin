@@ -145,7 +145,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 // loopState is what the loop keeps of task id now.
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
-		Merging: s.inFlight(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		Merging: s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
 		Repairs: s.repairs[id]}
 	if st, ok := s.gates[id]; ok {
@@ -158,7 +158,7 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	switch {
 	case s.busy[id] != turnIdle:
 		l.Phase = loopReading
-	case s.inFlight(id, model.LeasePreGo):
+	case s.inFlight(id, model.LeasePreGo) || s.waiting(id, model.LeasePreGo):
 		l.Phase = loopChecking
 	}
 	return l, nil

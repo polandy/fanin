@@ -106,17 +106,6 @@ type mergeJob struct {
 	readyHead string
 }
 
-// resumeKind is the part of a merge a restart cut off.
-type resumeKind int
-
-const (
-	_ resumeKind = iota // no restart cut the merge off
-	// resumeMerge reads the forge first: the merge may have landed before the stop.
-	resumeMerge
-	// resumeHook runs only the hook of a recorded merge.
-	resumeHook
-)
-
 func (j mergeJob) ref() string { return "#" + strconv.Itoa(j.pr) }
 
 // mergeEnd is what a merge attempt left for the loop to do.
@@ -140,6 +129,8 @@ type mergeEnd struct {
 	// merged ends the merged task done with this detail.
 	merged string
 	err    error
+	// retry is how a store error starts the merge again (SCENARIOS RP-27).
+	retry retryKind
 }
 
 // checkMergeDeps refuses a Merger whose hook could not run.
@@ -156,14 +147,15 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 	if s.d.Merger == nil {
 		return nil
 	}
-	if merging, err := s.hasLease(ctx, id, model.LeaseMerge); err != nil || merging {
+	merging, err := s.hasLease(ctx, id, model.LeaseMerge)
+	if err != nil || merging || s.waiting(id, model.LeaseMerge) {
 		return err
 	}
 	checking, err := s.hasLease(ctx, id, model.LeasePreGo)
 	if err != nil {
 		return err
 	}
-	if checking {
+	if checking || s.waiting(id, model.LeasePreGo) {
 		s.goAgain[id] = true
 		return nil
 	}
@@ -185,8 +177,8 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
 }
 
-// beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease asks
-// the owner (SCENARIOS WD-9).
+// beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease
+// retries the merge (SCENARIOS WD-9, MG-22).
 func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
 	delete(s.held, id)
@@ -201,7 +193,7 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 		j.regate = true
 	}
 	l, actx, err := s.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
-		return s.askLive(ctx, j.p, j.run, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+		return s.mergeExpired(ctx, j)
 	})
 	if err != nil {
 		return err
@@ -264,8 +256,11 @@ func (s *Scheduler) mergeOnce(ctx context.Context, j mergeJob) mergeEnd {
 
 // mergeLocked is the part of a merge that runs under the lock.
 func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) mergeEnd {
-	if j.resume == resumeHook {
+	switch j.resume {
+	case resumeHook:
 		return s.runHook(ctx, j, "")
+	case resumeRecord:
+		return s.recordAgain(ctx, j)
 	}
 	if end, stop := s.mergeDropped(ctx, j); stop {
 		return end
@@ -337,8 +332,13 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	if ctx.Err() != nil || !s.endLease(ctx, j.lease) || end.err == nil && s.gone(ctx, j.run.TaskID) {
 		return
 	}
+	if end.err == nil {
+		s.retryDone(j.run.TaskID, model.LeaseMerge)
+	}
 	var err error
 	switch {
+	case end.err != nil && end.retry != retryNone:
+		err = s.mergeStoreError(ctx, j, end)
 	case end.err != nil:
 		err = end.err
 	case end.held:

@@ -31,12 +31,12 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) m
 		return tx.SetTaskState(ctx, j.run.TaskID, model.TaskPostMerge, detail)
 	})
 	if err != nil {
-		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err)}
+		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord}
 	}
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
-			return mergeEnd{err: err}
+			return mergeEnd{err: err, retry: retryNone}
 		}
 	}
 	return s.runHook(ctx, j, lift)
@@ -55,7 +55,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 		note := notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail}
 		s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
 	case err != nil:
-		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err)}
+		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err), retry: retryNone}
 	}
 	return mergeEnd{merged: detail + lift}
 }
