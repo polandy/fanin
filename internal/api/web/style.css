@@ -477,7 +477,8 @@ input, textarea, select { font-size: max(16px, 1rem); }
   .more-menu { display: none; position: absolute; right: 0; top: 100%; z-index: 45; padding: var(--sp-2); background: var(--overlay);
     border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
   .more-menu.open { display: block; }
-  .more-menu button { min-height: var(--target); white-space: nowrap; }
+  .more-menu button, .more-menu .menu-link { min-height: var(--target); white-space: nowrap; }
+  .more-menu .menu-link { display: flex; margin-bottom: var(--sp-2); }
 }
 
 /* hosts view (UI-23) */
@@ -612,8 +613,8 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .reason-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); margin: .4rem 0; }
 .mproj-acts { margin-top: .4rem; justify-content: flex-end; }
 
-/* New task form (UI-R23) */
-.menu-link { display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); text-decoration: none; white-space: nowrap; }
+/* New task form (UI-R23); the link is as high as the theme button on desktop and a touch target in the ⋯ menu */
+.menu-link { display: inline-flex; align-items: center; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); text-decoration: none; white-space: nowrap; }
 .menu-link[aria-current="page"] { border-color: var(--accent); }
 .newtask { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 40rem; }
 .nt-field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
