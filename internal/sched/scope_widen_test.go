@@ -9,9 +9,11 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -487,6 +489,35 @@ func TestScopePushRefused(t *testing.T) {
 			}
 			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
 				t.Errorf("nudges %q, want none", got)
+			}
+		})
+	}
+}
+
+// see SCENARIOS SC-9
+func TestScopeWidenFailsClosed(t *testing.T) {
+	clk := clock.NewManual(epoch)
+	s := loopSched(t, closedStore(t, clk), clk)
+	p := s.d.Config.Projects[0]
+	run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
+	task := model.Task{ID: "a1", AllowedPaths: widenBase}
+	res := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x", WidenPaths: plainFiles}
+	ev := model.Event{TaskID: "a1", RunID: run.ID}
+	steps := []struct {
+		name string
+		call func() error
+	}{
+		{"SC-9_a_blocked_report_with_widen_paths", func() error { return s.blocked(t.Context(), p, task, run, res) }},
+		{"SC-8_a_scope_question", func() error { return s.scopeAsked(t.Context(), p, ev) }},
+		{"SC-6_an_answered_scope_question", func() error { return s.scopeAnswered(t.Context(), p, ev) }},
+		{"SC-8_a_nudge_on", func() error { return s.nudgeOn(t.Context(), p, run, prompt.NudgeScopeWidened, readmeFile) }},
+		{"SC-7_the_held_PR", func() error { _, err := s.heldPR(t.Context(), task); return err }},
+		{"SC-7_the_latest_run", func() error { _, err := s.latestRun(t.Context(), "a1"); return err }},
+	}
+	for _, st := range steps {
+		t.Run(st.name+"_on_an_unreadable_store_is_an_error", func(t *testing.T) {
+			if err := st.call(); err == nil {
+				t.Error("err = nil, want the store's error")
 			}
 		})
 	}
