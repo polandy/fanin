@@ -78,7 +78,9 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
     the ceiling as its reason. The owner gets one question only while a parked PR waits for the owner (not a hold
     or a red outside the diff) and has no open question of its own; it names those PRs and closes once none is left
     or a PR is unparked. A
-    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks;
+    the task is read again before the ask, so a task resumed meanwhile (gating, queued) gets none, and a pause
+    already asked about is not asked twice.
   - The answer acts: any option but `Keep waiting` queues a parked fix-lane task for a fresh run (like
     `fanin resume`); `Keep waiting` leaves it as it is, and the same question is not asked again until the task
     changes.
