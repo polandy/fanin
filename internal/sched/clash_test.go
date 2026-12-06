@@ -141,7 +141,7 @@ func (h *harness) told(agent string, parts ...string) func() bool {
 }
 
 func TestClashNumber(t *testing.T) {
-	t.Run("CH-28 CH-31 the_later_PR_yields_and_its_live_worker_is_told_the_next_free_number", func(t *testing.T) {
+	t.Run("CH-32 CH-35 the_later_PR_yields_and_its_live_worker_is_told_the_next_free_number", func(t *testing.T) {
 		fc := newFakeClashes(adrBase)
 		r, first, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "#42", "a1", "0007", "0010"))
@@ -150,26 +150,26 @@ func TestClashNumber(t *testing.T) {
 			t.Errorf("the earlier task a1 got %q, want no note", got)
 		}
 		if got := r.events("a2", model.EventWorkerNudged); len(got) != 1 || got[0] != string(prompt.NudgeClash) {
-			t.Errorf("a2 nudges = %q, want one %s (CH-31)", got, prompt.NudgeClash)
+			t.Errorf("a2 nudges = %q, want one %s (CH-35)", got, prompt.NudgeClash)
 		}
 		if got := r.events("a1", model.EventClashDetected); len(got) != 0 {
 			t.Errorf("clash events of the keeping task a1 = %q, want none", got)
 		}
 	})
 
-	t.Run("CH-27_the_same_number_in_a_series_is_a_clash_for_different_names", func(t *testing.T) {
+	t.Run("CH-31_the_same_number_in_a_series_is_a_clash_for_different_names", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "0007", adrLater))
 	})
 
-	t.Run("CH-26_a_path_both_add_is_a_clash_and_the_note_names_the_path", func(t *testing.T) {
+	t.Run("CH-30_a_path_both_add_is_a_clash_and_the_note_names_the_path", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{sharedGo, sharedGo})
 		r.until(r.told(second.Worker.Agent, "#42", sharedGo))
 	})
 
-	t.Run("CH-29_a_file_one_PR_only_modifies_is_no_clash", func(t *testing.T) {
+	t.Run("CH-33_a_file_one_PR_only_modifies_is_no_clash", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, runs := clashRig(t, fc)
 		fc.set(prNumber, sharedGo, adrEarly)
@@ -186,7 +186,7 @@ func TestClashNumber(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-30_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
+	t.Run("CH-34_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "0008"))
@@ -204,7 +204,7 @@ func TestClashNumber(t *testing.T) {
 }
 
 func TestClashFinishedRun(t *testing.T) {
-	t.Run("CH-32_a_finished_run_gets_the_note_in_the_next_runs_prompt", func(t *testing.T) {
+	t.Run("CH-36_a_finished_run_gets_the_note_in_the_next_runs_prompt", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, _ := lateRig(t, fc, false, [2]string{adrEarly, adrLater})
 		got := r.handedOver()
@@ -218,7 +218,7 @@ func TestClashFinishedRun(t *testing.T) {
 }
 
 func TestClashMergeBackstop(t *testing.T) {
-	t.Run("CH-33_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
+	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _ := clashRig(t, fc)
 		fc.set(prNumber, adrEarly)
@@ -242,7 +242,7 @@ func TestClashMergeBackstop(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-33_without_a_clash_the_status_is_success_and_the_PR_merges", func(t *testing.T) {
+	t.Run("CH-37_without_a_clash_the_status_is_success_and_the_PR_merges", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _ := clashRig(t, fc)
 		r.goMerge("a2")

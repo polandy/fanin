@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	// ClashContext is the commit status the merge-time backstop posts on a PR head (SCENARIOS CH-33).
+	// ClashContext is the commit status the merge-time backstop posts on a PR head (SCENARIOS CH-37).
 	ClashContext = "fanin/clash"
 	// ClashDetail leads the detail of a run handed over for a clash.
 	ClashDetail = "clash "
@@ -26,7 +26,7 @@ const (
 	maxStatusDesc = 140
 )
 
-// ClashChecks reads what open PRs add and posts fanin/clash; nil turns the clash check off (SCENARIOS CH-26).
+// ClashChecks reads what open PRs add and posts fanin/clash; nil turns the clash check off (SCENARIOS CH-30).
 type ClashChecks interface {
 	// AddedFiles lists the paths PR pr of p adds.
 	AddedFiles(ctx context.Context, p config.Project, pr int) ([]string, error)
@@ -97,7 +97,7 @@ func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]
 }
 
 // clashScan checks PR pr of run's task against the other open PRs in the background and tells each yielding worker
-// (SCENARIOS CH-26, CH-27); gateRead false skips it. An unreadable listing is logged: the merge-time backstop still stops a clash.
+// (SCENARIOS CH-30, CH-31); gateRead false skips it. An unreadable listing is logged: the merge-time backstop still stops a clash.
 func (s *Scheduler) clashScan(ctx context.Context, p config.Project, run model.Run, pr int, gateRead bool) {
 	if s.d.Clashes == nil || !gateRead {
 		return
@@ -163,7 +163,7 @@ func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.
 
 // clashNudge puts the note into the yielding worker's session, or into the next run's prompt when its run has
 // reported and is over
-// (SCENARIOS CH-31, CH-32).
+// (SCENARIOS CH-35, CH-36).
 func (s *Scheduler) clashNudge(ctx context.Context, p config.Project, id model.TaskID, n clashNote) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {

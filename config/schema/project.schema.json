@@ -32,7 +32,7 @@
         }
       }
     },
-    "clash_series": {"description": "numbered series: regexes with exactly one capture group for the sequence number; two open PRs adding the same number in one series clash; default adr/(\\d{4})- (SCENARIOS CH-27)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "clash_series": {"description": "numbered series: regexes with exactly one capture group for the sequence number; two open PRs adding the same number in one series clash; default adr/(\\d{4})- (SCENARIOS CH-31)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "review_skip_paths": {"description": "a PR whose changed files all match one of these patterns is ready without a review run: dir/** is everything below dir, a pattern without a slash matches the file name, any other the whole path (SCENARIOS OC-17)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "verify": {
       "description": "the fast verification tier fanind runs in a run's worktree for the worker's fanin_verify tool, steps in order (SCENARIOS AW-17)",

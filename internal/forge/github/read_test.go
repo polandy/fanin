@@ -250,7 +250,7 @@ func TestFiles(t *testing.T) {
 func TestAddedFiles(t *testing.T) {
 	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag,
 		`.[] | select(.status == "added") | .filename`}
-	t.Run("CH-29_only_added_paths", func(t *testing.T) {
+	t.Run("CH-33_only_added_paths", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: "docs/dev/adr/0010-x.md\n"})
 		got, err := c.AddedFiles(context.Background(), repo, number)

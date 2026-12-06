@@ -121,7 +121,7 @@ type Deps struct {
 	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes  ScopeChecks
-	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-26)
+	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
 	// (SCENARIOS PH-1 to PH-4).
 	Hygiene PRHygiene

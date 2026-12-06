@@ -1,5 +1,5 @@
 // Package clash finds files two open PRs of one project add that cannot both merge: the same path, or the same
-// number in a numbered series such as the ADRs (SCENARIOS CH-26..CH-33).
+// number in a numbered series such as the ADRs (SCENARIOS CH-30..CH-37).
 package clash
 
 import (

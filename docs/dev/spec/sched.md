@@ -87,7 +87,12 @@ the step and spawns nothing.
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
 fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past
 `max_parallel`), and `fixLaneBusy` holds a task back once that many other lane tasks run, are gating or are being
-picked; a parked one (paused, `needs_owner`, failed) holds no slot (CH-19, CH-20). Waiting lane tasks start in lane
+picked; a parked one holds no slot: paused, `needs_owner`, failed, or gating behind a hold that stops its merge,
+classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The fix task of an active ci hold is never
+refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parallel + fix_lane_slots`
+(`holdFixExtraSlots`), given to no other lane task (CH-28). A ready lane task that waits for a slot gets the skip
+`fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
+hold answer fails the step and starts nothing (CH-29). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
@@ -675,7 +680,7 @@ An unreadable base CI is never a verdict. Before a merge it goes to the owner as
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.
 
-## Clashes (CH-26 to CH-33)
+## Clashes (CH-30 to CH-37)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,

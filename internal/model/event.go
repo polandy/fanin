@@ -50,7 +50,7 @@ const (
 	// (SCENARIOS GH-33).
 	EventBreakerOpened EventType = "breaker_opened"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
-	// key (SCENARIOS CH-30).
+	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).

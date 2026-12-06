@@ -13,7 +13,7 @@ import (
 
 var _ sched.ClashChecks = (*forges)(nil)
 
-// AddedFiles lists the paths PR pr of p adds (SCENARIOS CH-29).
+// AddedFiles lists the paths PR pr of p adds (SCENARIOS CH-33).
 func (f *forges) AddedFiles(ctx context.Context, p config.Project, pr int) ([]string, error) {
 	client, _, err := f.res.For(p.Name)
 	if err != nil {
@@ -40,7 +40,7 @@ func (f *forges) BaseFiles(ctx context.Context, p config.Project) ([]string, err
 	return strings.Split(strings.TrimSpace(string(res.Stdout)), "\n"), nil
 }
 
-// PostClash posts fanin/clash on head of PR pr of p (SCENARIOS CH-33).
+// PostClash posts fanin/clash on head of PR pr of p (SCENARIOS CH-37).
 func (f *forges) PostClash(ctx context.Context, p config.Project, pr int, head string, state forge.StatusState,
 	desc string) error {
 	client, _, err := f.res.For(p.Name)

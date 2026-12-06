@@ -28,6 +28,7 @@ const VIEWS = [
   { name: 'hosts', hash: '#hosts' },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
   { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },
+  { name: 'stats-drill', hash: '#stats/cycle_time_p50', ready: '.stats-drill-row', dark: true },
   // The checks assert the structure, not only that the page loads; the graph is desktop, the cards are the phone.
   { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1280'], check: checkPipeline },
   { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', viewports: PHONE_VIEWPORTS, check: checkPipelinePhone },

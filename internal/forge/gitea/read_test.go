@@ -216,7 +216,7 @@ func TestPRUnreadable(t *testing.T) {
 }
 
 func TestAddedFiles(t *testing.T) {
-	t.Run("CH-29_only_added_paths", func(t *testing.T) {
+	t.Run("CH-33_only_added_paths", func(t *testing.T) {
 		f := newFake(t)
 		f.on(filesPath, reply(http.StatusOK, []map[string]any{
 			{keyFilename: "new.go", keyStatus: "added"}, {keyFilename: "old.go", keyStatus: "modified"},

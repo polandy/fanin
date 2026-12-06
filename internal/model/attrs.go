@@ -157,7 +157,7 @@ const (
 	RolloverArbiter RolloverReason = "arbiter"
 	// RolloverLost is a fresh worker after the pass found the run's pane gone (SCENARIOS WD-25).
 	RolloverLost RolloverReason = "lost"
-	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-32).
+	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-36).
 	RolloverClash RolloverReason = "clash"
 )
 

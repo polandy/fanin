@@ -27,11 +27,11 @@ func TestParseSeries(t *testing.T) {
 		patterns []string
 		wantErr  bool
 	}{
-		{"CH-26 one group", []string{`adr/(\d{4})-`}, false},
-		{"CH-26 empty list is the default", nil, false},
-		{"CH-26 no group", []string{`adr/\d{4}-`}, true},
-		{"CH-26 two groups", []string{`(adr)/(\d{4})-`}, true},
-		{"CH-26 bad regexp", []string{`adr/(\d{4`}, true},
+		{"CH-30 one group", []string{`adr/(\d{4})-`}, false},
+		{"CH-30 empty list is the default", nil, false},
+		{"CH-30 no group", []string{`adr/\d{4}-`}, true},
+		{"CH-30 two groups", []string{`(adr)/(\d{4})-`}, true},
+		{"CH-30 bad regexp", []string{`adr/(\d{4`}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,21 +55,21 @@ func TestDetect(t *testing.T) {
 		entries []Entry
 		want    []Slot
 	}{
-		{"CH-26 same added path", []Entry{
+		{"CH-30 same added path", []Entry{
 			{Task: "a", PR: 1, Added: []string{sameGo}}, {Task: "b", PR: 2, Added: []string{sameGo}}},
 			[]Slot{{Path: sameGo}}},
-		{"CH-27 same series number", []Entry{
+		{"CH-31 same series number", []Entry{
 			{Task: "a", PR: 1, Added: []string{adr7a}},
 			{Task: "b", PR: 2, Added: []string{"docs/dev/adr/0007-b.md"}}},
 			[]Slot{{Series: `docs/dev/adr/(\d{4})-`, Number: "0007"}}},
-		{"CH-27 different numbers do not clash", []Entry{
+		{"CH-31 different numbers do not clash", []Entry{
 			{Task: "a", PR: 1, Added: []string{adr7a}},
 			{Task: "b", PR: 2, Added: []string{"docs/dev/adr/0008-b.md"}}}, nil},
-		{"CH-27 path and number clash are two slots", []Entry{early, later},
+		{"CH-31 path and number clash are two slots", []Entry{early, later},
 			[]Slot{{Path: sameGo}, {Series: `docs/dev/adr/(\d{4})-`, Number: "0007"}}},
-		{"CH-29 a modified file is not in Added", []Entry{
+		{"CH-33 a modified file is not in Added", []Entry{
 			{Task: "a", PR: 1, Added: []string{"x/new.go"}}, {Task: "b", PR: 2}}, nil},
-		{"CH-26 one entry alone", []Entry{early}, nil},
+		{"CH-30 one entry alone", []Entry{early}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestDetectWhoYields(t *testing.T) {
 			t.Fatalf("clashes = %d, want 1", len(cs))
 		}
 		if cs[0].Keep.Task != "t-b" || cs[0].Yield.Task != "t-a" {
-			t.Errorf("CH-28 keep %s yield %s, want the earlier PR #20 to keep and #30 to yield", cs[0].Keep.Task,
+			t.Errorf("CH-32 keep %s yield %s, want the earlier PR #20 to keep and #30 to yield", cs[0].Keep.Task,
 				cs[0].Yield.Task)
 		}
 	}
@@ -110,11 +110,11 @@ func TestClashKeyAndNext(t *testing.T) {
 		t.Fatalf("clashes = %d, want 1", len(cs))
 	}
 	if got, want := cs[0].Key(), "1/2/adr/(\\d{4})-#0007"; got != want {
-		t.Errorf("CH-30 Key = %q, want %q", got, want)
+		t.Errorf("CH-34 Key = %q, want %q", got, want)
 	}
 	taken := []string{"adr/0008-base.md", "adr/0003-old.md", "adr/0009-c.md"}
 	if got, want := NextFree(adr, cs[0].Slot, taken), "0010"; got != want {
-		t.Errorf("CH-28 NextFree = %q, want %q", got, want)
+		t.Errorf("CH-32 NextFree = %q, want %q", got, want)
 	}
 	if got := NextFree(adr, Slot{Path: "p.go"}, taken); got != "" {
 		t.Errorf("NextFree of a path clash = %q, want empty", got)

@@ -41,7 +41,7 @@ const (
 	// NudgeCIFixed tells a worker that the base branch is green again (SCENARIOS MG-8).
 	NudgeCIFixed Name = "nudge-ci-fixed"
 	// NudgeClash tells a worker its PR clashes with another task's: the hint names both and the next free number
-	// (SCENARIOS CH-28).
+	// (SCENARIOS CH-32).
 	NudgeClash Name = "nudge-clash"
 	// NudgeFix carries the reasons of a red CI gate on the worker's PR (SCENARIOS GH-9).
 	NudgeFix Name = "nudge-fix"
