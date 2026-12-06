@@ -119,8 +119,8 @@ func TestBlockedVerifyRed(t *testing.T) {
 		fix := fixes[0]
 		if fix.Priority != model.PriorityHigh || fix.Shape != model.ShapePR ||
 			!strings.Contains(fix.Title, suspectPath) || !strings.Contains(fix.Prompt, "a1") ||
-			!strings.Contains(fix.Prompt, "a2") {
-			t.Errorf("fix task = %+v, want a high PR task on %s naming a1 and a2", fix, suspectPath)
+			!strings.Contains(fix.Prompt, "a2") || !strings.Contains(fix.Prompt, SuspectTimeoutHint) {
+			t.Errorf("fix task = %+v, want a high PR task on %s naming a1 and a2 and the timeout hint", fix, suspectPath)
 		}
 		a3 := r.startPR("a3", "")
 		r.report(a3, verifyRed("12"))

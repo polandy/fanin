@@ -321,7 +321,7 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
-  `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks. A PR task with fewer than
+  `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks and says a go test timeout's hung test is the one under `running tests:`, not the goroutines parked in `t.Parallel()`. A PR task with fewer than
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
   an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records
