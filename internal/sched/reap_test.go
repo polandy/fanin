@@ -80,13 +80,11 @@ func TestWorkerReaper(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		var first, second error
-		h.onLoop(func(ctx context.Context) {
-			first = h.s.endRun(ctx, run.ID, model.TaskCanceled)
-			second = h.s.endRun(ctx, run.ID, model.TaskCanceled)
-		})
-		if first != nil || second != nil {
-			t.Errorf("endRun = %v then %v, want both nil", first, second)
+		h.cancelTask("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.endRun(ctx, run.ID, model.TaskCanceled) })
+		if err != nil {
+			t.Errorf("endRun of a canceled run = %v, want nil", err)
 		}
 		if got := h.run(run.ID).State; got != model.RunCanceled {
 			t.Errorf("run state = %s, want %s", got, model.RunCanceled)
