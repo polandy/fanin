@@ -11,6 +11,7 @@ import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
+import { renderStats } from './stats.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -22,7 +23,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts', 'needs'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
@@ -38,7 +39,7 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', hosts: 'Hosts', needs: 'Needs you' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you' };
 const APP_TITLE = 'fanin';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
@@ -214,7 +215,7 @@ async function signOut() {
 
 // readError reads the daemon's error body {error: {code, message}}; a string error is its message, and a body that is
 // not JSON or has no error falls back to the status line.
-async function readError(resp) {
+export async function readError(resp) {
   let msg = resp.status + ' ' + resp.statusText;
   let code = '';
   try {
@@ -455,13 +456,17 @@ export function defaultView() {
 
 // viewFor maps a hash to a view: the phone has Now and Projects, the desktop the pipeline; a retired or foreign name lands on the start page.
 function viewFor(h) {
+  h = viewPart(h);
   if (!VIEWS.includes(h)) return defaultView();
   if (pipePhone()) return h === 'pipeline' ? 'projects' : h;
   return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
+// viewPart is a hash without its query, e.g. "stats" of "stats?range=7d".
+const viewPart = (h) => h.split('?')[0];
+
 // isKnownRoute is true for a view, a retired view or a task page.
-const isKnownRoute = (h) => VIEWS.includes(h) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
 
 export function route() {
   const h = location.hash.replace(/^#/, '');
@@ -517,10 +522,10 @@ export function render() {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  main.classList.toggle('wide', r.view === 'pipeline');
+  main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
-  document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
+  for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);

@@ -467,3 +467,22 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C2, A1, C4, C9, C8) and the phone review (M20). Test:
   `internal/api/event_flow_test.go`, `internal/store/eventflow_test.go`, `cmd/fanind/idle_test.go`,
   `scripts/render/eventflow.test.js`. Mark: CHANGES (new).
+
+**UI-R20**
+- Stats is a top-level desktop nav entry: Pipeline, Decisions, Stats, Hosts (only with host data), then "Needs you".
+  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/summary` and
+  `breakdown?metric=merged&by=project` for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
+  12h, 24h, 2d, 7d, 30d, default 24h, an unknown one falls back); a range or project click replaces the history entry.
+  Six headline cards (merged PRs, cycle time p50 with p85, first review ready, zero-touch merges, tokens per merged PR
+  with the USD equivalent, slot utilisation) show value, target and status; the throughput card has the total and one
+  row per project with its colour, by count, zero-merge projects last, honouring the filter; the flow card has lead
+  time p50, cycle time p50 and p85 and the service level expectation. A read in flight shows skeletons with
+  `aria-busy`; a range without finished work says "No finished work in this range" and offers 30 days of all
+  projects; an unreadable answer shows its cause and Retry, never numbers. The phone has no Stats tab: Now has a
+  "Today" section above Projects (merged today, median cycle time, tokens with USD, read with `range=today`) that fits
+  one screen at 390x844 and 820x1180 and links "All stats" to `#stats`, a page with a back link to Now and no sideways
+  scroll. Value, label and count text keep a contrast of 4.5 in light and dark. The render check shoots `stats` in
+  light and dark.
+- Source: the owner's task fanin-550 (M10, stats view part 1) and the metrics dashboard mockup. Test:
+  `scripts/render/stats.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR20_FixtureServesStats`).
+  Mark: CHANGES (new).

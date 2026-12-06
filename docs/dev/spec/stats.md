@@ -81,7 +81,7 @@ cannot prove. Days are UTC; the chosen zone is applied by the reader.
 
 ## Stats API (metrics M07)
 
-Five owner-read routes answer the dashboard: `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
+Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
 `health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d` and `30d` are rolling
 windows `(from, now]`; `today` starts at 00:00 UTC and an empty range is `7d`. The half-open window counts a fact at
 the boundary once: at `from` in the window before, at now in this one. Series buckets are UTC hours up to `2d` and
@@ -112,7 +112,25 @@ first, optionally for one series `bucket`; ledger rows without a task form one r
 has none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
-store is a 500. Targets and status colours (M08) and period comparison markers (M12) build on these routes.
+store is a 500. Period comparison markers (M12) build on these routes.
+
+## Targets, regression and the service level expectation (metrics M08)
+
+`fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,
+`first_review_ready_ratio`, `zero_touch_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
+as durations such as `45m`, read as seconds), and `regression: {relative, min_sample}`. An unset target keeps the
+owner's initial value of 2026-12-02 (`stats.DefaultTargets`, to revisit after four weeks): cycle p50 at most 45 min,
+p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, tokens per merge at most 1.5M, red CI at
+most 10 %, utilisation 35 to 80 %; regression is 20 % worse than the window before with at least 20 samples.
+
+`summary` adds to each metric its `target`, a `status` and `change` against the previous window. `status` is
+`too_little_data` when the value has fewer samples than `min_sample` (no colour), else `missed` outside the target,
+else `regressed` when it moved in its bad direction by more than `relative` (the previous window needs `min_sample`
+samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens,
+runs, questions and red CI, down for merges and the two ratios that should rise; slot utilisation is a band and has no
+regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
+target, the observed p85, the share of merged tasks within the target and whether it is met. Flagging running tasks
+older than the target is not part of it.
 
 ## Event pruning
 
