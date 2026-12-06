@@ -202,6 +202,10 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 	fix model.TaskID) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
 	held := fix
+	taskTitle, text := title, title+CIFixGuide
+	if fix == "" {
+		taskTitle, text = s.ciFixTask(ctx, p, title, sha)
+	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		id := fix
 		if id == "" {
@@ -209,8 +213,8 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 			if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
 				return err
 			}
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-				Prompt: title + CIFixGuide, OwnerTask: true}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: taskTitle,
+				Prompt: text, OwnerTask: true}); err != nil {
 				return err
 			}
 		}
