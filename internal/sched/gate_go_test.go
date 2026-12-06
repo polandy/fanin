@@ -295,3 +295,23 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-51
+func TestUnparsedVerdictRegates(t *testing.T) {
+	t.Run("GH-51_a_gating_task_with_an_unparsed_verdict_reads_the_gate_again", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		h.withOwner()
+		f := &fakeForge{prs: []forge.PR{pendingPR()}}
+		h.gates = &fakeGates{forge: f}
+		h.seedOpenPR("a1", model.TaskGating)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+				Detail: `{"gate":"github","state":"red","ready":false,"pr":42,"summary":"RED: advisory, not wa`})
+			return err
+		})
+		h.start()
+		h.until(func() bool { return f.prReads() >= 1 })
+	})
+}
