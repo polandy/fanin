@@ -55,7 +55,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
 
 **MG-7**
-- After a merge: delete the remote branch, worktree and local branch, and prune.
+- After a merge: delete the remote branch on the forge, release the task's worktree and local branch through the
+  reaper's removal function, and prune the remote refs.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
 - Then close the pane (never the tab). The bash tab title restore is not carried over.

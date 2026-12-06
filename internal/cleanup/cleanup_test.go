@@ -7,13 +7,14 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 const (
 	repoPath = "/srv/alpha"
-	tree     = "/srv/alpha-fix"
 	branch   = "fix/x"
+	taskID   = model.TaskID("a1")
 )
 
 var errBoom = errors.New("boom")
@@ -34,109 +35,56 @@ func (f *fakeForge) DeleteBranch(_ context.Context, _ config.Project, b string) 
 	return f.deleteErr
 }
 
-func git(args ...string) []string { return append([]string{"git", "-C", repoPath}, args...) }
-
-func listing(trees ...string) string {
-	out := "worktree " + repoPath + "\nHEAD aaa\nbranch refs/heads/main\n\n"
-	for _, t := range trees {
-		out += "worktree " + t + "\nHEAD bbb\nbranch refs/heads/" + branch + "\n\n"
-	}
-	return out
+// fakeReleaser records the tasks whose resources it was asked to release.
+type fakeReleaser struct {
+	tasks []model.TaskID
+	err   error
 }
+
+func (f *fakeReleaser) ReleaseTask(_ context.Context, _ config.Project, task model.TaskID) error {
+	f.tasks = append(f.tasks, task)
+	return f.err
+}
+
+func git(args ...string) []string { return append([]string{"git", "-C", repoPath}, args...) }
 
 func TestCleanup(t *testing.T) {
 	p := config.Project{Name: "alpha", Path: repoPath}
-	list := git("worktree", "list", "--porcelain")
-	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
-	rm := git("worktree", "remove", tree)
-	del := git("branch", "-D", branch)
 	prune := git("remote", "prune", "origin")
-	wtPrune := git("worktree", "prune")
 	ok := testutil.Reply{}
 
 	tests := []struct {
-		name   string
-		forge  fakeForge
-		script []struct {
-			argv  []string
-			reply testutil.Reply
-		}
-		wantDeleted bool
-		wantErr     error
+		name         string
+		forge        fakeForge
+		rel          fakeReleaser
+		prune        *testutil.Reply
+		wantDeleted  bool
+		wantReleased bool
+		wantErr      error
 	}{
-		{
-			name:  "MG-7_deletes_the_remote_branch_the_worktree_and_the_local_branch",
-			forge: fakeForge{head: branch},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{Stdout: listing(tree)}}, {rm, ok}, {wtPrune, ok}, {show, ok}, {del, ok}, {prune, ok}},
-			wantDeleted: true,
-		},
-		{
-			name:  "MG-7_remote_branch_already_gone_is_fine",
-			forge: fakeForge{head: branch, deleteErr: forge.ErrNotFound},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{Stdout: listing(tree)}}, {rm, ok}, {wtPrune, ok}, {show, ok}, {del, ok}, {prune, ok}},
-			wantDeleted: true,
-		},
-		{
-			name:  "MG-7_worktree_and_local_branch_already_gone_are_fine",
-			forge: fakeForge{head: branch},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{Stdout: listing()}}, {wtPrune, ok}, {show, testutil.Reply{ExitCode: 1}}, {prune, ok}},
-			wantDeleted: true,
-		},
-		{
-			name:  "MG-7_dirty_worktree_stays_with_its_branch_and_is_reported",
-			forge: fakeForge{head: branch},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{Stdout: listing(tree)}}, {rm, testutil.Reply{ExitCode: 128, Stderr: "contains modified files"}},
-				{wtPrune, ok}, {prune, ok}},
-			wantDeleted: true,
-			wantErr:     ErrStepFailed,
-		},
-		{
-			name:  "MG-7_a_failed_remote_delete_does_not_stop_the_local_steps",
-			forge: fakeForge{head: branch, deleteErr: errBoom},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{Stdout: listing(tree)}}, {rm, ok}, {wtPrune, ok}, {show, ok}, {del, ok}, {prune, ok}},
-			wantDeleted: true,
-			wantErr:     errBoom,
-		},
-		{
-			name:        "MG-7_an_unreadable_head_branch_cleans_nothing",
-			forge:       fakeForge{headErr: errBoom},
-			wantErr:     errBoom,
-			wantDeleted: false,
-		},
-		{
-			name:  "MG-7_an_unreadable_worktree_list_still_tries_the_branch",
-			forge: fakeForge{head: branch},
-			script: []struct {
-				argv  []string
-				reply testutil.Reply
-			}{{list, testutil.Reply{ExitCode: 128, Stderr: "not a repo"}}, {wtPrune, ok}, {show, ok}, {del, ok}, {prune, ok}},
-			wantDeleted: true,
-			wantErr:     ErrStepFailed,
-		},
+		{name: "MG-7_deletes_the_remote_branch_and_releases_the_task_resources", forge: fakeForge{head: branch},
+			prune: &ok, wantDeleted: true, wantReleased: true},
+		{name: "MG-7_remote_branch_already_gone_is_fine",
+			forge: fakeForge{head: branch, deleteErr: forge.ErrNotFound}, prune: &ok, wantDeleted: true,
+			wantReleased: true},
+		{name: "MG-7_a_kept_worktree_is_reported_and_the_prune_still_runs", forge: fakeForge{head: branch},
+			rel: fakeReleaser{err: errBoom}, prune: &ok, wantDeleted: true, wantReleased: true,
+			wantErr: ErrStepFailed},
+		{name: "MG-7_a_failed_remote_delete_does_not_stop_the_release", forge: fakeForge{head: branch, deleteErr: errBoom},
+			prune: &ok, wantDeleted: true, wantReleased: true, wantErr: errBoom},
+		{name: "MG-7_an_unreadable_head_branch_cleans_nothing", forge: fakeForge{headErr: errBoom}, wantErr: errBoom},
+		{name: "MG-7_a_failed_remote_prune_is_reported", forge: fakeForge{head: branch},
+			prune: &testutil.Reply{ExitCode: 128, Stderr: "no remote"}, wantDeleted: true, wantReleased: true,
+			wantErr: ErrStepFailed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
-			for _, s := range tc.script {
-				r.Expect(s.argv, s.reply)
+			if tc.prune != nil {
+				r.Expect(prune, *tc.prune)
 			}
-			f := tc.forge
-			err := New(r, &f).Cleanup(t.Context(), p, 42)
+			f, rel := tc.forge, tc.rel
+			err := New(r, &f, &rel).Cleanup(t.Context(), p, taskID, 42)
 			if tc.wantErr == nil && err != nil {
 				t.Errorf("Cleanup = %v, want nil", err)
 			}
@@ -146,6 +94,10 @@ func TestCleanup(t *testing.T) {
 			if got := len(f.deleted) == 1; got != tc.wantDeleted {
 				t.Errorf("deleted = %v, want deleted=%v", f.deleted, tc.wantDeleted)
 			}
+			if got := len(rel.tasks) == 1 && rel.tasks[0] == taskID; got != tc.wantReleased {
+				t.Errorf("released = %v, want released=%v", rel.tasks, tc.wantReleased)
+			}
+			r.Done()
 		})
 	}
 }

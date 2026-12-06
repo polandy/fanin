@@ -793,14 +793,17 @@ At the end of each full pass the reaper reads the open resources of every projec
 `ReapPerPass` (16) due removals per pass, across all projects: first the ones never tried, panes and review worktrees
 first, then the failed ones by id, starting after the last failed one tried, so failing rows rotate and never starve a
 later due resource (SW-8). A resource is due when its task is `done` or `canceled`
-(a `run_dir` only `RunDirRetain`, 7 days, after the task's last change, so the logs live as long as the sweep keeps
-them), when its task is `failed` and it is a `pane` or `review_worktree` (a requeue keeps the branch and its tree), or
+(a `run_dir` only `RunDirRetain`, 7 days, after the task's last change), when its task is `failed` and it is a `pane` or `review_worktree` (a requeue keeps the branch and its tree), or
 when it is a `pane` or `review_worktree` of an ended run that is not the task's latest. A due resource is removed
-(`worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`, `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
+(`removeTree` over `worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`; `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
 one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
 still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
 Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error ends the
 reaper for that pass; the reconcile pass itself never fails on it.
+
+`Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
+next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge
+cleanup and the review's leftover guard (SW-12, SW-13); `Deps.Cleaner.Cleanup` takes the task id for it.
 
 The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
 failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a

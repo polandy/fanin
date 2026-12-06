@@ -88,3 +88,19 @@ func (s *Scheduler) cutAll(ctx context.Context) {
 		cancel()
 	}
 }
+
+// stopAndDrain sets the drain deadline, then starts the drain.
+func (s *Scheduler) stopAndDrain(ctx context.Context) {
+	s.beginStop()
+	s.startDrain(ctx)
+}
+
+// signalIdle beats the heartbeat and tells the waiter the loop is about to wait.
+func (s *Scheduler) signalIdle() {
+	if s.d.Beat != nil {
+		s.d.Beat()
+	}
+	if s.d.Waiting != nil {
+		s.d.Waiting()
+	}
+}

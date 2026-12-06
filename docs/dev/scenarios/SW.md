@@ -1,28 +1,29 @@
 ## 35. Worktree and log sweep
 
-fanind removes what a finished task leaves behind a week later ([spec](spec/sweep.md)).
+fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows what it could not remove ([spec](spec/sweep.md)).
 
 **SW-1**
-- Given: a `done` or `canceled` task whose last change is at least 7 days old and whose worktree is clean and fully
-  pushed.
-- Then: the hourly sweep removes the worktree and its local branch.
-- Source: owner decision 9 of the project-potential report of 2026-12-02. Test: `internal/sweep/sweep_test.go`. Mark: CHANGES (new).
+- Given: a `done` or `canceled` task whose worktree is clean and fully pushed.
+- Then: the next reaper pass removes the worktree and its local branch; no separate sweep exists.
+- Source: owner decision 9 of the project-potential report of 2026-12-02, arch review E03. Test:
+  `internal/sched/reaper_test.go`. Mark: CHANGES (new).
 
 **SW-2**
-- Given: a task that is younger than 7 days, or not `done` or `canceled`.
-- Then: its worktree and logs stay.
-- Source: as SW-1. Test: `internal/sweep/sweep_test.go`. Mark: CHANGES (new).
+- Given: a task that is `running`, `queued`, `gating` or `waiting`, or a `done` or `canceled` task younger than 7 days
+  with run directories.
+- Then: its worktree and branch go with the first pass after it ends, its run directories only 7 days after its last
+  change; a task still in flight keeps everything.
+- Source: as SW-1. Test: `internal/sched/reaper_test.go`. Mark: CHANGES (new).
 
 **SW-3**
 - Given: a due worktree that is dirty or has commits origin lacks.
-- Then: it stays, with a warning that names the path; the other due worktrees are still swept. Any other failure is
-  returned after the remaining ones were tried.
-- Source: as SW-1. Test: `internal/sweep/sweep_test.go`. Mark: CHANGES (new).
+- Then: it stays with `last_error`, and the other due resources are still removed; the next pass tries again.
+- Source: as SW-1. Test: `internal/sched/reaper_test.go`, `internal/worktree/reap_test.go`. Mark: CHANGES (new).
 
 **SW-4**
 - Given: a due task with run directories (`runs/<run>/`: MCP config, settings, `result.json`).
-- Then: the sweep removes them, whatever became of the worktree.
-- Source: as SW-1. Test: `internal/sweep/sweep_test.go`. Mark: CHANGES (new).
+- Then: the reaper removes them once the task is 7 days old, whatever became of the worktree.
+- Source: as SW-1. Test: `internal/sched/reaper_test.go`. Mark: CHANGES (new).
 
 **SW-5**
 - `fanin worktrees` lists every linked worktree of each configured project: path, branch, task state (`orphan` when no
@@ -69,3 +70,37 @@ fanind removes what a finished task leaves behind a week later ([spec](spec/swee
 - Then: the pane row stays open and the next reconcile pass closes the pane and releases the row; a close of an agent
   herdr no longer knows counts as done.
 - Source: as SW-6. Test: `internal/sched/reaper_test.go`, `internal/runtime/herdr/agent_test.go`. Mark: CHANGES (new).
+
+**SW-12**
+- Given: a registered worktree, review worktree or local branch.
+- Then: `sched.Remover.Release` removes it through the reaper's removal function and releases the row. A locator
+  nothing registered is left alone. A failed removal is an error and the row stays open for the next pass. A kind that
+  is no worktree or branch is `ErrBadLocator`.
+- Source: arch review E03. Test: `internal/sched/remover_test.go`. Mark: CHANGES (new).
+
+**SW-13**
+- Given: a merge of a task's PR.
+- Then: the cleanup releases the task's worktree, then its local branch, through the reaper's removal function; the
+  remote branch is deleted on the forge. A dirty worktree stays with its branch and the failure is logged; the merge
+  record stands and the reaper keeps the row.
+- Source: as SW-12. Test: `internal/sched/remover_test.go`, `internal/cleanup/cleanup_test.go`. Mark: CHANGES (new).
+
+**SW-14**
+- Given: an open resource with `last_error`.
+- Then: `fanin sweep` lists it with project, kind, locator, task and error; none stuck prints that, and an unreadable
+  store is an error. `fanin sweep` needs `--config` and deletes nothing.
+- Source: as SW-12. Test: `internal/sweep/stuck_test.go`, `cmd/fanin/cmd_sweep_test.go`. Mark: CHANGES (new).
+
+**SW-15**
+- Given: a review worktree registered before a restart, whose review never released it.
+- Then: the first reaper pass after the start removes it and releases the row; fanind no longer sweeps review
+  worktrees itself.
+- Source: as SW-12. Test: `internal/sched/remover_test.go`. Mark: CHANGES (new).
+
+**SW-16**
+- Given: `fanin sweep --now`.
+- Then: `POST /api/v1/reap` makes the scheduler run one reaper pass at its next loop step instead of at the next
+  reconcile; requests made before it looks are one pass. Without a daemon it is an error, without a reaper trigger the
+  route answers 500.
+- Source: as SW-12. Test: `internal/api/reap_route_test.go`, `internal/sched/remover_test.go`,
+  `cmd/fanin/cmd_sweep_test.go`. Mark: CHANGES (new).
