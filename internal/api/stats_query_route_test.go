@@ -344,12 +344,12 @@ func TestStatsSummarySF28(t *testing.T) {
 	t.Run("SF-28_defaults_without_a_provider_and_too_little_data", func(t *testing.T) {
 		got := summary(t, nil)
 		cycle := metricOf(t, got, stats.MeasureCycleP50)
-		if cycle.Target == nil || num(cycle.Target.Max) != 2700.0 || cycle.Target.Min != nil ||
+		if num(cycle.TargetMax) != 2700.0 || cycle.TargetMin != nil ||
 			cycle.Status != string(stats.StatusTooLittleData) || cycle.Regressed {
-			t.Errorf("cycle p50 = %+v target %+v", cycle, cycle.Target)
+			t.Errorf("cycle p50 = %+v", cycle)
 		}
-		if merged := metricOf(t, got, stats.MeasureMerged); merged.Target != nil {
-			t.Errorf("merged target = %+v, want none", merged.Target)
+		if merged := metricOf(t, got, stats.MeasureMerged); merged.TargetMax != nil || merged.TargetMin != nil {
+			t.Errorf("merged target = %v..%v, want none", num(merged.TargetMin), num(merged.TargetMax))
 		}
 		if got.SLE.TargetSeconds == nil || *got.SLE.TargetSeconds != 7200 || got.SLE.Percentile != 0.85 {
 			t.Errorf("sle = %+v", got.SLE)
@@ -365,10 +365,10 @@ func TestStatsSummarySF28(t *testing.T) {
 			return tg
 		})
 		cycle := metricOf(t, got, stats.MeasureCycleP50)
-		if cycle.Status != string(stats.StatusMissed) || num(cycle.Target.Max) != 600.0 {
-			t.Errorf("cycle p50 status %q target %+v, want missed over 600", cycle.Status, cycle.Target)
+		if cycle.Status != string(stats.StatusMissed) || num(cycle.TargetMax) != 600.0 {
+			t.Errorf("cycle p50 status %q target max %v, want missed over 600", cycle.Status, num(cycle.TargetMax))
 		}
-		if got.SLE.Met == nil || !*got.SLE.Met || num(got.SLE.Observed) != 1200.0 || got.SLE.Samples != 1 {
+		if got.SLE.Met == nil || !*got.SLE.Met || num(got.SLE.ObservedSeconds) != 1200.0 || got.SLE.Samples != 1 {
 			t.Errorf("sle = %+v, want met at 1200s over one sample", got.SLE)
 		}
 	})

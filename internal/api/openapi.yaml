@@ -2789,7 +2789,7 @@ components:
       type: object
       description: >-
         StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
-      required: [metric, unit, value, previous, samples, coverage, usd_eq, lower_is_better]
+      required: [metric, unit, value, previous, samples, coverage, usd_eq, lower_is_better, target_min, target_max, status, regressed, change]
       properties:
         metric:
           type: string
@@ -2815,11 +2815,54 @@ components:
           description: 'USDEq is the list-price equivalent beside a token measure; null when a row is unpriced or the measure has none.'
         lower_is_better:
           type: boolean
+        target_min:
+          type: number
+          nullable: true
+          description: 'TargetMin and TargetMax are the configured bound; null where a side is open or the measure has no target.'
+        target_max:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+        regressed:
+          type: boolean
+          description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
+        change:
+          type: number
+          nullable: true
+          description: 'Change is (value - previous) / |previous|; null without a comparable previous value.'
+    StatsSLE:
+      type: object
+      description: >-
+        StatsSLE is the service level expectation of cycle time: percentile of the merged tasks merge within
+        target_seconds.
+      required: [percentile, target_seconds, observed_seconds, within_target, samples, met]
+      properties:
+        percentile:
+          type: number
+        target_seconds:
+          type: number
+          nullable: true
+        observed_seconds:
+          type: number
+          nullable: true
+          description: 'ObservedSeconds is the cycle time at percentile over the range; null without samples.'
+        within_target:
+          type: number
+          nullable: true
+          description: 'WithinTarget is the share of merged tasks within the target.'
+        samples:
+          type: integer
+        met:
+          type: boolean
+          nullable: true
+          description: 'Met is null when the target or the observation is unknown.'
     StatsSummary:
       type: object
       description: >-
         StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
-      required: [range, from, to, project, metrics]
+      required: [range, from, to, project, metrics, sle]
       properties:
         range:
           type: string
@@ -2835,6 +2878,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsMetric'
+        sle:
+          $ref: '#/components/schemas/StatsSLE'
     StatsPoint:
       type: object
       description: >-
