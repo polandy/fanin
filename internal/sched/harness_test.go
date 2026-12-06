@@ -250,8 +250,8 @@ func (h *harness) settle() {
 	select {
 	case <-h.waiting:
 	case err := <-h.done:
+		h.done <- err // stop reads it in the cleanup; without it that read waits forever
 		if h.faults.exitedOn(err) {
-			h.done <- err
 			h.faults.unwindOnCrash()
 		}
 		h.t.Fatalf("Run returned early: %v", err)

@@ -572,10 +572,13 @@ runs at a time:
 - The post-merge hook (`internal/hook`) runs in `Deps.StateDir` under a merge hold. On success the run ends
   succeeded, the task `done` and the pane is closed. A failed hook leaves its hold: the PR counts as merged, the
   detail is `ERROR #<n>: post-merge hook failed: <last line>; merging held for all slots until 'fanin hold lift
-  <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and ends the task as
-  failed (see Restart).
-- The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT` and `FANIN_PR` and no lane
-  variable; an empty `post_merge_hook` runs nothing and holds nothing.
+  <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and runs the hook once more
+  with attempt 2, or ends the task as failed (see Restart, RP-26).
+- The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT`, `FANIN_PR`,
+  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_HOOK_RUN_ID`
+  (`<task id>-<merge sha short>`) and `FANIN_HOOK_ATTEMPT` (1 or 2), and no lane variable (MG-21). A hook must be
+  safe to run twice for one run id; `hook.retry: false` opts a project out of the retry. An empty
+  `post_merge_hook` runs nothing and holds nothing.
 - `post_merge_fail` picks the hold kind (MG-9). `hold_merges` writes a `merge` hold. `stop_all` writes a `stop`
   hold, which also stops every fresh worker of the project: `nextTask` skips the held tasks, and a task held while
   its picker ran is logged with `paused: stop hold, no new worker` and the hold's id and reason. Running workers go on. Its failed
@@ -1004,8 +1007,12 @@ the open tasks of scheduled projects and re-derives each task from the store and
   task to the owner on the same run as without the restart.
 - `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
   a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file
-  once when it has one (RP-24). Without one it is a hook cut off by the stop: it is not run again. Its running hold and the task's merge lock stay as they are (MG-5); the lock
-  frees when its lease ends. The hook is recorded as `hook_failed` and the task ends `ERROR #<n>: post-merge hook
+  once when it has one (RP-24). Without one it is a hook cut off by the stop. With `hook.retry` true (the default),
+  one `hook_started` since the `merged` and the merged head recorded on the `merged` event, the stale merge lock is
+  released and the hook runs once more under the lock with `FANIN_HOOK_ATTEMPT=2`, the same `FANIN_HOOK_RUN_ID` and
+  the running hold kept; its end is recorded like a live one (RP-26). Otherwise it is not run again: a second cut, a
+  malformed result file, `hook.retry: false` or a merge recorded without its head. Its running hold and the task's
+  merge lock stay as they are (MG-5); the lock frees when its lease ends. The hook is recorded as `hook_failed` and the task ends `ERROR #<n>: post-merge hook
   cut off by a fanind restart; the deploy state is unknown; <held> held for all slots until 'fanin hold lift
   <id>'` with a note. A hold the owner lifted meanwhile ends the task `merged #<n>`. Without `hook_started` the
   stale lock is released and the hook runs under the lock; an empty `post_merge_hook` ends the task at once.
