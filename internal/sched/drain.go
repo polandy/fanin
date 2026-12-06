@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -22,6 +24,16 @@ const (
 
 // Refused is the number of leases drain refused.
 func (s *Scheduler) Refused() int64 { return s.refused.Load() }
+
+// refuseInDrain counts, logs and refuses the background work what of task id while fanind drains; nil otherwise.
+func (s *Scheduler) refuseInDrain(ctx context.Context, p config.Project, id model.TaskID, what, subject string) error {
+	if !s.d.Drain.On() {
+		return nil
+	}
+	s.refused.Add(1)
+	s.logFor(p.Name, id, "").InfoContext(ctx, DrainRefusedLog, "kind", what, "subject", subject)
+	return drain.ErrDraining
+}
 
 // startDrain records the drain_started event once; a failed write is logged, the drain goes on.
 func (s *Scheduler) startDrain(ctx context.Context) {

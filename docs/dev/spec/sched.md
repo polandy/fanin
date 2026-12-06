@@ -865,15 +865,15 @@ nothing of the following, because every piece of it is a store row or a terminal
 drains and then ends `Run`.
 
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
-- In drain the dispatcher spawns nothing and `takeLease` refuses every new lease with `drain.ErrDraining`, logged
-  as `sched: drain refused a new activity`, so no gate read, review, pre-go check, pick, plan or merge starts
-  (RP-16). An event whose handler is refused holds its project without counting a failure or quarantining it: its
+- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
+  head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
+  hygiene, gate read, review, pre-go check, pick, plan or merge starts (RP-16). An event whose handler is refused holds its project without counting a failure or quarantining it: its
   cursor stays, so the event is applied again after the restart.
 - Activities in flight run to completion or to their lease and post their results as usual.
 - After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-17). `drain_timeout` (default 40m,
   validated below `config.StopTimeout`, the unit's `TimeoutStopSec`) bounds the wait on the injected clock: on
   expiry every activity left is recorded as an `activity_cut` daemon event (`<kind> <subject> cut by the drain
-  deadline`, with its task), cancelled and its lease ended; the loop then returns (RP-18). A cut activity is not
+  deadline`, with its task) and cancelled, its lease left for the next start to drop; the loop then returns (RP-18). A cut activity is not
   resumed: the next start runs it again from the loop state, as after a crash.
 
 ### Activity leases (WD-9)

@@ -103,8 +103,8 @@ again, no second worker is started, no second run exists.
 **RP-16**
 - Given: fanind in drain (`fanin drain` or a stop).
 - Then: the scheduler records one `drain_started` event, takes no new lease (each refusal is logged and counted) and
-  spawns no worker; a finished run's gate read, a review, a pre-go check, the picker, a plan and a post-merge hook do
-  not start.
+  spawns no worker; a reported head's PR hygiene, a finished run's gate read, a review, a pre-go check, the picker, a
+  plan and a post-merge hook do not start.
 - Source: —. Test: `internal/sched/drain_test.go`. Mark: CHANGES (new).
 
 **RP-17**

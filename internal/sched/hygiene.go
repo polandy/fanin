@@ -14,6 +14,9 @@ import (
 // HygieneFailedDetail leads the question of a PR whose title or branch could not be repaired.
 const HygieneFailedDetail = "PR hygiene "
 
+// hygieneKind names PR hygiene in the drain refusal log.
+const hygieneKind = "pr_hygiene"
+
 // PRHygiene repairs the title and the behind-base state of a reported PR head; *cmd/fanind's forges is the real
 // one (SCENARIOS PH-1 to PH-4).
 type PRHygiene interface {
@@ -25,6 +28,9 @@ type PRHygiene interface {
 func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 	head forge.PR) error {
 	ref := "#" + strconv.Itoa(pr)
+	if err := s.refuseInDrain(ctx, p, run.TaskID, hygieneKind, ref); err != nil {
+		return fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err)
+	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
