@@ -11,10 +11,12 @@ type AnswerRequest struct {
 }
 
 // CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
-// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
+// non-empty Replacement takes over the waits on the canceled task; Cascade cancels the tasks that wait on it too
+// and excludes a replacement (SCENARIOS OA-22).
 type CancelRequest struct {
 	Reason      string `json:"reason,omitempty"`
 	Replacement string `json:"replacement,omitempty"`
+	Cascade     bool   `json:"cascade,omitempty"`
 }
 
 // SupersedeRequest is the body of POST /api/v1/tasks/{id}/supersede: By takes over every wait on the failed or

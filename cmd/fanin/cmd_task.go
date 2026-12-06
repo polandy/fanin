@@ -118,9 +118,9 @@ func runTaskReason(ctx context.Context, g Globals, out cli.Output, args []string
 	return nil
 }
 
-// runTaskCancel runs fanin task cancel <task> [--replacement ID] [--reason TEXT] (SCENARIOS OA-8, OA-22).
+// runTaskCancel runs fanin task cancel <task> [--replacement ID | --cascade] [--reason TEXT] (SCENARIOS OA-8, OA-22).
 func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	usage := "task cancel needs exactly one task: fanin task cancel <task> [--replacement ID] [--reason TEXT]"
+	usage := "task cancel needs exactly one task: fanin task cancel <task> [--replacement ID | --cascade] [--reason TEXT]"
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return cli.Usagef("%s", usage)
 	}
@@ -129,6 +129,7 @@ func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string
 	fs.SetOutput(io.Discard)
 	repl := fs.String("replacement", "", "task that takes over the waits on the canceled one")
 	reason := fs.String("reason", "", "why the task ends")
+	cascade := fs.Bool("cascade", false, "also cancel the tasks that wait on it, recursively")
 	if err := parseTaskFlags(fs, args[1:]); err != nil {
 		return err
 	}
@@ -139,7 +140,7 @@ func runTaskCancel(ctx context.Context, g Globals, out cli.Output, args []string
 	if err != nil {
 		return err
 	}
-	ack, err := c.Cancel(ctx, id, *repl, *reason)
+	ack, err := c.CancelWith(ctx, id, *repl, *reason, *cascade)
 	if err != nil {
 		return fmt.Errorf("task cancel %s: %w", id, err)
 	}

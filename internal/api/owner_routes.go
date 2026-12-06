@@ -167,8 +167,8 @@ func cancel(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		return wire.Ack{}, &bodyError{shape: shapeCancel, err: err}
 	}
-	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.Cancel(r.Context(), model.TaskID(r.PathValue("id")),
-		model.TaskID(req.Replacement), req.Reason)
+	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.CancelWith(r.Context(), model.TaskID(r.PathValue("id")),
+		model.TaskID(req.Replacement), req.Reason, req.Cascade)
 }
 
 // errNoReplacement is a supersede body without the replacing task.

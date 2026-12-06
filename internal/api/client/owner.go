@@ -37,9 +37,14 @@ func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
 
 // Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
 func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (wire.Ack, error) {
+	return c.CancelWith(ctx, task, replacement, reason, false)
+}
+
+// CancelWith is Cancel with the cascade flag: the tasks that wait on the task end canceled too.
+func (c *Client) CancelWith(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/cancel",
-		wire.CancelRequest{Reason: reason, Replacement: replacement}, &ack)
+		wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade}, &ack)
 	return ack, err
 }
 

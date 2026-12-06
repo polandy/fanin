@@ -28,7 +28,7 @@ func (s *Service) answerMockup(ctx context.Context, q model.OwnerQuestion, d Del
 		if d.Text == MockupApprove {
 			return retryGateTx(ctx, tx, q.TaskID, MockupApprovedReason)
 		}
-		asked, err = cancelTx(ctx, tx, q.TaskID, "", MockupRejectedReason)
+		asked, err = cancelTx(ctx, tx, q.TaskID, "", MockupRejectedReason, false)
 		return err
 	})
 	if err != nil {

@@ -339,7 +339,7 @@ func TestCancelRoute(t *testing.T) {
 	t.Run("OA-22_cancel_moves_the_waits_to_the_replacement", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: waitsTitle, Shape: model.ShapePR,
 				After: []model.TaskID{"t1"}}); err != nil {
 				return err
 			}
@@ -351,6 +351,20 @@ func TestCancelRoute(t *testing.T) {
 		task, err := e.st.Task(ctx, "t2")
 		if err != nil || !slices.Equal(task.After, []model.TaskID{"t3"}) {
 			t.Errorf("t2 after = %v %v, want [t3]", task.After, err)
+		}
+	})
+	t.Run("OA-22_cascade_cancels_the_dependents", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+				After: []model.TaskID{"t1"}})
+		})
+		if _, err := e.c.CancelWith(ctx, "t1", "", "obsolete", true); err != nil {
+			t.Fatal(err)
+		}
+		task, err := e.st.Task(ctx, "t2")
+		if err != nil || task.State != model.TaskCanceled {
+			t.Errorf("t2 = %v %v, want %s", task.State, err, model.TaskCanceled)
 		}
 	})
 	t.Run("OA-22_a_replacement_that_closes_a_cycle_is_a_conflict", func(t *testing.T) {

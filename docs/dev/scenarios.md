@@ -60,7 +60,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`FP`](scenarios/FP.md): 17. Failure paths
 - [`SH`](scenarios/SH.md): 18. Shadow import
 - [`IN`](scenarios/IN.md): 19. Intake sources
-- [`OB`](scenarios/OB.md): 20. Observability
+- [`OB`](scenarios/OB.md): 23. Observability
 - [`SC`](scenarios/SC.md): 21. Task scope
 - [`PL`](scenarios/PL.md): 22. Plan tasks
 - [`RL`](scenarios/RL.md): 23. Worker roles

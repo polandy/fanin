@@ -74,6 +74,7 @@ cmd_task.go runTaskAdd: --size string
 cmd_task.go runTaskAdd: --task string
 cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string
+cmd_task.go runTaskCancel: --cascade bool
 cmd_task.go runTaskCancel: --reason string
 cmd_task.go runTaskCancel: --replacement string
 cmd_task.go runTaskExpedite: --force bool
