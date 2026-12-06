@@ -206,3 +206,28 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   and logs a warning.
 - Source: owner addition 2026-12-06 (about 18 merge-conflict rounds per two days in the busiest project). Test:
   `internal/sched/overlap_test.go`. Mark: CHANGES.
+
+**CH-26**
+- Given: every lane slot held by gating lane tasks whose PRs a ci hold stops from merging, and the hold's fix task
+  queued.
+- Then: a lane task whose PR class (`model.ClassOf`) is parked because a hold blocks its merge holds no lane slot;
+  the hold's fix task starts on the next pass.
+- Source: owner decision 2026-12-06 (a ci hold's fix task queued for over an hour). Test:
+  `internal/sched/lane_hold_test.go`. Mark: CHANGES.
+
+**CH-27**
+- Given: two running lane tasks, no hold, and a third ready lane task.
+- Then: the third starts nothing and its waiting reason (`fix lane full`, kind `fix_lane`) names both lane tasks that
+  hold the slots; `fanin status`, `fanin overview` and the snapshot print it as they print any waiting reason.
+- Source: owner decision 2026-12-06. Test: `internal/sched/lane_hold_test.go`. Mark: CHANGES.
+
+**CH-28**
+- Given: `max_parallel` and every `fix_lane_slots` slot running, and a ready fix task of an active ci hold.
+- Then: `fixLaneBusy` never refuses it and it takes one physical slot past `max_parallel + fix_lane_slots`
+  (`holdFixExtraSlots`); once it runs, no other lane task gets that slot.
+- Source: owner decision 2026-12-06. Test: `internal/sched/lane_hold_test.go`. Mark: CHANGES.
+
+**CH-29**
+- Given: the store cannot read the holds while a lane task is ready.
+- Then: no task starts and the error is returned; an unreadable hold answer never reads as "lane free".
+- Source: owner decision 2026-12-06. Test: `internal/sched/lane_hold_test.go`. Mark: CHANGES.

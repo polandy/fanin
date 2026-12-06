@@ -85,6 +85,10 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 	if in.FixLane, err = s.fixLane(ctx, p); err != nil {
 		return in, nil, err
 	}
+	in.LaneSlots = laneSlots(p)
+	if in.LaneHolders, err = s.laneHolders(ctx, p, in.FixLane, ""); err != nil {
+		return in, nil, err
+	}
 	if in.Holds, err = s.d.Store.Holds(ctx, p.Name); err != nil {
 		return in, nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 	}

@@ -25,6 +25,7 @@ const (
 	SkipActivePR      SkipKind = "active_pr"
 	SkipParkedCeiling SkipKind = "parked_ceiling"
 	SkipHold          SkipKind = "hold"
+	SkipFixLane       SkipKind = "fix_lane"
 )
 
 // Skip is why one ready task is not started: its class, the event that clears it and whether something drives it.
@@ -56,7 +57,10 @@ type LivenessInput struct {
 	Limits Limits
 	// FixLane are the fix-lane task IDs.
 	FixLane map[TaskID]bool
-	Holds   []Hold
+	// LaneHolders are the fix-lane tasks that hold a lane slot and LaneSlots is fix_lane_slots; both unset skips the lane.
+	LaneHolders []TaskID
+	LaneSlots   int
+	Holds       []Hold
 	// Tasks are all tasks of the project, to tell whether a fix task runs.
 	Tasks []Task
 	// CITimers holds the fix task IDs of the ci holds whose re-read timer is armed.
@@ -103,12 +107,34 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 			Live: o.Class == ClassActive, Detail: adm.Reason(), Wait: o,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
+	if sk, ok := laneSkip(in, t); ok {
+		return sk, true
+	}
 	for _, h := range in.Holds {
 		if h.Kind == HoldStop || h.Kind == HoldCI && h.FixTask != t.ID {
 			return holdSkip(in, t, h), true
 		}
 	}
 	return Skip{}, false
+}
+
+// laneSkip says why fix-lane task t waits for a lane slot; the fix task of an active ci hold never does.
+func laneSkip(in LivenessInput, t Task) (Skip, bool) {
+	if !in.FixLane[t.ID] || in.LaneSlots <= 0 ||
+		slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && h.FixTask == t.ID }) {
+		return Skip{}, false
+	}
+	holders := slices.DeleteFunc(slices.Clone(in.LaneHolders), func(id TaskID) bool { return id == t.ID })
+	if len(holders) < in.LaneSlots {
+		return Skip{}, false
+	}
+	names := make([]string, len(holders))
+	for i, id := range holders {
+		names[i] = string(id)
+	}
+	return Skip{Task: t.ID, Kind: SkipFixLane, Class: ReasonSelf, Event: "a fix lane slot frees", Live: true,
+		Detail: "waits (fix lane full: " + strings.Join(names, ", ") + ")",
+		Action: "wait for " + strings.Join(names, ", ") + ", or cancel one"}, true
 }
 
 func holdSkip(in LivenessInput, t Task, h Hold) Skip {
