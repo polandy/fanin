@@ -191,7 +191,7 @@ type Target struct {
 	Mirror Mirror
 	// GuardGo says the owner gave the go for this PR, so a loosening guarded diff no longer holds it.
 	GuardGo bool
-	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-41).
+	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-45).
 	ReviewParallel bool
 }
 

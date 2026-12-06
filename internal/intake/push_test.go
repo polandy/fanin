@@ -27,7 +27,7 @@ func (f *fakeHeads) HeadSeen(_ context.Context, project, branch string) error {
 }
 
 func TestPushWebhook(t *testing.T) {
-	t.Run("GH-35_a_branch_push_hands_the_branch_to_the_scheduler", func(t *testing.T) {
+	t.Run("GH-39_a_branch_push_hands_the_branch_to_the_scheduler", func(t *testing.T) {
 		w, _, tasks := newWebhooks(t)
 		heads := &fakeHeads{}
 		w.UseHeads(heads)
@@ -43,9 +43,9 @@ func TestPushWebhook(t *testing.T) {
 	})
 
 	for _, tc := range []struct{ name, body string }{
-		{"GH-35_a_tag_push", strings.Replace(pushBody, "refs/heads/feat/alpha-42", "refs/tags/v1.0.0", 1)},
-		{"GH-35_a_branch_deletion", strings.Replace(pushBody, `"deleted":false`, `"deleted":true`, 1)},
-		{"GH-35_a_push_to_the_zero_sha", strings.Replace(pushBody, "2222222222222222222222222222222222222222",
+		{"GH-39_a_tag_push", strings.Replace(pushBody, "refs/heads/feat/alpha-42", "refs/tags/v1.0.0", 1)},
+		{"GH-39_a_branch_deletion", strings.Replace(pushBody, `"deleted":false`, `"deleted":true`, 1)},
+		{"GH-39_a_push_to_the_zero_sha", strings.Replace(pushBody, "2222222222222222222222222222222222222222",
 			"0000000000000000000000000000000000000000", 1)},
 	} {
 		t.Run(tc.name+"_is_ignored", func(t *testing.T) {
@@ -61,14 +61,14 @@ func TestPushWebhook(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-35_a_push_without_a_scheduler_is_ignored", func(t *testing.T) {
+	t.Run("GH-39_a_push_without_a_scheduler_is_ignored", func(t *testing.T) {
 		w, _, _ := newWebhooks(t)
 		if d := receive(t, w, hookIssues, signed(eventPush, pushBody), pushBody); d.Outcome != OutcomeIgnored {
 			t.Errorf("Receive = %+v; want ignored", d)
 		}
 	})
 
-	t.Run("GH-35_an_unreadable_push_is_invalid", func(t *testing.T) {
+	t.Run("GH-39_an_unreadable_push_is_invalid", func(t *testing.T) {
 		w, _, _ := newWebhooks(t)
 		heads := &fakeHeads{}
 		w.UseHeads(heads)
@@ -81,7 +81,7 @@ func TestPushWebhook(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-35_a_scheduler_that_cannot_take_the_push_fails_the_delivery", func(t *testing.T) {
+	t.Run("GH-39_a_scheduler_that_cannot_take_the_push_fails_the_delivery", func(t *testing.T) {
 		w, _, _ := newWebhooks(t)
 		errDown := errors.New("scheduler stopped")
 		w.UseHeads(&fakeHeads{err: errDown})

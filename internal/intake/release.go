@@ -79,7 +79,7 @@ const (
 	OutcomeNothing   Outcome = "nothing"
 	OutcomeIgnored   Outcome = "ignored"
 	OutcomeDeploying Outcome = "deploying"
-	// OutcomeHeadSeen handed a branch push to the scheduler (SCENARIOS GH-35).
+	// OutcomeHeadSeen handed a branch push to the scheduler (SCENARIOS GH-39).
 	OutcomeHeadSeen Outcome = "head_seen"
 )
 

@@ -73,11 +73,24 @@ func (r *stuckReviewer) Clear(ctx context.Context, p config.Project, pr int) err
 	return r.next.Clear(ctx, p, pr)
 }
 
-// released returns a channel that is closed after the harness of t stopped; register it before the harness.
+// held maps a test to the channels released returned; the harness of the test closes them after its loop stopped.
+var held sync.Map
+
+// released returns a channel that is closed after the scheduler of t stopped and before its goroutines are awaited.
 func released(t *testing.T) chan struct{} {
 	ch := make(chan struct{})
-	t.Cleanup(func() { close(ch) })
+	prev, _ := held.LoadOrStore(t, &[]chan struct{}{})
+	*prev.(*[]chan struct{}) = append(*prev.(*[]chan struct{}), ch)
 	return ch
+}
+
+// releaseHeld closes the channels released returned for t.
+func releaseHeld(t *testing.T) {
+	if v, ok := held.LoadAndDelete(t); ok {
+		for _, ch := range *v.(*[]chan struct{}) {
+			close(ch)
+		}
+	}
 }
 
 // expire moves the clock past the lease term of kind and one reconciliation interval.

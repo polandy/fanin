@@ -17,7 +17,7 @@ const (
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
 	EventLateResult  EventType = "late_result"
 	EventGateVerdict EventType = "gate_verdict"
-	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-34).
+	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-38).
 	EventGateStarted      EventType = "gate_started"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"
@@ -51,7 +51,7 @@ const (
 	EventGateRetried    EventType = "gate_retried"
 	EventTaskMarkedDone EventType = "task_marked_done"
 	// EventBreakerOpened records the red-cause breaker: a diagnosis run or a pause for a cause that came back
-	// (SCENARIOS GH-35).
+	// (SCENARIOS GH-33).
 	EventBreakerOpened EventType = "breaker_opened"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
@@ -111,6 +111,9 @@ const (
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
+	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
+	// (SCENARIOS GH-35).
+	EventForgeRateLimited EventType = "forge_rate_limited"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -155,7 +158,7 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventDeployStarted, EventDeployFailed, EventDeployed,
+	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed,
 	EventClashDetected,
 }
 

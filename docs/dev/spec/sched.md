@@ -446,7 +446,7 @@ A ready PR waits gating for the owner's go. A red re-gate under the merge (see M
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
-## PR head trigger (GH-34 to GH-38)
+## PR head trigger (GH-38 to GH-42)
 
 The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is
 `gating`, or `running` with a known PR (a `done_pr` result of an earlier run, and a latest run that works, stalls or
@@ -466,7 +466,7 @@ read or a gate read in flight is read by the next pass.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
 dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
-already `gating` and its gate timers stay armed (GH-36).
+already `gating` and its gate timers stay armed (GH-40).
 
 ## Review run (OC-3, concept D5)
 
@@ -482,14 +482,14 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
   conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
   the owner like PH-4. A head that is not behind is reviewed at once.
-- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-39): a
+- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-43): a
   gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
   and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
-  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-41), a red check and blockers of one head one
-  nudge (GH-17). A nudge back to work, or a new head gated (GH-34), cancels the running review: its lease ends,
+  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-45), a red check and blockers of one head one
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-38), cancels the running review: its lease ends,
   its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
-  GH-40, GH-42). No new review of the task starts until that result is back; then a gating task gets a
-  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-43).
+  GH-44, GH-46). No new review of the task starts until that result is back; then a gating task gets a
+  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-47).
 - The run checks on its own read that the PR still has that head (OC-13). If
   not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
   `gate.WatchInterval`; the gate reads the head again and reviews the head it finds.

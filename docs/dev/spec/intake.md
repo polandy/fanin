@@ -62,7 +62,7 @@ secret at start; an unset one is `ErrNoSecret` and `fanind` does not start. A mi
   as the text. The label is the owner's gate: only someone who may label issues starts work; the issue text itself
   is untrusted input to the worker.
   A `push` event to a branch (`refs/heads/…`, not deleted, `after` not all zeros) hands `{project, branch}` to the
-  scheduler (`Webhooks.UseHeads`, `sched.HeadSeen`) and answers 202 `head_seen` (GH-35). The push is only a trigger:
+  scheduler (`Webhooks.UseHeads`, `sched.HeadSeen`) and answers 202 `head_seen` (GH-39). The push is only a trigger:
   the scheduler reads the PR head from the forge, so the payload's SHA is never trusted. Without a scheduler the
   push is `ignored`; a scheduler that did not take it fails the delivery and the sender redelivers.
 - `alert` (IN-3): a `firing` Alertmanager-style payload queues an analysis `<project>-alert-<hash>`, the hash over

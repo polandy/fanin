@@ -35,7 +35,7 @@ const (
 	ReviewCatchUpConflict = "sched: fanin review waits, the base does not merge into the branch"
 	// ReviewCapped is logged when the ReviewAttempts-th review run on one head fails; the owner gets the task.
 	ReviewCapped = "sched: fanin review failed on every attempt, the owner gets the task"
-	// ReviewCancelled is logged when a new head or a nudge back to work cancels a running review (GH-40, GH-42).
+	// ReviewCancelled is logged when a new head or a nudge back to work cancels a running review (GH-44, GH-46).
 	ReviewCancelled = "sched: fanin review cancelled, its head is no longer gated"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
@@ -110,7 +110,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 		if err == nil {
 			s.writeReviewResult(ctx, p, result, run, pr, out)
 		}
-		// The loop ctx, not the lease's: a cancelled review still hands its lease back (GH-42).
+		// The loop ctx, not the lease's: a cancelled review still hands its lease back (GH-46).
 		s.post(lctx, func(ctx context.Context) {
 			drained := s.reviewDrain[run.TaskID] == l.Token
 			if drained {
@@ -338,7 +338,7 @@ func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run
 }
 
 // reviewEarly starts the review of head with a gate turn that waits for CI, when the project reviews in parallel
-// and the head has no review yet (SCENARIOS GH-39).
+// and the head has no review yet (SCENARIOS GH-43).
 func (s *Scheduler) reviewEarly(ctx context.Context, p config.Project, run model.Run, target gate.Target,
 	pr forge.PR) error {
 	id := run.TaskID
@@ -362,7 +362,7 @@ func hasReview(pr forge.PR) bool {
 }
 
 // endReviews cancels each running review of task id on a head other than keep, "" for all, when the project
-// reviews in parallel; its late result is dropped by its lease token (SCENARIOS GH-40, GH-42).
+// reviews in parallel; its late result is dropped by its lease token (SCENARIOS GH-44, GH-46).
 func (s *Scheduler) endReviews(ctx context.Context, p config.Project, id model.TaskID, keep string) error {
 	if !p.Gate.ReviewParallel {
 		return nil

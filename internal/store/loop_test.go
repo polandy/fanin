@@ -62,7 +62,7 @@ func TestLoopState(t *testing.T) {
 			t.Errorf("LastEventSeq = %d after the loop writes, want %d: they append no event", after, before)
 		}
 	})
-	t.Run("GH-38_the_gated_head_survives_a_reopen", func(t *testing.T) {
+	t.Run("GH-42_the_gated_head_survives_a_reopen", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "fanin.db")
 		s := openStore(t, path, clock.NewManual(t0))
 		createTasks(t, s, holderA)

@@ -94,7 +94,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-13**
 - fanin's review runs only on the head the gate read: the run reads the PR itself and a moved head reviews
   nothing, counts no failed attempt, and the gate reads the head again. When the review starts against CI is the
-  scheduler's order, `gate.review_parallel` (GH-39, GH-43); the run itself waits for no check (OC-39).
+  scheduler's order, `gate.review_parallel` (GH-43, GH-47); the run itself waits for no check (OC-39).
 - Source: the journal (reviews of a head whose checks were still running). Test: `internal/review/review_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
 

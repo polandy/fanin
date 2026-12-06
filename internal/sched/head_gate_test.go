@@ -59,7 +59,7 @@ func (r *mergeRig) wantGateStarts(n int) {
 }
 
 func TestHeadGate(t *testing.T) {
-	t.Run("GH-34_a_push_without_a_report_starts_the_gate_within_one_reconcile_pass", func(t *testing.T) {
+	t.Run("GH-38_a_push_without_a_report_starts_the_gate_within_one_reconcile_pass", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.f.answer(headed(greenPR(), "head2"))
 		r.advance(ReconcileEvery)
@@ -74,7 +74,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-34_the_gate_start_records_the_gated_head", func(t *testing.T) {
+	t.Run("GH-38_the_gate_start_records_the_gated_head", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.advance(ReconcileEvery)
@@ -85,7 +85,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-34_the_same_head_on_a_running_task_starts_nothing", func(t *testing.T) {
+	t.Run("GH-38_the_same_head_on_a_running_task_starts_nothing", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.advance(ReconcileEvery)
 		r.wantGateStarts(1)
@@ -94,7 +94,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-35_webhook_and_reconcile_on_the_same_head_start_one_gate_turn", func(t *testing.T) {
+	t.Run("GH-39_webhook_and_reconcile_on_the_same_head_start_one_gate_turn", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.headSeen(projAlpha, headBranch)
@@ -104,14 +104,14 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(2)
 	})
 
-	t.Run("GH-35_a_push_of_another_branch_starts_nothing", func(t *testing.T) {
+	t.Run("GH-39_a_push_of_another_branch_starts_nothing", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.headSeen(projAlpha, "feat/other")
 		r.wantGateStarts(1)
 	})
 
-	t.Run("GH-35_a_new_head_on_a_gating_task_starts_a_new_gate_turn", func(t *testing.T) {
+	t.Run("GH-39_a_new_head_on_a_gating_task_starts_a_new_gate_turn", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.headSeen(projAlpha, headBranch)
@@ -124,7 +124,7 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(3)
 	})
 
-	t.Run("GH-36_done_pr_after_the_head_gate_starts_no_second_turn", func(t *testing.T) {
+	t.Run("GH-40_done_pr_after_the_head_gate_starts_no_second_turn", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.advance(ReconcileEvery)
@@ -137,7 +137,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-37_an_unreadable_head_starts_nothing_and_logs_an_error", func(t *testing.T) {
+	t.Run("GH-41_an_unreadable_head_starts_nothing_and_logs_an_error", func(t *testing.T) {
 		r, run := pushedRig(t)
 		r.f.mu.Lock()
 		r.f.prs, r.f.errs, r.f.reads = []forge.PR{{}}, []error{errors.New("forge down")}, 0
@@ -156,7 +156,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-37_an_unreadable_gate_starts_nothing_and_logs_an_error", func(t *testing.T) {
+	t.Run("GH-41_an_unreadable_gate_starts_nothing_and_logs_an_error", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.gates.(*fakeGates).err = errors.New("no forge")
 		r.advance(ReconcileEvery)
@@ -164,7 +164,7 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(1)
 	})
 
-	t.Run("GH-38_gated_head_survives_a_restart_and_no_turn_starts_twice", func(t *testing.T) {
+	t.Run("GH-42_gated_head_survives_a_restart_and_no_turn_starts_twice", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
 		r.advance(ReconcileEvery)
@@ -179,7 +179,7 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(2)
 	})
 
-	t.Run("GH-38_a_running_task_keeps_its_gated_head_over_a_restart", func(t *testing.T) {
+	t.Run("GH-42_a_running_task_keeps_its_gated_head_over_a_restart", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.restart()
 		r.advance(ReconcileEvery)

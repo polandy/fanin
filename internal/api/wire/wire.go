@@ -275,15 +275,11 @@ type Snapshot struct {
 	// Milestones are the planned and open milestones of every project with their progress (SCENARIOS MS-14).
 	Milestones []Milestone `json:"milestones"`
 	// Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-20, DP-6).
-	Drain   Drain `json:"drain"`
-	LastSeq int64 `json:"last_seq"`
+	Drain Drain `json:"drain"`
+	// ForgeLimits are the forge accounts that wait out a rate limit, by forge name (SCENARIOS GH-36).
+	ForgeLimits []ForgeLimit `json:"forge_limits"`
+	LastSeq     int64        `json:"last_seq"`
 }
-
-// The values of ProjectInfo.ColorSource.
-const (
-	ColorDerived  = "derived"
-	ColorOverride = "override"
-)
 
 // ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
 // Error is set the config part is empty; Name, Paused and the derived colour are always there.
