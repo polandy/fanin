@@ -109,3 +109,11 @@ func (s *Scheduler) laneMerged(ctx context.Context, p config.Project, ev model.E
 	}
 	return s.resumeFixWaiters(ctx, ev)
 }
+
+// laneFailed settles the duplicates of a task that moved to failed; other moves leave them.
+func (s *Scheduler) laneFailed(ctx context.Context, p config.Project, ev model.Event) error {
+	if ev.To != model.TaskFailed {
+		return nil
+	}
+	return s.settleDuplicates(ctx, p, ev.TaskID, false)
+}

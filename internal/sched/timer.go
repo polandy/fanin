@@ -62,9 +62,7 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		s.onStuck(ctx, ev.TaskID)
-		if ev.To == model.TaskFailed {
-			return s.settleDuplicates(ctx, p, ev.TaskID, false)
-		}
+		return s.laneFailed(ctx, p, ev)
 	case model.EventFixDuplicate:
 		return s.noteDuplicate(ctx, p, ev)
 	case model.EventTaskCreated:
