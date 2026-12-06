@@ -213,7 +213,7 @@ and their workers; the daemon adds the load from the config and the store, so no
 ## Waiting reasons (SCENARIOS UI-R15)
 
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
-`kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane` or
+`kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
 `slots_busy`, checked in that order. `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in

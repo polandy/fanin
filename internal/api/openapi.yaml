@@ -3148,7 +3148,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question or fix_lane.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.'
         short:
           type: string
           description: 'Short is the line of a row; Text is the full sentence of the detail.'
