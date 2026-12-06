@@ -20,7 +20,7 @@ import (
 const (
 	// ReapPerPass bounds the removals one reconcile pass tries across all projects, so a backlog never stalls the loop.
 	ReapPerPass = 16
-	// RunDirRetain is how long a done or canceled task keeps its run directories, the same week as sweep.RetainFor.
+	// RunDirRetain is how long a done or canceled task keeps its run directories.
 	RunDirRetain = 7 * 24 * time.Hour
 	// branchSep joins a checkout and a branch in a local_branch locator; git refuses it in a branch name.
 	branchSep = ":"
@@ -180,6 +180,24 @@ func (s *Scheduler) reapDue(r model.Resource, rt reapTask) bool {
 	return runScoped && ok && run.State.Terminal() && run.ID != rt.last
 }
 
+// removeTree is the one removal of a worktree, a review worktree or a local branch; one gone already is nil.
+func removeTree(ctx context.Context, wt ReapTrees, p config.Project, kind model.ResourceKind, locator string) error {
+	switch kind {
+	case model.ResourceWorktree:
+		return wt.Remove(ctx, p, locator)
+	case model.ResourceReviewWorktree:
+		return wt.RemoveDetached(ctx, p, locator)
+	case model.ResourceLocalBranch:
+		path, branch, ok := strings.Cut(locator, branchSep)
+		if !ok || path != p.Path {
+			return fmt.Errorf("%w: local branch locator %q is not %s%s<branch>", ErrBadLocator, locator, p.Path,
+				branchSep)
+		}
+		return wt.DeleteBranch(ctx, p, branch)
+	}
+	return fmt.Errorf("%w: %s %s is no worktree or branch", ErrBadLocator, kind, locator)
+}
+
 // remove deletes r; one gone already is nil.
 func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resource, run model.Run) error {
 	wt := s.d.Worktrees
@@ -187,17 +205,8 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 		return fmt.Errorf("%w: %s %s of project %s; wire Deps.Worktrees", ErrNoWorktrees, r.Kind, r.Locator, p.Name)
 	}
 	switch r.Kind {
-	case model.ResourceWorktree:
-		return wt.Remove(ctx, p, r.Locator)
-	case model.ResourceReviewWorktree:
-		return wt.RemoveDetached(ctx, p, r.Locator)
-	case model.ResourceLocalBranch:
-		path, branch, ok := strings.Cut(r.Locator, branchSep)
-		if !ok || path != p.Path {
-			return fmt.Errorf("%w: local branch locator %q is not %s%s<branch>", ErrBadLocator, r.Locator, p.Path,
-				branchSep)
-		}
-		return wt.DeleteBranch(ctx, p, branch)
+	case model.ResourceWorktree, model.ResourceReviewWorktree, model.ResourceLocalBranch:
+		return removeTree(ctx, wt, p, r.Kind, r.Locator)
 	case model.ResourceRunDir:
 		return s.d.Files.RemoveRunDir(r.Locator)
 	case model.ResourcePane:
