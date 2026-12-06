@@ -88,7 +88,7 @@ type Deps struct {
 	Stats *metrics.Loop
 	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
 	Drain *drain.State
-	// Reap asks for a reaper pass outside the reconcile clock (SCENARIOS SW-16); nil has none.
+	// Reap asks for a reaper pass at once (SCENARIOS SW-16); nil has none.
 	Reap *ReapTrigger
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
@@ -312,12 +312,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.fail(ctx, err)
 		}
 		s.observeGates()
-		if s.d.Beat != nil {
-			s.d.Beat()
-		}
-		if s.d.Waiting != nil {
-			s.d.Waiting()
-		}
+		s.signalIdle()
 		select {
 		case <-ctx.Done():
 			s.unwatchAll()
