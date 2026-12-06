@@ -177,6 +177,10 @@ type Scheduler struct {
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
+	// cutReviews are the review leases with a result file a stop left; hookResults the hook result file of each
+	// task whose merge lease a stop left (SCENARIOS RP-21 to RP-25).
+	cutReviews  []store.Lease
+	hookResults map[model.TaskID]string
 	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
@@ -224,7 +228,8 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
-		inflight: map[string]leased{}, unreported: map[string]leased{}, reviewed: map[model.TaskID]string{},
+		inflight: map[string]leased{}, unreported: map[string]leased{},
+		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
@@ -273,6 +278,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		return err
 	}
 	if err := s.resume(ctx); err != nil {
+		return err
+	}
+	if err := s.resumeReviews(ctx); err != nil {
 		return err
 	}
 	for _, p := range s.projects {

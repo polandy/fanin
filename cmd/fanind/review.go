@@ -75,6 +75,19 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		Blockers: res.Blockers, Description: res.Description}, nil
 }
 
+// Clear removes the worktree of the review of PR pr of p a restart cut off and releases its resource (SCENARIOS
+// RP-22).
+func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
+	wt := review.Worktree(p.Path, pr)
+	if err := review.ClearWorktree(ctx, r.runner, p.Path, pr); err != nil {
+		return fmt.Errorf("fanind: clear the review worktree of PR #%d of project %s: %w", pr, p.Name, err)
+	}
+	if err := r.events.ReleaseResourceAt(ctx, model.ResourceReviewWorktree, wt); err != nil {
+		return fmt.Errorf("fanind: release the review worktree %s of project %s: %w", wt, p.Name, err)
+	}
+	return nil
+}
+
 // sweepReviews clears the review worktrees a stopped fanind left in each project's checkout (SCENARIOS OC-38); a
 // failure only warns, since each review clears its own worktree path again.
 func sweepReviews(ctx context.Context, projects []config.Project, runner runtime.Runner, log *slog.Logger) {

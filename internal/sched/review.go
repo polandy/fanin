@@ -42,6 +42,8 @@ const (
 // reviewed, its verdict and the findings of its comment (SCENARIOS OC-3, QL-14) or review.ErrNotSettled (OC-13).
 type PRReviewer interface {
 	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (ReviewOutcome, error)
+	// Clear removes the worktree a review of PR pr cut off by a stop left (SCENARIOS RP-22).
+	Clear(ctx context.Context, p config.Project, pr int) error
 }
 
 // ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
@@ -78,7 +80,8 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
 	}
-	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseReview, head, func(ctx context.Context) error {
+	result := s.reviewResultPath(run, head)
+	l, actx, err := s.takeLeaseAt(ctx, p, run.TaskID, model.LeaseReview, head, result, func(ctx context.Context) error {
 		task, err := s.d.Store.Task(ctx, run.TaskID)
 		if err != nil {
 			return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -96,6 +99,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	s.goCounted(actx, log, func(ctx context.Context) {
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		if err == nil {
+			s.writeReviewResult(ctx, p, result, run, pr, out)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
 				return
