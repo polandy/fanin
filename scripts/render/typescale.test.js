@@ -8,6 +8,8 @@ const H = require('./helpers.js');
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
 const TABLET = { viewport: { width: 1024, height: 768 } };
+// NARROW_DESKTOP is the narrowest window with the pipeline graph (UI-R18).
+const NARROW_DESKTOP = { viewport: { width: 1100, height: 800 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SHORT = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
 const DECISION = { id: 'd-1', task_id: 'p-1', run_id: 'r-1', project: 'p', question: 'Which?', options: [{ label: 'A', description: 'one' }, { label: 'B', description: '' }],
@@ -105,7 +107,7 @@ test('UI-R14b every button, list link and field is 44 px high on a phone, the ma
   });
 });
 
-test('UI-R14b the 44 px rule also holds by width: a 1024 px window without a coarse pointer', async (t) => {
+test('UI-R14b the 44 px rule also holds by width: a 1024 or 1100 px window without a coarse pointer', async (t) => {
   const browser = await chromium.launch();
   const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['p'], worker_decisions: [DECISION] }) });
   t.after(async () => { await browser.close(); daemon.close(); });
@@ -121,7 +123,7 @@ test('UI-R14b the 44 px rule also holds by width: a 1024 px window without a coa
     });
   });
   await t.test('pipeline: the done and queued fold buttons', async () => {
-    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline', ready: '#pipe[data-ready]', ...TABLET }, async ({ page }) => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline', ready: '#pipe[data-ready]', ...NARROW_DESKTOP }, async ({ page }) => {
       assert.ok(await count(page, '.node.fold') > 0, 'the fixture has fold buttons');
       assert.deepStrictEqual(await small(page, '.node.fold'), []);
     });

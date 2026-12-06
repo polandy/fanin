@@ -8,7 +8,7 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --r-1: 6px; --r-2: 10px;
   --target: 44px; --target-main: 52px; --target-gap: 8px;
 }
-@media (max-width: 860px) {
+@media (max-width: 1099px) {
   :root { --fs-meta: .8125rem; --fs-sec: .875rem; --fs-body: 1rem; --fs-title: 1.25rem; }
 }
 @media (prefers-color-scheme: dark) {
@@ -222,9 +222,9 @@ button.send { text-align: center; border-color: var(--accent); background: var(-
   header { flex-wrap: wrap; gap: .6rem 1rem; }
 }
 
-/* phone layout (860 px and below): project cards, bottom sheet, tab bar; wider windows keep the graph and the drawer */
+/* phone layout (1099 px and below): project cards, bottom sheet, tab bar; wider windows keep the graph and the drawer */
 .tabbar, .drawer .handle { display: none; }
-@media (max-width: 860px) {
+@media (max-width: 1099px) {
   body > header nav, #needs-btn { display: none; }
   main { padding-bottom: 5.5rem; }
   .review .rcard { padding: 16px; }
@@ -345,7 +345,7 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .now-empty { margin: 0; padding: 8px 2px; color: var(--muted); }
 .now-more { min-height: 44px; margin: 6px 0 0; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .now-more:focus-visible { outline: 2px solid var(--accent); }
-@media (max-width: 860px) { .now-more { display: block; width: 100%; } }
+@media (max-width: 1099px) { .now-more { display: block; width: 100%; } }
 .now-h { margin: 16px 0 6px; font-size: var(--fs-body); }
 .now > *, .now-sec, .now-list, .now-row, .now-row > button, .now-row > a, .now-row > .now-main { min-width: 0; max-width: 100%; }
 .now-list { grid-template-columns: minmax(0, 1fr); }
@@ -367,7 +367,7 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .tp-reports, .tp-older, .tp-prompt { margin-top: .6rem; }
 .tp-reports summary, .tp-older summary, .tp-prompt summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .tp-text { white-space: pre-wrap; font-family: inherit; overflow-wrap: anywhere; }
-@media (max-width: 860px) {
+@media (max-width: 1099px) {
   .tp-ev { grid-template-columns: minmax(0, 1fr) auto; }
   .tp-ev .tp-detail { grid-column: 1 / -1; }
 }
@@ -415,8 +415,18 @@ input, textarea, select { font-size: max(16px, 1rem); }
   .review .rmain button { min-height: var(--target); }
 }
 /* nothing pushes a phone past 320 px: grid and flex children may shrink */
-@media (max-width: 860px) {
+@media (max-width: 1099px) {
   header, main, .card, .review .rfoot, .review .rfoot > *, .tabbar > *, .drawer .sheet-acts > * { min-width: 0; }
   .tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .tp-ev { grid-template-columns: minmax(0, 1fr) auto; }
+}
+/* tablet (UI-R18): Now at 360 px on the left, the task page beside it in its own scroll under the header */
+@media (min-width: 700px) and (max-width: 1099px) {
+  main.split-main { max-width: none; padding: 0; }
+  .split { display: grid; grid-template-columns: 360px minmax(0, 1fr); align-items: start; }
+  .split-list { padding: var(--sp-3) var(--sp-3) 5.5rem; border-right: 1px solid var(--line); min-height: calc(100dvh - var(--hdr-h, 0px)); }
+  .split-detail { position: sticky; top: var(--hdr-h, 0px); max-height: calc(100dvh - var(--hdr-h, 0px) - 52px - env(safe-area-inset-bottom));
+    overflow-y: auto; padding: var(--sp-3) var(--sp-4); min-width: 0; }
+  .split-hint { margin: 0; }
+  .now-row.sel { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 }

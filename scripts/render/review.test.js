@@ -277,7 +277,7 @@ test('UI-15 the Needs you review mode', async (t) => {
     };
   });
 
-  for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }]) {
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1100, height: 800 }]) {
     await t.test('question card at ' + vp.width + ': narrow pill, blocks named, Later next to the options', async () => {
       const { context, page } = await open(browser, daemon, vp);
       try {
