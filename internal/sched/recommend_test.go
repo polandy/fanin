@@ -20,7 +20,7 @@ func TestQuestionRecommendationAgrees(t *testing.T) {
 	}{
 		{"parked_ceiling", parkedQuestion(p.Name, "ceiling", ceilingText(p, open, open), parkedAct), parkedAct},
 		{"parked_fix_lane", parkedQuestion(p.Name, "f1", "Recommended: unpark it.", "Unpark f1"), "Unpark f1"},
-		{"stalled", stalledQuestion(p.Name, "a1", stalledText(p.Name, 0, skips), skips[0].action, stalledKeepHint),
+		{"stall", stalledQuestion(p.Name, "a1", stalledText(p.Name, 0, skips), skips[0].action, stalledKeepHint),
 			stalledAct},
 		{"deadlock", stalledQuestion(p.Name, "a1", deadlockText(p.Name, []model.Skip{{Task: "a1", Action: "lift"}}),
 			"lift", deadlockKeepHint), stalledAct},
