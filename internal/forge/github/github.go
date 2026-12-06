@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +35,10 @@ var (
 		"TLS handshake timeout", "no such host", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504",
 		"Something went wrong while executing your query",
 	}
+	// rateLimitMarkers are gh's answers to a primary or secondary limit; they win over the 403 of authMarkers.
+	rateLimitMarkers = []string{"API rate limit", "secondary rate limit", "HTTP 429"}
+	retryAfterRe     = regexp.MustCompile(`(?i)retry-after:?\s*(\d+)`)
+	resetRe          = regexp.MustCompile(`(?i)x-ratelimit-reset:?\s*(\d{9,})`)
 	// authMarkers are gh's answers to a login or token the forge refuses.
 	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
@@ -51,6 +57,9 @@ type Client struct {
 	log    *slog.Logger
 	scrub  *forge.Scrubber
 	token  forge.Secret
+	// backoff is the account's shared rate-limit wait; every call of the client honours it.
+	backoff forge.Backoff
+	budget  budgetWatch
 }
 
 // Option configures New.
@@ -94,8 +103,12 @@ func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger, opts ...Optio
 func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	argv := append([]string{Program}, args...)
 	op := opName(argv)
+	if until, ok := c.backoff.Until(c.clock.Now()); ok {
+		return nil, &forge.RateLimitedError{Until: until, Detail: op + " held back by the account's rate limit"}
+	}
 	res, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: runtime.ForgeTimeout}, c.token))
 	if err == nil {
+		c.watchBudget(ctx)
 		return res.Stdout, nil
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -108,6 +121,11 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
 	tail := c.token.Scrub(exit.StderrTail)
 	switch {
+	case containsAny(tail, rateLimitMarkers):
+		until := c.clock.Now().Add(rateLimitWait(tail, c.clock.Now()))
+		c.backoff.Extend(until)
+		c.log.Warn("forge: rate limited", "op", op, "until", until)
+		return nil, &forge.RateLimitedError{Until: until, Detail: fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)}
 	case containsAny(tail, networkMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, headMovedMarkers):
@@ -122,6 +140,25 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 	default:
 		return nil, fmt.Errorf("forge: %s: exit %d: %s; check that gh is authenticated (gh auth status)", op, exit.Code, tail)
 	}
+}
+
+// RateLimitedUntil returns the reset of the account's active rate-limit backoff.
+func (c *Client) RateLimitedUntil() (time.Time, bool) { return c.backoff.Until(c.clock.Now()) }
+
+// rateLimitWait reads the wait from retry-after or x-ratelimit-reset in gh's answer, else the default; it never
+// passes forge.RateLimitMaxWait.
+func rateLimitWait(stderr string, now time.Time) time.Duration {
+	wait := forge.RateLimitDefaultWait
+	if m := retryAfterRe.FindStringSubmatch(stderr); m != nil {
+		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			wait = time.Duration(n) * time.Second
+		}
+	} else if m := resetRe.FindStringSubmatch(stderr); m != nil {
+		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			wait = time.Unix(n, 0).Sub(now)
+		}
+	}
+	return min(max(wait, 0), forge.RateLimitMaxWait)
 }
 
 // opName is the program and its subcommand words, without flags or free text such as a PR body.

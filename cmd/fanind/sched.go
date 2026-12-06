@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/notify"
@@ -93,10 +94,12 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		}
 	}
 	runner := d.runner
+	var forgeOpts []github.Option
 	if runner == nil {
 		runner = exec.Runner{Secrets: d.secrets}
+		forgeOpts = append(forgeOpts, github.WithBudgetWatch())
 	}
-	fg, err := newForges(cfg, runner, d.getenv, d.clock, log)
+	fg, err := newForges(cfg, runner, d.getenv, d.clock, log, forgeOpts...)
 	if err != nil {
 		return sched.Deps{}, nil, err
 	}

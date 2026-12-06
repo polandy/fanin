@@ -109,6 +109,9 @@ const (
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
+	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
+	// (SCENARIOS GH-35).
+	EventForgeRateLimited EventType = "forge_rate_limited"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -153,7 +156,7 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventDeployStarted, EventDeployFailed, EventDeployed,
+	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed,
 	EventClashDetected,
 }
 

@@ -107,6 +107,10 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
 	}
+	snap.ForgeLimits = []wire.ForgeLimit{}
+	if s.cfg.ForgeLimits != nil {
+		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
+	}
 	leases, err := src.Leases(ctx)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read leases: %w", err)
