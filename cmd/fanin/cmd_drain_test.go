@@ -150,7 +150,7 @@ func TestDrainCancelCommand(t *testing.T) {
 		ds.Start()
 		_, url := startDrainDaemon(t, ds)
 		code, out, errOut := runArgs(t, defaultRegistry, env(url), "drain", "--cancel")
-		if code != cli.ExitOK || !strings.Contains(out, "canceled") {
+		if code != cli.ExitOK || !strings.Contains(out, api.DetailDrainCanceled) {
 			t.Fatalf("drain --cancel: exit %d, out %q, stderr %s", code, out, errOut)
 		}
 		if ds.On() {
