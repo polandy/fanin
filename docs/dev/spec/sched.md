@@ -381,7 +381,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
-| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`, plus the findings of its lint job (≤ `fix_lint_lines`, deduplicated by rule and message, GH-38) and the instruction to fix them as their messages say; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |

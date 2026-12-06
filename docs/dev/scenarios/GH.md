@@ -312,3 +312,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
   for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+
+**GH-38**
+- Given: a RED from CI whose failed run log fanind can read, with a lint or static-analysis job (job or step name
+  with lint, vet, static, check or analy) or a log without job columns.
+- Then: the fix nudge carries the findings of that job (`file:line: message (rule)`), one per rule and message, at most
+  `fix_lint_lines` (default 60, integer >= 1) in log order, the rest as `… and N more findings`, and the line
+  `Fix each finding the way its message says; do not disable a rule to make the check pass.` A log that cannot be read
+  leaves the nudge as GH-21 has it, with no findings block.
+- Source: owner addition 2026-12-06 (projects write lint messages that state the fix). Test:
+  `internal/digest/digest_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`,
+  `internal/config/fix_lane_test.go`. Mark: CHANGES (GH-21).

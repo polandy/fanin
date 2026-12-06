@@ -84,6 +84,8 @@ type Vars struct {
 	Review string
 	// Log, when set, is appended in a code fence: the digest of the failed CI log.
 	Log string
+	// Lint, when set, is appended after Log with LintInstruction: the findings of a red lint check.
+	Lint string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
@@ -96,6 +98,12 @@ type Vars struct {
 
 // ReviewHeading leads the review comment a nudge carries besides its reasons.
 const ReviewHeading = "The review comment, to address in the same round:"
+
+// LintHeading leads the lint findings of a fix nudge.
+const LintHeading = "Lint findings of the red check (file:line: message (rule)), one per rule and message:"
+
+// LintInstruction follows the lint findings of a fix nudge.
+const LintInstruction = "Fix each finding the way its message says; do not disable a rule to make the check pass."
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -159,16 +167,24 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"
 	}
 	if v.Log != "" {
-		fence := "```"
-		for strings.Contains(v.Log, fence) {
-			fence += "`"
-		}
-		out += "\nFailing checks (digest of the CI log):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
+		out += "\nFailing checks (digest of the CI log):\n" + fenced(v.Log)
+	}
+	if v.Lint != "" {
+		out += "\n" + LintHeading + "\n" + fenced(v.Lint) + LintInstruction + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"
 	}
 	return out, nil
+}
+
+// fenced wraps s in a code fence it cannot close, ending in a newline.
+func fenced(s string) string {
+	fence := "```"
+	for strings.Contains(s, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + strings.TrimRight(s, "\n") + "\n" + fence + "\n"
 }
 
 func unknownPlaceholder(p string) string {

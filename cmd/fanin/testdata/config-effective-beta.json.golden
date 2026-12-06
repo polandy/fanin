@@ -53,6 +53,7 @@
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
     "/settings/fix_lane_slots": "default",
+    "/settings/fix_lint_lines": "default",
     "/settings/forge": "projects/beta.yaml:3",
     "/settings/gate/gitea/max_polls": "projects/beta.yaml:10",
     "/settings/gate/gitea/noci_after_polls": "default",
@@ -109,6 +110,7 @@
       "rollover_pct": 75
     },
     "fix_lane_slots": 2,
+    "fix_lint_lines": 60,
     "forge": "gitea",
     "gate": {
       "gitea": {

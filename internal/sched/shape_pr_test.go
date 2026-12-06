@@ -1186,7 +1186,8 @@ func TestPRRedLintFindings(t *testing.T) {
 		r.failLog = &fakeFailLog{log: lintLog(200)}
 		r.start()
 		text := r.redRound(r.startPR("a1", ""), 1)
-		if got := strings.Count(text, "(forbidigo)"); got != 60 {
+		_, block, _ := strings.Cut(text, prompt.LintHeading)
+		if got := strings.Count(block, "(forbidigo)"); got != 60 {
 			t.Errorf("findings in the fix nudge = %d, want the default 60", got)
 		}
 		if !strings.Contains(text, "140 more findings") {

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -14,18 +15,18 @@ import (
 
 // failLog reads the failed CI log into a digest for the fix nudge and feeds its failing tests to the suspect-test
 // table (GH-21); an unreadable log is warned about and the digest says so.
-func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run, pr int) string {
+func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run, pr int) failText {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	raw, err := s.d.FailLog.FailedLog(ctx, p, pr)
 	if err != nil {
 		log.WarnContext(ctx, "sched: failed step log unreadable; nudging with a digest that says so", "pr", pr, "err", err)
-		return digest.Unreadable(err).Render(digest.MaxBytes)
+		return failText{Log: digest.Unreadable(err).Render(digest.MaxBytes)}
 	}
 	d := digest.Parse(raw)
 	if err := s.recordFailingTests(ctx, p, run, d.Tests()); err != nil {
 		log.WarnContext(ctx, "sched: failing tests not recorded as suspects", "pr", pr, "err", err)
 	}
-	return d.Render(digest.MaxBytes)
+	return failText{Log: d.Render(digest.MaxBytes), Lint: d.Lint(cmp.Or(p.FixLintLines, digest.DefaultLintLines))}
 }
 
 // recordFailingTests reports each failing test once per task to the suspect-test table, which queues a fix task

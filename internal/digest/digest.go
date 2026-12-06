@@ -20,6 +20,8 @@ const (
 	ExcerptLines = 12
 	// MaxLine is the longest log line the excerpt keeps.
 	MaxLine = 200
+	// DefaultLintLines is fix_lint_lines when the config does not set it.
+	DefaultLintLines = 60
 )
 
 // Job is one failing step of one CI job.
@@ -29,6 +31,8 @@ type Job struct {
 	Tests []string
 	// Excerpt is the last lines of the step's log.
 	Excerpt string
+	// Findings are the lint findings of a lint or static-analysis step, one per rule and message, in log order.
+	Findings []string
 }
 
 // Label is "job / step", the job alone, or empty for a log without job columns.
@@ -58,6 +62,10 @@ var (
 	goFail     = regexp.MustCompile(`^--- FAIL: (\S+)`)
 	goPkgFail  = regexp.MustCompile(`^FAIL\t(\S+)`)
 	pytestFail = regexp.MustCompile(`^FAILED (\S+)`)
+	lintJob    = regexp.MustCompile(`(?i)lint|vet|static|check|analy`)
+	finding    = regexp.MustCompile(`^\S+\.\w+:\d+(?::\d+)?:? +(\S.*)$`)
+	trailRule  = regexp.MustCompile(`\s+[(\[]([\w./-]+)[)\]]$`)
+	leadRule   = regexp.MustCompile(`^([A-Z]+\d+)\b`)
 	playwright = regexp.MustCompile(`^\s*\d+\) (?:\[[^\]]+\] › )?([^\s:]+):\d+(?::\d+)? › (.+?)(?: ─+)?$`)
 )
 
@@ -66,6 +74,7 @@ type group struct {
 	lines    []string
 	pending  []string
 	testSeen map[string]bool
+	findSeen map[string]bool
 }
 
 // Parse builds the digest of a `gh run view --log-failed` log: tab-separated job, step and timestamped message
@@ -86,7 +95,7 @@ func Parse(log string) Digest {
 		key := [2]string{name, step}
 		g := byKey[key]
 		if g == nil {
-			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}}
+			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}, findSeen: map[string]bool{}}
 			byKey[key] = g
 			groups = append(groups, g)
 		}
@@ -105,6 +114,7 @@ func Parse(log string) Digest {
 
 func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
+	g.lint(msg)
 	if m := goFail.FindStringSubmatch(msg); m != nil {
 		g.pending = append(g.pending, m[1])
 		return
@@ -120,6 +130,28 @@ func (g *group) add(msg string) {
 		g.test(m[1])
 	} else if m := playwright.FindStringSubmatch(msg); m != nil {
 		g.test(m[1] + " › " + m[2])
+	}
+}
+
+// lint keeps msg as a finding when it is a file:line message of a lint-like job or of a log without job columns.
+func (g *group) lint(msg string) {
+	if g.job.Label() != "" && !lintJob.MatchString(g.job.Label()) {
+		return
+	}
+	m := finding.FindStringSubmatch(strings.TrimSpace(msg))
+	if m == nil {
+		return
+	}
+	text, rule := m[1], ""
+	if r := trailRule.FindStringSubmatch(text); r != nil {
+		rule = r[1]
+	} else if r := leadRule.FindStringSubmatch(text); r != nil {
+		rule = r[1]
+	}
+	key := rule + "\x00" + text
+	if !g.findSeen[key] {
+		g.findSeen[key] = true
+		g.job.Findings = append(g.job.Findings, strings.TrimSpace(msg))
 	}
 }
 
@@ -165,6 +197,25 @@ func (d Digest) Tests() []string {
 		out = append(out, j.Tests...)
 	}
 	return out
+}
+
+// Lint lists at most max lint findings of the failing jobs, one per line, then the count of those left out; ""
+// when the log has none.
+func (d Digest) Lint(max int) string {
+	var all []string
+	for _, j := range d.Jobs {
+		all = append(all, j.Findings...)
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	if max < 1 {
+		max = DefaultLintLines
+	}
+	if len(all) <= max {
+		return strings.Join(all, "\n")
+	}
+	return strings.Join(all[:max], "\n") + fmt.Sprintf("\n… and %d more findings", len(all)-max)
 }
 
 // Render writes the digest as text of at most max bytes.

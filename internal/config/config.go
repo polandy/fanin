@@ -223,9 +223,11 @@ type Project struct {
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
+	MaxActivePRs int `yaml:"max_active_prs"`
+	MaxParkedPRs int `yaml:"max_parked_prs"`
+	FixLaneSlots int `yaml:"fix_lane_slots"`
+	// FixLintLines caps the lint findings a fix nudge for a red lint check carries (SCENARIOS GH-38).
+	FixLintLines  int      `yaml:"fix_lint_lines"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
 	StallAfter    Duration `yaml:"stall_after"`
