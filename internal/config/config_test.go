@@ -120,7 +120,7 @@ func mustLoad(t *testing.T, files map[string]string) (Config, string) {
 	return cfg, dir
 }
 
-// TestLoad covers SCENARIOS ST-4: the project file gives path, host, forge, base and fallback; local is this host;
+// see SCENARIOS ST-4: the project file gives path, host, forge, base and fallback; local is this host;
 // a project value wins over the daemon default, which wins over the schema default.
 func TestLoad(t *testing.T) {
 	cfg, dir := mustLoad(t, baseTree())
@@ -238,7 +238,7 @@ func TestLoad(t *testing.T) {
 	})
 }
 
-// TestLoadMergePolicyMG12 covers SCENARIOS MG-12: merge.policy defaults to auto, a project sets go and auto_paths.
+// see SCENARIOS MG-12: merge.policy defaults to auto, a project sets go and auto_paths.
 func TestLoadMergePolicyMG12(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  policy: go\n" +
 		"  auto_paths: [docs/, \"**/*.md\"]\n"}))
@@ -254,7 +254,7 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	}
 }
 
-// TestLoadMergeTrailersMG6 covers SCENARIOS MG-6: merge.trailers end every squash body of the project.
+// see SCENARIOS MG-6: merge.trailers end every squash body of the project.
 func TestLoadMergeTrailersMG6(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  trailers: [\"Merged-By: fanind\"]\n"}))
 	alpha, _ := cfg.Project(projAlpha)
@@ -286,7 +286,7 @@ func TestLoadOptionalFilesMayBeMissing(t *testing.T) {
 	}
 }
 
-// TestLoadRefusesABadConfig covers SCENARIOS ST-4 and LN-2: a bad config refuses to start and names the file,
+// see SCENARIOS ST-4 and LN-2: a bad config refuses to start and names the file,
 // the path and the rule.
 func TestLoadRefusesABadConfig(t *testing.T) {
 	alpha := fileAlpha
@@ -320,6 +320,9 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			"ghp_abc123", 1)}, fileForges, []string{"/forges/github/token_env"}},
 		{"ST-4_local_in_hosts", map[string]string{fileHosts: hostsYAML + "  local:\n    address: x\n"}, fileHosts,
 			[]string{"/hosts"}},
+		{"ST-6_project_pinned_to_observe_host", map[string]string{fileHosts: hostsYAML + "    observe: true\n",
+			alpha: strings.Replace(alphaYAML, "host: local", "host: host-a", 1)}, alpha,
+			[]string{"/host", `"host-a"`, ruleHostObserve}},
 		{"ST-4_relative_path", map[string]string{alpha: strings.Replace(alphaYAML, "/path/to/alpha", "alpha", 1)},
 			alpha, []string{"/path"}},
 		{"SP-12_relative_worktree_dir", map[string]string{alpha: alphaYAML + "worktree_dir: trees\n"}, alpha,
@@ -436,7 +439,7 @@ func TestLoadSchemasIndependentOfCwd(t *testing.T) {
 	}
 }
 
-// TestLoadRedaction covers SCENARIOS FG-1: the redaction key loads, and a pattern that does not compile is a config
+// see SCENARIOS FG-1: the redaction key loads, and a pattern that does not compile is a config
 // error naming it.
 func TestLoadRedaction(t *testing.T) {
 	good := faninYAML + "redaction:\n  hosts: [ci.example.com]\n  patterns:\n    - {match: 'ticket-(\\d+)', replace: 'T-$1'}\n"
@@ -461,7 +464,7 @@ func TestLoadRedaction(t *testing.T) {
 	}
 }
 
-// TestRequiredChecks covers SCENARIOS GH-22: a project lists the check names its PR head must post; an empty name
+// see SCENARIOS GH-22: a project lists the check names its PR head must post; an empty name
 // is refused.
 func TestRequiredChecks(t *testing.T) {
 	t.Run("GH-22_the_project_lists_required_checks", func(t *testing.T) {
@@ -477,4 +480,16 @@ func TestRequiredChecks(t *testing.T) {
 			t.Fatal("Load = nil error, want the empty required check refused")
 		}
 	})
+}
+
+// see SCENARIOS ST-6: an observe-only host loads and is flagged; a project may not use it.
+func TestLoadObserveHost(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileHosts: hostsYAML + "  orch:\n    address: orch.example.com\n    observe: true\n"}))
+	if h := cfg.Hosts["orch"]; !h.Observe || h.Address != "orch.example.com" {
+		t.Errorf("orch = %+v, want observe with its address", h)
+	}
+	cfg, _ = mustLoad(t, baseTree())
+	if cfg.Hosts["host-a"].Observe {
+		t.Errorf("host-a observes without the key")
+	}
 }
