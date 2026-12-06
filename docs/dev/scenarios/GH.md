@@ -268,7 +268,17 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   task (an existing `fix red CI on <base>: <checks>` task, else a new one) and the task pauses until that fix merges.
   A check the base passes is the diff's own: one more fix round with the log digest, and a second repeat goes to the
   owner. An unreadable base goes to the owner, never to a verdict. The decision is one `gate_verdict` event with
-  `repeat` set and the failed checks in `red`; a new head takes the normal flow.
+  `repeat` set and the failed checks in `red`; a new head is no repeat (GH-33 judges the same cause there).
 - Dedupe: queueing a `fix red CI on <base>: <checks>` task while an open task of the project fixes the same checks is
   refused with a pointer to that task.
 - Source: owner addition 2026-12-05 (#581). Test: `internal/sched/repeat_red_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
+
+**GH-33**
+- Given: a PR task whose CI goes red and whose failed checks (the suspect key) are the same as in the task's previous
+  red CI verdict.
+- Then: no fix nudge. The task gets exactly one run on the project's `model_rules.upgrade` model (the AW-39 diagnosis
+  run) with the failure analysis in its handover, recorded as `worker_nudged` `diagnosis` and
+  `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, pauses the task
+  with an owner question and one `breaker_opened` `paused: <checks>`; the question is never auto-answered. A red with
+  other failed checks takes the normal nudge path.
+- Source: owner addition 2026-12-06. Test: `internal/sched/breaker_test.go`. Mark: CHANGES.
