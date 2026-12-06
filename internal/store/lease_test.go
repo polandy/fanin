@@ -58,6 +58,20 @@ func TestLease(t *testing.T) {
 			t.Errorf("HasLease of another kind = %v, %v; want false", held, err)
 		}
 	})
+	// see SCENARIOS RP-21
+	t.Run("RP-21_a_lease_keeps_the_path_of_its_result_file", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, holderA)
+		req := leaseReq(holderA, model.LeaseReview)
+		req.Result = "/var/lib/fanin/runs/a-1/review-abc.json"
+		l := takeLease(t, s, req)
+		if l.Result != req.Result {
+			t.Errorf("TakeLease result = %q, want %q", l.Result, req.Result)
+		}
+		if got := leases(t, s); len(got) != 1 || got[0].Result != req.Result {
+			t.Errorf("Leases = %+v, want one with result %q", got, req.Result)
+		}
+	})
 	t.Run("WD-9_a_second_take_of_the_same_kind_is_refused_even_after_expiry", func(t *testing.T) {
 		s, clk := newStore(t)
 		createTasks(t, s, holderA)

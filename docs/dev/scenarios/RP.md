@@ -131,3 +131,41 @@ again, no second worker is started, no second run exists.
   says draining and lists the verify runs in flight. Commands that start work (go, resume, promote, project resume,
   task add, verify init, a run's verify) answer 503 `draining`; a verify already running finishes.
 - Source: —. Test: `internal/api/drain_route_test.go`. Mark: CHANGES (new).
+
+**RP-21**
+- Given: fanin's review finished and wrote `<run dir>/review-<head>.json`, but fanind stopped before the loop took
+  the verdict; the review lease names that file.
+- Then: the start applies the verdict from the file once, through the same path as a live result, and drops the
+  lease: one `review_result`, no second review, no worktree cleared; the PR merges once.
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/store/lease_test.go`.
+  Mark: CHANGES (new).
+
+**RP-22**
+- Given: fanin's review in flight when fanind stops, so no result file exists.
+- Then: the start removes the review's worktree below the clone (as `clearLeftover` does) and runs the review again
+  on the same head at once; the task ends with one `review_result` and the PR merges once.
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`.
+  Mark: CHANGES (new).
+
+**RP-23**
+- Given: the review lease's result file is unreadable or malformed (not JSON, another head or run, an unknown
+  verdict).
+- Then: it is never a verdict: the start records a `review_failed` event naming the file, clears the worktree and
+  runs the review again; the one `review_result` comes from that run.
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`. Mark: CHANGES (new).
+
+**RP-24**
+- Given: the post-merge hook ended and wrote `<run dir>/hook-<pr>.json` (exit code, finished_at, last line), but
+  fanind stopped before it recorded the end.
+- Then: the start records the outcome once from the file: exit 0 is `hook_finished`, lifts the running hold and ends
+  the task `merged #<n>`; any other exit is `hook_failed`, keeps the hold as `failed: <last line>` and ends the task
+  `ERROR #<n>: post-merge hook failed: <last line>`. The hook does not run again.
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
+  Mark: CHANGES (new).
+
+**RP-25**
+- Given: the post-merge hook cut off by the stop, so no result file exists (or it is malformed).
+- Then: today's handling stays: `hook_failed`, the running hold kept and the task ends `ERROR #<n>: post-merge hook
+  cut off by a fanind restart; the deploy state is unknown; ...`.
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
+  Mark: CHANGES (new).
