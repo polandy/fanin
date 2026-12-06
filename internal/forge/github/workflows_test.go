@@ -106,6 +106,22 @@ func TestFailedLog(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-27_a_cut_log_keeps_the_timeout_header_and_the_tail", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(listArgv, testutil.Reply{Stdout: runs})
+		header := "panic: test timed out after 10m0s\n\trunning tests:\n\t\tTestHung (9m59s)\n"
+		dump := strings.Repeat("goroutine 7 [chan receive]:\n", forge.FailLogMax/20)
+		r.Expect(viewArgv, testutil.Reply{Stdout: strings.Repeat("--- PASS: TestOk (0.00s)\n", 100) + header + dump +
+			"FAIL\texample.com/p\t600s\n"})
+		got, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax)
+		if err != nil {
+			t.Fatalf("FailedLog: %v", err)
+		}
+		if len(got) > forge.FailLogMax || !strings.Contains(got, header) || !strings.HasSuffix(got, "FAIL\texample.com/p\t600s\n") {
+			t.Errorf("FailedLog = %d bytes, want the header, the tail and at most %d bytes", len(got), forge.FailLogMax)
+		}
+	})
+
 	t.Run("GH-9_a_short_log_comes_whole", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(listArgv, testutil.Reply{Stdout: runs})

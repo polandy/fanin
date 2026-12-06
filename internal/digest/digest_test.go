@@ -118,3 +118,96 @@ func TestRender(t *testing.T) {
 		}
 	})
 }
+
+const schedPkg = "github.com/polandy/fanin/internal/sched"
+
+// see SCENARIOS GH-27
+func TestTimeout(t *testing.T) {
+	hung := []string{schedPkg + ".TestHungQueue", schedPkg + ".TestHungStore/sub"}
+
+	t.Run("GH-27_a_go_test_timeout_names_the_running_tests_with_their_package", func(t *testing.T) {
+		d := digest.Parse(sample(t, "timeout.log"))
+		if diff := cmp.Diff(hung, d.Tests()); diff != "" {
+			t.Errorf("tests (-want +got):\n%s", diff)
+		}
+		if len(d.Jobs) != 1 || d.Jobs[0].Kind != digest.KindTimeout {
+			t.Fatalf("jobs = %+v, want one job of kind %q", d.Jobs, digest.KindTimeout)
+		}
+		if got := d.Jobs[0].Hung; len(got) != 2 || got[0].Duration != "9m59s" || got[1].Duration != "9m58s" {
+			t.Errorf("hung = %+v, want both tests with their durations", got)
+		}
+	})
+
+	t.Run("GH-27_the_headline_comes_first_and_the_excerpt_is_the_running_tests_block", func(t *testing.T) {
+		d := digest.Parse(sample(t, "timeout.log"))
+		out := d.Render(digest.MaxBytes)
+		if len(out) > digest.MaxBytes {
+			t.Errorf("digest = %d bytes, want at most %d", len(out), digest.MaxBytes)
+		}
+		first := strings.SplitN(out, "\n", 2)[0]
+		for _, want := range []string{"10m0s", hung[0], "9m59s", hung[1]} {
+			if !strings.Contains(first, want) {
+				t.Errorf("first line = %q, want %q", first, want)
+			}
+		}
+		if !strings.Contains(out, digest.SuspectTimeoutHint) {
+			t.Errorf("digest = %q, want the timeout hint", out)
+		}
+		ex := d.Jobs[0].Excerpt
+		if !strings.Contains(ex, "panic: test timed out after 10m0s") || !strings.Contains(ex, "running tests:") ||
+			strings.Contains(ex, "goroutine") {
+			t.Errorf("excerpt = %q, want the panic line and the running tests only", ex)
+		}
+	})
+
+	t.Run("GH-27_a_fail_log_has_no_timeout_headline", func(t *testing.T) {
+		d := digest.Parse(sample(t, "gotest.log"))
+		if out := d.Render(digest.MaxBytes); strings.Contains(out, digest.SuspectTimeoutHint) || d.Jobs[0].Kind != digest.KindFail {
+			t.Errorf("digest = %q, kind %q, want a plain fail", out, d.Jobs[0].Kind)
+		}
+	})
+
+	t.Run("GH-27_a_tight_bound_still_names_the_hung_tests", func(t *testing.T) {
+		out := digest.Parse(sample(t, "timeout.log")).Render(300)
+		if len(out) > 300 || !strings.Contains(out, "TestHungQueue") {
+			t.Errorf("digest = %q (%d bytes), want the hung test within 300 bytes", out, len(out))
+		}
+	})
+}
+
+// see SCENARIOS GH-27
+func TestCause(t *testing.T) {
+	logOf := func(tests ...string) string {
+		var b strings.Builder
+		for _, n := range tests {
+			b.WriteString("--- FAIL: " + n + " (0.01s)\n")
+		}
+		return b.String() + "FAIL\texample.com/p\t0.1s\n"
+	}
+	key := func(tests ...string) string { return digest.Parse(logOf(tests...)).Cause().Key() }
+
+	t.Run("GH-27_the_key_ignores_the_order_of_the_tests", func(t *testing.T) {
+		if a, b := key("TestA", "TestB"), key("TestB", "TestA"); a != b {
+			t.Errorf("keys %q and %q differ for the same tests", a, b)
+		}
+	})
+	t.Run("GH-27_the_key_differs_for_another_test", func(t *testing.T) {
+		if a, b := key("TestA", "TestB"), key("TestA", "TestC"); a == b {
+			t.Errorf("key %q is equal for different tests", a)
+		}
+	})
+	t.Run("GH-27_the_cause_names_checks_kind_and_sorted_tests", func(t *testing.T) {
+		c := digest.Parse(sample(t, "timeout.log")).Cause()
+		want := digest.Cause{Checks: []string{"test / Run tests"}, Kind: digest.KindTimeout,
+			Tests: []string{schedPkg + ".TestHungQueue", schedPkg + ".TestHungStore/sub"}}
+		if diff := cmp.Diff(want, c); diff != "" {
+			t.Errorf("cause (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-27_a_timeout_and_a_fail_of_the_same_test_have_different_keys", func(t *testing.T) {
+		timeout := digest.Parse("panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestA (59s)\nFAIL\texample.com/p\t60s\n")
+		if a, b := timeout.Cause().Key(), key("TestA"); a == b {
+			t.Errorf("key %q is equal for a timeout and a fail", a)
+		}
+	})
+}
