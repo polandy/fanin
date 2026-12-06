@@ -97,42 +97,102 @@ func (s *Scheduler) fixLane(ctx context.Context, p config.Project) (map[model.Ta
 	return fixes, nil
 }
 
-// fixLaneBusy is true when fix_lane_slots fix-lane tasks other than except are started or being picked; a parked one
-// (paused, needs_owner, failed) holds no slot (SCENARIOS CH-19, CH-20).
+// holdFixExtraSlots is the physical slots past max_parallel + fix_lane_slots that the fix task of an active ci hold may take.
+const holdFixExtraSlots = 1
+
+// fixLaneBusy is true when fix_lane_slots fix-lane tasks other than except hold a slot; the fix task of an active ci
+// hold is never refused (SCENARIOS CH-19, CH-26, CH-28).
 func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) (bool, error) {
-	held := 0
+	fix, err := s.isHoldFix(ctx, p, except)
+	if err != nil || fix {
+		return false, err
+	}
+	holders, err := s.laneHolders(ctx, p, fixes, except)
+	if err != nil {
+		return false, err
+	}
+	return len(holders) >= laneSlots(p), nil
+}
+
+// isHoldFix is true when task is the fix task of an active ci hold of the project.
+func (s *Scheduler) isHoldFix(ctx context.Context, p config.Project, task model.TaskID) (bool, error) {
+	holds, err := s.d.Store.Holds(ctx, p.Name)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	return slices.ContainsFunc(holds, func(h model.Hold) bool { return h.Kind == model.HoldCI && h.FixTask == task }), nil
+}
+
+// laneHolders returns the fix-lane tasks other than except that hold a lane slot, in ID order. A parked one holds
+// none: paused, needs_owner, failed, or gating behind a hold that stops its merge, as the PR lane classes it
+// (SCENARIOS CH-20, CH-26).
+func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
+	except model.TaskID) ([]model.TaskID, error) {
+	var holders []model.TaskID
 	for id := range fixes {
 		if id == except {
 			continue
 		}
 		if _, ok := s.picking[id]; ok {
-			held++
+			holders = append(holders, id)
 			continue
 		}
 		t, err := s.d.Store.Task(ctx, id)
 		if err != nil {
-			return false, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
+			return nil, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
 		}
-		switch t.State {
-		case model.TaskPostMerge, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
+		if t.State.Terminal() || t.State == model.TaskPostMerge {
 			continue
 		}
-		if t.State.Terminal() {
+		var held bool
+		if t.State == model.TaskGating {
+			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id); err != nil {
+				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+			}
+		}
+		if model.ClassOf(t.State, held) == model.ClassParked {
 			continue
 		}
 		if t.State == model.TaskQueued {
 			runs, err := s.d.Store.Runs(ctx, id)
 			if err != nil {
-				return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+				return nil, fmt.Errorf("sched: read the runs of %s: %w", id, err)
 			}
 			if len(runs) == 0 {
 				continue
 			}
 		}
-		held++
+		holders = append(holders, id)
 	}
-	return held >= laneSlots(p), nil
+	slices.Sort(holders)
+	return holders, nil
+}
+
+// holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.
+func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+	ready, err := s.d.Store.Ready(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	for _, t := range ready {
+		if _, ok := s.picking[t.ID]; ok {
+			continue
+		}
+		fix, err := s.isHoldFix(ctx, p, t.ID)
+		if err != nil {
+			return model.Task{}, false, err
+		}
+		if !fix {
+			continue
+		}
+		if _, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID); err != nil {
+			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+		} else if !held {
+			return t, true, nil
+		}
+	}
+	return model.Task{}, false, nil
 }
 
 // laneSlots is the project's fix_lane_slots; a config built without the schema default reads as the default.

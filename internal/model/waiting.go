@@ -96,6 +96,8 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		}
 		return Waiting{Kind: WaitActivePR, Short: "waits on PR " + sk.Wait.Label(),
 			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit)}
+	case SkipFixLane:
+		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
 	case SkipParkedCeiling:
 		return Waiting{Kind: WaitParkedCeiling, Short: "parked PRs at the ceiling", Text: sk.Detail}
 	}

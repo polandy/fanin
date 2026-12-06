@@ -83,13 +83,13 @@ func TestFixLaneHold(t *testing.T) {
 
 	t.Run("CH-28_the_extra_physical_slot_is_given_to_the_hold_fix_once", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
-		h.laneTask("f1")
-		h.laneTask("f2")
 		h.addTask(ownerTask("o1"))
 		h.start()
+		h.until(h.runIn(RunID("o1", 1), model.RunWorking))
+		h.laneTask("f1")
+		h.laneTask("f2")
 		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
 		h.until(h.runIn(RunID("f2", 1), model.RunWorking))
-		h.until(h.runIn(RunID("o1", 1), model.RunWorking))
 		h.addTask(ownerTask("f9"))
 		h.setHold(model.HoldCI, "f9")
 		h.laneTask("f5")
@@ -106,8 +106,8 @@ func TestFixLaneHold(t *testing.T) {
 	t.Run("CH-29_unreadable_holds_start_nothing_and_are_an_error", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.start()
-		h.laneTask("f3")
 		restore := h.renamed("holds")
+		h.laneTask("f3")
 		var err, busyErr error
 		h.onLoop(func(ctx context.Context) {
 			err = h.s.fill(ctx, h.alpha())
