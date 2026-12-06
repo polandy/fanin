@@ -148,6 +148,24 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 	return files, nil
 }
 
+// AddedFiles lists the paths the pull request adds; an empty path is forge.ErrUnreadable.
+func (c *Client) AddedFiles(ctx context.Context, repo string, number int) ([]string, error) {
+	out, err := c.gh(ctx, nil, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
+		"--jq", `.[] | select(.status == "added") | .filename`)
+	if err != nil {
+		return nil, err
+	}
+	files := []string{}
+	for line := range strings.Lines(string(out)) {
+		path := strings.TrimRight(line, "\r\n")
+		if path == "" {
+			return nil, fmt.Errorf("%w: added files of %s#%d: empty path in the answer", forge.ErrUnreadable, repo, number)
+		}
+		files = append(files, path)
+	}
+	return files, nil
+}
+
 type commitsJSON struct {
 	Commits []struct {
 		Headline string `json:"messageHeadline"`

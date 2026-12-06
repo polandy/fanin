@@ -14,6 +14,7 @@ with `net/http` (see Gitea below).
 |---|---|
 | `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
 | `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
+| `AddedFiles(repo, n)` | the same list with `select(.status == "added")`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
 | `EnableAutoMerge(req)` | `gh pr merge n --repo R --squash --auto --subject S --body B --match-head-commit SHA` |
@@ -104,6 +105,7 @@ credentials, query or fragment and an empty token are refused.
 |---|---|
 | `PR(repo, n)` | `GET repos/R/pulls/n`, then `GET repos/R/commits/SHA/status` (paged) |
 | `Files(repo, n)` | `GET repos/R/pulls/n/files` (paged) |
+| `AddedFiles(repo, n)` | the same list, files whose `status` is `added` (CH-30) |
 | `ListOpen(repo)` | `GET repos/R/pulls?state=open` (paged) |
 | `Open(req)` | `POST repos/R/pulls {head, base, title, body}` |
 | `EnableAutoMerge(req)` | `POST repos/R/pulls/n/merge {do: squash, …, head_commit_id, merge_when_checks_succeed: true, delete_branch_after_merge: true}` |
