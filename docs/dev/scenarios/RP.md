@@ -142,10 +142,10 @@ again, no second worker is started, no second run exists.
 
 **RP-22**
 - Given: fanin's review in flight when fanind stops, so no result file exists.
-- Then: the start removes the review's worktree below the clone (as `clearLeftover` does) and runs the review again
+- Then: the start releases the review's worktree through the reaper's removal function (`clearLeftover`'s guard) and runs the review again
   on the same head at once; the task ends with one `review_result` and the PR merges once.
-- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`.
-  Mark: CHANGES (new).
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`,
+  `cmd/fanind/review_test.go`. Mark: CHANGES (new).
 
 **RP-23**
 - Given: the review lease's result file is unreadable or malformed (not JSON, another head or run, an unknown

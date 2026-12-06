@@ -98,7 +98,7 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
-			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.pr)
+			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.run.TaskID, j.pr)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, j.run.ID)

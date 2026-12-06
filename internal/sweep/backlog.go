@@ -116,6 +116,15 @@ func (b Backlog) git(ctx context.Context, dir string, args ...string) (string, e
 	return string(res.Stdout), nil
 }
 
+// Source reads the tasks and runs of a project; *store.Store is the real one.
+type Source interface {
+	ProjectTasks(ctx context.Context, project string) ([]model.Task, error)
+	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
+}
+
+// WorktreeOf names the worktree of a run of a task; sched.WorktreeOf is the real one.
+type WorktreeOf func(p config.Project, task model.Task, hint string) (string, bool)
+
 // StateFromStore finds the owner of a worktree among the tasks of the project, through of.
 func StateFromStore(src Source, of WorktreeOf) StateOf {
 	return func(ctx context.Context, p config.Project, path string) (model.TaskState, bool, error) {
