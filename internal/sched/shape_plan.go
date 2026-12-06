@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
@@ -159,10 +160,11 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		return
 	}
 	if perr == nil {
-		_, perr = s.planRequests(p, task, res.Plan)
+		_, perr = s.planRequests(p, task, res.Plan, nil)
 	}
+	var done []string
 	if perr == nil {
-		perr = checkExternalAfter(ctx, s.d.Store.Task, p.Name, res.Plan)
+		done, perr = checkExternalAfter(ctx, s.d.Store.Task, p.Name, res.Plan)
 	}
 	var raw string
 	if perr == nil {
@@ -173,7 +175,7 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		return
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Kind: model.QuestionPlan, AllowText: true,
-		Question: plan.Question(p.Name, string(id), rev, res.Plan),
+		Question: plan.Question(p.Name, string(id), rev, res.Plan) + doneAfterNote(done),
 		Options: []model.Option{
 			{Label: PlanApprove, Description: fmt.Sprintf("queue the %d tasks of this revision", len(res.Plan.Tasks))},
 			{Label: PlanDrop, Description: "end the plan and queue nothing"},
@@ -218,14 +220,17 @@ func (s *Scheduler) requeuePlan(ctx context.Context, p config.Project, id model.
 }
 
 // planRequests turns the plan's tasks into owner tasks "<plan task>-<key>" of the plan task's project and worker
-// kind, each checked against the config (SCENARIOS PL-4).
-func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan) ([]intake.TaskRequest, error) {
+// kind, each checked against the config (SCENARIOS PL-4). An after on an ID of done is already met and dropped (PL-7).
+func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan, done []string) ([]intake.TaskRequest, error) {
 	reqs := make([]intake.TaskRequest, 0, len(pl.Tasks))
 	for _, t := range pl.Tasks {
 		ext := pl.External(t)
 		after := make([]model.TaskID, 0, len(t.After))
 		for _, a := range t.After {
 			if slices.Contains(ext, a) {
+				if slices.Contains(done, a) {
+					continue
+				}
 				after = append(after, model.TaskID(a))
 				continue
 			}
@@ -241,29 +246,47 @@ func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan
 	return reqs, nil
 }
 
-// checkExternalAfter refuses a plan whose After names an existing task that is unknown, of another project or
-// finished (SCENARIOS PL-7); get reads a task, in the transaction on approve.
+// doneAfterNote is the line of the plan question that names the dropped after edges on done tasks.
+func doneAfterNote(done []string) string {
+	if len(done) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, id := range done {
+		fmt.Fprintf(&b, "\nNote: existing task %q is done, so waiting on it is dropped.", id)
+	}
+	return b.String()
+}
+
+// checkExternalAfter refuses a plan whose After names an existing task that is unknown, of another project, failed
+// or canceled (SCENARIOS PL-7) and returns the IDs of done ones, which are met; get reads a task, in the
+// transaction on approve.
 func checkExternalAfter(ctx context.Context, get func(context.Context, model.TaskID) (model.Task, error), project string,
-	pl plan.Plan) error {
+	pl plan.Plan) ([]string, error) {
+	var done []string
 	for _, t := range pl.Tasks {
 		for _, a := range pl.External(t) {
 			d, err := get(ctx, model.TaskID(a))
 			switch {
 			case errors.Is(err, store.ErrNotFound):
-				return fmt.Errorf("%w: task %q is after %q, which is no earlier task of the plan and no existing task; "+
+				return nil, fmt.Errorf("%w: task %q is after %q, which is no earlier task of the plan and no existing task; "+
 					"name a plan key or the ID of an open task", plan.ErrBadPlan, t.Key, a)
 			case err != nil:
-				return fmt.Errorf("sched: read task %s named by plan task %q: %w", a, t.Key, err)
+				return nil, fmt.Errorf("sched: read task %s named by plan task %q: %w", a, t.Key, err)
 			case d.Project != project:
-				return fmt.Errorf("%w: task %q is after %q, which belongs to project %s, not %s; a plan waits only on "+
+				return nil, fmt.Errorf("%w: task %q is after %q, which belongs to project %s, not %s; a plan waits only on "+
 					"its own project", plan.ErrBadPlan, t.Key, a, d.Project, project)
-			case d.State.Terminal():
-				return fmt.Errorf("%w: task %q is after %q, which is %s; wait only on an open task or ask for a revision",
+			case d.State == model.TaskDone:
+				if !slices.Contains(done, a) {
+					done = append(done, a)
+				}
+			case d.State.Terminal(), d.State == model.TaskFailed:
+				return nil, fmt.Errorf("%w: task %q is after %q, which is %s; wait only on an open task or ask for a revision",
 					plan.ErrBadPlan, t.Key, a, d.State)
 			}
 		}
 	}
-	return nil
+	return done, nil
 }
 
 func planTaskID(plan model.TaskID, key string) model.TaskID {
@@ -275,15 +298,17 @@ func planTaskID(plan model.TaskID, key string) model.TaskID {
 func (s *Scheduler) approvePlan(ctx context.Context, p config.Project, task model.Task, latest store.Plan) error {
 	pl, err := plan.Decode(latest.JSON)
 	var reqs []intake.TaskRequest
-	if err == nil {
-		reqs, err = s.planRequests(p, task, pl)
-	}
-	detail := fmt.Sprintf(PlanApprovedDetail, latest.Revision, len(reqs))
+	var detail string
 	if err == nil {
 		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			if err := checkExternalAfter(ctx, tx.Task, p.Name, pl); err != nil {
+			done, err := checkExternalAfter(ctx, tx.Task, p.Name, pl)
+			if err != nil {
 				return err
 			}
+			if reqs, err = s.planRequests(p, task, pl, done); err != nil {
+				return err
+			}
+			detail = fmt.Sprintf(PlanApprovedDetail, latest.Revision, len(reqs))
 			for _, r := range reqs {
 				if _, err := intake.Queue(ctx, tx, s.d.Config, r); err != nil {
 					return err
