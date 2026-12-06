@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -84,40 +83,6 @@ type FailLogs interface {
 type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
 }
-
-// mergeJob is one merge attempt of a gating task after the owner's go.
-type mergeJob struct {
-	p   config.Project
-	run model.Run
-	pr  int
-	// shape is the task's: a red re-gate of a PR task takes the PR path's nudges.
-	shape model.Shape
-	// regate reads the gate again under the lock: another merge may have landed since the last read.
-	regate bool
-	// heldWhy is the detail of the hold that paused the merge.
-	heldWhy string
-	// resume is what a restart left of the merge (SCENARIOS SP-18).
-	resume resumeKind
-	// lease covers the merge in the store (SCENARIOS WD-9).
-	lease store.Lease
-	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
-	goHead string
-	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
-	readyHead string
-}
-
-// resumeKind is the part of a merge a restart cut off.
-type resumeKind int
-
-const (
-	_ resumeKind = iota // no restart cut the merge off
-	// resumeMerge reads the forge first: the merge may have landed before the stop.
-	resumeMerge
-	// resumeHook runs only the hook of a recorded merge.
-	resumeHook
-)
-
-func (j mergeJob) ref() string { return "#" + strconv.Itoa(j.pr) }
 
 // mergeEnd is what a merge attempt left for the loop to do.
 type mergeEnd struct {
@@ -308,7 +273,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	case err != nil:
 		return mergeEnd{owner: owner}
 	}
-	return s.afterMerge(ctx, j, fixFor)
+	return s.afterMerge(ctx, j, fixFor, head)
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.

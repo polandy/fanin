@@ -24,7 +24,7 @@ const (
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
 	AttrRound = "round"
-	// AttrHead is the PR head commit a review_result is for.
+	// AttrHead is the PR head commit a review_result is for, or the head a merged event merged.
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
@@ -236,6 +236,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},

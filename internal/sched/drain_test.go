@@ -195,11 +195,12 @@ func TestDrainDeadlineBeforeStart(t *testing.T) {
 			r.drainSw.Stop()
 			armed.Store(true)
 			r.start()
+			// The stop ends the loop on its own; loopEnded waits for that instead of racing the exit.
 			if err := r.loopEnded(); err != nil {
-				t.Fatalf("Run = %v, want nil after the drain", err)
+				t.Fatalf("Run after the stop = %v, want nil", err)
 			}
-			if len(r.daemonEvents(model.EventDrainStarted)) != 1 {
-				t.Fatal("the drain ended without a drain_started event")
+			if n := len(r.daemonEvents(model.EventDrainStarted)); n != 1 {
+				t.Fatalf("drain_started events = %d, want 1", n)
 			}
 			if !early.Load() {
 				t.Fatal("drain_started was written before the drain deadline was set")
