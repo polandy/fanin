@@ -79,6 +79,9 @@ const QuestionMilestone QuestionKind = "milestone"
 // ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
 const ScopeWiden = "Widen allowed_paths"
 
+// ScopeLeave is the label of the option of fanind's scope question that leaves allowed_paths as it is (SCENARIOS SC-6).
+const ScopeLeave = "Leave as is"
+
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
 

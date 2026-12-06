@@ -343,12 +343,13 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		if err := closeRunPermissions(ctx, tx, q); err != nil {
 			return err
 		}
+		rev := seen.Revision
 		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
-			if err := widenScopeTx(ctx, tx, task, q.WidenPaths, answeredDetail+" question "+q.ID); err != nil {
+			if rev, err = widenAt(ctx, tx, task, q, rev); err != nil {
 				return err
 			}
 		}
-		err := resumeTaskAt(ctx, tx, q, seen.Revision)
+		err := resumeTaskAt(ctx, tx, q, rev)
 		if errors.Is(err, store.ErrStaleRevision) {
 			s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
 				"run_id", q.RunID, "project", q.Project, "err", err)
@@ -362,6 +363,26 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, fmt.Errorf("owner: record the answer to question %q: %w", q.ID, err)
 	}
 	return d, nil
+}
+
+// widenAt widens the task by q's paths and returns its new revision when it still is at rev, else rev, so the
+// resume sees a task that moved on meanwhile (SCENARIOS SC-6).
+func widenAt(ctx context.Context, tx *store.Tx, task model.TaskID, q model.OwnerQuestion, rev int64) (int64, error) {
+	before, err := tx.Task(ctx, task)
+	if err != nil {
+		return 0, err
+	}
+	if err := widenScopeTx(ctx, tx, task, q.WidenPaths, answeredDetail+" question "+q.ID); err != nil {
+		return 0, err
+	}
+	if before.Revision != rev {
+		return rev, nil
+	}
+	after, err := tx.Task(ctx, task)
+	if err != nil {
+		return 0, err
+	}
+	return after.Revision, nil
 }
 
 // resumeTask moves a needs_owner task on once its question is answered: back to its run, else to the queue.
