@@ -69,6 +69,40 @@ func TestDescriptionBlocker(t *testing.T) {
 	})
 }
 
+// descRestartRig runs one description-only red review, then restarts fanind with the live title set to title.
+func descRestartRig(t *testing.T, title string) (*mergeRig, *fakeReviewer, model.Run) {
+	t.Helper()
+	r, rv := blockerRig(t, []model.Blocker{openBlocker("D1", model.BlockerDescription)},
+		[]model.Blocker{openBlocker("D1", model.BlockerDescription)})
+	rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+	live := &livePR{title: titleBefore}
+	r.prs = live
+	r.start()
+	run := r.startPR("a1", "")
+	r.blockerRound(run, 1)
+	r.quiet()
+	r.restart()
+	live.set(title)
+	return r, rv, r.run(run.ID)
+}
+
+// see SCENARIOS OC-30
+func TestDescriptionBlockerRestart(t *testing.T) {
+	t.Run("OC-30_a_changed_description_reviews_again_after_a_restart", func(t *testing.T) {
+		r, rv, run := descRestartRig(t, titleAfter)
+		r.report(run, donePR)
+		r.until(func() bool { return len(rv.reviewed()) == 2 })
+	})
+	t.Run("OC-30_an_unchanged_description_does_not_review_again_after_a_restart", func(t *testing.T) {
+		r, rv, run := descRestartRig(t, titleBefore)
+		r.report(run, donePR)
+		r.quiet()
+		if got := len(rv.reviewed()); got != 1 {
+			t.Errorf("OC-30: reviews = %d, want 1: the description did not change", got)
+		}
+	})
+}
+
 // errView is a PRViews whose read always fails.
 type errView struct{}
 
