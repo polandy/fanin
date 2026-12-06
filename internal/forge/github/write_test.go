@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -137,6 +138,24 @@ func TestSquashMerge(t *testing.T) {
 		r.Expect(mergeArgv, testutil.Reply{})
 		if err := c.SquashMerge(context.Background(), squash); err != nil {
 			t.Fatal(err)
+		}
+	})
+	t.Run("MG-23_a_conflicting_merge_is_ErrNotMergeable_without_the_auth_hint", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "X Pull request #368 is not mergeable: the merge commit cannot be cleanly created."})
+		err := c.SquashMerge(context.Background(), squash)
+		if !errors.Is(err, forge.ErrNotMergeable) || errors.Is(err, forge.ErrAuth) || strings.Contains(err.Error(), "gh auth status") {
+			t.Errorf("err = %v, want ErrNotMergeable and no auth hint", err)
+		}
+	})
+	t.Run("MG-23_an_auth_failure_on_merge_keeps_the_auth_hint", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "gh auth login required (HTTP 401)"})
+		err := c.SquashMerge(context.Background(), squash)
+		if !errors.Is(err, forge.ErrAuth) || errors.Is(err, forge.ErrNotMergeable) || !strings.Contains(err.Error(), "gh auth status") {
+			t.Errorf("err = %v, want auth with the hint", err)
 		}
 	})
 	t.Run("MG-20_a_merge_without_a_head_is_ErrNoHead_before_any_gh_call", func(t *testing.T) {

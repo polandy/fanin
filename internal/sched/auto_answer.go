@@ -30,6 +30,12 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 		if q.AskedAt.Add(p.AutoAnswerGrace.Std()).After(now) {
 			continue
 		}
+		if waits, err := s.waitsOnFix(ctx, q.TaskID); err != nil || waits {
+			if err != nil {
+				return fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
+			}
+			continue
+		}
 		log := s.logFor(p.Name, q.TaskID, q.RunID)
 		switch err := s.d.Owner.AutoAnswer(ctx, q.ID); {
 		case errors.Is(err, owner.ErrAutoRefused):
@@ -49,6 +55,16 @@ func (s *Scheduler) autoCandidate(p config.Project, q model.OwnerQuestion) bool 
 	return p.AutoAnswer && q.Kind == model.QuestionStuck && !s.autoRefused[q.ID]
 }
 
+// waitsOnFix reports whether task id waits on a hold or a fix: its question is answered by the lift, not by fanin
+// (SCENARIOS OA-50).
+func (s *Scheduler) waitsOnFix(ctx context.Context, id model.TaskID) (bool, error) {
+	waits, err := s.d.Store.TaskSuspectWaits(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("read the suspect waits of %s: %w", id, err)
+	}
+	return len(waits) > 0, nil
+}
+
 // nextAutoAnswer returns the earliest grace-period end of an open question fanin may answer, or the zero time.
 func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
 	if s.d.Owner == nil {
@@ -62,6 +78,12 @@ func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
 		if !ok || !s.autoCandidate(p, q) {
+			continue
+		}
+		if waits, err := s.waitsOnFix(ctx, q.TaskID); err != nil || waits {
+			if err != nil {
+				return time.Time{}, fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
+			}
 			continue
 		}
 		if at := q.AskedAt.Add(p.AutoAnswerGrace.Std()); next.IsZero() || at.Before(next) {

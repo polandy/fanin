@@ -78,11 +78,13 @@ greater than `max_parallel` for gating to free anything (`config validate` warns
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
 it continues, or, with `after` and no PR yet, a PR-less slot. `internal/sched/pileup.go` classifies each (`openPRs`)
 and `model.Admit` decides: active = running, gating or queued; parked = paused, `needs_owner`, failed or gating with
-a merge hold, with a reason and unpark trigger from `parkOf` (suspect wait, hold, else owner). `nextTask`, `picked`
-and the stalled-loop `skipOf` all call it. An ordinary task waits at `max_active_prs` and is refused at
-`max_parked_prs`; let through are the holder itself, a task that continues that PR (same `pr` or `branch`), a plan
-task and the fix lane. A chain task (`after`) has no exemption. An unreadable task, run, hold or suspect row fails
-the step and spawns nothing.
+a merge hold, with a reason and unpark trigger from `parkOf` (a hold or waits only on base checks: `hold_lifted`;
+a suspect wait: `fix_merged`; else `owner`). `nextTask`, `picked` and the stalled-loop `skipOf` all call it. An
+ordinary task waits at `max_active_prs` and is refused at `max_parked_prs`, which counts only the parked PRs whose
+trigger is the owner; the others are named in the reason (`not counted, waiting on a hold or fix: …`) and never
+raise the ceiling, nor do they count for the ceiling question or the liveness check (CH-38); let through are the
+holder itself, a task that continues that PR (same `pr` or `branch`), a plan task and the fix lane. A chain task (`after`) has no
+exemption. An unreadable task, run, hold or suspect row fails the step and spawns nothing.
 
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
 fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past
@@ -336,6 +338,22 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   on the key is dropped, so a second merge resumes nothing. A waiter the owner moved on is only forgotten. fanind
   does not read main's checks: the new run's own verify decides, and a still red key pauses it again (BR-5).
 
+### Parked on a ci hold (SCENARIOS GH-49, GH-50)
+
+`redPR` asks `parkOnHold` before any nudge. When the RED has cause `ci` alone, the project has an active ci hold whose
+fix task is another task, and every failed check is one the hold's reason names (`fix red CI on <base>: <checks>`),
+the PR is red only on the base. When the hold's fix task has suspect tests and the PR's failed-step digest names a
+test outside them, the red is the PR's own and the normal fix round runs; an unreadable log names no test. Otherwise
+`holdPark` records, per check, a suspect test `check:<name>` fixed by the hold's fix task and a suspect wait, and
+pauses the task with `parked on ci hold <id> until fix <task> merges or the base is green: red only on <checks>`.
+Its timers disarm; the run stays `reported` and the worker stays open, so the park spends no budget.
+
+When the hold is lifted (`hold_lifted`, by the fix merge or a green base) or its fix task merges, `resumeFixWaiters`
+drops every wait on the fix's keys and moves each still paused waiter on once: a waiter whose latest run reported
+`done_pr` and whose worker is still watched goes back to `running` with `gate_retried` on that run, so `finishPR`
+reads the head, tidies it (a catch-up of the base) and gates it again; any other is queued with `task_resumed`
+(`the ci hold is gone and its worker too: queued again`) and continues on a new run.
+
 Without `Deps.Gates` the verdict is `ready #<n>: gate unread, no forge reader; check the PR before the go`.
 
 The verdict lines in this spec are `GateVerdict.Line()`: the event detail is the structured record of
@@ -381,6 +399,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
+| RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
 | RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
@@ -599,8 +618,12 @@ runs at a time:
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
-  merge goes to the owner.
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. A PR the forge
+  refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
+  with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
+  mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
+  owner is asked and the stuck question recommends `resume`, not `retry gate` (MG-23). Any other failed merge goes
+  to the owner.
 - A store error in the merge is retried after the backoff of an expired lease (1, 2 and 4 min, at most
   `merge.retry_attempts`), each retry a `merge_retried` event with `reason=store_error` (RP-27). Before the forge
   call the whole merge runs again; after a forge merge only the record is retried and `Merge` is never called
@@ -771,7 +794,8 @@ every open question. On start the loop runs `CloseStale` once for every task of 
 Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
-(OA-25); any other failure fails the step. `auto_answer: false` offers nothing (OA-26).
+(OA-25); any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
