@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,14 +18,19 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
+var errRefLock = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+	StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"})
+
 var errWorktree = errors.New("fatal: no space left on device")
 
 // fakeWorktrees records each prepared tree; err fails every prepare. A held branch fails its prepare with a
 // HeldError until Release succeeds; releaseErr fails the release.
 type fakeWorktrees struct {
-	mu         sync.Mutex
-	trees      []worktree.Tree
-	err        error
+	mu    sync.Mutex
+	trees []worktree.Tree
+	err   error
+	// errs fail the next prepares one each, before err applies.
+	errs       []error
 	held       string
 	releaseErr error
 	released   []string
@@ -43,6 +49,11 @@ func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.
 	f.trees = append(f.trees, t)
 	if f.held != "" {
 		return &worktree.HeldError{Branch: t.Branch, Holder: f.held}
+	}
+	if len(f.errs) > 0 {
+		err := f.errs[0]
+		f.errs = f.errs[1:]
+		return err
 	}
 	return f.err
 }
@@ -183,6 +194,53 @@ func TestSpawnWorktree(t *testing.T) {
 		}
 		if n := len(h.rt.starts()); n != 0 {
 			t.Errorf("starts = %d, want none", n)
+		}
+	})
+
+	t.Run("SP-28_a_git_lock_error_requeues_the_spawn_once", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.errs = []error{errRefLock}
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.run(RunID("a1", 1)).State; got != model.RunFailed {
+			t.Errorf("run 1 = %s, want failed", got)
+		}
+		if got := h.events("a1", model.EventTaskState); !slices.ContainsFunc(got, func(d string) bool {
+			return strings.HasPrefix(d, LockRequeueDetail)
+		}) {
+			t.Errorf("task events = %q, want one with %q", got, LockRequeueDetail)
+		}
+		if got := h.task("a1").State; got == model.TaskFailed {
+			t.Errorf("task = %s, want it running again", got)
+		}
+	})
+
+	t.Run("SP-28_a_second_git_lock_error_fails_the_task", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.errs = []error{errRefLock, errRefLock}
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if got := h.run(RunID("a1", 2)).State; got != model.RunFailed {
+			t.Errorf("run 2 = %s, want failed", got)
+		}
+		if got := h.events("a1", model.EventTaskState); !strings.HasPrefix(got[len(got)-1], SpawnFailedDetail) {
+			t.Errorf("task detail = %q, want a spawn failure", got[len(got)-1])
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+	})
+
+	t.Run("SP-28_another_git_error_is_not_requeued", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.errs = []error{&runtime.ExitError{Code: 128, StderrTail: "fatal: not a git repository"}}
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		if n := len(h.runs("a1")); n != 1 {
+			t.Errorf("runs = %d, want 1", n)
 		}
 	})
 
