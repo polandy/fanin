@@ -14,13 +14,18 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// afterMerge records the merge, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
+// afterMerge records the merge of head, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
 // whatever the hook does (SCENARIOS MG-4).
-func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor string) mergeEnd {
+func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
 	detail := MergedDetail + j.ref()
+	j.mergedHead = head
+	var attrs model.Attrs
+	if j.mergedHead != "" {
+		attrs = model.Attrs{model.AttrHead: j.mergedHead}
+	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,
-			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail}); err != nil {
+			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail, Attrs: attrs}); err != nil {
 			return err
 		}
 		if fixFor != "" {
@@ -47,7 +52,8 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 	detail := MergedDetail + j.ref()
 	kind, stopped := hookHold(j.p)
 	err := s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
-		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j)})
+		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j),
+		MergeSHA: j.mergedHead, Attempt: j.hookAttempt, HoldID: j.hookHold})
 	var failed *hook.FailedError
 	switch {
 	case errors.As(err, &failed):
