@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const WEB = path.join(__dirname, '../../internal/api/web');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const T0 = Date.UTC(2026, 10, 30, 12);
 const NEXT_ANSWER_PATH = '/_fixture/next-answer';
 const CLIENT_HEADER = 'X-Fixture-Client';

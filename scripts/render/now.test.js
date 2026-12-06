@@ -100,7 +100,12 @@ test('UI-R13 the phone start page Now', async (t) => {
     live.snap = () => H.snapshotOf({ projects: ['p'] });
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-empty'), ['Nothing needs you', 'Nothing is running', 'Nothing is being fixed', 'Nothing merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-empty'), [
+        'Nothing needs you. A question or a PR waiting for your go shows up here.',
+        'Nothing is running. Queued tasks start when a worker slot is free.',
+        'Nothing is being fixed. A red PR the worker repairs shows up here.',
+        'Nothing merged today. Merged PRs are listed here.',
+      ]);
     } finally { live.snap = snapshotOf; await context.close(); }
   });
 

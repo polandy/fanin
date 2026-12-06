@@ -167,7 +167,7 @@ func TestUIR13SlotsNote(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-R13: a red gate names its real cause, not always CI red.
+// see SCENARIOS UI-R13 and UI-R14c: a red gate names its real cause, and CI red only for failed checks.
 func TestUIR13RedGateKind(t *testing.T) {
 	tests := []struct {
 		summary string
@@ -179,7 +179,8 @@ func TestUIR13RedGateKind(t *testing.T) {
 		{"RED: review has no verdict", wire.AttentionReviewOpen, reasonReviewOpen},
 		{"RED: CONFLICTING", wire.AttentionConflict, reasonConflict},
 		{"RED: failed: checks failure", wire.AttentionCIRed, reasonCIRed},
-		{"RED: something the gate never said", wire.AttentionCIRed, reasonCIRed},
+		{"RED: something the gate never said", wire.AttentionGateRed, reasonGateRed},
+		{"RED: checks pending past the limit", wire.AttentionGateRed, reasonGateRed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.summary, func(t *testing.T) {

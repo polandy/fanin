@@ -19,6 +19,12 @@ func TestWebUIIsServed(t *testing.T) {
 		uiPath:          "text/html",
 		"/ui/app.js":    "text/javascript",
 		"/ui/style.css": "text/css",
+		// UI-R14c: the install files; no service worker, so nothing else is cached
+		"/ui/manifest.webmanifest": "application/manifest+json",
+		"/ui/icon-192.png":         "image/png",
+		"/ui/icon-512.png":         "image/png",
+		"/ui/apple-touch-icon.png": "image/png",
+		"/ui/theme-init.js":        "text/javascript",
 	} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) {
