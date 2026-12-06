@@ -67,12 +67,11 @@ func (h *harness) telemetryDaily() []model.TelemetryDaily {
 }
 
 // loopBarrier returns the beat count read inside the loop goroutine once it ran a posted function. The loop
-// may be parked handing h.waiting over, so post runs beside the handshake, which the barrier takes until the
-// posted function ran.
+// may be parked handing h.waiting over, so the barrier posts off the test goroutine and takes that handshake
+// until the posted function ran.
 func (h *harness) loopBarrier(beats *atomic.Int64) int64 {
 	h.t.Helper()
-	got := make(chan int64, 1)
-	posted := make(chan bool, 1)
+	got, posted := make(chan int64, 1), make(chan bool, 1)
 	go func() { posted <- h.s.post(h.t.Context(), func(context.Context) { got <- beats.Load() }) }()
 	for {
 		select {

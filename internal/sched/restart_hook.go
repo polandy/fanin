@@ -13,7 +13,8 @@ import (
 )
 
 // hookEnded ends a merged task whose hook a stop interrupted by the result file the hook left: an outcome is
-// recorded once as a live end would be, none or a malformed one is a cut-off hook (SCENARIOS RP-24, RP-25).
+// recorded once as a live end would be, none runs a first attempt once more when a retry is due, and otherwise
+// none or a malformed one is a cut-off hook (SCENARIOS RP-24, RP-25, RP-26).
 func (s *Scheduler) hookEnded(ctx context.Context, j mergeJob) error {
 	path, ok := s.hookResults[j.run.TaskID]
 	delete(s.hookResults, j.run.TaskID)
@@ -25,6 +26,10 @@ func (s *Scheduler) hookEnded(ctx context.Context, j mergeJob) error {
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			log.WarnContext(ctx, "sched: hook result file unreadable, the hook counts as cut off", "err", err)
+			return s.hookCutOff(ctx, j)
+		}
+		if j.p.Hook.Retry && j.hookStarts == hook.FirstAttempt && j.mergedHead != "" {
+			return s.hookRetry(ctx, j)
 		}
 		return s.hookCutOff(ctx, j)
 	}
@@ -89,4 +94,23 @@ func (s *Scheduler) hookCutOff(ctx context.Context, j mergeJob) error {
 	s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, notify.Note{Project: j.p.Name,
 		TaskID: j.run.TaskID, Text: detail})
 	return s.mergeDone(ctx, j, detail)
+}
+
+// hookRetry runs the first attempt of j's hook a stop cut off once more under the lock, keeping its running hold; a
+// hold the owner lifted meanwhile ends the task merged (SCENARIOS RP-26).
+func (s *Scheduler) hookRetry(ctx context.Context, j mergeJob) error {
+	id, err := s.runningHold(ctx, j)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		return s.mergeDone(ctx, j, MergedDetail+j.ref())
+	}
+	if err := s.releaseStale(ctx, j.p, j.run.TaskID); err != nil {
+		return err
+	}
+	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, "sched: post-merge hook cut off by a restart runs "+
+		"once more", "pr", j.pr, "hook_run_id", hook.RunID(j.run.TaskID, j.mergedHead), "attempt", hook.RetryAttempt)
+	j.resume, j.hookAttempt, j.hookHold = resumeHook, hook.RetryAttempt, id
+	return s.beginMerge(ctx, j)
 }

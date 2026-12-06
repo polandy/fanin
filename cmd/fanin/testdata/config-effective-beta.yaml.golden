@@ -59,6 +59,8 @@ settings:
   stop_requires_base: overlap # default
   post_merge_fail: hold_merges # default
   post_merge_hook_timeout: 30m0s # default
+  hook:
+    retry: true # default
   pre_go_check: /path/to/repo/scripts/dry-activate.sh # projects/beta.yaml:7
   verify_timeout: 15m0s # default
   push_verify_timeout: 45m0s # default
