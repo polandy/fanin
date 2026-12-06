@@ -649,6 +649,9 @@ of its projects) as a `capacity_changed` event at start and after each config re
 runs it derives busy and available slot-seconds per hour and host (`slot_hourly`). From the facts it keeps hourly sums (`stats_hourly`: finished tasks, zero-touch, nudges, questions, red gates, tokens, slot-seconds).
 Retention: facts 400 days, hourly sums 90 days, then one row per day (`stats_daily`) without limit; the fold happens by
 itself once per day. Event pruning, once enabled, never deletes an event the stats layer has not consumed.
+The owner reads the numbers through `GET /api/v1/stats/summary`, `series`, `breakdown` and `tasks` with
+`range=today|1h|12h|24h|2d|7d|30d` (rolling windows ending now, UTC). `GET /api/v1/stats/health` shows whether the
+facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs

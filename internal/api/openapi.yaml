@@ -745,6 +745,191 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/summary:
+    get:
+      summary: Every stats metric over a range
+      description: >-
+        Each metric over the range and over the same span before it, with samples, coverage and a USD list-price equivalent beside token metrics (SCENARIOS SF-18, SF-19).
+      operationId: get_stats_summary
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsSummary'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/series:
+    get:
+      summary: One stats metric per bucket
+      description: >-
+        The metric per hour for ranges up to 2d and per UTC day above; the first bucket is clipped to the window (SCENARIOS SF-20).
+      operationId: get_stats_series
+      x-fanin-auth: read
+      parameters:
+        - name: metric
+          in: query
+          required: true
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          schema:
+            type: string
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsSeries'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/breakdown:
+    get:
+      summary: One stats metric per project, host or model
+      description: >-
+        The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
+      operationId: get_stats_breakdown
+      x-fanin-auth: read
+      parameters:
+        - name: metric
+          in: query
+          required: true
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          schema:
+            type: string
+        - name: by
+          in: query
+          required: true
+          description: 'project for every metric but slot_utilisation, host for slot_utilisation, model for tokens; any other is a 400.'
+          schema:
+            type: string
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsBreakdown'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/tasks:
+    get:
+      summary: The tasks behind a stats metric
+      description: >-
+        The drill-down of a metric, worst first; the samples add up to the metric's. slot_utilisation has none and is a 400 (SCENARIOS SF-22).
+      operationId: get_stats_tasks
+      x-fanin-auth: read
+      parameters:
+        - name: metric
+          in: query
+          required: true
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio or slot_utilisation; any other value is a 400.'
+          schema:
+            type: string
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+        - name: bucket
+          in: query
+          required: false
+          description: 'RFC 3339 start of one series bucket of the range (hour up to 2d, UTC day above) to narrow the drill-down to; any other instant is a 400.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsTasks'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/health:
+    get:
+      summary: How far the stats reach
+      description: >-
+        The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
+      operationId: get_stats_health
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsHealth'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
@@ -2600,3 +2785,251 @@ components:
         waiting_owner:
           type: boolean
           description: 'WaitingOwner is set while the agent waits on the owner.'
+    StatsMetric:
+      type: object
+      description: >-
+        StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
+      required: [metric, unit, value, previous, samples, coverage, usd_eq, lower_is_better]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+          description: 'Unit is count, seconds, ratio or tokens.'
+        value:
+          type: number
+          nullable: true
+          description: 'Value is null when the range has no sample for a ratio, percentile or mean.'
+        previous:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        coverage:
+          type: number
+          nullable: true
+          description: 'Coverage is the share of candidate rows that yielded a sample; null without candidates.'
+        usd_eq:
+          type: number
+          nullable: true
+          description: 'USDEq is the list-price equivalent beside a token measure; null when a row is unpriced or the measure has none.'
+        lower_is_better:
+          type: boolean
+    StatsSummary:
+      type: object
+      description: >-
+        StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
+      required: [range, from, to, project, metrics]
+      properties:
+        range:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        project:
+          type: string
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsMetric'
+    StatsPoint:
+      type: object
+      description: >-
+        StatsPoint is one bucket of a series; Start is the bucket's UTC start, the first one clipped to the window.
+      required: [start, value, samples, usd_eq]
+      properties:
+        start:
+          type: string
+          format: date-time
+        value:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        usd_eq:
+          type: number
+          nullable: true
+    StatsSeries:
+      type: object
+      description: >-
+        StatsSeries is one measure per hour (ranges up to 2d) or per UTC day (SCENARIOS SF-20).
+      required: [metric, unit, range, project, bucket, from, to, points]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+        range:
+          type: string
+        project:
+          type: string
+        bucket:
+          type: string
+          description: 'Bucket is hour or day.'
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsPoint'
+    StatsGroup:
+      type: object
+      description: >-
+        StatsGroup is one measure for one project, host or model.
+      required: [key, value, samples, coverage, usd_eq]
+      properties:
+        key:
+          type: string
+        value:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        coverage:
+          type: number
+          nullable: true
+        usd_eq:
+          type: number
+          nullable: true
+    StatsBreakdown:
+      type: object
+      description: >-
+        StatsBreakdown is one measure split by a dimension, groups sorted by key (SCENARIOS SF-21).
+      required: [metric, unit, by, range, project, from, to, groups]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+        by:
+          type: string
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsGroup'
+    StatsTask:
+      type: object
+      description: >-
+        StatsTask is one task's part of a measure; an empty TaskID holds ledger rows booked without a task.
+      required: [task_id, project, url, value, samples, usd_eq]
+      properties:
+        task_id:
+          type: string
+        project:
+          type: string
+        url:
+          type: string
+          description: 'URL is the task page in the web UI; empty without a task.'
+        value:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        usd_eq:
+          type: number
+          nullable: true
+    StatsTasks:
+      type: object
+      description: >-
+        StatsTasks is the drill-down behind a measure, worst first; the samples add up to the measure's (SCENARIOS SF-22).
+      required: [metric, unit, range, project, from, to, tasks]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+          description: 'From and To are the window, narrowed to the bucket when one was asked for.'
+        to:
+          type: string
+          format: date-time
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTask'
+    StatsCoverage:
+      type: object
+      description: >-
+        StatsCoverage is how many candidate rows a measure could use over the health window.
+      required: [metric, samples, coverage]
+      properties:
+        metric:
+          type: string
+        samples:
+          type: integer
+        coverage:
+          type: number
+          nullable: true
+    StatsGap:
+      type: object
+      description: >-
+        StatsGap is one reason the numbers may be incomplete with the rows it affects.
+      required: [kind, count]
+      properties:
+        kind:
+          type: string
+          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
+        count:
+          type: integer
+    StatsHealth:
+      type: object
+      description: >-
+        StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
+      required: [last_seq, event_seq, behind, facts_version, want_version, compacted_to, slot_horizon, from, to, coverage, gaps]
+      properties:
+        last_seq:
+          type: integer
+          description: 'LastSeq is the newest event the facts include; EventSeq the newest event; Behind their difference.'
+        event_seq:
+          type: integer
+        behind:
+          type: integer
+        facts_version:
+          type: integer
+          description: 'FactsVersion is the version the facts were derived with; WantVersion the one this fanind derives.'
+        want_version:
+          type: integer
+        compacted_to:
+          type: string
+          format: date-time
+          description: 'CompactedTo is the first instant still kept hourly; SlotHorizon the time slot hours reach. Both are zero before the first rollup.'
+        slot_horizon:
+          type: string
+          format: date-time
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        coverage:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCoverage'
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsGap'
