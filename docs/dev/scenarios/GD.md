@@ -6,7 +6,8 @@
   project's `verify` steps in the run's worktree first. Red, timeout or busy denies the push with the failing step
   and its log tail; a verify that cannot run, an unreadable head or a fanind that cannot be reached denies it too
   (fail closed). A project without `verify` steps, or a run without a worktree, is let through. A green head
-  (same commit, same uncommitted state) is remembered per run and not verified twice.
+  (same commit, same uncommitted state) is remembered per run and not verified twice. The scope check of GD-10 runs
+  before the steps.
 - Source: issue #175. Test: `internal/guard/guard_test.go`, `internal/report/hook_test.go`,
   `cmd/fanin/cmd_workerhook_test.go`, `internal/sched/hook_test.go`. Mark: CHANGES (new).
 
@@ -70,3 +71,14 @@
   unreadable git or forge answer refuses (fail closed), as does a guard without a forge reader. `stop_requires_base:
   always` refuses every behind branch, as before.
 - Source: owner task fanin-553. Test: `internal/guard/guard_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+
+**GD-10**
+- Given: a task has `allowed_paths` and a Claude worker pushes, or calls `fanin_verify`.
+- Then: before the verify steps, fanind lists `git diff --name-only --no-renames -z origin/<base>...HEAD` in the
+  worktree and compares each path with the task's `allowed_paths` (read at that moment, so a scope widened with
+  `task scope --add` applies without a restart) through `scope.Outside`, the matcher of `fanin/scope`. A path outside
+  the scope fails the call at step `scope` and denies the push; the text lists each path and the two ways out: revert
+  the change to it, or report `blocked` with reason `needs_decision` naming the paths. A rename or move counts by its old
+  and its new path, a deletion by its path. A task without `allowed_paths` is not checked; a project without `verify`
+  steps is still checked; a diff that cannot be read is an error and denies the push (fail closed).
+- Source: owner task fanin-562. Test: `internal/verify/verify_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (C-LOOP).

@@ -633,7 +633,10 @@ timer and, for runs without hooks such as opencode, the pane fingerprint still c
 
 The same settings enforce the worker rules instead of only asking for them. Before a `git push` fanind runs the
 project's `verify` steps in the worktree and denies the push, with the failing tail, unless they pass; a head that
-passed once is not verified again. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
+passed once is not verified again. For a task with `allowed_paths` the same hook, and `fanin_verify`, first check the
+branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
+counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision`, and
+you widen the scope with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain
