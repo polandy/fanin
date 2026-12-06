@@ -71,10 +71,22 @@ type fakeForge struct {
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
+	// contents are the repo files File answers; a missing one is forge.ErrNotFound.
+	contents map[string]string
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
 	return f.patches, nil
+}
+
+func (f *fakeForge) File(_ context.Context, _, _, p string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	body, ok := f.contents[p]
+	if !ok {
+		return nil, forge.ErrNotFound
+	}
+	return []byte(body), nil
 }
 
 func (f *fakeForge) PR(context.Context, string, int) (forge.PR, error) {
@@ -125,6 +137,8 @@ type fakeGates struct {
 	required []string
 	// guard are the gate's quality.guard_paths.
 	guard []string
+	// ownerList is the gate's gate.owner_paths_file.
+	ownerList string
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -136,7 +150,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 		kind = forge.KindGitHub
 	}
 	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required,
-		GuardPaths: f.guard}, nil
+		GuardPaths: f.guard, OwnerPathsFile: f.ownerList}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.

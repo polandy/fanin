@@ -88,3 +88,14 @@ func TestForgesRequiredChecks(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS QL-16
+func TestForgesOwnerPathsFile(t *testing.T) {
+	f := &requiredForge{}
+	fs, _, p := requiredRig(t, f, 1)
+	p.Gate.OwnerPathsFile = ".fanin/owner-paths"
+	_, tg, err := fs.For(context.Background(), p, 7)
+	if err != nil || tg.OwnerPathsFile != p.Gate.OwnerPathsFile {
+		t.Errorf("OwnerPathsFile = %q, %v, want %q", tg.OwnerPathsFile, err, p.Gate.OwnerPathsFile)
+	}
+}
