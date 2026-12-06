@@ -22,6 +22,10 @@ const (
 	WaitDuplicate     WaitKind = "duplicate"
 )
 
+// AllWaitKinds lists every WaitKind.
+var AllWaitKinds = []WaitKind{WaitActivePR, WaitParkedCeiling, WaitProjectPaused, WaitHold, WaitSlotsBusy,
+	WaitPredecessor, WaitOwnerQuestion, WaitFixLane}
+
 // waitsForAnswer is the line of a task that waits on an owner question.
 const waitsForAnswer = "waits for your answer"
 

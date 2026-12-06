@@ -51,13 +51,39 @@ when they differ from the host's last event. There is no reachability probe yet,
 a probe only has to call `Store.RecordCapacity`.
 
 `slot_hourly(hour, host, busy_seconds, available_seconds, unreachable_seconds)` is derived by `stats.SlotHours` from
-the capacity events and the run spans of `run_facts`, in the transaction of `UpdateStats`, up to the time of the last
-event (`stats_state.slot_horizon`). Busy is the time a run existed on the host, available the time the slots existed,
-so utilisation is `sum(busy) / sum(available)` over any window and host set. Unreachable time stays in available and is
-also kept as `unreachable_seconds`. A run counts to its end (`ended_at`), an open run to the horizon, and a host has no
-available time before its first event. An update recomputes from the hour of the old horizon, of the first new
+the capacity events and the held spans of `slot_spans`, in the transaction of `UpdateStats`, up to the time of the last
+event (`stats_state.slot_horizon`). Busy is the time a run held a slot on the host (SF-32), available the time the
+slots existed, so utilisation is `sum(busy) / sum(available)` over any window and host set. Unreachable time stays in available and is
+also kept as `unreachable_seconds`. A held span counts to its end, an open one to the horizon, and a host has no
+available time before its first event. `peak_workers` is the most runs alive on the host at once in the hour, from the
+run lifetimes of `run_facts`. An update recomputes from the hour of the old horizon, of the first new
 capacity event or of the first run start of a re-derived task; a rebuild recomputes all hours, so the rows depend on
-the capacity events that are still in the log. The facts version is 3 (the rollup tables arrived with it), so databases before this are rebuilt once.
+the capacity events that are still in the log. The facts version is 4 (held spans, task times and slot classes
+arrived with it), so databases before this are rebuilt once.
+
+## Slot waits, task times and held slots
+
+Scenarios SF-29 to SF-34. The derivation follows each task's state through its events (`stats/timeline.go`):
+
+- `working_seconds` and `gating_seconds`: the time in `running` and in `gating`. Only closed stretches count, so the
+  same events always give the same facts; an open task's current stretch adds nothing yet.
+- `slot_waits` and `return_slot_wait_seconds`: a `slot_wait_started` event of a gating task opens a wait; the task's
+  next state change (back to running, a park, a cancel) closes it. A repeat while a wait is open (a restart appends it
+  again) counts once; a task that never waits has 0.
+- `queued_seconds`: creation to the first run start. `queued_by_kind`: each queued stretch summed under the kind the
+  last `queue_waiting` event named (a JSON object); the kind stays across a requeue until an event names another.
+- `pr_opened_at` and `pr_open_seconds`: the first `done_pr` report and, for a merged task, the seconds from it to the
+  merge.
+- Held spans (`slot_spans(run_id, task_id, project, host, class, started_at, ended_at)`): the task's latest run holds
+  a slot while `model.HoldsSlot` says so, from the task states and the run states of the log (the `state` attr of
+  `run_state`, else its `from -> to` detail, which sets `legacy`). A gating task, a task that waits on the owner and a
+  queued one hold none. The class is `fix_lane` for a fix-lane task, `gate_return` for a span opened by a return from
+  gating, else the run's earlier class, else `fresh`. A span still open when its run ended closes at `ended_at`; one of
+  a live run has no end and counts to the horizon.
+
+`slot_class_hourly(hour, project, class, busy_seconds)` sums the held spans per project and class, beside
+`slot_hourly` and recomputed with it. The rollup stores them as `slot_held` (dimension: the class); compaction deletes
+them with the other slot hours and retention deletes ended spans with the facts.
 
 ## Rollups, compaction and retention (metrics M06)
 
@@ -104,12 +130,20 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `tokens` | tokens | ledger rows; USD equivalent beside it |
 | `real_questions` | count | finished tasks with a real owner question |
 | `ci_red_ratio` | ratio | PR check runs, red = failure |
-| `slot_utilisation` | ratio | busy over available slot-seconds, fleet-wide |
+| `slot_utilisation` | ratio | held over available slot-seconds, fleet-wide |
+| `return_slot_wait_p50`, `return_slot_wait_p85` | seconds | finished tasks that waited for a slot to return from gating; coverage over the gated ones |
+| `pr_open_time_p50`, `pr_open_time_p85` | seconds | merged tasks with a `done_pr` report: report to merge |
+| `queued_wait` | seconds | finished tasks that started: mean seconds from creation to the first start |
+| `conflict_nudges_per_merge` | count | merged: mean conflict nudges |
+| `slot_occupancy` | slots | mean slots held over the window: held slot-seconds over its seconds |
+| `peak_workers` | count | most runs alive on one host at once in an hour of the window |
 
-`project` filters every metric but slot utilisation, which belongs to hosts. `breakdown` takes `by=project` (all
-but slot utilisation), `host` (slot utilisation) or `model` (tokens). `tasks` lists the tasks behind a metric, worst
-first, optionally for one series `bucket`; ledger rows without a task form one row without an ID and slot utilisation
-has none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
+`project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
+`by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
+occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
+that waited that kind). `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
+ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
+none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Period comparison markers (M12) build on these routes.

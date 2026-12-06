@@ -30,6 +30,8 @@ const (
 	AttrKind = "kind"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrRunState is the state a run_state event moves its run to.
+	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
@@ -306,7 +308,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
@@ -367,4 +370,12 @@ func ParseAttrs(t EventType, raw string) (Attrs, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// With returns a copy of a with key set to value; a stays unchanged.
+func (a Attrs) With(key, value string) Attrs {
+	out := make(Attrs, len(a)+1)
+	maps.Copy(out, a)
+	out[key] = value
+	return out
 }

@@ -188,3 +188,43 @@
 - `GET /api/v1/stats/summary` carries per metric its `target`, `status`, `regressed` and `change` against the previous
   window, and an `sle` block for cycle time p85; the targets come from the live config.
 - Source: —. Test: `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M08).
+
+**SF-29**
+- A gate return that waits for a slot appends `slot_wait_started` once per wait, however often its gate is read again.
+  The wait ends at the task's next state change (running, a park, a cancel); its seconds add to
+  `return_slot_wait_seconds` and the wait to `slot_waits`. A repeat inside an open wait (after a restart) counts once;
+  a task that never waits has zero.
+- Source: —. Test: `internal/sched/slots_gating_test.go`, `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+
+**SF-30**
+- The facts of a task carry its seconds in `running` (`working_seconds`) and in `gating` (`gating_seconds`), its
+  queued seconds from creation to the first run start (`queued_seconds`) and, when merged, the seconds from its first
+  `done_pr` report to the merge (`pr_open_seconds`). Only closed stretches count, so the same events give the same facts.
+- Source: —. Test: `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+
+**SF-31**
+- The scheduler appends `queue_waiting` (attr `kind`, a wait kind) when the dominant reason a queued task waits
+  changes, paused projects included; the same kind again appends nothing. The derivation sums each queued stretch into
+  `queued_by_kind` under the kind last named; a repeat of the same kind changes nothing.
+- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+
+**SF-32**
+- A run holds a slot exactly as `model.HoldsSlot` says, from the task and run states of the log (run states from the
+  `state` attr of `run_state`, else its `from -> to` detail). Each held span has a class: `fix_lane` for a fix-lane
+  task, `gate_return` when it opens on a return from gating, else the run's earlier class, else `fresh`. Busy time of
+  `slot_hourly` is held time, so a run in `gating` or waiting on the owner adds none; `peak_workers` is the most live
+  runs of a host at once in the hour. A rebuild gives the same rows and facts as the incremental update.
+- Source: —. Test: `internal/stats/derive_test.go`, `internal/stats/slots_test.go`, `internal/store/slots_test.go`.
+  Mark: CHANGES (#620).
+
+**SF-33**
+- `slot_class_hourly(hour, project, class, busy_seconds)` holds the held slot-seconds per project and class; the
+  rollup sums them as `slot_held` with the class as dimension, and compaction deletes them with `slot_hourly`.
+- Source: —. Test: `internal/stats/slots_test.go`, `internal/stats/rollup_test.go`. Mark: CHANGES (#620).
+
+**SF-34**
+- The stats API answers `return_slot_wait_p50`/`p85` (tasks that waited), `pr_open_time_p50`/`p85` (merged tasks
+  with a PR), `queued_wait` (mean queued seconds of started tasks, `by=kind` the mean per kind), `conflict_nudges_per_merge`,
+  `slot_occupancy` (mean slots held, `by=project` or `class`) and `peak_workers` (`by=host`). A metric without a sample
+  is null, not 0; the project filter narrows all but `peak_workers`.
+- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES (#620).
