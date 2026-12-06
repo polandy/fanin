@@ -59,7 +59,8 @@ func TestSlotHourlySF11(t *testing.T) {
 		t.Fatalf("rows = %+v; want the hours t0 to t0+2h", first)
 	}
 	const toBoundary = 3600 - 6*60 - 7
-	want := stats.SlotHour{Hour: t0.Truncate(time.Hour), Host: "h1", Busy: toBoundary, Available: 600*2 + (toBoundary-600)*4}
+	want := stats.SlotHour{Hour: t0.Truncate(time.Hour), Host: "h1", Busy: toBoundary, Available: 600*2 + (toBoundary-600)*4,
+		Peak: 1}
 	if d := cmp.Diff(want, first[0]); d != "" {
 		t.Errorf("first hour (-want +got):\n%s", d)
 	}
@@ -172,4 +173,79 @@ func TestSlotHourlySF11BackdatedAndFailures(t *testing.T) {
 			t.Error("SlotHourly on a closed store = nil, want an error")
 		}
 	})
+}
+
+// TestSlotSpansSF32: see SCENARIOS SF-32 and SF-33. A gating and an owner-waiting run add no busy time, the class
+// hours split fresh from gate-return time, and a rebuild gives the same rows as the incremental updates.
+func TestSlotSpansSF32(t *testing.T) {
+	ctx := context.Background()
+	s, advance := slotRig(t)
+	hour := t0.Truncate(time.Hour)
+	steps := []struct {
+		wait time.Duration
+		to   model.TaskState
+	}{
+		{10 * time.Minute, model.TaskGating},
+		{20 * time.Minute, model.TaskRunning},
+		{5 * time.Minute, model.TaskNeedsOwner},
+		{15 * time.Minute, model.TaskRunning},
+		{3 * time.Minute, model.TaskGating},
+	}
+	for _, st := range steps {
+		advance(st.wait)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "t1", st.to, "") })
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatalf("UpdateStats: %v", err)
+		}
+	}
+	read := func() ([]stats.SlotHour, []stats.ClassHour) {
+		cls, err := s.SlotClassHourly(ctx, time.Time{}, t0.Add(24*time.Hour))
+		if err != nil {
+			t.Fatalf("SlotClassHourly: %v", err)
+		}
+		return slotRows(t, s), cls
+	}
+	hosts, classes := read()
+	held := int64((10 + 5 + 3) * 60)
+	var busy int64
+	for _, h := range hosts {
+		busy += h.Busy
+	}
+	if busy != held {
+		t.Errorf("busy seconds = %d, want %d (only the running stretches): %+v", busy, held, hosts)
+	}
+	byClass := map[stats.SlotClass]int64{}
+	for _, c := range classes {
+		if c.Project != project {
+			t.Errorf("class hour of project %q, want %q", c.Project, project)
+		}
+		byClass[c.Class] += c.Busy
+	}
+	if d := cmp.Diff(map[stats.SlotClass]int64{stats.ClassFresh: 600, stats.ClassGateReturn: 8 * 60}, byClass); d != "" {
+		t.Errorf("held seconds by class (-want +got):\n%s", d)
+	}
+	if hosts[0].Hour != hour || hosts[0].Peak != 1 {
+		t.Errorf("first hour = %+v, want hour %v with peak 1", hosts[0], hour)
+	}
+	facts, _, err := s.TaskFacts(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RebuildStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rh, rc := read()
+	if d := cmp.Diff([]any{hosts, classes}, []any{rh, rc}); d != "" {
+		t.Errorf("rebuild differs from the incremental rows (-inc +rebuild):\n%s", d)
+	}
+	rebuilt, _, err := s.TaskFacts(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := cmp.Diff(facts, rebuilt); d != "" {
+		t.Errorf("rebuild differs from the incremental facts (-inc +rebuild):\n%s", d)
+	}
+	if facts.WorkingSeconds != held || facts.GatingSeconds != 20*60 {
+		t.Errorf("working, gating = %d, %d; want %d, %d", facts.WorkingSeconds, facts.GatingSeconds, held, 20*60)
+	}
 }

@@ -25,6 +25,7 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 		open      []openQuestion
 		hasResult bool
 		legacyRev []model.ReviewVerdict
+		tl        = newTimeline(in.FixLane)
 	)
 	for _, ev := range in.Events {
 		if f.Project == "" {
@@ -35,12 +36,25 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 			if f.CreatedAt.IsZero() {
 				f.CreatedAt = ev.At
 			}
+			tl.created(ev.At)
 		case model.EventRunStarted:
 			f.Runs++
 			if f.FirstStartedAt.IsZero() {
 				f.FirstStartedAt = ev.At
 			}
+			tl.runStarted(ev)
+		case model.EventRunState:
+			tl.runMoved(&f, ev)
+		case model.EventSlotWaitStarted:
+			tl.slotWait(&f, ev.At)
+		case model.EventQueueWaiting:
+			tl.queueWaiting(&f, ev)
+		case model.EventResultReported:
+			if ev.Detail == string(model.ResultDonePR) && f.PROpenedAt.IsZero() {
+				f.PROpenedAt = ev.At
+			}
 		case model.EventTaskState:
+			tl.taskState(&f, ev)
 			state, stateAt = ev.To, ev.At
 			if ev.To == model.TaskGating && f.FirstGatingAt.IsZero() {
 				f.FirstGatingAt = ev.At
@@ -82,11 +96,19 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 		}
 	}
 	f.setOutcome(state, stateAt, mergedAt)
+	f.QueuedSeconds = seconds(f.CreatedAt, f.FirstStartedAt)
+	if !mergedAt.IsZero() {
+		f.PROpenSeconds = seconds(f.PROpenedAt, mergedAt)
+	}
+	tl.finish(in.Runs)
 	f.ZeroTouch = f.Outcome == OutcomeMerged && len(f.Nudges) == 0 && f.RealQuestions == 0 && f.Runs == 1
 	if len(f.Nudges) == 0 {
 		f.Nudges = nil
 	}
 	runs := f.tokens(in)
+	for i := range runs {
+		runs[i].Spans = tl.spans[runs[i].RunID]
+	}
 	return f, runs
 }
 

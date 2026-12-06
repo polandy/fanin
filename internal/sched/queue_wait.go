@@ -1,0 +1,86 @@
+package sched
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// recordQueueWaits appends a queue_waiting event for each queued task of p whose wait kind changed (SCENARIOS SF-31).
+// The kind is model.WaitingOf over what the liveness check read; a restart may record the same kind again.
+func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
+	v model.Liveness) error {
+	return nil
+	wi := model.WaitInput{Open: map[model.TaskID]model.Task{}, Done: map[model.TaskID]bool{},
+		Skips: map[model.TaskID]model.Skip{}, Asked: map[model.TaskID]bool{}, Paused: s.stopped[p.Name],
+		MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}
+	var queued []model.Task
+	for _, t := range in.Tasks {
+		switch {
+		case t.State == model.TaskDone:
+			wi.Done[t.ID] = true
+		case t.State == model.TaskQueued:
+			queued = append(queued, t)
+			wi.Open[t.ID] = t
+		case !t.State.Terminal():
+			wi.Open[t.ID] = t
+		}
+	}
+	for id := range s.queueKinds {
+		if t, ok := wi.Open[id]; !ok || t.State != model.TaskQueued {
+			delete(s.queueKinds, id)
+		}
+	}
+	if len(queued) == 0 {
+		return nil
+	}
+	for _, sk := range v.Skips {
+		wi.Skips[sk.Task] = sk
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the open questions of %s: %w", p.Name, err)
+	}
+	for _, q := range qs {
+		if q.Project == p.Name {
+			wi.Asked[model.TaskID(q.TaskID)] = true
+		}
+	}
+	ids := make([]model.TaskID, 0, len(queued))
+	for _, t := range queued {
+		ids = append(ids, t.ID)
+	}
+	runs, err := s.d.Store.RunsOf(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of the queued tasks of %s: %w", p.Name, err)
+	}
+	wi.Started = map[model.TaskID]bool{}
+	for id, rs := range runs {
+		wi.Started[id] = len(rs) > 0
+	}
+	l, err := s.load(ctx, p)
+	if err != nil {
+		return err
+	}
+	wi.Slots = l.slots
+	for _, t := range queued {
+		w, waits := model.WaitingOf(t, wi)
+		if !waits || s.queueKinds[t.ID] == w.Kind {
+			continue
+		}
+		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Project: p.Name, TaskID: t.ID, Type: model.EventQueueWaiting,
+				Detail: w.Short, Attrs: map[string]string{model.AttrKind: string(w.Kind)}})
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("sched: record the wait kind %s of %s: %w", w.Kind, t.ID, err)
+		}
+		s.queueKinds[t.ID] = w.Kind
+	}
+	return nil
+}

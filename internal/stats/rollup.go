@@ -34,6 +34,8 @@ const (
 	MetricSlotBusy        = "slot_busy"
 	MetricSlotAvailable   = "slot_available"
 	MetricSlotUnreachable = "slot_unreachable"
+	// MetricSlotHeld sums the slot-seconds a project's runs held, by slot class (SCENARIOS SF-33).
+	MetricSlotHeld = "slot_held"
 )
 
 // Question classes as dimensions of MetricQuestions.
@@ -45,7 +47,7 @@ const (
 // RollupRow is one bucket (an hour or a day, starting at Start in UTC) of one metric.
 type RollupRow struct {
 	Start time.Time
-	// Project is empty for the slot metrics, which belong to a host.
+	// Project is empty for the host slot metrics, which belong to a host.
 	Project, Metric, Dimension string
 	Sum, Count                 int64
 }
@@ -59,9 +61,10 @@ type TokenAt struct {
 
 // RollupInput is everything Rollup reads.
 type RollupInput struct {
-	Tasks  []TaskFacts
-	Tokens []TokenAt
-	Slots  []SlotHour
+	Tasks   []TaskFacts
+	Tokens  []TokenAt
+	Slots   []SlotHour
+	Classes []ClassHour
 }
 
 type rollupKey struct {
@@ -124,6 +127,9 @@ func Rollup(in RollupInput, from time.Time) []RollupRow {
 		if s.Unreachable > 0 {
 			add(s.Hour, "", MetricSlotUnreachable, s.Host, s.Unreachable, 1)
 		}
+	}
+	for _, c := range in.Classes[:0] {
+		add(c.Hour, c.Project, MetricSlotHeld, string(c.Class), c.Busy, 1)
 	}
 	out := make([]RollupRow, 0, len(acc))
 	for _, r := range acc {

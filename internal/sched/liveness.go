@@ -13,7 +13,7 @@ import (
 // checkLiveness runs the liveness invariant for every project right after dispatch (SCENARIOS WD-14).
 func (s *Scheduler) checkLiveness(ctx context.Context) error {
 	for _, p := range s.projects {
-		if s.stopped[p.Name] || s.errHeld(p.Name) {
+		if s.errHeld(p.Name) {
 			continue
 		}
 		if err := s.liveness(ctx, p); err != nil {
@@ -23,12 +23,19 @@ func (s *Scheduler) checkLiveness(ctx context.Context) error {
 	return nil
 }
 
+// liveness records the wait kinds of p's queued tasks, paused or not, and checks the invariant of a running project.
 func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 	in, open, err := s.livenessInput(ctx, p)
 	if err != nil {
 		return err
 	}
 	v := model.Evaluate(in)
+	if err := s.recordQueueWaits(ctx, p, in, v); err != nil {
+		return err
+	}
+	if s.stopped[p.Name] {
+		return nil
+	}
 	if !v.Deadlock {
 		if len(in.Ready) == 0 || in.Busy > 0 {
 			delete(s.stalled, p.Name)

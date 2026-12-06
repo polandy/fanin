@@ -2,7 +2,6 @@ package stats
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -27,12 +26,21 @@ const (
 	MeasureRealQuestions   Measure = "real_questions"
 	MeasureCIRed           Measure = "ci_red_ratio"
 	MeasureSlotUtilisation Measure = "slot_utilisation"
+	MeasureReturnWaitP50   Measure = "return_slot_wait_p50"
+	MeasureReturnWaitP85   Measure = "return_slot_wait_p85"
+	MeasurePROpenP50       Measure = "pr_open_time_p50"
+	MeasurePROpenP85       Measure = "pr_open_time_p85"
+	MeasureQueuedWait      Measure = "queued_wait"
+	MeasureConflictNudges  Measure = "conflict_nudges_per_merge"
+	MeasureSlotOccupancy   Measure = "slot_occupancy"
+	MeasurePeakWorkers     Measure = "peak_workers"
 )
 
 // Measures lists every measure in summary order.
 var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureFirstReview,
 	MeasureZeroTouch, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
-	MeasureSlotUtilisation}
+	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
+	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -55,13 +63,17 @@ const (
 	UnitSeconds Unit = "seconds"
 	UnitRatio   Unit = "ratio"
 	UnitTokens  Unit = "tokens"
+	UnitSlots   Unit = "slots"
 )
 
 // Unit is the unit of m's value.
 func (m Measure) Unit() Unit {
 	switch m {
-	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50:
+	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50,
+		MeasurePROpenP85, MeasureQueuedWait:
 		return UnitSeconds
+	case MeasureSlotOccupancy:
+		return UnitSlots
 	case MeasureFirstReview, MeasureZeroTouch, MeasureCIRed, MeasureSlotUtilisation:
 		return UnitRatio
 	case MeasureTokensPerMerge, MeasureTokens:
@@ -74,7 +86,8 @@ func (m Measure) Unit() Unit {
 func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
-		MeasureRealQuestions, MeasureCIRed:
+		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
+		MeasureQueuedWait, MeasureConflictNudges:
 		return true
 	}
 	return false
@@ -88,24 +101,33 @@ const (
 	DimProject Dimension = "project"
 	DimHost    Dimension = "host"
 	DimModel   Dimension = "model"
+	DimClass   Dimension = "class"
+	DimKind    Dimension = "kind"
 )
 
-// ParseDimension reads a by parameter for m: project for every measure but slot_utilisation, host for
-// slot_utilisation, model for tokens.
+// perHost marks the measures over the host slot hours, which belong to no project.
+func (m Measure) perHost() bool { return m == MeasureSlotUtilisation || m == MeasurePeakWorkers }
+
+// ParseDimension reads a by parameter for m: project for every measure but the per-host ones, host for
+// slot_utilisation and peak_workers, model for tokens, class for slot_occupancy, kind for queued_wait.
 func ParseDimension(m Measure, s string) (Dimension, error) {
 	d := Dimension(s)
 	ok := false
 	switch d {
 	case DimProject:
-		ok = m != MeasureSlotUtilisation
+		ok = !m.perHost()
 	case DimHost:
-		ok = m == MeasureSlotUtilisation
+		ok = m.perHost()
 	case DimModel:
 		ok = m == MeasureTokens
+	case DimClass:
+		ok = m == MeasureSlotOccupancy
+	case DimKind:
+		ok = m == MeasureQueuedWait
 	}
 	if !ok {
-		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation, model for tokens)",
-			ErrUnknownDimension, s, m)
+		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
+			"for tokens, class for slot_occupancy, kind for queued_wait)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }
@@ -136,20 +158,27 @@ type Watermark struct {
 	CompactedTo, SlotHorizon time.Time
 }
 
-// Data is what the queries read: task facts by finish, ledger rows by booking, CI runs by finish and slot hours.
+// Data is what the queries read: task facts by finish, ledger rows by booking, CI runs by finish, host slot hours
+// and the held slot hours by project and class.
 type Data struct {
-	Tasks  []TaskFacts
-	Tokens []TokenRow
-	CI     []CIRow
-	Slots  []SlotHour
+	Tasks   []TaskFacts
+	Tokens  []TokenRow
+	CI      []CIRow
+	Slots   []SlotHour
+	Classes []ClassHour
 }
 
-// ForProject keeps the rows of project; empty keeps all. Slot hours belong to hosts and stay.
+// ForProject keeps the rows of project; empty keeps all. Host slot hours belong to hosts and stay.
 func (d Data) ForProject(project string) Data {
 	if project == "" {
 		return d
 	}
 	out := Data{Slots: d.Slots}
+	for _, c := range d.Classes {
+		if c.Project == project {
+			out.Classes = append(out.Classes, c)
+		}
+	}
 	for _, t := range d.Tasks {
 		if t.Project == project {
 			out.Tasks = append(out.Tasks, t)
@@ -212,6 +241,19 @@ func cycle(f TaskFacts) (float64, bool) { return since(f.FirstStartedAt, f.Finis
 
 func lead(f TaskFacts) (float64, bool) { return since(f.CreatedAt, f.FinishedAt) }
 
+func gated(f TaskFacts) bool { return !f.FirstGatingAt.IsZero() }
+
+// returnWait is the slot wait of a task whose gate return waited at all.
+func returnWait(f TaskFacts) (float64, bool) {
+	return float64(f.ReturnSlotWaitSeconds), f.SlotWaits > 0
+}
+
+func prOpen(f TaskFacts) (float64, bool) {
+	return float64(f.PROpenSeconds), !f.PROpenedAt.IsZero()
+}
+
+func hasStarted(f TaskFacts) bool { return !f.FirstStartedAt.IsZero() }
+
 func flag(b bool) float64 {
 	if b {
 		return 1
@@ -234,6 +276,15 @@ var taskDefs = map[Measure]taskDef{
 		sample: func(f TaskFacts) (float64, bool) { return float64(f.BillableTokens), true }, agg: aggMean},
 	MeasureRealQuestions: {include: func(f TaskFacts) bool { return f.RealQuestions > 0 },
 		sample: func(f TaskFacts) (float64, bool) { return float64(f.RealQuestions), true }, agg: aggSum},
+	MeasureReturnWaitP50: {include: gated, sample: returnWait, agg: aggP50},
+	MeasureReturnWaitP85: {include: gated, sample: returnWait, agg: aggP85},
+	MeasurePROpenP50:     {include: isMerged, sample: prOpen, agg: aggP50},
+	MeasurePROpenP85:     {include: isMerged, sample: prOpen, agg: aggP85},
+	MeasureQueuedWait: {include: hasStarted,
+		sample: func(f TaskFacts) (float64, bool) { return float64(f.QueuedSeconds), true }, agg: aggMean},
+	MeasureConflictNudges: {include: isMerged,
+		sample: func(f TaskFacts) (float64, bool) { return float64(f.Nudges[string(model.NudgeKindConflict)]), true },
+		agg:    aggMean},
 }
 
 // Compute is the value of m over the data in sc (SCENARIOS SF-19). A task counts where it finished, a ledger row
@@ -249,6 +300,10 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computeCI(d.CI, sc)
 	case MeasureSlotUtilisation:
 		return computeSlots(d.Slots, sc)
+	case MeasureSlotOccupancy:
+		return computeOccupancy(d.Classes, sc)
+	case MeasurePeakWorkers:
+		return computePeak(d.Slots, sc)
 	}
 	return Value{}
 }
@@ -297,97 +352,4 @@ func computeTasks(m Measure, def taskDef, tasks []TaskFacts, sc Scope) Value {
 		out.USD = ptr(usd / float64(len(samples)))
 	}
 	return out
-}
-
-func computeTokens(rows []TokenRow, sc Scope) Value {
-	var sum int64
-	var usd float64
-	n, known := 0, true
-	for _, r := range rows {
-		if !sc.has(r.At) {
-			continue
-		}
-		n++
-		sum += r.Billable
-		if r.USD == nil {
-			known = false
-		} else {
-			usd += *r.USD
-		}
-	}
-	out := Value{Value: ptr(float64(sum)), Samples: n, Coverage: ratio(n, n)}
-	if known {
-		out.USD = ptr(usd)
-	}
-	return out
-}
-
-func computeCI(rows []CIRow, sc Scope) Value {
-	var vals []float64
-	for _, r := range rows {
-		if sc.has(r.At) {
-			vals = append(vals, flag(r.Red))
-		}
-	}
-	return Value{Value: mean(vals), Samples: len(vals), Coverage: ratio(len(vals), len(vals))}
-}
-
-// computeSlots weights each slot hour by the part of it inside the scope.
-func computeSlots(rows []SlotHour, sc Scope) Value {
-	from, to := sc.Span()
-	var busy, avail float64
-	n := 0
-	for _, r := range rows {
-		lo, hi := maxTime(from, r.Hour), minTime(to, r.Hour.Add(time.Hour))
-		if !hi.After(lo) {
-			continue
-		}
-		frac := hi.Sub(lo).Seconds() / time.Hour.Seconds()
-		n++
-		busy += float64(r.Busy) * frac
-		avail += float64(r.Available) * frac
-	}
-	out := Value{Samples: n, Coverage: ratio(n, n)}
-	if avail > 0 {
-		out.Value = ptr(busy / avail)
-	}
-	return out
-}
-
-func valueOr(v *float64) float64 {
-	if v == nil {
-		return math.Inf(-1)
-	}
-	return *v
-}
-
-func ptr(v float64) *float64 { return &v }
-
-func ratio(n, of int) *float64 {
-	if of == 0 {
-		return nil
-	}
-	return ptr(float64(n) / float64(of))
-}
-
-func mean(vals []float64) *float64 {
-	if len(vals) == 0 {
-		return nil
-	}
-	var s float64
-	for _, v := range vals {
-		s += v
-	}
-	return ptr(s / float64(len(vals)))
-}
-
-// percentile is the nearest-rank percentile p of vals; nil without values.
-func percentile(vals []float64, p float64) *float64 {
-	if len(vals) == 0 {
-		return nil
-	}
-	s := slices.Clone(vals)
-	slices.Sort(s)
-	i := int(math.Ceil(p*float64(len(s)))) - 1
-	return ptr(s[max(i, 0)])
 }

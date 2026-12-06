@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -102,6 +103,7 @@ func TestDeriveTask(t *testing.T) {
 			Reviews: 2, FirstReview: model.ReviewNotReady,
 			RealQuestions: 1, ArtefactQuestions: 1, OwnerWaitSeconds: 5 * 60, RedGates: 1,
 			BillableTokens: 1000 + 500 + 200 + 300, NudgeTokens: 200, USDEq: usd(0.875),
+			WorkingSeconds: 12 * 60, GatingSeconds: 29 * 60, QueuedSeconds: 10 * 60,
 			Version: FactsVersion,
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
@@ -205,4 +207,160 @@ func TestDeriveRuns(t *testing.T) {
 			t.Errorf("run facts (-want +got):\n%s", diff)
 		}
 	})
+}
+
+func slotWait(min int) model.Event { return ev(min, model.EventSlotWaitStarted, nil) }
+
+func queueWaiting(min int, kind model.WaitKind) model.Event {
+	return ev(min, model.EventQueueWaiting, func(e *model.Event) { e.Attrs = model.Attrs{model.AttrKind: string(kind)} })
+}
+
+func runState(min int, run model.RunID, from, to model.RunState) model.Event {
+	return ev(min, model.EventRunState, func(e *model.Event) {
+		e.RunID, e.Detail, e.Attrs = run, string(from)+" -> "+string(to), model.Attrs{model.AttrRunState: string(to)}
+	})
+}
+
+func donePR(min int) model.Event {
+	return ev(min, model.EventResultReported, func(e *model.Event) { e.RunID, e.Detail = run1, string(model.ResultDonePR) })
+}
+
+// TestDeriveTimes: see SCENARIOS SF-29, SF-30. It covers working, gating, slot-wait, queued and PR open seconds per task.
+func TestDeriveTimes(t *testing.T) {
+	type times struct {
+		Working, Gating, Wait, Queued, PROpen int64
+		Waits                                 int
+	}
+	gateReturn := []model.Event{
+		ev(0, model.EventTaskCreated, nil),
+		started(5, run1),
+		state(5, model.TaskQueued, model.TaskRunning),
+		donePR(15),
+		state(15, model.TaskRunning, model.TaskGating),
+	}
+	tests := []struct {
+		name string
+		evs  []model.Event
+		want times
+	}{
+		{"SF-30_never_waits_is_zero", append(slices.Clone(gateReturn), merged(30), state(31, model.TaskGating, model.TaskDone)),
+			times{Working: 600, Gating: 16 * 60, Queued: 300, PROpen: 15 * 60}},
+		{"SF-30_wait_ends_at_the_return", append(slices.Clone(gateReturn), slotWait(20),
+			state(28, model.TaskGating, model.TaskRunning), state(30, model.TaskRunning, model.TaskGating), merged(40)),
+			times{Working: 12 * 60, Gating: 13 * 60, Wait: 8 * 60, Queued: 300, PROpen: 25 * 60, Waits: 1}},
+		{"SF-29_repeated_event_after_a_restart_counts_once", append(slices.Clone(gateReturn), slotWait(20), slotWait(24),
+			state(28, model.TaskGating, model.TaskRunning)),
+			times{Working: 600, Gating: 13 * 60, Wait: 8 * 60, Queued: 300, Waits: 1}},
+		{"SF-30_wait_ends_by_park", append(slices.Clone(gateReturn), slotWait(20),
+			state(26, model.TaskGating, model.TaskNeedsOwner)),
+			times{Working: 600, Gating: 11 * 60, Wait: 6 * 60, Queued: 300, Waits: 1}},
+		{"SF-30_wait_ends_by_cancel", append(slices.Clone(gateReturn), slotWait(20),
+			state(22, model.TaskGating, model.TaskCanceled)),
+			times{Working: 600, Gating: 7 * 60, Wait: 2 * 60, Queued: 300, Waits: 1}},
+		{"SF-30_two_waits_add_up", append(slices.Clone(gateReturn), slotWait(20),
+			state(22, model.TaskGating, model.TaskRunning), state(24, model.TaskRunning, model.TaskGating), slotWait(25),
+			state(27, model.TaskGating, model.TaskRunning)),
+			times{Working: 12 * 60, Gating: 10 * 60, Wait: 4 * 60, Queued: 300, Waits: 2}},
+		{"SF-30_wait_still_open_counts_nothing_yet", append(slices.Clone(gateReturn), slotWait(20)),
+			times{Working: 600, Queued: 300, Waits: 1}},
+		{"SF-30_event_outside_gating_is_ignored", []model.Event{ev(0, model.EventTaskCreated, nil), slotWait(1),
+			started(2, run1), state(2, model.TaskQueued, model.TaskRunning), state(3, model.TaskRunning, model.TaskDone)},
+			times{Working: 60, Queued: 120}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := Derive(Input{Task: tid, Events: tc.evs})
+			got := times{f.WorkingSeconds, f.GatingSeconds, f.ReturnSlotWaitSeconds, f.QueuedSeconds, f.PROpenSeconds, f.SlotWaits}
+			if d := cmp.Diff(tc.want, got); d != "" {
+				t.Errorf("times (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
+// TestDeriveQueuedByKind: see SCENARIOS SF-31. It covers queued seconds split by the recorded dominant wait kind.
+func TestDeriveQueuedByKind(t *testing.T) {
+	tests := []struct {
+		name string
+		evs  []model.Event
+		want map[string]int64
+	}{
+		{"SF-31_kind_changes_while_queued", []model.Event{ev(0, model.EventTaskCreated, nil),
+			queueWaiting(0, model.WaitSlotsBusy), queueWaiting(4, model.WaitPredecessor), queueWaiting(5, model.WaitPredecessor),
+			started(9, run1), state(9, model.TaskQueued, model.TaskRunning)},
+			map[string]int64{string(model.WaitSlotsBusy): 240, string(model.WaitPredecessor): 300}},
+		{"SF-31_kind_carries_over_a_requeue", []model.Event{ev(0, model.EventTaskCreated, nil),
+			queueWaiting(0, model.WaitSlotsBusy), state(2, model.TaskQueued, model.TaskRunning),
+			state(10, model.TaskRunning, model.TaskQueued), state(13, model.TaskQueued, model.TaskRunning)},
+			map[string]int64{string(model.WaitSlotsBusy): 300}},
+		{"SF-31_no_record_no_kind", []model.Event{ev(0, model.EventTaskCreated, nil),
+			state(2, model.TaskQueued, model.TaskRunning)}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := Derive(Input{Task: tid, Events: tc.evs})
+			if d := cmp.Diff(tc.want, f.QueuedByKind); d != "" {
+				t.Errorf("queued by kind (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
+// TestDeriveSlotSpans: see SCENARIOS SF-32. It covers a run holds a slot only while model.HoldsSlot says so.
+func TestDeriveSlotSpans(t *testing.T) {
+	tests := []struct {
+		name    string
+		fixLane bool
+		evs     []model.Event
+		runs    []RunInfo
+		want    map[model.RunID][]SlotSpan
+	}{
+		{"SF-32_gating_and_owner_waiting_hold_nothing", false, []model.Event{
+			ev(0, model.EventTaskCreated, nil), state(1, model.TaskQueued, model.TaskRunning), started(1, run1),
+			runState(2, run1, model.RunStarting, model.RunWorking), state(10, model.TaskRunning, model.TaskGating),
+			state(20, model.TaskGating, model.TaskRunning), state(25, model.TaskRunning, model.TaskNeedsOwner),
+			state(40, model.TaskNeedsOwner, model.TaskRunning), runState(45, run1, model.RunWorking, model.RunSucceeded),
+			state(46, model.TaskRunning, model.TaskGating)},
+			[]RunInfo{{ID: run1, StartedAt: at(1), EndedAt: at(45)}},
+			map[model.RunID][]SlotSpan{run1: {
+				{Class: ClassFresh, Start: at(1), End: at(10)},
+				{Class: ClassGateReturn, Start: at(20), End: at(25)},
+				{Class: ClassGateReturn, Start: at(40), End: at(45)},
+			}}},
+		{"SF-32_rolled_over_run_hands_the_slot_to_the_next", false, []model.Event{
+			state(1, model.TaskQueued, model.TaskRunning), started(1, run1), started(30, run2),
+			runState(31, run1, model.RunWorking, model.RunRolledOver)},
+			[]RunInfo{{ID: run1, StartedAt: at(1), EndedAt: at(31)}, {ID: run2, StartedAt: at(30)}},
+			map[model.RunID][]SlotSpan{
+				run1: {{Class: ClassFresh, Start: at(1), End: at(30)}},
+				run2: {{Class: ClassFresh, Start: at(30)}},
+			}},
+		{"SF-32_fix_lane_task", true, []model.Event{
+			state(1, model.TaskQueued, model.TaskRunning), started(1, run1), state(5, model.TaskRunning, model.TaskGating)},
+			[]RunInfo{{ID: run1, StartedAt: at(1)}},
+			map[model.RunID][]SlotSpan{run1: {{Class: ClassFixLane, Start: at(1), End: at(5)}}}},
+		{"SF-32_open_span_closes_at_the_run_end", false, []model.Event{
+			state(1, model.TaskQueued, model.TaskRunning), started(1, run1)},
+			[]RunInfo{{ID: run1, StartedAt: at(1), EndedAt: at(9)}},
+			map[model.RunID][]SlotSpan{run1: {{Class: ClassFresh, Start: at(1), End: at(9)}}}},
+		{"SF-32_legacy_run_state_detail_is_read", false, []model.Event{
+			state(1, model.TaskQueued, model.TaskRunning), started(1, run1),
+			ev(7, model.EventRunState, func(e *model.Event) { e.RunID, e.Detail = run1, "working -> failed" })},
+			[]RunInfo{{ID: run1, StartedAt: at(1), EndedAt: at(8)}},
+			map[model.RunID][]SlotSpan{run1: {{Class: ClassFresh, Start: at(1), End: at(7)}}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, runs := Derive(Input{Task: tid, Events: tc.evs, Runs: tc.runs, FixLane: tc.fixLane})
+			got := map[model.RunID][]SlotSpan{}
+			for _, r := range runs {
+				if len(r.Spans) > 0 {
+					got[r.RunID] = r.Spans
+				}
+			}
+			if d := cmp.Diff(tc.want, got); d != "" {
+				t.Errorf("spans (-want +got):\n%s", d)
+			}
+		})
+	}
 }
