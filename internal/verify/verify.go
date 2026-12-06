@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -24,6 +25,12 @@ const ProgressPrefix = "verify: "
 
 // StepMirror names the one step of a project whose quality.mirror is its verify tier (SCENARIOS QL-4).
 const StepMirror = "mirror"
+
+// StepScope names the scope check of a verify call: the branch's diff against allowed_paths (SCENARIOS GD-10).
+const StepScope = "scope"
+
+// scopeDiffTimeout bounds the git diff of the scope check, which lists a rename as its old and its new path.
+const scopeDiffTimeout = 30 * time.Second
 
 // Refusals of a verify call; no command ran.
 var (
@@ -77,16 +84,30 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	}
 	p, ok := s.d.Config.Current().Project(task.Project)
 	steps := tierOf(p)
-	if !ok || len(steps) == 0 {
-		return faninmcp.VerifyResult{}, fmt.Errorf("%w: project %q; add verify steps to projects/%s.yaml or run the "+
-			"checks in the worktree", ErrNotConfigured, task.Project, task.Project)
+	notConfigured := fmt.Errorf("%w: project %q; add verify steps to projects/%s.yaml or run the "+
+		"checks in the worktree", ErrNotConfigured, task.Project, task.Project)
+	if !ok {
+		return faninmcp.VerifyResult{}, notConfigured
 	}
 	tree, ok := s.d.Tree(p, task, run.Hint)
 	if !ok {
+		if len(steps) == 0 {
+			return faninmcp.VerifyResult{}, notConfigured
+		}
 		return faninmcp.VerifyResult{}, fmt.Errorf("%w: run %q of project %q; run the checks in the sandbox",
 			ErrNoWorktree, id, p.Name)
 	}
 	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
+	if res, err := s.scope(ctx, p, task, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
+		if err == nil {
+			log.WarnContext(ctx, "verify: paths outside allowed_paths", "detail", res.Detail)
+			err = s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+		}
+		return res, err
+	}
+	if len(steps) == 0 {
+		return faninmcp.VerifyResult{}, notConfigured
+	}
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	for _, step := range steps {
@@ -106,6 +127,37 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	}
 	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
 	return res, s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+}
+
+// scope compares the branch's changed paths with the task's allowed_paths, read now, with the matcher the gate's
+// fanin/scope uses. A task without allowed_paths is not checked; a diff that cannot be read is an error.
+func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, tree string) (faninmcp.VerifyResult,
+	error) {
+	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
+	if len(task.AllowedPaths) == 0 {
+		return pass, nil
+	}
+	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "diff", "--name-only", "--no-renames", "-z",
+		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
+	if err != nil {
+		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: list the changed paths against %s/%s: %w; "+
+			"fetch the base branch and try again", p.Name, remote, p.Base, err)
+	}
+	var files []string
+	for f := range strings.SplitSeq(string(res.Stdout), "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	out := scope.Outside(task.AllowedPaths, files)
+	if len(out) == 0 {
+		return pass, nil
+	}
+	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepScope,
+		Detail: fmt.Sprintf("changed paths outside allowed_paths: %d", len(out)),
+		Log: "outside allowed_paths " + strings.Join(task.AllowedPaths, ", ") + ":\n" + strings.Join(out, "\n") +
+			"\nRevert the change to each path (a rename or deletion counts by both paths), or report blocked with " +
+			"reason needs_decision naming the paths; the orchestrator then widens the scope with task scope --add."}, nil
 }
 
 // step runs one step, under the host lease when it is heavy.
