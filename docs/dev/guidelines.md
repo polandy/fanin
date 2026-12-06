@@ -278,12 +278,15 @@ Notes on the targets:
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
   process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one call at a time however many tests
   run in parallel; instrumenting the transpiled C made each call under that lock several times slower (`sched`
-  75s, now 33s). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
+  75s, now 33s locally; CI's 4-vCPU runners still took 76s). A query whose `ORDER BY` has no index sorts its rows
+  in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an index instead
+  (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
-  every package at most half the 120s timeout on a CI runner; the liveness property runs six fixed seeds.
-- **Test-time warning.** `test-shuffle` runs through `scripts/check-test-time.sh`, which prints a GitHub
-  `::warning` (and a job-summary line) for each package past 75% of the 120s timeout. It never fails the job: a
+  every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds.
+- **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
+  which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
+  (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 240s). It never fails the job: a
   timing threshold would be a flaky check. A package that warns gets its tests made cheaper before it turns red.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
 - **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
