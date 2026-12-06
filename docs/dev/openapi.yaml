@@ -779,6 +779,182 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/milestones:
+    get:
+      summary: The milestones with their progress and forecast
+      operationId: get_milestones
+      x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only the milestones of this project.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestones'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      summary: Add a planned milestone
+      operationId: post_milestones
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilestoneRequest'
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/milestones/{id}:
+    get:
+      summary: One milestone with its tasks
+      operationId: get_milestones_id
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Milestone ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MilestoneDetail'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/milestones/{id}/propose:
+    post:
+      summary: Ask the owner to start a planned milestone
+      operationId: post_milestones_id_propose
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Milestone ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/milestones/{id}/close:
+    post:
+      summary: Close a milestone and write its retrospective
+      operationId: post_milestones_id_close
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Milestone ID.
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/milestone:
+    post:
+      summary: Move a task into or out of a milestone and set its size
+      operationId: post_tasks_id_milestone
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskMilestoneRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/lift:
     post:
       summary: Lift a hold
@@ -2116,6 +2292,90 @@ components:
           format: date-time
         stale:
           type: boolean
+    Milestone:
+      type: object
+      description: >-
+        Milestone is one increment of a project with its progress (SCENARIOS MS-1, MS-12).
+      required: [id, project, title, goal, state, rounds, done, total, dropped, points_left, forecast_days, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        project:
+          type: string
+        title:
+          type: string
+        goal:
+          type: string
+        state:
+          type: string
+          description: 'State is planned, active, accepting, accepted or closed.'
+        report:
+          type: string
+          description: 'Report is the latest acceptance report; Rounds counts the failed acceptance runs.'
+        rounds:
+          type: integer
+        retro:
+          type: string
+          description: 'Retro is the retrospective written on close (SCENARIOS MS-13).'
+        done:
+          type: integer
+          description: 'Done and Total count the member tasks; Dropped the canceled ones, which leave the total.'
+        total:
+          type: integer
+        dropped:
+          type: integer
+        points_left:
+          type: integer
+          description: 'PointsLeft weighs the open member tasks by size (S 1, M 2, L 4).'
+        forecast_days:
+          type: number
+          description: 'ForecastDays is the days the open points take at the recent throughput; -1 without any throughput.'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        activated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+    MilestoneDetail:
+      type: object
+      description: >-
+        MilestoneDetail is the body of GET /api/v1/milestones/{id}: the milestone and every task of it.
+      required: [milestone, tasks]
+      properties:
+        milestone:
+          $ref: '#/components/schemas/Milestone'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+    MilestoneRequest:
+      type: object
+      description: >-
+        MilestoneRequest is the body of POST /api/v1/milestones.
+      required: [project, title, goal]
+      properties:
+        project:
+          type: string
+        title:
+          type: string
+        goal:
+          type: string
+    Milestones:
+      type: object
+      description: >-
+        Milestones is the body of GET /api/v1/milestones.
+      required: [milestones]
+      properties:
+        milestones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Milestone'
     Option:
       type: object
       description: >-
@@ -2412,7 +2672,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, drain, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, last_seq]
       properties:
         version:
           type: string
@@ -2491,6 +2751,11 @@ components:
           items:
             $ref: '#/components/schemas/Lease'
           description: 'Leases are the daemon-owned activities in flight: reviews, gate reads, hooks, picker and plan runs (DP-6).'
+        milestones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Milestone'
+          description: 'Milestones are the planned and open milestones of every project with their progress (SCENARIOS MS-14).'
         drain:
           $ref: '#/components/schemas/Drain'
           description: 'Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-20, DP-6).'
@@ -2551,6 +2816,11 @@ components:
         fix_lane:
           type: boolean
           description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
+        milestone:
+          type: string
+          description: 'Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).'
+        size:
+          type: string
         worker:
           type: string
         allowed_paths:
@@ -2612,6 +2882,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+    TaskMilestoneRequest:
+      type: object
+      description: >-
+        TaskMilestoneRequest is the body of POST /api/v1/tasks/{id}/milestone: Milestone moves the task ("" moves it
+        out, absent leaves it) and Size sets its size class ("" leaves it).
+      properties:
+        milestone:
+          type: string
+        size:
+          type: string
     TaskRequest:
       type: object
       description: >-
@@ -2665,6 +2945,11 @@ components:
         replaces:
           type: string
           description: 'Replaces names the failed or canceled task the new task supersedes (SCENARIOS OA-49).'
+        milestone:
+          type: string
+          description: 'Milestone names the milestone the task joins and Size its size class S, M or L (SCENARIOS MS-4, MS-12).'
+        size:
+          type: string
     TaskTokens:
       type: object
       description: >-

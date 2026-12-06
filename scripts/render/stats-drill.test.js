@@ -146,7 +146,6 @@ test('UI-R21 desktop: a headline number opens the drawer with the tasks behind i
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
     await page.locator('.stats-drawer').waitFor({ state: 'detached' });
-    assert.strictEqual(await page.locator('.stats-drawer').count(), 0);
     await page.waitForFunction(() => document.activeElement && document.activeElement.matches('.stats-kpi[data-metric=cycle_time_p50] a.stats-drill-go'));
     assert.deepStrictEqual(errors, []);
   });
@@ -210,7 +209,7 @@ test('UI-R21 an unknown card falls back to the view without a drawer', async (t)
   await H.withPage(browser, daemon.base, { hash: '#stats/bogus?range=7d', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
     assert.strictEqual(await page.locator('#notice').isHidden(), true);
-    assert.strictEqual(await page.locator('.stats-drawer').count(), 0);
+    await page.locator('.stats-drawer').waitFor({ state: 'detached' });
   });
 });
 

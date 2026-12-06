@@ -37,6 +37,8 @@ const (
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
 	EventTaskReleased     EventType = "task_released"
+	// EventMilestoneState records a milestone's move from one state to another; the detail says why (MS-1).
+	EventMilestoneState EventType = "milestone_state"
 	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
@@ -147,7 +149,7 @@ var AllEventTypes = []EventType{
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
-	EventDrainStarted, EventActivityCut, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
+	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventDeployStarted, EventDeployFailed, EventDeployed,
 }
 

@@ -82,8 +82,9 @@ type Config struct {
 	StallSlices   int
 	BGShellWindow time.Duration
 	MaxBGWaits    int
-	ResumeEnters  int
-	ResumeGrace   time.Duration
+	// UnsentEnters Enters follow each fanin text left in the input box; SubmitGrace waits for work after one.
+	UnsentEnters int
+	SubmitGrace  time.Duration
 }
 
 // DefaultConfig returns the limits of SCENARIOS SP-2, SP-6 and AW-3 to AW-8.
@@ -102,8 +103,8 @@ func DefaultConfig() Config {
 		StallSlices:       DefaultStallSlices,
 		BGShellWindow:     DefaultBGShellWindow,
 		MaxBGWaits:        DefaultMaxBGWaits,
-		ResumeEnters:      DefaultResumeEnters,
-		ResumeGrace:       DefaultResumeGrace,
+		UnsentEnters:      DefaultUnsentEnters,
+		SubmitGrace:       DefaultSubmitGrace,
 	}
 }
 
@@ -114,15 +115,16 @@ type Runtime struct {
 	logger *slog.Logger
 	cfg    Config
 	mu     sync.Mutex
-	// prompted is when fanin last sent each agent input, keyed by host and agent.
+	// prompted is when fanin last sent each agent input, keyed by host and agent; inputs counts those inputs.
 	prompted map[string]time.Time
+	inputs   map[string]int
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
 
 // New returns a herdr runtime.
 func New(runner runtime.Runner, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
-	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}}
+	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{}}
 }
 
 // Start finds or creates the project's workspace, opens a tab, starts claude and sends the prompt (SCENARIOS SP-1..SP-6).

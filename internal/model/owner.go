@@ -72,6 +72,10 @@ const (
 	QuestionScope QuestionKind = "scope"
 )
 
+// QuestionMilestone asks the owner to start a milestone or to approve its acceptance report and release; the
+// answer moves the milestone (see SCENARIOS MS-3, MS-7).
+const QuestionMilestone QuestionKind = "milestone"
+
 // ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
 const ScopeWiden = "Widen allowed_paths"
 
@@ -89,7 +93,7 @@ func (k QuestionKind) AnswerInResult() bool {
 }
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope, QuestionMilestone}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

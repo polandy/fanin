@@ -163,6 +163,15 @@ func TestRunStateAttrs(t *testing.T) {
 		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.StallQuiet))
 	})
 
+	t.Run("AW-8_an_unsent_input_stall_carries_reason_unsent_input_and_gets_the_stall_nudge", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput, Tail: "hangs"})
+		h.nudged(run.Worker.Agent, 1)
+		h.attrsWith("a1", model.EventRunState, model.AttrReason, string(model.StallUnsentInput))
+	})
+
 	t.Run("EA-6_the_stall_timer_carries_reason_no_heartbeat", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

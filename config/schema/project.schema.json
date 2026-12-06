@@ -77,6 +77,16 @@
         "auto_task_limit": {"description": "most tasks fanin opens by itself from quality findings at once", "type": "integer", "minimum": 1, "default": 3}
       }
     },
+    "milestones": {
+      "description": "opt-in milestones: the project delivers in increments, each acceptance-tested and released as a whole (SCENARIOS MS-1)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["acceptance"],
+      "properties": {
+        "acceptance": {"description": "instructions of the acceptance task: how the test agent runs integration and UX tests against a real instance and where it writes its report", "type": "string", "minLength": 1},
+        "release": {"description": "instructions of the release task fanin queues after an approved acceptance; empty means the milestone closes without a release PR", "type": "string", "minLength": 1}
+      }
+    },
     "color": {"description": "the project's colour in every view; default derived from the project name (SCENARIOS UI-4, UI-5)", "enum": ["blue", "amber", "violet", "teal", "rose", "green", "orange", "cyan"]},
     "todo_file": {"description": "checklist the picker reads, relative to the checkout; default TODO.md", "type": "string", "minLength": 1, "pattern": "^[^/]"},
     "worktree_dir": {"description": "absolute directory of the runs' worktrees; default the checkout's parent", "type": "string", "pattern": "^/"}

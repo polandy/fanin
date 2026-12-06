@@ -26,6 +26,9 @@ type TaskRequest struct {
 	Backlog bool `json:"backlog,omitempty"`
 	// Replaces names the failed or canceled task the new task supersedes (SCENARIOS OA-49).
 	Replaces string `json:"replaces,omitempty"`
+	// Milestone names the milestone the task joins and Size its size class S, M or L (SCENARIOS MS-4, MS-12).
+	Milestone string `json:"milestone,omitempty"`
+	Size      string `json:"size,omitempty"`
 }
 
 // VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.

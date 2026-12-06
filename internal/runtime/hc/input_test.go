@@ -65,7 +65,7 @@ func TestPrompt(t *testing.T) {
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, hcErr("unreachable", 1))
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
-		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true}`})
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
 		}

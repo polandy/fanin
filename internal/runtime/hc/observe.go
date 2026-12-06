@@ -27,11 +27,10 @@ const (
 
 // observer follows one terminal's event stream; it runs in one goroutine and keeps no ctx.
 type observer struct {
-	r       *Runtime
-	h       runtime.RunHandle
-	ch      chan runtime.RunEvent
-	started time.Time
-	phase   phase
+	r     *Runtime
+	h     runtime.RunHandle
+	ch    chan runtime.RunEvent
+	phase phase
 	// state is claude's last root state word.
 	state string
 	// beat counts heartbeats; the stall and footer windows are measured in them, the *Beat fields mark when.
@@ -40,11 +39,15 @@ type observer struct {
 	waitSince                                             time.Time
 	bgIdle                                                bool
 	blockKey                                              string
-	enters                                                int
-	resume                                                bool
-	floor                                                 int
-	fails                                                 int
-	lastErr                                               error
+	// inputs is the input count last seen; pending says fanin's last input is not yet seen sent (AW-8).
+	inputs         int
+	pending, stuck bool
+	enters         int
+	entered        time.Time
+	resume         bool
+	floor          int
+	fails          int
+	lastErr        error
 }
 
 // Observe follows the run's terminal through `hc events` until it is gone, hc stays unreadable or ctx ends (HC-9..HC-16).
@@ -52,7 +55,7 @@ func (r *Runtime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runt
 	if h.Pane == "" {
 		return nil, fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; nothing to observe", runtime.ErrInvalidSpec, h.Agent)
 	}
-	o := &observer{r: r, h: h, ch: make(chan runtime.RunEvent), started: r.clock.Now()}
+	o := &observer{r: r, h: h, ch: make(chan runtime.RunEvent), pending: true}
 	safego.Go(ctx, r.logger, o.run)
 	return o.ch, nil
 }

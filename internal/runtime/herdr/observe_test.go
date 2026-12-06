@@ -247,22 +247,54 @@ func TestObserveReadFailures(t *testing.T) {
 }
 
 func TestObserveResume(t *testing.T) {
-	t.Run("AW-8_unsent_nudge_gets_Enter_at_most_twice_within_the_grace", func(t *testing.T) {
-		o := observe(t, herdr.StatusIdle, screen(reply, unsentText, footer))
-		grace := polls(herdr.DefaultResumeGrace)
-		o.tick(grace - 1)
-		if len(o.got) != 0 || o.fake.enters != herdr.DefaultResumeEnters {
-			t.Fatalf("events %v and %d Enters within the grace, want none and %d", o.types(), o.fake.enters, herdr.DefaultResumeEnters)
+	t.Run("AW-8_unsent_input_after_the_grace_gets_Enter_and_the_run_goes_on", func(t *testing.T) {
+		o := observe(t, herdr.StatusIdle, idleScreen, func(p *paneFake) {
+			p.onEnter = func(p *paneFake) { p.status, p.text = herdr.StatusWorking, workingPane(1, 0) }
+		})
+		o.tick(polls(herdr.DefaultSubmitGrace) + 1)
+		if err := o.rt.Prompt(t.Context(), want, unsentText); err != nil {
+			t.Fatalf("Prompt: %v", err)
 		}
-		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventIdle), o.types()); diff != "" {
+		o.fake.set(herdr.StatusIdle, screen(reply, unsentText, footer))
+		o.tick(2)
+		if diff := cmp.Diff(types(runtime.RunEventIdle, runtime.RunEventWorking), o.types()); diff != "" {
+			t.Errorf("events (-want +got):\n%s", diff)
+		}
+		if o.fake.enters != 1 {
+			t.Errorf("Enters = %d, want 1", o.fake.enters)
+		}
+	})
+
+	t.Run("AW-8_input_still_unsent_after_the_limit_is_one_unsent_input_stall", func(t *testing.T) {
+		o := observe(t, herdr.StatusIdle, idleScreen)
+		o.tick(polls(herdr.DefaultSubmitGrace) + 1)
+		if err := o.rt.Prompt(t.Context(), want, unsentText); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		o.fake.set(herdr.StatusIdle, screen(reply, unsentText, footer))
+		o.tick(herdr.DefaultUnsentEnters + 10)
+		if diff := cmp.Diff(types(runtime.RunEventIdle, runtime.RunEventStalled), o.types()); diff != "" {
 			t.Fatalf("events (-want +got):\n%s", diff)
 		}
-		if at := o.last().At; !at.Equal(start.Add(herdr.DefaultResumeGrace)) {
-			t.Errorf("idle at %v, want after the %v grace", at, herdr.DefaultResumeGrace)
+		if ev := o.last(); ev.Reason != runtime.StallUnsentInput || ev.LastWords != reply {
+			t.Errorf("stall = %q with last words %q, want %q with %q", ev.Reason, ev.LastWords, runtime.StallUnsentInput, reply)
 		}
-		if o.fake.enters != herdr.DefaultResumeEnters {
-			t.Errorf("Enters = %d, want %d", o.fake.enters, herdr.DefaultResumeEnters)
+		if o.fake.enters != herdr.DefaultUnsentEnters {
+			t.Errorf("Enters = %d, want %d", o.fake.enters, herdr.DefaultUnsentEnters)
+		}
+	})
+
+	t.Run("AW-8_empty_input_gets_no_Enter", func(t *testing.T) {
+		o := observe(t, herdr.StatusIdle, idleScreen)
+		if err := o.rt.Prompt(t.Context(), want, unsentText); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		o.tick(polls(herdr.DefaultSubmitGrace) + 10)
+		if diff := cmp.Diff(types(runtime.RunEventIdle), o.types()); diff != "" {
+			t.Errorf("events (-want +got):\n%s", diff)
+		}
+		if o.fake.enters != 0 {
+			t.Errorf("Enters = %d, want 0", o.fake.enters)
 		}
 	})
 
