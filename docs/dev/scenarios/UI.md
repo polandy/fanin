@@ -286,6 +286,20 @@
 - Source: the owner's review of 2026-12-02 (D5, M13, M14, M17, M19, decision E-M4) and the split of UI-R14 of
   2026-12-05. Test: `scripts/render/typescale.test.js`, `scripts/render/viewports.test.js` and the shooter. Mark: CHANGES (new).
 
+**UI-R14c**
+- Wording, times, theme and install. An empty state names its cause and the next step ("Nothing is in the pipeline. No
+  project has an open task; add one with fanin task add."); no text says "next tick" (a task without a reason "starts
+  when a worker slot is free"). "CI red" appears only for failed checks; any other red gate reads "gate red". "Being
+  fixed" names problems the worker owns, "Show in the pipeline" is the review link. A time reads relative ("3 h ago")
+  with the absolute time as the tooltip. An unknown route shows "There is no page "x". This is the start view." and
+  lands on the start view. The root's `data-theme` (dark, light, none for the system scheme) is toggled by a button in
+  the header, behind a ⋯ menu at 860 px and below, remembered in `localStorage`; in the dark scheme an overlay (drawer,
+  sheet, menu) is a lighter step than the cards. The viewport has `viewport-fit=cover` and every edge pads by its
+  `env(safe-area-inset-*)`; a web manifest (standalone, icons 192 and 512), `apple-touch-icon` and light and dark
+  `theme-color` make the UI installable. No service worker, no offline mode.
+- Source: the owner's review of 2026-12-02 (U13, M22, D10, M25, decision E-M6) and the split of UI-R14 of 2026-12-05.
+  Test: `scripts/render/install.test.js`, `attention_test.go` `TestUIR13RedGateKind`, `web_routes_test.go`. Mark: CHANGES (new).
+
 **UI-R17**
 - The Decisions view puts the owner's work first. `#decisions` has no per-project cards: the title "Decisions" with the
   open count, then "Open (n)" with every open decision across projects, important first, then oldest first ("No open
@@ -325,8 +339,9 @@
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
 - A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
-  or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") or `ci_red` (anything
-  else; "CI red: the worker fixes it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
+  or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
+  "failed: "; "CI red: the worker fixes it") or `gate_red` (anything else, e.g. a timeout; "Gate red: the worker looks
+  into it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
   "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows
   "CI red", and a pill never cuts in a commit hash (UI-R13 tests: `attention_test.go` `TestUIR13RedGateKind`,
   `scripts/render/pipeline.test.js`, `redgate.test.js`, `now.test.js`, `taskpage.test.js`).
@@ -334,7 +349,7 @@
   its `attention` (`kind`, `reason`, `owner`, and `dead` for a dead wait), derived in Go; per project `slots_used`
   and, above `max_parallel`, `slots_note` naming the cause (a fix-lane task passes the limit, or the limit was
   lowered below the runs in flight); and `merged_today`, the done tasks of the clock's day, newest first. The attention
-  kinds `question`, `go`, `failed` and `dead_wait` (on a canceled task) are the owner's; `paused`, `asks`, `ci_red`, `review_open`, `conflict`,
+  kinds `question`, `go`, `failed` and `dead_wait` (on a canceled task) are the owner's; `paused`, `asks`, `ci_red`, `review_open`, `conflict`, `gate_red`,
   `held` and the other dead waits are stuck. The browser only draws: one function "what needs the owner" (the
   questions, the tasks with an owner attention, the holds and the paused projects) feeds the counter, the order of the
   cards and the review pass; one `actions.js` holds every owner action (request, confirmation, message), used by every

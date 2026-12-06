@@ -16,6 +16,7 @@ const (
 	summaryNoReview       = "no review for head"
 	summaryNoVerdict      = "review has no verdict"
 	summaryConflicting    = "CONFLICTING"
+	summaryFailed         = "failed: "
 )
 
 // The reasons of a red gate by kind.
@@ -23,6 +24,7 @@ const (
 	reasonReviewOpen = "Review not ready yet: the reviewer or the worker continues"
 	reasonConflict   = "Merge conflict: the worker rebases"
 	reasonCIRed      = "CI red: the worker fixes it"
+	reasonGateRed    = "Gate red: the worker looks into it"
 )
 
 // reasonMax cuts a reason to the one line a row shows.
@@ -103,7 +105,7 @@ func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *w
 	return nil
 }
 
-// gateRedKind is the attention kind and reason of a red verdict: a conflict, an open review, else failed checks.
+// gateRedKind is the attention kind and reason of a red verdict: a conflict, an open review, failed checks, else a plain red gate.
 func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
 	switch {
 	case strings.Contains(g.Summary, summaryConflicting):
@@ -111,8 +113,10 @@ func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
 	case strings.Contains(g.Summary, summaryReviewNotReady), strings.Contains(g.Summary, summaryNoReview),
 		strings.Contains(g.Summary, summaryNoVerdict):
 		return wire.AttentionReviewOpen, reasonReviewOpen
+	case strings.Contains(g.Summary, summaryFailed):
+		return wire.AttentionCIRed, reasonCIRed
 	}
-	return wire.AttentionCIRed, reasonCIRed
+	return wire.AttentionGateRed, reasonGateRed
 }
 
 // queuedAttention is the attention of a queued task that waits for a dead task or behind a hold or pause.

@@ -198,7 +198,7 @@ export function renderPipelinePhone() {
     return c.you * 100 + c.stuck * 10 + c.running + c.gate;
   };
   const projects = L.lanes.map((l) => l.project).sort((a, b) => weight(b) - weight(a));
-  if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
+  if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
   if (phoneInitial) { phoneInitial = false; phoneOpen.add(projects[0]); }
   return [el('div', { class: 'mlist' }, projects.map((p) => phoneCard(p, { byId: L.byId, open, board: boards.get(p) })))];
 }

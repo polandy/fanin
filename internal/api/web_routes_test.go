@@ -14,11 +14,18 @@ import (
 )
 
 func TestWebUIIsServed(t *testing.T) {
+	const pngType = "image/png"
 	e := newEnv(t)
 	for path, wantType := range map[string]string{
 		uiPath:          "text/html",
 		"/ui/app.js":    "text/javascript",
 		"/ui/style.css": "text/css",
+		// UI-R14c: the install files; no service worker, so nothing else is cached
+		"/ui/manifest.webmanifest": "application/manifest+json",
+		"/ui/icon-192.png":         pngType,
+		"/ui/icon-512.png":         pngType,
+		"/ui/apple-touch-icon.png": pngType,
+		"/ui/theme-init.js":        "text/javascript",
 	} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) {
