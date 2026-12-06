@@ -44,8 +44,9 @@ build:
 vet:
 	go vet $(GO_PKGS)
 
-# Race and checkptr instrumentation stay on for our own code only; see docs/dev/guidelines.md "Race-run speed".
-RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0 -race=false'
+# checkptr off for modernc.org, race off for its SQLite and allocator only; see docs/dev/guidelines.md "Race-run speed".
+RACE_GCFLAGS = -gcflags='modernc.org/...=-d=checkptr=0' \
+	-gcflags='modernc.org/sqlite/lib=-d=checkptr=0 -race=false' -gcflags='modernc.org/memory=-d=checkptr=0 -race=false'
 # The shuffle run's per-package timeout in seconds; check-test-time.sh warns past TEST_TIME_WARN percent of it.
 SHUFFLE_TIMEOUT ?= 120
 TEST_TIME_WARN ?= 75

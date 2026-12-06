@@ -272,11 +272,13 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
-- **Race-run speed.** `test` and `test-shuffle` turn `checkptr` and the race instrumentation off for `modernc.org/...`
-  only (`RACE_GCFLAGS`); our own code keeps both, and a race in it still fails the run. Every `malloc` of the
-  vendored SQLite goes through one process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one
-  call at a time however many tests run in parallel; instrumenting the transpiled C made each call under that lock
-  several times slower (`sched` 75s, now 30s; `owner` 45s, now 18s). `store` tests seed each
+- **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
+  instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
+  keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
+  process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one call at a time however many tests
+  run in parallel; instrumenting the transpiled C made each call under that lock several times slower (`sched`
+  75s, now 33s). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
+  happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
   every package at most half the 120s timeout on a CI runner; the liveness property runs six fixed seeds.
 - **Test-time warning.** `test-shuffle` runs through `scripts/check-test-time.sh`, which prints a GitHub
