@@ -169,8 +169,9 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
 - **Windows in heartbeats.** The quiet stall, the footer recheck every `StallSlice`, the footer hold and
   `BGShellWindow` are counted in heartbeats (`Heartbeat`, 15 s each), not read from the clock: a line is then
   judged by what came before it, never by when the reader happened to wake.
-- **Resume (AW-8).** On Observe's start, the snapshot is the first sample. An idle root with text left in the input
-  box gets `hc keys enter` within `ResumeGrace`, at most `ResumeEnters` times, as in the herdr adapter.
+- **Unsent input (AW-8).** On Observe's start, the snapshot is the first sample; after each input fanin sends, the
+  next heartbeat reads the screen of an idle root. Text left in the input box gets `hc keys enter` up to
+  `UnsentEnters` times, then one `stalled` event with reason `unsent-input`, as in the herdr adapter.
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
   while `ctx` lives, re-opens the stream up to `ReadRetries` times, `ReadRetryInterval` apart. The fresh snapshot
   is compared with the last known root record, so a change made while the stream was down still produces its
@@ -222,8 +223,8 @@ Each error wraps the `*runtime.ExitError` where there is one and names the agent
 | `StallSlices` | 3 | AW-4 |
 | `BGShellWindow` | 20 min | AW-5 |
 | `MaxBGWaits` | 50 slices | AW-3 |
-| `ResumeEnters` | 2 | AW-8 |
-| `ResumeGrace` | 120 s | AW-8 |
+| `UnsentEnters` | 2 Enters per fanin input | AW-8 |
+| `SubmitGrace` | 120 s after an Enter | AW-8 |
 
 ## Config
 

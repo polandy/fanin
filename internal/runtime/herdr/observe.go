@@ -21,8 +21,8 @@ const (
 	DefaultStallSlices       = 3
 	DefaultBGShellWindow     = 20 * time.Minute
 	DefaultMaxBGWaits        = 50
-	DefaultResumeEnters      = 2
-	DefaultResumeGrace       = 120 * time.Second
+	DefaultUnsentEnters      = 2
+	DefaultSubmitGrace       = 120 * time.Second
 	// PaneLines is how much of the pane each probe reads; it is the tail an idle or stalled event carries.
 	PaneLines = 200
 )
@@ -42,19 +42,23 @@ const (
 
 // observation is one Observe's view of a run; only its own goroutine touches it.
 type observation struct {
-	r       *Runtime
-	h       runtime.RunHandle
-	ch      chan<- runtime.RunEvent
-	started time.Time
-	status  string
-	phase   phase
-	since   time.Time
+	r      *Runtime
+	h      runtime.RunHandle
+	ch     chan<- runtime.RunEvent
+	status string
+	phase  phase
+	since  time.Time
 	// waitSince is when the agent last began waiting for input, idle or in a dialog.
 	waitSince time.Time
 	fp        string
 	changed   time.Time
 	dialog    string
-	enters    int
+	// inputs is the input count last seen; pending says fanin's last input is not yet seen sent (AW-8).
+	inputs  int
+	pending bool
+	stuck   bool
+	enters  int
+	entered time.Time
 }
 
 // Observe polls herdr and the pane and streams the run's events until ctx ends, the agent is gone or herdr
@@ -65,7 +69,7 @@ func (r *Runtime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runt
 			runtime.ErrInvalidSpec, h.Agent, h.Pane)
 	}
 	ch := make(chan runtime.RunEvent)
-	o := &observation{r: r, h: h, ch: ch, started: r.clock.Now()}
+	o := &observation{r: r, h: h, ch: ch, pending: true}
 	safego.Go(ctx, r.logger, func(ctx context.Context) {
 		defer close(ch)
 		o.run(ctx)
@@ -172,6 +176,7 @@ func (o *observation) move(ctx context.Context, p phase, text string) bool {
 }
 
 func (o *observation) working(ctx context.Context, text string) {
+	o.inputs, o.pending = o.r.inputCount(o.h), false
 	if o.move(ctx, phaseWorking, text) {
 		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventWorking})
 		return
@@ -194,14 +199,10 @@ func (o *observation) stall(ctx context.Context, text string, window time.Durati
 }
 
 func (o *observation) idle(ctx context.Context, text string) error {
-	now := o.r.clock.Now()
-	if now.Sub(o.started) < o.r.cfg.ResumeGrace && (o.enters > 0 || screen.UnsentInput(text)) {
-		if screen.UnsentInput(text) && o.enters < o.r.cfg.ResumeEnters {
-			o.enters++
-			return o.r.enter(ctx, o.h)
-		}
-		return nil
+	if held, err := o.unsent(ctx, text); held || err != nil {
+		return err
 	}
+	now := o.r.clock.Now()
 	kind := screen.LiveFooter(text)
 	bgHold := o.r.cfg.StallSlice * time.Duration(o.r.cfg.MaxBGWaits)
 	if kind != screen.FooterNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
@@ -217,6 +218,38 @@ func (o *observation) idle(ctx context.Context, text string) error {
 			BGFooter: kind != screen.FooterNone})
 	}
 	return nil
+}
+
+// unsent confirms fanin's last input left the box: Enter on text still in it up to UnsentEnters times, then one
+// unsent-input stall; true while it holds the wait (AW-8).
+func (o *observation) unsent(ctx context.Context, text string) (bool, error) {
+	if n := o.r.inputCount(o.h); n != o.inputs {
+		o.inputs, o.pending, o.stuck, o.enters = n, true, false, 0
+	}
+	if !o.pending {
+		return false, nil
+	}
+	now := o.r.clock.Now()
+	if !screen.UnsentInput(text) {
+		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
+			return true, nil
+		}
+		o.pending = false
+		return false, nil
+	}
+	if o.enters < o.r.cfg.UnsentEnters {
+		o.enters, o.entered = o.enters+1, now
+		err := o.r.enter(ctx, o.h)
+		o.inputs = o.r.inputCount(o.h)
+		return true, err
+	}
+	if !o.stuck {
+		o.stuck = true
+		o.move(ctx, phaseIdle, text)
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
+			LastWords: screen.LastWords(text), Tail: text})
+	}
+	return true, nil
 }
 
 func (o *observation) blocked(ctx context.Context, text string) {
