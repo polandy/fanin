@@ -9,9 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -324,7 +322,7 @@ func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t mod
 	case ended != nil:
 		return s.mergeDone(ctx, j, merged)
 	case started != nil:
-		return s.hookCutOff(ctx, j)
+		return s.hookEnded(ctx, j)
 	case p.PostMergeHook == "":
 		return s.mergeDone(ctx, j, merged)
 	}
@@ -333,38 +331,6 @@ func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t mod
 	}
 	j.resume = resumeHook
 	return s.beginMerge(ctx, j)
-}
-
-// hookCutOff records the hook a stop cut off as failed and tells the owner; its running hold and the stale lock
-// stay (SCENARIOS MG-5). A hold the owner lifted meanwhile ends the task merged.
-func (s *Scheduler) hookCutOff(ctx context.Context, j mergeJob) error {
-	holds, err := s.d.Store.Holds(ctx, j.p.Name)
-	if err != nil {
-		return fmt.Errorf("read the holds of %s: %w", j.p.Name, err)
-	}
-	var id string
-	for _, h := range holds {
-		if h.Reason == hook.RunningReason(j.pr) {
-			id = h.ID
-		}
-	}
-	if id == "" {
-		return s.mergeDone(ctx, j, MergedDetail+j.ref())
-	}
-	failed := &hook.FailedError{Project: j.p.Name, PR: j.pr, HoldID: id, LastLine: HookCutOffLine}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventHookFailed, Project: j.p.Name,
-			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: failed.Error()})
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("record the cut-off hook: %w", err)
-	}
-	_, stopped := hookHold(j.p)
-	detail := hookFailedDetail(j, HookCutOffLine, stopped, id)
-	s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, notify.Note{Project: j.p.Name,
-		TaskID: j.run.TaskID, Text: detail})
-	return s.mergeDone(ctx, j, detail)
 }
 
 // mergedBefore ends a resumed merge whose PR the forge already shows merged: it goes to post_merge, never to RED.

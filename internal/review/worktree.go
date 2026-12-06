@@ -74,3 +74,10 @@ func (r *Reviewer) clearLeftover(ctx context.Context, dir, wt string) error {
 	}
 	return r.git(ctx, dir, nil, "worktree", "prune")
 }
+
+// ClearWorktree removes the worktree a review of PR number cut off by a restart left below the clone dir and prunes
+// git's worktree list; none there runs nothing (SCENARIOS RP-22).
+func ClearWorktree(ctx context.Context, runner runtime.Runner, dir string, number int) error {
+	r := &Reviewer{runner: runner}
+	return r.clearLeftover(ctx, dir, Worktree(dir, number))
+}

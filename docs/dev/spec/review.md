@@ -57,6 +57,12 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 head keeps no review and the gate stays RED `no review for head <sha>`. A push after the review moves the head,
 and the new head has no status until it is reviewed again or carries the review of a base merge (D5).
 
+A run that returns leaves its verdict in `<run dir>/review-<head>.json`, written atomically by the scheduler before
+the loop applies it; the review lease names the file. A fanind stop between the two applies that verdict once at the
+next start. A stop that cut the run off leaves no file: `review.ClearWorktree` removes the worktree with the
+leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
+verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched.md` Activity leases).
+
 ## Low-risk paths skip the run (SCENARIOS OC-17)
 
 `review_skip_paths` in a project file lists path patterns: `dir/**` is everything below `dir`, a pattern without
