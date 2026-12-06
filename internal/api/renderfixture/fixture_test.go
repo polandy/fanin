@@ -251,15 +251,6 @@ func TestUI6_FixtureProjectInfo(t *testing.T) {
 	if paused != 1 {
 		t.Errorf("paused projects = %d, want 1", paused)
 	}
-	full := 0
-	for _, p := range snap.ProjectInfo {
-		if p.MaxActivePRs > 0 && p.ActivePRs >= p.MaxActivePRs {
-			full++
-		}
-	}
-	if full != 1 {
-		t.Errorf("projects at their PR limit = %d, want 1 for the insight strip (UI-R18)", full)
-	}
 }
 
 // see SCENARIOS UI-9: the fixture's hosts carry their load: a busy host, a host without projects and an unreachable

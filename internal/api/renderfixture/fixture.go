@@ -54,10 +54,8 @@ type Project struct {
 	Host        string `json:"host"`
 	Forge       string `json:"forge"`
 	MaxParallel int    `json:"max_parallel"`
-	// MaxActivePRs is the project's PR limit; 0 shows no limit.
-	MaxActivePRs int    `json:"max_active_prs"`
-	Color        string `json:"color"`
-	Paused       bool   `json:"paused"`
+	Color       string `json:"color"`
+	Paused      bool   `json:"paused"`
 }
 
 // Load reads and checks a fixture; unknown fields are an error.
@@ -166,7 +164,7 @@ func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
 	}
 	kind, runtime := f.Kind(project, "")
 	return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: kind, Runtime: runtime,
-		MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, Color: color, ColorSource: source}, nil
+		MaxParallel: p.MaxParallel, Color: color, ColorSource: source}, nil
 }
 
 // placement puts each project_info entry on its host for the host capacity (SCENARIOS UI-9).

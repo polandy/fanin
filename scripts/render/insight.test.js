@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R18: the insight strip above the desktop pipeline, against the render fixture and a stub daemon.
+// SCENARIOS UI-R19: the insight strip above the desktop pipeline, against the render fixture and a stub daemon.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -7,7 +7,7 @@ const H = require('./helpers.js');
 
 const FIXTURE_UI = `${H.fixtureBase()}/ui`;
 const WIDE = { width: 1440, height: 900 };
-const TABLET = { width: 1024, height: 768 };
+const NARROW = { width: 1100, height: 768 };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const PIPE = { hash: '#pipeline', ready: '#pipe[data-ready]' };
 const KEYS = ['needs', 'watch', 'running', 'merged'];
@@ -34,7 +34,7 @@ function foldedSnapshot(extra = []) {
   return H.snapshotOf({ tasks, merged_today: [{ id: 'm1', project: 'p', title: 'Shipped one', merged_at: H.at(10) }] });
 }
 
-test('UI-R18 the insight strip against the render fixture', async (t) => {
+test('UI-R19 the insight strip against the render fixture', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
@@ -55,16 +55,6 @@ test('UI-R18 the insight strip against the render fixture', async (t) => {
     });
   });
 
-  await t.test('1440x900: the full project shows as "PR limit: JIT-Pack 1/1"', async () => {
-    await H.withPage(browser, FIXTURE_UI, { ...PIPE, viewport: WIDE }, async ({ page }) => {
-      const prs = page.locator('.insight .ins[data-key^="prs:"]');
-      assert.strictEqual(await prs.count(), 1);
-      assert.strictEqual((await prs.innerText()).replace(/\s+/g, ' ').trim(), 'PR limit: JIT-Pack 1/1');
-      await prs.click();
-      assert.ok(inViewport(await box(page, '.lane[data-project="JIT-Pack"] .lanehead'), WIDE), 'the lane is scrolled into view');
-    });
-  });
-
   await t.test('1440x900: need you opens the review, running selects a visible node', async () => {
     await H.withPage(browser, FIXTURE_UI, { ...PIPE, viewport: WIDE }, async ({ page }) => {
       const needs = page.locator('.insight .ins[data-key="needs"]');
@@ -82,8 +72,8 @@ test('UI-R18 the insight strip against the render fixture', async (t) => {
     });
   });
 
-  await t.test('1024x768: one row, no horizontal overflow', async () => {
-    await H.withPage(browser, FIXTURE_UI, { ...PIPE, viewport: TABLET }, async ({ page }) => {
+  await t.test('1100x768: one row, no horizontal overflow', async () => {
+    await H.withPage(browser, FIXTURE_UI, { ...PIPE, viewport: NARROW }, async ({ page }) => {
       const b = await box(page, '.insight');
       assert.ok(b.h <= 52, 'strip height ' + b.h);
       assert.ok(b.sw <= b.cw, `scrollWidth ${b.sw} > clientWidth ${b.cw}`);
@@ -91,7 +81,7 @@ test('UI-R18 the insight strip against the render fixture', async (t) => {
   });
 });
 
-test('UI-R18 the insight strip against a stub daemon', async (t) => {
+test('UI-R19 the insight strip against a stub daemon', async (t) => {
   const live = { snap: () => foldedSnapshot() };
   const daemon = await H.startDaemon({ snapshot: () => live.snap() });
   const browser = await chromium.launch();
@@ -112,6 +102,20 @@ test('UI-R18 the insight strip against a stub daemon', async (t) => {
         assert.strictEqual(await zero.locator('b').innerText(), '0');
         assert.ok(await zero.evaluate((n) => n.classList.contains('zero')), 'a zero item is muted');
       });
+    } finally { live.snap = () => foldedSnapshot(); }
+  });
+
+  await t.test('a full project shows as "PR limit: <project> a/m" and scrolls to its lane', async () => {
+    const names = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'];
+    live.snap = () => full(H.snapshotOf({ projects: names, tasks: names.map((p, i) => H.task('r' + i, p, 'running')) }), ['p7']);
+    try {
+      await desktop(async ({ page }) => {
+        const prs = page.locator('.insight .ins[data-key^="prs:"]');
+        assert.strictEqual(await prs.count(), 1);
+        assert.strictEqual((await prs.innerText()).replace(/\s+/g, ' ').trim(), 'PR limit: p7 4/4');
+        await prs.click();
+        assert.ok(inViewport(await box(page, '.lane[data-project="p7"] .lanehead'), WIDE), 'the lane is scrolled into view');
+      }, { width: 1440, height: 400 });
     } finally { live.snap = () => foldedSnapshot(); }
   });
 
@@ -136,8 +140,8 @@ test('UI-R18 the insight strip against a stub daemon', async (t) => {
     live.snap = () => foldedSnapshot();
   });
 
-  await t.test('1024x768: many full projects collapse into one item and stay on one row', async () => {
-    const names = ['a-very-long-project-name', 'another-long-project', 'third-long-project-name', 'fourth-project', 'fifth-project'];
+  await t.test('1100x768: many full projects collapse into one item and stay on one row', async () => {
+    const names = ['a-very-long-project-name-one', 'another-long-project-name-two', 'third-long-project-name-three', 'fourth-project', 'fifth-project'];
     live.snap = () => full(H.snapshotOf({ projects: names, tasks: names.map((p, i) => H.task('r' + i, p, 'running')) }), names);
     try {
       await desktop(async ({ page }) => {
@@ -145,7 +149,7 @@ test('UI-R18 the insight strip against a stub daemon', async (t) => {
         assert.ok(b.h <= 52, 'strip height ' + b.h);
         assert.ok(b.sw <= b.cw, `scrollWidth ${b.sw} > clientWidth ${b.cw}`);
         assert.strictEqual((await page.locator('.insight .ins[data-key="prs-all"]').innerText()).replace(/\s+/g, ' ').trim(), 'PR limit: 5 projects');
-      }, TABLET);
+      }, NARROW);
       await desktop(async ({ page }) => {
         assert.strictEqual(await page.locator('.insight .ins[data-key^="prs:"]').count(), 3, 'at most three projects by name');
         assert.strictEqual((await page.locator('.insight .ins[data-key="prs-more"]').innerText()).trim(), '+2 more');

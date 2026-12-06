@@ -2,7 +2,7 @@ import { nowGroups } from './now.js';
 import { pipeGoTo, prsFull } from './pipeline-view.js';
 import { reviewOpen } from './pipeline-review.js';
 import { el, snap } from './app.js';
-// The insight strip above the desktop pipeline (docs/dev/spec/ui.md "Insight strip", SCENARIOS UI-R18): the numbers of
+// The insight strip above the desktop pipeline (docs/dev/spec/ui.md "Insight strip", SCENARIOS UI-R19): the numbers of
 // the Now tiles from the one nowGroups, plus one item per project at its PR limit.
 
 const INSIGHT_PRS_MAX = 3;

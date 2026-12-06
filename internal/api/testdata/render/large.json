@@ -34,8 +34,7 @@
    "name": "lumen",
    "host": "nuc",
    "forge": "github",
-   "max_parallel": 2,
-   "max_active_prs": 1
+   "max_parallel": 2
   },
   {
    "name": "quill",
@@ -2092,8 +2091,8 @@
    "After": [],
    "OwnerModel": "sonnet",
    "Revision": 3,
-   "PR": 18,
-   "Branch": "perf/trim-bundle",
+   "PR": 0,
+   "Branch": "",
    "CreatedAt": "2026-11-27T04:42:00.000Z",
    "UpdatedAt": "2026-11-28T11:30:00.000Z"
   },
@@ -2564,42 +2563,7 @@
    "UpdatedAt": "2026-11-28T03:50:00.000Z"
   }
  ],
- "runs": [
-  {
-   "ID": "lu-gate-122-r1",
-   "TaskID": "lu-gate-122",
-   "Number": 1,
-   "Slot": 1,
-   "Branch": "perf/trim-bundle",
-   "State": "succeeded",
-   "Budget": {
-    "FixRounds": 0,
-    "Stalls": 0,
-    "ReviewNudges": 0,
-    "InputTokens": 0,
-    "OutputTokens": 0,
-    "TotalTokens": 0,
-    "ContextPct": 0
-   },
-   "Result": {
-    "Kind": "done_pr",
-    "PR": 18,
-    "Branch": "",
-    "Issue": 0,
-    "IssueURL": "",
-    "Text": ""
-   },
-   "StartedAt": "2026-11-27T09:00:00Z",
-   "EndedAt": "2026-11-27T10:00:00Z",
-   "Worker": {
-    "Host": "nuc",
-    "Agent": "lu-gate-122-r1",
-    "Workspace": "w1",
-    "Tab": "t1",
-    "Pane": "p1"
-   }
-  }
- ],
+ "runs": [],
  "questions": [],
  "holds": [],
  "locks": [],
