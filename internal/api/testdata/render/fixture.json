@@ -820,5 +820,2785 @@
    "name": "spare",
    "workers": []
   }
- ]
+ ],
+ "stats": {
+  "Tasks": [
+   {
+    "TaskID": "fani-stat-0-0",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T10:48:00Z",
+    "FirstStartedAt": "2026-11-28T11:18:00Z",
+    "FirstGatingAt": "2026-11-28T11:34:48Z",
+    "FinishedAt": "2026-11-28T11:42:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-1",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T08:17:06Z",
+    "FirstStartedAt": "2026-11-28T08:47:06Z",
+    "FirstGatingAt": "2026-11-28T10:08:34Z",
+    "FinishedAt": "2026-11-28T10:43:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-2",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-28T08:11:24Z",
+    "FirstStartedAt": "2026-11-28T08:41:24Z",
+    "FirstGatingAt": "2026-11-28T09:25:55Z",
+    "FinishedAt": "2026-11-28T09:45:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-3",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T05:40:30Z",
+    "FirstStartedAt": "2026-11-28T06:10:30Z",
+    "FirstGatingAt": "2026-11-28T07:59:42Z",
+    "FinishedAt": "2026-11-28T08:46:30Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-0-4",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-28T05:34:48Z",
+    "FirstStartedAt": "2026-11-28T06:04:48Z",
+    "FirstGatingAt": "2026-11-28T07:17:02Z",
+    "FinishedAt": "2026-11-28T07:48:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-5",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-28T05:29:06Z",
+    "FirstStartedAt": "2026-11-28T05:59:06Z",
+    "FirstGatingAt": "2026-11-28T06:34:22Z",
+    "FinishedAt": "2026-11-28T06:49:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-6",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-28T02:58:12Z",
+    "FirstStartedAt": "2026-11-28T03:28:12Z",
+    "FirstGatingAt": "2026-11-28T05:08:09Z",
+    "FinishedAt": "2026-11-28T05:51:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-7",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T02:52:30Z",
+    "FirstStartedAt": "2026-11-28T03:22:30Z",
+    "FirstGatingAt": "2026-11-28T04:25:30Z",
+    "FinishedAt": "2026-11-28T04:52:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-8",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T02:46:48Z",
+    "FirstStartedAt": "2026-11-28T03:16:48Z",
+    "FirstGatingAt": "2026-11-28T03:42:50Z",
+    "FinishedAt": "2026-11-28T03:54:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-9",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T00:15:54Z",
+    "FirstStartedAt": "2026-11-28T00:45:54Z",
+    "FirstGatingAt": "2026-11-28T02:16:37Z",
+    "FinishedAt": "2026-11-28T02:55:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-10",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-28T00:10:12Z",
+    "FirstStartedAt": "2026-11-28T00:40:12Z",
+    "FirstGatingAt": "2026-11-28T01:33:57Z",
+    "FinishedAt": "2026-11-28T01:57:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-11",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-28T00:04:30Z",
+    "FirstStartedAt": "2026-11-28T00:34:30Z",
+    "FirstGatingAt": "2026-11-28T00:51:18Z",
+    "FinishedAt": "2026-11-28T00:58:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-0-12",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-27T21:33:36Z",
+    "FirstStartedAt": "2026-11-27T22:03:36Z",
+    "FirstGatingAt": "2026-11-27T23:25:04Z",
+    "FinishedAt": "2026-11-28T00:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-13",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T21:27:54Z",
+    "FirstStartedAt": "2026-11-27T21:57:54Z",
+    "FirstGatingAt": "2026-11-27T22:42:25Z",
+    "FinishedAt": "2026-11-27T23:01:30Z",
+    "Outcome": "merged",
+    "Runs": 3,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-14",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T18:57:00Z",
+    "FirstStartedAt": "2026-11-27T19:27:00Z",
+    "FirstGatingAt": "2026-11-27T21:16:12Z",
+    "FinishedAt": "2026-11-27T22:03:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-15",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T18:51:18Z",
+    "FirstStartedAt": "2026-11-27T19:21:18Z",
+    "FirstGatingAt": "2026-11-27T20:33:32Z",
+    "FinishedAt": "2026-11-27T21:04:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-16",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T18:45:36Z",
+    "FirstStartedAt": "2026-11-27T19:15:36Z",
+    "FirstGatingAt": "2026-11-27T19:50:52Z",
+    "FinishedAt": "2026-11-27T20:06:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-17",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T16:14:42Z",
+    "FirstStartedAt": "2026-11-27T16:44:42Z",
+    "FirstGatingAt": "2026-11-27T18:24:39Z",
+    "FinishedAt": "2026-11-27T19:07:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-18",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T16:09:00Z",
+    "FirstStartedAt": "2026-11-27T16:39:00Z",
+    "FirstGatingAt": "2026-11-27T17:42:00Z",
+    "FinishedAt": "2026-11-27T18:09:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-19",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T16:03:18Z",
+    "FirstStartedAt": "2026-11-27T16:33:18Z",
+    "FirstGatingAt": "2026-11-27T16:59:20Z",
+    "FinishedAt": "2026-11-27T17:10:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-0-20",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-27T13:32:24Z",
+    "FirstStartedAt": "2026-11-27T14:02:24Z",
+    "FirstGatingAt": "2026-11-27T15:33:07Z",
+    "FinishedAt": "2026-11-27T16:12:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-21",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T13:26:42Z",
+    "FirstStartedAt": "2026-11-27T13:56:42Z",
+    "FirstGatingAt": "2026-11-27T14:50:27Z",
+    "FinishedAt": "2026-11-27T15:13:30Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-0-22",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T13:21:00Z",
+    "FirstStartedAt": "2026-11-27T13:51:00Z",
+    "FirstGatingAt": "2026-11-27T14:07:48Z",
+    "FinishedAt": "2026-11-27T14:15:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-0-23",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T10:50:06Z",
+    "FirstStartedAt": "2026-11-27T11:20:06Z",
+    "FirstGatingAt": "2026-11-27T12:41:34Z",
+    "FinishedAt": "2026-11-27T13:16:30Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-0",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T10:08:24Z",
+    "FirstStartedAt": "2026-11-27T10:38:24Z",
+    "FirstGatingAt": "2026-11-27T11:22:55Z",
+    "FinishedAt": "2026-11-27T11:42:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-1",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T07:32:10Z",
+    "FirstStartedAt": "2026-11-27T08:02:10Z",
+    "FirstGatingAt": "2026-11-27T09:51:22Z",
+    "FinishedAt": "2026-11-27T10:38:10Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-2",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T07:21:09Z",
+    "FirstStartedAt": "2026-11-27T07:51:09Z",
+    "FirstGatingAt": "2026-11-27T09:03:24Z",
+    "FinishedAt": "2026-11-27T09:34:21Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-1-3",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-27T07:10:08Z",
+    "FirstStartedAt": "2026-11-27T07:40:08Z",
+    "FirstGatingAt": "2026-11-27T08:15:25Z",
+    "FinishedAt": "2026-11-27T08:30:32Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-1-4",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-27T04:33:55Z",
+    "FirstStartedAt": "2026-11-27T05:03:55Z",
+    "FirstGatingAt": "2026-11-27T06:43:53Z",
+    "FinishedAt": "2026-11-27T07:26:43Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-5",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T04:22:54Z",
+    "FirstStartedAt": "2026-11-27T04:52:54Z",
+    "FirstGatingAt": "2026-11-27T05:55:54Z",
+    "FinishedAt": "2026-11-27T06:22:54Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-6",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T04:11:53Z",
+    "FirstStartedAt": "2026-11-27T04:41:53Z",
+    "FirstGatingAt": "2026-11-27T05:07:55Z",
+    "FinishedAt": "2026-11-27T05:19:05Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-7",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T01:35:40Z",
+    "FirstStartedAt": "2026-11-27T02:05:40Z",
+    "FirstGatingAt": "2026-11-27T03:36:23Z",
+    "FinishedAt": "2026-11-27T04:15:16Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-8",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-27T01:24:39Z",
+    "FirstStartedAt": "2026-11-27T01:54:39Z",
+    "FirstGatingAt": "2026-11-27T02:48:24Z",
+    "FinishedAt": "2026-11-27T03:11:27Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-9",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-27T01:13:38Z",
+    "FirstStartedAt": "2026-11-27T01:43:38Z",
+    "FirstGatingAt": "2026-11-27T02:00:26Z",
+    "FinishedAt": "2026-11-27T02:07:38Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-10",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-26T22:37:25Z",
+    "FirstStartedAt": "2026-11-26T23:07:25Z",
+    "FirstGatingAt": "2026-11-27T00:28:53Z",
+    "FinishedAt": "2026-11-27T01:03:49Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-1-11",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-26T22:26:24Z",
+    "FirstStartedAt": "2026-11-26T22:56:24Z",
+    "FirstGatingAt": "2026-11-26T23:40:55Z",
+    "FinishedAt": "2026-11-27T00:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-1-12",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-26T19:50:10Z",
+    "FirstStartedAt": "2026-11-26T20:20:10Z",
+    "FirstGatingAt": "2026-11-26T22:09:22Z",
+    "FinishedAt": "2026-11-26T22:56:10Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-13",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-26T19:39:09Z",
+    "FirstStartedAt": "2026-11-26T20:09:09Z",
+    "FirstGatingAt": "2026-11-26T21:21:24Z",
+    "FinishedAt": "2026-11-26T21:52:21Z",
+    "Outcome": "merged",
+    "Runs": 3,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-14",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-26T19:28:08Z",
+    "FirstStartedAt": "2026-11-26T19:58:08Z",
+    "FirstGatingAt": "2026-11-26T20:33:25Z",
+    "FinishedAt": "2026-11-26T20:48:32Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-15",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-26T16:51:55Z",
+    "FirstStartedAt": "2026-11-26T17:21:55Z",
+    "FirstGatingAt": "2026-11-26T19:01:53Z",
+    "FinishedAt": "2026-11-26T19:44:43Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-16",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-26T16:40:54Z",
+    "FirstStartedAt": "2026-11-26T17:10:54Z",
+    "FirstGatingAt": "2026-11-26T18:13:54Z",
+    "FinishedAt": "2026-11-26T18:40:54Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-17",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-26T16:29:53Z",
+    "FirstStartedAt": "2026-11-26T16:59:53Z",
+    "FirstGatingAt": "2026-11-26T17:25:55Z",
+    "FinishedAt": "2026-11-26T17:37:05Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-1-18",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-26T13:53:40Z",
+    "FirstStartedAt": "2026-11-26T14:23:40Z",
+    "FirstGatingAt": "2026-11-26T15:54:23Z",
+    "FinishedAt": "2026-11-26T16:33:16Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-1-19",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-26T13:42:39Z",
+    "FirstStartedAt": "2026-11-26T14:12:39Z",
+    "FirstGatingAt": "2026-11-26T15:06:24Z",
+    "FinishedAt": "2026-11-26T15:29:27Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-1-20",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-26T13:31:38Z",
+    "FirstStartedAt": "2026-11-26T14:01:38Z",
+    "FirstGatingAt": "2026-11-26T14:18:26Z",
+    "FinishedAt": "2026-11-26T14:25:38Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-1-21",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-26T10:55:25Z",
+    "FirstStartedAt": "2026-11-26T11:25:25Z",
+    "FirstGatingAt": "2026-11-26T12:46:53Z",
+    "FinishedAt": "2026-11-26T13:21:49Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-0",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-26T08:46:48Z",
+    "FirstStartedAt": "2026-11-26T09:16:48Z",
+    "FirstGatingAt": "2026-11-26T10:29:02Z",
+    "FinishedAt": "2026-11-26T11:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-1",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-25T12:19:36Z",
+    "FirstStartedAt": "2026-11-25T12:49:36Z",
+    "FirstGatingAt": "2026-11-25T13:24:52Z",
+    "FinishedAt": "2026-11-25T13:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-2-2",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-24T13:27:12Z",
+    "FirstStartedAt": "2026-11-24T13:57:12Z",
+    "FirstGatingAt": "2026-11-24T15:37:09Z",
+    "FinishedAt": "2026-11-24T16:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-2-3",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-23T17:00:00Z",
+    "FirstStartedAt": "2026-11-23T17:30:00Z",
+    "FirstGatingAt": "2026-11-23T18:33:00Z",
+    "FinishedAt": "2026-11-23T19:00:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-4",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-22T20:32:48Z",
+    "FirstStartedAt": "2026-11-22T21:02:48Z",
+    "FirstGatingAt": "2026-11-22T21:28:50Z",
+    "FinishedAt": "2026-11-22T21:40:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-5",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-21T21:40:24Z",
+    "FirstStartedAt": "2026-11-21T22:10:24Z",
+    "FirstGatingAt": "2026-11-21T23:41:07Z",
+    "FinishedAt": "2026-11-22T00:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-6",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-21T01:13:12Z",
+    "FirstStartedAt": "2026-11-21T01:43:12Z",
+    "FirstGatingAt": "2026-11-21T02:36:57Z",
+    "FinishedAt": "2026-11-21T03:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-7",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-20T04:46:00Z",
+    "FirstStartedAt": "2026-11-20T05:16:00Z",
+    "FirstGatingAt": "2026-11-20T05:32:48Z",
+    "FinishedAt": "2026-11-20T05:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-8",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-19T05:53:36Z",
+    "FirstStartedAt": "2026-11-19T06:23:36Z",
+    "FirstGatingAt": "2026-11-19T07:45:04Z",
+    "FinishedAt": "2026-11-19T08:20:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-9",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-18T09:26:24Z",
+    "FirstStartedAt": "2026-11-18T09:56:24Z",
+    "FirstGatingAt": "2026-11-18T10:40:55Z",
+    "FinishedAt": "2026-11-18T11:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-2-10",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-17T10:34:00Z",
+    "FirstStartedAt": "2026-11-17T11:04:00Z",
+    "FirstGatingAt": "2026-11-17T12:53:12Z",
+    "FinishedAt": "2026-11-17T13:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-2-11",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-16T14:06:48Z",
+    "FirstStartedAt": "2026-11-16T14:36:48Z",
+    "FirstGatingAt": "2026-11-16T15:49:02Z",
+    "FinishedAt": "2026-11-16T16:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-12",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-15T17:39:36Z",
+    "FirstStartedAt": "2026-11-15T18:09:36Z",
+    "FirstGatingAt": "2026-11-15T18:44:52Z",
+    "FinishedAt": "2026-11-15T19:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-13",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-14T18:47:12Z",
+    "FirstStartedAt": "2026-11-14T19:17:12Z",
+    "FirstGatingAt": "2026-11-14T20:57:09Z",
+    "FinishedAt": "2026-11-14T21:40:00Z",
+    "Outcome": "merged",
+    "Runs": 3,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-14",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-13T22:20:00Z",
+    "FirstStartedAt": "2026-11-13T22:50:00Z",
+    "FirstGatingAt": "2026-11-13T23:53:00Z",
+    "FinishedAt": "2026-11-14T00:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-15",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-13T01:52:48Z",
+    "FirstStartedAt": "2026-11-13T02:22:48Z",
+    "FirstGatingAt": "2026-11-13T02:48:50Z",
+    "FinishedAt": "2026-11-13T03:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-16",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-12T03:00:24Z",
+    "FirstStartedAt": "2026-11-12T03:30:24Z",
+    "FirstGatingAt": "2026-11-12T05:01:07Z",
+    "FinishedAt": "2026-11-12T05:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-17",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-11T06:33:12Z",
+    "FirstStartedAt": "2026-11-11T07:03:12Z",
+    "FirstGatingAt": "2026-11-11T07:56:57Z",
+    "FinishedAt": "2026-11-11T08:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-2-18",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-10T10:06:00Z",
+    "FirstStartedAt": "2026-11-10T10:36:00Z",
+    "FirstGatingAt": "2026-11-10T10:52:48Z",
+    "FinishedAt": "2026-11-10T11:00:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-2-19",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-09T11:13:36Z",
+    "FirstStartedAt": "2026-11-09T11:43:36Z",
+    "FirstGatingAt": "2026-11-09T13:05:04Z",
+    "FinishedAt": "2026-11-09T13:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-20",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-08T14:46:24Z",
+    "FirstStartedAt": "2026-11-08T15:16:24Z",
+    "FirstGatingAt": "2026-11-08T16:00:55Z",
+    "FinishedAt": "2026-11-08T16:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 1020000,
+    "USDEq": 2.5,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-21",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-07T15:54:00Z",
+    "FirstStartedAt": "2026-11-07T16:24:00Z",
+    "FirstGatingAt": "2026-11-07T18:13:12Z",
+    "FinishedAt": "2026-11-07T19:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1650000,
+    "USDEq": 4.04,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-22",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-06T19:26:48Z",
+    "FirstStartedAt": "2026-11-06T19:56:48Z",
+    "FirstGatingAt": "2026-11-06T21:09:02Z",
+    "FinishedAt": "2026-11-06T21:40:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2280000,
+    "USDEq": 5.59,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-23",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-05T22:59:36Z",
+    "FirstStartedAt": "2026-11-05T23:29:36Z",
+    "FirstGatingAt": "2026-11-06T00:04:52Z",
+    "FinishedAt": "2026-11-06T00:20:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 810000,
+    "USDEq": 1.98,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-24",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-05T00:07:12Z",
+    "FirstStartedAt": "2026-11-05T00:37:12Z",
+    "FirstGatingAt": "2026-11-05T02:17:09Z",
+    "FinishedAt": "2026-11-05T03:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1440000,
+    "USDEq": 3.53,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-25",
+    "Project": "fanin",
+    "CreatedAt": "2026-11-04T03:40:00Z",
+    "FirstStartedAt": "2026-11-04T04:10:00Z",
+    "FirstGatingAt": "2026-11-04T05:13:00Z",
+    "FinishedAt": "2026-11-04T05:40:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 2070000,
+    "USDEq": 5.07,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "nixo-stat-2-26",
+    "Project": "nixos-server",
+    "CreatedAt": "2026-11-03T07:12:48Z",
+    "FirstStartedAt": "2026-11-03T07:42:48Z",
+    "FirstGatingAt": "2026-11-03T08:08:50Z",
+    "FinishedAt": "2026-11-03T08:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 1,
+    "BillableTokens": 600000,
+    "USDEq": 1.47,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "jit--stat-2-27",
+    "Project": "JIT-Pack",
+    "CreatedAt": "2026-11-02T08:20:24Z",
+    "FirstStartedAt": "2026-11-02T08:50:24Z",
+    "FirstGatingAt": "2026-11-02T10:21:07Z",
+    "FinishedAt": "2026-11-02T11:00:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 1230000,
+    "USDEq": 3.01,
+    "ZeroTouch": true,
+    "Version": 3
+   },
+   {
+    "TaskID": "hone-stat-2-28",
+    "Project": "honeycomb",
+    "CreatedAt": "2026-11-01T11:53:12Z",
+    "FirstStartedAt": "2026-11-01T12:23:12Z",
+    "FirstGatingAt": "2026-11-01T13:16:57Z",
+    "FinishedAt": "2026-11-01T13:40:00Z",
+    "Outcome": "merged",
+    "Runs": 2,
+    "Reviews": 2,
+    "FirstReview": "not_ready",
+    "RedGates": 0,
+    "BillableTokens": 1860000,
+    "USDEq": 4.56,
+    "ZeroTouch": false,
+    "Version": 3
+   },
+   {
+    "TaskID": "fani-stat-2-29",
+    "Project": "fanin",
+    "CreatedAt": "2026-10-31T15:26:00Z",
+    "FirstStartedAt": "2026-10-31T15:56:00Z",
+    "FirstGatingAt": "2026-10-31T16:12:48Z",
+    "FinishedAt": "2026-10-31T16:20:00Z",
+    "Outcome": "merged",
+    "Runs": 1,
+    "Reviews": 1,
+    "FirstReview": "ready",
+    "RedGates": 0,
+    "BillableTokens": 2490000,
+    "USDEq": 6.1,
+    "ZeroTouch": true,
+    "Version": 3
+   }
+  ],
+  "Tokens": [
+   {
+    "TaskID": "fani-stat-0-0",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-28T11:30:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "fani-stat-0-1",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-28T10:31:30Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "hone-stat-0-2",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-28T09:33:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-0-3",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-28T08:34:30Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "nixo-stat-0-4",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-28T07:36:00Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "hone-stat-0-5",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-28T06:37:30Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "hone-stat-0-6",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-28T05:39:00Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "fani-stat-0-7",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-28T04:40:30Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "fani-stat-0-8",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-28T03:42:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-0-9",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-28T02:43:30Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "hone-stat-0-10",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-28T01:45:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "fani-stat-0-11",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-28T00:46:30Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "nixo-stat-0-12",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-27T23:48:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "hone-stat-0-13",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-27T22:49:30Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "hone-stat-0-14",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-27T21:51:00Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "fani-stat-0-15",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-27T20:52:30Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "fani-stat-0-16",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T19:54:00Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "fani-stat-0-17",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-27T18:55:30Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "hone-stat-0-18",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-27T17:57:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-0-19",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-27T16:58:30Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "nixo-stat-0-20",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-27T16:00:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "hone-stat-0-21",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-27T15:01:30Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "hone-stat-0-22",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-27T14:03:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-0-23",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-27T13:04:30Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "fani-stat-1-0",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T11:30:00Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "hone-stat-1-1",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-27T10:26:10Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-1-2",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T09:22:21Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "nixo-stat-1-3",
+    "Project": "nixos-server",
+    "Model": "sonnet",
+    "At": "2026-11-27T08:18:32Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "jit--stat-1-4",
+    "Project": "JIT-Pack",
+    "Model": "opus",
+    "At": "2026-11-27T07:14:43Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "hone-stat-1-5",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-27T06:10:54Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-1-6",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T05:07:05Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "fani-stat-1-7",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-27T04:03:16Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "fani-stat-1-8",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T02:59:27Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "hone-stat-1-9",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-27T01:55:38Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "fani-stat-1-10",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-27T00:51:49Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "nixo-stat-1-11",
+    "Project": "nixos-server",
+    "Model": "sonnet",
+    "At": "2026-11-26T23:48:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "jit--stat-1-12",
+    "Project": "JIT-Pack",
+    "Model": "opus",
+    "At": "2026-11-26T22:44:10Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "hone-stat-1-13",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-26T21:40:21Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "fani-stat-1-14",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-26T20:36:32Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "fani-stat-1-15",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-26T19:32:43Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-1-16",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-26T18:28:54Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "hone-stat-1-17",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-26T17:25:05Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "fani-stat-1-18",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-26T16:21:16Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "nixo-stat-1-19",
+    "Project": "nixos-server",
+    "Model": "sonnet",
+    "At": "2026-11-26T15:17:27Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "jit--stat-1-20",
+    "Project": "JIT-Pack",
+    "Model": "opus",
+    "At": "2026-11-26T14:13:38Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "hone-stat-1-21",
+    "Project": "honeycomb",
+    "Model": "sonnet",
+    "At": "2026-11-26T13:09:49Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "hone-stat-2-0",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-26T10:48:00Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "fani-stat-2-1",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-25T13:28:00Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "nixo-stat-2-2",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-24T16:08:00Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "jit--stat-2-3",
+    "Project": "JIT-Pack",
+    "Model": "sonnet",
+    "At": "2026-11-23T18:48:00Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "hone-stat-2-4",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-22T21:28:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-2-5",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-22T00:08:00Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "fani-stat-2-6",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-21T02:48:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "fani-stat-2-7",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-20T05:28:00Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "hone-stat-2-8",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-19T08:08:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-2-9",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-18T10:48:00Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "nixo-stat-2-10",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-17T13:28:00Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "jit--stat-2-11",
+    "Project": "JIT-Pack",
+    "Model": "sonnet",
+    "At": "2026-11-16T16:08:00Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "hone-stat-2-12",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-15T18:48:00Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "fani-stat-2-13",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-14T21:28:00Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "fani-stat-2-14",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-14T00:08:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-2-15",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-13T02:48:00Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "hone-stat-2-16",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-12T05:28:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "fani-stat-2-17",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-11T08:08:00Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "nixo-stat-2-18",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-10T10:48:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "jit--stat-2-19",
+    "Project": "JIT-Pack",
+    "Model": "sonnet",
+    "At": "2026-11-09T13:28:00Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   },
+   {
+    "TaskID": "hone-stat-2-20",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-08T16:08:00Z",
+    "Billable": 1020000,
+    "USD": 2.5
+   },
+   {
+    "TaskID": "fani-stat-2-21",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-07T18:48:00Z",
+    "Billable": 1650000,
+    "USD": 4.04
+   },
+   {
+    "TaskID": "fani-stat-2-22",
+    "Project": "fanin",
+    "Model": "opus",
+    "At": "2026-11-06T21:28:00Z",
+    "Billable": 2280000,
+    "USD": 5.59
+   },
+   {
+    "TaskID": "fani-stat-2-23",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-06T00:08:00Z",
+    "Billable": 810000,
+    "USD": 1.98
+   },
+   {
+    "TaskID": "hone-stat-2-24",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-05T02:48:00Z",
+    "Billable": 1440000,
+    "USD": 3.53
+   },
+   {
+    "TaskID": "fani-stat-2-25",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-11-04T05:28:00Z",
+    "Billable": 2070000,
+    "USD": 5.07
+   },
+   {
+    "TaskID": "nixo-stat-2-26",
+    "Project": "nixos-server",
+    "Model": "opus",
+    "At": "2026-11-03T08:08:00Z",
+    "Billable": 600000,
+    "USD": 1.47
+   },
+   {
+    "TaskID": "jit--stat-2-27",
+    "Project": "JIT-Pack",
+    "Model": "sonnet",
+    "At": "2026-11-02T10:48:00Z",
+    "Billable": 1230000,
+    "USD": 3.01
+   },
+   {
+    "TaskID": "hone-stat-2-28",
+    "Project": "honeycomb",
+    "Model": "opus",
+    "At": "2026-11-01T13:28:00Z",
+    "Billable": 1860000,
+    "USD": 4.56
+   },
+   {
+    "TaskID": "fani-stat-2-29",
+    "Project": "fanin",
+    "Model": "sonnet",
+    "At": "2026-10-31T16:08:00Z",
+    "Billable": 2490000,
+    "USD": 6.1
+   }
+  ],
+  "CI": [
+   {
+    "TaskID": "fani-stat-0-0",
+    "Project": "fanin",
+    "At": "2026-11-28T11:36:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-1",
+    "Project": "fanin",
+    "At": "2026-11-28T10:37:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-2",
+    "Project": "honeycomb",
+    "At": "2026-11-28T09:39:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "hone-stat-0-2",
+    "Project": "honeycomb",
+    "At": "2026-11-28T09:33:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-3",
+    "Project": "fanin",
+    "At": "2026-11-28T08:40:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-0-4",
+    "Project": "nixos-server",
+    "At": "2026-11-28T07:42:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-5",
+    "Project": "honeycomb",
+    "At": "2026-11-28T06:43:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-6",
+    "Project": "honeycomb",
+    "At": "2026-11-28T05:45:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-7",
+    "Project": "fanin",
+    "At": "2026-11-28T04:46:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-8",
+    "Project": "fanin",
+    "At": "2026-11-28T03:48:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "fani-stat-0-8",
+    "Project": "fanin",
+    "At": "2026-11-28T03:42:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-9",
+    "Project": "fanin",
+    "At": "2026-11-28T02:49:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-10",
+    "Project": "honeycomb",
+    "At": "2026-11-28T01:51:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-11",
+    "Project": "fanin",
+    "At": "2026-11-28T00:52:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-0-12",
+    "Project": "nixos-server",
+    "At": "2026-11-27T23:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-13",
+    "Project": "honeycomb",
+    "At": "2026-11-27T22:55:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-14",
+    "Project": "honeycomb",
+    "At": "2026-11-27T21:57:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "hone-stat-0-14",
+    "Project": "honeycomb",
+    "At": "2026-11-27T21:51:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-15",
+    "Project": "fanin",
+    "At": "2026-11-27T20:58:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-16",
+    "Project": "fanin",
+    "At": "2026-11-27T20:00:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-17",
+    "Project": "fanin",
+    "At": "2026-11-27T19:01:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-18",
+    "Project": "honeycomb",
+    "At": "2026-11-27T18:03:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-19",
+    "Project": "fanin",
+    "At": "2026-11-27T17:04:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-0-20",
+    "Project": "nixos-server",
+    "At": "2026-11-27T16:06:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "nixo-stat-0-20",
+    "Project": "nixos-server",
+    "At": "2026-11-27T16:00:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-21",
+    "Project": "honeycomb",
+    "At": "2026-11-27T15:07:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-0-22",
+    "Project": "honeycomb",
+    "At": "2026-11-27T14:09:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-0-23",
+    "Project": "fanin",
+    "At": "2026-11-27T13:10:30Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-0",
+    "Project": "fanin",
+    "At": "2026-11-27T11:36:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-1",
+    "Project": "honeycomb",
+    "At": "2026-11-27T10:32:10Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-2",
+    "Project": "fanin",
+    "At": "2026-11-27T09:28:21Z",
+    "Red": true
+   },
+   {
+    "TaskID": "fani-stat-1-2",
+    "Project": "fanin",
+    "At": "2026-11-27T09:22:21Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-1-3",
+    "Project": "nixos-server",
+    "At": "2026-11-27T08:24:32Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-1-4",
+    "Project": "JIT-Pack",
+    "At": "2026-11-27T07:20:43Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-5",
+    "Project": "honeycomb",
+    "At": "2026-11-27T06:16:54Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-6",
+    "Project": "fanin",
+    "At": "2026-11-27T05:13:05Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-7",
+    "Project": "fanin",
+    "At": "2026-11-27T04:09:16Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-8",
+    "Project": "fanin",
+    "At": "2026-11-27T03:05:27Z",
+    "Red": true
+   },
+   {
+    "TaskID": "fani-stat-1-8",
+    "Project": "fanin",
+    "At": "2026-11-27T02:59:27Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-9",
+    "Project": "honeycomb",
+    "At": "2026-11-27T02:01:38Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-10",
+    "Project": "fanin",
+    "At": "2026-11-27T00:57:49Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-1-11",
+    "Project": "nixos-server",
+    "At": "2026-11-26T23:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-1-12",
+    "Project": "JIT-Pack",
+    "At": "2026-11-26T22:50:10Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-13",
+    "Project": "honeycomb",
+    "At": "2026-11-26T21:46:21Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-14",
+    "Project": "fanin",
+    "At": "2026-11-26T20:42:32Z",
+    "Red": true
+   },
+   {
+    "TaskID": "fani-stat-1-14",
+    "Project": "fanin",
+    "At": "2026-11-26T20:36:32Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-15",
+    "Project": "fanin",
+    "At": "2026-11-26T19:38:43Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-16",
+    "Project": "fanin",
+    "At": "2026-11-26T18:34:54Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-17",
+    "Project": "honeycomb",
+    "At": "2026-11-26T17:31:05Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-1-18",
+    "Project": "fanin",
+    "At": "2026-11-26T16:27:16Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-1-19",
+    "Project": "nixos-server",
+    "At": "2026-11-26T15:23:27Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-1-20",
+    "Project": "JIT-Pack",
+    "At": "2026-11-26T14:19:38Z",
+    "Red": true
+   },
+   {
+    "TaskID": "jit--stat-1-20",
+    "Project": "JIT-Pack",
+    "At": "2026-11-26T14:13:38Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-1-21",
+    "Project": "honeycomb",
+    "At": "2026-11-26T13:15:49Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-0",
+    "Project": "honeycomb",
+    "At": "2026-11-26T10:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-1",
+    "Project": "fanin",
+    "At": "2026-11-25T13:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-2-2",
+    "Project": "nixos-server",
+    "At": "2026-11-24T16:14:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "nixo-stat-2-2",
+    "Project": "nixos-server",
+    "At": "2026-11-24T16:08:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-2-3",
+    "Project": "JIT-Pack",
+    "At": "2026-11-23T18:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-4",
+    "Project": "honeycomb",
+    "At": "2026-11-22T21:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-5",
+    "Project": "fanin",
+    "At": "2026-11-22T00:14:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-6",
+    "Project": "fanin",
+    "At": "2026-11-21T02:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-7",
+    "Project": "fanin",
+    "At": "2026-11-20T05:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-8",
+    "Project": "honeycomb",
+    "At": "2026-11-19T08:14:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "hone-stat-2-8",
+    "Project": "honeycomb",
+    "At": "2026-11-19T08:08:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-9",
+    "Project": "fanin",
+    "At": "2026-11-18T10:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-2-10",
+    "Project": "nixos-server",
+    "At": "2026-11-17T13:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-2-11",
+    "Project": "JIT-Pack",
+    "At": "2026-11-16T16:14:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-12",
+    "Project": "honeycomb",
+    "At": "2026-11-15T18:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-13",
+    "Project": "fanin",
+    "At": "2026-11-14T21:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-14",
+    "Project": "fanin",
+    "At": "2026-11-14T00:14:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "fani-stat-2-14",
+    "Project": "fanin",
+    "At": "2026-11-14T00:08:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-15",
+    "Project": "fanin",
+    "At": "2026-11-13T02:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-16",
+    "Project": "honeycomb",
+    "At": "2026-11-12T05:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-17",
+    "Project": "fanin",
+    "At": "2026-11-11T08:14:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-2-18",
+    "Project": "nixos-server",
+    "At": "2026-11-10T10:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-2-19",
+    "Project": "JIT-Pack",
+    "At": "2026-11-09T13:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-20",
+    "Project": "honeycomb",
+    "At": "2026-11-08T16:14:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "hone-stat-2-20",
+    "Project": "honeycomb",
+    "At": "2026-11-08T16:08:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-21",
+    "Project": "fanin",
+    "At": "2026-11-07T18:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-22",
+    "Project": "fanin",
+    "At": "2026-11-06T21:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-23",
+    "Project": "fanin",
+    "At": "2026-11-06T00:14:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-24",
+    "Project": "honeycomb",
+    "At": "2026-11-05T02:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-25",
+    "Project": "fanin",
+    "At": "2026-11-04T05:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "nixo-stat-2-26",
+    "Project": "nixos-server",
+    "At": "2026-11-03T08:14:00Z",
+    "Red": true
+   },
+   {
+    "TaskID": "nixo-stat-2-26",
+    "Project": "nixos-server",
+    "At": "2026-11-03T08:08:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "jit--stat-2-27",
+    "Project": "JIT-Pack",
+    "At": "2026-11-02T10:54:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "hone-stat-2-28",
+    "Project": "honeycomb",
+    "At": "2026-11-01T13:34:00Z",
+    "Red": false
+   },
+   {
+    "TaskID": "fani-stat-2-29",
+    "Project": "fanin",
+    "At": "2026-10-31T16:14:00Z",
+    "Red": false
+   }
+  ],
+  "Slots": [
+   {
+    "Hour": "2026-11-28T11:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T10:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T09:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T08:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T07:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T06:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T05:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T04:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T03:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T02:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T01:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-28T00:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T23:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T22:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T21:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T20:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T19:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T18:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T17:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T16:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T15:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T14:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T13:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T12:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T11:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T10:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T09:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T08:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T07:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T06:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T05:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T04:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T03:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T02:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T01:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-27T00:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T23:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T22:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T21:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T20:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T19:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T18:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T17:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T16:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T15:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T14:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T13:00:00Z",
+    "Host": "nuc",
+    "Busy": 3600,
+    "Available": 7200,
+    "Unreachable": 0
+   },
+   {
+    "Hour": "2026-11-26T12:00:00Z",
+    "Host": "nuc",
+    "Busy": 6000,
+    "Available": 7200,
+    "Unreachable": 0
+   }
+  ]
+ }
 }

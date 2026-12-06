@@ -50,7 +50,7 @@ test('UI-R13b Needs you is a page like Pipeline and Hosts', async (t) => {
       const needs = await look(n.page, '#review .rcard');
       const hosts = await look(h.page, '#main .card');
       const pipe = await look(p.page, '#main');
-      assert.deepStrictEqual(needs.nav, ['Pipeline', 'Decisions', 'Hosts', 'Needs you']);
+      assert.deepStrictEqual(needs.nav, ['Pipeline', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
       assert.deepStrictEqual(needs.active, ['needs']);
       assert.strictEqual(await n.page.locator('header #needs-btn .count').innerText(), '1');
       assert.strictEqual(await n.page.locator('header button.needs').count(), 0, 'the header button is gone');
