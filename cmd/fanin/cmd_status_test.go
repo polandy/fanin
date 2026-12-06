@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
@@ -269,6 +270,19 @@ func TestStatus(t *testing.T) {
 		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "status")
 		if code != cli.ExitError || out != "" {
 			t.Errorf("exit %d, stdout %q, stderr %q; want a failure and no status", code, out, errOut)
+		}
+	})
+}
+
+func TestLimitLines(t *testing.T) {
+	t.Run("GH-36_status_names_the_forge_and_the_reset", func(t *testing.T) {
+		got := limitLines([]wire.ForgeLimit{{Forge: "github", Until: time.Date(2026, 12, 6, 14, 5, 0, 0, time.UTC)}})
+		want := []string{"forge github rate limited until 14:05 UTC"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("limitLines mismatch (-want +got):\n%s", diff)
+		}
+		if got := limitLines(nil); len(got) != 0 {
+			t.Errorf("limitLines(nil) = %q, want none", got)
 		}
 	})
 }
