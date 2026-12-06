@@ -18,15 +18,15 @@ func TestQuestionRecommendationAgrees(t *testing.T) {
 		q    model.OwnerQuestion
 		want string
 	}{
-		{"CH-39_parked_ceiling", parkedQuestion(p.Name, "ceiling", ceilingText(p, open, open), parkedAct), parkedAct},
-		{"CH-39_parked_fix_lane", parkedQuestion(p.Name, "f1", "Recommended: unpark it.", "Unpark f1"), "Unpark f1"},
-		{"CH-39_stalled", stalledQuestion(p.Name, "a1", stalledText(p.Name, 0, skips), skips[0].action, stalledKeepHint),
+		{"parked_ceiling", parkedQuestion(p.Name, "ceiling", ceilingText(p, open, open), parkedAct), parkedAct},
+		{"parked_fix_lane", parkedQuestion(p.Name, "f1", "Recommended: unpark it.", "Unpark f1"), "Unpark f1"},
+		{"stalled", stalledQuestion(p.Name, "a1", stalledText(p.Name, 0, skips), skips[0].action, stalledKeepHint),
 			stalledAct},
-		{"CH-39_deadlock", stalledQuestion(p.Name, "a1", deadlockText(p.Name, []model.Skip{{Task: "a1", Action: "lift"}}),
+		{"deadlock", stalledQuestion(p.Name, "a1", deadlockText(p.Name, []model.Skip{{Task: "a1", Action: "lift"}}),
 			"lift", deadlockKeepHint), stalledAct},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+		t.Run("CH-39_"+tt.name, func(t *testing.T) {
 			if !strings.Contains(tt.q.Question, "Recommended: ") {
 				t.Fatalf("question = %q, want a recommendation in the text", tt.q.Question)
 			}
