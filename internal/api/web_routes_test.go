@@ -14,6 +14,7 @@ import (
 )
 
 func TestWebUIIsServed(t *testing.T) {
+	const pngType = "image/png"
 	e := newEnv(t)
 	for path, wantType := range map[string]string{
 		uiPath:          "text/html",
@@ -21,9 +22,9 @@ func TestWebUIIsServed(t *testing.T) {
 		"/ui/style.css": "text/css",
 		// UI-R14c: the install files; no service worker, so nothing else is cached
 		"/ui/manifest.webmanifest": "application/manifest+json",
-		"/ui/icon-192.png":         "image/png",
-		"/ui/icon-512.png":         "image/png",
-		"/ui/apple-touch-icon.png": "image/png",
+		"/ui/icon-192.png":         pngType,
+		"/ui/icon-512.png":         pngType,
+		"/ui/apple-touch-icon.png": pngType,
 		"/ui/theme-init.js":        "text/javascript",
 	} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
