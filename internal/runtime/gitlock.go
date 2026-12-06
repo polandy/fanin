@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,6 @@ const (
 	gitProgram    = "git"
 	gitDirFlag    = "-C"
 	gitConfigFlag = "-c"
-	gitCommonDir  = "--git-common-dir"
 )
 
 // refUpdating are the git subcommands that write refs or worktree metadata in a clone's shared git dir.
@@ -35,8 +35,7 @@ func IsRefLockError(err error) bool {
 var gitLocks = struct {
 	mu    sync.Mutex
 	locks map[string]chan struct{}
-	dirs  map[string]string
-}{locks: map[string]chan struct{}{}, dirs: map[string]string{}}
+}{locks: map[string]chan struct{}{}}
 
 type serialised struct{ inner Runner }
 
@@ -50,7 +49,7 @@ func (s serialised) Run(ctx context.Context, cmd Cmd) (Result, error) {
 	if !ok {
 		return s.inner.Run(ctx, cmd)
 	}
-	lock := gitLock(s.commonDir(ctx, dir))
+	lock := gitLock(commonDir(dir))
 	select {
 	case lock <- struct{}{}:
 	case <-ctx.Done():
@@ -93,22 +92,27 @@ func gitLock(key string) chan struct{} {
 	return l
 }
 
-// commonDir resolves the git dir dir shares with its worktrees; a dir git cannot resolve is its own key.
-func (s serialised) commonDir(ctx context.Context, dir string) string {
-	gitLocks.mu.Lock()
-	key, ok := gitLocks.dirs[dir]
-	gitLocks.mu.Unlock()
-	if ok {
-		return key
+// commonDir resolves the git dir dir shares with its worktrees by reading its .git entry: a directory is its own
+// common dir, a `gitdir: <common>/worktrees/<name>` file points to the clone's. A dir that cannot be read is its own key.
+func commonDir(dir string) string {
+	dotGit := filepath.Join(dir, ".git")
+	info, err := os.Stat(dotGit)
+	if err != nil {
+		return filepath.Clean(dir)
 	}
-	res, err := s.inner.Run(ctx, Cmd{Argv: []string{gitProgram, gitDirFlag, dir, "rev-parse", "--path-format=absolute", gitCommonDir},
-		Timeout: GitTimeout})
-	key = strings.TrimSpace(string(res.Stdout))
-	if err != nil || key == "" {
-		return dir
+	if info.IsDir() {
+		return dotGit
 	}
-	gitLocks.mu.Lock()
-	gitLocks.dirs[dir] = key
-	gitLocks.mu.Unlock()
-	return key
+	b, err := os.ReadFile(dotGit)
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if err != nil || !ok {
+		return filepath.Clean(dir)
+	}
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(dir, gitdir)
+	}
+	if filepath.Base(filepath.Dir(gitdir)) == "worktrees" {
+		return filepath.Dir(filepath.Dir(gitdir))
+	}
+	return filepath.Clean(gitdir)
 }
