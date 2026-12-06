@@ -48,7 +48,7 @@ test('UI-23 hosts view', async (t) => {
       assert.deepStrictEqual(c.map((x) => x.name), ['nuc', 'sentinel']);
       assert.strictEqual(c[0].slots, '1 of 2 slots');
       assert.deepStrictEqual(c[0].meter, { now: '1', max: '2' });
-      assert.deepStrictEqual(c[0].groups, ['p', 'q']);
+      assert.deepStrictEqual(c[0].groups, ['p', 'q', 'p']); // managed p and q, then the owner session of p
       assert.deepStrictEqual(c[0].links, ['#task/p-1', '#task/q-1']);
       assert.match(c[0].text, /p-1-r1/);
       assert.match(c[0].text, /opus/);
