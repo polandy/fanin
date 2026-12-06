@@ -64,7 +64,7 @@ func TestQL16OwnerPathsNeedGo(t *testing.T) {
 		files  []string
 		reason string
 	}{
-		{"guard_code", []string{"main.go", gateGo}, "changes owner paths: " + gateGo},
+		{"guard_code", []string{mainGo, gateGo}, "changes owner paths: " + gateGo},
 		{"the_list_itself", []string{ownerList}, "changes owner paths: " + ownerList},
 		{"several", []string{gateGo, "internal/scope/widen.go"}, "changes owner paths: " + gateGo + ", internal/scope/widen.go"},
 	}
@@ -79,7 +79,7 @@ func TestQL16OwnerPathsNeedGo(t *testing.T) {
 		for _, tc := range tests {
 			t.Run(fname+"_"+tc.name, func(t *testing.T) {
 				ff := &fileForge{fakeForge: answer(fg.pr), contents: listing(fullList)}
-				ff.fakeForge.files = tc.files
+				ff.files = tc.files
 				got := readOwner(t, ff, ownerTarget(fg.target))
 				want := redAt(gate.CauseOwner, tc.reason, gate.OwnerPathsNeedGo)
 				if diff := cmp.Diff(want, got); diff != "" {
@@ -107,9 +107,9 @@ func TestQL16OwnerPathsPass(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ff := &fileForge{fakeForge: answer(openPR()), contents: listing(fullList)}
-			ff.fakeForge.files = []string{"main.go", "docs/user/manual.md"}
+			ff.files = []string{mainGo, "docs/user/manual.md"}
 			if tc.name != "outside_the_list" {
-				ff.fakeForge.files = []string{gateGo}
+				ff.files = []string{gateGo}
 			}
 			got := readOwner(t, ff, tc.tg(githubTarget()))
 			if !got.Verdict.IsGreen() {
@@ -135,7 +135,7 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	for _, tc := range needsGo {
 		t.Run(tc.name, func(t *testing.T) {
 			ff := &fileForge{fakeForge: answer(openPR()), contents: tc.files}
-			ff.fakeForge.files = []string{"main.go"}
+			ff.files = []string{mainGo}
 			got := readOwner(t, ff, ownerTarget(githubTarget()))
 			if got.Verdict != gate.Red || got.Cause != gate.CauseOwner || len(got.Reasons) != 2 ||
 				got.Reasons[1] != gate.OwnerPathsNeedGo {
@@ -148,7 +148,7 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	}
 	t.Run("forge_cannot_read_files", func(t *testing.T) {
 		ff := answer(openPR())
-		ff.files = []string{"main.go"}
+		ff.files = []string{mainGo}
 		got, err := gate.Read(context.Background(), ff, ownerTarget(githubTarget()))
 		if err != nil || got.Cause != gate.CauseOwner || got.Reasons[len(got.Reasons)-1] != gate.OwnerPathsNeedGo {
 			t.Fatalf("Read = %+v, %v; want RED owner", got, err)
@@ -156,14 +156,14 @@ func TestQL16OwnerPathsFailClosed(t *testing.T) {
 	})
 	t.Run("list_read_fails", func(t *testing.T) {
 		ff := &fileForge{fakeForge: answer(openPR()), err: forge.ErrNetwork}
-		ff.fakeForge.files = []string{"main.go"}
+		ff.files = []string{mainGo}
 		if _, err := gate.Read(context.Background(), ff, ownerTarget(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
 	})
 	t.Run("files_fail", func(t *testing.T) {
 		ff := &fileForge{fakeForge: answer(openPR()), contents: listing(fullList)}
-		ff.fakeForge.filesErr = forge.ErrNetwork
+		ff.filesErr = forge.ErrNetwork
 		if _, err := gate.Read(context.Background(), ff, ownerTarget(githubTarget())); !errors.Is(err, gate.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
