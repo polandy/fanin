@@ -225,6 +225,8 @@ type Scheduler struct {
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time
+	// deadlocked marks each project whose WD-14 alarm was counted until it is no longer deadlocked.
+	deadlocked map[string]bool
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -249,7 +251,7 @@ func New(d Deps) (*Scheduler, error) {
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
-		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
+		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

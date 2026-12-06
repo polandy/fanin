@@ -125,7 +125,7 @@ These scenarios cover how a hung loop is detected and killed.
   owner question. When no ready task is startable and no reason is live, the project is deadlocked: in the same
   step it logs each skip with `reason_class`, `event` and `live`, logs `project deadlocked`, opens one `stalled`
   owner question on the oldest ready task naming each reason, its class and event, and a recommended action, and
-  counts it in `fanin_stall_alarms_total`. The open question dedupes and closes once a worker runs or no task is
+  counts it in `fanin_stall_alarms_total`. The open question dedupes (without an owner channel the alarm counts once per deadlock) and closes once a worker runs or no task is
   ready. `loop_stall_after` (WD-13) stays as the backstop. An unreadable store, timer table or question table is an
   error, never a verdict. The board's queued tasks carry `reason_class` (`self` or `owner`) beside `reason`. A
   fixed-seed property test applies random legal events (PRs in every parked state, stop and ci holds, lifts,

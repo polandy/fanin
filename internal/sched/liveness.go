@@ -37,13 +37,14 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 		return nil
 	}
 	if !v.Deadlock {
+		delete(s.deadlocked, p.Name)
 		if len(in.Ready) == 0 || in.Busy > 0 {
 			delete(s.stalled, p.Name)
 			return s.closeStalls(ctx, p, open)
 		}
 		return nil
 	}
-	if len(open) > 0 {
+	if len(open) > 0 || (s.d.Owner == nil && s.deadlocked[p.Name]) {
 		s.stalled[p.Name] = true
 		return nil
 	}
@@ -62,7 +63,7 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 			return fmt.Errorf("sched: ask the owner about the deadlocked project %s: %w", p.Name, err)
 		}
 	}
-	s.stalled[p.Name] = true
+	s.stalled[p.Name], s.deadlocked[p.Name] = true, true
 	s.d.Stats.StallAlarm()
 	return nil
 }
