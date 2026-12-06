@@ -299,3 +299,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   reason `red only on the base: check:<name>` with the trigger `hold_lifted`.
 - Source: owner task fanin-608 (2026-12-06). Test: `internal/model/pileup_test.go`, `internal/model/liveness_test.go`,
   `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**CH-39**
+- Given: a question that names its recommendation in its text: the parked-PR question (ceiling or fix lane), the
+  stalled-loop question, the deadlock question.
+- Then: its `recommended` option is the one the text recommends (the act option, never "Keep waiting"); text and
+  index come from one constant, so they cannot disagree.
+- Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).

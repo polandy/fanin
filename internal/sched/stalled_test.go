@@ -48,7 +48,7 @@ func TestStalledLoop(t *testing.T) {
 		h.until(func() bool { return len(h.stallQuestions()) == 1 })
 		q := h.stallQuestions()[0]
 		if q.TaskID != "a2" || q.Project != projAlpha || !strings.Contains(q.Question, "a1") ||
-			!strings.Contains(q.Question, "#7") || q.Recommended < 1 || q.Recommended > len(q.Options) {
+			!strings.Contains(q.Question, "#7") || q.Recommended < 0 || q.Recommended >= len(q.Options) {
 			t.Errorf("question = %+v, want one for a2 naming the open PR #7 of a1 and a recommendation", q)
 		}
 		if got := h.task("a2").State; got != model.TaskQueued {
