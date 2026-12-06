@@ -82,7 +82,7 @@ func crashAtOp(op string, j int) func(int, string) error {
 	}
 }
 
-// mergeSettled holds once task id is done or waits on the owner with a question or a hold.
+// mergeSettled holds once task id is done or waits on the owner with a question or a hold the hook's run does not own.
 func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 	return func() bool {
 		if r.task(id).State == model.TaskDone {
@@ -97,7 +97,7 @@ func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 				return true
 			}
 		}
-		return len(r.holds()) > 0
+		return slices.ContainsFunc(r.holds(), func(h model.Hold) bool { return h.Reason != hook.RunningReason(prNumber) })
 	}
 }
 
