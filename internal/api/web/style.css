@@ -473,3 +473,10 @@ input, textarea, select { font-size: max(16px, 1rem); }
   .more-menu.open { display: block; }
   .more-menu button { min-height: var(--target); white-space: nowrap; }
 }
+
+/* hosts view (UI-23) */
+.host-card h3 { font-size: var(--fs-sec); margin: var(--sp-3) 0 var(--sp-1); }
+.host-proj-name { font-size: var(--fs-meta); color: var(--muted); margin: var(--sp-2) 0 0; font-weight: 600; }
+.host-worker { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-body); }
+.host-worker-main { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.host-worker-main .muted { font-size: var(--fs-meta); }

@@ -431,3 +431,15 @@
 - Source: the owner-approved phone review of 2026-12-02 (M18, E-M10 option b), revised after the UX review of
   2026-12-05 (range 700 to 1099 px and the pipeline from 1100 px, owner-approved 2026-12-05). Test:
   `scripts/render/tablet.test.js`, `scripts/render/modules.test.js`. Mark: CHANGES (new).
+
+**UI-23**
+- The hosts view (UI-R16a). One card per `snapshot.hosts` entry: the name, the load as "n of m slots" with a bar
+  (`used` of `capacity`; capacity 0 reads "no slots: no project runs here" with an empty bar, `used` above `capacity`
+  fills and marks it), the projects on the host and the workers grouped per project (agent, kind, the task's model and
+  a link to the task route `#task/<id>`; owner sessions in their own group). An unreachable host (ST-3) keeps its load,
+  shows the warning and "Last seen" ("never" without `last_seen`) while the other hosts show as usual. A reachable host
+  without workers says "No workers running on this host." No hosts: the Hosts tab is hidden and the page names the cause
+  and the next step ("No hosts reported. The daemon has no fleet view: add a host to the fleet config and reload it.").
+  The render check shoots `hosts` at 1280, 390 and 320 px in light and dark.
+- Source: the owner-approved phone review of 2026-12-02 (M2, E-M7) and the hosts mockup (`#hosts`). Test:
+  `scripts/render/hosts.test.js`. Mark: CHANGES (new).

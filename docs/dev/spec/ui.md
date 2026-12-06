@@ -69,17 +69,21 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
 
 ### Hosts (`snapshot.hosts`)
 
-- The daemon reads the hosts through `api.Config.Fleet` (`Hosts(ctx)`). Without a fleet the list is empty and the
-  view says so.
+- The daemon reads the hosts through `api.Config.Fleet` (`Hosts(ctx)`). Without a fleet the list is empty: the Hosts
+  tab and nav link stay hidden, and `#hosts` shows "No hosts reported" with the cause (no fleet view) and the next
+  step (add a host to the fleet config and reload it), never "No host data" (UI-23).
 - A host the fleet could not read has `warning` set and no workers: the view shows one warning line for it, and
   the other hosts are listed as usual. A fleet that fails as a whole fails the snapshot (500); an unreadable answer
   is never an empty list.
 - Workers are ordered waiting-on-owner first, then managed before owner sessions, then by agent name. The view
-  groups them as *Managed workers* and *Owner sessions*.
+  groups them as *Managed workers* and *Owner sessions*, and inside each by project (`hosts.js`): a row names the agent,
+  its kind and the task's model (from `snapshot.tasks`) and links to the task route (`#task/<id>`, UI-R10). A
+  reachable host without workers says "No workers running on this host."
 - Each card shows the load: `used` of `capacity` slots with a bar, and the projects on the host (UI-9, fields in
   [api](api.md#host)). A host without projects shows "no slots" and an empty bar; `used` above `capacity` fills
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
-  was last seen ("never" without `last_seen`).
+  was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
+  "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
@@ -227,6 +231,7 @@ an unreachable host that keeps its load and last read, a moved project).
 `web_routes_test.go`: the files are served, the tree has no `.go` file, and the request `app.js` sends for an answer
 logs the same event as the CLI client. What the page sends is checked in a browser (`app-requests.test.js`), never
 by searching the source.
+`scripts/render/hosts.test.js` (UI-23): two hosts, an unreachable one, capacity 0, no workers, no hosts (tab hidden, empty state).
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).

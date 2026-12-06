@@ -7,8 +7,9 @@ import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll } from './taskpage.js';
-import { NO_PROJECTS, absTime, timeEl } from './times.js';
+import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
+import { renderHosts } from './hosts.js';
 import { insightFocus, insightRefocus } from './insight.js';
 
 export const API = '/api/v1';
@@ -568,43 +569,6 @@ function renderDecisions() {
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
   return out;
-}
-
-function workerRow(w) {
-  return el('li', { class: 'row' }, el('strong', {}, w.agent), w.project, el('span', { class: 'muted' }, w.status),
-    w.waiting_owner ? el('span', { class: 'warn-text' }, 'waiting on you') : null,
-    w.task_id ? taskLink(w.task_id) : null);
-}
-
-// hostLoad shows used of capacity slots; a host without slots never divides by zero, an overfull one is marked.
-function hostLoad(h) {
-  const cap = h.capacity || 0;
-  const used = h.used || 0;
-  const pct = cap > 0 ? Math.min(100, Math.round(used / cap * 100)) : 0;
-  const bar = el('div', { class: 'meter' + (cap > 0 && used >= cap ? ' full' : ''), role: 'meter', 'aria-valuemin': '0',
-    'aria-valuemax': String(cap), 'aria-valuenow': String(used), 'aria-label': 'slots in use' });
-  bar.append(el('span', { style: 'width:' + pct + '%' }));
-  const projects = h.projects || [];
-  return [el('div', { class: 'row' }, el('strong', {}, String(used)),
-    el('span', { class: 'muted' }, cap > 0 ? 'of ' + cap + ' slots in use' : 'no slots: no project runs here'),
-    used > cap ? el('span', { class: 'warn-text' }, 'over capacity') : null), bar,
-  el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : NO_PROJECTS)];
-}
-
-function renderHosts() {
-  if (snap.hosts.length === 0) return [el('p', { class: 'muted' }, 'No host data: the daemon runs without a fleet view.')];
-  return snap.hosts.map((h) => {
-    if (!h.reachable) {
-      return el('section', { class: 'card warn' }, el('div', { class: 'row' }, el('h2', {}, h.name), el('span', { class: 'warn-text' }, 'stale')),
-        el('p', { class: 'warn-text' }, 'Warning: ' + (h.warning || 'not reachable')),
-        el('p', { class: 'muted' }, 'Last seen: ' + (h.last_seen ? absTime(h.last_seen) : 'never')), hostLoad(h));
-    }
-    const group = (title, ws) => [el('h3', {}, title),
-      ws.length ? el('ul', { class: 'plain' }, ws.map(workerRow)) : el('p', { class: 'muted' }, 'none')];
-    return el('section', { class: 'card' }, el('h2', {}, h.name), hostLoad(h),
-      group('Managed workers', h.workers.filter((w) => w.kind === 'managed')),
-      group('Owner sessions', h.workers.filter((w) => w.kind === 'owner')));
-  });
 }
 
 // An error nothing caught shows in the message line instead of only in the console.
