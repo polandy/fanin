@@ -13,6 +13,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const changedFile = "internal/sched/dispatch.go"
+
 // fakeChanges answers the changed files of every PR, or err.
 type fakeChanges struct {
 	files []string
@@ -85,19 +87,19 @@ func scoped(task model.Task, paths ...string) model.Task {
 
 func TestOverlapRanking(t *testing.T) {
 	t.Run("CH-25_an_overlapping_task_starts_after_a_disjoint_one", func(t *testing.T) {
-		h := overlapSetup(t, &fakeChanges{files: []string{"internal/sched/dispatch.go"}})
+		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		h.addTogether(scoped(ownerTask("b1"), "internal/sched/"), scoped(ownerTask("b2"), "docs/"))
 		wantSecond(t, h.startedAfter(2), "b2")
 	})
 
 	t.Run("CH-25_the_sole_candidate_still_starts", func(t *testing.T) {
-		h := overlapSetup(t, &fakeChanges{files: []string{"internal/sched/dispatch.go"}})
+		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		h.addTask(scoped(ownerTask("b1"), "internal/sched/"))
 		wantSecond(t, h.startedAfter(2), "b1")
 	})
 
 	t.Run("CH-25_a_fix_lane_task_is_not_ranked_behind", func(t *testing.T) {
-		h := overlapSetup(t, &fakeChanges{files: []string{"internal/sched/dispatch.go"}})
+		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		fix := scoped(ownerTask("f1"), "internal/sched/")
 		fix.FixLane = true
 		h.addTogether(fix, scoped(ownerTask("b2"), "docs/"))
@@ -116,7 +118,7 @@ func TestOverlapRanking(t *testing.T) {
 	})
 
 	t.Run("CH-25_a_task_without_allowed_paths_does_not_overlap", func(t *testing.T) {
-		h := overlapSetup(t, &fakeChanges{files: []string{"internal/sched/dispatch.go"}})
+		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		h.addTogether(scoped(ownerTask("b1"), "internal/sched/"), ownerTask("b2"))
 		wantSecond(t, h.startedAfter(2), "b2")
 	})

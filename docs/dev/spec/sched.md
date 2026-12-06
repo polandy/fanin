@@ -64,7 +64,11 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 ## Choosing a task
 
 `fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`
-set), then owner tasks, then the oldest (SCENARIOS CH-6, CH-7). A task's `after` waits bind whatever its priority, since only ready tasks
+set), then owner tasks, then tasks whose `allowed_paths` match no changed file of an active PR of the project, then the
+oldest (SCENARIOS CH-6, CH-7, CH-25). The overlap rank (`internal/sched/overlap.go`) defers a task, never skips it: it starts when
+nothing else of its class is ready. The fix lane, a task continuing a PR and a task without `allowed_paths` never
+overlap. The changed files come from the forge per active PR, cached per head (`cmd/fanind/changed_files.go`); an
+unreadable answer logs a warning and ranks as without the rule. A task's `after` waits bind whatever its priority, since only ready tasks
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through.
 
