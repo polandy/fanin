@@ -118,7 +118,7 @@ func (s *Scheduler) closeAnalysis(ctx context.Context, p config.Project, run mod
 			if ctx.Err() != nil {
 				return
 			}
-			if err := s.markClosed(run.ID, err); err != nil {
+			if err := s.markClosed(ctx, run, err); err != nil {
 				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 		})

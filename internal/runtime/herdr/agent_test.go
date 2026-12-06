@@ -133,12 +133,35 @@ func TestStop(t *testing.T) {
 		f.runner.Done()
 	})
 
+	t.Run("SW-11_a_failed_close_of_a_gone_agent_is_nil", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(closeArgv, testutil.Reply{Stderr: noSuchPane, ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
+		if err := f.rt.Stop(context.Background(), want); err != nil {
+			t.Fatalf("Stop of a gone agent = %v, want nil", err)
+		}
+		f.runner.Done()
+	})
+
+	t.Run("SW-11_a_failed_close_of_an_unknown_agent_is_an_error", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(closeArgv, testutil.Reply{Stderr: noSuchPane, ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: "socket closed", ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stderr: "socket closed", ExitCode: 1})
+		mustContain(t, f.rt.Stop(context.Background(), want), pane, noSuchPane)
+		f.runner.Done()
+	})
+
 	t.Run("FP-7_failed_close_is_an_error", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
-		f.runner.Expect(closeArgv, testutil.Reply{Stderr: "no such pane", ExitCode: 1})
+		f.runner.Expect(closeArgv, testutil.Reply{Stderr: noSuchPane, ExitCode: 1})
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
 		err := f.rt.Stop(context.Background(), want)
-		mustContain(t, err, pane, "no such pane")
+		mustContain(t, err, pane, noSuchPane)
 		f.runner.Done()
 	})
 

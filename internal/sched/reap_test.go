@@ -52,7 +52,7 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 	})
 }
 
-func TestReaper(t *testing.T) {
+func TestWorkerReaper(t *testing.T) {
 	t.Run("WD-23_a_reported_run_of_a_done_task_is_ended_and_closed_on_the_next_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -60,7 +60,7 @@ func TestReaper(t *testing.T) {
 		active := h.startOwner("a2")
 		h.sqlOnLoop(leak("a1", leaked.ID, model.RunReported))
 		h.advance(ReconcileEvery)
-		h.until(h.logged(WorkerClosedLog))
+		h.until(h.stopped(leaked.Worker.Agent))
 		h.advance(ReconcileEvery)
 		if n := h.stopsOf(active.Worker.Agent); n != 0 {
 			t.Errorf("close calls of the active run = %d, want 0", n)

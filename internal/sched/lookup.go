@@ -2,6 +2,7 @@ package sched
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -27,4 +28,19 @@ func handle(project string, run model.Run) runtime.RunHandle {
 	return runtime.RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: run.Worker.Host,
 		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane,
 		Runtime: run.Worker.Runtime}
+}
+
+// ownTimer reports whether the scheduler arms and fires timers of kind.
+func ownTimer(kind string) bool {
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerHeadRetry || gateTimer(kind)
+}
+
+// hasAnyPrefix reports whether s starts with one of prefixes.
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
 }

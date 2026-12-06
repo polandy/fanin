@@ -88,6 +88,17 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
   }
 }
 main.wide { max-width: none; }
+.insight { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+main:has(> .insight) { padding-top: 0; }
+.ins { display: inline-flex; align-items: baseline; gap: 5px; flex: none; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--ib, transparent); color: var(--ic, var(--fg)); font: inherit; font-size: 13px; cursor: pointer; }
+.ins b { font-size: 15px; font-weight: 700; }
+.ins.t-owner { --ic: var(--s-owner); --ib: var(--s-owner-bg); }
+.ins.t-running { --ic: var(--s-running); --ib: var(--s-running-bg); }
+.ins.t-done { --ic: var(--s-done); --ib: var(--s-done-bg); }
+.ins.t-warn { --ic: var(--warn); border-color: var(--warn); }
+.ins.zero { --ic: var(--muted); --ib: transparent; border-color: var(--line); }
+.insight.tight .ins.zero .lbl { display: none; }
 .pipe { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .scaler { position: relative; }
 .colhead { display: flex; border-bottom: 1px solid var(--line); }
@@ -343,6 +354,9 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .now-state.st-gating { color: var(--s-gating); } .now-state.st-watch { color: var(--warn); }
 .now-state.st-done { color: var(--s-ready); } .now-state.st-queued { color: var(--s-queued); }
 .now-empty { margin: 0; padding: 8px 2px; color: var(--muted); }
+.now-more { min-height: 44px; margin: 6px 0 0; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.now-more:focus-visible { outline: 2px solid var(--accent); }
+@media (max-width: 1099px) { .now-more { display: block; width: 100%; } }
 .now-h { margin: 16px 0 6px; font-size: var(--fs-body); }
 .now > *, .now-sec, .now-list, .now-row, .now-row > button, .now-row > a, .now-row > .now-main { min-width: 0; max-width: 100%; }
 .now-list { grid-template-columns: minmax(0, 1fr); }

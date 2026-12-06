@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -174,7 +173,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, run.ID)
 			if stopErr == nil {
-				if err := s.markClosed(run.ID, nil); err != nil {
+				if err := s.markClosed(ctx, run, nil); err != nil {
 					log.WarnContext(ctx, "sched: cannot mark the spent worker closed", "err", err)
 				}
 			}
@@ -231,6 +230,10 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 // launch writes the run's files and starts its worker in the background; a failure fails the run (SP-8).
 func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Task, run model.Run, spec runtime.RunSpec) {
 	spec.RunID, spec.Agent = run.ID, run.Worker.Agent
+	if err := s.register(ctx, p, run, spec); err != nil {
+		s.spawnFailed(ctx, p, run, err)
+		return
+	}
 	paths, err := s.d.Files.Prepare(ctx, p, run)
 	if err != nil {
 		s.spawnFailed(ctx, p, run, err)
@@ -349,15 +352,6 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 		}
 	}
 	return model.Task{}, nil
-}
-
-func hasAnyPrefix(s string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(s, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // ResumedReason is the handover reason of a queued task with earlier runs that no resume names (SCENARIOS OA-11).

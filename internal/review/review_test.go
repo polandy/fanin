@@ -405,7 +405,7 @@ func TestReviewRetry(t *testing.T) {
 			t.Errorf("retry prompt does not say what was wrong: %q", second)
 		}
 		ev := s.events.all()
-		want := []model.TokenUsage{{Project: project, TaskID: "t-1", RunID: "r-1", Model: reviewModel,
+		want := []model.TokenUsage{{Project: project, TaskID: reqTask, RunID: reqRun, Model: reviewModel,
 			Phase: model.PhaseReview, Label: "review of acme/widget#42",
 			TokenCount: model.TokenCount{Input: 200, CacheCreation: 6, CacheRead: 14, Output: 40}}}
 		if diff := cmp.Diff(want, ev); diff != "" {

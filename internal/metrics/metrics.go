@@ -33,6 +33,7 @@ type Source interface {
 	RunCounts(ctx context.Context) ([]store.Count, error)
 	EventCounts(ctx context.Context) ([]store.Count, error)
 	FindingCounts(ctx context.Context) ([]store.FindingCount, error)
+	ResourceCounts(ctx context.Context) ([]store.Count, error)
 }
 
 // counters are the event-derived counters: metric name, help, and the event type it counts.
@@ -90,6 +91,10 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	if err != nil {
 		return fmt.Errorf("metrics: review findings: %w", err)
 	}
+	resources, err := src.ResourceCounts(ctx)
+	if err != nil {
+		return fmt.Errorf("metrics: open resources: %w", err)
+	}
 	fmt.Fprintf(w, "# HELP fanin_build_info Build version and commit of the running fanind.\n# TYPE fanin_build_info gauge\n"+
 		"fanin_build_info{version=%q,commit=%q} 1\n", version.Version, version.CommitID())
 	projects := projectsOf(tasks, runs, events)
@@ -121,6 +126,17 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 		"# TYPE fanin_review_findings_total counter\n")
 	for _, f := range findings {
 		fmt.Fprintf(w, "fanin_review_findings_total{project=%q,rule=%q,layer=%q} %d\n", f.Project, f.Rule, f.Layer, f.N)
+	}
+	fmt.Fprint(w, "# HELP fanin_resources_open Resources fanin created and has not released, per kind.\n"+
+		"# TYPE fanin_resources_open gauge\n")
+	for _, k := range model.AllResourceKinds {
+		n := 0
+		for _, c := range resources {
+			if c.Key == string(k) {
+				n += c.N
+			}
+		}
+		fmt.Fprintf(w, "fanin_resources_open{kind=%q} %d\n", k, n)
 	}
 	loopGauge(w, "fanin_tasks_without_driver", "Open tasks the last reconciliation pass found without a driver.", int64(o.loop.NoDriver()))
 	loopGauge(w, "fanin_oldest_gate_episode_seconds", "Age of the oldest open gate episode.", o.age())

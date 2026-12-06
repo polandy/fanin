@@ -33,11 +33,6 @@ const (
 	TimerHeadRetry = "head_retry"
 )
 
-// ownTimer reports whether the scheduler arms and fires timers of kind.
-func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerHeadRetry || gateTimer(kind)
-}
-
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
 const BGFooterMax = 180 * time.Minute
 
@@ -199,6 +194,10 @@ type Scheduler struct {
 	// reconciliation pass found without a driver.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
+	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
+	reapScans int
+	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
+	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time

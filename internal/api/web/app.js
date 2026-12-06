@@ -7,6 +7,7 @@ import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll } from './taskpage.js';
+import { insightFocus, insightRefocus } from './insight.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -415,7 +416,7 @@ const EVENT_TYPES = [
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
   'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'scope_widened', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
-  'event_quarantined',
+  'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'config_reloaded',
 ];
 
@@ -489,7 +490,9 @@ export function render() {
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
   const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
   const focus = focusedField();
+  const strip = insightFocus();
   main.replaceChildren(...views[r.view](r));
+  insightRefocus(strip);
   tpScroll(r);
   renderDrawer();
   renderNeeds();

@@ -102,7 +102,7 @@ func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.R
 			if ctx.Err() != nil {
 				return
 			}
-			if err := s.markClosed(run.ID, err); err != nil {
+			if err := s.markClosed(ctx, run, err); err != nil {
 				log.ErrorContext(ctx, paneCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 				return
 			}
@@ -111,12 +111,16 @@ func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.R
 	})
 }
 
-// markClosed marks the worker of run id closed once its stop succeeded, on the loop; a failed stop stays unmarked.
-func (s *Scheduler) markClosed(id model.RunID, stopErr error) error {
+// markClosed marks the worker of run closed and releases its pane resource once its stop succeeded, on the loop; a
+// failed stop stays unmarked and open for the reaper.
+func (s *Scheduler) markClosed(ctx context.Context, run model.Run, stopErr error) error {
 	if stopErr != nil {
 		return stopErr
 	}
-	return s.d.Files.Closed(id)
+	if err := s.d.Files.Closed(run.ID); err != nil {
+		return err
+	}
+	return s.d.Store.ReleaseResourceAt(ctx, model.ResourcePane, run.Worker.Agent)
 }
 
 // unclosedRuns is the set of runs whose worker is not marked closed.

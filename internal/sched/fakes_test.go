@@ -36,10 +36,12 @@ type fakeRuntime struct {
 	block bool
 	hold  chan struct{}
 	feeds map[string]chan runtime.RunEvent
+	// startSig gets one token per Start call, so a test can wait for a spawn the loop does not wake for.
+	startSig chan struct{}
 }
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{feeds: map[string]chan runtime.RunEvent{}, prompts: map[string][]string{},
+	return &fakeRuntime{startSig: make(chan struct{}, 64), feeds: map[string]chan runtime.RunEvent{}, prompts: map[string][]string{},
 		presses: map[string][]string{}, typed: map[string][]string{}, blocked: map[string]bool{}}
 }
 
@@ -48,6 +50,10 @@ func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.
 	f.specs = append(f.specs, spec)
 	block, hold := f.block, f.hold
 	f.mu.Unlock()
+	select {
+	case f.startSig <- struct{}{}:
+	default:
+	}
 	if hold != nil {
 		<-hold
 	}

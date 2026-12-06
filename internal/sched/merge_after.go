@@ -90,7 +90,7 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 			if ctx.Err() != nil {
 				return
 			}
-			if err := s.markClosed(j.run.ID, err); err != nil {
+			if err := s.markClosed(ctx, j.run, err); err != nil {
 				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 			if cleanErr != nil {

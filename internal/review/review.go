@@ -79,9 +79,13 @@ type Forge interface {
 	Files(ctx context.Context, repo string, number int) ([]string, error)
 }
 
-// Events records what a review cost.
+// Events records what a review cost and the review worktree it creates (SCENARIOS SW-6, SW-10).
 type Events interface {
 	RecordUsage(ctx context.Context, u model.TokenUsage) error
+	// RegisterResource records a resource before its creation; an error means it must not be created.
+	RegisterResource(ctx context.Context, r model.Resource) error
+	// ReleaseResourceAt marks the open resource of kind at locator removed.
+	ReleaseResourceAt(ctx context.Context, kind model.ResourceKind, locator string) error
 }
 
 // Config is the project's review settings (review_skill, review_model, review_timeout); all three are required.
@@ -206,6 +210,11 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	wt := Worktree(req.Dir, req.Number)
+	if err := r.events.RegisterResource(ctx, model.Resource{Kind: model.ResourceReviewWorktree, Locator: wt,
+		Project: req.Project, TaskID: req.TaskID, RunID: req.RunID}); err != nil {
+		return Result{}, fmt.Errorf("review: register the worktree %s of %s#%d before adding it: %w", wt, req.Repo,
+			req.Number, err)
+	}
 	if err := r.addWorktree(ctx, req.Dir, wt, pr); err != nil {
 		return Result{}, err
 	}
@@ -217,7 +226,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 	if err == nil {
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
 	}
-	err = errors.Join(err, r.removeWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
+	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
 	if err != nil {
 		return Result{}, err
 	}

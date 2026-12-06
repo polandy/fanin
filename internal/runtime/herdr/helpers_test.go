@@ -36,6 +36,9 @@ const (
 	idle       = `{"result":{"agent":{"agent_status":"idle","pane_id":"w1:p9"}}}`
 	noAgents   = `{"result":{"agents":[{"name":"proj-1"}]}}`
 	plainShell = "~/path/to/proj-wt> \n"
+
+	noSuchAgent = "no such agent"
+	noSuchPane  = "no such pane"
 )
 
 var (
@@ -98,7 +101,7 @@ func (f *fixture) setup() {
 
 // agentGone scripts the agent check of an agent herdr no longer lists.
 func (f *fixture) agentGone() {
-	f.runner.Expect(getArgv, testutil.Reply{Stderr: "no such agent", ExitCode: 1})
+	f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
 	f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
 }
 
