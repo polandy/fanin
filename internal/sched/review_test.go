@@ -49,6 +49,8 @@ type fakeReviewer struct {
 	desc string
 	hold chan struct{}
 	held chan struct{}
+	// cleared holds, per Clear call, the number of reviews run before it.
+	cleared []int
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
@@ -86,6 +88,22 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		blockers = r.blockers[i]
 	}
 	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers, Description: r.desc}, nil
+}
+
+func (r *fakeReviewer) Clear(_ context.Context, _ config.Project, pr int) error {
+	if pr != prNumber {
+		return fmt.Errorf("clear the review worktree of #%d, want #%d", pr, prNumber)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cleared = append(r.cleared, len(r.heads))
+	return nil
+}
+
+func (r *fakeReviewer) clearedAt() []int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.cleared)
 }
 
 func (r *fakeReviewer) askedFor() []string {

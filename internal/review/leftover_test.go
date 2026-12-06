@@ -142,3 +142,39 @@ func TestSweepOC38(t *testing.T) {
 		rr.Done()
 	})
 }
+
+// see SCENARIOS RP-22
+func TestClearWorktreeRP22(t *testing.T) {
+	t.Run("RP-22_the_worktree_of_a_cut_review_is_removed_and_pruned", func(t *testing.T) {
+		dir, wt := leftover(t)
+		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(git(gitWorktree, "remove", "--force", wt), testutil.Reply{})
+		rr.Expect(git(gitWorktree, "prune"), testutil.Reply{})
+		if err := review.ClearWorktree(context.Background(), rr, dir, number); err != nil {
+			t.Fatalf("ClearWorktree: %v", err)
+		}
+		rr.Done()
+		if _, err := os.Stat(wt); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the worktree is still there (stat err %v)", err)
+		}
+	})
+	t.Run("RP-22_no_worktree_runs_nothing", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		if err := review.ClearWorktree(context.Background(), rr, t.TempDir(), number); err != nil {
+			t.Fatalf("ClearWorktree: %v", err)
+		}
+		rr.Done()
+	})
+	t.Run("RP-22_a_failed_prune_is_an_error", func(t *testing.T) {
+		dir, wt := leftover(t)
+		git := func(args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(git(gitWorktree, "remove", "--force", wt), testutil.Reply{})
+		rr.Expect(git(gitWorktree, "prune"), testutil.Reply{ExitCode: 128})
+		if err := review.ClearWorktree(context.Background(), rr, dir, number); err == nil {
+			t.Fatal("ClearWorktree succeeded, want the prune error")
+		}
+		rr.Done()
+	})
+}

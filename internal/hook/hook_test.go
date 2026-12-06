@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -279,7 +280,64 @@ func newHook(st *store.Store, r runtime.Runner, clk clock.Clock) *Hook {
 	if clk == nil {
 		clk = clock.NewManual(epoch)
 	}
-	return New(st, runtime.Timed(r, clk, slog.New(slog.DiscardHandler)))
+	return New(st, runtime.Timed(r, clk, slog.New(slog.DiscardHandler)), clk, slog.New(slog.DiscardHandler))
+}
+
+// see SCENARIOS RP-24, RP-25
+func TestRunResultFile(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want Outcome
+	}{
+		{"RP-24_a_hook_that_ends_writes_exit_0", nil, Outcome{ExitCode: 0, FinishedAt: epoch}},
+		{"RP-24_a_failed_hook_writes_its_exit_code_and_last_line", exitErr("step\n" + lastLine + "\n"),
+			Outcome{ExitCode: 1, FinishedAt: epoch, LastLine: lastLine}},
+		{"RP-24_a_hook_that_cannot_start_writes_an_unknown_exit", errNoShell,
+			Outcome{ExitCode: ExitUnknown, FinishedAt: epoch, LastLine: errNoShell.Error()}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := request()
+			req.Result = filepath.Join(t.TempDir(), ResultName(pr))
+			err := newHook(newStore(t), &fakeRunner{err: c.err}, nil).Run(context.Background(), req)
+			if (c.err == nil) != (err == nil) || (err != nil && !errors.Is(err, ErrFailed)) {
+				t.Fatalf("Run = %v, want nil or ErrFailed as the hook ended", err)
+			}
+			got, err := ReadOutcome(req.Result)
+			if err != nil {
+				t.Fatalf("ReadOutcome: %v", err)
+			}
+			if diff := cmp.Diff(c.want, got); diff != "" {
+				t.Errorf("outcome (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("RP-25_a_hook_cut_off_writes_no_result_file", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		r := &fakeRunner{during: func(ctx context.Context) error {
+			cancel()
+			<-ctx.Done()
+			return ctx.Err()
+		}}
+		req := request()
+		req.Result = filepath.Join(t.TempDir(), ResultName(pr))
+		if err := newHook(newStore(t), r, nil).Run(ctx, req); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Run = %v, want context.Canceled", err)
+		}
+		if _, err := ReadOutcome(req.Result); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("ReadOutcome = %v, want os.ErrNotExist", err)
+		}
+	})
+	t.Run("RP-25_a_malformed_result_file_is_an_error", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), ResultName(pr))
+		if err := os.WriteFile(path, []byte(`{"exit_code":`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReadOutcome(path); !errors.Is(err, ErrMalformedResult) {
+			t.Errorf("ReadOutcome = %v, want ErrMalformedResult", err)
+		}
+	})
 }
 
 func TestRunStopAll(t *testing.T) {

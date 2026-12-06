@@ -69,6 +69,10 @@ func (r *stuckReviewer) Review(ctx context.Context, p config.Project, run model.
 	return r.next.Review(ctx, p, run, pr, head, since)
 }
 
+func (r *stuckReviewer) Clear(ctx context.Context, p config.Project, pr int) error {
+	return r.next.Clear(ctx, p, pr)
+}
+
 // released returns a channel that is closed after the harness of t stopped; register it before the harness.
 func released(t *testing.T) chan struct{} {
 	ch := make(chan struct{})
