@@ -30,6 +30,17 @@ const replacedFor = " for "
 // is asked at once (see SCENARIOS OA-22); a title never names a replacement (OA-47). The replacement also becomes
 // the superseded_by of the task (OA-49).
 func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reason string) error {
+	return s.CancelWith(ctx, id, replacement, reason, false)
+}
+
+// CancelCascade is Cancel that also cancels, recursively and with the same reason, the queued tasks that wait on
+// the task (see SCENARIOS OA-22).
+func (s *Service) CancelCascade(ctx context.Context, id model.TaskID, reason string) error {
+	return s.CancelWith(ctx, id, "", reason, true)
+}
+
+// CancelWith is Cancel with the cascade flag; a cascade and a replacement exclude each other.
+func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, reason string, cascade bool) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		reason = DefaultCancelReason
@@ -38,7 +49,7 @@ func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reas
 	var asked []askedQuestion
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		asked, err = cancelTx(ctx, tx, id, replacement, reason)
+		asked, err = cancelTx(ctx, tx, id, replacement, reason, cascade)
 		return err
 	})
 	if err != nil {
@@ -49,8 +60,8 @@ func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reas
 }
 
 // cancelTx is Cancel inside tx; it returns the questions it asked the dependents.
-func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string) ([]askedQuestion,
-	error) {
+func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string, cascade bool) (
+	[]askedQuestion, error) {
 	task, err := tx.Task(ctx, id)
 	if err != nil {
 		return nil, err
@@ -58,6 +69,10 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 	if task.State.Terminal() || task.State == model.TaskPostMerge {
 		return nil, fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
 			ErrNotCancellable, id, task.State)
+	}
+	if cascade && replacement != "" {
+		return nil, fmt.Errorf("%w: cancel of %q names replacement %q and a cascade; use one: the replacement keeps the "+
+			"dependents, the cascade cancels them", ErrBadReplacement, id, replacement)
 	}
 	deps, err := dependents(ctx, tx, task)
 	if err != nil {
@@ -83,15 +98,34 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 		if detail, err = rewire(ctx, tx, deps, id, replacement, reason); err == nil {
 			err = SupersedeTx(ctx, tx, id, replacement, "")
 		}
-	} else {
+	} else if !cascade {
 		asked, err = askDependents(ctx, tx, deps)
 	}
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
-		Detail: detail})
-	return asked, err
+	if _, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: task.Project, TaskID: id,
+		Detail: detail}); err != nil || !cascade {
+		return asked, err
+	}
+	return asked, cascadeTx(ctx, tx, deps, reason)
+}
+
+// cascadeTx cancels deps, and what waits on them, with reason; one that ended meanwhile is left alone.
+func cascadeTx(ctx context.Context, tx *store.Tx, deps []model.Task, reason string) error {
+	for _, d := range deps {
+		cur, err := tx.Task(ctx, d.ID)
+		if err != nil {
+			return err
+		}
+		if cur.State.Terminal() {
+			continue
+		}
+		if _, err := cancelTx(ctx, tx, d.ID, "", reason, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkReplacement refuses a replacement for task that is task itself, unknown, of another project, failed or
@@ -221,6 +255,10 @@ type askedQuestion struct {
 
 // askStuckTx stores the stuck question of task unless it has an open question or is not stuck.
 func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuestion, bool, error) {
+	task, err := releaseCanceledTx(ctx, tx, task)
+	if err != nil {
+		return askedQuestion{}, false, err
+	}
 	if _, err := tx.OpenTaskQuestion(ctx, task.ID); !errors.Is(err, store.ErrNotFound) {
 		return askedQuestion{}, false, err
 	}
@@ -233,6 +271,51 @@ func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuesti
 		return askedQuestion{}, false, err
 	}
 	return askedQuestion{project: task.Project, id: id, q: q}, true, nil
+}
+
+// releaseCanceledTx drops the waits of a queued task that end in a canceled task, as the answer release would,
+// closes its stuck question, records the decision and appends task_released. It returns the task as it is then
+// (see SCENARIOS OA-22).
+func releaseCanceledTx(ctx context.Context, tx *store.Tx, task model.Task) (model.Task, error) {
+	if task.State != model.TaskQueued {
+		return task, nil
+	}
+	dead, err := strandedOn(ctx, tx, task)
+	if err != nil {
+		return task, err
+	}
+	dead = slices.DeleteFunc(dead, func(d stranded) bool { return d.end.State != model.TaskCanceled })
+	if len(dead) == 0 {
+		return task, nil
+	}
+	ids := make([]string, 0, len(dead))
+	ends := make([]string, 0, len(dead))
+	keep := slices.Clone(task.After)
+	for _, d := range dead {
+		keep = slices.DeleteFunc(keep, func(a model.TaskID) bool { return a == d.wait })
+		ids = append(ids, string(d.wait))
+		ends = append(ends, string(d.end.ID))
+	}
+	detail := withReason(ReleaseDetail+strings.Join(ids, ", "), ReleaseDecisionWhy)
+	if err := tx.SetTaskAfter(ctx, task.ID, keep); err != nil {
+		return task, err
+	}
+	if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, detail); err != nil {
+		return task, err
+	}
+	opts, chosen := stuckFacts{dead: ends}.options(StuckRelease, StuckRelease, StuckCancel)
+	if _, err := tx.AddDecision(ctx, model.Decision{TaskID: task.ID,
+		Question: fmt.Sprintf("%s waits on canceled %s, which has no replacement: drop the wait?", task.ID,
+			strings.Join(ends, ", ")),
+		Options: opts, Chosen: chosen, Why: ReleaseDecisionWhy}); err != nil {
+		return task, err
+	}
+	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project,
+		TaskID: task.ID, Detail: detail}); err != nil {
+		return task, err
+	}
+	task.After = keep
+	return task, nil
 }
 
 // notifyAll pushes a note about each asked question.

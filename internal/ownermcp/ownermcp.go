@@ -46,6 +46,7 @@ type CancelInput struct {
 	Task        string `json:"task" jsonschema:"task id"`
 	Replacement string `json:"replacement,omitempty" jsonschema:"id of the task that takes over; empty for none"`
 	Reason      string `json:"reason,omitempty" jsonschema:"why, for the log"`
+	Cascade     bool   `json:"cascade,omitempty" jsonschema:"also cancel the tasks that wait on it, recursively; not with a replacement"`
 	Confirm     bool   `json:"confirm,omitempty" jsonschema:"must be true: pass it only after the owner agreed"`
 }
 
@@ -214,7 +215,7 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	ack, err := s.c.Cancel(ctx, in.Task, in.Replacement, in.Reason)
+	ack, err := s.c.CancelWith(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
 	}

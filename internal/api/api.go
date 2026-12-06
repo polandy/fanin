@@ -168,6 +168,7 @@ type Owner interface {
 	Pause(ctx context.Context, project string) (bool, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
+	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
 	Supersede(ctx context.Context, task, by model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error

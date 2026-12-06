@@ -52,6 +52,10 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "cascade": {
+          "description": "also cancel the tasks that wait on it, recursively; not with a replacement",
+          "type": "boolean"
+        },
         "confirm": {
           "description": "must be true: pass it only after the owner agreed",
           "type": "boolean"
