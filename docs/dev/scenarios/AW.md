@@ -78,6 +78,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   at most `SubmitGrace` (120 s) for "working" without sending `idle`. Text still unsent after the last Enter is one
   `stalled` event with reason `unsent-input` (run attr `unsent_input`) instead of `idle`, which takes the AW-10 stall
   ladder. An empty box gets no Enter; text fanin did not send (the owner typing) is left alone.
+  A paste placeholder (`❯ [Pasted text #1 +42 lines]`) counts as unsent text even where the box frame is not
+  readable. The ladder's hand-over of such a stall names the cause `message not submitted`, never `no status`, and
+  rolls over to a fresh run while `runs < max_runs_per_task`; the owner is asked only after that.
 - Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`, `internal/runtime/herdr/observe_test.go`,
   `internal/runtime/hc/observe_more_test.go`. Mark: CHANGES (the bash loop pressed Enter only on `--resume`).
 
