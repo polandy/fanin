@@ -209,7 +209,7 @@ func TestUIR06EventStreamWithCookie(t *testing.T) {
 		t.Fatalf("GET events: %v", err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
-	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != contentTypeSSE {
 		t.Fatalf("stream with the session = %d %s, want 200 text/event-stream", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	o.tx(t, func(ctx context.Context, tx *store.Tx) error {
