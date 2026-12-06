@@ -370,11 +370,31 @@ func TestPlanExternalAfter(t *testing.T) {
 		}
 	})
 
+	t.Run("PL-7_an_edge_on_a_done_task_is_dropped_and_noted", func(t *testing.T) {
+		done := model.Task{ID: "x1", Title: "d", Prompt: "d", OwnerTask: true, State: model.TaskDone}
+		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
+		h.addTask(done)
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		qs := h.openQuestions()
+		if len(qs) != 1 || !strings.Contains(qs[0].Question, `"x1" is done`) {
+			t.Fatalf("open questions = %+v, want a note that x1 is done and dropped", qs)
+		}
+		h.answerPlan(svc, "p1", PlanApprove)
+		h.until(h.taskIn("p1", model.TaskDone))
+		if got := h.task(planSchemaID).After; len(got) != 0 {
+			t.Errorf("p1-schema after = %v, want the done edge dropped", got)
+		}
+		if diff := cmp.Diff([]model.TaskID{planSchemaID}, h.task(planSchedID).After); diff != "" {
+			t.Errorf("p1-sched after (-want +got):\n%s", diff)
+		}
+	})
+
 	refused := map[string]model.Task{
 		"unknown_id": {},
 		"other_project": {ID: "x1", Project: projBash, Title: "o", Prompt: "o", OwnerTask: true,
 			State: model.TaskBacklog},
-		"done_task":     {ID: "x1", Title: "d", Prompt: "d", OwnerTask: true, State: model.TaskDone},
+		"failed_task":   {ID: "x1", Title: "f", Prompt: "f", OwnerTask: true, State: model.TaskFailed},
 		"canceled_task": {ID: "x1", Title: "c", Prompt: "c", OwnerTask: true, State: model.TaskCanceled},
 	}
 	for name, ext := range refused {

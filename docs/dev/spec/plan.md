@@ -69,7 +69,8 @@ answer is not delivered to a worker; it is recorded and the task goes back to `q
   review verifies (see [worker contract](worker-contract.md)). An `after` ID of an existing task stays an ordinary
   `after` edge, like `task add --after`. If one task cannot be queued (its ID exists, say),
   nothing is queued and the plan task fails.
-- An existing task named in `after` (PL-7) must be of the plan task's project and not done, failed or canceled. The
+- An existing task named in `after` (PL-7) must be of the plan task's project and not failed or canceled; one that is done is
+  already met, so the edge is dropped and the plan question notes it. The
   plan is checked when it is made and again inside the approve transaction; a task that finished in between fails
   the plan naming the entry, and nothing is queued. The plan question lists each task's `waits on existing tasks`.
 - `drop` (option 2) ends the plan task `done` with `plan revision <n> dropped by the owner` and queues nothing.
