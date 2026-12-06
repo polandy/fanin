@@ -73,3 +73,24 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blocke
 	}
 	return ids, nil
 }
+
+// SaveDescriptionSeen stores the fingerprint of the description the review of a PR saw; empty clears it. The
+// PR's ledger row must exist.
+func (t *Tx) SaveDescriptionSeen(ctx context.Context, project string, pr int, fingerprint string) error {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE blocker_ledgers SET desc_seen = ? WHERE project = ? AND pr = ?`,
+		fingerprint, project, pr); err != nil {
+		return fmt.Errorf("store: save the reviewed description of %s#%d: %w", project, pr, err)
+	}
+	return nil
+}
+
+// DescriptionSeen reads the fingerprint of the description the last description-only review of a PR saw; empty
+// when there is none.
+func (s *Store) DescriptionSeen(ctx context.Context, project string, pr int) (string, error) {
+	var fp string
+	err := s.db.QueryRowContext(ctx, `SELECT desc_seen FROM blocker_ledgers WHERE project = ? AND pr = ?`, project, pr).Scan(&fp)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("store: read the reviewed description of %s#%d: %w", project, pr, err)
+	}
+	return fp, nil
+}
