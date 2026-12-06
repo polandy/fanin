@@ -231,3 +231,57 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: the store cannot read the holds while a lane task is ready.
 - Then: no task starts and the error is returned; an unreadable hold answer never reads as "lane free".
 - Source: owner decision 2026-12-06. Test: `internal/sched/lane_hold_test.go`. Mark: CHANGES.
+
+**CH-30**
+- Given: two open PRs of one project that each add the same path.
+- Then: that is a clash. Only files a PR adds count; a file both PRs modify is no clash (CH-33, git reports content
+  conflicts).
+- Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`. Mark: CHANGES (new).
+
+**CH-31**
+- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-`), and
+  two open PRs that add files with the same number in one series.
+- Then: that is a clash; different numbers are none. A pattern without exactly one capture group or that does not
+  compile is a config error naming the key and the pattern.
+- Source: owner addition 2026-12-06 (two ADRs with number 0007). Test: `internal/clash/clash_test.go`.
+  Mark: CHANGES (new).
+
+**CH-32**
+- Given: a clash between two PRs.
+- Then: the PR with the higher number, opened later, yields; the earlier keeps the slot, whichever PR was gated
+  first. The yielding worker's note names the other task and PR, the path or number, and for a number the next
+  free number: one above every number of the series on the base and in every open PR's added files.
+- Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`, `internal/sched/clash_test.go`.
+  Mark: CHANGES (new).
+
+**CH-33**
+- Given: two open PRs where a path or number is added by one and only modified by the other.
+- Then: there is no clash, no note and no event.
+- Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`, `internal/sched/clash_test.go`.
+  Mark: CHANGES (new).
+
+**CH-34**
+- Given: a clash fanind already told the owner about.
+- Then: each gate and merge attempt finds it again but records one `clash_detected` event per pair of PRs and slot
+  (key `<keep PR>/<yield PR>/<slot>`) and sends the yielding worker one note; the event is no owner attention
+  item.
+- Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`, `internal/sched/clash_test.go`.
+  Mark: CHANGES (new).
+
+**CH-35**
+- Given: the yielding task's latest run is working or stalled.
+- Then: the note goes into its session through the runtime as a nudge (`worker_nudged`, kind `clash`).
+- Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-36**
+- Given: the yielding task's latest run has reported (its work is over) and the task is open.
+- Then: the run is handed over (reason `clash`): a fresh run starts with the note in its prompt, and its report is
+  gated as any report.
+- Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-37**
+- Given: a PR whose merge would add a clash with another open PR that keeps the slot.
+- Then: the merge does not run; fanind posts `fanin/clash` failure on the head (`clash with #<n>: <slot>`), tells
+  the worker as in CH-35 or CH-36 (the standing go stays), and the standing go merges the next green head. The status is success when
+  there is no clash.
+- Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).

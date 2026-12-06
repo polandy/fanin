@@ -57,7 +57,11 @@ type combinedJSON struct {
 
 type fileJSON struct {
 	Filename string `json:"filename"`
+	Status   string `json:"status"`
 }
+
+// statusAdded is the status of a file a pull request adds.
+const statusAdded = "added"
 
 // PR reads one pull request and the commit statuses of its head. An unreadable PR is an error; unreadable
 // statuses are an error wrapping forge.ErrChecksUnreadable, which a gate reads as pending (see SCENARIOS GT-6).
@@ -106,6 +110,28 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 			return nil, fmt.Errorf("%w: GET %s/files answered an empty filename", forge.ErrUnreadable, base)
 		}
 		files = append(files, f.Filename)
+	}
+	return files, nil
+}
+
+// AddedFiles lists the paths the pull request adds; an empty path is forge.ErrUnreadable.
+func (c *Client) AddedFiles(ctx context.Context, repo string, number int) ([]string, error) {
+	base, err := prPath(repo, number)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := pages[fileJSON](ctx, c, base+"/files", nil)
+	if err != nil {
+		return nil, err
+	}
+	files := make([]string, 0, len(raw))
+	for _, f := range raw {
+		if f.Filename == "" {
+			return nil, fmt.Errorf("%w: GET %s/files answered an empty filename", forge.ErrUnreadable, base)
+		}
+		if f.Status == statusAdded {
+			files = append(files, f.Filename)
+		}
 	}
 	return files, nil
 }
