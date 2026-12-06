@@ -49,7 +49,8 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
 **PL-7**
 - A task's `after` may name, besides earlier plan keys, the ID of an existing task of the same project that is not
   done, failed or canceled. The planner prompt says so and the plan question lists these edges per task. Approve
-  queues them as ordinary `after` edges. An unknown ID, a task of another project or a finished task fails the
+  queues them as ordinary `after` edges. An existing task that is done already meets the edge: it is dropped and
+  the plan question notes it. An unknown ID, a task of another project or a failed or canceled task fails the
   plan naming the entry; approve re-checks inside its transaction, so a task that finished since the plan fails it
   and queues nothing.
 - Source: owner task 663. Test: `internal/plan/plan_test.go`, `internal/sched/plan_test.go`. Mark: CHANGES (C-LOOP).
