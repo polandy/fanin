@@ -22,21 +22,30 @@ func TestRateLimitDefersTheGate(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		errs := make([]error, gate.MaxReadErrors+1)
 		for i := range errs {
-			errs[i] = limited(resetIn)
+			errs[i] = limited(time.Duration(i+1) * resetIn)
 		}
-		r.f.prs, r.f.errs = []forge.PR{greenPR()}, errs
+		prs := make([]forge.PR, len(errs)+1)
+		for i := range prs {
+			prs[i] = greenPR()
+		}
+		r.f.prs, r.f.errs = prs, errs
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(epoch.Add(resetIn)) })
-		if got := r.task("a1").State; got == model.TaskNeedsOwner {
-			t.Fatalf("task state = %s, want no question for a rate limit", got)
+		for i := range errs {
+			due := epoch.Add(time.Duration(i+1) * resetIn)
+			r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(due) })
+			if got := r.task("a1").State; got == model.TaskNeedsOwner {
+				t.Fatalf("task state = %s after %d rate limits, want no question", got, i+1)
+			}
+			if i == 0 {
+				evs := r.events("a1", model.EventForgeRateLimited)
+				if len(evs) != 1 || !strings.Contains(evs[0], "forge rate limited until") {
+					t.Errorf("rate limit events = %v, want one naming the wait", evs)
+				}
+			}
+			r.advance(resetIn)
 		}
-		evs := r.events("a1", model.EventForgeRateLimited)
-		if len(evs) != 1 || !strings.Contains(evs[0], "forge rate limited until") {
-			t.Errorf("rate limit events = %v, want one naming the wait", evs)
-		}
-		r.advance(resetIn)
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task state = %s, want the gate to go on", got)

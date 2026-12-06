@@ -13,6 +13,12 @@ type Lease struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// ForgeLimit is a forge account that waits for its rate limit to lift.
+type ForgeLimit struct {
+	Forge string    `json:"forge"`
+	Until time.Time `json:"until"`
+}
+
 // Drain is fanind's drain state.
 type Drain struct {
 	Draining bool `json:"draining"`

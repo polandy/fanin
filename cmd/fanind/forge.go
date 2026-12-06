@@ -76,7 +76,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		switch forge.Kind(f.Kind) {
 		case forge.KindGitHub:
 			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, github.WithScrubber(scrub),
-				github.WithToken(forge.NewSecret(getenv(f.TokenEnv))))}
+				github.WithToken(forge.NewSecret(getenv(f.TokenEnv))), github.WithBudgetWatch())}
 		case forge.KindGitea:
 			token, err := forge.SecretFromEnv(f.TokenEnv, lookup)
 			if err != nil {
