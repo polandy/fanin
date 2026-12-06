@@ -200,3 +200,15 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
 head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
 `ErrPush` (a push refused twice); the scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.
+
+## A failed review keeps a driver (OC-39)
+
+A head with no review gets fanin's review run once its checks are green. A run that fails (unreadable comment, killed
+run, runtime error) is retried through a gate timer after `gate.RetryInterval`; the `sched.ReviewAttempts`-th failure on
+one head hands the task to the owner with one question that names the review failure (`gateBroken`). A run a restart cut
+off is run again and counts no try. If recording a failure fails in the store, the gate wait is kept, so the reconciler's
+`no_gate` repair reads the gate again and starts the review; a `no_gate` loop that still ends in the owner question
+names the failed review (`sched.ReconcileReviewDetail`), never only the generic loop text.
+
+A review comment is read from its `## PR quality review` heading on; text before it, even on the heading's line, is
+dropped and logged (`review.ReviewPreambleDropped`). A comment with no such heading is unreadable.
