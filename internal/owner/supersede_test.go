@@ -37,10 +37,11 @@ func (e *env) finish(t *testing.T, id model.TaskID) {
 
 func TestSupersede(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-48_a_replacement_queued_after_the_cancel_takes_the_waits_and_closes_the_question", func(t *testing.T) {
+	t.Run("OA-48_a_replacement_queued_after_the_failure_takes_the_waits_and_closes_the_question", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		if err := e.svc.Cancel(ctx, taskID, "", cancelWhy); err != nil {
+		e.setState(t, taskID, model.TaskFailed)
+		if _, err := e.svc.AskStuck(ctx, nextID); err != nil {
 			t.Fatal(err)
 		}
 		if qs := e.openOf(t, nextID); len(qs) != 1 {
@@ -77,22 +78,22 @@ func TestSupersede(t *testing.T) {
 			t.Errorf("task_superseded actor = %q, want %q", ev.Actor, actorAndy)
 		}
 	})
-	t.Run("CH-17_a_replacement_canceled_without_a_successor_yields_exactly_one_stuck_question", func(t *testing.T) {
+	t.Run("CH-17_a_replacement_failed_without_a_successor_yields_exactly_one_stuck_question", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		if err := e.svc.Cancel(ctx, taskID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
+		e.setState(t, taskID, model.TaskFailed)
 		e.queue(t, map[model.TaskID][]model.TaskID{replID: nil})
 		if err := e.svc.Supersede(ctx, taskID, replID, ""); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.Cancel(ctx, replID, "", cancelWhy); err != nil {
+		e.setState(t, replID, model.TaskRunning)
+		e.setState(t, replID, model.TaskFailed)
+		if _, err := e.svc.AskStuck(ctx, nextID); err != nil {
 			t.Fatal(err)
 		}
 		qs := e.openOf(t, nextID)
-		if len(qs) != 1 || !strings.Contains(qs[0].Question, "canceled t5") {
-			t.Errorf("open questions of t2 = %+v, want exactly one naming canceled t5", qs)
+		if len(qs) != 1 || !strings.Contains(qs[0].Question, "failed t5") {
+			t.Errorf("open questions of t2 = %+v, want exactly one naming failed t5", qs)
 		}
 		if asked, err := e.svc.AskStuck(ctx, nextID); err != nil || asked {
 			t.Errorf("AskStuck(t2) = %t, %v; want no second question", asked, err)
@@ -102,18 +103,15 @@ func TestSupersede(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.queue(t, map[model.TaskID][]model.TaskID{replID: nil})
-		if err := e.svc.Cancel(ctx, taskID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
+		e.setState(t, taskID, model.TaskFailed)
 		if err := e.svc.Supersede(ctx, taskID, replID, ""); err != nil {
 			t.Fatal(err)
 		}
 		if err := e.svc.ReleaseTask(ctx, nextID, "", ""); !errors.Is(err, ErrNotStranded) {
 			t.Fatalf("release while t5 is queued = %v, want %v", err, ErrNotStranded)
 		}
-		if err := e.svc.Cancel(ctx, replID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
+		e.setState(t, replID, model.TaskRunning)
+		e.setState(t, replID, model.TaskFailed)
 		if err := e.svc.ReleaseTask(ctx, nextID, replID, ""); err != nil {
 			t.Fatal(err)
 		}

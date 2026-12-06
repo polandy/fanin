@@ -121,9 +121,9 @@ func TestAutoAnswerRefused(t *testing.T) {
 			e.to(t, failDetail, model.TaskFailed)
 			return e.stuckOf(t)
 		}},
-		{"OA-25_a_wait_on_a_canceled_task_is_never_released_automatically", func(t *testing.T, e *env) string {
+		{"OA-25_a_wait_on_a_failed_task_is_never_released_automatically", func(t *testing.T, e *env) string {
 			e.dependent(t)
-			e.to(t, "", model.TaskCanceled)
+			e.to(t, "", model.TaskFailed)
 			if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
 				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 			}
