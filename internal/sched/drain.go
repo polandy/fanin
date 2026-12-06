@@ -88,3 +88,9 @@ func (s *Scheduler) cutAll(ctx context.Context) {
 		cancel()
 	}
 }
+
+// stopAndDrain sets the drain deadline, then starts the drain.
+func (s *Scheduler) stopAndDrain(ctx context.Context) {
+	s.beginStop()
+	s.startDrain(ctx)
+}

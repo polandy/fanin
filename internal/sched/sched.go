@@ -325,11 +325,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-changed:
 		case <-wake:
 		case <-s.drainStart:
-			s.beginStop()
-			s.startDrain(ctx)
+			s.stopAndDrain(ctx)
 		case <-s.drainStop:
-			s.beginStop()
-			s.startDrain(ctx)
+			s.stopAndDrain(ctx)
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
 		case fn := <-s.done:
