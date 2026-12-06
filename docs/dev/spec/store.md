@@ -15,6 +15,9 @@ tags C-STORE and C-LOCK.
 - Each connection keeps one prepared statement per query text, up to `maxCachedStmts` (256), and finalizes them on
   close (SQ-1): parsing the SQL was half the CPU of a query. A query run again while its earlier rows are open, a
   multi-statement exec and queries past the bound are prepared for that run only.
+- The reads the scheduler repeats every step have an index in their `ORDER BY` order (0050, SQ-21), so SQLite walks
+  the index instead of sorting into a temp B-tree, which allocates every row (`docs/dev/guidelines.md`, Race-run
+  speed). A new per-step read with an `ORDER BY` gets such an index and joins `TestOrderedReads`.
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 
