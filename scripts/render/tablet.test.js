@@ -99,7 +99,7 @@ test('UI-R18 tablet two-column layout', async (t) => {
 
       await page.locator('.split-list #now-needs .now-row button', { hasText: 'Task bad' }).click();
       await page.waitForFunction(() => location.hash === '#task/bad');
-      assert.strictEqual(await detailTitle(page), 'Task bad');
+      await page.locator('.split-detail #taskpage[data-ready] .tp-title', { hasText: 'Task bad' }).waitFor();
 
       await page.goBack();
       await page.waitForFunction(() => location.hash === '#task/run2');

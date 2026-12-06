@@ -90,8 +90,9 @@ one, and it discloses progressively: the first screen is what needs the owner, t
 5. **A state filter** other than All hides the rows that do not match and opens every card that has a match.
 
 Tap a row for the bottom sheet; its primary action is a full-width button pinned at the bottom of the sheet,
-thumb-reachable; the sheet scrolls under it. The tab bar from v3 stays. Tablet (861 px and up) uses the desktop
-layout with the drawer.
+thumb-reachable; the sheet scrolls under it. The tab bar from v3 stays. Tablet (700 to 1099 px, owner-approved
+2026-12-05, UI-R18): two columns, Now at 360 px on the left and the selected task page on the right, with the same tab
+bar; Projects fills both columns. The desktop layout with the drawer starts at 1100 px.
 
 ## Review mode: "Needs you" as a triage flow
 

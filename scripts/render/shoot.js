@@ -7,7 +7,7 @@ const { pathToFileURL } = require('node:url');
 
 const HEIGHT = 900;
 const LARGE_VIEWPORT = '1440';
-// The desktop, the phone widths of the phone review (M5, M6) and the phone turned to landscape; below 860 px is the phone layout.
+// The desktop, the phone widths of the phone review (M5, M6) and the phone turned to landscape; up to 1099 px is the phone layout (700 to 1099 px two columns, UI-R18).
 const VIEWPORTS = [
   { name: '1280', width: 1280, height: HEIGHT },
   { name: '1440', width: 1440, height: HEIGHT },
