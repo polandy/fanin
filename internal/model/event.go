@@ -111,6 +111,9 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
+	// and its detail names the revision (SCENARIOS PL-6).
+	EventPlanRequeued EventType = "plan_requeued"
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
@@ -168,7 +171,7 @@ var AllEventTypes = []EventType{
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected, EventFixDuplicate,
+	EventClashDetected, EventFixDuplicate, EventPlanRequeued,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.
