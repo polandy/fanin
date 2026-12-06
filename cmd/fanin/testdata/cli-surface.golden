@@ -17,6 +17,7 @@ commands:
   resume
   stats
   status
+  sweep
   task
   verify
   version
@@ -46,6 +47,7 @@ cmd_report.go runReport: --pr int
 cmd_report.go runReport: --reason string
 cmd_report.go runReport: --test string
 cmd_report.go runReport: --text string
+cmd_sweep.go runSweep: --now bool
 cmd_task.go runTaskAdd: --after value
 cmd_task.go runTaskAdd: --allow value
 cmd_task.go runTaskAdd: --analyze string

@@ -123,8 +123,10 @@ type harness struct {
 	stateDir string
 	// drainSw is the drain switch the scheduler reads; nil never drains.
 	drainSw *drain.State
-	files   RunFiles
-	skills  Provisioner
+	// reap is the trigger of one reaper pass; nil has none.
+	reap   *ReapTrigger
+	files  RunFiles
+	skills Provisioner
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
 	beatFn  func()
 	stats   *metrics.Loop
@@ -211,7 +213,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)

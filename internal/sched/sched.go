@@ -88,6 +88,8 @@ type Deps struct {
 	Stats *metrics.Loop
 	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
 	Drain *drain.State
+	// Reap asks for a reaper pass at once (SCENARIOS SW-16); nil has none.
+	Reap *ReapTrigger
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
@@ -182,6 +184,7 @@ type Scheduler struct {
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
+	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	// cutReviews are the review leases with a result file a stop left; hookResults the hook result file of each
 	// task whose merge lease a stop left (SCENARIOS RP-21 to RP-25).
 	cutReviews  []store.Lease
@@ -311,12 +314,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.fail(ctx, err)
 		}
 		s.observeGates()
-		if s.d.Beat != nil {
-			s.d.Beat()
-		}
-		if s.d.Waiting != nil {
-			s.d.Waiting()
-		}
+		s.signalIdle()
 		select {
 		case <-ctx.Done():
 			s.unwatchAll()
@@ -324,11 +322,11 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-changed:
 		case <-wake:
 		case <-s.drainStart:
-			s.beginStop()
-			s.startDrain(ctx)
+			s.stopAndDrain(ctx)
 		case <-s.drainStop:
-			s.beginStop()
-			s.startDrain(ctx)
+			s.stopAndDrain(ctx)
+		case <-s.d.Reap.C():
+			s.reconcileAt = time.Time{}
 		case fn := <-s.done:
 			fn(ctx)
 		}

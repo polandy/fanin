@@ -104,6 +104,9 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
+	// (SCENARIOS MG-22, RP-27).
+	EventMergeRetried EventType = "merge_retried"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -138,7 +141,7 @@ var AllEventTypes = []EventType{
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
-	EventDrainStarted, EventActivityCut, EventBreakerOpened,
+	EventDrainStarted, EventActivityCut, EventBreakerOpened, EventMergeRetried,
 	EventClashDetected,
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"os"
@@ -33,7 +34,7 @@ func reviewSeam(t *testing.T, dir string, env map[string]string) (*reviews, conf
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newReviews(f, r, clock.NewManual(t0), slog.New(slog.DiscardHandler), nil), cfg, r
+	return newReviews(f, r, clock.NewManual(t0), slog.New(slog.DiscardHandler), nil, nil), cfg, r
 }
 
 // see SCENARIOS OC-3
@@ -134,30 +135,38 @@ func TestDaemonReviewer(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OC-38
-func TestSweepReviewsAtStartOC38(t *testing.T) {
-	t.Run("OC-38_each_fanin_project_is_swept_once_and_a_failure_only_warns", func(t *testing.T) {
-		alpha, beta := t.TempDir(), t.TempDir()
-		wt := review.Worktree(alpha, 42)
-		if err := os.MkdirAll(wt, 0o755); err != nil {
-			t.Fatal(err)
+// fakeRelease records the resources the reaper's removal is asked to release.
+type fakeRelease struct {
+	kind    model.ResourceKind
+	locator string
+	err     error
+}
+
+func (f *fakeRelease) Release(_ context.Context, _ config.Project, kind model.ResourceKind, locator string) error {
+	f.kind, f.locator = kind, locator
+	return f.err
+}
+
+// see SCENARIOS RP-22
+func TestClearThroughReaperRP22(t *testing.T) {
+	p := config.Project{Name: project, Path: "/srv/alpha"}
+	t.Run("RP-22_clear_releases_the_review_worktree_through_the_reaper_removal", func(t *testing.T) {
+		rv, _, _ := reviewSeam(t, faninConfig(t), nil)
+		f := &fakeRelease{}
+		rv.rm = f
+		if err := rv.Clear(t.Context(), p, 42); err != nil {
+			t.Fatalf("Clear: %v", err)
 		}
-		git := func(dir, args string) []string {
-			return append([]string{gitProgram, "-C", dir}, strings.Fields(args)...)
+		if f.kind != model.ResourceReviewWorktree || f.locator != review.Worktree(p.Path, 42) {
+			t.Errorf("released %s %s, want the review worktree of PR 42", f.kind, f.locator)
 		}
-		r := testutil.NewRecordingRunner(t)
-		r.Expect(append(git(alpha, "worktree remove --force"), wt), testutil.Reply{})
-		r.Expect(git(alpha, "worktree prune"), testutil.Reply{})
-		r.Expect(git(beta, "worktree prune"), testutil.Reply{ExitCode: 128})
-		var logs strings.Builder
-		sweepReviews(t.Context(), []config.Project{{Name: project, Path: alpha}, {Name: "beta", Path: beta}}, r,
-			slog.New(slog.NewTextHandler(&logs, nil)))
-		r.Done()
-		if _, err := os.Stat(wt); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("review worktree %s is still there (stat err %v)", wt, err)
-		}
-		if !strings.Contains(logs.String(), "project=beta") || strings.Contains(logs.String(), "project=alpha") {
-			t.Errorf("logs = %q, want one warning for beta", logs.String())
+	})
+	t.Run("RP-22_a_failed_release_is_an_error", func(t *testing.T) {
+		rv, _, _ := reviewSeam(t, faninConfig(t), nil)
+		f := &fakeRelease{err: errors.New("busy")}
+		rv.rm = f
+		if err := rv.Clear(t.Context(), p, 42); !errors.Is(err, f.err) {
+			t.Errorf("Clear = %v, want the release error", err)
 		}
 	})
 }
