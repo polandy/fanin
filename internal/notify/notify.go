@@ -145,7 +145,7 @@ type message struct {
 
 // compose builds "<prefix> <text> <link>", cutting the text so the whole is at most MaxChars.
 func compose(prefix, uiURL string, n Note) message {
-	link := strings.TrimRight(uiURL, "/") + taskPath + url.PathEscape(string(n.TaskID))
+	link := strings.TrimRight(uiURL, "/") + TaskPath + url.PathEscape(string(n.TaskID))
 	head := prefix + " "
 	tail := " " + link
 	room := MaxChars - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)

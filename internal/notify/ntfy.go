@@ -118,7 +118,7 @@ func (n *Ntfy) message(note Note) ntfyMessage {
 	}
 	click := strings.TrimRight(n.cfg.UIURL, "/") + "/"
 	if note.TaskID != "" {
-		click = strings.TrimRight(n.cfg.UIURL, "/") + taskPath + url.PathEscape(string(note.TaskID))
+		click = strings.TrimRight(n.cfg.UIURL, "/") + TaskPath + url.PathEscape(string(note.TaskID))
 	}
 	return ntfyMessage{Topic: n.cfg.Topic, Title: n.cfg.Prefix + " " + note.Project, Message: msg,
 		Priority: ntfyPriority(note.Priority), Click: click}
