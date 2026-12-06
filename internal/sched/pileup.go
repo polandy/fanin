@@ -48,8 +48,8 @@ func (s *Scheduler) openPRs(ctx context.Context, p config.Project) ([]model.Open
 	return open, nil
 }
 
-// parkOf says why parked task t waits and what unparks it: a merge hold until it is lifted, a suspect test until its
-// fix merges, anything else the owner.
+// parkOf says why parked task t waits and what unparks it: a merge hold or a red base check until the hold is lifted,
+// a suspect test until its fix merges, anything else the owner (SCENARIOS CH-38).
 func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, held bool) (string, model.Unpark, error) {
 	if held {
 		return fmt.Sprintf("hold %s: %s", hold.ID, hold.Reason), model.UnparkHold, nil
@@ -57,6 +57,10 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	tests, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil {
 		return "", "", fmt.Errorf("sched: read the suspect waits of %s: %w", t.ID, err)
+	}
+	checks := slices.DeleteFunc(slices.Clone(tests), func(k string) bool { return !strings.HasPrefix(k, HoldCheckKey) })
+	if len(checks) > 0 && len(checks) == len(tests) {
+		return "red only on the base: " + strings.Join(checks, ", "), model.UnparkHold, nil
 	}
 	if len(tests) > 0 {
 		return "red outside the diff: " + strings.Join(tests, ", "), model.UnparkFix, nil

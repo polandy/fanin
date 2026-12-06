@@ -71,6 +71,7 @@
     "/settings/max_active_prs": "default",
     "/settings/max_parallel": "projects/beta.yaml:5",
     "/settings/max_parked_prs": "default",
+    "/settings/merge/conflict_runs": "default",
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
     "/settings/merge/policy": "default",
@@ -138,6 +139,7 @@
     "max_parallel": 1,
     "max_parked_prs": 2,
     "merge": {
+      "conflict_runs": 2,
       "lock_lease": "10m0s",
       "lock_wait": "1h0m0s",
       "policy": "auto",
