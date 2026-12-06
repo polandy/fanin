@@ -25,7 +25,7 @@ func (s *Scheduler) conflictRun(ctx context.Context, j mergeJob, ownerDetail str
 	}
 	limit := j.p.Merge.ConflictRuns
 	if n >= limit {
-		return s.askOwner(ctx, j.p, j.run, owner.MergeConflictMarker+ownerDetail)
+		return s.askOwnerRetry(ctx, j.p, j.run, true, fixedDetail(owner.MergeConflictMarker+ownerDetail))
 	}
 	detail := fmt.Sprintf("%s%s no longer merges cleanly (run %d of %d): merge the base into the branch, resolve the "+
 		"conflicts, run the CI mirror and push; forge: %s", ConflictRunDetail, j.ref(), n+1, limit, ownerDetail)
