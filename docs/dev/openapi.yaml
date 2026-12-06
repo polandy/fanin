@@ -51,23 +51,40 @@ paths:
   /api/v1/snapshot:
     get:
       summary: Everything open right now
+      description: >-
+        The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
+        and no body.
       operationId: get_snapshot
       x-fanin-auth: read
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: The ETag of the snapshot the client holds.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
+          headers:
+            ETag:
+              description: Names the snapshot by build and last_seq.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Snapshot'
+        '304':
+          description: The client's snapshot is current; no body.
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/events:
     get:
       summary: Server-sent event stream
       description: >-
-        Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the `after` cursor or
-        the Last-Event-ID header. A replay sends at most `limit` events (default 500, at most 2000). When more are
+        Streams the event log as text/event-stream; each data line is a JSON Event. Resumes after the Last-Event-ID
+        header of a reconnect, else the `after` cursor. With `task` only that task's events are sent. A replay sends at most `limit` events (default 500, at most 2000). When more are
         waiting, the stream ends with a `page` event (id and data `EventPage.next`) and closes; reopen with
         `after=<next>`. A replay that fits stays open for new events.
       operationId: get_events
@@ -79,6 +96,12 @@ paths:
           description: Event sequence to read after.
           schema:
             type: integer
+        - name: task
+          in: query
+          required: false
+          description: Task ID; only this task's events are streamed.
+          schema:
+            type: string
         - name: limit
           in: query
           required: false
@@ -318,6 +341,42 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/events:
+    get:
+      summary: Server-sent event stream of one task
+      description: >-
+        The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+      operationId: get_tasks_id_events
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: after
+          in: query
+          required: false
+          description: Event sequence to read after.
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          description: Events one replay sends before the page event; default 500, at most 2000.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
   /api/v1/tasks/{id}/answer:
     post:
       summary: Answer the open owner question

@@ -454,6 +454,20 @@
 - Source: the owner-approved phone review of 2026-12-02 (M2, E-M7) and the hosts mockup (`#hosts`). Test:
   `scripts/render/hosts.test.js`. Mark: CHANGES (new).
 
+**UI-R08**
+- Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
+  streams only that task's events; on a reconnect `Last-Event-ID` wins over `?after=`. The snapshot carries an `ETag`
+  from a hash of the encoded body (a change without an event, such as drain, changes it), and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
+  one batch each, not per task. JSON is gzipped (never the event stream), embedded static files carry an `ETag` from
+  the build hash and content, and the HTTP server has an `IdleTimeout`. In the browser, `progress` and `token_usage`
+  trigger no snapshot read; a 304 repaints nothing and counts as fresh data (UI-R16); the task page opens its stream
+  once per task after its read, appends events and reads the task again only for a run, question or state change; a
+  dropped task stream shows "reconnecting" and reopens from its cursor; one render shell keeps focus, caret and scroll
+  by key across every repaint.
+- Source: the owner-approved web UI review of 2026-12-02 (C2, A1, C4, C9, C8) and the phone review (M20). Test:
+  `internal/api/event_flow_test.go`, `internal/store/eventflow_test.go`, `cmd/fanind/idle_test.go`,
+  `scripts/render/eventflow.test.js`. Mark: CHANGES (new).
+
 **UI-R20**
 - Stats is a top-level desktop nav entry: Pipeline, Decisions, Stats, Hosts (only with host data), then "Needs you".
   `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/summary` and

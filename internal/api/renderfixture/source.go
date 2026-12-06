@@ -111,6 +111,44 @@ func (s *source) EventsAfter(_ context.Context, seq int64, limit int) ([]model.E
 	return out, nil
 }
 
+func (s *source) TaskEventsAfter(_ context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error) {
+	var out []model.Event
+	for _, e := range s.f.Events {
+		if e.TaskID == task && e.Seq > seq && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (s *source) RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error) {
+	out := map[model.TaskID][]model.Run{}
+	for _, id := range ids {
+		runs, err := s.Runs(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if len(runs) > 0 {
+			out[id] = runs
+		}
+	}
+	return out, nil
+}
+
+func (s *source) NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error) {
+	out := map[model.RunID]map[string]int{}
+	for _, id := range ids {
+		counts, err := s.NudgeCounts(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for run, byName := range counts {
+			out[run] = byName
+		}
+	}
+	return out, nil
+}
+
 // Leases answers none: the fixture renders no activity in flight.
 func (s *source) Leases(context.Context) ([]store.Lease, error) { return nil, nil }
 
