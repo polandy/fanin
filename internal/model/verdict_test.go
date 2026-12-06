@@ -2,9 +2,9 @@ package model_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
-	"errors"
 	"testing"
 	"time"
 

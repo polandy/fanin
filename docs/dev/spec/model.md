@@ -89,6 +89,10 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
 `model.FieldCap` (400) characters (SCENARIOS AW-2). The optional `IssueURL` of an `issue` must be an absolute
 `http(s)` URL of at most `FieldCap` characters; it is refused, never cut.
 
+Event details are cut to `FieldCap` too, except a structured `gate_verdict` record: `GateVerdict.Detail` keeps it
+within `model.VerdictCap` (4000 bytes) by shortening the summary before encoding, the store keeps it whole and refuses
+a longer one. A gating task whose latest verdict does not parse reads the gate again (SCENARIOS GH-51).
+
 ## fanin additions
 
 - **Gate verdicts** (`green`, `pending`, `red`): one gate's answer for one PR head. An unreadable gate is an
