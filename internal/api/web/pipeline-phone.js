@@ -1,3 +1,4 @@
+import { actionProjectMenu } from './actions.js';
 import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
 import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
@@ -158,7 +159,7 @@ function phoneCard(project, ctx) {
     slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
-  card.append(...phoneBanners(project, info));
+  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused)));
   const showQueued = phoneQueuedOpen.has(project);
   const showBacklog = phoneBacklogOpen.has(project);
   const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';

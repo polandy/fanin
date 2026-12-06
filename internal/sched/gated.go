@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
@@ -96,6 +97,12 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 			continue
 		}
 		v, ok, err := s.latestVerdict(ctx, t.ID)
+		if errors.Is(err, model.ErrMalformedVerdict) {
+			if err := s.regateUnparsed(ctx, p, t); err != nil {
+				return err
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -116,6 +123,21 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 		}
 	}
 	return nil
+}
+
+// regateUnparsed reads the gate again for gating task t whose latest verdict cannot be parsed; the new verdict
+// replaces it (SCENARIOS GH-51).
+func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t model.Task) error {
+	runs, err := s.d.Store.Runs(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
+	}
+	run, pr, ok := gatedPR(runs)
+	if !ok {
+		return nil
+	}
+	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: gate verdict unparsed, reading the gate again", "pr", pr)
+	return s.gateTurn(ctx, p, run, pr)
 }
 
 // waitsOnSomething says whether gating task id has a worker turn, held merge, lease, timer or slot wait that will

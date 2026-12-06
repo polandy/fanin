@@ -112,6 +112,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       try {
         await pick(page, id);
         await page.locator('#drawer .now').waitFor();
+        if (id === 'bad') await page.locator('#drawer .now details.more summary').click();
         await confirms(page, daemon, page.locator('#drawer ' + button), spec);
         assert.deepStrictEqual(errors, []);
       } finally { await context.close(); }
@@ -122,12 +123,14 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await pick(page, 'bad');
+      await page.locator('#drawer .now details.more summary').click();
       const cancel = page.locator('#drawer button.danger');
       await cancel.click();
       assert.ok(await isArmed(cancel));
       await page.evaluate(() => { document.querySelector('.node[data-id="rdy"]').click(); });
       await page.locator('#drawer button.go').click();
       await page.evaluate(() => { document.querySelector('.node[data-id="bad"]').click(); });
+      await page.locator('#drawer .now details.more').evaluate((d) => { d.open = true; });
       assert.ok(!(await isArmed(page.locator('#drawer button.danger'))), 'opening another task cleared the arm');
       assert.deepStrictEqual(daemon.posts, []);
     } finally { await context.close(); }
@@ -153,6 +156,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       await review(page, 'failed:bad');
       assert.strictEqual(await page.locator('#review .rmain button.resume').count(), 1);
       assert.strictEqual(await page.locator('#review .rmain button.danger').count(), 0, 'cancel is not in the action row');
+      await page.locator('#review .rbody details.more summary').click();
       await confirms(page, daemon, page.locator('#review .rbody button.danger'),
         { label: 'Cancel task', armed: 'Confirm cancel', url: '/api/v1/tasks/bad/cancel' });
     } finally { await context.close(); }
@@ -172,6 +176,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
           assert.strictEqual(await page.locator('#taskpage .now .acts button.resume').count(), 1);
           assert.strictEqual(await page.locator('#taskpage .now .acts button.danger').count(), 0, 'cancel never sits next to resume');
         }
+        if (id === 'bad') await page.locator('#taskpage .now details.more summary').tap();
         await confirms(page, daemon, page.locator('#taskpage ' + button), spec);
       } finally { await context.close(); }
     }
