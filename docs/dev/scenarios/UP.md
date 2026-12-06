@@ -137,3 +137,23 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   `retry_after` (default `20m`) must be above zero; an unknown key is an error. fanind refuses to start the
   trigger without a known running commit.
 - Source: —. Test: `internal/config/selfdeploy_test.go`, `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+
+**DP-13**
+- `POST /api/v1/drain/cancel` (owner) ends a drain that `POST /api/v1/drain` started: the scheduler lease and spawn
+  refusals (RP-16) and the 503 `draining` of the work-starting commands (RP-20) stop, the scheduler wakes at once and
+  starts held work again, and a later drain records `drain_started` again. Without a drain it is a no-op 200 whose
+  detail says so; during a stop it answers 409 `conflict`, since the daemon exits; 500 without `Config.Drain`.
+- Source: —. Test: `internal/drain/drain_test.go`, `internal/api/drain_route_test.go`,
+  `internal/sched/drain_test.go`. Mark: CHANGES (new).
+
+**DP-14**
+- `fanin drain --cancel` calls it and prints the detail (`drain canceled; new work starts again`, or `not draining;
+  nothing to cancel`, exit 0 for both); a stop, an unreachable fanind or an extra argument fails.
+- Source: —. Test: `cmd/fanin/cmd_drain_test.go`. Mark: CHANGES (new).
+
+**DP-15**
+- `deploy-self.sh deploy` runs `fanin drain --cancel` on any exit after a successful `fanin drain` other than a
+  successful restart (a ready timeout, a failed build or doctor, a failed record), so a failed deploy leaves fanind
+  not draining. A failed cancel is printed with the fix (run `fanin drain --cancel` by hand) and the script exits
+  with the original code. A failed drain arms no cancel. No event and no retry: DP-8 to DP-11 own those.
+- Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
