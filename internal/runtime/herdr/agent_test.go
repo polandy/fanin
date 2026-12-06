@@ -110,13 +110,14 @@ func TestType(t *testing.T) {
 func TestStop(t *testing.T) {
 	t.Run("FP-7_MG-7_closes_only_the_run_pane", func(t *testing.T) {
 		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
 		f.runner.Expect(closeArgv, testutil.Reply{})
 		if err := f.rt.Stop(context.Background(), want); err != nil {
 			t.Fatalf("Stop: %v", err)
 		}
 		f.runner.Done()
-		if n := len(f.runner.Calls()); n != 1 {
-			t.Errorf("herdr called %d times, want only the pane close", n)
+		if n := len(f.runner.Calls()); n != 2 {
+			t.Errorf("herdr called %d times, want the agent check and the pane close", n)
 		}
 	})
 
@@ -124,6 +125,7 @@ func TestStop(t *testing.T) {
 		f := newFixture(t)
 		h := want
 		h.Host = remoteHost
+		f.runner.Expect(hdOn("agent", "get", agent), testutil.Reply{Stdout: working})
 		f.runner.Expect(hdOn("pane", "close", pane), testutil.Reply{})
 		if err := f.rt.Stop(context.Background(), h); err != nil {
 			t.Fatalf("Stop: %v", err)
@@ -133,10 +135,48 @@ func TestStop(t *testing.T) {
 
 	t.Run("FP-7_failed_close_is_an_error", func(t *testing.T) {
 		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
 		f.runner.Expect(closeArgv, testutil.Reply{Stderr: "no such pane", ExitCode: 1})
 		err := f.rt.Stop(context.Background(), want)
 		mustContain(t, err, pane, "no such pane")
 		f.runner.Done()
+	})
+
+	t.Run("WD-23_a_gone_agent_counts_as_closed", func(t *testing.T) {
+		f := newFixture(t)
+		f.agentGone()
+		if err := f.rt.Stop(context.Background(), want); err != nil {
+			t.Fatalf("Stop = %v, want nil for a gone agent", err)
+		}
+		f.runner.Done()
+		if n := len(f.runner.Calls()); n != 2 {
+			t.Errorf("herdr called %d times, want no pane close", n)
+		}
+	})
+
+	t.Run("WD-23_a_pane_now_held_by_another_agent_is_left_untouched", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: `{"result":{"agent":{"agent_status":"idle","pane_id":"w4:p1"}}}`})
+		if err := f.rt.Stop(context.Background(), want); err != nil {
+			t.Fatalf("Stop = %v, want nil: the run's pane is gone", err)
+		}
+		f.runner.Done()
+		if n := len(f.runner.Calls()); n != 1 {
+			t.Errorf("herdr called %d times, want no pane close", n)
+		}
+	})
+
+	t.Run("WD-23_an_unknown_agent_status_closes_nothing", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(getArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
+		f.runner.Expect(listArgv, testutil.Reply{Stderr: "server gone", ExitCode: 1})
+		if err := f.rt.Stop(context.Background(), want); !errors.Is(err, runtime.ErrStatusUnknown) {
+			t.Fatalf("Stop = %v, want ErrStatusUnknown", err)
+		}
+		f.runner.Done()
+		if n := len(f.runner.Calls()); n != 2 {
+			t.Errorf("herdr called %d times, want no pane close", n)
+		}
 	})
 
 	t.Run("MG-7_without_a_pane_closes_nothing", func(t *testing.T) {
