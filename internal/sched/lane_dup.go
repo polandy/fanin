@@ -93,3 +93,19 @@ func (s *Scheduler) settleDuplicates(ctx context.Context, p config.Project, id m
 	}
 	return nil
 }
+
+// laneCancelled settles the duplicates of a cancelled task, then its fix-task follow-up.
+func (s *Scheduler) laneCancelled(ctx context.Context, p config.Project, id model.TaskID) error {
+	if err := s.settleDuplicates(ctx, p, id, false); err != nil {
+		return err
+	}
+	return s.fixCancelled(ctx, p, id)
+}
+
+// laneMerged cancels the duplicates of a merged task, then resumes the tasks waiting on its fix.
+func (s *Scheduler) laneMerged(ctx context.Context, p config.Project, ev model.Event) error {
+	if err := s.settleDuplicates(ctx, p, ev.TaskID, true); err != nil {
+		return err
+	}
+	return s.resumeFixWaiters(ctx, ev)
+}
