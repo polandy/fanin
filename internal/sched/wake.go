@@ -47,5 +47,5 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	if next.IsZero() {
 		return nil, nil
 	}
-	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
+	return s.d.Clock.At(next), nil
 }

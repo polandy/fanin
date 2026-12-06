@@ -23,6 +23,13 @@ func (c *jumpClock) After(d time.Duration) <-chan time.Time {
 	return ch
 }
 
+func (c *jumpClock) At(t time.Time) <-chan time.Time {
+	c.Advance(time.Duration(c.jump.Swap(0)))
+	ch := c.Manual.At(t)
+	c.armed.Store(t.UnixNano())
+	return ch
+}
+
 // Armed returns the deadline of the wake armed last.
 func (c *jumpClock) Armed() time.Time {
 	if n := c.armed.Load(); n != 0 {

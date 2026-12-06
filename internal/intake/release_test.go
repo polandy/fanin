@@ -37,6 +37,8 @@ func (c *instantClock) After(d time.Duration) <-chan time.Time {
 	return ch
 }
 
+func (c *instantClock) At(t time.Time) <-chan time.Time { return c.After(t.Sub(c.Now())) }
+
 // fakeProbe answers the git and registry reads of a release deploy.
 type fakeProbe struct {
 	tags map[string]string
