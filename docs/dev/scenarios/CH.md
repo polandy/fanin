@@ -290,7 +290,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-38**
 - Given: a project at or above `max_parked_prs` parked PRs, some of them waiting on a hold or a fix (a ci hold as in
-  GH-38, a merge hold, a red outside the diff).
+  GH-39, a merge hold, a red outside the diff).
 - Then: `model.Admit` counts only the PRs whose unpark trigger is the owner against `max_parked_prs`; the others
   never raise the ceiling, so a new ordinary task starts while they wait. A task refused at the ceiling has the
   reason `waits (parked ceiling reached: <owner PRs>; not counted, waiting on a hold or fix: <PRs>)`. The ceiling

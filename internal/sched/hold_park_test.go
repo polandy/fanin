@@ -130,7 +130,7 @@ func (r *mergeRig) admitted(id model.TaskID) model.Admission {
 }
 
 func TestHoldPark(t *testing.T) {
-	t.Run("GH-38_prs_red_only_on_the_hold_park_without_budget_and_below_the_ceiling", func(t *testing.T) {
+	t.Run("GH-39_prs_red_only_on_the_hold_park_without_budget_and_below_the_ceiling", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
 		r.failLog = &fakeFailLog{log: ownLog}
@@ -161,7 +161,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_a_pr_red_on_the_hold_and_on_another_check_takes_the_fix_round", func(t *testing.T) {
+	t.Run("GH-39_a_pr_red_on_the_hold_and_on_another_check_takes_the_fix_round", func(t *testing.T) {
 		r := holdRig(t)
 		r.start()
 		run := r.startPR("a1", "")
@@ -178,7 +178,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_a_pr_naming_a_test_the_hold_does_not_name_takes_the_fix_round", func(t *testing.T) {
+	t.Run("GH-39_a_pr_naming_a_test_the_hold_does_not_name_takes_the_fix_round", func(t *testing.T) {
 		r := holdRig(t)
 		r.failLog = &fakeFailLog{log: ownLog}
 		r.start()
@@ -194,7 +194,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_a_pr_naming_only_the_hold_tests_parks", func(t *testing.T) {
+	t.Run("GH-39_a_pr_naming_only_the_hold_tests_parks", func(t *testing.T) {
 		r := holdRig(t)
 		r.failLog = &fakeFailLog{log: holdLog}
 		r.start()
@@ -205,7 +205,7 @@ func TestHoldPark(t *testing.T) {
 		r.holdParked(run)
 	})
 
-	t.Run("GH-38_an_unreadable_failed_log_names_no_own_test_and_parks", func(t *testing.T) {
+	t.Run("GH-39_an_unreadable_failed_log_names_no_own_test_and_parks", func(t *testing.T) {
 		r := holdRig(t)
 		r.failLog = &fakeFailLog{err: errors.New("log gone")}
 		r.start()
@@ -216,7 +216,7 @@ func TestHoldPark(t *testing.T) {
 		r.holdParked(run)
 	})
 
-	t.Run("GH-38_a_hold_set_by_hand_names_no_check_and_the_pr_takes_the_fix_round", func(t *testing.T) {
+	t.Run("GH-39_a_hold_set_by_hand_names_no_check_and_the_pr_takes_the_fix_round", func(t *testing.T) {
 		r := holdRig(t)
 		r.start()
 		run := r.startPR("a1", "")
@@ -230,7 +230,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_an_unwritable_wait_fails_the_step_and_parks_nothing", func(t *testing.T) {
+	t.Run("GH-39_an_unwritable_wait_fails_the_step_and_parks_nothing", func(t *testing.T) {
 		r := holdRig(t)
 		r.start()
 		run := r.startPR("a1", "")
@@ -247,7 +247,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_an_unwritable_suspect_test_fails_the_step_and_parks_nothing", func(t *testing.T) {
+	t.Run("GH-39_an_unwritable_suspect_test_fails_the_step_and_parks_nothing", func(t *testing.T) {
 		r := holdRig(t)
 		r.start()
 		run := r.startPR("a1", "")
@@ -261,7 +261,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-39_an_unwritable_task_state_on_the_lift_fails_the_step_and_keeps_the_park", func(t *testing.T) {
+	t.Run("GH-40_an_unwritable_task_state_on_the_lift_fails_the_step_and_keeps_the_park", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
 		r.ciFixes = &fakeCIFixes{merged: map[int]bool{holdFixPR: true}}
@@ -278,7 +278,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_unreadable_hold_tests_fail_the_step_and_park_nothing", func(t *testing.T) {
+	t.Run("GH-39_unreadable_hold_tests_fail_the_step_and_park_nothing", func(t *testing.T) {
 		r := holdRig(t)
 		r.failLog = &fakeFailLog{log: holdLog}
 		r.start()
@@ -293,7 +293,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-39_unreadable_fix_keys_fail_the_step_and_keep_the_park", func(t *testing.T) {
+	t.Run("GH-40_unreadable_fix_keys_fail_the_step_and_keep_the_park", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
 		r.start()
@@ -309,7 +309,7 @@ func TestHoldPark(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-39_an_unwritable_resume_fails_the_step_and_keeps_the_park", func(t *testing.T) {
+	t.Run("GH-40_an_unwritable_resume_fails_the_step_and_keeps_the_park", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
 		r.start()
@@ -333,7 +333,7 @@ func TestHoldPark(t *testing.T) {
 		{"green_base", false},
 	}
 	for _, tc := range lifts {
-		t.Run("GH-39_the_lift_by_"+tc.name+"_gates_the_parked_prs_again_and_requeues_a_gone_worker", func(t *testing.T) {
+		t.Run("GH-40_the_lift_by_"+tc.name+"_gates_the_parked_prs_again_and_requeues_a_gone_worker", func(t *testing.T) {
 			r := holdRig(t)
 			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 			r.baseCI = base

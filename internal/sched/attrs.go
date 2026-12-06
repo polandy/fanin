@@ -14,20 +14,21 @@ var ErrNoNudgeKind = errors.New("sched: nudge without an event kind")
 
 // nudgeKinds is the kind each shipped nudge carries in the attrs of its worker_nudged event (SCENARIOS EA-6).
 var nudgeKinds = map[prompt.Name]model.NudgeKind{
-	prompt.NudgeContinue:  model.NudgeKindContinue,
-	prompt.NudgeSecure:    model.NudgeKindSecure,
-	prompt.NudgeSecurePR:  model.NudgeKindSecure,
-	prompt.NudgeSecured:   model.NudgeKindSecure,
-	prompt.NudgeStall:     model.NudgeKindStall,
-	prompt.NudgeRegate:    model.NudgeKindRegate,
-	prompt.NudgeCIFixed:   model.NudgeKindCIFixed,
-	prompt.NudgeFix:       model.NudgeKindFix,
-	prompt.NudgeReview:    model.NudgeKindReview,
-	prompt.NudgeConflict:  model.NudgeKindConflict,
-	prompt.NudgePushed:    model.NudgeKindPushed,
-	prompt.NudgeLate:      model.NudgeKindLate,
-	prompt.NudgeVerifyRed: model.NudgeKindVerifyRed,
-	prompt.NudgeClash:     model.NudgeKindClash,
+	prompt.NudgeContinue:     model.NudgeKindContinue,
+	prompt.NudgeSecure:       model.NudgeKindSecure,
+	prompt.NudgeSecurePR:     model.NudgeKindSecure,
+	prompt.NudgeSecured:      model.NudgeKindSecure,
+	prompt.NudgeStall:        model.NudgeKindStall,
+	prompt.NudgeRegate:       model.NudgeKindRegate,
+	prompt.NudgeCIFixed:      model.NudgeKindCIFixed,
+	prompt.NudgeFix:          model.NudgeKindFix,
+	prompt.NudgeReview:       model.NudgeKindReview,
+	prompt.NudgeConflict:     model.NudgeKindConflict,
+	prompt.NudgePushed:       model.NudgeKindPushed,
+	prompt.NudgeLate:         model.NudgeKindLate,
+	prompt.NudgeVerifyRed:    model.NudgeKindVerifyRed,
+	prompt.NudgeClash:        model.NudgeKindClash,
+	prompt.NudgeScopeWidened: model.NudgeKindScope,
 }
 
 // nudgeKind is the kind of nudge name.

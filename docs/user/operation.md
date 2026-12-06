@@ -188,7 +188,13 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
-  head: failure when the PR changes a file outside, which nudges the worker to fix it; success otherwise.
+  head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
+  scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
+  directory, none is in another open task's scope, the task stays at 10 self-widened files or fewer and at 20
+  entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
+  (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
+  that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
+  A worker's own scope question and a `blocked` report on a red scope take the same rule.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:

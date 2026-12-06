@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
@@ -19,16 +20,14 @@ const (
 	VerifyRedNudges = 1
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
-	// SuspectTimeoutHint tells a fix task which test a go test timeout panic means.
-	SuspectTimeoutHint = "On a go test timeout panic the hung test is the one listed under \"running tests:\"; " +
-		"goroutines parked in t.Parallel() only wait for it."
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
 	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
 
-// blocked applies the policy of the result's reason class; no reason asks the owner (SCENARIOS BR-2 to BR-5).
+// blocked applies the policy of the result's reason class; a red scope goes to scopeBlocked, else no reason asks
+// the owner (SCENARIOS BR-2 to BR-5, SC-8).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	switch res.Reason {
@@ -38,6 +37,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:
+		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
+			return err
+		}
 		return s.blockAnalysis(ctx, p, run, res.Text)
 	}
 }
@@ -54,7 +56,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	var fix model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if fix, err = queueSuspectFix(ctx, tx, p, run, key); err != nil {
+		if fix, err = queueSuspectFix(ctx, tx, p, run, key, ""); err != nil {
 			return err
 		}
 		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
@@ -83,9 +85,9 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
 }
 
-// queueSuspectFix creates key's fix task on the SuspectRepeats-th naming without a live one; it returns its ID or empty.
+// queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty.
 func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
-	key string) (model.TaskID, error) {
+	key, digestText string) (model.TaskID, error) {
 	rows, err := tx.SuspectTests(ctx, p.Name, key)
 	if err != nil {
 		return "", err
@@ -123,7 +125,10 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	}
 	title := SuspectFixTitle + key
 	text := title + "\n\nTasks " + strings.Join(tasks, ", ") + " found " + key + " red for a cause outside " +
-		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test. " + SuspectTimeoutHint
+		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test. " + digest.SuspectTimeoutHint
+	if digestText != "" {
+		text += "\n\nCI log digest:\n" + digestText
+	}
 	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
 		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true}); err != nil {
 		return "", err

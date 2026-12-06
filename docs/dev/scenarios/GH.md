@@ -273,26 +273,6 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   refused with a pointer to that task.
 - Source: owner addition 2026-12-05 (#581). Test: `internal/sched/repeat_red_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
-**GH-38**
-- Given: a project with an active ci hold on base checks `<checks>` and its fix task, and a run that reports
-  `done_pr` whose gate is RED on CI only.
-- Then: when every red check of the PR is one the hold names, the task pauses on the hold before any nudge: one
-  suspect wait per check (key `check:<name>`, fixed by the hold's fix task), detail `parked on ci hold <id> until fix
-  <task> merges or the base is green: red only on <checks>`. No nudge, no fix round and no diagnosis run is spent;
-  the run stays reported and the worker stays open. A PR red on another check, red for another cause, or whose
-  failed-step digest names a test the hold's cause does not name (both naming tests) is red on its own and takes
-  the normal fix round. An unreadable hold is an error; an unreadable log names no test of its own.
-- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
-
-**GH-39**
-- Given: tasks parked on a ci hold as in GH-38.
-- When: the hold is lifted, by the merge of its fix PR or by a green base.
-- Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
-  reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on
-  the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
-  moved on is only forgotten.
-- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
-
 **GH-33**
 - Given: a PR task whose CI goes red and whose failed checks (the suspect key) are the same as in the task's previous
   red CI verdict.
@@ -332,3 +312,38 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
   for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+
+**GH-38**
+- Given: a CI log that ends in a go test timeout (`panic: test timed out after 10m0s`) with the hung tests listed
+  under `running tests:`.
+- Then: the digest of the step has kind `timeout` and names the hung tests with their durations, qualified by the
+  package of the following `FAIL<TAB><pkg>` line; its excerpt is the panic line and the `running tests:` block, not
+  the end of the goroutine dump. The rendered digest opens with one headline (the limit, the hung tests, the hint that
+  goroutines parked in `t.Parallel()` only wait). A log cut to `forge.FailLogMax` keeps the timeout block in front of
+  its tail. The automatic ci-hold fix task reads the failed run of the red base head and carries the rendered digest
+  in its prompt and the test names (at most 3) in its title after the `fix red CI on <base>: <checks>` prefix; an unreadable log still
+  creates the task and its prompt says so. The suspect-test fix task carries the digest of the log that named the
+  test. `Digest.Cause().Key()` is one stable string of checks, kind and sorted tests, the same for any log order.
+- Source: owner addition 2026-12-06 (four fix runs chased a test parked in `t.Parallel()`). Test:
+  `internal/digest/digest_test.go`, `internal/forge/github/workflows_test.go`, `internal/sched/ci_hold_digest_test.go`.
+  Mark: CHANGES (GH-21).
+
+**GH-39**
+- Given: a project with an active ci hold on base checks `<checks>` and its fix task, and a run that reports
+  `done_pr` whose gate is RED on CI only.
+- Then: when every red check of the PR is one the hold names, the task pauses on the hold before any nudge: one
+  suspect wait per check (key `check:<name>`, fixed by the hold's fix task), detail `parked on ci hold <id> until fix
+  <task> merges or the base is green: red only on <checks>`. No nudge, no fix round and no diagnosis run is spent;
+  the run stays reported and the worker stays open. A PR red on another check, red for another cause, or whose
+  failed-step digest names a test the hold's cause does not name (both naming tests) is red on its own and takes
+  the normal fix round. An unreadable hold is an error; an unreadable log names no test of its own.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**GH-40**
+- Given: tasks parked on a ci hold as in GH-39.
+- When: the hold is lifted, by the merge of its fix PR or by a green base.
+- Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
+  reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on
+  the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
+  moved on is only forgotten.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
