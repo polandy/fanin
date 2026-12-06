@@ -37,3 +37,11 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   `after`-chained tasks, so a review chain delivers one finding cluster per PR. The cap is soft: no check rejects a
   larger task or plan.
 - Source: project-potential report 2026-12-02 (measure 7). Test: `internal/plan/plan_test.go`. Mark: CHANGES (C-LOOP).
+
+**PL-6**
+- Given: fanind stops (SIGTERM) while a plan run is in flight and the run ends in error, e.g. exit 143.
+- Then: the task stays queued at the same plan revision with one `plan_requeued` event naming the revision; no
+  `plan failed`, no owner question, and the owner's answer to the previous revision is kept for the next run. A run
+  that fails with no stop still fails the task (PL-2). A refused event write is logged at error level and the task
+  fails as in PL-2.
+- Source: —. Test: `internal/sched/plan_test.go`. Mark: CHANGES (new).

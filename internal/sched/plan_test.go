@@ -411,7 +411,7 @@ func TestPlanStopRequeues(t *testing.T) {
 		}
 	})
 
-	t.Run("PL-6_a_refused_requeue_write_fails_the_task_with_its_question", func(t *testing.T) {
+	t.Run("PL-6_a_refused_requeue_write_fails_the_task_as_before", func(t *testing.T) {
 		pl := &fakePlanner{}
 		h := newHarness(t, testConfig())
 		h.drainSw = drain.New()
@@ -422,9 +422,13 @@ func TestPlanStopRequeues(t *testing.T) {
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		h.start()
 		h.addTask(planTask("p1"))
-		h.until(h.taskIn("p1", model.TaskFailed))
-		h.stuckQuestion("p1")
+		if err := h.loopEnded(); err != nil {
+			t.Fatalf("Run after the stop = %v, want nil", err)
+		}
 
+		if got := h.task("p1").State; got != model.TaskFailed {
+			t.Errorf("state = %s, want failed", got)
+		}
 		if !h.logged("cannot requeue")() {
 			t.Errorf("log = %q, want the requeue failure", h.logs.String())
 		}
