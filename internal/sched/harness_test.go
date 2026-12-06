@@ -59,6 +59,27 @@ var migrated = sync.OnceValues(func() ([]byte, error) {
 	return os.ReadFile(path)
 })
 
+// closedStore returns a store seeded from the migrated template and already closed, so every call on it fails.
+func closedStore(t *testing.T, clk clock.Clock) *store.Store {
+	t.Helper()
+	raw, err := migrated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
 // The schema's default budgets.
 var testBudgets = config.Budgets{FixRoundsPerRun: 2, RolloverPct: 75, MaxTokensPerRun: 3_000_000, MaxRunsPerTask: 3}
 
