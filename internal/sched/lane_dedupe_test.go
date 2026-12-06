@@ -277,4 +277,34 @@ func TestFixLaneStoreFailures(t *testing.T) {
 			t.Error("noteDuplicate = nil error, want the unknown task reported")
 		}
 	})
+	t.Run("CH-38_unreadable_duplicates_runs_or_suspects_are_errors", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.suspectFix("f1")
+		h.namingTask("a2", "Fix "+dupFile)
+		h.start()
+		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
+		if _, err := h.expediteMatched("a2", false); err != nil {
+			t.Fatal(err)
+		}
+		h.quiet()
+		p := h.cfg.Projects[0]
+		ev := model.Event{Type: model.EventFixDuplicate, TaskID: "a2"}
+		h.sql(`PRAGMA foreign_keys = OFF`)
+		h.sql(`DROP TABLE suspect_tests`)
+		err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := queueSuspectFix(ctx, tx, p, model.Run{}, "pkg.TestX", "", "")
+			return err
+		})
+		if err == nil {
+			t.Error("queueSuspectFix = nil error, want the unreadable suspect tests reported")
+		}
+		h.sql(`DROP TABLE runs`)
+		if err := h.s.noteDuplicate(t.Context(), p, ev); err == nil {
+			t.Error("noteDuplicate = nil error, want the unreadable runs reported")
+		}
+		h.sql(`ALTER TABLE tasks DROP COLUMN duplicate_of`)
+		if err := h.s.settleDuplicates(t.Context(), p, "f1", false); err == nil {
+			t.Error("settleDuplicates = nil error, want the unreadable duplicates reported")
+		}
+	})
 }
