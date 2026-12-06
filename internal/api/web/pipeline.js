@@ -78,6 +78,8 @@ export const Pipeline = (() => {
     { key: 'done', label: 'Done', w: 150 },
   ];
   const STAGES = COLUMNS.map((c) => c.key);
+  // STUB_W is the width of a column without any node or fold in any lane.
+  const STUB_W = 56;
   const DONE_STAGE = 'done';
   const NODE_W = 190;
   const DONE_W = 124;
@@ -246,9 +248,6 @@ export const Pipeline = (() => {
     const idleOpen = (opts && opts.idleOpen) || new Set();
     const backlogOpen = (opts && opts.backlogOpen) || new Set();
     const { byId, done } = nodesOf(snap);
-    const colX = {};
-    let W = 0;
-    for (const c of COLUMNS) { colX[c.key] = W; W += c.w; }
     const lanes = [];
     const nodes = [];
     const pos = new Map();
@@ -296,31 +295,38 @@ export const Pipeline = (() => {
       for (const t of open) {
         const p = pos.get(t.id);
         nodes.push({ task: t, id: t.id, col: p.col, row: p.row, depth: p.depth, w: NODE_W, project,
-          x: colX[p.col] + NODE_INSET + Math.min(p.depth, 1) * DEPTH_INDENT, y: top + p.row * ROW_H });
+          x: NODE_INSET + Math.min(p.depth, 1) * DEPTH_INDENT, y: top + p.row * ROW_H });
       }
       if (stubRow >= 0) {
         nodes.push({ fold: 'queued', id: QUEUED_FOLD_ID + project, project, count: queued.length, why: queuedWhy(queued), open: !queuedFolded, col: 'queued',
-          row: stubRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + stubRow * ROW_H });
+          row: stubRow, w: NODE_W, x: NODE_INSET, y: top + stubRow * ROW_H });
       }
       if (backlogRow >= 0) {
         nodes.push({ fold: BACKLOG_STAGE, id: BACKLOG_FOLD_ID + project, project, count: backlog.length, open: backlogUnfolded,
-          col: 'queued', row: backlogRow, w: NODE_W, x: colX.queued + NODE_INSET, y: top + backlogRow * ROW_H });
+          col: 'queued', row: backlogRow, w: NODE_W, x: NODE_INSET, y: top + backlogRow * ROW_H });
         if (backlogUnfolded) {
           backlog.forEach((t, i) => nodes.push({ task: t, id: t.id, col: 'queued', row: backlogRow + 1 + i, depth: 0, w: NODE_W, project,
-            x: colX.queued + NODE_INSET, y: top + (backlogRow + 1 + i) * ROW_H }));
+            x: NODE_INSET, y: top + (backlogRow + 1 + i) * ROW_H }));
         }
       }
       if (d.count > 0) {
         nodes.push({ fold: 'done', id: FOLD_ID + project, project, count: d.count, open: unfolded, col: DONE_STAGE, row: 0,
-          w: DONE_W, x: colX.done + NODE_INSET, y: top });
+          w: DONE_W, x: NODE_INSET, y: top });
         if (unfolded) {
           d.ids.forEach((id, i) => nodes.push({ task: byId.get(id), id, project, col: DONE_STAGE, row: i + 1, depth: 0, w: DONE_W,
-            x: colX.done + NODE_INSET, y: top + (i + 1) * ROW_H }));
+            x: NODE_INSET, y: top + (i + 1) * ROW_H }));
         }
       }
       lanes.push({ project, y, h, rows, doneCount: d.count, doneOpen: unfolded, compact: false, lastMerge: d.last });
       y += h;
     }
+    // Node x is relative to its column until the widths are known: a column nobody occupies is a stub.
+    const used = new Set(nodes.map((n) => n.col));
+    const colX = {};
+    const colW = {};
+    let W = 0;
+    for (const c of COLUMNS) { colX[c.key] = W; colW[c.key] = used.has(c.key) ? c.w : STUB_W; W += colW[c.key]; }
+    for (const n of nodes) n.x += colX[n.col];
     const placed = new Set(nodes.filter((n) => !n.fold).map((n) => n.id));
     const edges = [];
     for (const n of nodes) {
@@ -335,7 +341,7 @@ export const Pipeline = (() => {
         edges.push({ from: n.id, to: a, cls, sameCol: n.col === upNode.col });
       }
     }
-    const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key],
+    const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key], w: colW[c.key], stub: !used.has(c.key),
       count: c.key === DONE_STAGE ? [...done.values()].reduce((s, v) => s + v.count, 0)
         : nodes.filter((n) => !n.fold && n.col === c.key).length + (c.key === 'queued' ? hiddenQueued : 0) }));
     return { W, H: y, cols, lanes, nodes, edges, byId };
@@ -367,7 +373,7 @@ export const Pipeline = (() => {
     return Math.floor(min / 1440) + ' d ago';
   }
 
-  return { agoLabel, COLUMNS, STAGES, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
+  return { agoLabel, COLUMNS, STAGES, STUB_W, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
     RED_KINDS, edgePath, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
