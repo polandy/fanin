@@ -51,6 +51,9 @@ const (
 	// EventBreakerOpened records the red-cause breaker: a diagnosis run or a pause for a cause that came back
 	// (SCENARIOS GH-33).
 	EventBreakerOpened EventType = "breaker_opened"
+	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
+	// key (SCENARIOS CH-34).
+	EventClashDetected EventType = "clash_detected"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
 	EventAutoAnswered   EventType = "auto_answered"
@@ -151,6 +154,7 @@ var AllEventTypes = []EventType{
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventDeployStarted, EventDeployFailed, EventDeployed,
+	EventClashDetected,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

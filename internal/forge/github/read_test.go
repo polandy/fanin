@@ -19,6 +19,11 @@ const expectedContext = "deploy"
 // notFoundStderr is the gh error of a missing PR.
 const notFoundStderr = "gh: Not Found (HTTP 404)"
 
+const (
+	jqFlag       = "--jq"
+	paginateFlag = "--paginate"
+)
+
 func TestPR(t *testing.T) {
 	t.Run("GH-14_view_reads_head_branch_sha_mergeable_and_checks", func(t *testing.T) {
 		c, r := newClient(t)
@@ -210,7 +215,7 @@ func TestListOpen(t *testing.T) {
 }
 
 func TestFiles(t *testing.T) {
-	argv := []string{"gh", api, "--paginate", "repos/acme/widget/pulls/42/files", "--jq", ".[].filename"}
+	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag, ".[].filename"}
 	t.Run("one_path_per_line", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: "go.mod\ninternal/forge/forge.go\n"})
@@ -242,8 +247,28 @@ func TestFiles(t *testing.T) {
 	})
 }
 
+func TestAddedFiles(t *testing.T) {
+	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag,
+		`.[] | select(.status == "added") | .filename`}
+	t.Run("CH-33_only_added_paths", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "docs/dev/adr/0010-x.md\n"})
+		got, err := c.AddedFiles(context.Background(), repo, number)
+		if diff := cmp.Diff([]string{"docs/dev/adr/0010-x.md"}, got); err != nil || diff != "" {
+			t.Errorf("AddedFiles err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("empty_line_is_unreadable", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "a.go\n\n"})
+		if _, err := c.AddedFiles(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
+			t.Errorf("err = %v, want ErrUnreadable", err)
+		}
+	})
+}
+
 func TestComments(t *testing.T) {
-	argv := []string{"gh", api, "--paginate", "repos/acme/widget/issues/42/comments", "--jq",
+	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/issues/42/comments", jqFlag,
 		".[] | {id, body, html_url} | @json"}
 	t.Run("OC-3_one_comment_per_line", func(t *testing.T) {
 		c, r := newClient(t)

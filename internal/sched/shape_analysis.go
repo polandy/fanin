@@ -295,6 +295,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return nil
 	}
 	delete(s.gates, run.TaskID)
+	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)

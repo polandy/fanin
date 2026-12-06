@@ -1,0 +1,1 @@
+Your PR clashes with another task's PR in this project: {{HINT}}. Rename or renumber your file on your branch, push, and make sure your PR is green. When it is, call the MCP tool `fanin_report` once with `done_pr` and this PR's number (or run `fanin report` if you have no MCP), then end with your status line.
