@@ -31,7 +31,9 @@ const (
 	AttentionReviewOpen = "review_open"
 	// AttentionConflict is a red gate whose PR does not merge cleanly.
 	AttentionConflict = "conflict"
-	AttentionHeld     = "held"
+	// AttentionGateRed is a red gate with none of those causes (a timeout, an unposted check, a closed PR).
+	AttentionGateRed = "gate_red"
+	AttentionHeld    = "held"
 )
 
 // Attention is why a task needs the owner (Owner) or is stuck without them (SCENARIOS UI-R13).

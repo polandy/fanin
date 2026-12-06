@@ -33,7 +33,7 @@ test('UI-R15 a waiting task shows its reason', async (t) => {
     const sub = (id) => page.locator(`.node[data-id="${id}"] .sub`).innerText();
     assert.strictEqual(await sub('p-1'), 'waits on PR #159 of p-206');
     assert.strictEqual(await sub('p-2'), 'after p-1');
-    assert.strictEqual(await sub('p-3'), 'starts on the next tick', 'no reason, so the tick sentence');
+    assert.strictEqual(await sub('p-3'), 'starts when a worker slot is free', 'no reason, so the slot sentence');
     assert.strictEqual(await page.locator('.lanehead .why-nothing').innerText(), WHY);
 
     await page.evaluate(() => document.querySelector('.node[data-id="p-2"]').click());
@@ -44,7 +44,7 @@ test('UI-R15 a waiting task shows its reason', async (t) => {
     assert.doesNotMatch(await page.locator('.now.why').innerText(), /next tick/);
 
     await page.evaluate(() => document.querySelector('.node[data-id="p-3"]').click());
-    await page.locator('.now.why', { hasText: 'Starts on the next tick' }).waitFor();
+    await page.locator('.now.why', { hasText: 'Starts when a worker slot is free' }).waitFor();
     assert.deepStrictEqual(errors, []);
   } finally {
     await context.close();

@@ -2,6 +2,7 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
+import { timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
@@ -74,7 +75,7 @@ export function pipeSub(t, ps, byId, blocks) {
   if (t.state === 'backlog') return 'an idea, not picked';
   if (t.waiting) return t.waiting.short;
   if (ps === 'blocked') return 'after ' + t.after.filter((a) => byId.has(a)).join(', ');
-  return 'starts on the next tick';
+  return 'starts when a worker slot is free';
 }
 
 function pipeNode(n, byId, doneTop) {
@@ -139,11 +140,11 @@ function pipeLaneHead(lane) {
 // pipeCompactLane is the one row of a project without open work: name, last merge, a click expands it.
 function pipeCompactLane(lane) {
   const info = snap.project_info.find((p) => p.name === lane.project) || { name: lane.project };
-  const merged = lane.lastMerge ? 'last merge ' + Pipeline.agoLabel(lane.lastMerge, Date.now()) : 'nothing merged yet';
+  const merged = lane.lastMerge ? ['last merge ', timeEl(lane.lastMerge)] : 'nothing merged yet';
   return el('div', { class: 'lane compact', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
     el('button', { class: 'lanehead', type: 'button', 'aria-expanded': 'false', style: '--pc:var(--pal-' + (info.color || 'blue') + ')',
       onclick: () => { pipeIdle.toggle(lane.project); render(); } },
-    el('h2', {}, lane.project), el('span', { class: 'muted' }, 'idle · ' + merged), el('span', { class: 'muted' }, ' · show')));
+    el('h2', {}, lane.project), el('span', { class: 'muted' }, 'idle · ', merged), el('span', { class: 'muted' }, ' · show')));
 }
 
 // pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.
@@ -173,7 +174,7 @@ export function renderPipeline() {
   const strip = renderInsight();
   if (L.nodes.length === 0) {
     requestAnimationFrame(() => insightFit(strip));
-    return [strip, el('p', { class: 'muted' }, 'Nothing is in the pipeline.')];
+    return [strip, el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
   }
   const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
   const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',

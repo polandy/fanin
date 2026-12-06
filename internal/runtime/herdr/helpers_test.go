@@ -99,11 +99,16 @@ func (f *fixture) setup() {
 		testutil.Reply{Stdout: tabCreated})
 }
 
+// agentGone scripts the agent check of an agent herdr no longer lists.
+func (f *fixture) agentGone() {
+	f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
+	f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
+}
+
 // failedStart scripts one start try that fails with no agent listed and no dialog in the pane.
 func (f *fixture) failedStart(stderr string) {
 	f.runner.Expect(startArgv, testutil.Reply{Stderr: stderr, ExitCode: 1})
-	f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
-	f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
+	f.agentGone()
 	f.runner.Expect(trustArgv, testutil.Reply{Stdout: plainShell})
 }
 

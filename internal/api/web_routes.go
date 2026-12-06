@@ -3,6 +3,7 @@ package api
 import (
 	"embed"
 	"io/fs"
+	"mime"
 	"net/http"
 )
 
@@ -14,7 +15,15 @@ const uiPath = "/ui/"
 //go:embed web
 var webFS embed.FS
 
-func init() { RegisterBuiltin(registerWeb) }
+// manifestType is the media type of the web app manifest, which the system tables may lack.
+const manifestType = "application/manifest+json"
+
+func init() {
+	if err := mime.AddExtensionType(".webmanifest", manifestType); err != nil {
+		panic("api: register the manifest media type: " + err.Error())
+	}
+	RegisterBuiltin(registerWeb)
+}
 
 func registerWeb(r *Registry) {
 	files, err := fs.Sub(webFS, "web")

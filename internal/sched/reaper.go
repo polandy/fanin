@@ -89,6 +89,9 @@ func (s *Scheduler) reap(ctx context.Context) {
 		tasks := map[model.TaskID]reapTask{}
 		for _, r := range open {
 			s.reapScans++
+			if r.Kind == model.ResourcePane && s.closing[r.RunID] {
+				continue
+			}
 			rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
 			if err != nil {
 				s.reapFailed(ctx, p, r, err)
@@ -201,7 +204,10 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 		if run.Worker.Pane == "" {
 			return nil
 		}
-		return s.d.Runtime.Stop(ctx, handle(p.Name, run))
+		if err := s.d.Runtime.Stop(ctx, handle(p.Name, run)); err != nil {
+			return err
+		}
+		return s.d.Files.Closed(run.ID)
 	}
 	return fmt.Errorf("%w: resource %d has kind %q", ErrBadLocator, r.ID, r.Kind)
 }

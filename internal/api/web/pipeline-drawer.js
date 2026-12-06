@@ -161,7 +161,7 @@ export function pipeNow(t, ps) {
     const lock = snap.locks.find((l) => l.project === t.project);
     parts.push(el('p', {}, el('b', {}, 'Merging.'), lock ? ' Merge lock held by ' + lock.holder + (lock.stale ? ' (stale)' : '') + '.' : ''));
   } else if (t.state === 'queued') {
-    parts.push(el('p', {}, el('b', {}, 'Queued.'), ' Starts on the next tick.'));
+    parts.push(el('p', {}, el('b', {}, 'Queued.'), ' Starts when a worker slot is free.'));
   } else {
     parts.push(el('p', {}, el('b', {}, 'Done.')));
   }
