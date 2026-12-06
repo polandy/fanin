@@ -261,7 +261,7 @@ check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go'
 check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.txt
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
-test-shuffle:    ; go test -count=1 -shuffle=on -timeout=120s $(GO_PKGS)
+test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(GO_PKGS)
 coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal/sched internal/store internal/hook
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
@@ -273,11 +273,18 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
-- **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` only (`RACE_GCFLAGS`); the
-  vendored SQLite transpilation spent a third of the CPU in it, and our own code keeps it. `store` tests seed each
+- **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
+  instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
+  keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
+  process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one call at a time however many tests
+  run in parallel; instrumenting the transpiled C made each call under that lock several times slower (`sched`
+  75s, now 33s). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
+  happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
-  each of `sched` and `store` under 30s on a two-core runner (4x under the 120s ceiling); the liveness property
-  runs six fixed seeds.
+  every package at most half the 120s timeout on a CI runner; the liveness property runs six fixed seeds.
+- **Test-time warning.** `test-shuffle` runs through `scripts/check-test-time.sh`, which prints a GitHub
+  `::warning` (and a job-summary line) for each package past 75% of the 120s timeout. It never fails the job: a
+  timing threshold would be a flaky check. A package that warns gets its tests made cheaper before it turns red.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
 - **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
   them in `*_test.go` files: test names (`TestX/GH-2_...`, `t.Run("GH-2_...")`) and `see SCENARIOS GH-2` comments.

@@ -495,6 +495,8 @@ func TestParse(t *testing.T) {
 			plainBody},
 		{"OC-5_preamble_is_dropped", "Here is my review.\n\n## PR quality review\n- ok\nMerge readiness: ready",
 			review.Ready, plainBody},
+		{"OC-39_a_preamble_on_the_header_line_is_dropped", "Here is my review: ## PR quality review\n- ok\nMerge readiness: ready",
+			review.Ready, plainBody},
 		{"OC-5_fences_are_dropped", "```markdown\n## PR quality review of #42\n- ok\n```\nMerge readiness: Not ready",
 			review.NotReady, "## PR quality review of #42\n- ok\n\nMerge readiness: Not ready"},
 		{"OC-5_bold_reworded_not_ready", "**PR quality review**\n- x.go:1 bug\n**Merge readiness:** NOT READY ❌",

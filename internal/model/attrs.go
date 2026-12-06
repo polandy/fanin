@@ -50,6 +50,15 @@ const (
 	AttrVerifyStep = "verify_step"
 	// AttrVerifyOutcome is the outcome a verify run ends in, on its progress event.
 	AttrVerifyOutcome = "verify_outcome"
+	// AttrWaitedS is how many seconds a self-deploy waited: since the merge on deploy_started, since the trigger on
+	// deployed.
+	AttrWaitedS = "waited_s"
+	// AttrMerges is how many merges a deploy_started covers; a retry covers none.
+	AttrMerges = "merges"
+	// AttrFrom is the commit fanind ran when a self-deploy was triggered.
+	AttrFrom = "from"
+	// AttrSinceMergeS is how many seconds a deployed commit took from the merge to the start.
+	AttrSinceMergeS = "since_merge_s"
 	// AttrAttempt is the attempt of a merge_retried, counted from 1.
 	AttrAttempt = "attempt"
 )
@@ -203,6 +212,35 @@ func (b AnsweredBy) Answerer() Answerer {
 	return AnswererAuto
 }
 
+// DeployWait is what a self-deploy waits on (SCENARIOS DP-9).
+type DeployWait string
+
+// The self-deploy waits.
+const (
+	WaitNone      DeployWait = "none"
+	WaitMerge     DeployWait = "merge"
+	WaitPostMerge DeployWait = "post_merge"
+	WaitActivity  DeployWait = "activity"
+	WaitSpawn     DeployWait = "spawn"
+	// WaitBuild is a drain with nothing in flight: the deploy builds and restarts.
+	WaitBuild DeployWait = "build"
+	WaitRetry DeployWait = "retry"
+)
+
+// AllDeployWaits lists every DeployWait.
+var AllDeployWaits = []DeployWait{WaitNone, WaitMerge, WaitPostMerge, WaitActivity, WaitSpawn, WaitBuild, WaitRetry}
+
+// DeployFailure says why a self-deploy failed (SCENARIOS DP-10, DP-11).
+type DeployFailure string
+
+// The self-deploy failures.
+const (
+	// FailCommand is a deploy command that failed to run.
+	FailCommand DeployFailure = "command"
+	// FailNotRestarted is a deploy that ended or stayed blocked without restarting fanind.
+	FailNotRestarted DeployFailure = "not_restarted"
+)
+
 // attrSpec is what one attrs key accepts: a fixed list of values, or any positive integer, or any non-empty text.
 type attrSpec struct {
 	values  []string
@@ -243,6 +281,8 @@ var (
 	verdictSpec     = valueSet([]Verdict{VerdictGreen, VerdictRed})
 	reviewSpec      = valueSet(AllReviewResults)
 	holdSpec        = map[string]attrSpec{AttrHoldKind: valueSet(AllHoldKinds), AttrHoldID: {}, AttrReason: {}}
+	waitSpec        = valueSet(AllDeployWaits)
+	countSpec       = attrSpec{integer: true, zero: true}
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
@@ -260,6 +300,11 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
+	EventDeployWaiting: {AttrReason: waitSpec},
+	EventDeployStarted: {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
+	EventDeployFailed:  {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
+	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
+		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
 	EventQuestionAnswered: {
 		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
