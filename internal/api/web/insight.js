@@ -1,4 +1,4 @@
-import { nowGroups } from './now.js';
+import { MERGED_TODAY, nowGroups } from './now.js';
 import { pipeGoTo, prsFull } from './pipeline-view.js';
 import { reviewOpen } from './pipeline-review.js';
 import { el, snap } from './app.js';
@@ -47,7 +47,7 @@ export function renderInsight(collapsed = false) {
     insItem('watch', 'warn', g.watch.length, 'being fixed', 'Show the first', show(g.watch[0])),
     insItem('running', 'running', g.running.length, 'running', 'Show the first',
       show(g.running.find((t) => t.stage === 'running') || g.running[0])),
-    insItem('merged', 'done', g.merged.length, 'merged today', 'The last titles are in the tooltip', null,
+    insItem('merged', 'done', g.merged.length, MERGED_TODAY, 'The last titles are in the tooltip', null,
       last.map((m) => m.title || m.id).join('\n') || null),
     full.length ? insightPrs(full, collapsed) : null);
 }

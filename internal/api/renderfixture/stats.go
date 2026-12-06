@@ -1,0 +1,46 @@
+package renderfixture
+
+import (
+	"context"
+	"time"
+
+	"github.com/polandy/fanin/internal/stats"
+)
+
+// statsReader answers the stats routes from the fixture's stats rows (SCENARIOS UI-R20).
+type statsReader struct{ f *Fixture }
+
+// within is the store's window rule: after from, up to and including to.
+func within(at, from, to time.Time) bool { return at.After(from) && !at.After(to) }
+
+// StatsData keeps the rows of (from, to]: tasks by finish, tokens by booking, CI runs by finish and the slot hours
+// that start in the window.
+func (r statsReader) StatsData(_ context.Context, from, to time.Time) (stats.Data, error) {
+	var out stats.Data
+	for _, t := range r.f.Stats.Tasks {
+		if within(t.FinishedAt, from, to) {
+			out.Tasks = append(out.Tasks, t)
+		}
+	}
+	for _, t := range r.f.Stats.Tokens {
+		if within(t.At, from, to) {
+			out.Tokens = append(out.Tokens, t)
+		}
+	}
+	for _, c := range r.f.Stats.CI {
+		if within(c.At, from, to) {
+			out.CI = append(out.CI, c)
+		}
+	}
+	for _, s := range r.f.Stats.Slots {
+		if !s.Hour.Before(from.Truncate(time.Hour)) && s.Hour.Before(to) {
+			out.Slots = append(out.Slots, s)
+		}
+	}
+	return out, nil
+}
+
+// StatsWatermark reports the fixture's facts as current and its slot hours as reaching the fixture's now.
+func (r statsReader) StatsWatermark(context.Context) (stats.Watermark, error) {
+	return stats.Watermark{FactsVersion: stats.FactsVersion, SlotHorizon: r.f.Now}, nil
+}
