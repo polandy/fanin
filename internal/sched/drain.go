@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -86,5 +87,15 @@ func (s *Scheduler) cutAll(ctx context.Context) {
 	for run, cancel := range s.spawning {
 		s.d.Log.WarnContext(ctx, ActivityCutLog, "run_id", run)
 		cancel()
+	}
+}
+
+// beginStop sets the drain deadline once a stop is seen; it runs before the drain_started event is written.
+func (s *Scheduler) beginStop() {
+	select {
+	case <-s.drainStop:
+		s.drainStop = nil
+		s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
+	default:
 	}
 }

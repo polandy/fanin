@@ -1,5 +1,5 @@
 import { Pipeline } from './pipeline.js';
-import { prsFull, prsText, slotsLabel } from './pipeline-view.js';
+import { milestoneChip, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSelect } from './pipeline-drawer.js';
 import { pipeSplit } from './pipeline-phone.js';
 import { renderTask } from './taskpage.js';
@@ -103,7 +103,7 @@ function nowProjects() {
     const info = snap.project_info.find((p) => p.name === name) || { name };
     return el('li', { class: 'now-row' }, el('a', { class: 'now-proj', href: '#projects' },
       el('span', { class: 'now-line' }, el('span', { class: 'now-bar', style: 'background:' + nowColor(name) }), el('span', { class: 'now-project' }, name),
-        el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'),
+        milestoneChip(name, 'slotlbl'), el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'),
         info.max_active_prs ? el('span', { class: 'slotlbl prslbl' + (prsFull(info) ? ' full' : '') }, prsText(info, false)) : null)));
   });
   return el('section', { class: 'now-sec', id: 'now-projects' }, el('h2', {}, 'Projects'),

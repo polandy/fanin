@@ -40,16 +40,16 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop|scope (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
 			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote,
-			taskDrop, taskScope)
+			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -77,12 +77,14 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 			(*client.Client).PromoteTask)
 	case taskScope:
 		return runTaskScope(ctx, g, out, args[1:])
+	case taskMilestone:
+		return runTaskMilestone(ctx, g, out, args[1:])
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
 		taskAdd, taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
-		taskPromote, taskDrop, taskScope)
+		taskPromote, taskDrop, taskScope, taskMilestone)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -265,16 +267,20 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
 	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
 	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
+	ms := fs.String("milestone", "", "milestone the task joins")
+	size := fs.String("size", "", "size class S, M or L for the milestone forecast")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Replaces: *replaces}
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Replaces: *replaces,
+		Milestone: *ms, Size: *size}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}
 	if err := (intake.TaskRequest{Task: *task, Analyze: *analyze, Plan: *planText, Worker: *worker, AllowedPaths: allow,
-		Branch: *branch, PR: *pr, Priority: model.Priority(*priority), Backlog: *backlog, FixFor: *fixFor}).CheckFlags(); err != nil {
+		Branch: *branch, PR: *pr, Priority: model.Priority(*priority), Backlog: *backlog, FixFor: *fixFor,
+		Size: model.Size(*size)}).CheckFlags(); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	c, err := daemonClient(g, "task add")
@@ -327,6 +333,9 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 		}
 		if t.ModelRule != "" {
 			line += fmt.Sprintf("\tmodel %s (%s)", t.Model, t.ModelRule)
+		}
+		if t.Milestone != "" {
+			line += "\tmilestone " + t.Milestone
 		}
 		out.Println(line)
 	}

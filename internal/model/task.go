@@ -115,6 +115,10 @@ type Task struct {
 	// first run starts (see SCENARIOS MC-5).
 	ChosenModel string
 	ModelRule   string
+	// Milestone is the milestone the task belongs to; empty outside one (see SCENARIOS MS-4).
+	Milestone MilestoneID
+	// Size is the task's size class for the milestone forecast; empty weighs as M (see SCENARIOS MS-12).
+	Size Size
 	// Revision counts the writes of the task row; a write names the revision it read (see SCENARIOS OA-10).
 	Revision  int64
 	CreatedAt time.Time

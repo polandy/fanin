@@ -50,6 +50,10 @@ const (
 	AttrVerifyStep = "verify_step"
 	// AttrVerifyOutcome is the outcome a verify run ends in, on its progress event.
 	AttrVerifyOutcome = "verify_outcome"
+	// AttrMilestone is the milestone a milestone_state is about.
+	AttrMilestone = "milestone"
+	// AttrMilestoneState is the state a milestone_state moves its milestone to.
+	AttrMilestoneState = "milestone_state"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -240,7 +244,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventRunState:     {AttrReason: {values: runReasonValues}},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
-	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
+	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
+	EventQuestionAsked:  {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
 	EventQuestionAnswered: {
 		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),

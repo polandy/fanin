@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/milestone"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/scope"
@@ -66,6 +67,9 @@ type TaskRequest struct {
 	Backlog bool
 	// Replaces names a failed or canceled task the new task supersedes (SCENARIOS OA-49).
 	Replaces string
+	// Milestone names the milestone the task joins and Size its size class (SCENARIOS MS-4, MS-12).
+	Milestone model.MilestoneID
+	Size      model.Size
 }
 
 // Service queues requests in the store, checked against the config.
@@ -106,6 +110,8 @@ func (r TaskRequest) CheckFlags() error {
 		return invalidf("pr %d; a PR number is above 0", r.PR)
 	case r.Priority != "" && !slices.Contains(model.AllPriorities, r.Priority):
 		return invalidf("priority %q is unknown; use %s or %s", r.Priority, model.PriorityHigh, model.PriorityNormal)
+	case r.Size != "" && !slices.Contains(model.AllSizes, r.Size):
+		return invalidf("size %q is unknown; use %s, %s or %s", r.Size, model.SizeS, model.SizeM, model.SizeL)
 	case r.Backlog && (r.Branch != "" || r.PR != 0 || r.FixFor != ""):
 		return invalidf("backlog with a branch, a PR or fix-for; a backlog idea is not started work, drop one of them")
 	case r.Branch != "" && strings.TrimSpace(r.Task) == "":
@@ -176,7 +182,8 @@ func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error
 // Queue validates r against cfg and creates its task inside tx, so a caller can queue several tasks in one
 // transition (SCENARIOS PL-4); it returns the task's ID.
 func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) (model.TaskID, error) {
-	if _, err := r.Validate(cfg); err != nil {
+	p, err := r.Validate(cfg)
+	if err != nil {
 		return "", err
 	}
 	for _, dep := range r.After {
@@ -193,6 +200,12 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	task := r.task()
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
 		return "", err
+	}
+	if err := inheritMilestone(ctx, tx, r, &task); err != nil {
+		return "", err
+	}
+	if err := milestone.PlaceTx(ctx, tx, p, &task, r.FixFor != "" || r.PR != 0); err != nil {
+		return "", milestoneErr(err)
 	}
 	if task.ID == "" {
 		id, err := tx.NextTaskID(ctx, r.Project)
@@ -213,6 +226,10 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		if err := linkFix(ctx, tx, r, task.ID); err != nil {
 			return "", err
 		}
+	}
+	// Role tasks have no dependents, so the reopen asks no question that would need a note.
+	if _, err := milestone.JoinedTx(ctx, tx, task); err != nil {
+		return "", milestoneErr(err)
 	}
 	if old := model.TaskID(strings.TrimSpace(r.Replaces)); old != "" {
 		switch err := owner.SupersedeTx(ctx, tx, old, task.ID, ""); {
@@ -237,8 +254,40 @@ func (r TaskRequest) task() model.Task {
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
 		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
-		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(),
+		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(), Milestone: r.Milestone, Size: r.Size,
 	}
+}
+
+// inheritMilestone gives a replacement without a milestone the unfinished milestone of the task it replaces (MS-10).
+func inheritMilestone(ctx context.Context, tx *store.Tx, r TaskRequest, task *model.Task) error {
+	old := model.TaskID(strings.TrimSpace(r.Replaces))
+	if old == "" || task.Milestone != "" {
+		return nil
+	}
+	t, err := tx.Task(ctx, old)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil || t.Milestone == "" {
+		return err
+	}
+	m, err := tx.Milestone(ctx, t.Milestone)
+	if err != nil {
+		return err
+	}
+	if m.State != model.MilestoneAccepted && m.State != model.MilestoneClosed {
+		task.Milestone = t.Milestone
+	}
+	return nil
+}
+
+// milestoneErr maps a refused milestone placement to ErrInvalid.
+func milestoneErr(err error) error {
+	if errors.Is(err, milestone.ErrRefused) || errors.Is(err, milestone.ErrNotEnabled) ||
+		errors.Is(err, store.ErrMilestoneOpen) {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return err
 }
 
 // state is the backlog for an idea, else queued.

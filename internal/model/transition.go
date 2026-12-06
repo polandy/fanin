@@ -11,7 +11,7 @@ var ErrTransition = errors.New("model: transition not allowed")
 
 var taskTransitions = map[TaskState][]TaskState{
 	TaskBacklog: {TaskQueued, TaskCanceled},
-	TaskQueued:  {TaskRunning, TaskPaused, TaskCanceled},
+	TaskQueued:  {TaskRunning, TaskPaused, TaskCanceled, TaskBacklog},
 	TaskRunning: {
 		TaskGating, TaskQueued, TaskNeedsOwner, TaskPaused, TaskDone, TaskFailed, TaskCanceled,
 	},
