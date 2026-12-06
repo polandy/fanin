@@ -7,6 +7,7 @@ import { renderNow } from './now.js';
 import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll } from './taskpage.js';
+import { insightFocus, insightRefocus } from './insight.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -487,7 +488,9 @@ export function render() {
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
   const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: renderTask };
   const focus = focusedField();
+  const strip = insightFocus();
   main.replaceChildren(...views[r.view](r));
+  insightRefocus(strip);
   tpScroll(r);
   renderDrawer();
   renderNeeds();
