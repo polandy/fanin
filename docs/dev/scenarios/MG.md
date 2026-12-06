@@ -55,7 +55,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
 
 **MG-7**
-- After a merge: delete the remote branch, worktree and local branch, and prune.
+- After a merge: delete the remote branch on the forge, release the task's worktree and local branch through the
+  reaper's removal function, and prune the remote refs.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
 - Then close the pane (never the tab). The bash tab title restore is not carried over.
@@ -261,3 +262,14 @@ These scenarios cover how merges are serialised and what happens after one.
   hold of the cut attempt.
 - Source: arch review E43. Test: `internal/hook/hook_test.go`, `internal/sched/merge_serial_test.go`,
   `internal/sched/restart_results_test.go`. Mark: NEW.
+
+**MG-22**
+- Given: a merge or a pre-go check whose activity lease expired (WD-9), with `merge.retry_attempts` (default 3).
+- Then:
+  - The step starts again after a backoff of 1, 2 and 4 min; each retry is a `merge_retried` event with
+    `attempt` and `reason` (`merge_lease`, `pre_go_lease`) and counts in `fanin_merge_retries_total{reason}`.
+  - A merge retry reads the PR first: merged records the merge once (no second forge merge, no question); open
+    merges it; unreadable goes to the owner as `ERROR #<n>: merge state unreadable ...`, never a verdict.
+  - A pre-go retry runs the check again; the standing go merges on its ready verdict.
+  - Only the expiry after the last retry asks the owner, once, as WD-9 does.
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.

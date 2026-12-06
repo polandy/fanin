@@ -152,6 +152,8 @@ type Config struct {
 	OIDC *OIDC
 	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
 	Drain *drain.State
+	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
+	Reap Reaper
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -326,6 +328,9 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
 }
+
+// Reaper asks for one reaper pass now; *sched.ReapTrigger is the real one.
+type Reaper interface{ Request() }
 
 // writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
 func writeDraining(w http.ResponseWriter) {

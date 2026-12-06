@@ -84,6 +84,8 @@ type Events interface {
 	RecordUsage(ctx context.Context, u model.TokenUsage) error
 	// RegisterResource records a resource before its creation; an error means it must not be created.
 	RegisterResource(ctx context.Context, r model.Resource) error
+	// RemoveResource removes a registered resource through the reaper and releases it; none is nil (OC-38).
+	RemoveResource(ctx context.Context, project, dir string, kind model.ResourceKind, locator string) error
 	// ReleaseResourceAt marks the open resource of kind at locator removed.
 	ReleaseResourceAt(ctx context.Context, kind model.ResourceKind, locator string) error
 }
@@ -210,10 +212,8 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	wt := Worktree(req.Dir, req.Number)
-	if err := r.events.RegisterResource(ctx, model.Resource{Kind: model.ResourceReviewWorktree, Locator: wt,
-		Project: req.Project, TaskID: req.TaskID, RunID: req.RunID}); err != nil {
-		return Result{}, fmt.Errorf("review: register the worktree %s of %s#%d before adding it: %w", wt, req.Repo,
-			req.Number, err)
+	if err := r.registerWorktree(ctx, req, wt); err != nil {
+		return Result{}, err
 	}
 	if err := r.addWorktree(ctx, req.Dir, wt, pr); err != nil {
 		return Result{}, err

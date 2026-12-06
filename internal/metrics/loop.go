@@ -18,6 +18,30 @@ type Loop struct {
 	alarms    atomic.Int64
 	mu        sync.Mutex
 	loops     map[string]int64
+	retries   map[string]int64
+}
+
+// MergeRetry counts a merge step started again for reason (SCENARIOS MG-22, RP-27).
+func (l *Loop) MergeRetry(reason string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.retries == nil {
+		l.retries = map[string]int64{}
+	}
+	l.retries[reason]++
+}
+
+// MergeRetries is the number of merge retries of reason since the process started.
+func (l *Loop) MergeRetries(reason string) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.retries[reason]
 }
 
 // ReconcileLoop counts a repair of reason that kept failing and went to the owner.

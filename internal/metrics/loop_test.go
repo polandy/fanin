@@ -60,6 +60,23 @@ func TestStallMetrics(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-22_merge_retries_are_counted_per_reason", func(t *testing.T) {
+		loop := &metrics.Loop{}
+		loop.MergeRetry(string(model.RetryMergeLease))
+		loop.MergeRetry(string(model.RetryMergeLease))
+		loop.MergeRetry(string(model.RetryStoreError))
+		body := scrapeWith(t, openStore(t), metrics.WithLoop(loop, clock.NewManual(time.Time{})))
+		for _, want := range []string{
+			`fanin_merge_retries_total{reason="merge_lease"} 2`,
+			`fanin_merge_retries_total{reason="store_error"} 1`,
+			`fanin_merge_retries_total{reason="pre_go_lease"} 0`,
+		} {
+			if !hasLine(body, want) {
+				t.Errorf("metrics lack %q:\n%s", want, body)
+			}
+		}
+	})
+
 	t.Run("OB-11_the_loop_values_and_the_gate_age_at_scrape_time", func(t *testing.T) {
 		t0 := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 		clk := clock.NewManual(t0)

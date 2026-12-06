@@ -41,6 +41,8 @@ const (
 	resumeMerge
 	// resumeHook runs only the hook of a recorded merge.
 	resumeHook
+	// resumeRecord records a merge the forge made but the store did not take (SCENARIOS RP-27).
+	resumeRecord
 )
 
 func (j mergeJob) ref() string { return "#" + strconv.Itoa(j.pr) }

@@ -24,13 +24,22 @@ type reviews struct {
 	runner runtime.Runner
 	events review.Events
 	st     *store.Store
+	// rm is the reaper's removal of a registered review worktree.
+	rm treeReleaser
+}
+
+// treeReleaser removes a registered resource through the reaper's removal; sched.Remover is the real one.
+type treeReleaser interface {
+	Release(ctx context.Context, p config.Project, kind model.ResourceKind, locator string) error
 }
 
 var _ sched.PRReviewer = (*reviews)(nil)
 
-// newReviews returns the reviewer; st records each review's token usage.
-func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store) *reviews {
-	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st}, st: st}
+// newReviews returns the reviewer; st records each review's token usage and rm removes its leftover worktrees.
+func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store,
+	rm treeReleaser) *reviews {
+	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st: st, rm: rm}, st: st,
+		rm: rm}
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
@@ -75,28 +84,14 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		Blockers: res.Blockers, Description: res.Description}, nil
 }
 
-// Clear removes the worktree of the review of PR pr of p a restart cut off and releases its resource (SCENARIOS
+// Clear releases the worktree of the review of PR pr of p a restart cut off through the reaper's removal (SCENARIOS
 // RP-22).
 func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
 	wt := review.Worktree(p.Path, pr)
-	if err := review.ClearWorktree(ctx, r.runner, p.Path, pr); err != nil {
+	if err := r.rm.Release(ctx, p, model.ResourceReviewWorktree, wt); err != nil {
 		return fmt.Errorf("fanind: clear the review worktree of PR #%d of project %s: %w", pr, p.Name, err)
 	}
-	if err := r.events.ReleaseResourceAt(ctx, model.ResourceReviewWorktree, wt); err != nil {
-		return fmt.Errorf("fanind: release the review worktree %s of project %s: %w", wt, p.Name, err)
-	}
 	return nil
-}
-
-// sweepReviews clears the review worktrees a stopped fanind left in each project's checkout (SCENARIOS OC-38); a
-// failure only warns, since each review clears its own worktree path again.
-func sweepReviews(ctx context.Context, projects []config.Project, runner runtime.Runner, log *slog.Logger) {
-	for _, p := range projects {
-		if err := review.Sweep(ctx, runner, p.Path); err != nil {
-			log.Warn("fanind: leftover review worktrees stay; each review clears its own path", "project", p.Name,
-				"err", err)
-		}
-	}
 }
 
 // reviewConfig maps the project's review settings and review_checks to the review's config.
@@ -114,8 +109,17 @@ func reviewConfig(p config.Project) (review.Config, error) {
 	return cfg, nil
 }
 
-// storeEvents books each usage in its own transaction.
-type storeEvents struct{ st *store.Store }
+// storeEvents books each usage in its own transaction and removes leftover worktrees through rm.
+type storeEvents struct {
+	st *store.Store
+	rm treeReleaser
+}
+
+// RemoveResource releases a registered leftover through the reaper's removal.
+func (e storeEvents) RemoveResource(ctx context.Context, project, dir string, kind model.ResourceKind,
+	locator string) error {
+	return e.rm.Release(ctx, config.Project{Name: project, Path: dir}, kind, locator)
+}
 
 func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error {
 	return e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
