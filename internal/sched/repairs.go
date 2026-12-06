@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -33,6 +34,10 @@ const (
 
 // ReconcileLoopDetail is the detail of the move to the owner; the reason code and the repair count follow.
 const ReconcileLoopDetail = "reconcile loop: repair %q ran %d times without effect"
+
+// ReconcileReviewDetail is the detail of the move to the owner when the repaired gate wait is a failed review; the
+// failure count and the head follow.
+const ReconcileReviewDetail = "fanin review failed %d times on head %s and its retry did not run; review it by hand or post %s on the head"
 
 // repairCodes maps a repair reason to its metric label.
 var repairCodes = map[string]string{
@@ -120,6 +125,9 @@ func (s *Scheduler) escalateLoop(ctx context.Context, p config.Project, t model.
 	n := s.repairs[t.ID][slices.IndexFunc(s.repairs[t.ID], func(r store.Repair) bool { return r.Reason == reason })].N
 	err := s.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 		detail := fmt.Sprintf(ReconcileLoopDetail, code, n)
+		if f := s.reviewFails[t.ID]; reason == ReconcileNoGate && f.n > 0 {
+			detail = fmt.Sprintf(ReconcileReviewDetail, f.n, f.head, gate.ReviewContext)
+		}
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReconcileLoop, Project: p.Name, TaskID: t.ID,
 			RunID: run.ID, Detail: detail})
 		return detail, err
