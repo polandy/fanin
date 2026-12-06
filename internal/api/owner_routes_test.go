@@ -120,6 +120,7 @@ func wantAPIError(t *testing.T, err error, status int, code string) {
 
 // typedTable is the text the OA-21 tests type into a dialog.
 const typedTable = "a table"
+const titleFix = "fix"
 
 func TestAnswerRoute(t *testing.T) {
 	ctx := context.Background()
@@ -808,7 +809,7 @@ func TestSetPriorityRoute(t *testing.T) {
 	ctx := context.Background()
 	queued := func(t *testing.T, e *ownerEnv) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: titleFix, Shape: model.ShapePR})
 		})
 	}
 	t.Run("OA-20_priority_high_on_a_queued_task", func(t *testing.T) {
@@ -867,7 +868,7 @@ func TestExpediteRoute(t *testing.T) {
 	const why = "unblocks the release"
 	task := func(t *testing.T, e *ownerEnv, id model.TaskID, lane bool) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix", Prompt: "fix it",
+			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: titleFix, Prompt: "fix it",
 				Shape: model.ShapePR, OwnerTask: lane, FixLane: lane})
 		})
 	}
@@ -893,7 +894,7 @@ func TestExpediteRoute(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			for _, id := range []model.TaskID{"t2", "t3"} {
-				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix", Shape: model.ShapePR,
+				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: titleFix, Shape: model.ShapePR,
 					Prompt: "fix pkg/x/x_test.go", OwnerTask: true}); err != nil {
 					return err
 				}
