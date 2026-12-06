@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -124,7 +125,7 @@ func Parse(output string) (Plan, error) {
 }
 
 // Check applies the rules the schema cannot state: the mode's approaches, unique keys, After only on earlier keys
-// and each task's scope (scope.Validate).
+// or on IDs of existing tasks (the caller checks those, SCENARIOS PL-7) and each task's scope (scope.Validate).
 func (p Plan) Check() error {
 	switch p.Mode {
 	case ModeOptions:
@@ -143,13 +144,17 @@ func (p Plan) Check() error {
 	default:
 		return fmt.Errorf("%w: mode %q; use %s or %s", ErrBadPlan, p.Mode, ModeOptions, ModeReview)
 	}
+	keys := make(map[string]bool, len(p.Tasks))
+	for _, t := range p.Tasks {
+		keys[t.Key] = true
+	}
 	seen := make(map[string]bool, len(p.Tasks))
 	for _, t := range p.Tasks {
 		if seen[t.Key] {
 			return fmt.Errorf("%w: task key %q appears twice; make keys unique", ErrBadPlan, t.Key)
 		}
 		for _, a := range t.After {
-			if !seen[a] {
+			if keys[a] && !seen[a] {
 				return fmt.Errorf("%w: task %q is after %q, which is no earlier task of the plan", ErrBadPlan, t.Key, a)
 			}
 		}
@@ -159,6 +164,17 @@ func (p Plan) Check() error {
 		seen[t.Key] = true
 	}
 	return nil
+}
+
+// External returns the After entries of t that name no task of the plan: IDs of existing tasks.
+func (p Plan) External(t Task) []string {
+	var ext []string
+	for _, a := range t.After {
+		if !slices.ContainsFunc(p.Tasks, func(o Task) bool { return o.Key == a }) {
+			ext = append(ext, a)
+		}
+	}
+	return ext
 }
 
 // Encode returns p as the json the store keeps.
