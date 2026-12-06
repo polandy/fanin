@@ -115,7 +115,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
-  (default 2); a lane task that parks (paused, needs-owner, failed) frees its slot: the fix task of a ci hold, the
+  (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
   question naming the chain it blocks. If main's CI went red on its own (no ci hold exists), open one with

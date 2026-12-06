@@ -447,6 +447,7 @@ export const EVENT_TYPES = [
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried',
+  'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
@@ -462,8 +463,11 @@ function viewFor(h) {
   return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
-// viewPart is a hash without its query, e.g. "stats" of "stats?range=7d".
-const viewPart = (h) => h.split('?')[0];
+// viewPart is the view of a hash; #stats/<measure> is the Stats view with a drill-down.
+const viewPart = (h) => {
+  const path = h.split('?')[0];
+  return path.startsWith('stats/') ? 'stats' : path;
+};
 
 // isKnownRoute is true for a view, a retired view or a task page.
 const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));

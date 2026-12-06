@@ -56,6 +56,21 @@ echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"
 
+# check-test-time
+warned() { # warned <yes|no> <name> <command...>: whether the command's output holds a test-time warning
+  local want=$1 name=$2 got=no
+  shift 2
+  if "$@" 2>&1 | grep -q '^::warning title=test time::'; then got=yes; fi
+  if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: wanted warning=$want, got $got" >&2; failures=$((failures + 1)); fi
+}
+expect pass "test-time passes a package past the threshold" scripts/check-test-time.sh 120 75 printf 'ok  \tex/slow\t91.0s\n'
+warned yes "test-time warns for a package past 75% of the timeout" scripts/check-test-time.sh 120 75 printf 'ok  \tex/slow\t91.0s\n'
+warned yes "test-time warns for a failed package past the threshold" scripts/check-test-time.sh 120 75 printf 'FAIL\tex/slow\t120.4s\n'
+warned no "test-time stays quiet at the threshold" scripts/check-test-time.sh 120 75 printf 'ok  \tex/fast\t90.0s\nok  \tex/b\t0.1s\n'
+expect fail "test-time keeps the command's failure" scripts/check-test-time.sh 120 75 false
+expect error "test-time errors without a command" scripts/check-test-time.sh 120 75
+expect error "test-time errors on a zero timeout" scripts/check-test-time.sh 0 75 true
+
 # check-coverage
 cat > "$tmp/cover.out" <<'PROFILE'
 mode: atomic

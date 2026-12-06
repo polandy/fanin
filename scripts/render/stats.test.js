@@ -22,9 +22,12 @@ const full = (range, project = '') => H.statsSummary(range, {
   tokens: { value: 12360000, usd_eq: 30.88, samples: 8 },
   slot_utilisation: { value: 0.61, target_min: 0.35, target_max: 0.8, status: 'ok', samples: 24 },
 }, project);
-const fullStats = (route, params) => (route === 'breakdown'
-  ? H.statsBreakdown(params.project ? { [params.project]: { p: 5, q: 1, z: 2 }[params.project] } : { p: 5, z: 2, q: 1 }, params.range)
-  : full(params.range, params.project || ''));
+const fullStats = (route, params) => {
+  if (route === 'breakdown' && params.metric === 'merged') {
+    return H.statsBreakdown(params.project ? { [params.project]: { p: 5, q: 1, z: 2 }[params.project] } : { p: 5, z: 2, q: 1 }, params.range);
+  }
+  return route === 'summary' ? full(params.range, params.project || '') : H.emptyStats(route, params);
+};
 
 const snap = (over = {}) => () => H.snapshotOf({
   projects: PROJECTS,

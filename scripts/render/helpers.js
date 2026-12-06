@@ -38,11 +38,23 @@ const statsSummary = (range = '24h', values = {}, project = '') => ({
   sle: { percentile: 0.85, target_seconds: 7200, observed_seconds: null, within_target: null, samples: 0, met: null },
 });
 
-// statsBreakdown is a /stats/breakdown answer by project; counts maps a project to its value, as the daemon only
-// sends groups with data.
-const statsBreakdown = (counts = {}, range = '24h') => ({
-  metric: 'merged', unit: 'count', by: 'project', range, project: '', from: at(-86400), to: at(0),
-  groups: Object.entries(counts).map(([key, value]) => ({ key, value, samples: value, coverage: 1, usd_eq: null })),
+// statsBreakdown is a /stats/breakdown answer; counts maps a group key to its value or to an object of fields, as the
+// daemon only sends groups with data.
+const statsBreakdown = (counts = {}, range = '24h', metric = 'merged', by = 'project') => ({
+  metric, unit: (STATS_MEASURES.find(([m]) => m === metric) || [])[1] || 'count', by, range, project: '', from: at(-86400), to: at(0),
+  groups: Object.entries(counts).map(([key, v]) => ({ key, value: v, samples: v, coverage: 1, usd_eq: null, ...(v !== null && typeof v === 'object' ? v : {}) })),
+});
+
+// statsTasks is a /stats/tasks answer (internal/api/wire StatsTasks); rows are {task_id, project, value, samples, usd_eq}.
+const statsTasks = (metric, rows = [], range = '24h') => ({
+  metric, unit: (STATS_MEASURES.find(([m]) => m === metric) || [])[1] || 'count', range, project: '', from: at(-86400), to: at(0),
+  tasks: rows.map((r) => ({ task_id: '', project: '', url: r.task_id ? '/#/task/' + r.task_id : '', value: null, samples: 1, usd_eq: null, ...r })),
+});
+
+// statsHealth is a /stats/health answer (internal/api/wire StatsHealth): current facts and no gap unless overridden.
+const statsHealth = (over = {}) => ({
+  last_seq: 100, event_seq: 100, behind: 0, facts_version: 3, want_version: 3, compacted_to: at(-86400 * 30), slot_horizon: at(0),
+  from: at(-86400 * 30), to: at(0), coverage: STATS_MEASURES.map(([metric]) => ({ metric, samples: 0, coverage: null })), gaps: [], ...over,
 });
 
 const task = (id, project, state, extra = {}) => ({
@@ -123,7 +135,11 @@ const question = (id, taskId, extra = {}) => ({
 // defaults to an empty range, and statsReads records each request as {route, params}.
 // whoami is the /whoami answer (or a function giving it). While state.signedIn is false every read and command
 // answers 401; /auth/login signs in (unless state.loginSignsIn is false) and redirects to its return parameter, which logins records, and /auth/logout signs out.
-const emptyStats = (route, params) => (route === 'breakdown' ? statsBreakdown({}, params.range) : statsSummary(params.range || '7d', {}, params.project || ''));
+const emptyStats = (route, params) => ({
+  breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
+  tasks: () => statsTasks(params.metric, [], params.range),
+  health: () => statsHealth(),
+}[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {
   const posts = [];
@@ -279,5 +295,5 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, emptyStats, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
+  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };

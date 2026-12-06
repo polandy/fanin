@@ -183,7 +183,8 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
 1. Set `post_merge_hook` of the fanin project to `scripts/deploy-self.sh record` with `FANIN_STATE_DIR` set to the
    daemon's state directory (the `state` directory next to the store). It fetches the repo and records `origin/main`
    as the merged head; it does not restart anything.
-2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, runs
+2. Let fanind trigger `scripts/deploy-self.sh deploy` after each merge (`self_deploy` in `fanin.yaml`, below), or run
+   it by hand. It records the merged head, runs
    `fanin drain` (an older `fanin` without it is warned about and skipped), waits until `fanin deploy ready`
    succeeds (`FANIN_IDLE_TIMEOUT`, default 2700 s, then it fails, names the blocker and upgrades nothing), runs
    `upgrade.sh` on exactly that commit and records it as deployed.
@@ -202,6 +203,24 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
    older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
    carries the same.
+
+With `self_deploy` set, fanind runs the command once a merge of that project has landed and no merge or post-merge
+step of it is in flight, within 30 s. The command runs through `sh -c` in the state directory with
+`FANIN_STATE_DIR` set, and must detach the deploy, because the restart stops everything in fanind's cgroup. A
+oneshot unit that runs `deploy-self.sh deploy` as fanind's user (with the environment above) is one way:
+
+```yaml
+self_deploy:
+  project: fanin                       # the project of fanin's own repo
+  command: systemctl start --no-block fanin-self-deploy.service
+  retry_after: 20m                     # optional; wait after a failed deploy before the next try
+```
+
+The fanin project's events show each step: `deploy_waiting` names what the deploy waits on (`merge`,
+`post_merge`, `activity`, `spawn`, `build` or `retry`), `deploy_started` and `deployed` carry the wait in seconds,
+and `deploy_failed` says `command` (the command failed) or `not_restarted` (the build or a check failed, or the
+restart stayed blocked for an hour). A failed deploy is tried again after `retry_after`. A fanind without its
+commit stamped (not built by `make build`) logs `self-deploy is off` and triggers nothing.
 
 Before the swap `upgrade.sh` builds the commit, validates the config, runs the new `fanin doctor` and, when
 `FANIN_SMOKE` names one executable (a script, no arguments), that spawn smoke check (it gets the new build in

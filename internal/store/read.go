@@ -258,6 +258,26 @@ func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.
 	return scanAll(rows, scanEvent)
 }
 
+// LastProjectEvent returns the newest event of type typ of project; none is ErrNotFound.
+func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.EventType) (model.Event, error) {
+	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
+		to_state, actor, attrs FROM events WHERE project = ? AND type = ? ORDER BY seq DESC LIMIT 1`, project, string(typ)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(typ)+" of project", project)
+	}
+	return ev, nil
+}
+
+// ProjectEventsAfter returns the events of type typ of project with a sequence number above seq, in append order.
+func (s *Store) ProjectEventsAfter(ctx context.Context, project string, typ model.EventType, seq int64) ([]model.Event, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state,
+		actor, attrs FROM events WHERE project = ? AND type = ? AND seq > ? ORDER BY seq`, project, string(typ), seq)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the %s events of project %s after %d: %w", typ, project, seq, err)
+	}
+	return scanAll(rows, scanEvent)
+}
+
 // LastEventSeq returns the sequence number of the newest event, 0 when the log is empty.
 func (s *Store) LastEventSeq(ctx context.Context) (int64, error) {
 	var seq int64

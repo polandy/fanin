@@ -51,10 +51,13 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		slot := load.free(p.MaxParallel)
 		next := s.nextTask
 		if slot == 0 {
-			if slot = load.free(p.MaxParallel + laneSlots(p)); slot == 0 {
-				return nil
-			}
 			next = s.fixLaneTask
+			if slot = load.free(p.MaxParallel + laneSlots(p)); slot == 0 {
+				if slot = load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots); slot == 0 {
+					return nil
+				}
+				next = s.holdFixTask
+			}
 		}
 		task, ok, err := next(ctx, p)
 		if err != nil || !ok {

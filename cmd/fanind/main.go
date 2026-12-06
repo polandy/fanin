@@ -219,6 +219,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(live))
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
+	defer startSelfDeploy(ctx, cfg, st, log, d)()
 	verifier, err := newVerifier(live, reports, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)

@@ -65,10 +65,29 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	return cli.Usagef("unknown deploy action %q; %s", args[0], usage)
 }
 
-// leaseLabels names each lease kind in a deploy ready or drain reason (SCENARIOS DP-6).
-var leaseLabels = map[model.LeaseKind]string{
-	model.LeaseGate: "gate read", model.LeaseReview: "review", model.LeasePreGo: "pre-go check",
-	model.LeasePick: "picker", model.LeasePlan: "plan", model.LeaseMerge: "post-merge hook",
+// phases reads the phases a restart would cut off from the snapshot; a stale lock is left out.
+func phases(snap wire.Snapshot) deploy.Phases {
+	var p deploy.Phases
+	for _, l := range snap.Leases {
+		p.Leases = append(p.Leases, deploy.Lease{Kind: model.LeaseKind(l.Kind), TaskID: l.TaskID})
+	}
+	p.Verifying = snap.Drain.Verifying
+	for _, t := range snap.Tasks {
+		if t.State == string(model.TaskPostMerge) {
+			p.PostMerge = append(p.PostMerge, t.ID)
+		}
+	}
+	for _, l := range snap.Locks {
+		if !l.Stale {
+			p.Locks = append(p.Locks, deploy.Lock{Project: l.Project, Holder: l.Holder})
+		}
+	}
+	for _, r := range snap.Runs {
+		if r.State == string(model.RunStarting) {
+			p.Starting = append(p.Starting, deploy.Run{ID: r.ID, TaskID: r.TaskID})
+		}
+	}
+	return p
 }
 
 // notRestartSafe names every phase in flight that a restart would cut off or redo (SCENARIOS DP-3, DP-5, DP-6): a
@@ -76,39 +95,12 @@ var leaseLabels = map[model.LeaseKind]string{
 // activity under a lease and every verify run. Working, idle, asking, gating and reviewing runs survive a restart
 // (RP-1 to RP-7) and are not named.
 func notRestartSafe(snap wire.Snapshot) []string {
-	why := inFlight(snap)
-	for _, t := range snap.Tasks {
-		if t.State == string(model.TaskPostMerge) {
-			why = append(why, "task "+t.ID+" is in post-merge")
-		}
-	}
-	for _, l := range snap.Locks {
-		if !l.Stale {
-			why = append(why, "project "+l.Project+" is locked by "+l.Holder)
-		}
-	}
-	for _, r := range snap.Runs {
-		if r.State == string(model.RunStarting) {
-			why = append(why, "run "+r.ID+" of task "+r.TaskID+" is starting")
-		}
-	}
-	return why
+	return deploy.Texts(deploy.Blockers(phases(snap)))
 }
 
 // inFlight names the daemon-owned activities in flight, one reason each: the leased ones and the verify runs.
 func inFlight(snap wire.Snapshot) []string {
-	var why []string
-	for _, l := range snap.Leases {
-		label, ok := leaseLabels[model.LeaseKind(l.Kind)]
-		if !ok {
-			label = l.Kind
-		}
-		why = append(why, label+" of task "+l.TaskID+" is in flight")
-	}
-	for _, run := range snap.Drain.Verifying {
-		why = append(why, "verify of run "+run+" is in flight")
-	}
-	return why
+	return deploy.Texts(deploy.InFlight(phases(snap)))
 }
 
 // deployLine renders the running commit next to the merged one; "" when the daemon keeps no record.

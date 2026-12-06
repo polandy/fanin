@@ -315,6 +315,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		}
 		verdict, text, err := Parse(c.Body)
 		if err == nil {
+			logPreamble(ctx, req, c.Body)
 			res.Findings, err = ParseFindings(c.Body)
 		}
 		if err == nil {

@@ -50,6 +50,34 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    and `TimeoutStopSec=45min`: the longest activity is a review (30m default), `drain_timeout` adds margin, and 5m
    remain for the cut and the exit. `config.StopTimeout` mirrors the unit and a test reads the unit file (RP-19).
 
+## Self-deploy trigger (`internal/selfdeploy`, SCENARIOS DP-8 to DP-12)
+
+With `self_deploy` set, fanind deploys merges of that project onto itself; without it nothing runs. Before it
+existed every restart waited for someone to run the deploy: over 101 code merges from 2026-12-04 to 12-06 the
+time from merge to restart was p50 3.7 min, p75 225 min, p90 665 min, and the slow cases were nobody being there.
+
+`Deployer.Run` ticks on every store commit and every `selfdeploy.Interval` (30 s). Its state is the project's event
+log alone, so a trigger lost to a crash or a restart fires on the next start (DP-10):
+
+- A `merged` event newer than the last `deploy_started` (or a failure older than `retry_after`, default 20m) is
+  owed a deploy. A live project lock or a task in `post_merge` holds the trigger back and records
+  `deploy_waiting` with `reason` `merge` or `post_merge` (DP-9); a drain the operator started triggers nothing.
+- Otherwise it records `deploy_started` (`reason`: the last wait class, `retry` or `none`; `waited_s` since the
+  first merge it covers; `merges`; `from`, the running commit) and runs `self_deploy.command` through `sh -c` in the
+  state directory with `FANIN_STATE_DIR` set. The command must detach (the deploy restarts fanind and its cgroup);
+  an exit other than 0 records `deploy_failed` `reason=command` (DP-11).
+- While a started deploy is pending, every tick in drain records `deploy_waiting` with the first blocker of
+  `fanin deploy ready` (`activity`, `post_merge`, `merge`, `spawn`) or `build` when nothing is in flight. Past
+  `selfdeploy.DrainLimit` (1 h) it records `deploy_failed` `reason=not_restarted` (restart blocked, DP-11).
+  Without a drain after `StartGrace` (2 min) the deploy ended: still `BEHIND` in `deploy.json` is a failed build or
+  check, `not_restarted`; otherwise there was nothing to deploy (docs only) and nothing is recorded (DP-10).
+- A fanind that runs a commit other than `from` records `deployed` once (`from`, `head`, `reason`, `waited_s` of
+  the wait in drain, `since_merge_s` from the first merge to the restart).
+
+Each wait class is recorded once per change, so the log reads as the deploy's timeline. Expected after: a merge
+reaches the daemon within one tick plus the drain and the build (a few minutes) unless a merge, a post-merge step
+or a long activity is in flight, and then the event names it.
+
 ## Snapshot additions
 
 The snapshot ([api](api.md)) carries what `fanin status` needs:
