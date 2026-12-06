@@ -301,6 +301,23 @@ func TestTaskCancelCommand(t *testing.T) {
 			t.Errorf("a2 after = %v %v, want [a3]", task.After, err)
 		}
 	})
+	t.Run("OA-22_cancel_cascade_cancels_the_dependents", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "waits on a1", Shape: model.ShapePR,
+				After: []model.TaskID{"a1"}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskCancel, "a1", "--cascade")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		task, err := st.Task(context.Background(), "a2")
+		if err != nil || task.State != model.TaskCanceled {
+			t.Errorf("a2 = %v %v, want %s", task.State, err, model.TaskCanceled)
+		}
+	})
 	t.Run("OA-8_cancel_of_an_unknown_task_fails", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
 		if code, _, errOut := ownerRun(t, url, argTask, taskCancel, "nope"); code != cli.ExitError ||

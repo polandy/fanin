@@ -417,12 +417,12 @@ func TestOA30CancelPassesTheReplacementAndReason(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolCancel, Arguments: map[string]any{
-		argTask: "a1", "replacement": "a2", "reason": "obsolete", argConfirm: true}})
+		argTask: "a1", "replacement": "a2", "reason": "obsolete", "cascade": true, argConfirm: true}})
 	if err != nil || res.IsError || resultText(res) != "a1: stopped" {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
-	if got.Replacement != "a2" || got.Reason != "obsolete" {
-		t.Errorf("body %+v; want replacement a2 and reason obsolete", got)
+	if got.Replacement != "a2" || got.Reason != "obsolete" || !got.Cascade {
+		t.Errorf("body %+v; want replacement a2, reason obsolete and cascade (OA-22)", got)
 	}
 	t.Run("a_missing_task_calls_no_daemon", func(t *testing.T) {
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")

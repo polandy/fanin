@@ -23,7 +23,7 @@ func (p *Pending) Add(o Pending) { p.asked = append(p.asked, o.asked...) }
 
 // CancelTx cancels task id with reason inside tx, as Cancel does without a replacement (SCENARIOS MS-10).
 func CancelTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) (Pending, error) {
-	asked, err := cancelTx(ctx, tx, id, "", reason)
+	asked, err := cancelTx(ctx, tx, id, "", reason, false)
 	return Pending{asked: asked}, err
 }
 
