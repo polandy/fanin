@@ -16,18 +16,32 @@ const MergeDroppedLog = "sched: merge dropped, the task is no longer gating"
 // paneCloseByHand is logged when the pane of an ended run cannot be closed.
 const paneCloseByHand = "sched: cannot close the pane of an ended run; close it by hand"
 
-// cancelled drops what the loop keeps for a cancelled task, closes its worker's pane and frees a merge lock it
-// left; a merge in flight drops itself under the lock (SCENARIOS OA-8).
+// WorkerClosedLog is logged when the worker of an ended run was closed (WD-23).
+const WorkerClosedLog = "sched: worker closed"
+
+// cancelled drops what the loop keeps for a cancelled task, closes the pane of every run of it still live and frees
+// a merge lock it left; a merge in flight drops itself under the lock (SCENARIOS OA-8, WD-22).
 func (s *Scheduler) cancelled(ctx context.Context, p config.Project, id model.TaskID) error {
 	runs, err := s.d.Store.Runs(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of cancelled task %s: %w", id, err)
 	}
-	var last *model.Run
-	if len(runs) > 0 {
-		last = &runs[len(runs)-1]
+	if len(runs) == 0 {
+		return s.drop(ctx, p, id, nil)
 	}
-	return s.drop(ctx, p, id, last)
+	live, err := s.unclosedRuns()
+	if err != nil {
+		return err
+	}
+	for _, run := range runs[:len(runs)-1] {
+		if stop := s.spawning[run.ID]; stop != nil {
+			stop()
+		}
+		if live[run.ID] && run.Worker.Pane != "" {
+			s.closePane(ctx, p, run)
+		}
+	}
+	return s.drop(ctx, p, id, &runs[len(runs)-1])
 }
 
 // resumed drops what the loop keeps for a task the owner resumed and closes the pane of the run the resume ended
@@ -71,19 +85,55 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	return nil
 }
 
-// closePane stops the worker of an ended run off the loop.
+// closePane stops the worker of an ended run off the loop; a close in flight is not started twice and a failed one
+// is retried by the reaper (WD-23).
 func (s *Scheduler) closePane(ctx context.Context, p config.Project, run model.Run) {
+	if s.closing[run.ID] {
+		return
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.unwatch(run.ID)
 	h := handle(p.Name, run)
+	s.closing[run.ID] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		s.post(ctx, func(ctx context.Context) {
-			if err != nil && ctx.Err() == nil {
-				log.ErrorContext(ctx, paneCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
+			delete(s.closing, run.ID)
+			if ctx.Err() != nil {
+				return
 			}
+			if err := s.markClosed(ctx, run, err); err != nil {
+				log.ErrorContext(ctx, paneCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
+				return
+			}
+			log.InfoContext(ctx, WorkerClosedLog, "agent", h.Agent, "pane", h.Pane)
 		})
 	})
+}
+
+// markClosed marks the worker of run closed and releases its pane resource once its stop succeeded, on the loop; a
+// failed stop stays unmarked and open for the reaper.
+func (s *Scheduler) markClosed(ctx context.Context, run model.Run, stopErr error) error {
+	if stopErr != nil {
+		return stopErr
+	}
+	if err := s.d.Files.Closed(run.ID); err != nil {
+		return err
+	}
+	return s.d.Store.ReleaseResourceAt(ctx, model.ResourcePane, run.Worker.Agent)
+}
+
+// unclosedRuns is the set of runs whose worker is not marked closed.
+func (s *Scheduler) unclosedRuns() (map[model.RunID]bool, error) {
+	ids, err := s.d.Files.Live()
+	if err != nil {
+		return nil, err
+	}
+	live := make(map[model.RunID]bool, len(ids))
+	for _, id := range ids {
+		live[id] = true
+	}
+	return live, nil
 }
 
 // gone reports whether the task has ended, so a result that comes back for it records nothing; an unreadable

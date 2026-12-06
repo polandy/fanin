@@ -117,10 +117,19 @@ func applyTask(ctx context.Context, tx *store.Tx, log *slog.Logger, label string
 			"task_id", t.ID, "run_id", RunID(t.ID), "store", have.State, "file", t.State)
 		return nil
 	}
+	// A done or canceled task ends its open runs, so its run moves first (SCENARIOS WD-22).
+	if t.State.Terminal() {
+		if err := applyRun(ctx, tx, log, label, t, c); err != nil {
+			return err
+		}
+	}
 	for _, s := range steps {
 		if err := tx.SetTaskState(ctx, t.ID, s, t.Line); err != nil {
 			return err
 		}
+	}
+	if t.State.Terminal() {
+		return nil
 	}
 	return applyRun(ctx, tx, log, label, t, c)
 }

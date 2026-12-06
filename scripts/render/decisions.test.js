@@ -118,7 +118,7 @@ test('UI-R17 without worker decisions the view says so and has no Reviewed secti
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
   await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#main .dsec', ...DESKTOP }, async ({ page }) => {
-    assert.strictEqual((await page.locator('#main .dsec.open .muted').innerText()).trim(), 'No open decisions.');
+    assert.strictEqual((await page.locator('#main .dsec.open .muted').innerText()).trim(), 'No open decisions. A worker records one here when it decides a question itself.');
     assert.strictEqual(await page.locator('#main details').count(), 0);
   });
 });

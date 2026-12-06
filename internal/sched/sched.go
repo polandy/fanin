@@ -35,11 +35,6 @@ const (
 	TimerHeadRetry = "head_retry"
 )
 
-// ownTimer reports whether the scheduler arms and fires timers of kind.
-func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerHeadRetry || gateTimer(kind)
-}
-
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
 const BGFooterMax = 180 * time.Minute
 
@@ -149,6 +144,8 @@ type Scheduler struct {
 	watched    map[model.RunID]*watch
 	// spawning holds the cancel of each run's worker start in flight.
 	spawning map[model.RunID]context.CancelFunc
+	// closing holds the runs whose worker close is in flight.
+	closing map[model.RunID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// stopped are the projects a consumed pause holds until they are resumed.
@@ -222,7 +219,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},

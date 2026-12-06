@@ -32,12 +32,15 @@ func (h *harness) merge(id model.TaskID) {
 	})
 	h.until(h.taskIn(id, model.TaskGating))
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, run, model.RunSucceeded, "merged"); err != nil {
+			return err
+		}
 		for _, to := range []model.TaskState{model.TaskPostMerge, model.TaskDone} {
 			if err := tx.SetTaskState(ctx, id, to, "merged"); err != nil {
 				return err
 			}
 		}
-		return tx.SetRunState(ctx, run, model.RunSucceeded, "merged")
+		return nil
 	})
 }
 

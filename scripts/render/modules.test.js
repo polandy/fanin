@@ -61,7 +61,8 @@ test('UI-R11 indexSnapshot builds the task and last-run maps in one pass', async
   assert.strictEqual(ix.lastRunByTask.get('c'), undefined);
 });
 
-test('UI-R11 index.html loads one module and no classic script', () => {
+// UI-R14c: theme-init.js is the one classic script; it runs before the first paint so a stored theme never flashes.
+test('UI-R11 index.html loads one module and, besides theme-init.js, no classic script', () => {
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  assert.deepStrictEqual([...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]), ['<script type="module" src="app.js">']);
+  assert.deepStrictEqual([...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]), ['<script src="theme-init.js">', '<script type="module" src="app.js">']);
 });

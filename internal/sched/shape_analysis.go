@@ -110,10 +110,15 @@ func (s *Scheduler) closeAnalysis(ctx context.Context, p config.Project, run mod
 	log.InfoContext(ctx, "sched: analysis ended", "agent", run.Worker.Agent, "detail", detail)
 	s.unwatch(run.ID)
 	h := handle(p.Name, run)
+	s.closing[run.ID] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		s.post(ctx, func(ctx context.Context) {
-			if err != nil && ctx.Err() == nil {
+			delete(s.closing, run.ID)
+			if ctx.Err() != nil {
+				return
+			}
+			if err := s.markClosed(ctx, run, err); err != nil {
 				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 		})

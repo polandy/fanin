@@ -120,6 +120,7 @@ export const Pipeline = (() => {
     review_open: { state: 'reviewing', label: 'review open', color: 'gating' },
     conflict: { state: 'conflict', label: 'conflict', color: 'paused' },
     ci_red: { state: 'fixing', label: 'CI red', color: 'failed' },
+    gate_red: { state: 'gatered', label: 'gate red', color: 'failed' },
   };
   const RED_STATES = Object.values(RED_KINDS).map((r) => r.state);
   const isGateRed = (ps) => RED_STATES.includes(ps);

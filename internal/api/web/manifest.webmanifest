@@ -1,0 +1,14 @@
+{
+  "name": "fanin",
+  "short_name": "fanin",
+  "description": "The fanin owner console: what needs you, what runs, what merged.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fafafa",
+  "theme_color": "#fafafa",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

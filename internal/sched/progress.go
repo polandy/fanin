@@ -68,6 +68,9 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if seq != s.cursor {
 		return nil
 	}
+	if err := s.reapWorkers(ctx); err != nil {
+		return err
+	}
 	if err := s.expireLeases(ctx, pr.leases); err != nil {
 		return err
 	}

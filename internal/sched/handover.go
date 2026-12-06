@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -160,16 +159,26 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if res := run.Result; pr == 0 && res != nil && res.Kind == model.ResultDonePR {
 		pr = res.PR
 	}
+	s.closing[run.ID] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		if err := s.d.Runtime.Stop(ctx, old); err != nil && ctx.Err() == nil {
+		stopErr := s.d.Runtime.Stop(ctx, old)
+		if stopErr != nil && ctx.Err() == nil {
 			log.WarnContext(ctx, "sched: cannot stop the spent worker; its pane stays open", "agent", old.Agent,
-				"err", err)
+				"err", stopErr)
 		}
 		if hasTree {
 			s.saveWork(ctx, p, run, tree.Path, &ho)
 		}
 		s.branchFacts(ctx, p, hasTree, pr, &ho)
-		s.post(ctx, func(ctx context.Context) { s.launchHandedOver(ctx, p, task, next, ho) })
+		s.post(ctx, func(ctx context.Context) {
+			delete(s.closing, run.ID)
+			if stopErr == nil {
+				if err := s.markClosed(ctx, run, nil); err != nil {
+					log.WarnContext(ctx, "sched: cannot mark the spent worker closed", "err", err)
+				}
+			}
+			s.launchHandedOver(ctx, p, task, next, ho)
+		})
 	})
 	return nil
 }
@@ -343,22 +352,6 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 		}
 	}
 	return model.Task{}, nil
-}
-
-// handle is the runtime handle of the run's stored worker.
-func handle(project string, run model.Run) runtime.RunHandle {
-	return runtime.RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: run.Worker.Host,
-		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane,
-		Runtime: run.Worker.Runtime}
-}
-
-func hasAnyPrefix(s string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(s, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // ResumedReason is the handover reason of a queued task with earlier runs that no resume names (SCENARIOS OA-11).

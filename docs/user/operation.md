@@ -336,6 +336,13 @@ spent budget pauses it and a second stall sets it needs-owner. A pause ends the 
 goes to the next task; `fanin task resume` continues it. A run that has already reported its result is not
 checked against the budget: a reported PR is gated.
 
+A task that ends done or canceled (merge, mark done, cancel, release) ends every open run of it and closes each
+worker's pane; the log says `sched: worker closed` with the run id. At start and at every reconciliation pass
+(once a minute) fanind also closes any worker still open whose run has ended or whose task is done or canceled. It
+finds them by run directory: `runs/<run-id>/mcp.json` next to the store, without a `worker.closed` file. A close
+that fails is logged (`close it by hand`, with the run id) and tried again a minute later; the task's state does not
+wait for it. A worker of such a task that still reports is refused, naming its ended run.
+
 A run whose worker was never started (every spawn try failed, or fanind stopped inside the spawn) is not left
 running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
 cancel stops a spawn that is still retrying.
@@ -457,7 +464,7 @@ events are applied as usual.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; only the newest open question of a task takes an answer, an older one is marked superseded and closes with it), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Stuck, Merged today, Projects; an empty section says so in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The hosts
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; only the newest open question of a task takes an answer, an older one is marked superseded and closes with it), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
