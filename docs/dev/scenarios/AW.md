@@ -71,9 +71,15 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: `await.sh:48-64`. Test: `await.sh` (unnumbered). Mark: PARITY.
 
 **AW-8**
-- Given: `--resume` with a nudge left unsent in the input box.
-- Then: submit it with Enter (at most 2×) and wait at most `RESUME_GRACE_S=120` for "working".
-- Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`. Mark: PARITY (adapter detail).
+- Given: text fanin sent (the start prompt, a nudge, a resume) left unsent in an idle worker's input box, at any
+  point in the run.
+- Then: after every input fanin sends, the observer confirms from the screen that the box is empty or the agent
+  works. While the text stays, it presses Enter, at most `UnsentEnters` (2) times per input, and after an Enter waits
+  at most `SubmitGrace` (120 s) for "working" without sending `idle`. Text still unsent after the last Enter is one
+  `stalled` event with reason `unsent-input` (run attr `unsent_input`) instead of `idle`, which takes the AW-10 stall
+  ladder. An empty box gets no Enter; text fanin did not send (the owner typing) is left alone.
+- Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`, `internal/runtime/herdr/observe_test.go`,
+  `internal/runtime/hc/observe_more_test.go`. Mark: CHANGES (the bash loop pressed Enter only on `--resume`).
 
 **AW-9**
 - Given: an approval dialog or an AskUserQuestion dialog.

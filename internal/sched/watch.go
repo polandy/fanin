@@ -184,8 +184,12 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 				"sched: quiet pane ignored, the hooks send the heartbeat", "agent", w.run.Worker.Agent)
 			break
 		}
+		why := model.StallQuiet
+		if ev.Reason == runtime.StallUnsentInput {
+			why = model.StallUnsentInput
+		}
 		if p, ok := s.project(w.project); ok {
-			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), model.StallQuiet, ev.Tail)
+			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), why, ev.Tail)
 		}
 	case runtime.RunEventIdle:
 		w.found()
