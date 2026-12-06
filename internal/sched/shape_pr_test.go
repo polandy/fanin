@@ -422,6 +422,7 @@ func TestPRHead(t *testing.T) {
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task state = %s, want no question after a transient read", got)
 		}
+		r.quiet()
 	})
 
 	t.Run("GH-28_a_head_read_that_stays_transient_asks_the_owner_with_the_last_error", func(t *testing.T) {
