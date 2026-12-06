@@ -426,6 +426,14 @@ func TestFromWire(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("FromWire (-want +got):\n%s", diff)
 	}
+	got, err = FromWire(faninmcp.Report{Kind: faninmcp.KindBlocked, Reason: faninmcp.ReasonNeedsDecision, Text: "q",
+		WidenPaths: []string{"docs/a.md"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := cmp.Diff([]string{"docs/a.md"}, got.WidenPaths); d != "" {
+		t.Errorf("SC-9 FromWire widen paths (-want +got):\n%s", d)
+	}
 	if _, err := FromWire(faninmcp.Report{Kind: "finished"}); !errors.Is(err, model.ErrUnknownValue) {
 		t.Errorf("FromWire(finished) = %v, want ErrUnknownValue", err)
 	}

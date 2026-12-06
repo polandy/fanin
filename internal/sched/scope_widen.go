@@ -26,6 +26,8 @@ const (
 	widenWhyGate = "fanin/scope red on #%d"
 	// widenWhyBlocked says why fanind widened on a blocked report: the PR.
 	widenWhyBlocked = "blocked report with fanin/scope red on #%d"
+	// widenWhyPush says why fanind widened on a blocked report naming the files a push was refused on: the run.
+	widenWhyPush = "push of run %s refused outside allowed_paths"
 	// widenWhyAsk says why fanind widened on a worker's scope question: the run.
 	widenWhyAsk = "scope question of run %s"
 	// scopeFilesDetail leads the owner note on PR files fanind could not read.

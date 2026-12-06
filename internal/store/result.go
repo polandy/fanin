@@ -19,7 +19,7 @@ func (t *Tx) SetRunResult(ctx context.Context, id model.RunID, res model.Result)
 	if err != nil {
 		return err
 	}
-	if run.Result != nil && *run.Result == res.Normalize() && run.State.Terminal() {
+	if run.Result != nil && run.Result.Same(res.Normalize()) && run.State.Terminal() {
 		return nil
 	}
 	return t.setResult(ctx, id, res, model.EventResultReported)

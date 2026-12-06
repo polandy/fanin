@@ -220,6 +220,16 @@
         "text": {
           "description": "reason for nothing, the question or cause for blocked, or a note; one line, at most 400 characters are kept",
           "type": "string"
+        },
+        "widen_paths": {
+          "description": "blocked only: the exact files outside allowed_paths the push guard refused; fanind adds them itself where its rule allows",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "required": [
