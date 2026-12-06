@@ -505,6 +505,18 @@
   `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
   Mark: CHANGES (new).
 
+**UI-R23**
+- The open queue of a lane with more than five queued tasks is a block of compact rows below the lane's graph rows on
+  the desktop pipeline, grouped by waiting cause: ready, wait on PR limit, in chains, then other kinds alphabetically;
+  each group has a head row with label and count, the labels shared with the fold's reason line. A row is 28 px high
+  (`QROW_H`): task id, then title, no pill. Rows fill 340 px columns top to bottom, then left to right, as many as the
+  visible width holds; within "in chains" a task follows its predecessor, indented per depth up to 3. No edge touches
+  a compact row until it is selected; then its edges are drawn and the drawer opens. Tab runs from the fold through
+  the rows by group, column, row. Five or fewer queued tasks keep their full nodes; the phone layout is unchanged. With
+  the large fixture open at 1440x900 the page stays under 2400 px.
+- Source: the owner's task fanin-524 (2026-12-06). Test: `scripts/render/pipeline.test.js` (`UI-R23 …`),
+  `scripts/render/queue.test.js`. Mark: CHANGES (new).
+
 **UI-R22**
 - Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
   and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
