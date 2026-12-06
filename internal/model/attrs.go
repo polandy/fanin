@@ -28,6 +28,10 @@ const (
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrQuestion is the ID of the question a question_asked event opened.
+	AttrQuestion = "question"
+	// AttrTaskRevision is the task revision a question_asked event was raised at.
+	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
 	// AttrRunState is the state a run_state event moves its run to.
@@ -319,7 +323,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
-	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
+	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
+		AttrTaskRevision: {integer: true, zero: true}},
 	EventQuestionAnswered: {
 		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),

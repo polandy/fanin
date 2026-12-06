@@ -780,6 +780,46 @@ func TestWaitRoute(t *testing.T) {
 			t.Errorf("Wait = %+v %v, want the one question_asked of t1", r.ev, r.err)
 		}
 	})
+	t.Run("WA-7_wait_owner_skips_a_question_closed_before_delivery", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		seq, err := e.st.LastEventSeq(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.ask(t, model.QuestionDialog, false)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByFanin)
+		})
+		got := startWait(context.Background(), e.c, true, seq)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r1",
+				Kind: model.QuestionDialog, Question: "alpha: still open?",
+				Options: []model.Option{{Label: "go"}, {Label: "later"}}})
+			return err
+		})
+		r := <-got
+		if r.err != nil || r.ev.Type != string(model.EventQuestionAsked) || r.ev.Detail != "alpha: still open?" {
+			t.Errorf("Wait = %+v %v, want the open question q2 and not the closed q1", r.ev, r.err)
+		}
+	})
+	t.Run("WA-7_an_open_question_is_delivered_once", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		seq, err := e.st.LastEventSeq(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.ask(t, model.QuestionDialog, false)
+		first := <-startWait(context.Background(), e.c, true, seq)
+		if first.err != nil || first.ev.Type != string(model.EventQuestionAsked) {
+			t.Fatalf("Wait = %+v %v, want the open question", first.ev, first.err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		again := startWait(ctx, e.c, true, first.ev.Seq)
+		cancel()
+		if r := <-again; !errors.Is(r.err, context.Canceled) {
+			t.Errorf("Wait after the delivered event = %+v %v, want no second event", r.ev, r.err)
+		}
+	})
 	t.Run("WA-2_wait_without_owner_returns_the_next_event", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		r := <-startWait(context.Background(), e.c, false, 0)
