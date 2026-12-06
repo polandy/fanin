@@ -43,8 +43,6 @@ const (
 var (
 	// ErrInvalidAnswer is an answer the question does not take; nothing was sent or recorded.
 	ErrInvalidAnswer = errors.New("owner: invalid answer")
-	// ErrStaleRun marks a question of a run that ended or was replaced; nothing is stored for it.
-	ErrStaleRun = errors.New("owner: run is no longer current")
 	// ErrDelivery is a failed delivery to the worker; nothing was recorded.
 	ErrDelivery = errors.New("owner: delivery failed")
 	// ErrNotReady is a go on a task that is not waiting for one.
@@ -190,23 +188,6 @@ func (s *Service) AskRun(ctx context.Context, q model.OwnerQuestion) (string, er
 		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
 	}
 	return id, nil
-}
-
-// requireLiveRun refuses a question of a run that ended or that a newer run of its task replaced.
-func requireLiveRun(ctx context.Context, tx *store.Tx, id model.RunID) error {
-	run, err := tx.Run(ctx, id)
-	if err != nil {
-		return err
-	}
-	latest, err := tx.LatestRun(ctx, run.TaskID)
-	if err != nil {
-		return err
-	}
-	if run.State.Terminal() || latest.ID != run.ID {
-		return fmt.Errorf("%w: run %q of task %q is %s and its task's newest run is %q; the question is dropped",
-			ErrStaleRun, id, run.TaskID, run.State, latest.ID)
-	}
-	return nil
 }
 
 // askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and
