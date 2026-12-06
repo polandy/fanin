@@ -1,3 +1,4 @@
+import { actionProjectMenu } from './actions.js';
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
@@ -142,7 +143,7 @@ function pipeLaneHead(lane) {
     chips.push(el('span', { class: 'chip hold', title: h.reason }, h.kind + ' hold'));
   }
   if (info.paused) chips.push(el('span', { class: 'chip hold' }, 'paused'));
-  const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips));
+  const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips), actionProjectMenu(lane.project, !!info.paused));
   if (info.why_nothing) head.append(el('p', { class: 'why-nothing' }, info.why_nothing));
   return head;
 }
