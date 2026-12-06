@@ -757,8 +757,10 @@ the task has a branch, then `pane`); a failed registration fails the start like 
 `local_branch` (git refuses `:` in a branch name), the agent name for `pane`. The review registers its own
 `review_worktree` (`internal/review`).
 
-At the end of each full pass the reaper reads the open resources of each project, panes and review worktrees first,
-and looks at no more than `ReapPerPass` (16) per pass. A resource is due when its task is `done` or `canceled`
+At the end of each full pass the reaper reads the open resources of every project and tries no more than
+`ReapPerPass` (16) due removals per pass, across all projects: first the ones never tried, panes and review worktrees
+first, then the failed ones by id, starting after the last failed one tried, so failing rows rotate and never starve a
+later due resource (SW-8). A resource is due when its task is `done` or `canceled`
 (a `run_dir` only `RunDirRetain`, 7 days, after the task's last change, so the logs live as long as the sweep keeps
 them), when its task is `failed` and it is a `pane` or `review_worktree` (a requeue keeps the branch and its tree), or
 when it is a `pane` or `review_worktree` of an ended run that is not the task's latest. A due resource is removed

@@ -199,6 +199,8 @@ type Scheduler struct {
 	driverless int
 	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
 	reapScans int
+	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
+	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled   map[string]bool
 	stallWake time.Time

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 
 // The reaper's limits.
 const (
-	// ReapPerPass bounds the removals one reconcile pass tries, so a backlog never stalls the loop.
+	// ReapPerPass bounds the removals one reconcile pass tries across all projects, so a backlog never stalls the loop.
 	ReapPerPass = 16
 	// RunDirRetain is how long a done or canceled task keeps its run directories, the same week as sweep.RetainFor.
 	RunDirRetain = 7 * 24 * time.Hour
@@ -67,10 +68,17 @@ type reapTask struct {
 	last model.RunID
 }
 
+// reapItem is one due resource and the task it belongs to.
+type reapItem struct {
+	p  config.Project
+	r  model.Resource
+	rt reapTask
+}
+
 // reap removes the open resources of finished tasks and ended runs and releases them; a failure is kept on the
 // resource and tried again next pass, never an error of the pass (SCENARIOS SW-6 to SW-9, SW-11).
 func (s *Scheduler) reap(ctx context.Context) {
-	budget := ReapPerPass
+	var due []reapItem
 	for _, p := range s.projects {
 		log := s.d.Log.With("project", p.Name)
 		open, err := s.d.Store.OpenResources(ctx, p.Name)
@@ -78,34 +86,59 @@ func (s *Scheduler) reap(ctx context.Context) {
 			log.ErrorContext(ctx, "sched: reaper: read the open resources", "err", err)
 			continue
 		}
-		slices.SortStableFunc(open, func(a, b model.Resource) int {
-			return slices.Index(model.AllResourceKinds, a.Kind) - slices.Index(model.AllResourceKinds, b.Kind)
-		})
 		tasks := map[model.TaskID]reapTask{}
 		for _, r := range open {
-			if budget == 0 {
-				return
-			}
 			s.reapScans++
 			rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
 			if err != nil {
 				s.reapFailed(ctx, p, r, err)
 				continue
 			}
-			if !s.reapDue(r, rt) {
-				continue
-			}
-			budget--
-			if err := s.remove(ctx, p, r, rt.runs[r.RunID]); err != nil {
-				s.reapFailed(ctx, p, r, err)
-				continue
-			}
-			if err := s.d.Store.ReleaseResource(ctx, r.ID); err != nil {
-				s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: release", "kind", r.Kind,
-					"locator", r.Locator, "err", err)
+			if s.reapDue(r, rt) {
+				due = append(due, reapItem{p: p, r: r, rt: rt})
 			}
 		}
 	}
+	slices.SortStableFunc(due, s.reapOrder)
+	for _, it := range due[:min(len(due), ReapPerPass)] {
+		if it.r.LastError != "" {
+			s.reapCursor = it.r.ID
+		}
+		if err := s.remove(ctx, it.p, it.r, it.rt.runs[it.r.RunID]); err != nil {
+			s.reapFailed(ctx, it.p, it.r, err)
+			continue
+		}
+		if err := s.d.Store.ReleaseResource(ctx, it.r.ID); err != nil {
+			s.logFor(it.p.Name, it.r.TaskID, it.r.RunID).ErrorContext(ctx, "sched: reaper: release",
+				"kind", it.r.Kind, "locator", it.r.Locator, "err", err)
+		}
+	}
+}
+
+// reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,
+// so failing rows rotate and never starve the rest of the budget (SCENARIOS SW-8).
+func (s *Scheduler) reapOrder(a, b reapItem) int {
+	if c := boolCompare(a.r.LastError != "", b.r.LastError != ""); c != 0 {
+		return c
+	}
+	if a.r.LastError == "" {
+		return slices.Index(model.AllResourceKinds, a.r.Kind) - slices.Index(model.AllResourceKinds, b.r.Kind)
+	}
+	if c := boolCompare(a.r.ID <= s.reapCursor, b.r.ID <= s.reapCursor); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.r.ID, b.r.ID)
+}
+
+// boolCompare orders false before true.
+func boolCompare(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 func (s *Scheduler) reapTaskOf(ctx context.Context, tasks map[model.TaskID]reapTask, id model.TaskID) (reapTask, error) {

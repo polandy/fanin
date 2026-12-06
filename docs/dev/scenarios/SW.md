@@ -47,7 +47,8 @@ fanind removes what a finished task leaves behind a week later ([spec](spec/swee
 **SW-8**
 - Given: a due resource whose removal fails for any reason other than a dirty worktree.
 - Then: the row stays open with the error as `last_error`, a warning is logged, and the next pass tries again; the
-  pass goes on with the other resources and never fails.
+  pass goes on with the other resources and never fails. Failed rows are retried after the ones never tried and
+  rotate through the `ReapPerPass` budget, so more than `ReapPerPass` failing rows never keep a later due one.
 - Source: as SW-6. Test: `internal/sched/reaper_test.go`, `internal/review/resource_test.go`. Mark: CHANGES (new).
 
 **SW-9**
