@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -26,8 +27,8 @@ const (
 	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
 
-// blocked applies the policy of the result's reason class; a red scope goes to scopeBlocked, else no reason asks
-// the owner (SCENARIOS BR-2 to BR-5, SC-8).
+// blocked applies the policy of the result's reason class; refused widen paths go to widenOrAsk, a red scope to
+// scopeBlocked, else no reason asks the owner (SCENARIOS BR-2 to BR-5, SC-8, SC-9).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	switch res.Reason {
@@ -37,6 +38,10 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:
+		outside := scope.Outside(task.AllowedPaths, res.WidenPaths)
+		if len(task.AllowedPaths) > 0 && len(outside) > 0 {
+			return s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyPush, run.ID), entryBlocked)
+		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
 		}

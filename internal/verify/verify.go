@@ -157,7 +157,7 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 		Detail: fmt.Sprintf("changed paths outside allowed_paths: %d", len(out)),
 		Log: "outside allowed_paths " + strings.Join(task.AllowedPaths, ", ") + ":\n" + strings.Join(out, "\n") +
 			"\nRevert the change to each path (a rename or deletion counts by both paths), or report blocked with " +
-			"reason needs_decision naming the paths; the orchestrator then widens the scope with task scope --add."}, nil
+			"reason needs_decision and widen_paths naming the paths; fanind then widens the scope or asks the owner."}, nil
 }
 
 // step runs one step, under the host lease when it is heavy.

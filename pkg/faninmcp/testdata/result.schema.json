@@ -50,6 +50,16 @@
     "test": {
       "type": "string",
       "description": "repo path of the red test, with an optional :line; required for verify_red_outside_diff"
+    },
+    "widen_paths": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "blocked only: the exact files outside allowed_paths the push guard refused; fanind adds them itself where its rule allows"
     }
   },
   "required": [
