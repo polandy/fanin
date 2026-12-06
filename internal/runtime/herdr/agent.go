@@ -129,10 +129,31 @@ func (r *Runtime) promptedSince(h runtime.RunHandle, t time.Time) bool {
 	return ok && !at.Before(t)
 }
 
-// Stop closes the run's pane, never its tab: the tab may hold other panes (SCENARIOS FP-7, MG-7).
+// Stop closes the run's pane, never its tab: the tab may hold other panes (SCENARIOS FP-7, MG-7). A gone agent, or
+// one no longer in that pane, counts as closed; an unknown status is an error, so the close is retried (WD-23).
 func (r *Runtime) Stop(ctx context.Context, h runtime.RunHandle) error {
 	if h.Pane == "" {
-		return fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; close its pane by hand", runtime.ErrInvalidSpec, h.Agent)
+		return noPane(h)
+	}
+	st, err := r.agentState(ctx, h.Host, h.Agent)
+	if err != nil {
+		return err
+	}
+	if st.Status == StatusGone || st.Pane != h.Pane {
+		return nil
+	}
+	return r.closePane(ctx, h)
+}
+
+// noPane is the error for a handle without a pane to close.
+func noPane(h runtime.RunHandle) error {
+	return fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; close its pane by hand", runtime.ErrInvalidSpec, h.Agent)
+}
+
+// closePane closes the run's pane without asking herdr for the agent first.
+func (r *Runtime) closePane(ctx context.Context, h runtime.RunHandle) error {
+	if h.Pane == "" {
+		return noPane(h)
 	}
 	if _, err := r.herdr(ctx, h.Host, "pane", "close", h.Pane); err != nil {
 		return fmt.Errorf("cannot close pane %s of %s: %w", h.Pane, h.Agent, err)

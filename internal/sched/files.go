@@ -3,7 +3,9 @@ package sched
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +23,8 @@ import (
 // The run directory layout and the worker's MCP server entry.
 const (
 	MCPConfigName = "mcp.json"
+	// ClosedName marks a run directory whose worker was closed; the reaper skips it (WD-23).
+	ClosedName    = "worker.closed"
 	MCPServerName = faninmcp.MCPServerName
 	WorkerMCPArg  = "worker-mcp"
 	// SettingsName is the Claude settings file whose status line sends the worker's usage (SCENARIOS AW-14).
@@ -41,6 +45,14 @@ const (
 	dirPerm        = 0o700
 	filePerm       = 0o600
 )
+
+// RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files; it
+// also marks a run's worker closed and lists the runs not marked (WD-23).
+type RunFiles interface {
+	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
+	Live() ([]model.RunID, error)
+	Closed(id model.RunID) error
+}
 
 // RunPaths are the files Prepare wrote for one run.
 type RunPaths struct {
@@ -196,4 +208,58 @@ func writeJSON(path, what string, run model.RunID, v any) error {
 // shellQuote wraps s in single quotes for sh, the shell Claude Code runs the status line in.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// Live lists the runs whose directory holds an MCP config and no closed marker: workers that may still run (WD-23).
+func (f Files) Live() ([]model.RunID, error) {
+	entries, err := os.ReadDir(f.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sched: list the run directories in %s: %w; make it readable", f.Dir, err)
+	}
+	var live []model.RunID
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(f.Dir, e.Name())
+		has, err := exists(filepath.Join(dir, MCPConfigName))
+		if err != nil || !has {
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		closed, err := exists(filepath.Join(dir, ClosedName))
+		if err != nil {
+			return nil, err
+		}
+		if !closed {
+			live = append(live, model.RunID(e.Name()))
+		}
+	}
+	return live, nil
+}
+
+// Closed writes the closed marker into the run directory of id.
+func (f Files) Closed(id model.RunID) error {
+	path := filepath.Join(f.Dir, string(id), ClosedName)
+	if err := atomicfile.Write(path, nil, filePerm); err != nil {
+		return fmt.Errorf("sched: mark the worker of %s closed at %s: %w; make %s writable", id, path, err, f.Dir)
+	}
+	return nil
+}
+
+// exists reports whether path exists; any other stat error is an error.
+func exists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("sched: stat %s: %w", path, err)
+	}
+	return true, nil
 }

@@ -64,11 +64,6 @@ type Picker interface {
 	Pick(ctx context.Context, req pick.Request) (pick.Result, error)
 }
 
-// RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files.
-type RunFiles interface {
-	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
-}
-
 // Deps are the scheduler's collaborators.
 type Deps struct {
 	Config  config.Config
@@ -150,6 +145,8 @@ type Scheduler struct {
 	watched    map[model.RunID]*watch
 	// spawning holds the cancel of each run's worker start in flight.
 	spawning map[model.RunID]context.CancelFunc
+	// closing holds the runs whose worker close is in flight.
+	closing map[model.RunID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// stopped are the projects a consumed pause holds until they are resumed.
@@ -211,7 +208,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, picking: map[model.TaskID]reservation{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},

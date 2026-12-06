@@ -253,12 +253,15 @@ func TestDispatch(t *testing.T) {
 		})
 		h.until(h.taskIn("a1", model.TaskGating))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunState(ctx, id, model.RunSucceeded, "merged"); err != nil {
+				return err
+			}
 			for _, to := range []model.TaskState{model.TaskPostMerge, model.TaskDone} {
 				if err := tx.SetTaskState(ctx, "a1", to, "merged"); err != nil {
 					return err
 				}
 			}
-			return tx.SetRunState(ctx, id, model.RunSucceeded, "merged")
+			return nil
 		})
 		h.until(func() bool { return len(h.timers("a1")) == 0 })
 		h.quiet()
@@ -545,5 +548,9 @@ var errDisk = errors.New("disk full")
 func (failingFiles) Prepare(context.Context, config.Project, model.Run) (RunPaths, error) {
 	return RunPaths{}, errDisk
 }
+
+func (failingFiles) Live() ([]model.RunID, error) { return nil, nil }
+
+func (failingFiles) Closed(model.RunID) error { return errDisk }
 
 var _ runtime.WorkerRuntime = (*fakeRuntime)(nil)

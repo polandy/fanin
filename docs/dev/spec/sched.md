@@ -776,6 +776,25 @@ error is still logged. A worker that starts after its run was cancelled has its 
 one whose start fails leaves the run `canceled`. The cancel (and a resume) also cancels the context of a start still
 in flight, so a runtime that retries the spawn stops at once (SP-20).
 
+## Run end and reaper (WD-22, WD-23)
+
+A task that enters `done` or `canceled`, on any path, ends each of its runs that is not terminal (`starting`,
+`working`, `stalled`, `reported`) as `canceled` with the detail `task <state>`, inside `store.Tx.SetTaskState`, so
+the task and its runs change in one transaction. A cancel closes the pane of every run of the task whose worker is
+still live, not only the latest.
+
+Every worker close (`closePane`, the merge end, the analysis end, a handover's old run) goes through
+`Runtime.Stop`; a successful one writes `worker.closed` into the run directory (`runs/<run-id>/`) on the loop and
+logs `WorkerClosedLog`. A failed close logs `paneCloseByHand` with the run id and writes nothing. A close in flight
+is held in `closing` and never started twice.
+
+The reaper runs in every reconciliation pass (the first step after start, then every `ReconcileEvery`). It lists
+the live workers by run directory, `mcp.json` without `worker.closed`, never by process name. For each one whose
+start or close is not in flight it reads the run and task: a run that is terminal, or whose task is done or
+canceled, has an open run ended `canceled` (`ended by the reaper: task <state>`) and its worker closed; a run
+without a pane is only marked. A failed close is retried at the next pass. The active run of a running task is
+never touched.
+
 ## Reconfigure (CR-5 to CR-8)
 
 `Reconfigure(ctx, cfg)` posts the new config onto the loop and answers once the loop took or refused it, so the

@@ -9,13 +9,20 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// late reports whether run id ended by a timeout or a handover; its worker may still report (SCENARIOS WD-10).
+// late reports whether run id ended by a timeout or a handover of a live task; its worker may still report (WD-10, WD-24).
 func (s *Service) late(ctx context.Context, tx *store.Tx, id model.RunID) (bool, error) {
 	run, err := tx.Run(ctx, id)
 	if err != nil {
 		return false, err
 	}
-	return run.State == model.RunTimedOut || run.State == model.RunRolledOver, nil
+	if run.State != model.RunTimedOut && run.State != model.RunRolledOver {
+		return false, nil
+	}
+	task, err := tx.Task(ctx, run.TaskID)
+	if err != nil {
+		return false, err
+	}
+	return !task.State.Terminal(), nil
 }
 
 // resultHeld reports whether run's result is in the scheduler's hands: the run is reported or its task is gating. A run sent back to work may report again.
