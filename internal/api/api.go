@@ -44,6 +44,8 @@ type Source interface {
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
+	// Question reads one owner question, open or closed; a missing one is store.ErrNotFound.
+	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	DoneTasks(ctx context.Context) ([]model.Task, error)

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -48,7 +49,8 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAsked, Project: task.Project, TaskID: q.TaskID, RunID: q.RunID, Detail: q.Question,
-		Attrs: model.Attrs{model.AttrKind: string(q.Kind.Class())},
+		Attrs: model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrQuestion: q.ID,
+			model.AttrTaskRevision: strconv.FormatInt(task.Revision, 10)},
 	})
 	return q.ID, err
 }

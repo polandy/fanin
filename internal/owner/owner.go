@@ -198,6 +198,9 @@ func (s *Service) askOnce(ctx context.Context, q model.OwnerQuestion, superseded
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var open []model.OwnerQuestion
 		if q.RunID != "" {
+			if err := requireLiveRun(ctx, tx, q.RunID); err != nil {
+				return err
+			}
 			var err error
 			if open, err = tx.OpenRunQuestions(ctx, q.RunID); err != nil {
 				return err
