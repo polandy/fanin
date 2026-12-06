@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"time"
 )
 
 // The config sentinels.
@@ -36,23 +35,6 @@ const (
 	LevelWarn  = "warn"
 	LevelError = "error"
 )
-
-// Notify kinds.
-const (
-	NotifyLog     = "log"
-	NotifySignal  = "signal"
-	NotifyWebhook = "webhook"
-	NotifyNtfy    = "ntfy"
-)
-
-// DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
-const DefaultSignalCLI = "signal-cli"
-
-// DefaultDrainTimeout is drain_timeout when unset: the 30m default review plus margin (SCENARIOS RP-19).
-const DefaultDrainTimeout = 40 * time.Minute
-
-// StopTimeout mirrors TimeoutStopSec of deploy/systemd/fanind.service; drain_timeout must stay below it.
-const StopTimeout = 45 * time.Minute
 
 // HostLocal is the built-in host name for the host fanind runs on.
 const HostLocal = "local"
