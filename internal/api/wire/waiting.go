@@ -2,7 +2,7 @@ package wire
 
 // Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 type Waiting struct {
-	// Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question or fix_lane.
+	// Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.
 	Kind string `json:"kind"`
 	// Short is the line of a row; Text is the full sentence of the detail.
 	Short string `json:"short"`

@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/screen"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -30,8 +31,12 @@ const (
 	PausedDetail      = "paused "
 	NudgeFailedDetail = "nudge to "
 	StalledDetail     = "stalled: "
-	unpushedNone      = "none"
-	unpushedUnknown   = "unknown"
+	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
+	MessageNotSubmitted = "message not submitted"
+	// NoStatus names the cause of a worker that stopped without a result.
+	NoStatus        = "no status"
+	unpushedNone    = "none"
+	unpushedUnknown = "unknown"
 )
 
 // markStalled moves a working run to stalled and counts the stall; it reports whether the run moved.
@@ -69,12 +74,12 @@ func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID,
 		s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: stall spared: run already stalled")
 		return nil
 	}
-	return s.onStall(ctx, p, run)
+	return s.onStall(ctx, p, run, why)
 }
 
 // onStall nudges the first stall of a run; the next one hands the run over, or asks the owner once the task has
 // used max_runs_per_task runs (AW-10).
-func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run) error {
+func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run, why model.StallReason) error {
 	run, ok, err := s.liveRun(ctx, run.TaskID, run.ID)
 	if err != nil || !ok {
 		return err
@@ -84,6 +89,10 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 	}
 	reason := fmt.Sprintf("no progress for %s after the stall nudge; tail: %s", p.StallAfter.Std(),
 		s.lastWords(run))
+	if why == model.StallUnsentInput {
+		reason = fmt.Sprintf("%s: fanin's text stayed in the input box after the Enter retries; tail: %s",
+			MessageNotSubmitted, s.lastWords(run))
+	}
 	return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
 }
 
@@ -154,7 +163,11 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	detail := fmt.Sprintf("%s%s: no status; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, unpushed,
+	cause := NoStatus
+	if screen.UnsentInput(ev.Tail) {
+		cause = MessageNotSubmitted
+	}
+	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
 		model.CapField(ev.LastWords))
 	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail)
 }

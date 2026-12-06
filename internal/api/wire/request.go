@@ -30,6 +30,8 @@ type SupersedeRequest struct {
 // /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
 type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
+	// Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
+	Force bool `json:"force,omitempty"`
 }
 
 // ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to
