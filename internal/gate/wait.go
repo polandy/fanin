@@ -96,6 +96,7 @@ func NewWatcher(r Reader, c clock.Clock, limits config.Gate, project string, tas
 func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, error) {
 	t := w.target
 	t.Now = w.clock.Now()
+	t.ReviewParallel = w.limits.ReviewParallel
 	t.AdvisoryDone = !st.AdvisorySince.IsZero() && !t.Now.Before(st.AdvisorySince.Add(w.limits.GitHub.AdvisoryWait.Std()))
 	res, err := Read(ctx, w.reader, t)
 	step := w.next(st, res, err)

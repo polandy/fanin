@@ -63,6 +63,7 @@
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
     "/settings/gate/github/watch_timeout": "default",
+    "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/beta.yaml:2",
     "/settings/loop": "default",
@@ -124,7 +125,8 @@
         "required_wait": "15m0s",
         "settle": "20s",
         "watch_timeout": "30m0s"
-      }
+      },
+      "review_parallel": true
     },
     "hook": {
       "retry": true

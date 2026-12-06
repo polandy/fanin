@@ -147,13 +147,7 @@ func TestRunFails(t *testing.T) {
 
 	t.Run("unreadable_store_is_an_error", func(t *testing.T) {
 		clk := clock.NewManual(epoch)
-		st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.Close(); err != nil {
-			t.Fatal(err)
-		}
+		st := closedStore(t, clk)
 		s, err := New(Deps{Config: testConfig(), Store: st, Runtime: newFakeRuntime(), Picker: &fakePicker{},
 			Files: failingFiles{}, Clock: clk, Log: slog.New(slog.DiscardHandler)})
 		if err != nil {

@@ -42,6 +42,11 @@ func GitHub(pr forge.PR, t Target) Result {
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
 		return res
 	}
+	if t.ReviewParallel && review != nil && reviewDone(review.State) && verdict != "" {
+		res := red(CauseReview, verdict)
+		res.Head, res.Advisory = pr.HeadSHA, adv
+		return res
+	}
 	switch {
 	case queued.Count+running.Count > 0:
 		res := waitFor(queued, running, missing, pendingNames(held))
@@ -115,6 +120,11 @@ func reviewReason(review *forge.Check, head string) string {
 		return "review: not ready"
 	}
 	return "review: not ready: " + review.Description
+}
+
+// reviewDone reports whether a review status carries a verdict rather than a review still running.
+func reviewDone(state forge.CheckState) bool {
+	return state != forge.CheckPending && state != forge.CheckSkipped
 }
 
 // hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope status is none.
