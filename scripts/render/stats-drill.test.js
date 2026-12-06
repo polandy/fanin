@@ -145,6 +145,7 @@ test('UI-R21 desktop: a headline number opens the drawer with the tasks behind i
     assert.ok(await page.locator('.stats-kpi').first().isVisible(), 'the view stays behind the drawer');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
+    await page.locator('.stats-drawer').waitFor({ state: 'detached' });
     assert.strictEqual(await page.locator('.stats-drawer').count(), 0);
     await page.waitForFunction(() => document.activeElement && document.activeElement.matches('.stats-kpi[data-metric=cycle_time_p50] a.stats-drill-go'));
     assert.deepStrictEqual(errors, []);
