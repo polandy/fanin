@@ -9,19 +9,27 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
 const changedFile = "internal/sched/dispatch.go"
 
-// fakeChanges answers the changed files of every PR, or err.
+// fakeChanges answers the head and changed files of every PR, or err, and counts the file reads.
 type fakeChanges struct {
+	head  string
 	files []string
 	err   error
+	reads int
+}
+
+func (f *fakeChanges) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	return forge.PR{HeadSHA: f.head}, nil
 }
 
 func (f *fakeChanges) PRFiles(context.Context, config.Project, int) ([]string, error) {
+	f.reads++
 	return f.files, f.err
 }
 
@@ -31,7 +39,7 @@ func overlapSetup(t *testing.T, ch *fakeChanges) *harness {
 	cfg := oneSlot()
 	cfg.Projects[0].MaxActivePRs = 3
 	h := newHarness(t, cfg)
-	h.changes = ch
+	h.prs = ch
 	h.addTask(ownerTask("a1"))
 	h.start()
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
@@ -114,6 +122,24 @@ func TestOverlapRanking(t *testing.T) {
 		wantSecond(t, h.startedAfter(2), "b1")
 		if !strings.Contains(h.logs.String(), "level=WARN") || !strings.Contains(h.logs.String(), "changed files") {
 			t.Errorf("log = %q, want a warning about the unreadable changed files", h.logs.String())
+		}
+	})
+
+	t.Run("CH-25_files_are_read_once_per_head", func(t *testing.T) {
+		ch := &fakeChanges{head: "h1", files: []string{changedFile}}
+		s := &Scheduler{d: Deps{PRs: ch}, changed: map[changedKey][]string{}}
+		p := config.Project{Name: projAlpha}
+		for range 3 {
+			if _, err := s.changedFiles(t.Context(), p, 7); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if ch.reads != 1 {
+			t.Errorf("file reads = %d, want 1 for one head", ch.reads)
+		}
+		ch.head = "h2"
+		if _, err := s.changedFiles(t.Context(), p, 7); err != nil || ch.reads != 2 {
+			t.Errorf("after a new head: reads = %d, err = %v, want 2 reads", ch.reads, err)
 		}
 	})
 

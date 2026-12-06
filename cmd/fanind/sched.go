@@ -117,7 +117,6 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		Arbiter:   newArbiters(runner, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
-		Changes:   newChangedFiles(fg),
 		Scopes:    fg,
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),

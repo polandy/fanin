@@ -205,4 +205,4 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   The changed files are read per active PR on the forge and cached per head; an unreadable answer ranks as before
   and logs a warning.
 - Source: owner addition 2026-12-06 (about 18 merge-conflict rounds per two days in the busiest project). Test:
-  `internal/sched/overlap_test.go`, `cmd/fanind/changed_files_test.go`. Mark: CHANGES.
+  `internal/sched/overlap_test.go`. Mark: CHANGES.
