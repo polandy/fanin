@@ -13,6 +13,8 @@ type Clock interface {
 	Now() time.Time
 	// After returns a channel that receives the time once d has elapsed.
 	After(d time.Duration) <-chan time.Time
+	// At returns a channel that receives the time once t is reached; a t not after now fires at once.
+	At(t time.Time) <-chan time.Time
 }
 
 // Real is the wall clock.
@@ -23,6 +25,9 @@ func (Real) Now() time.Time { return time.Now() }
 
 // After wraps time.After.
 func (Real) After(d time.Duration) <-chan time.Time { return time.After(d) }
+
+// At waits until t on the wall clock.
+func (Real) At(t time.Time) <-chan time.Time { return time.After(time.Until(t)) }
 
 type waiter struct {
 	at time.Time
@@ -56,6 +61,20 @@ func (m *Manual) After(d time.Duration) <-chan time.Time {
 		return ch
 	}
 	m.waiters = append(m.waiters, waiter{at: m.now.Add(d), ch: ch})
+	return ch
+}
+
+// At returns a buffered channel that fires on the Advance that reaches t; a t not after now fires at once. It reads
+// now and arms under one lock, so an Advance from another goroutine cannot move the deadline.
+func (m *Manual) At(t time.Time) <-chan time.Time {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ch := make(chan time.Time, 1)
+	if !t.After(m.now) {
+		ch <- m.now
+		return ch
+	}
+	m.waiters = append(m.waiters, waiter{at: t, ch: ch})
 	return ch
 }
 

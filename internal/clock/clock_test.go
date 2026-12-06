@@ -79,4 +79,39 @@ func TestRealAfterFires(t *testing.T) {
 		t.Fatal("Real.Now is zero")
 	}
 	<-c.After(0)
+	<-c.At(c.Now())
+}
+
+// see SCENARIOS WD-8
+func TestManualAt(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		at      time.Time
+		advance time.Duration
+		fired   bool
+	}{
+		{"past fires at once", start.Add(-time.Minute), 0, true},
+		{"now fires at once", start, 0, true},
+		{"later waits", start.Add(time.Minute), 59 * time.Second, false},
+		{"later fires on the advance that reaches it", start.Add(time.Minute), time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := clock.NewManual(start)
+			ch := c.At(tc.at)
+			c.Advance(tc.advance)
+			select {
+			case got := <-ch:
+				if !tc.fired {
+					t.Fatalf("At(%v) fired with %v at %v, want no fire", tc.at, got, c.Now())
+				}
+				if want := tc.at; want.After(start) && !got.Equal(want) {
+					t.Errorf("At(%v) fired with %v, want its deadline", tc.at, got)
+				}
+			default:
+				if tc.fired {
+					t.Fatalf("At(%v) did not fire at %v", tc.at, c.Now())
+				}
+			}
+		})
+	}
 }

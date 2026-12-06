@@ -19,6 +19,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   commit**, before the fix.
 - **Deterministic.** No `time.Sleep` and no wall-clock or polling waits in tests.
   - Time comes from an injected clock, and completion from a signal (a channel, a fake's callback).
+  - A loop that a test advances concurrently arms a computed due time with `Clock.At(due)`, not
+    `After(due.Sub(Now()))`: an `Advance` between the two reads moves the deadline, and the wake never fires.
   - An absence assertion needs a positive signal next to it ("X happened, and Y did not"). Prove the test can
     fail.
 - **Failure paths are required** for safety-critical code: gate, merge, lock, hold, store, owner answers, and
