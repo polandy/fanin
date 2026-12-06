@@ -2,7 +2,9 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -142,6 +144,8 @@ type harness struct {
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
 	hookRun  runtime.Runner
 	stateDir string
+	// loopClk, when set, is the scheduler's clock in place of clk; it moves with clk.
+	loopClk armedClock
 	// drainSw is the drain switch the scheduler reads; nil never drains.
 	drainSw *drain.State
 	// reap is the trigger of one reaper pass; nil has none.
@@ -165,8 +169,13 @@ type harness struct {
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
 	seen      map[string]bool
-	// onViolation, when set, takes each violation instead of failing the test.
+	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
+	onStuck     func(string)
+	// maxSteps bounds the loop steps of one until; zero is untilSteps, negative gives up before the first.
+	maxSteps int
+	// last is the loop's state at its latest wait, for until's give-up.
+	last atomic.Pointer[loopState]
 	// snap is the store state at the loop's previous wait.
 	snap *timerSnap
 	// storeOpts are added to each reopen of the store; faults, when set, is the write fault the store's hook injects.
@@ -232,7 +241,12 @@ func (h *harness) start() {
 	if h.hookRun != nil {
 		post = hook.New(h.st, runtime.Timed(h.hookRun, h.clk, slog.New(slog.DiscardHandler)), h.clk, slog.New(slog.DiscardHandler))
 	}
-	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
+	var clk clock.Clock = h.clk
+	armed := func() time.Time { return time.Time{} }
+	if h.loopClk != nil {
+		clk, armed = h.loopClk, h.loopClk.Armed
+	}
+	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
@@ -240,6 +254,8 @@ func (h *harness) start() {
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
+			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
+				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
 			select {
 			case h.waiting <- struct{}{}:
@@ -287,10 +303,67 @@ func (h *harness) settle() {
 	h.faults.retryHeld(h)
 }
 
-// until lets the loop step until cond holds.
+// armedClock is a loop clock that reports the deadline of the wake armed last.
+type armedClock interface {
+	clock.Clock
+	Armed() time.Time
+}
+
+// untilSteps bounds the loop steps of one until.
+const untilSteps = 100_000
+
+// loopState is what the loop showed at its latest wait; armed is the deadline of the wake it armed, zero if unknown.
+type loopState struct {
+	now, pass, retry, armed time.Time
+	held                    map[string]time.Time
+	cursor, seq             int64
+	inflight                int
+}
+
+// parkedLate says the loop waits on a wake armed after now while work of its own was due at now.
+func (l *loopState) parkedLate() bool {
+	if l == nil || !l.armed.After(l.now) {
+		return false
+	}
+	due := []time.Time{l.pass, l.retry}
+	for _, at := range l.held {
+		due = append(due, at)
+	}
+	for _, at := range due {
+		if !at.IsZero() && !at.After(l.now) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *loopState) String() string {
+	if l == nil {
+		return "no wait yet"
+	}
+	return fmt.Sprintf("now=%s pass_due=%s retry_at=%s held=%v wake_armed=%s cursor=%d last_seq=%d inflight=%d",
+		l.now.Format(time.RFC3339), l.pass.Format(time.RFC3339), l.retry.Format(time.RFC3339), l.held,
+		l.armed.Format(time.RFC3339), l.cursor, l.seq, l.inflight)
+}
+
+// until lets the loop step until cond holds. It fails with the test's name and the loop's state at its latest wait
+// past untilSteps, or once the loop parks on a wake armed after work that was due.
 func (h *harness) until(cond func() bool) {
 	h.t.Helper()
-	for !cond() {
+	limit := h.maxSteps
+	if limit == 0 {
+		limit = untilSteps
+	}
+	for steps := 0; !cond(); steps++ {
+		if last := h.last.Load(); steps >= limit || last.parkedLate() {
+			msg := fmt.Sprintf("%s: until gave up after %d steps; background=%d; loop at its latest wait: %s",
+				h.t.Name(), steps, h.s.background.Load(), last)
+			if h.onStuck != nil {
+				h.onStuck(msg)
+				return
+			}
+			h.t.Fatal(msg)
+		}
 		h.settle()
 	}
 }
