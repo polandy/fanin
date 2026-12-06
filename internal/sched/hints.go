@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -42,6 +43,23 @@ func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha strin
 		return digest.Unreadable(err)
 	}
 	return digest.Parse(raw)
+}
+
+// ciTitleTests is how many test names the title of a ci fix task carries.
+const ciTitleTests = 3
+
+// ciFixTask is the title and prompt of the fix task of the red base head sha: title, the names of the failing tests
+// and the digest of the head's failed run, then the fix guide.
+func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string) {
+	d := s.baseFailLog(ctx, p, sha)
+	if tests := d.Tests(); len(tests) > 0 {
+		title += " (" + strings.Join(tests[:min(len(tests), ciTitleTests)], ", ") + ")"
+	}
+	text := title
+	if d.Jobs != nil || d.Unreadable != "" {
+		text += "\n\n" + d.Render(digest.MaxBytes)
+	}
+	return title, text + CIFixGuide
 }
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
