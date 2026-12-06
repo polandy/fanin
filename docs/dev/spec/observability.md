@@ -30,8 +30,25 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 
-Without any task the series carry `project=""` and the value 0. `GET /metrics` needs no token, like the snapshot;
-bind `listen` to a trusted interface.
+Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the
+snapshot; bind `listen` to a trusted interface. A scrape token follows once UI-R06 lands.
+
+### Fact series (scenarios OB-22, OB-23)
+
+With the switch on, `internal/metrics` also derives series from the stored facts at scrape time, so a restart
+loses nothing (OB-23); retention that deletes old facts lowers them. Labels are `project`, `outcome`, `verdict`,
+`conclusion`, `phase`, `model`, `host`, `kind`, `stage`; never a task, run or PR.
+
+| Series | Type | Meaning |
+|---|---|---|
+| `fanin_task_cycle_duration_seconds{project}`, `fanin_task_stage_duration_seconds{stage}` | histogram | cycle time and its queue, implementation and gate stages |
+| `fanin_tasks_finished_total{outcome}` | counter | finished tasks |
+| `fanin_reviews_total{verdict}`, `fanin_first_reviews_total{verdict}` | counter | review results, first review per task |
+| `fanin_ci_runs_total{project,conclusion}`, `fanin_ci_flakes_total`, `fanin_reverts_total` | counter | stored CI data only |
+| `fanin_nudges_by_kind_total{kind}`, `fanin_owner_questions_total{kind}`, `fanin_owner_question_wait_seconds` | counter, histogram | nudges, real owner questions and their wait |
+| `fanin_billable_tokens_total{project,phase}`, `fanin_model_billable_tokens_total{model}`, `fanin_cost_usd_total{project}` | counter | tokens, and USD-eq at list price |
+| `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host |
+| `fanin_last_merge_timestamp_seconds`, `fanin_oldest_queued_task_timestamp_seconds`, `fanin_oldest_gate_episode_timestamp_seconds`, `fanin_stats_rollup_last_success_timestamp_seconds` | gauge | staleness |
 
 ## Watchdog (scenario WD-12)
 

@@ -297,24 +297,26 @@ func (s *Store) RunFacts(ctx context.Context, task model.TaskID) ([]stats.RunFac
 	if err != nil {
 		return nil, fmt.Errorf("store: read the run facts of task %q: %w", task, err)
 	}
-	return scanAll(rows, func(sc scanner) (stats.RunFacts, error) {
-		var (
-			r              stats.RunFacts
-			id, tk, state  string
-			started, ended int64
-			usd            sql.NullFloat64
-			version        int
-		)
-		if err := sc.Scan(&id, &tk, &r.Project, &r.Host, &r.Model, &started, &ended, &state, &r.Implementation, &r.Fix,
-			&r.Nudge, &r.BillableTokens, &usd, &version); err != nil {
-			return r, err
-		}
-		r.RunID, r.TaskID, r.StartedAt, r.EndedAt = model.RunID(id), model.TaskID(tk), fromDB(started), fromDB(ended)
-		var err error
-		if r.State, err = model.ParseRunState(state); err != nil {
-			return r, corrupt("run_facts", id, err)
-		}
-		r.USDEq, r.Version = usdFromDB(usd), version
-		return r, nil
-	})
+	return scanAll(rows, scanRunFacts)
+}
+
+func scanRunFacts(sc scanner) (stats.RunFacts, error) {
+	var (
+		r              stats.RunFacts
+		id, tk, state  string
+		started, ended int64
+		usd            sql.NullFloat64
+		version        int
+	)
+	if err := sc.Scan(&id, &tk, &r.Project, &r.Host, &r.Model, &started, &ended, &state, &r.Implementation, &r.Fix,
+		&r.Nudge, &r.BillableTokens, &usd, &version); err != nil {
+		return r, err
+	}
+	r.RunID, r.TaskID, r.StartedAt, r.EndedAt = model.RunID(id), model.TaskID(tk), fromDB(started), fromDB(ended)
+	var err error
+	if r.State, err = model.ParseRunState(state); err != nil {
+		return r, corrupt("run_facts", id, err)
+	}
+	r.USDEq, r.Version = usdFromDB(usd), version
+	return r, nil
 }
