@@ -84,3 +84,10 @@ func (s *Scheduler) overlapping(ctx context.Context, p config.Project, ready []m
 	}
 	return out
 }
+
+func boolOrder(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

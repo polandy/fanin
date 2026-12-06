@@ -128,13 +128,6 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
 }
 
-func boolOrder(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
 // task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9).
 func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
