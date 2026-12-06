@@ -195,7 +195,12 @@ func TestDrainDeadlineBeforeStart(t *testing.T) {
 			r.drainSw.Stop()
 			armed.Store(true)
 			r.start()
-			r.until(func() bool { return len(r.daemonEvents(model.EventDrainStarted)) == 1 })
+			if err := r.loopEnded(); err != nil {
+				t.Fatalf("Run = %v, want nil after the drain", err)
+			}
+			if len(r.daemonEvents(model.EventDrainStarted)) != 1 {
+				t.Fatal("the drain ended without a drain_started event")
+			}
 			if !early.Load() {
 				t.Fatal("drain_started was written before the drain deadline was set")
 			}
