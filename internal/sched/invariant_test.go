@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +20,8 @@ const (
 	violationUnasked   = "it is stopped without an owner question"
 	violationNoRun     = "it holds a slot without a run"
 	violationNoTask    = "an open question names no open task"
+	// violationNoDriver is a gap a reconciliation pass that just ran left without a repair (WD-25).
+	violationNoDriver = "it has no driver after a reconcile pass"
 )
 
 // The log lines of a stall or timeout timer that only re-arms; the explicit exceptions of timerProgress.
@@ -206,6 +209,7 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
 	h.timerProgress(ctx)
+	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
 		return
 	}
@@ -273,6 +277,13 @@ func (h *harness) violations(t model.Task, runs []model.Run, pr progress, asked 
 	}
 	if _, picking := h.s.picking[t.ID]; t.State == model.TaskRunning && g.run.ID == "" && !picking {
 		out = append(out, violationNoRun)
+	}
+	drivers := map[string]bool{ReconcileNoRun: g.noRun, ReconcilePostMerge: g.postMerge, ReconcileMergeError: g.mergeErr}
+	for _, reason := range slices.Sorted(maps.Keys(drivers)) {
+		if h.passed && drivers[reason] && h.s.stepOf(t.ID, reason) == repairNow {
+			out = append(out, violationNoDriver)
+			break
+		}
 	}
 	return out
 }

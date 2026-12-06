@@ -173,6 +173,8 @@ type Scheduler struct {
 	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
+	// mergeErr marks a task whose last merge attempt ended in an error; prReading one whose PR the pass reads.
+	mergeErr, prReading map[model.TaskID]bool
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
 	policyRefused map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
@@ -230,6 +232,7 @@ func New(d Deps) (*Scheduler, error) {
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
+		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
@@ -320,14 +323,24 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-changed:
 		case <-wake:
 		case <-s.drainStart:
+			s.beginStop()
 			s.startDrain(ctx)
 		case <-s.drainStop:
+			s.beginStop()
 			s.startDrain(ctx)
-			s.drainStop = nil
-			s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
 		case fn := <-s.done:
 			fn(ctx)
 		}
+	}
+}
+
+// beginStop sets the drain deadline once a stop is seen; it runs before the drain_started event is written.
+func (s *Scheduler) beginStop() {
+	select {
+	case <-s.drainStop:
+		s.drainStop = nil
+		s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
+	default:
 	}
 }
 

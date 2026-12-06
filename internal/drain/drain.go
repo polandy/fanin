@@ -53,12 +53,13 @@ func (s *State) Stop() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.startLocked()
 	select {
 	case <-s.stopping:
 	default:
 		close(s.stopping)
 	}
+	// stopping closes first: a reader that sees started also sees stopping
+	s.startLocked()
 }
 
 // On reports whether drain is on.
