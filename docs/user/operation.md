@@ -363,7 +363,15 @@ store: its own time limit plus 10 minutes. Work that runs past it is ended by th
 writes a `reconciled` event `activity lease expired: <kind>`. A gate read is read again, a review counts as a
 failed review, a pick spawns without a hint, a plan run fails the task, and a stuck pre-go check or merge sets the
 task needs-owner with `ran past its lease` in the detail; nothing merges then. A restart of fanind drops the
-leases of the process before it.
+leases of the process before it, except what a review or post-merge hook left behind:
+
+- A review that finished before the stop left its verdict in `<run dir>/review-<head>.json`; the restart applies
+  it once and reviews nothing again. A review the stop cut off left no verdict: its worktree is removed and it runs
+  again on the same head. A result file that cannot be read is no verdict: the task gets a `review_failed` event
+  `review result file unreadable, the review runs again` and the review runs again.
+- A post-merge hook that ended before the stop left `<run dir>/hook-<pr>.json`; the restart records its end once
+  (hold lifted on exit 0, `hook failed: <last line>` hold and a note otherwise). A hook the stop cut off left
+  none: its hold stays and the task ends with `the deploy state is unknown`; check the deploy and lift the hold.
 
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
@@ -401,7 +409,7 @@ A stop drains `fanind` instead of cutting the work it owns:
    them once `fanind` is back.
 3. Once nothing is in flight, the scheduler stops and `fanind` exits. `drain_timeout` (default 40m) bounds the
    wait: on expiry, what is left is cancelled and logged as an `activity_cut` event, and the next start runs it
-   again. A cut review or hook is not resumed.
+   again: a cut review runs again on the same head, a cut hook keeps its hold (see the leases above).
 
 `fanin drain` does steps 1 and 2 without stopping: it prints `drained` when nothing is in flight, else
 `draining; in flight:` and one line per activity (`review of task a1 is in flight`). `fanind` stays in drain until

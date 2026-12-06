@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 
 	"github.com/polandy/fanin/internal/config"
@@ -46,7 +47,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 	detail := MergedDetail + j.ref()
 	kind, stopped := hookHold(j.p)
 	err := s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
-		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std()})
+		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j)})
 	var failed *hook.FailedError
 	switch {
 	case errors.As(err, &failed):
@@ -57,6 +58,14 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err)}
 	}
 	return mergeEnd{merged: detail + lift}
+}
+
+// hookResultPath is the result file of the post-merge hook of j's merge (SCENARIOS RP-24); "" without run files.
+func (s *Scheduler) hookResultPath(j mergeJob) string {
+	if s.d.Files == nil {
+		return ""
+	}
+	return filepath.Join(s.d.Files.RunDir(j.run.ID), hook.ResultName(j.pr))
 }
 
 // mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS

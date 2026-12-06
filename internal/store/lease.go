@@ -23,6 +23,8 @@ type LeaseRequest struct {
 	Subject string
 	// Term is how long the activity may run before its lease expires.
 	Term time.Duration
+	// Result is the file the activity leaves when it ends, read by the next start; empty for none.
+	Result string
 }
 
 func (r LeaseRequest) validate() error {
@@ -45,12 +47,14 @@ type Lease struct {
 	Subject   string
 	TakenAt   time.Time
 	ExpiresAt time.Time
+	// Result is the activity's result file; empty for none.
+	Result string
 }
 
 // Expired reports whether the lease's term has run out at now.
 func (l Lease) Expired(now time.Time) bool { return !now.Before(l.ExpiresAt) }
 
-const leaseColumns = `project, task_id, kind, token, subject, taken_at, expires_at`
+const leaseColumns = `project, task_id, kind, token, subject, taken_at, expires_at, result`
 
 // TakeLease stores a lease of req.Kind for the task until now+req.Term; any stored lease of that task and kind,
 // even an expired one, is ErrLeaseHeld until it ends.
@@ -60,7 +64,7 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 	}
 	now := s.clock.Now()
 	l := Lease{Project: req.Project, TaskID: req.TaskID, Kind: req.Kind, Token: rand.Text(), Subject: req.Subject,
-		TakenAt: now, ExpiresAt: now.Add(req.Term)}
+		TakenAt: now, ExpiresAt: now.Add(req.Term), Result: req.Result}
 	err := s.inTx(ctx, named("TakeLease"), func(tx *sql.Tx) error {
 		var token string
 		err := tx.QueryRowContext(ctx, `SELECT token FROM leases WHERE task_id = ? AND kind = ?`,
@@ -72,9 +76,9 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("store: read %s lease of task %s: %w", req.Kind, req.TaskID, err)
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO leases (`+leaseColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO leases (`+leaseColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			l.Project, string(l.TaskID), string(l.Kind), l.Token, model.CapField(l.Subject), toDB(l.TakenAt),
-			toDB(l.ExpiresAt)); err != nil {
+			toDB(l.ExpiresAt), l.Result); err != nil {
 			return fmt.Errorf("store: take %s lease of task %s: %w", req.Kind, req.TaskID, err)
 		}
 		return nil
@@ -133,7 +137,7 @@ func scanLease(sc scanner) (Lease, error) {
 		id, kind       string
 		taken, expires int64
 	)
-	if err := sc.Scan(&l.Project, &id, &kind, &l.Token, &l.Subject, &taken, &expires); err != nil {
+	if err := sc.Scan(&l.Project, &id, &kind, &l.Token, &l.Subject, &taken, &expires, &l.Result); err != nil {
 		return Lease{}, err
 	}
 	l.TaskID, l.TakenAt, l.ExpiresAt = model.TaskID(id), fromDB(taken), fromDB(expires)

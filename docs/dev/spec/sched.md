@@ -849,7 +849,8 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Open questions** stay open and are not asked again (RP-3): the re-emitted dialog maps to the same question, and
   the owner's answer still reaches the pane.
 - **Gates** resume where they were (RP-4): a `wait` on pending CI fires at its stored due time and the restart is
-  never a red. The gate's PR read, a review in flight (RP-5), the head read, delivery and the pre-go check are run
+  never a red. A review in flight applies the verdict it left or runs again (RP-5, RP-21 to RP-23). The gate's PR
+  read, the head read, delivery and the pre-go check are run
   again, which is safe because each is idempotent.
 - **A merge in flight** is finished once, never lost or run twice (RP-6): `Merging` in the loop state resumes the
   merge, which reads the PR first and only runs the post-merge hook when the PR is already merged (`mergedBefore`).
@@ -907,7 +908,24 @@ A restart or report that fails fails the step, and the next pass retries it befo
 
 An expiry the store cannot record fails the step and reports nothing until a later pass records it. At start,
 `Run` deletes the leases of its scheduled projects: their activities died with the process before, and the loop
-state brings each back.
+state brings each back. A `review` and a `merge` lease name a result file (`leases.result`), which is kept for
+the start to act on (RP-21 to RP-25):
+
+- The review writes `<run dir>/review-<head>.json` atomically (run id, PR, head, verdict, findings, blockers,
+  description) once `Reviewer.Review` returns, before it reports to the loop. After `resume`, a file of the leased
+  run, PR and head with verdict `ready` or `not_ready` applies once through the same path as a live verdict
+  (`review_result`, re-gate). No file: `Reviewer.Clear` removes the review worktree (the `clearLeftover` code) and
+  the review runs again on the same head at once. A file that cannot be read or is not that review's verdict is
+  no verdict: one `review_failed` event `review result file unreadable, the review runs again: <err>` (not
+  counted against `ReviewAttempts`), the worktree is cleared and the review runs again (RP-23).
+- The hook writes `<run dir>/hook-<pr>.json` (`exit_code`, `finished_at`, `last_line` on a failure) atomically
+  when it ends; the forge gives no merge sha, so the PR names it. A write that fails is logged and the end is still
+  recorded. A `post_merge` task whose `hook_started` has no end reads it: exit 0 lifts the running hold and records
+  `hook_finished`, any other exit keeps the hold as `hook failed: <last line>` and records `hook_failed` with a
+  note, each once, through `hook.Record`, the code of the live end (RP-24). No file or a malformed one keeps the
+  cut-off handling below (RP-25).
+
+The arbiter's `review` lease and every other kind name no result file and are only deleted.
 
 ### Loop state (SP-18)
 
@@ -940,12 +958,13 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
   while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
   cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.
-- `gating` with a review in flight: the `gate_retry` armed before the review starts it again; a head whose
-  review was posted is not reviewed again. The failed runs counted on the head stay counted, so the cap hands the
+- `gating` with a review in flight: its result file decides (see Activity leases): a verdict applies once, none
+  clears the review worktree and runs the review again at once; a head whose review was posted is not reviewed
+  again. The failed runs counted on the head stay counted, so the cap hands the
   task to the owner on the same run as without the restart.
 - `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
-  a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end is a hook cut off
-  by the stop: it is not run again. Its running hold and the task's merge lock stay as they are (MG-5); the lock
+  a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file
+  once when it has one (RP-24). Without one it is a hook cut off by the stop: it is not run again. Its running hold and the task's merge lock stay as they are (MG-5); the lock
   frees when its lease ends. The hook is recorded as `hook_failed` and the task ends `ERROR #<n>: post-merge hook
   cut off by a fanind restart; the deploy state is unknown; <held> held for all slots until 'fanin hold lift
   <id>'` with a note. A hold the owner lifted meanwhile ends the task `merged #<n>`. Without `hook_started` the
@@ -977,7 +996,6 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - The MCP config path of a remote worker and a forge seam for the picker request.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
-- A review run cut short by a stop is not resumed; the `gate_retry` armed before it starts it again.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The reconciliation pass leaves alone a running task without a live run, a `post_merge` task whose merge is

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -324,7 +325,7 @@ func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t mod
 	case ended != nil:
 		return s.mergeDone(ctx, j, merged)
 	case started != nil:
-		return s.hookCutOff(ctx, j)
+		return s.hookEnded(ctx, j)
 	case p.PostMergeHook == "":
 		return s.mergeDone(ctx, j, merged)
 	}
@@ -335,18 +336,65 @@ func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t mod
 	return s.beginMerge(ctx, j)
 }
 
+// hookEnded ends a merged task whose hook a stop interrupted by the result file the hook left: an outcome is
+// recorded once as a live end would be, none or a malformed one is a cut-off hook (SCENARIOS RP-24, RP-25).
+func (s *Scheduler) hookEnded(ctx context.Context, j mergeJob) error {
+	path, ok := s.hookResults[j.run.TaskID]
+	delete(s.hookResults, j.run.TaskID)
+	if !ok {
+		return s.hookCutOff(ctx, j)
+	}
+	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
+	o, err := hook.ReadOutcome(path)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.WarnContext(ctx, "sched: hook result file unreadable, the hook counts as cut off", "err", err)
+		}
+		return s.hookCutOff(ctx, j)
+	}
+	id, err := s.runningHold(ctx, j)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		return s.mergeDone(ctx, j, MergedDetail+j.ref())
+	}
+	kind, stopped := hookHold(j.p)
+	err = hook.Record(ctx, s.d.Store, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr,
+		Command: j.p.PostMergeHook, Dir: s.d.StateDir, Hold: kind}, id, o, nil)
+	var failed *hook.FailedError
+	switch {
+	case errors.As(err, &failed):
+		detail := hookFailedDetail(j, "post-merge hook failed: "+failed.LastLine, stopped, id)
+		s.note(ctx, log, j.run, notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail})
+		return s.mergeDone(ctx, j, detail)
+	case err != nil:
+		return fmt.Errorf("record the hook result of %s: %w", j.ref(), err)
+	}
+	log.InfoContext(ctx, "sched: hook result applied after a restart", "pr", j.pr, "exit_code", o.ExitCode)
+	return s.mergeDone(ctx, j, MergedDetail+j.ref())
+}
+
+// runningHold is the id of the running hold of j's hook; "" when the owner lifted it.
+func (s *Scheduler) runningHold(ctx context.Context, j mergeJob) (string, error) {
+	holds, err := s.d.Store.Holds(ctx, j.p.Name)
+	if err != nil {
+		return "", fmt.Errorf("read the holds of %s: %w", j.p.Name, err)
+	}
+	for _, h := range holds {
+		if h.Reason == hook.RunningReason(j.pr) {
+			return h.ID, nil
+		}
+	}
+	return "", nil
+}
+
 // hookCutOff records the hook a stop cut off as failed and tells the owner; its running hold and the stale lock
 // stay (SCENARIOS MG-5). A hold the owner lifted meanwhile ends the task merged.
 func (s *Scheduler) hookCutOff(ctx context.Context, j mergeJob) error {
-	holds, err := s.d.Store.Holds(ctx, j.p.Name)
+	id, err := s.runningHold(ctx, j)
 	if err != nil {
-		return fmt.Errorf("read the holds of %s: %w", j.p.Name, err)
-	}
-	var id string
-	for _, h := range holds {
-		if h.Reason == hook.RunningReason(j.pr) {
-			id = h.ID
-		}
+		return err
 	}
 	if id == "" {
 		return s.mergeDone(ctx, j, MergedDetail+j.ref())

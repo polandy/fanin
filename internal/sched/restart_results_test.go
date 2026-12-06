@@ -80,6 +80,18 @@ func TestRestartReviewResult(t *testing.T) {
 		}
 	})
 
+	t.Run("RP-21_a_posted_review_leaves_its_verdict_in_the_result_file", func(t *testing.T) {
+		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		out, err := readReviewResult(filepath.Join(r.files.RunDir(run.ID), "review-"+headFirst+".json"), run, prNumber, headFirst)
+		if err != nil || out.Verdict != model.ReviewReady || out.Head != headFirst {
+			t.Errorf("result file = %+v, %v; want ready on %s", out, err, headFirst)
+		}
+	})
+
 	t.Run("RP-22_a_review_cut_off_runs_again_after_its_worktree_is_cleared_and_ends_with_one_verdict", func(t *testing.T) {
 		r, rv, _, _ := reviewCutByStop(t, forge.PR{}, greenAt(headFirst))
 		r.restartWith(func(*fakeRuntime) {})
