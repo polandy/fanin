@@ -29,6 +29,18 @@ func (h *harness) startedAgent(agent string) func() bool {
 	}
 }
 
+// awaitStart waits until the runtime got the Start call of agent; a held spawn gives the loop no event to settle on.
+func (h *harness) awaitStart(agent string) {
+	h.t.Helper()
+	for !h.startedAgent(agent)() {
+		select {
+		case <-h.rt.startSig:
+		case <-h.t.Context().Done():
+			h.t.Fatalf("no Start of %s: %v", agent, h.t.Context().Err())
+		}
+	}
+}
+
 func TestCancel(t *testing.T) {
 	t.Run("OA-8_a_cancelled_gating_task_frees_its_slot_and_the_next_queued_task_spawns", func(t *testing.T) {
 		cfg := mergeConfig()
@@ -69,7 +81,7 @@ func TestCancel(t *testing.T) {
 		h.rt.hold = hold
 		h.start()
 		h.addTask(ownerTask("a1"))
-		h.until(h.startedAgent(AgentName("a1", 1)))
+		h.awaitStart(AgentName("a1", 1))
 		h.cancelTask("a1")
 		close(hold)
 		h.until(h.stopped(AgentName("a1", 1)))
@@ -86,7 +98,7 @@ func TestCancel(t *testing.T) {
 		h.rt.block = true
 		h.start()
 		h.addTask(ownerTask("a1"))
-		h.until(h.startedAgent(AgentName("a1", 1)))
+		h.awaitStart(AgentName("a1", 1))
 		h.cancelTask("a1")
 		h.until(h.logged("spawn failed"))
 		if got := h.run(RunID("a1", 1)).State; got != model.RunCanceled {
@@ -149,7 +161,7 @@ func TestCancel(t *testing.T) {
 		h.rt.hold, h.rt.startErr = hold, errPaneGone
 		h.start()
 		h.addTask(ownerTask("a1"))
-		h.until(h.startedAgent(AgentName("a1", 1)))
+		h.awaitStart(AgentName("a1", 1))
 		h.cancelTask("a1")
 		close(hold)
 		h.until(h.logged("spawn failed"))
