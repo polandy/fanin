@@ -73,8 +73,8 @@ func TestParkedUnparkWithOlderQuestion(t *testing.T) {
 		if n := len(e.openOf(t, taskID)); n != 0 {
 			t.Errorf("open questions = %d, want none", n)
 		}
-		if got := e.events(t, model.EventQuestionAsked); len(got) > 2 {
-			t.Errorf("question_asked events = %v, want no re-raised parked question", got)
+		if got := e.events(t, model.EventQuestionAsked); len(got) != 2 {
+			t.Errorf("question_asked events = %v, want exactly the stalled and the parked question", got)
 		}
 	})
 }

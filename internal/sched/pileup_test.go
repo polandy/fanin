@@ -512,4 +512,45 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 			t.Errorf("question_asked events = %v, want none for a task that is gating", got)
 		}
 	})
+
+	t.Run("CH-8_a_pause_already_asked_about_is_not_asked_twice", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.onLoop(func(ctx context.Context) {
+			if err := h.s.askFixPark(ctx, h.alpha(), fix); err != nil {
+				t.Errorf("askFixPark = %v", err)
+			}
+		})
+		asked := 0
+		for _, d := range h.events(fixID, model.EventQuestionAsked) {
+			if strings.Contains(d, "fix-lane task") {
+				asked++
+			}
+		}
+		if asked != 1 {
+			t.Errorf("parked question_asked events = %d, want exactly one for the one pause", asked)
+		}
+	})
+
+	t.Run("CH-8_an_unreadable_store_is_an_error_not_a_parked_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.stop()
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		err := h.s.askFixPark(h.t.Context(), h.alpha(), fix)
+		if err == nil || !strings.Contains(err.Error(), string(fixID)) {
+			t.Errorf("askFixPark = %v, want an error naming %s", err, fixID)
+		}
+	})
 }

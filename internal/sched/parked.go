@@ -79,13 +79,18 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 // askFixPark asks the owner about the parked fix-lane task t, read again first: a task resumed since the pass began
 // is not asked about, and a pause already asked about (same revision) is not asked twice.
 func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Task) error {
-	t, err := s.d.Store.Task(ctx, t.ID)
+	cur, err := s.d.Store.Task(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s before asking about its park: %w", t.ID, err)
 	}
-	if !slices.Contains(fixParks, t.State) || s.askedAt(ctx, t) {
+	if !slices.Contains(fixParks, cur.State) {
 		return nil
 	}
+	asked, err := s.askedAt(ctx, cur)
+	if err != nil || asked {
+		return err
+	}
+	t = cur
 	text, err := s.fixParkText(ctx, p, t)
 	if err != nil {
 		return err
@@ -115,15 +120,14 @@ func (s *Scheduler) keptWaiting(ctx context.Context, task model.TaskID, tasks []
 }
 
 // askedAt reports whether a parked question was already asked for t at its current revision.
-func (s *Scheduler) askedAt(ctx context.Context, t model.Task) bool {
+func (s *Scheduler) askedAt(ctx context.Context, t model.Task) (bool, error) {
 	qs, err := s.d.Store.TaskQuestions(ctx, t.ID)
 	if err != nil {
-		s.logFor("", t.ID, "").WarnContext(ctx, "sched: read the parked questions, asking again", "err", err)
-		return false
+		return false, fmt.Errorf("sched: read the parked questions of %s: %w", t.ID, err)
 	}
 	return slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool {
 		return q.Kind == model.QuestionParked && q.TaskRevision == t.Revision
-	})
+	}), nil
 }
 
 // askedCeiling reports whether an open parked question belongs to no fix-lane task, so it is the ceiling's.
