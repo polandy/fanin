@@ -149,19 +149,7 @@ function pipeCompactLane(lane) {
 
 // pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.
 function pipeEdge(e, pos) {
-  const me = pos.get(e.from);
-  const dep = pos.get(e.to);
-  const h = (n) => n.h || 70;
-  let d;
-  if (dep.x === me.x) {
-    d = 'M' + (me.x + 24) + ' ' + me.y + ' L' + (me.x + 24) + ' ' + (dep.y + h(dep));
-  } else if (dep.x > me.x) {
-    d = 'M' + (me.x + me.w) + ' ' + (me.y + h(me) / 2) + ' L' + dep.x + ' ' + (dep.y + h(dep) / 2);
-  } else {
-    const x1 = me.x;
-    const x2 = dep.x + dep.w;
-    d = 'M' + x1 + ' ' + (me.y + h(me) / 2) + ' C' + (x1 - 30) + ' ' + (me.y + h(me) / 2) + ' ' + (x2 + 30) + ' ' + (dep.y + h(dep) / 2) + ' ' + x2 + ' ' + (dep.y + h(dep) / 2);
-  }
+  const d = Pipeline.edgePath(e, pos);
   return pipeSvg('path', { d, class: 'edge ' + e.cls, 'marker-end': 'url(#ah' + (e.cls ? '-' + e.cls : '') + ')', 'data-from': e.from, 'data-to': e.to });
 }
 

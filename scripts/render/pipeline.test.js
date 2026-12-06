@@ -283,3 +283,33 @@ test('UI-R13 pillState names the red cause and one table holds the labels', () =
   assert.deepStrictEqual(Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, v]) => [k, [v.label, v.color]])),
     { review_open: ['review open', 'gating'], conflict: ['conflict', 'paused'], ci_red: ['CI red', 'failed'], gate_red: ['gate red', 'failed'] });
 });
+
+// A node as the browser measures it: the layout position plus a height.
+const boxes = (L, h = 70) => new Map(L.nodes.map((n) => [n.id, { x: n.x, y: n.y, w: n.w, h }]));
+const startOf = (d) => d.match(/^M([\d.]+) ([\d.]+)/).slice(1).map(Number);
+const endOf = (d) => d.trim().split(/[ L]+/).slice(-2).map(Number);
+
+test('UI-R04 two tasks of one chain in one column', () => {
+  const tasks = [task('a', 'p', 'running', [], 0), task('b', 'p', 'running', ['a'], 1)];
+  const L = Pipeline.layout(snapOf(['p'], tasks));
+  const e = L.edges[0];
+  assert.strictEqual(e.sameCol, true);
+  const pos = boxes(L);
+  const d = Pipeline.edgePath(e, pos);
+  const [b, a] = [pos.get('b'), pos.get('a')];
+  const [x0, y0] = startOf(d);
+  const [x1, y1] = endOf(d);
+  assert.strictEqual(x0, x1, 'the edge is vertical');
+  assert.ok(x0 > b.x && x0 < b.x + b.w && x0 > a.x && x0 < a.x + a.w, 'inside both nodes');
+  assert.strictEqual(y0, b.y, 'starts at the top of the waiting node');
+  assert.strictEqual(y1, a.y + a.h, 'ends at the bottom of its predecessor');
+});
+
+test('UI-R04 an edge between columns keeps its side-to-side path', () => {
+  const L = Pipeline.layout(snapOf(['p'], [task('a', 'p', 'running', [], 0), task('b', 'p', 'gating', ['a'], 1)]));
+  assert.strictEqual(L.edges[0].sameCol, false);
+  const pos = boxes(L);
+  const d = Pipeline.edgePath(L.edges[0], pos);
+  assert.deepStrictEqual(startOf(d), [pos.get('b').x, pos.get('b').y + 35]);
+  assert.deepStrictEqual(endOf(d), [pos.get('a').x + pos.get('a').w, pos.get('a').y + 35]);
+});
