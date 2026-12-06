@@ -196,7 +196,7 @@ attempt as for the findings.
   progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
   PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
-  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger). When every open
+  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open
   blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
   one the review saw, the gate reviews the same head again instead of nudging or pausing (OC-30); an unreadable PR
   is no change.

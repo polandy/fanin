@@ -344,10 +344,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
-	if cur.Budget.FixRounds >= DiagnosisAfterFixRounds {
-		if started, err := s.diagnose(ctx, p, cur, why); err != nil || started {
-			return err
-		}
+	if handled, err := s.breakOrDiagnose(ctx, p, cur, pr, res, why); handled || err != nil {
+		return err
 	}
 	b := cur.Budget
 	b.FixRounds++
