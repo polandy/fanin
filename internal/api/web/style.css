@@ -88,6 +88,17 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
   }
 }
 main.wide { max-width: none; }
+.insight { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+main:has(> .insight) { padding-top: 0; }
+.ins { display: inline-flex; align-items: baseline; gap: 5px; flex: none; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--ib, transparent); color: var(--ic, var(--fg)); font: inherit; font-size: 13px; cursor: pointer; }
+.ins b { font-size: 15px; font-weight: 700; }
+.ins.t-owner { --ic: var(--s-owner); --ib: var(--s-owner-bg); }
+.ins.t-running { --ic: var(--s-running); --ib: var(--s-running-bg); }
+.ins.t-done { --ic: var(--s-done); --ib: var(--s-done-bg); }
+.ins.t-warn { --ic: var(--warn); border-color: var(--warn); }
+.ins.zero { --ic: var(--muted); --ib: transparent; border-color: var(--line); }
+.insight.tight .ins.zero .lbl { display: none; }
 .pipe { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .scaler { position: relative; }
 .colhead { display: flex; border-bottom: 1px solid var(--line); }
