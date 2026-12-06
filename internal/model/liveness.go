@@ -25,6 +25,7 @@ const (
 	SkipActivePR      SkipKind = "active_pr"
 	SkipParkedCeiling SkipKind = "parked_ceiling"
 	SkipHold          SkipKind = "hold"
+	SkipFixLane       SkipKind = "fix_lane"
 )
 
 // Skip is why one ready task is not started: its class, the event that clears it and whether something drives it.
