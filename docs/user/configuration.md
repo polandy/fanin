@@ -25,6 +25,7 @@ log:
   format: json                      # json (default) or text
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
+queue_token_env: FANIN_QUEUE_TOKEN  # optional; a token that may only add tasks (fanin task add), nothing else
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
 self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
   project: fanin                    # a project of projects/
@@ -463,8 +464,11 @@ release:
 
 ## Secrets
 
-The files name secrets, never hold them: `owner_token_env`, `token_env` and `secret_env` are upper-case variable
+The files name secrets, never hold them: `owner_token_env`, `queue_token_env`, `token_env` and `secret_env` are upper-case variable
 names. `fanind` refuses to start while the owner token variable or a webhook's secret variable is empty.
+The queue token (`queue_token_env`) is optional: `fanin task add --token <queue token>` works with it, every other
+command needs the owner token. While its variable is unset or empty only the owner token adds tasks; `fanin doctor`
+reports an empty variable.
 
 Under systemd the variables come from the unit's `EnvironmentFile` (`/etc/fanin/fanind.env`, mode 0600), see
 [Install](install.md#secrets). `fanind` reads nothing else from the environment but `FANIN_CONFIG` as the
@@ -546,7 +550,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the
