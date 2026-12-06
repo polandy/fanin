@@ -254,11 +254,12 @@ test('UI-R04 the drawer head layout', async (t) => {
   const daemon = await H.startDaemon({ snapshot: () => snap });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
-  for (const [width, height] of [[1440, 900], [1024, 768]]) {
+  // 1024 px is the phone layout (a row opens the task page, no drawer); 1100x768 is the narrowest drawer
+  for (const [width, height, ready] of [[1440, 900, '#pipe[data-ready]'], [1100, 768, '#pipe[data-ready]']]) {
     await t.test(`${width}x${height}`, async () => {
-      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width, height } });
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready, viewport: { width, height } });
       try {
-        await pick(page, id);
+        await page.evaluate((i) => document.querySelector(`.node[data-id="${i}"], .mrow[data-id="${i}"]`).click(), id);
         await page.waitForSelector('#drawer[open] .dclose');
         const m = await page.evaluate(() => {
           const r = (s) => document.querySelector(s).getBoundingClientRect();
@@ -268,7 +269,7 @@ test('UI-R04 the drawer head layout', async (t) => {
             banners: document.querySelectorAll('header, [role="banner"]').length };
         });
         assert.deepStrictEqual([m.close.width, m.close.height], [44, 44]);
-        assert.ok(m.drawer.right - m.close.right < 16 && m.close.top - m.drawer.top < 16, `close sits at the top right: ${JSON.stringify(m)}`);
+        assert.ok(m.drawer.right - m.close.right < 16 && m.close.top - m.title.top < 8, `close sits at the top right: ${JSON.stringify(m)}`);
         assert.ok(m.title.bottom <= m.meta.top, 'the meta line is below the title');
         assert.ok(m.tidHeight <= m.tidLine * 1.5, 'the id stays on one line');
         assert.ok(m.pill.left - m.meta.left < 1, 'the kind pill starts at the left');
