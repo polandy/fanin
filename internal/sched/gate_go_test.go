@@ -254,3 +254,44 @@ func TestGatedUnreadableStore(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS QL-16
+func TestOwnerPathsNeedGo(t *testing.T) {
+	const list, guardCode = ".fanin/owner-paths", "internal/gate/gate.go"
+	ownerRig := func(t *testing.T, files ...string) *mergeRig {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.f.files = files
+		r.f.contents = map[string]string{list: "internal/gate/\n"}
+		r.gates = &fakeGates{forge: r.f, ownerList: list}
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		return r
+	}
+	t.Run("QL-16_a_pr_on_a_guard_path_is_ready_for_go_and_the_go_merges", func(t *testing.T) {
+		r := ownerRig(t, guardCode)
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		if v := r.greenVerdictOf("a1"); !v.Ready || !strings.Contains(v.Summary, guardCode) {
+			t.Errorf("verdict = %+v, want ready and naming %s", v, guardCode)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("a1 = %s, want gating until the go", got)
+		}
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+	t.Run("QL-16_editing_the_list_needs_the_go", func(t *testing.T) {
+		r := ownerRig(t, list)
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		if q := r.gatedQuestions()[0]; !strings.Contains(q.Question, list) {
+			t.Errorf("question = %q, want it naming %s", q.Question, list)
+		}
+	})
+	t.Run("QL-16_a_pr_outside_merges_without_a_go", func(t *testing.T) {
+		r := ownerRig(t, "cmd/fanin/main.go")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := len(r.gatedQuestions()); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+	})
+}

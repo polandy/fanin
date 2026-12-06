@@ -42,6 +42,20 @@ func (h *headReader) PR(ctx context.Context, repo string, n int) (forge.PR, erro
 	return h.Reader.PR(ctx, repo, n)
 }
 
+// File forwards the repo file read, so the gate still reads the owner-path list (QL-16).
+func (h *headReader) File(ctx context.Context, repo, ref, p string) ([]byte, error) {
+	return readFile(ctx, h.Reader, repo, ref, p)
+}
+
+// readFile reads p at ref through r; a forge that cannot read repo files is an error wrapping gate.ErrUnreadable.
+func readFile(ctx context.Context, r gate.Reader, repo, ref, p string) ([]byte, error) {
+	fr, ok := r.(forge.FileReader)
+	if !ok {
+		return nil, fmt.Errorf("%w: the forge of %s cannot read repo files", gate.ErrUnreadable, repo)
+	}
+	return fr.File(ctx, repo, ref, p)
+}
+
 // Patches forwards the diff read to the wrapped reader, so the guard still sees a forge that offers diffs.
 func (h *headReader) Patches(ctx context.Context, repo string, n int) ([]forge.FilePatch, error) {
 	p, ok := h.Reader.(forge.Patches)

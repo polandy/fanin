@@ -31,6 +31,9 @@ type Gate struct {
 	RequiredChecks []string `yaml:"required_checks,omitempty"`
 	// ReviewParallel starts the review of a head with its gate turn instead of after green CI (GH-44).
 	ReviewParallel bool `yaml:"review_parallel"`
+	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
+	// (QL-16).
+	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
