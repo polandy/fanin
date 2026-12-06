@@ -127,3 +127,43 @@ func TestBlockerLedger(t *testing.T) {
 		}
 	})
 }
+
+// TestDescriptionSeen covers SCENARIOS OC-30: the description fingerprint of a review is stored with the ledger.
+func TestDescriptionSeen(t *testing.T) {
+	ctx := context.Background()
+	parent := model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}
+	t.Run("OC-30_the_fingerprint_is_stored_and_cleared", func(t *testing.T) {
+		s, _ := newStore(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			if _, err := tx.SaveBlockers(ctx, parent, 7, nil, nil, model.BlockerProgress{}); err != nil {
+				return err
+			}
+			return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "fp")
+		})
+		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "fp" {
+			t.Fatalf("DescriptionSeen = %q, %v; want fp", got, err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "") })
+		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "" {
+			t.Fatalf("DescriptionSeen = %q, %v; want empty after a clear", got, err)
+		}
+	})
+	t.Run("OC-30_a_PR_without_a_ledger_has_no_fingerprint", func(t *testing.T) {
+		s, _ := newStore(t)
+		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "" {
+			t.Fatalf("DescriptionSeen = %q, %v; want empty", got, err)
+		}
+	})
+	t.Run("OC-30_an_unreadable_store_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := s.db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err == nil {
+			t.Fatal("DescriptionSeen on a closed store succeeded, want an error")
+		}
+	})
+}
