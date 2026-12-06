@@ -102,7 +102,6 @@ func SlotHours(changes []CapacityChange, held, live []RunSpan, from, to time.Tim
 
 // peak is the most spans alive at one moment of [from, to); the count can only rise at from or at a span's start.
 func peak(spans []RunSpan, from, to time.Time) int {
-	return 0
 	most := 0
 	for _, s := range spans {
 		at := maxTime(s.Start, from)
@@ -138,7 +137,6 @@ type ClassHour struct {
 // ClassHours sums spans per hour, project and class from the start of the hour of from up to to, ordered by hour,
 // project and class (SCENARIOS SF-33). A span without an end lasts until to; empty rows are left out.
 func ClassHours(spans []ClassSpan, from, to time.Time) []ClassHour {
-	return nil
 	type key struct {
 		hour    time.Time
 		project string

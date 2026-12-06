@@ -14,7 +14,6 @@ import (
 // The kind is model.WaitingOf over what the liveness check read; a restart may record the same kind again.
 func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
 	v model.Liveness) error {
-	return nil
 	wi := model.WaitInput{Open: map[model.TaskID]model.Task{}, Done: map[model.TaskID]bool{},
 		Skips: map[model.TaskID]model.Skip{}, Asked: map[model.TaskID]bool{}, Paused: s.stopped[p.Name],
 		MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}

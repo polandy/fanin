@@ -68,7 +68,6 @@ func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.R
 
 // slotWaitStarted records the start of a gate return's wait for a slot, once per wait (SCENARIOS SF-29).
 func (s *Scheduler) slotWaitStarted(ctx context.Context, p config.Project, run model.Run) error {
-	return nil
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Type: model.EventSlotWaitStarted, Detail: slotWaitDetail})

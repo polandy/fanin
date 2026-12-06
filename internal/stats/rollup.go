@@ -128,7 +128,7 @@ func Rollup(in RollupInput, from time.Time) []RollupRow {
 			add(s.Hour, "", MetricSlotUnreachable, s.Host, s.Unreachable, 1)
 		}
 	}
-	for _, c := range in.Classes[:0] {
+	for _, c := range in.Classes {
 		add(c.Hour, c.Project, MetricSlotHeld, string(c.Class), c.Busy, 1)
 	}
 	out := make([]RollupRow, 0, len(acc))
