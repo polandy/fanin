@@ -272,7 +272,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 	t.Run("CH-38_a_note_for_an_unknown_task_is_an_error", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.start()
-		ev := model.Event{Type: model.EventFixDuplicate, TaskID: "nope"}
+		ev := model.Event{Type: model.EventFixDuplicate, TaskID: "ghost"}
 		if err := h.s.noteDuplicate(t.Context(), h.cfg.Projects[0], ev); err == nil {
 			t.Error("noteDuplicate = nil error, want the unknown task reported")
 		}
