@@ -62,6 +62,8 @@ settings:
   stop_requires_base: overlap # default
   post_merge_fail: hold_merges # default
   post_merge_hook_timeout: 30m0s # default
+  hook:
+    retry: true # default
   verify: # projects/alpha.yaml:11
     - name: lint
       run: make lint

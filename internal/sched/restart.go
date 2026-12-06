@@ -309,8 +309,10 @@ func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t mod
 		switch ev.Type {
 		case model.EventMerged:
 			started, ended = nil, nil
+			j.mergedHead, j.hookStarts = ev.Attrs[model.AttrHead], 0
 		case model.EventHookStarted:
 			started, ended = &evs[i], nil
+			j.hookStarts++
 		case model.EventHookFinished, model.EventHookFailed:
 			ended = &evs[i]
 		}
@@ -350,5 +352,5 @@ func (s *Scheduler) mergedBefore(ctx context.Context, j mergeJob, fixFor string)
 	if pr.State != forge.StateMerged {
 		return mergeEnd{}, false
 	}
-	return s.afterMerge(ctx, j, fixFor), true
+	return s.afterMerge(ctx, j, fixFor, pr.HeadSHA), true
 }

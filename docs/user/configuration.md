@@ -147,8 +147,23 @@ worktrees under `state/prego/`.
 ### Post-merge hook
 
 While the hook runs, and after it fails, the project is held. A hook fails when it exits non-zero, runs past
-`post_merge_hook_timeout`, or `fanind` stops inside it (the deploy state is then unknown). The hold stays until
+`post_merge_hook_timeout`, or `fanind` stops inside it twice (the deploy state is then unknown). The hold stays until
 `fanin hold lift <id>`; `fanin status` and `fanin overview` show it with the hook's last output line.
+
+The hook gets these variables on top of fanind's environment:
+
+| Variable | Value |
+|---|---|
+| `FANIN_PROJECT` | the project name |
+| `FANIN_PR` | the merged PR number |
+| `FANIN_MERGE_SHA` | the PR head the merge merged |
+| `FANIN_HOOK_RUN_ID` | `<task id>-<merge sha, 7 characters>`, the same for every attempt of one merge |
+| `FANIN_HOOK_ATTEMPT` | `1`, or `2` on the retry after a restart |
+
+Contract: a hook must be safe to run twice for the same `FANIN_HOOK_RUN_ID`. When `fanind` restarts while the hook
+runs, it runs the hook once more with `FANIN_HOOK_ATTEMPT=2` under the same hold; exit 0 lifts the hold, a failure
+keeps it like any failed hook, and a second cut leaves the unknown-state hold. A hook that is not safe to run twice
+sets `hook.retry: false`: a cut then leaves the unknown-state hold at once.
 
 - `post_merge_fail: hold_merges` (the default) holds every further merge of the project; new workers still start.
 - `post_merge_fail: stop_all` also starts no new worker of the project. Running workers go on and their PRs wait
@@ -355,6 +370,7 @@ Settings, in a project file or under `defaults`:
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |
+| `hook.retry` | bool | `true` | a `post_merge_hook` a `fanind` restart cut off runs once more with `FANIN_HOOK_ATTEMPT=2`; `false` for a hook that is not safe to run twice (see Post-merge hook) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (title type or scope `release`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |

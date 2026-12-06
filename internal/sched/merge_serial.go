@@ -104,6 +104,9 @@ type mergeJob struct {
 	goHead string
 	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
 	readyHead string
+	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
+	mergedHead, hookHold    string
+	hookStarts, hookAttempt int
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -307,7 +310,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	case err != nil:
 		return mergeEnd{owner: owner}
 	}
-	return s.afterMerge(ctx, j, fixFor)
+	return s.afterMerge(ctx, j, fixFor, head)
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.
