@@ -84,7 +84,9 @@ func clashRig(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
 	r := newMergeRig(t, mergeConfig())
 	r.clashes = fc
 	r.start()
-	return r, r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+	runs := r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+	r.quiet() // the background gate-time reads end before a test sets the clashing files
+	return r, runs
 }
 
 // lateRig has a2's PR 43 gated first; fc then answers the clashing files and a1 reports PR 42, so a1's gate finds a2
