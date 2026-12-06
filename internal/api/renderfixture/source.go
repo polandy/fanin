@@ -58,6 +58,15 @@ func (s *source) OpenQuestions(context.Context) ([]model.OwnerQuestion, error) {
 	return slices.Clone(s.f.Questions), nil
 }
 
+func (s *source) Question(_ context.Context, id string) (model.OwnerQuestion, error) {
+	for _, q := range s.f.Questions {
+		if q.ID == id {
+			return q, nil
+		}
+	}
+	return model.OwnerQuestion{}, fmt.Errorf("%w: question %q is not in the fixture", store.ErrNotFound, id)
+}
+
 func (s *source) AllHolds(context.Context) ([]model.Hold, error) { return slices.Clone(s.f.Holds), nil }
 
 func (s *source) Locks(context.Context) ([]model.Lock, error) { return slices.Clone(s.f.Locks), nil }
