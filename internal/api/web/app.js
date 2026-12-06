@@ -447,6 +447,7 @@ export const EVENT_TYPES = [
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut', 'breaker_opened', 'merge_retried',
+  'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
