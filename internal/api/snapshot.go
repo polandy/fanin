@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
@@ -27,11 +29,6 @@ func registerSnapshot(r *Registry) {
 					"the store could not be read: read last event: "+err.Error())
 				return
 			}
-			tag := snapshotETag(seq)
-			if matchesETag(r, tag) {
-				writeNotModified(w, tag)
-				return
-			}
 			snap, err := buildSnapshot(s, r, seq)
 			if err != nil {
 				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
@@ -39,16 +36,28 @@ func registerSnapshot(r *Registry) {
 					"the store could not be read: "+err.Error())
 				return
 			}
+			body, err := json.Marshal(snap)
+			if err != nil {
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal, "encode the snapshot: "+err.Error())
+				return
+			}
+			tag := snapshotETag(body)
+			if matchesETag(r, tag) {
+				writeNotModified(w, tag)
+				return
+			}
 			w.Header().Set("ETag", tag)
 			w.Header().Set("Cache-Control", "no-cache")
-			WriteJSON(w, http.StatusOK, snap)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(append(body, '\n'))
 		})
 	}})
 }
 
-// snapshotETag names the snapshot at seq; the build is part of it, so a new build never answers 304 to an old page.
-func snapshotETag(seq int64) string {
-	return `"` + version.CommitID() + "-" + strconv.FormatInt(seq, 10) + `"`
+// snapshotETag names the encoded snapshot, so any change a client could see, event or not, changes the tag.
+func snapshotETag(body []byte) string {
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:etagBytes]) + `"`
 }
 
 func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error) {

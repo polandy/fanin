@@ -457,7 +457,7 @@
 **UI-R08**
 - Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
   streams only that task's events; on a reconnect `Last-Event-ID` wins over `?after=`. The snapshot carries an `ETag`
-  from the build and `last_seq`, and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
+  from a hash of the encoded body (a change without an event, such as drain, changes it), and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
   one batch each, not per task. JSON is gzipped (never the event stream), embedded static files carry an `ETag` from
   the build hash and content, and the HTTP server has an `IdleTimeout`. In the browser, `progress` and `token_usage`
   trigger no snapshot read; a 304 repaints nothing and counts as fresh data (UI-R16); the task page opens its stream

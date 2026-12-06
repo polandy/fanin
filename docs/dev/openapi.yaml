@@ -52,7 +52,7 @@ paths:
     get:
       summary: Everything open right now
       description: >-
-        The answer carries an ETag of the build and `last_seq`; a request with a matching If-None-Match gets 304
+        The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
         and no body.
       operationId: get_snapshot
       x-fanin-auth: read

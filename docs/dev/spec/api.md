@@ -246,8 +246,8 @@ fix lane, the slots), never in a client.
 - One SSE event per log entry: `id: <seq>`, `event: <type>` (a `model.EventType`) and `data:` the `wire.Event` JSON.
 - The handler takes `Store.Changed()` before it reads, then waits on that channel, the request context and a
   keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition`.
-- The snapshot answers with `ETag: "<commit>-<last_seq>"` and `Cache-Control: no-cache`; a matching `If-None-Match`
-  gets 304 without a body. Runs and nudge counts are batch reads. `application/json` answers are gzipped when the
+- The snapshot answers with an `ETag` that hashes the encoded body (so drain, leases, deploy, locks and the clock-derived
+  values count, not only events) and `Cache-Control: no-cache`; a matching `If-None-Match` gets 304 without a body. Runs and nudge counts are batch reads. `application/json` answers are gzipped when the
   client accepts it; the event stream never is. Embedded static files carry an `ETag` from the commit and the file
   hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min). (UI-R08)
 - An idle stream gets `: keepalive` every `api.KeepAliveEvery` (25 s, from the injected clock).

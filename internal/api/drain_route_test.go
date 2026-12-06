@@ -159,3 +159,36 @@ func TestDrainRoute(t *testing.T) {
 		}
 	})
 }
+
+// UI-R08: a snapshot change that appends no event (drain) changes the ETag, so a stale If-None-Match gets 200.
+func TestUIR08SnapshotETagCoversDrain(t *testing.T) {
+	ds := drain.New()
+	srv := newDrainServer(t, ds, nil)
+	snap := func(tag string) (int, string) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/v1/snapshot", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+ownerToken)
+		if tag != "" {
+			req.Header.Set(headerIfNoneMatch, tag)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode, resp.Header.Get("ETag")
+	}
+	code, tag := snap("")
+	if code != http.StatusOK || tag == "" {
+		t.Fatalf("first snapshot = %d ETag %q", code, tag)
+	}
+	if code, _ := snap(tag); code != http.StatusNotModified {
+		t.Fatalf("unchanged snapshot = %d, want 304", code)
+	}
+	ds.Start()
+	if code, next := snap(tag); code != http.StatusOK || next == tag {
+		t.Errorf("after drain = %d ETag %q (was %q), want 200 and a new ETag", code, next, tag)
+	}
+}
