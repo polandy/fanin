@@ -4,13 +4,13 @@ import { pipePhone, pipeSplit } from './pipeline-phone.js';
 import { renderDrawer } from './pipeline-drawer.js';
 import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
-import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
+import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
+import { renderShell } from './shell.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
-import { renderTask, tpEntry, tpScroll } from './taskpage.js';
+import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
-import { insightFocus, insightRefocus } from './insight.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -30,7 +30,7 @@ const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
-const RETRY_MS = [1000, 2000, 5000, 10000];
+export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
 const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
@@ -57,6 +57,8 @@ export function snapIndex() {
 }
 // snapShown is the serialized snapshot the view was last painted from; an identical read repaints nothing.
 let snapShown = '';
+// snapTag is the ETag of that snapshot; the next read asks If-None-Match with it.
+let snapTag = '';
 let refreshTimer = null;
 // who is the last GET /whoami answer: {user, oidc, session, proxy_user}, null until asked.
 let who = null;
@@ -272,9 +274,19 @@ export async function refresh() {
   clearTimeout(retryTimer);
   let next;
   try {
-    const resp = await fetch(API + '/snapshot');
+    const resp = await fetch(API + '/snapshot', snap !== null && snapTag ? { headers: { 'If-None-Match': snapTag } } : {});
     if (resp.status === 401) { await needSignIn(); return; }
+    if (resp.status === 304 && snap !== null) {
+      // Nothing changed since the last read: no render, but the data is fresh.
+      loadFailures = 0;
+      loadNote = '';
+      lastDataAt = Date.now();
+      if (!stream || streamBlind) openStream();
+      paintFresh();
+      return;
+    }
     if (!resp.ok) throw new Error(resp.status + ' ' + resp.statusText);
+    snapTag = resp.headers.get('ETag') || '';
     next = await resp.json();
   } catch (e) {
     loadFailed(e);
@@ -404,8 +416,8 @@ function openStream() {
     }
   };
   es.onmessage = scheduleRefresh;
-  // The server names each SSE event after its type; listen to every one.
-  for (const type of EVENT_TYPES) es.addEventListener(type, scheduleRefresh);
+  // The server names each SSE event after its type; listen to every one that can change the snapshot.
+  for (const type of EVENT_TYPES) if (!QUIET_EVENTS.includes(type)) es.addEventListener(type, scheduleRefresh);
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
@@ -414,7 +426,18 @@ export function resync() {
   openStream();
 }
 
-const EVENT_TYPES = [
+// QUIET_EVENTS change nothing the snapshot shows, so they trigger no refresh.
+export const QUIET_EVENTS = ['progress', 'token_usage'];
+
+// streamStatus sets the header word from a stream other than the main one (the task page's).
+export function streamStatus(state) {
+  streamState = state;
+  if (state === 'live') lastDataAt = Date.now();
+  paintFresh();
+}
+
+// EVENT_TYPES lists every event type the server names on the wire.
+export const EVENT_TYPES = [
   'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
   'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
@@ -498,14 +521,13 @@ export function render() {
   main.classList.toggle('split-main', split);
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
   const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
-  const focus = focusedField();
-  const strip = insightFocus();
-  main.replaceChildren(...views[r.view](r));
-  insightRefocus(strip);
-  tpScroll(r);
-  renderDrawer();
-  renderNeeds();
-  restoreFocus(focus);
+  renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
+    main.replaceChildren(...views[r.view](r));
+    tpScroll(r);
+    renderDrawer();
+    renderNeeds();
+  });
+  tpSettle();
   setFrozen(frozenReason);
 }
 
