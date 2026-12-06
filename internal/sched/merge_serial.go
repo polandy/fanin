@@ -199,7 +199,7 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 			"pr", j.ref())
 		j.regate = true
 	}
-	l, actx, err := s.takeLease(ctx, j.p, id, model.LeaseMerge, j.ref(), func(ctx context.Context) error {
+	l, actx, err := s.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
 		return s.askLive(ctx, j.p, j.run, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
 	})
 	if err != nil {

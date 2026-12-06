@@ -111,7 +111,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Drain: d.drain, Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st),
 		Arbiter:   newArbiters(runner, st),
