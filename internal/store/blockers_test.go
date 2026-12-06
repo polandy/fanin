@@ -117,7 +117,8 @@ func TestBlockerLedger(t *testing.T) {
 	})
 	t.Run("OC-25_an_unreadable_stored_ledger_is_an_error_not_an_empty_one", func(t *testing.T) {
 		s, _ := newStore(t)
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO blocker_ledgers VALUES (?, 7, 't1', 'not json', 1, 0, 0)`,
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO blocker_ledgers (project, pr, task_id, ledger, rounds, stalled, updated_at)
+			VALUES (?, 7, 't1', 'not json', 1, 0, 0)`,
 			cursorAlpha); err != nil {
 			t.Fatal(err)
 		}

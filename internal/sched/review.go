@@ -223,6 +223,9 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 				res.round.out.FollowUps, res.round.out.Progress); err != nil {
 				return err
 			}
+			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.round.pr, res.round.desc); err != nil {
+				return err
+			}
 		}
 		if due.IsZero() {
 			return nil
