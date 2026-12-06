@@ -162,8 +162,7 @@ type Notify struct {
 	NtfyTokenEnv string `yaml:"ntfy_token_env,omitempty"`
 }
 
-// Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace
-// every match of Match with Replace.
+// Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace Match.
 type Redaction struct {
 	Hosts    []string           `yaml:"hosts,omitempty"`
 	Patterns []RedactionPattern `yaml:"patterns,omitempty"`
@@ -175,11 +174,12 @@ type RedactionPattern struct {
 	Replace string `yaml:"replace"`
 }
 
-// Host is a worker host; Local marks this host.
+// Host is a worker host; Local marks this host, Observe one that is shown in the fleet view only (ST-6).
 type Host struct {
 	Name    string `yaml:"name"`
 	Address string `yaml:"address,omitempty"`
 	Local   bool   `yaml:"local"`
+	Observe bool   `yaml:"observe,omitempty"`
 }
 
 // Forge is a code forge; TokenEnv names the variable that holds its token.

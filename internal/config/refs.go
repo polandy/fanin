@@ -110,6 +110,10 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
 			"add it to "+fileHosts+" or use "+HostLocal)
 	}
+	if c.Hosts[p.Host].Observe {
+		return refErr(path, "/host", p.Host, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
+			"use another host or drop observe from "+p.Host)
+	}
 	if _, ok := c.Forges[p.Forge]; !ok {
 		return refErr(path, "/forge", p.Forge, ruleForgeKnown, "not a forge of "+fileForges, "add it to "+fileForges)
 	}

@@ -47,6 +47,8 @@ var rootSchemas = map[string]string{
 const (
 	ruleFileKnown = "file-known"
 	ruleHostKnown = "host-known"
+	// ruleHostObserve is a project pinned to an observe-only host.
+	ruleHostObserve = "host-observe-only"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
 	ruleInstructionsSize = "instructions-size"
 	// ruleInstructionsBoth is the rule a project with instructions and instructions_file breaks.
@@ -239,6 +241,7 @@ type faninFile struct {
 type hostsFile struct {
 	Hosts map[string]struct {
 		Address string `yaml:"address"`
+		Observe bool   `yaml:"observe"`
 	} `yaml:"hosts"`
 }
 
@@ -298,7 +301,7 @@ func (t tree) build() (Config, error) {
 		}
 	}
 	for name, h := range hosts.Hosts {
-		cfg.Hosts[name] = Host{Name: name, Address: h.Address}
+		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	maps.Copy(cfg.WorkerKinds, kinds.Kinds)

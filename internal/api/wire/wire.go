@@ -329,12 +329,16 @@ const (
 	WorkerOwner   = "owner"
 )
 
-// Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be
-// read; Workers is then empty, the load stays and Reachable is false.
+// Host is one machine, its agents and its load (SCENARIOS UI-9, UI-24). A non-empty Warning means the host could not
+// be read; Workers is then empty, the load stays and Reachable is false. Label is the machine's own name (the hostname
+// behind local), Local marks the daemon's host and Observe a host that is shown only, never a placement target.
 type Host struct {
 	Name    string   `json:"name"`
+	Label   string   `json:"label,omitempty"`
 	Warning string   `json:"warning,omitempty"`
 	Workers []Worker `json:"workers"`
+	Local   bool     `json:"local"`
+	Observe bool     `json:"observe"`
 	// Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
 	Capacity  int        `json:"capacity"`
 	Used      int        `json:"used"`
