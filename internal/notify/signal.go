@@ -11,8 +11,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-// taskPath is the UI hash route of a task page.
-const taskPath = "/#/task/"
+// TaskPath is the UI hash route of a task page; the task ID follows it.
+const TaskPath = "/#/task/"
 
 // ellipsis marks a cut text.
 const ellipsis = "…"
