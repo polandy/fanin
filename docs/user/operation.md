@@ -94,6 +94,13 @@ fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
+fanin milestone add --project alpha --title "search" --goal "find any doc by a word"  # file a planned milestone
+fanin task add --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
+fanin task milestone t9 --milestone alpha-m1 --size S              # move t9 in (--none moves it out)
+fanin milestone propose alpha-m1                                    # ask yourself the start question
+fanin milestone list --project alpha                                # milestones with progress and forecast
+fanin milestone show alpha-m1                                       # the report, the retro and the tasks
+fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
 
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
@@ -196,6 +203,27 @@ fanin task drop t9 --reason "not needed"                            # cancel a b
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
+
+## Milestones
+
+A project with a `milestones` block ([configuration](configuration.md#project-keys)) ships in increments. File a
+milestone with a title and a goal, put tasks into it with a size (`S`, `M` or `L`), then propose it. You decide
+twice:
+
+1. **Start.** The start question shows the goal, the tasks and the forecast; answer start or hold. Only one
+   milestone per project is open at a time.
+2. **Acceptance.** Once every task is merged, fanin queues an acceptance run with the project's `acceptance`
+   instructions. A failure queues one fix task per failure into the milestone and runs the acceptance again once
+   they are merged. A pass asks you to approve the report or request changes; your changes become a fix task.
+
+After the approval fanin queues the release task; its PR waits for your `fanin go` like any release PR. Its merge
+closes the milestone. Without `release` the milestone closes at the approval.
+
+While a milestone is open, new tasks of the project without a milestone wait in the backlog (`fanin task promote`
+queues one anyway); fix tasks and work on an open PR are queued as usual. A task added to a milestone during its
+acceptance reopens it. Closing writes a retrospective (tasks done and dropped, CI runs per PR, fix rounds, blockers)
+onto the milestone, shown by `fanin milestone show`, and proposes the next planned milestone. `fanin status`,
+`fanin overview` and the web UI show the open milestone with its progress and forecast.
 
 ## Task states
 
