@@ -273,3 +273,18 @@ These scenarios cover how merges are serialised and what happens after one.
   - A pre-go retry runs the check again; the standing go merges on its ready verdict.
   - Only the expiry after the last retry asks the owner, once, as WD-9 does.
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
+
+**MG-23**
+- Given: a green PR whose merge the forge refuses because it no longer merges cleanly into its base (`gh pr merge`:
+  "the merge commit cannot be cleanly created"), with `merge.conflict_runs` (default 2).
+- Then:
+  - The forge client answers `forge.ErrNotMergeable`, never the `gh auth status` hint; an auth failure stays
+    `forge.ErrAuth` with the hint.
+  - Below the limit the task gets a fresh run without an owner question: a `task_resumed` event names the
+    conflict; the run merges the base into the branch, runs the CI mirror and pushes, and the gate starts again on
+    the new head.
+  - After `merge.conflict_runs` such runs (or with 0) the task goes to needs_owner and the question recommends
+    `resume`, not `retry gate`.
+  - An auth failure goes to needs_owner with the auth hint at once.
+- Source: owner report (fanin-620, PR #368). Test: `internal/sched/merge_conflict_test.go`,
+  `internal/forge/github/write_test.go`. Mark: NEW.

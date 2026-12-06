@@ -42,6 +42,8 @@ const (
 	StuckRequeueCIFix = "requeue fix"
 	// StuckRedirect resumes a runaway task with the owner's text for its next run (AW-40).
 	StuckRedirect = "redirect"
+	// MergeConflictMarker leads the detail of a task whose merge the forge kept refusing as not mergeable: resume, not retry gate, helps.
+	MergeConflictMarker = "merge conflict persists: "
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -267,7 +269,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 					StuckKeepCIHold)
 				return q, true, nil
 			}
-			if reportedPR(run) {
+			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {
 				labels, rec = []string{StuckRetryGate, StuckResume}, StuckRetryGate
 			}
 			labels = append(labels, StuckMarkDone)

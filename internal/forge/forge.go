@@ -30,6 +30,8 @@ var (
 	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
+	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
+	ErrNotMergeable = errors.New("forge: PR does not merge cleanly")
 	// ErrNoHead is a merge without the head a green gate passed; it merges nothing.
 	ErrNoHead = errors.New("forge: merge without a gated head")
 )
