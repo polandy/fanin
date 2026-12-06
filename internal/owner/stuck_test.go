@@ -28,7 +28,7 @@ func (e *env) to(t *testing.T, detail string, states ...model.TaskState) {
 			if i == len(states)-1 {
 				d = detail
 			}
-			if err := tx.SetTaskState(ctx, taskID, s, d); err != nil {
+			if err := tx.SetTaskStateRetryable(ctx, taskID, s, d, e.retryable); err != nil {
 				return err
 			}
 		}
@@ -596,7 +596,7 @@ func (e *env) ciNothing(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays")
+		return tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays", e.retryable)
 	})
 	if err != nil || !asked {
 		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
@@ -711,7 +711,7 @@ func TestStuckCIFixNothing(t *testing.T) {
 func (e *env) setState(t *testing.T, id model.TaskID, state model.TaskState) {
 	t.Helper()
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, id, state, "")
+		return tx.SetTaskStateRetryable(ctx, id, state, "", e.retryable)
 	}); err != nil {
 		t.Fatal(err)
 	}
