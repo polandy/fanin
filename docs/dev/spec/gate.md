@@ -187,6 +187,29 @@ reached while a required check was never posted, GH-20). A conflict wins over fa
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none.
 
+## Owner paths (SCENARIOS QL-16)
+
+`gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
+whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
+in one directory, `**` spans any), blank lines and lines starting with `#` ignored. It ships with the code, so a
+change to the guard code and to its list are reviewed together.
+
+After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
+the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
+reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
+it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
+merges it. The owner-path check runs before the `quality.guard_paths` loosening check and spares its diff read
+when it already holds the PR.
+
+Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
+or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
+fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
+
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
+verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
+deny pushes, and the config code and schema that switch any of these.
+
 ## Docs-only (SCENARIOS GH-12)
 
 `gate.DocsOnly(files)`: the list is non-empty and every path starts with `docs/` or ends in `.md`, except any

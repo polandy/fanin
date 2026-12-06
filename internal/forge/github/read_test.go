@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
@@ -409,4 +410,32 @@ func TestPRLatestRunPerCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+var _ forge.FileReader = (*github.Client)(nil)
+
+func TestFile(t *testing.T) {
+	argv := []string{"gh", api, "-H", "Accept: application/vnd.github.raw+json",
+		"repos/" + repo + "/contents/.fanin/owner-paths?ref=" + baseBranch}
+	t.Run("QL-16_reads_the_file_at_the_ref", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: "internal/gate/\n"})
+		got, err := c.File(context.Background(), repo, baseBranch, ".fanin/owner-paths")
+		if err != nil || string(got) != "internal/gate/\n" {
+			t.Errorf("File = %q, %v", got, err)
+		}
+	})
+	t.Run("QL-16_a_missing_file_is_ErrNotFound", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
+		if _, err := c.File(context.Background(), repo, baseBranch, ".fanin/owner-paths"); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("QL-16_a_bad_request_is_ErrInvalidRequest", func(t *testing.T) {
+		c, _ := newClient(t)
+		if _, err := c.File(context.Background(), repo, "", "a"); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
 }
