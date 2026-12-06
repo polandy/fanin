@@ -788,13 +788,13 @@ func TestWaitRoute(t *testing.T) {
 		}
 		e.ask(t, model.QuestionDialog, false)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.AnswerQuestion(ctx, "q1", "hold", model.AnsweredByFanin)
+			return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByFanin)
 		})
 		got := startWait(context.Background(), e.c, true, seq)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r1",
 				Kind: model.QuestionDialog, Question: "alpha: still open?",
-				Options: []model.Option{{Label: "go"}, {Label: "hold"}}})
+				Options: []model.Option{{Label: "go"}, {Label: "later"}}})
 			return err
 		})
 		r := <-got
