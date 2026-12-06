@@ -1,5 +1,5 @@
 import { Pipeline } from './pipeline.js';
-import { slotsLabel } from './pipeline-view.js';
+import { prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSelect } from './pipeline-drawer.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
@@ -86,7 +86,8 @@ function nowProjects() {
     const info = snap.project_info.find((p) => p.name === name) || { name };
     return el('li', { class: 'now-row' }, el('a', { class: 'now-proj', href: '#projects' },
       el('span', { class: 'now-line' }, el('span', { class: 'now-bar', style: 'background:' + nowColor(name) }), el('span', { class: 'now-project' }, name),
-        el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'))));
+        el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'),
+        info.max_active_prs ? el('span', { class: 'slotlbl prslbl' + (prsFull(info) ? ' full' : '') }, prsText(info, false)) : null)));
   });
   return el('section', { class: 'now-sec', id: 'now-projects' }, el('h2', {}, 'Projects'),
     rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, 'No projects'));

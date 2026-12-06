@@ -35,6 +35,22 @@ export function slotsLabel(info, cls) {
   return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, slotsText(info.slots_used || 0, info.max_parallel || 0));
 }
 
+// prsText is "PRs 4/4" (plus "· N parked"); empty when the project has no active PR limit.
+export function prsText(info, withParked) {
+  if (!info.max_active_prs) return '';
+  const parked = withParked && info.parked_prs > 0 ? ' · ' + info.parked_prs + ' parked' : '';
+  return 'PRs ' + (info.active_prs || 0) + '/' + info.max_active_prs + parked;
+}
+export const prsFull = (info) => !!info.max_active_prs && (info.active_prs || 0) >= info.max_active_prs;
+const PRS_FULL_TITLE = 'PR limit reached: queued tasks wait until a PR merges';
+
+// whyText is the fold's second line: "48 wait on PR limit · 52 in chains".
+export const whyText = (why) => why.map((g) => g.count + ' ' + g.label).join(' · ');
+
+function foldLabel(n) {
+  return n.count + ' queued tasks hidden' + (n.why.length ? ': ' + n.why.map((g) => g.count + ' ' + g.label).join(', ') : '') + '. Show';
+}
+
 function pipeSvg(tag, attrs) {
   const n = document.createElementNS(PIPE_SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
@@ -67,8 +83,10 @@ function pipeNode(n, byId, doneTop) {
     const backlog = n.fold === 'backlog';
     const fold = queued ? pipeQueued : backlog ? pipeBacklog : pipeDone;
     return el('button', { class: 'node fold' + (queued ? ' queued-fold' : '') + (backlog ? ' backlog-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project,
+      'aria-label': queued && !n.open ? foldLabel(n) : null,
       'data-fold-id': n.id, onclick: () => { fold.toggle(n.project); render(); } },
-    (queued ? '+' + n.count + ' queued' : backlog ? n.count + ' backlog' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'));
+    (queued ? '+' + n.count + ' queued' : backlog ? n.count + ' backlog' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'),
+    queued && !n.open && n.why.length ? el('span', { class: 'fold-why' }, whyText(n.why)) : null);
   }
   const t = n.task;
   const ps = Pipeline.pillState(t, byId);
@@ -99,6 +117,10 @@ function pipeLaneHead(lane) {
   const slots = el('span', { class: 'slots' + (info.slots_note ? ' over' : ''), title: info.slots_note || used + ' of ' + max + ' slots used' });
   for (let i = 0; i < Math.max(max, used); i++) slots.append(el('span', { class: i < used ? 'on' : '' }));
   const chips = [slots, slotsLabel(info, 'muted')];
+  if (info.max_active_prs) {
+    const full = prsFull(info);
+    chips.push(el('span', { class: 'chip prs' + (full ? ' full' : ''), title: full ? PRS_FULL_TITLE : 'open PRs of the limit' }, prsText(info, true)));
+  }
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {
