@@ -38,3 +38,17 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Then: each response body validates against its schema of the spec (kinds, required fields, no unknown property);
   the validator rejects a wrong kind, a missing required field and an unknown property.
 - Source: issue #289. Test: `internal/api/openapi_contract_test.go`. Mark: CHANGES (new).
+
+**AC-4**
+- Given: a configured queue token and every command route of the registry.
+- Then: `POST /api/v1/tasks` (`AuthQueue`) accepts the queue token and the owner token; every other command route
+  answers the queue token, a wrong token and no token with 401 and accepts the owner token.
+- Source: issue #289. Test: `internal/api/queue_token_test.go`. Mark: CHANGES (new).
+
+**AC-5**
+- Given: no queue token configured.
+- Then: an empty, bare or wrong bearer on `POST /api/v1/tasks` is a 401; only the owner token works. `queue_token_env`
+  is a secret name: it is in the effective view as set or unset, doctor warns when it names an unset variable, and
+  no log line holds it.
+- Source: issue #289. Test: `internal/api/queue_token_test.go`, `internal/config/effective_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES (new).

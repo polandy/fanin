@@ -12,7 +12,7 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   An unknown path is a JSON 404 too.
 - An unreadable store is a 500 `internal`, never an empty answer.
 - Every route is in `docs/dev/openapi.yaml` with its auth tier in `x-fanin-auth`: `public` (no credentials), `read`
-  (a GET, needs the owner), `owner` or `run` (a command and its token) or `webhook` (signature); see
+  (a GET, needs the owner), `owner`, `queue` or `run` (a command and its token) or `webhook` (signature); see
   [OpenAPI spec](#openapi-spec).
 
 ## Owner token
@@ -25,6 +25,10 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
     `X-Gitlab-*`, `X-Hub-Signature*`): 403 `forbidden`. A webhook proves itself by its signature on its own intake
     route, never as the owner.
   - The body is capped at `api.MaxBodyBytes` (1 MiB).
+- A route with `Auth: api.AuthQueue` (only `POST /api/v1/tasks`) takes the queue token (`queue_token_env`, actor `queue`)
+  or anything `AuthOwner` takes. The queue token is compared in constant time and never logged. An unset queue token
+  matches nothing, not even an empty bearer: only the owner token works. The queue token on any other command
+  route, or on a GET, is a wrong token: 401 (SCENARIOS AC-4, AC-5). The webhook-header 403 and the body cap apply.
 - A route with `Auth: api.AuthRun` takes a worker's run token instead: the middleware only requires a non-empty
   bearer, and the handler checks it against the run inside the store transaction (see
   [worker contract](worker-contract.md)). The webhook-header 403 and the body cap apply as above.

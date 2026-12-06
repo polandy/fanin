@@ -9,6 +9,10 @@
       "env": "FANIN_OWNER_TOKEN",
       "set": false
     },
+    "queue_token": {
+      "env": "FANIN_QUEUE_TOKEN",
+      "set": false
+    },
     "store": "<config>/fanin.db",
     "telemetry_retention": "336h0m0s"
   },
@@ -32,6 +36,8 @@
     "/daemon/log/level": "fanin.yaml:6",
     "/daemon/owner_token/env": "fanin.yaml:7",
     "/daemon/owner_token/set": "environment",
+    "/daemon/queue_token/env": "fanin.yaml:8",
+    "/daemon/queue_token/set": "environment",
     "/daemon/store": "fanin.yaml:3",
     "/daemon/telemetry_retention": "default",
     "/forge/kind": "forges.yaml:7",
@@ -49,7 +55,7 @@
     "/settings/auto_answer_grace": "default",
     "/settings/base": "default",
     "/settings/budgets/fix_rounds_per_run": "default",
-    "/settings/budgets/max_runs_per_task": "fanin.yaml:11",
+    "/settings/budgets/max_runs_per_task": "fanin.yaml:12",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
     "/settings/fix_lane_slots": "default",
@@ -85,7 +91,7 @@
     "/settings/push_verify_timeout": "default",
     "/settings/review_kind": "default",
     "/settings/review_model": "default",
-    "/settings/review_skill": "fanin.yaml:9",
+    "/settings/review_skill": "fanin.yaml:10",
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
     "/settings/stall_after": "default",
