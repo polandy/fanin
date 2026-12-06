@@ -278,9 +278,9 @@ Notes on the targets:
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
   process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one call at a time however many tests
   run in parallel; instrumenting the transpiled C made each call under that lock several times slower (`sched`
-  75s, now 33s locally; CI's 4-vCPU runners still took 76s). A query whose `ORDER BY` has no index sorts its rows
-  in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an index instead
-  (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
+  took up to 80s on a CI runner, ~40s with that and the indexes below). A query whose `ORDER BY` has no index
+  sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
+  index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds.
