@@ -36,7 +36,7 @@ func (f *gitFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	f.maxIn = max(f.maxIn, f.inflight)
 	f.events = append(f.events, "start "+dir)
 	var gate chan struct{}
-	if args[0] == "fetch" {
+	if args[0] == subFetch {
 		gate = f.gates[dir]
 	}
 	f.mu.Unlock()
@@ -54,6 +54,8 @@ func (f *gitFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	return runtime.Result{}, f.reply[dir]
 }
 
+const subFetch = "fetch"
+
 func gitCmd(dir string, args ...string) runtime.Cmd {
 	return runtime.Cmd{Argv: append([]string{"git", "-C", dir}, args...), Timeout: runtime.GitNetTimeout}
 }
@@ -65,9 +67,9 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.gates["/p"] = release
 		r := runtime.SerialiseGit(f)
 		done := make(chan error, 2)
-		go func() { _, err := r.Run(t.Context(), gitCmd("/p", "fetch", "origin", "main")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/p", subFetch, "origin", "main")); done <- err }()
 		<-f.entered
-		go func() { _, err := r.Run(t.Context(), gitCmd("/p-wt", "fetch", "origin", "main")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/p-wt", subFetch, "origin", "main")); done <- err }()
 		close(release)
 		for range 2 {
 			if err := <-done; err != nil {
@@ -89,12 +91,14 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.gates["/p"] = release
 		r := runtime.SerialiseGit(f)
 		done := make(chan error, 2)
-		go func() { _, err := r.Run(t.Context(), gitCmd("/p", "fetch", "origin")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/p", subFetch, "origin")); done <- err }()
 		<-f.entered
 		go func() { _, err := r.Run(t.Context(), gitCmd("/p", "-c", "a=b", "worktree", "add", "x")); done <- err }()
 		close(release)
 		for range 2 {
-			<-done
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
 		}
 		if f.maxIn != 1 {
 			t.Errorf("max concurrent = %d, want 1", f.maxIn)
@@ -107,15 +111,17 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.gates["/a"] = release
 		r := runtime.SerialiseGit(f)
 		done := make(chan error, 2)
-		go func() { _, err := r.Run(t.Context(), gitCmd("/a", "fetch", "origin")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/a", subFetch, "origin")); done <- err }()
 		<-f.entered
-		go func() { _, err := r.Run(t.Context(), gitCmd("/b", "fetch", "origin")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/b", subFetch, "origin")); done <- err }()
 		if got := <-f.entered; got != "/b" {
 			t.Fatalf("entered %s, want /b while /a is held", got)
 		}
 		close(release)
 		for range 2 {
-			<-done
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
 		}
 	})
 
@@ -125,13 +131,15 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.gates["/p"] = release
 		r := runtime.SerialiseGit(f)
 		done := make(chan error, 1)
-		go func() { _, err := r.Run(t.Context(), gitCmd("/p", "fetch", "origin")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/p", subFetch, "origin")); done <- err }()
 		<-f.entered
 		if _, err := r.Run(t.Context(), gitCmd("/p", "status", "--porcelain")); err != nil {
 			t.Fatal(err)
 		}
 		close(release)
-		<-done
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("SP-26_a_cancelled_waiter_returns_without_running", func(t *testing.T) {
@@ -140,15 +148,17 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.gates["/p"] = release
 		r := runtime.SerialiseGit(f)
 		done := make(chan error, 1)
-		go func() { _, err := r.Run(t.Context(), gitCmd("/p", "fetch", "origin")); done <- err }()
+		go func() { _, err := r.Run(t.Context(), gitCmd("/p", subFetch, "origin")); done <- err }()
 		<-f.entered
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := r.Run(ctx, gitCmd("/p", "fetch", "origin")); !errors.Is(err, context.Canceled) {
+		if _, err := r.Run(ctx, gitCmd("/p", subFetch, "origin")); !errors.Is(err, context.Canceled) {
 			t.Errorf("err = %v, want context.Canceled", err)
 		}
 		close(release)
-		<-done
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
 		if n := len(f.events); n != 2 {
 			t.Errorf("events = %v, want only the first fetch", f.events)
 		}
@@ -160,7 +170,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		f.reply["/p"] = boom
 		r := runtime.SerialiseGit(f)
 		for range 2 {
-			if _, err := r.Run(t.Context(), gitCmd("/p", "fetch", "origin")); !errors.Is(err, boom) {
+			if _, err := r.Run(t.Context(), gitCmd("/p", subFetch, "origin")); !errors.Is(err, boom) {
 				t.Fatalf("err = %v, want boom", err)
 			}
 			<-f.entered
