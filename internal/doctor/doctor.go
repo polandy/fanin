@@ -58,6 +58,8 @@ const (
 	CheckVerifyHost = "verify-host"
 	// CheckNotify checks the ntfy owner notifier; unconfigured it is skipped as off (OA-39).
 	CheckNotify = "notify"
+	// CheckQueueToken checks that the variable queue_token_env names is set; unconfigured it is skipped as off.
+	CheckQueueToken = "queue-token"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -128,11 +130,15 @@ func Run(ctx context.Context, d Deps) []Result {
 	if v := d.Getenv(cfg.OwnerTokenEnv); v != "" {
 		dr.secrets = append(dr.secrets, v)
 	}
+	if v := d.Getenv(cfg.QueueTokenEnv); cfg.QueueTokenEnv != "" && v != "" {
+		dr.secrets = append(dr.secrets, v)
+	}
 	if v := d.Getenv(cfg.Notify.NtfyTokenEnv); cfg.Notify.NtfyTokenEnv != "" && v != "" {
 		dr.secrets = append(dr.secrets, v)
 	}
 	dr.store()
 	dr.notify()
+	dr.queueToken()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
 	for _, p := range cfg.Projects {
