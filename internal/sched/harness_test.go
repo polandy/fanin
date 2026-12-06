@@ -243,6 +243,8 @@ func (h *harness) stop() {
 	if err := <-h.done; err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
+	releaseHeld(h.t)
+	h.drain()
 	h.cancel = nil
 }
 
