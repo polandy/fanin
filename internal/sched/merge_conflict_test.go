@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -99,5 +100,19 @@ func TestMergeNotMergeable(t *testing.T) {
 			t.Errorf("task_resumed = %q, want none for an auth failure", got)
 		}
 		_ = r.stuckQuestion("a1")
+	})
+}
+
+func TestMergeNotMergeableUnreadableStore(t *testing.T) {
+	t.Run("MG-23_an_unreadable_store_is_an_error_never_a_conflict_run", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		s := &Scheduler{d: Deps{Store: h.st}}
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		j := mergeJob{p: config.Project{Name: projAlpha}, run: model.Run{TaskID: "a1"}}
+		if err := s.conflictRun(t.Context(), j, "detail"); err == nil {
+			t.Error("conflictRun on a closed store = nil, want an error")
+		}
 	})
 }

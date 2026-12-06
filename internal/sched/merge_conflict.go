@@ -34,14 +34,9 @@ func (s *Scheduler) conflictRun(ctx context.Context, j mergeJob, ownerDetail str
 		return err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		task, err := tx.Task(ctx, j.run.TaskID)
-		if err != nil {
+		// A merge runs on a gating task; it goes through running to queued.
+		if err := tx.SetTaskState(ctx, j.run.TaskID, model.TaskRunning, detail); err != nil {
 			return err
-		}
-		if task.State == model.TaskGating {
-			if err := tx.SetTaskState(ctx, j.run.TaskID, model.TaskRunning, detail); err != nil {
-				return err
-			}
 		}
 		if err := endRun(ctx, tx, j.run.ID, detail); err != nil {
 			return err
