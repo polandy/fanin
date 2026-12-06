@@ -8,6 +8,11 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const (
+	testA     = "TestA"
+	callEnter = "EnterFixLane"
+)
+
 func laneTask(id string) model.Task {
 	t := task(id)
 	t.OwnerTask, t.FixLane = true, true
@@ -15,7 +20,7 @@ func laneTask(id string) model.Task {
 }
 
 func TestEnterFixLane(t *testing.T) {
-	cause := model.FixCause{Tests: []string{"TestA"}}
+	cause := model.FixCause{Tests: []string{testA}}
 	t.Run("CH-38_a_match_marks_the_duplicate_and_keeps_it_out_of_ready", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -107,7 +112,7 @@ func TestEnterFixLane(t *testing.T) {
 }
 
 func TestDuplicateBookkeeping(t *testing.T) {
-	cause := model.FixCause{Key: "k", Tests: []string{"TestA"}, Files: []string{"a/a_test.go"}}
+	cause := model.FixCause{Key: "k", Tests: []string{testA}, Files: []string{"a/a_test.go"}}
 	s, _ := newStore(t)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 		for _, id := range []model.TaskID{"f1", "f2"} {
@@ -154,7 +159,7 @@ func TestDuplicateBookkeeping(t *testing.T) {
 }
 
 func TestEnterFixLaneEdges(t *testing.T) {
-	cause := model.FixCause{Tests: []string{"TestA"}}
+	cause := model.FixCause{Tests: []string{testA}}
 	t.Run("CH-38_an_unknown_task_is_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
@@ -217,15 +222,15 @@ func TestEnterFixLaneEdges(t *testing.T) {
 }
 
 func TestFixCauseStoreFailures(t *testing.T) {
-	cause := model.FixCause{Tests: []string{"TestA"}}
+	cause := model.FixCause{Tests: []string{testA}}
 	type breakage struct {
 		drop  string
 		calls []string
 	}
 	for name, b := range map[string]breakage{
-		"fix_causes": {`DROP TABLE fix_causes`, []string{"SetFixCause", "FixCause", "EnterFixLane"}},
+		"fix_causes": {`DROP TABLE fix_causes`, []string{"SetFixCause", "FixCause", callEnter}},
 		"duplicate_of": {`ALTER TABLE tasks DROP COLUMN duplicate_of`,
-			[]string{"EnterFixLane", "ClearDuplicate", "RepointDuplicates", "Duplicates"}},
+			[]string{callEnter, "ClearDuplicate", "RepointDuplicates", "Duplicates"}},
 	} {
 		t.Run("CH-38_a_broken_"+name+"_is_an_error_everywhere", func(t *testing.T) {
 			s, _ := newStore(t)
@@ -241,7 +246,7 @@ func TestFixCauseStoreFailures(t *testing.T) {
 					_, _, err := tx.FixCause(ctx, "f1")
 					return err
 				},
-				"EnterFixLane": func(ctx context.Context, tx *Tx) error {
+				callEnter: func(ctx context.Context, tx *Tx) error {
 					_, _, err := tx.EnterFixLane(ctx, "d1", false, cause, true)
 					return err
 				},
