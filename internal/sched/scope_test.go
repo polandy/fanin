@@ -33,17 +33,34 @@ type fakeScopes struct {
 	// stateFor, when set, answers the state from the allowed paths of each post.
 	stateFor func(allowed []string) forge.StatusState
 	err      error
+	// signal receives each post so a test can wait on the background goroutine that makes it.
+	signal chan struct{}
 }
+
+func newFakeScopes() *fakeScopes { return &fakeScopes{signal: make(chan struct{}, 16)} }
 
 func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head string,
 	allowed []string) (forge.StatusState, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, scopeCall{PR: pr, Head: head, Allowed: allowed})
+	if f.signal != nil {
+		select {
+		case f.signal <- struct{}{}:
+		default:
+		}
+	}
 	if f.stateFor != nil {
 		return f.stateFor(allowed), f.err
 	}
 	return f.state, f.err
+}
+
+// waitPosts blocks until n posts were made.
+func (f *fakeScopes) waitPosts(n int) {
+	for len(f.posted()) < n {
+		<-f.signal
+	}
 }
 
 func (f *fakeScopes) posted() []scopeCall {
@@ -129,12 +146,13 @@ func TestScope(t *testing.T) {
 	t.Run("SC-3_widening_a_red_scope_posts_fanin_scope_again_on_the_same_head_without_a_second_question",
 		func(t *testing.T) {
 			r := prRig(t, mergeConfig())
-			sc := &fakeScopes{stateFor: func(allowed []string) forge.StatusState {
+			sc := newFakeScopes()
+			sc.stateFor = func(allowed []string) forge.StatusState {
 				if slices.Contains(allowed, "docs/") {
 					return forge.StatusSuccess
 				}
 				return forge.StatusFailure
-			}}
+			}
 			r.scopes = sc
 			svc := r.withOwner()
 			r.start()
@@ -143,7 +161,8 @@ func TestScope(t *testing.T) {
 			if err := svc.WidenScope(t.Context(), "a1", []string{"docs/"}, "follow-on docs"); err != nil {
 				t.Fatal(err)
 			}
-			r.until(func() bool { return len(sc.posted()) == 2 })
+			r.quiet()
+			sc.waitPosts(2)
 			head := greenPR().HeadSHA
 			want := []scopeCall{{PR: prNumber, Head: head, Allowed: allowed},
 				{PR: prNumber, Head: head, Allowed: []string{"internal/scope/", "docs/"}}}
