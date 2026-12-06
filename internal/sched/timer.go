@@ -82,9 +82,6 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		}
 		return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
 	case model.EventTaskCancelled:
-		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
-			return err
-		}
 		return s.laneCancelled(ctx, p, ev.TaskID)
 	case model.EventMerged:
 		return s.laneMerged(ctx, p, ev)
