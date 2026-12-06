@@ -138,8 +138,8 @@ func ownerParked(open []model.OpenPR, qs []model.OwnerQuestion) []model.OpenPR {
 // ceilingText names each parked PR in need, which waits for the owner, with its reason.
 func ceilingText(p config.Project, open, need []model.OpenPR) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Project %s: %d parked PRs, the ceiling max_parked_prs is %d, so no new ordinary task starts. ",
-		p.Name, countClass(open, model.ClassParked), p.MaxParkedPRs)
+	fmt.Fprintf(&b, "Project %s: %d PRs parked on you, the ceiling max_parked_prs is %d, so no new ordinary task starts. ",
+		p.Name, countOwnerParked(open), p.MaxParkedPRs)
 	for _, o := range need {
 		fmt.Fprintf(&b, "PR %s is parked (%s) and waits for you. ", o.Label(), o.Reason)
 	}
@@ -165,10 +165,11 @@ func (s *Scheduler) fixParkText(ctx context.Context, p config.Project, fix model
 		"Recommended: unpark it.", p.Name, fix.ID, fix.Title, fix.State, chain), nil
 }
 
-func countClass(open []model.OpenPR, c model.PRClass) int {
+// countOwnerParked counts the parked PRs the owner unparks, the ones max_parked_prs counts (SCENARIOS CH-38).
+func countOwnerParked(open []model.OpenPR) int {
 	n := 0
 	for _, o := range open {
-		if o.Class == c {
+		if o.Class == model.ClassParked && o.Unpark == model.UnparkOwner {
 			n++
 		}
 	}

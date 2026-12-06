@@ -13,8 +13,6 @@ const (
 	resolveParked   = "resolve a parked PR: fix what it waits on, or cancel its task"
 	eventMergeA1    = "merge of PR #7 of a1"
 	eventOwnerParks = "unpark of PR #7 of a1 (owner), unpark of PR #8 of a3 (owner)"
-	eventFixParks   = "unpark of PR #7 of a1 (fix_merged), unpark of PR #8 of a3 (fix_merged)"
-	eventMixedParks = "unpark of PR #7 of a1 (fix_merged), unpark of PR #8 of a3 (owner)"
 	eventH1         = "hold h1 lifted"
 	liftH1          = "fix the cause of hold h1 and run fanin hold lift"
 	liftH2          = "fix the cause of hold h2 and run fanin hold lift"
@@ -58,19 +56,9 @@ func TestEvaluate(t *testing.T) {
 				Event:  eventOwnerParks,
 				Detail: waitsCeiling, Action: resolveParked,
 				Live: true}}},
-		{name: "WD-14_a_parked_pr_waiting_for_a_running_fix_is_live", in: LivenessInput{Ready: ready, Limits: lim,
-			Open:  []OpenPR{park("a1", 7, UnparkFix), park("a3", 8, UnparkOwner)},
-			Tasks: []Task{{ID: "f1", FixLane: true, State: TaskRunning}}},
-			want: []Skip{{Task: "a2", Kind: SkipParkedCeiling, Class: ReasonSelf,
-				Event:  eventMixedParks,
-				Detail: waitsCeiling, Action: resolveParked,
-				Live: true}}},
-		{name: "WD-14_a_parked_pr_waiting_for_a_parked_fix_is_dead", dead: true, in: LivenessInput{Ready: ready, Limits: lim,
-			Open:  []OpenPR{park("a1", 7, UnparkFix), park("a3", 8, UnparkFix)},
-			Tasks: []Task{{ID: "f1", FixLane: true, State: TaskNeedsOwner}}},
-			want: []Skip{{Task: "a2", Kind: SkipParkedCeiling, Class: ReasonSelf,
-				Event:  eventFixParks,
-				Detail: waitsCeiling, Action: resolveParked}}},
+		{name: "CH-38_parked_prs_waiting_on_a_fix_do_not_hold_the_ceiling", go_: true, in: LivenessInput{Ready: ready,
+			Limits: lim, Open: []OpenPR{park("a1", 7, UnparkFix), park("a3", 8, UnparkFix)},
+			Tasks: []Task{{ID: "f1", FixLane: true, State: TaskNeedsOwner}}}},
 		{name: "WD-14_a_ci_hold_with_an_armed_timer_is_live", in: LivenessInput{Ready: ready, Limits: lim,
 			Holds: []Hold{{ID: "h1", Kind: HoldCI, FixTask: "f1", Reason: redMain}}, CITimers: map[TaskID]bool{"f1": true}},
 			want: []Skip{{Task: "a2", Kind: SkipHold, Class: ReasonSelf, Event: eventH1, Live: true,

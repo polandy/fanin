@@ -1,7 +1,6 @@
 package sched
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
@@ -262,28 +260,6 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 		model.AttrReason: string(reason)})
 }
 
-// mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for
-// a verdict that never merges.
-func mergeRule(p config.Project, task model.Task, v gate.Verdict) (auto bool, note string, ok bool) {
-	switch v {
-	case gate.GreenDocs:
-		return true, DocsAutoNote, true
-	case gate.GreenCode:
-		return false, GateCodeNote, true
-	case gate.NoCI:
-		return false, NoCINote, true
-	case gate.Green:
-		if cmp.Or(task.WorkerKind, p.WorkerKind) != intake.KindOpencode {
-			return true, AutoNote, true
-		}
-		if p.OCMerge == config.OCMergeManual {
-			return false, OCManualNote, true
-		}
-		return true, OCAutoNote, true
-	}
-	return false, "", false
-}
-
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
 // that timed out goes to the owner (SCENARIOS GH-9, GH-10, CF-1, CF-2).
 func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error {
@@ -323,6 +299,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
+	}
+	if parked, err := s.parkOnHold(ctx, p, cur, pr, res); parked || err != nil {
+		return err
 	}
 	name := prompt.NudgeFix
 	if res.Cause == gate.CauseConflict {
