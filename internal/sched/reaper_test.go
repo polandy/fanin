@@ -153,6 +153,35 @@ func TestReaper(t *testing.T) {
 		}
 	})
 
+	t.Run("SW-8_failed_removals_do_not_starve_a_later_due_resource", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		for i := range ReapPerPass + 1 {
+			r := model.Resource{Kind: model.ResourceWorktree, Locator: fmt.Sprintf("/srv/stuck-%d", i),
+				Project: projAlpha, TaskID: run.TaskID, RunID: run.ID}
+			if err := h.st.RegisterResource(t.Context(), r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.wt.setRemoveErr(errWorktree)
+		h.cancelled(run)
+		h.reapAfter(RunDirRetain)
+		h.reapPass()
+		open, err := h.st.OpenResources(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range open {
+			if r.Kind == model.ResourceRunDir {
+				t.Errorf("run dir %s still open behind %d failing worktrees", r.Locator, ReapPerPass+1)
+			}
+			if r.LastError == "" {
+				t.Errorf("%s %s never tried", r.Kind, r.Locator)
+			}
+		}
+	})
+
 	t.Run("SW-9_a_dirty_worktree_is_kept_and_reported_once", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
