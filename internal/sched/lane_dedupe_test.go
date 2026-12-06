@@ -2,10 +2,11 @@ package sched
 
 import (
 	"context"
-	"github.com/polandy/fanin/internal/config"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -195,6 +196,21 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		got := h.nudged(agent, 1)
 		if !strings.HasPrefix(got[0], DupNoteHeader) || !strings.Contains(got[0], "for races") {
 			t.Errorf("note to %s = %q, want %q and the duplicate's text", agent, got[0], DupNoteHeader)
+		}
+	})
+	t.Run("CH-38_a_note_the_worker_refuses_does_not_undo_the_duplicate", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.suspectFix("f1")
+		h.namingTask("a2", "Please also check "+dupFile+" for races.")
+		h.rt.promptErr = errors.New("herdr: pane gone")
+		h.start()
+		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
+		if _, err := h.expediteMatched("a2", false); err != nil {
+			t.Fatal(err)
+		}
+		h.quiet()
+		if got := h.task("a2").DuplicateOf; got != "f1" {
+			t.Errorf("a2 duplicate_of = %q, want f1 although the note failed", got)
 		}
 	})
 }
