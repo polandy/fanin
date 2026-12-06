@@ -368,3 +368,10 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   and the refusal is logged once. A reported or ended run's file is not read.
 - Source: concept D2, C-REPORT; worker-contract `result.json`. Test: `internal/resultwatch/feed_test.go`.
   Mark: CHANGES (C-REPORT).
+
+**AW-43**
+- Given: a worker `fanin_ask` of a run that ended or that a newer run of its task replaced (a resume landed between
+  the run's liveness check and the ask).
+- Then: the question is refused with `owner: run is no longer current`; no question, no `question_asked` and no
+  `needs_owner` state is written.
+- Source: owner addition 2026-12-06 (fanin-638). Test: `internal/owner/tool_test.go`. Mark: CHANGES (C-LOOP)
