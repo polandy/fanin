@@ -1371,6 +1371,7 @@ paths:
                 text: {type: string}
                 reason: {type: string, enum: [verify_red_outside_diff, needs_secret, needs_decision, env_broken]}
                 test: {type: string}
+                widen_paths: {type: array, items: {type: string}, maxItems: 20}
       responses:
         '200':
           description: ok

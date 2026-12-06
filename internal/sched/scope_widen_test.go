@@ -428,6 +428,45 @@ func TestScopePushRefused(t *testing.T) {
 		r.checkRefused("a1", plainFiles, scope.RefusedGuard)
 	})
 
+	t.Run("SC-9_the_owner's_widen_nudges_the_worker_to_push_again", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		run := r.pushRefused(plainFiles)
+		answer(t, svc, "a1", r.checkRefused("a1", plainFiles, scope.RefusedGuard), "1")
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.taskIn("a1", model.TaskRunning))
+		if d := cmp.Diff(append(slices.Clone(widenBase), plainFiles...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-9_the_owner's_leave_as_is_goes_to_the_stuck_question", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		run := r.pushRefused(plainFiles)
+		answer(t, svc, "a1", r.checkRefused("a1", plainFiles, scope.RefusedGuard), "2")
+		r.until(func() bool { return len(r.events("a1", model.EventQuestionAsked)) == 2 })
+		r.drained()
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("nudges %q, want none", got)
+		}
+		if d := cmp.Diff(widenBase, r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-9_without_the_owner_service_a_refusal_still_reaches_the_owner", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.pushRefused(plainFiles)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.drained()
+		if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+			t.Errorf("scope_widened %q, want none", got)
+		}
+	})
+
 	cases := []struct {
 		name string
 		cfg  config.Config

@@ -198,7 +198,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
-  A worker's own scope question and a `blocked` report on a red scope take the same rule.
+  A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
+  files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
+  push again.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
@@ -591,9 +593,10 @@ A daemon that cannot be reached, or a refused call, is a tool error that names t
 `fanin worker-mcp` serves the worker tools over stdio. fanind sets `FANIN_URL`, `FANIN_RUN_ID` and `FANIN_RUN_TOKEN`
 for each run; without them the command refuses to start and names the missing variable.
 
-- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason` or `test`): the run's result.
-  `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report names
-  `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`. Texts are
+- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
+  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report
+  names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
+  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
@@ -648,8 +651,9 @@ The same settings enforce the worker rules instead of only asking for them. Befo
 project's `verify` steps in the worktree and denies the push, with the failing tail, unless they pass; a head that
 passed once is not verified again. For a task with `allowed_paths` the same hook, and `fanin_verify`, first check the
 branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
-counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision`, and
-you widen the scope with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
+counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
+the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
+get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain

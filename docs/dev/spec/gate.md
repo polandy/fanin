@@ -165,13 +165,15 @@ stays at most `scope.MaxPaths`. Otherwise it returns the first rule that failed 
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
 `fanind`), counts the files and records one decision with `decided_by: fanind`.
 
-It runs at three entries:
+It runs at four entries:
 
 - The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
   outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
 - A worker's scope question (`question_asked` of kind `scope`): a pass answers it `Widen allowed_paths` by fanind.
 - A `blocked` report while the files of the PR the task holds leave the scope: a pass nudges the worker on with
   `nudge-scope-widened`, in place of the stuck question.
+- A `blocked` report whose `widen_paths` name files outside the scope (a push the verify scope step refused, with or
+  without a PR): those files go to `sched.widenOrAsk` first, a pass nudges the worker on as above (SC-9).
 
 A refusal raises one scope question (`sched.ScopeAskText`) with the files as `widen_paths` and the rule in the text;
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
