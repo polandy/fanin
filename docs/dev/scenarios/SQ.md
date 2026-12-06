@@ -108,3 +108,9 @@
   with its seq; the gaps stay and nothing renumbers.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`, `internal/store/budgetcheck_test.go`.
   Mark: CHANGES (new).
+
+**SQ-21**
+- The reads the scheduler repeats every step (`ProjectTasks`, `OpenTasks`, `ArmedTimers`, `DueTimers`, `Holds`,
+  `AllHolds`, `OpenQuestions`, `Leases`, and the `Tx` forms) walk an index in their `ORDER BY` order: none of their
+  query plans sorts in a temp B-tree.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/ordered_reads_test.go`. Mark: CHANGES (new).
