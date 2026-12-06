@@ -29,12 +29,19 @@ type fakeHygiene struct {
 	heads []forge.PR
 	rep   hygiene.Report
 	err   error
+	// errs answer the first calls in turn, before err.
+	errs []error
 }
 
 func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)
+	if len(f.errs) > 0 {
+		err := f.errs[0]
+		f.errs = f.errs[1:]
+		return f.rep, err
+	}
 	return f.rep, f.err
 }
 

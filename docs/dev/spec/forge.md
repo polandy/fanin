@@ -14,6 +14,7 @@ with `net/http` (see Gitea below).
 |---|---|
 | `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
 | `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
+| `AddedFiles(repo, n)` | the same list with `select(.status == "added")`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
 | `EnableAutoMerge(req)` | `gh pr merge n --repo R --squash --auto --subject S --body B --match-head-commit SHA` |
@@ -53,9 +54,23 @@ without a readable post time (the review time). `Files` rejects an empty path li
 
 `gh` exits 1 for every failure, so the client sorts by stderr: transport failures (`error connecting to`,
 `dial tcp`, `i/o timeout`, `HTTP 502/503/504`, …) wrap `forge.ErrNetwork`; `HTTP 404`, `Could not resolve to a`,
-`no pull requests found` and `Reference does not exist` wrap `forge.ErrNotFound`; anything else is a plain error
+`no pull requests found` and `Reference does not exist` wrap `forge.ErrNotFound`; a primary or secondary rate limit
+(`API rate limit`, `secondary rate limit`, `HTTP 429`, checked before the 403 of auth) is a `*forge.RateLimitedError`
+wrapping `forge.ErrRateLimited` (GH-34); anything else is a plain error
 that points at `gh auth status`. A request fanin must not send (a merge without head SHA, a PR without a head) is
 `forge.ErrInvalidRequest` before `gh` runs. A shutdown returns the context error.
+
+## Rate limits (SCENARIOS GH-34 to GH-37)
+
+A rate limit is never an auth failure and never a question for the owner. The error carries the reset:
+`retry-after`, else `x-ratelimit-reset`, else `forge.RateLimitDefaultWait` (1 min), cut to `forge.RateLimitMaxWait`
+(15 min). The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client
+returns the rate limit without starting `gh`. The scheduler defers a gate step that fails this way (head read, PR
+hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
+is read again at the reset on the injected clock, counting no try. `Snapshot.forge_limits` lists the waiting
+accounts for `fanin status` and `fanin overview`. With `WithBudgetWatch` (set by fanind) the client logs
+`forge: API budget low` for `core` or `graphql` below `forge.BudgetLowThreshold` remaining points, read from the
+free `gh api rate_limit` at most once per `forge.BudgetCheckInterval`.
 
 ## Squash merge (SCENARIOS MG-6)
 
@@ -90,6 +105,7 @@ credentials, query or fragment and an empty token are refused.
 |---|---|
 | `PR(repo, n)` | `GET repos/R/pulls/n`, then `GET repos/R/commits/SHA/status` (paged) |
 | `Files(repo, n)` | `GET repos/R/pulls/n/files` (paged) |
+| `AddedFiles(repo, n)` | the same list, files whose `status` is `added` (CH-30) |
 | `ListOpen(repo)` | `GET repos/R/pulls?state=open` (paged) |
 | `Open(req)` | `POST repos/R/pulls {head, base, title, body}` |
 | `EnableAutoMerge(req)` | `POST repos/R/pulls/n/merge {do: squash, …, head_commit_id, merge_when_checks_succeed: true, delete_branch_after_merge: true}` |

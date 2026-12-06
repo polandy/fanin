@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 )
 
 // Kind is the forge software; Gitea and Forgejo share KindGitea.
@@ -55,6 +56,25 @@ func NewResolver(forges map[string]Named, projects map[string]string) (*Resolver
 		}
 	}
 	return &Resolver{forges: forges, projects: projects}, nil
+}
+
+// RateLimit is a forge whose account waits out a rate limit.
+type RateLimit struct {
+	Forge string
+	Until time.Time
+}
+
+// RateLimits lists the forges whose clients wait out a rate limit, by forge name.
+func (r *Resolver) RateLimits() []RateLimit {
+	var out []RateLimit
+	for _, name := range slices.Sorted(maps.Keys(r.forges)) {
+		if rl, ok := r.forges[name].Client.(RateLimited); ok {
+			if until, limited := rl.RateLimitedUntil(); limited {
+				out = append(out, RateLimit{Forge: name, Until: until})
+			}
+		}
+	}
+	return out
 }
 
 // For returns the client and kind of project's forge.

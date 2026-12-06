@@ -50,6 +50,8 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
 				err = s.scopeOrGate(ctx, p, run, task, pr, next)
+			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+				err = derr
 			} else {
 				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
 			}

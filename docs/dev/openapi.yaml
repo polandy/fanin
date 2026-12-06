@@ -2081,6 +2081,17 @@ components:
         behind:
           type: boolean
           description: 'Behind is true when the running commit is not the newest merged one.'
+    ForgeLimit:
+      type: object
+      description: >-
+        ForgeLimit is a forge account that waits for its rate limit to lift.
+      required: [forge, until]
+      properties:
+        forge:
+          type: string
+        until:
+          type: string
+          format: date-time
     Drain:
       type: object
       description: >-
@@ -2672,7 +2683,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
       properties:
         version:
           type: string
@@ -2759,6 +2770,11 @@ components:
         drain:
           $ref: '#/components/schemas/Drain'
           description: 'Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-20, DP-6).'
+        forge_limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForgeLimit'
+          description: 'ForgeLimits are the forge accounts that wait out a rate limit, by forge name (SCENARIOS GH-36).'
         last_seq:
           type: integer
     SupersedeRequest:

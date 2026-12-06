@@ -15,6 +15,9 @@ import (
 // headUnreadable reads the head again after a doubling gate.RetryInterval while the error is transient, at most
 // gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-28).
 func (s *Scheduler) headUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
+	if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+		return derr
+	}
 	s.headReads[run.TaskID]++
 	if forge.Transient(err) && s.headReads[run.TaskID] < gate.MaxReadErrors {
 		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.headReads[run.TaskID] - 1))
@@ -50,6 +53,9 @@ func (s *Scheduler) fireHeadRetry(ctx context.Context, p config.Project, t store
 // filesUnreadable re-gates after a doubling gate.RetryInterval while the changed-files read fails transiently, at
 // most gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-29).
 func (s *Scheduler) filesUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
+	if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+		return derr
+	}
 	s.filesReads[run.TaskID]++
 	if forge.Transient(err) && s.filesReads[run.TaskID] < gate.MaxReadErrors {
 		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.filesReads[run.TaskID] - 1))

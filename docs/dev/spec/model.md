@@ -102,11 +102,11 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `MaxDialogOptions` = 9, its keys 1-9),
   and the index of the recommended option (`OwnerQuestion.Validate`; the API sends it counted from 1). Its `Kind` is `dialog`, `transcript`, `plan`
   or `stuck` (a stopped task, OA-13);
-  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `scope_widened` (a task's `allowed_paths` grew, SC-3), `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
+  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `clash_detected` (the PR of the task clashes with an earlier one; detail `<keep PR>/<yield PR>/<slot>`, CH-34), `scope_widened` (a task's `allowed_paths` grew, SC-3), `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the
-  reason as its detail, see [sched](sched.md#reconciliation-wd-8); a retried pre-go check or merge logs `merge_retried` (attrs `attempt` and `reason`: `pre_go_lease`, `merge_lease` or `store_error`, MG-22, RP-27); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
+  reason as its detail, see [sched](sched.md#reconciliation-wd-8); a retried pre-go check or merge logs `merge_retried` (attrs `attempt` and `reason`: `pre_go_lease`, `merge_lease` or `store_error`, MG-22, RP-27); a gate step deferred by a forge rate limit logs `forge_rate_limited` (GH-35); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
   `event_quarantined`, see [sched](sched.md#reactor). A pick the model made because the todo file did not parse logs
   `pick_fallback`, see [headless picker](headless-picker.md#todo-picker).
 

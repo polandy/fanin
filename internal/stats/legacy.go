@@ -15,7 +15,7 @@ var legacyNudgeKinds = map[string]model.NudgeKind{
 	"nudge-ci-fixed": model.NudgeKindCIFixed, "nudge-fix": model.NudgeKindFix,
 	"nudge-review": model.NudgeKindReview, "nudge-conflict": model.NudgeKindConflict,
 	"nudge-pushed": model.NudgeKindPushed, "nudge-late": model.NudgeKindLate,
-	"nudge-verify-red": model.NudgeKindVerifyRed, "compact": model.NudgeKindCompact,
+	"nudge-verify-red": model.NudgeKindVerifyRed, "nudge-clash": model.NudgeKindClash, "compact": model.NudgeKindCompact,
 	"diagnosis": model.NudgeKindDiagnosis,
 }
 

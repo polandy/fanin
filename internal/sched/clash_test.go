@@ -1,0 +1,260 @@
+package sched
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
+)
+
+const (
+	adrEarly = "docs/dev/adr/0007-early.md"
+	adrLater = "docs/dev/adr/0007-later.md"
+	adrBase  = "docs/dev/adr/0009-base.md"
+	sharedGo = "internal/x/shared.go"
+)
+
+// fakeClashes answers the added files per PR and the base files, records the statuses posted and counts the reads.
+type fakeClashes struct {
+	mu    sync.Mutex
+	added map[int][]string
+	base  []string
+	posts []clashPost
+	reads map[int]int
+}
+
+type clashPost struct {
+	pr    int
+	head  string
+	state forge.StatusState
+	desc  string
+}
+
+func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.reads == nil {
+		f.reads = map[int]int{}
+	}
+	f.reads[pr]++
+	return f.added[pr], nil
+}
+
+func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
+	return f.base, nil
+}
+
+func (f *fakeClashes) PostClash(_ context.Context, _ config.Project, pr int, head string, state forge.StatusState,
+	desc string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.posts = append(f.posts, clashPost{pr, head, state, desc})
+	return nil
+}
+
+func (f *fakeClashes) set(pr int, files ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.added[pr] = files
+}
+
+func (f *fakeClashes) readCount(pr int) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads[pr]
+}
+
+func (f *fakeClashes) statuses() []clashPost {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.posts)
+}
+
+// clashRig has two gating tasks a1 (PR 42) and a2 (PR 43); fc answers what each PR adds, empty until a test sets it.
+func clashRig(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
+	t.Helper()
+	r := newMergeRig(t, mergeConfig())
+	r.clashes = fc
+	r.start()
+	runs := r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+	r.quiet() // the background gate-time reads end before a test sets the clashing files
+	return r, runs
+}
+
+// lateRig has a2's PR 43 gated first; fc then answers the clashing files and a1 reports PR 42, so a1's gate finds a2
+// the later PR. a2's run is working again when working is set, else it stays reported.
+func lateRig(t *testing.T, fc *fakeClashes, working bool, files [2]string) (*mergeRig, model.Run, model.Run) {
+	t.Helper()
+	r := newMergeRig(t, mergeConfig())
+	r.clashes = fc
+	r.start()
+	first, second := r.startAnalysis("a1"), r.startAnalysis("a2")
+	r.report(second, model.Result{Kind: model.ResultDonePR, PR: prSecond})
+	r.until(r.hasEvent("a2", model.EventGateVerdict))
+	if working {
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunState(ctx, second.ID, model.RunWorking, "fixing"); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "a2", model.TaskRunning, "fixing"); err != nil {
+				return err
+			}
+			return armTimers(ctx, tx, r.cfg.Projects[0], "a2", r.clk.Now(), TimerStall, TimerTimeout)
+		})
+	}
+	fc.set(prNumber, files[0])
+	fc.set(prSecond, files[1])
+	r.report(first, model.Result{Kind: model.ResultDonePR, PR: prNumber})
+	return r, first, second
+}
+
+// handedOver waits for a2's second run and returns the prompt it started with.
+func (r *mergeRig) handedOver() string {
+	r.t.Helper()
+	r.until(func() bool {
+		r.rt.mu.Lock()
+		defer r.rt.mu.Unlock()
+		return slices.ContainsFunc(r.rt.specs, func(sp runtime.RunSpec) bool { return sp.RunID == RunID("a2", 2) })
+	})
+	r.rt.mu.Lock()
+	defer r.rt.mu.Unlock()
+	return r.rt.specs[len(r.rt.specs)-1].Prompt
+}
+
+func newFakeClashes(base ...string) *fakeClashes {
+	return &fakeClashes{added: map[int][]string{}, base: base}
+}
+
+// told reports whether agent got a prompt containing every part.
+func (h *harness) told(agent string, parts ...string) func() bool {
+	return func() bool {
+		return slices.ContainsFunc(h.rt.sent(agent), func(text string) bool {
+			return !slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(text, p) })
+		})
+	}
+}
+
+func TestClashNumber(t *testing.T) {
+	t.Run("CH-32 CH-35 the_later_PR_yields_and_its_live_worker_is_told_the_next_free_number", func(t *testing.T) {
+		fc := newFakeClashes(adrBase)
+		r, first, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
+		r.until(r.told(second.Worker.Agent, "#42", "a1", "0007", "0010"))
+		r.quiet()
+		if got := r.rt.sent(first.Worker.Agent); len(got) != 0 {
+			t.Errorf("the earlier task a1 got %q, want no note", got)
+		}
+		if got := r.events("a2", model.EventWorkerNudged); len(got) != 1 || got[0] != string(prompt.NudgeClash) {
+			t.Errorf("a2 nudges = %q, want one %s (CH-35)", got, prompt.NudgeClash)
+		}
+		if got := r.events("a1", model.EventClashDetected); len(got) != 0 {
+			t.Errorf("clash events of the keeping task a1 = %q, want none", got)
+		}
+	})
+
+	t.Run("CH-31_the_same_number_in_a_series_is_a_clash_for_different_names", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
+		r.until(r.told(second.Worker.Agent, "0007", adrLater))
+	})
+
+	t.Run("CH-30_a_path_both_add_is_a_clash_and_the_note_names_the_path", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _, second := lateRig(t, fc, true, [2]string{sharedGo, sharedGo})
+		r.until(r.told(second.Worker.Agent, "#42", sharedGo))
+	})
+
+	t.Run("CH-33_a_file_one_PR_only_modifies_is_no_clash", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, runs := clashRig(t, fc)
+		fc.set(prNumber, sharedGo, adrEarly)
+		r.armGateTimer("a2")
+		r.until(func() bool { return fc.readCount(prNumber) > 0 && fc.readCount(prSecond) > 0 })
+		r.quiet()
+		for _, run := range runs {
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+				t.Errorf("%s got %q, want no note", run.TaskID, got)
+			}
+			if got := r.events(run.TaskID, model.EventClashDetected); len(got) != 0 {
+				t.Errorf("%s clash events = %q, want none", run.TaskID, got)
+			}
+		}
+	})
+
+	t.Run("CH-34_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
+		r.until(r.told(second.Worker.Agent, "0008"))
+		before := fc.readCount(prNumber)
+		r.report(second, model.Result{Kind: model.ResultDonePR, PR: prSecond})
+		r.until(func() bool { return fc.readCount(prNumber) > before })
+		r.quiet()
+		if got := r.events("a2", model.EventClashDetected); len(got) != 1 {
+			t.Errorf("clash events = %q, want one for the pair and slot", got)
+		}
+		if got := r.rt.sent(second.Worker.Agent); len(got) != 1 {
+			t.Errorf("notes = %d, want one", len(got))
+		}
+	})
+}
+
+func TestClashFinishedRun(t *testing.T) {
+	t.Run("CH-36_a_finished_run_gets_the_note_in_the_next_runs_prompt", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _, _ := lateRig(t, fc, false, [2]string{adrEarly, adrLater})
+		got := r.handedOver()
+		if !strings.Contains(got, "#42") || !strings.Contains(got, "0008") {
+			t.Errorf("next run prompt = %q, want the clash note naming #42 and 0008", got)
+		}
+		if got := r.events("a2", model.EventClashDetected); len(got) != 1 {
+			t.Errorf("clash events = %q, want one", got)
+		}
+	})
+}
+
+func TestClashMergeBackstop(t *testing.T) {
+	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _ := clashRig(t, fc)
+		fc.set(prNumber, adrEarly)
+		fc.set(prSecond, adrLater)
+		r.goMerge("a2")
+		got := r.handedOver()
+		if !strings.Contains(got, "#42") || !strings.Contains(got, "0007") {
+			t.Errorf("next run prompt = %q, want the clash note", got)
+		}
+		var failed clashPost
+		for _, p := range fc.statuses() {
+			if p.state == forge.StatusFailure {
+				failed = p
+			}
+		}
+		if failed.pr != prSecond || failed.head == "" || !strings.Contains(failed.desc, "#42") {
+			t.Errorf("clash status = %+v, want a failure on #43 naming #42", failed)
+		}
+		if slices.Contains(r.log.all(), merged43) {
+			t.Errorf("merge log = %v, want no merge of #43", r.log.all())
+		}
+	})
+
+	t.Run("CH-37_without_a_clash_the_status_is_success_and_the_PR_merges", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, _ := clashRig(t, fc)
+		r.goMerge("a2")
+		r.until(r.taskIn("a2", model.TaskDone))
+		got := fc.statuses()
+		if len(got) == 0 || got[len(got)-1].state != forge.StatusSuccess || got[len(got)-1].pr != prSecond {
+			t.Errorf("clash statuses = %+v, want a success on #43", got)
+		}
+		if !slices.Contains(r.log.all(), merged43) {
+			t.Errorf("merge log = %v, want the merge of #43", r.log.all())
+		}
+	})
+}
