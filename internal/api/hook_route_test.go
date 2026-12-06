@@ -21,9 +21,12 @@ func TestHookRoute(t *testing.T) {
 		if err != nil || ans.Block {
 			t.Fatalf("Hook = %+v, %v; want no block", ans, err)
 		}
-		got := e.reported(t)
-		if len(got) != 1 || got[0].Type != model.EventProgress || got[0].Detail != model.ProgressHook {
-			t.Errorf("events = %+v, want one hook heartbeat", got)
+		if got := e.reported(t); len(got) != 0 {
+			t.Errorf("events = %+v, want none; the heartbeat is telemetry (OB-15)", got)
+		}
+		rows, err := e.st.TaskTelemetry(ctx, "t1")
+		if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHookProgress {
+			t.Errorf("telemetry = %+v, %v; want one hook heartbeat", rows, err)
 		}
 	})
 

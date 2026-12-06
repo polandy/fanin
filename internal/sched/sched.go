@@ -153,6 +153,8 @@ type Scheduler struct {
 	retryAt time.Time
 	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
 	reconcileAt time.Time
+	// retentionAt is when the next telemetry retention pass runs; zero runs it at the first step (SCENARIOS OB-17).
+	retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
@@ -353,16 +355,12 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err != nil {
 		s.fail(ctx, err)
 	}
+	s.pruneTelemetry(ctx)
 }
 
 // fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
 func (s *Scheduler) fail(ctx context.Context, err error) {
 	s.failWith(ctx, s.d.Log, err)
-}
-
-// failRun holds the project of the run whose step failed (SCENARIOS FP-12).
-func (s *Scheduler) failRun(ctx context.Context, project string, run model.Run, err error) {
-	s.holdProject(ctx, project, s.logFor(project, run.TaskID, run.ID), err)
 }
 
 func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {

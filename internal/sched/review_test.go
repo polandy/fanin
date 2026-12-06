@@ -311,7 +311,10 @@ func TestFaninReviewNotSettled(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(func() bool { return strings.Contains(r.logs.String(), ReviewWaits) })
+		r.until(func() bool { return len(r.events("a1", model.EventReviewFailed)) == 1 }) // stored with the watch deadline
+		if !strings.Contains(r.logs.String(), ReviewWaits) {
+			t.Errorf("log lacks %q:\n%s", ReviewWaits, r.logs.String())
+		}
 		if n := r.failures()(); n != 0 {
 			t.Errorf("failed reviews = %d, want none counted", n)
 		}
