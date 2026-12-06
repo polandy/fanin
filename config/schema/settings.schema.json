@@ -160,6 +160,7 @@
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
             "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-44, GH-48)", "type": "boolean", "default": true},
+            "owner_paths_file": {"description": "repo-relative file, read from the base branch, listing the globs whose change needs the owner's go; a change to the file itself needs it too (QL-16)", "type": "string", "minLength": 1, "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"},
             "gitea": {
               "type": "object",
               "additionalProperties": false,

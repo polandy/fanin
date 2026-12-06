@@ -26,6 +26,11 @@ func (c *ciTap) PR(ctx context.Context, repo string, n int) (forge.PR, error) {
 	return pr, err
 }
 
+// File forwards the repo file read, so the gate still reads the owner-path list (QL-16).
+func (c *ciTap) File(ctx context.Context, repo, ref, p string) ([]byte, error) {
+	return readFile(ctx, c.Reader, repo, ref, p)
+}
+
 // Patches forwards the diff read, so the guard still sees a forge that offers diffs.
 func (c *ciTap) Patches(ctx context.Context, repo string, n int) ([]forge.FilePatch, error) {
 	p, ok := c.Reader.(forge.Patches)

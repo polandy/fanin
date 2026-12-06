@@ -189,7 +189,9 @@ type Target struct {
 	// Mirror, when set, judges a Gitea PR by the project's CI mirror run on its head instead of the forge's
 	// checks (SCENARIOS GT-11).
 	Mirror Mirror
-	// GuardGo says the owner gave the go for this PR, so a loosening guarded diff no longer holds it.
+	// OwnerPathsFile is the repo file on Base listing the paths whose change needs the owner's go (QL-16).
+	OwnerPathsFile string
+	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
 	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-46).
 	ReviewParallel bool
@@ -198,10 +200,22 @@ type Target struct {
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	res, err := read(ctx, r, t)
-	if err != nil || !res.Verdict.IsGreen() || len(t.GuardPaths) == 0 || t.GuardGo {
+	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
 	}
-	return guard(ctx, r, t, res)
+	files, err := r.Files(ctx, t.Repo, t.Number)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
+	}
+	if t.OwnerPathsFile != "" {
+		if res, err = ownerPaths(ctx, r, t, files, res); err != nil || !res.Verdict.IsGreen() {
+			return res, err
+		}
+	}
+	if len(t.GuardPaths) == 0 {
+		return res, nil
+	}
+	return guard(ctx, r, t, files, res)
 }
 
 func read(ctx context.Context, r Reader, t Target) (Result, error) {
