@@ -129,6 +129,6 @@ func decisionDTO(d model.Decision) wire.Decision {
 		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description, FreeText: o.FreeText})
 	}
 	return wire.Decision{ID: d.ID, TaskID: string(d.TaskID), RunID: string(d.RunID), Project: d.Project,
-		Question: d.Question, Options: opts, Chosen: d.Chosen + 1, Why: d.Why, Important: d.Important, State: string(d.State), Text: d.Text,
-		FollowUp: string(d.FollowUp), DecidedAt: d.DecidedAt, ResolvedAt: d.ResolvedAt}
+		Question: d.Question, Options: opts, Chosen: d.Chosen + 1, Why: d.Why, Important: d.Important, DecidedBy: d.DecidedBy, State: string(d.State),
+		Text: d.Text, FollowUp: string(d.FollowUp), DecidedAt: d.DecidedAt, ResolvedAt: d.ResolvedAt}
 }

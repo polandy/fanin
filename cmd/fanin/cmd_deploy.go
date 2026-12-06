@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/deploy"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -101,6 +102,15 @@ func notRestartSafe(snap wire.Snapshot) []string {
 // inFlight names the daemon-owned activities in flight, one reason each: the leased ones and the verify runs.
 func inFlight(snap wire.Snapshot) []string {
 	return deploy.Texts(deploy.InFlight(phases(snap)))
+}
+
+// limitLines renders one line per forge account that waits out a rate limit.
+func limitLines(limits []wire.ForgeLimit) []string {
+	var out []string
+	for _, l := range limits {
+		out = append(out, fmt.Sprintf("forge %s rate limited until %s", l.Forge, l.Until.UTC().Format(forge.RateLimitClockFormat)))
+	}
+	return out
 }
 
 // deployLine renders the running commit next to the merged one; "" when the daemon keeps no record.

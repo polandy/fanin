@@ -112,6 +112,7 @@ type Config struct {
 	Models    Models  // Models holds the aliases of the ledger's model names.
 	Prices    []Price // Prices are the dated list prices; none means no USD-eq.
 	Stats     Stats   // Stats are the targets and the regression rule of the stats API.
+	Metrics   Metrics // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.
@@ -236,6 +237,8 @@ type Project struct {
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
 	// (SCENARIOS WD-13); zero turns the watchdog off.
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
+	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
+	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
 	AutoAnswer      bool     `yaml:"auto_answer"`
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`

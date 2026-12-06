@@ -46,6 +46,9 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 		return fmt.Errorf("status: read the snapshot from %s: %w", g.DaemonURL, err)
 	}
 	out.Println("fanind " + snap.Version + " (" + snap.Commit + ")")
+	for _, l := range limitLines(snap.ForgeLimits) {
+		out.Println(l)
+	}
 	if l := deployLine(snap.Deploy); l != "" {
 		out.Println(l)
 	}

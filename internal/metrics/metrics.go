@@ -69,6 +69,17 @@ func Handler(src Source, log *slog.Logger, opts ...Option) http.Handler {
 	})
 }
 
+// Gate serves h while enabled answers true and a 404 otherwise, so a switched-off endpoint looks absent.
+func Gate(enabled func() bool, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !enabled() {
+			http.NotFound(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 // Write renders every metric to w.
 func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) error {
 	var o options
@@ -155,6 +166,9 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	}
 	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
+	if o.facts != nil {
+		return writeFacts(ctx, w, o.facts, o)
+	}
 	return nil
 }
 

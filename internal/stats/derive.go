@@ -111,18 +111,49 @@ func (f *TaskFacts) countQuestion(c model.QuestionClass) {
 // answer closes the open question the answer belongs to: the oldest of its class, or the oldest when the answer
 // names none, and books the wait of a real one.
 func (f *TaskFacts) answer(ev model.Event, open []openQuestion) []openQuestion {
-	class := model.QuestionClass(ev.Attrs[model.AttrKind])
-	if class == "" {
+	if model.QuestionClass(ev.Attrs[model.AttrKind]) == "" {
 		f.Legacy = true
 	}
+	rest, wait, _ := closeQuestion(ev, open)
+	f.OwnerWaitSeconds += int64(wait / time.Second)
+	return rest
+}
+
+// closeQuestion removes the open question ev answers and returns the rest; wait is the time a real one waited.
+func closeQuestion(ev model.Event, open []openQuestion) (rest []openQuestion, wait time.Duration, real bool) {
+	class := model.QuestionClass(ev.Attrs[model.AttrKind])
 	i := slices.IndexFunc(open, func(q openQuestion) bool { return class == "" || q.class == class })
 	if i < 0 {
-		return open
+		return open, 0, false
 	}
 	if open[i].class == model.QuestionReal {
-		f.OwnerWaitSeconds += int64(ev.At.Sub(open[i].at) / time.Second)
+		wait, real = ev.At.Sub(open[i].at), true
 	}
-	return slices.Delete(open, i, i+1)
+	return slices.Delete(open, i, i+1), wait, real
+}
+
+// QuestionWaits returns the wait of each answered real question among the question events of one task, in
+// sequence order.
+func QuestionWaits(events []model.Event) []time.Duration {
+	var open []openQuestion
+	var waits []time.Duration
+	for _, ev := range events {
+		switch ev.Type {
+		case model.EventQuestionAsked:
+			class := model.QuestionClass(ev.Attrs[model.AttrKind])
+			if class == "" {
+				class = legacyQuestionClass(ev)
+			}
+			open = append(open, openQuestion{ev.At, class})
+		case model.EventQuestionAnswered:
+			var wait time.Duration
+			var real bool
+			if open, wait, real = closeQuestion(ev, open); real {
+				waits = append(waits, wait)
+			}
+		}
+	}
+	return waits
 }
 
 func (f *TaskFacts) setOutcome(state model.TaskState, stateAt, mergedAt time.Time) {

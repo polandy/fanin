@@ -282,3 +282,48 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   with an owner question and one `breaker_opened` `paused: <checks>`; the question is never auto-answered. A red with
   other failed checks takes the normal nudge path.
 - Source: owner addition 2026-12-06. Test: `internal/sched/breaker_test.go`. Mark: CHANGES.
+
+**GH-34**
+- Given: `gh` answers a GitHub call with a primary limit (`API rate limit exceeded` or `already exceeded`, HTTP
+  403/429 with `x-ratelimit-remaining: 0`) or a secondary limit (`secondary rate limit`, `retry-after`).
+- Then: the client's error wraps `forge.ErrRateLimited` (never `forge.ErrAuth`, even on an HTTP 403) and carries the
+  reset: `retry-after`, else `x-ratelimit-reset`, else `forge.RateLimitDefaultWait`, never beyond
+  `forge.RateLimitMaxWait`. The `gh auth status` hint stays on auth errors only.
+- Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+
+**GH-35**
+- Given: a gate step (the head read, PR hygiene, the changed-files read) fails with `forge.ErrRateLimited`.
+- Then: the task keeps its state and no owner question opens. A `forge_rate_limited` event names the wait ("forge
+  rate limited until HH:MM UTC"), and the head is read again through the injected clock at the reset
+  (`head_retry` timer). The wait counts no read toward `gate.MaxReadErrors`. An auth failure still asks the owner.
+- Source: owner addition 2026-12-06 (#619). Test: `internal/sched/rate_limit_test.go`. Mark: CHANGES.
+
+**GH-36**
+- Given: one forge account hit a rate limit.
+- Then: its client keeps one shared backoff: every later `gh` call of the account fails with the same rate limit
+  without running `gh`, until the reset, so no task keeps hitting the limit. `fanin status` and `fanin overview`
+  print `forge <name> rate limited until HH:MM UTC` while it lasts (snapshot `forge_limits`).
+- Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`,
+  `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
+
+**GH-37**
+- Given: fanind runs with GitHub forges.
+- Then: after a successful `gh` call, at most once per `forge.BudgetCheckInterval`, the client reads `gh api
+  rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
+  for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
+- Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+
+**GH-38**
+- Given: a CI log that ends in a go test timeout (`panic: test timed out after 10m0s`) with the hung tests listed
+  under `running tests:`.
+- Then: the digest of the step has kind `timeout` and names the hung tests with their durations, qualified by the
+  package of the following `FAIL<TAB><pkg>` line; its excerpt is the panic line and the `running tests:` block, not
+  the end of the goroutine dump. The rendered digest opens with one headline (the limit, the hung tests, the hint that
+  goroutines parked in `t.Parallel()` only wait). A log cut to `forge.FailLogMax` keeps the timeout block in front of
+  its tail. The automatic ci-hold fix task reads the failed run of the red base head and carries the rendered digest
+  in its prompt and the test names (at most 3) in its title after the `fix red CI on <base>: <checks>` prefix; an unreadable log still
+  creates the task and its prompt says so. The suspect-test fix task carries the digest of the log that named the
+  test. `Digest.Cause().Key()` is one stable string of checks, kind and sorted tests, the same for any log order.
+- Source: owner addition 2026-12-06 (four fix runs chased a test parked in `t.Parallel()`). Test:
+  `internal/digest/digest_test.go`, `internal/forge/github/workflows_test.go`, `internal/sched/ci_hold_digest_test.go`.
+  Mark: CHANGES (GH-21).

@@ -1,0 +1,319 @@
+package sched
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
+)
+
+const (
+	// ScopeAskText is the scope question fanind raises when its rule refuses a widening: project, task, the
+	// files and the failed rule (SCENARIOS SC-5).
+	ScopeAskText = "%s %s: fanin/scope is red on %s, which fanind does not add itself: %s. Widen allowed_paths?"
+	// widenWhyGate says why fanind widened at the gate: the PR.
+	widenWhyGate = "fanin/scope red on #%d"
+	// widenWhyBlocked says why fanind widened on a blocked report: the PR.
+	widenWhyBlocked = "blocked report with fanin/scope red on #%d"
+	// widenWhyAsk says why fanind widened on a worker's scope question: the run.
+	widenWhyAsk = "scope question of run %s"
+	// scopeFilesDetail leads the owner note on PR files fanind could not read.
+	scopeFilesDetail = "files not read for %s: "
+	// widenAskDetail is the task_state detail of a task waiting on a refused widening.
+	widenAskDetail = "scope question: "
+)
+
+// widenEntry is where a red scope reached fanind; it says what follows a widening.
+type widenEntry int
+
+const (
+	// entryGate is a red fanin/scope found before the gate; the repost goes on with the gate.
+	entryGate widenEntry = iota
+	// entryBlocked is a blocked report while fanin/scope is red; the worker is nudged on.
+	entryBlocked
+)
+
+// scopeOptions are the options of a scope question fanind raises.
+func scopeOptions() []model.Option {
+	return []model.Option{
+		{Label: model.ScopeWiden, Description: "add the files to allowed_paths, post fanin/scope again and go on"},
+		{Label: model.ScopeLeave, Description: "change nothing"},
+	}
+}
+
+// autoWiden runs owner.AutoWidenTx for files of run's task with the project's settings; q is the scope question
+// the widening answers, if any.
+func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
+	q *model.OwnerQuestion) (scope.Refusal, error) {
+	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
+		Question: q}
+	if p.Quality != nil {
+		w.GuardPaths = p.Quality.GuardPaths
+	}
+	var refusal scope.Refusal
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		refusal, err = owner.AutoWidenTx(ctx, tx, w)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
+	}
+	return refusal, nil
+}
+
+// widenOrAsk widens the scope of run's task by files when the rule lets fanind, else raises one scope question
+// with the files and the failed rule (SCENARIOS SC-4, SC-5, SC-8).
+func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, why string,
+	entry widenEntry) error {
+	refusal, err := s.autoWiden(ctx, p, run, files, why, nil)
+	if err != nil {
+		return err
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if refusal == "" {
+		log.InfoContext(ctx, "sched: fanind widened the scope", "paths", files, "why", why)
+		if entry == entryBlocked {
+			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(files, ", "))
+		}
+		return nil
+	}
+	text := fmt.Sprintf(ScopeAskText, p.Name, run.TaskID, strings.Join(files, ", "), refusal)
+	if s.d.Owner == nil {
+		return s.askOwner(ctx, p, run, text)
+	}
+	timers, err := s.taskTimers(ctx, run.TaskID)
+	if err != nil {
+		return err
+	}
+	q := model.OwnerQuestion{ID: rand.Text(), TaskID: run.TaskID, RunID: run.ID, Project: p.Name,
+		Kind: model.QuestionScope, Question: text, Options: scopeOptions(), WidenPaths: files}
+	_, err = s.d.Owner.AskWith(ctx, q, func(ctx context.Context, tx *store.Tx) error {
+		task, err := tx.Task(ctx, run.TaskID)
+		if err != nil {
+			return err
+		}
+		if err := task.State.CanTransition(model.TaskNeedsOwner); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskNeedsOwner, widenAskDetail+string(refusal)); err != nil {
+			return err
+		}
+		return disarm(ctx, tx, timers)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: ask the owner to widen the scope of %s: %w", run.TaskID, err)
+	}
+	log.InfoContext(ctx, "sched: scope question raised", "paths", files, "rule", refusal)
+	return nil
+}
+
+// nudgeOn sets a reported run working again, arms its timers and nudges it with name and hint.
+func (s *Scheduler) nudgeOn(ctx context.Context, p config.Project, run model.Run, name prompt.Name,
+	hint string) error {
+	now := s.d.Clock.Now()
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(name)); err != nil {
+			return err
+		}
+		return armTimers(ctx, tx, p, run.TaskID, now, TimerStall, TimerTimeout)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: set run %s working again: %w", run.ID, err)
+	}
+	run.State = model.RunWorking
+	return s.nudgeWith(ctx, p, run, name, prompt.Vars{Hint: hint}, nil, nil)
+}
+
+// scopeAsked lets fanind answer a worker's open scope question itself when the rule passes; a refusal leaves it
+// to the owner (SCENARIOS SC-8).
+func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.Event) error {
+	q, err := s.d.Store.OpenTaskQuestion(ctx, ev.TaskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("sched: read the open question of %s: %w", ev.TaskID, err)
+	}
+	if q.Kind != model.QuestionScope || q.RunID == "" || q.RunID != ev.RunID {
+		return nil
+	}
+	run, err := s.d.Store.Run(ctx, q.RunID)
+	if err != nil {
+		return fmt.Errorf("sched: read run %s: %w", q.RunID, err)
+	}
+	if run.State.Terminal() {
+		return nil
+	}
+	refusal, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q)
+	if err != nil {
+		return err
+	}
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
+		"paths", q.WidenPaths, "rule", refusal)
+	return nil
+}
+
+// scopeAnswered goes on after an owner's answer to fanind's scope question on a reported run: leave as is gates
+// the PR with fanin/scope red, a widening of a blocked run nudges it on (SCENARIOS SC-6).
+func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev model.Event) error {
+	if ev.RunID == "" {
+		return nil
+	}
+	qs, err := s.d.Store.TaskQuestions(ctx, ev.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the questions of %s: %w", ev.TaskID, err)
+	}
+	var q *model.OwnerQuestion
+	for i := len(qs) - 1; i >= 0; i-- {
+		if qs[i].Answer != "" && qs[i].RunID == ev.RunID {
+			q = &qs[i]
+			break
+		}
+	}
+	if q == nil || q.Kind != model.QuestionScope || q.AnsweredBy != model.AnsweredByOwner {
+		return nil
+	}
+	task, err := s.d.Store.Task(ctx, ev.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
+	}
+	run, err := s.d.Store.Run(ctx, q.RunID)
+	if err != nil {
+		return fmt.Errorf("sched: read run %s: %w", q.RunID, err)
+	}
+	if task.State != model.TaskRunning || run.State != model.RunReported || run.Result == nil {
+		return nil
+	}
+	widen := q.Answer == model.ScopeWiden
+	switch {
+	case run.Result.Kind == model.ResultBlocked && widen:
+		return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(q.WidenPaths, ", "))
+	case run.Result.Kind == model.ResultBlocked:
+		return s.blockAnalysis(ctx, p, run, run.Result.Text)
+	case run.Result.Kind == model.ResultDonePR && !widen:
+		return s.gateScopeRed(ctx, p, run, run.Result.PR)
+	}
+	return nil
+}
+
+// gateScopeRed reads the head of PR pr in the background and gates it with fanin/scope red, so the worker gets
+// the red check (SCENARIOS SC-6).
+func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	if s.d.Gates == nil {
+		return s.startGate(ctx, p, run, pr, nil)
+	}
+	ref := "#" + strconv.Itoa(pr)
+	r, target, err := s.d.Gates.For(ctx, p, pr)
+	if err != nil {
+		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		head, err := r.PR(ctx, target.Repo, target.Number)
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+				return
+			}
+			if err == nil {
+				err = s.startGate(ctx, p, run, pr, withScope(head, forge.StatusFailure, s.d.Clock.Now()))
+			} else {
+				err = s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+			}
+			if err != nil {
+				s.fail(ctx, fmt.Errorf("sched: gate %s of %s with the scope left as is: %w", ref, run.TaskID, err))
+			}
+		})
+	})
+	return nil
+}
+
+// scopeBlocked reads the files of the task's PR in the background when a blocked report may stem from a red
+// fanin/scope; files outside the scope go to widenOrAsk instead of the stuck question. It reports whether it
+// took the report (SCENARIOS SC-8).
+func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	res model.Result) (bool, error) {
+	if s.d.Gates == nil || s.d.Scopes == nil || len(task.AllowedPaths) == 0 {
+		return false, nil
+	}
+	pr, err := s.heldPR(ctx, task)
+	if err != nil || pr == 0 {
+		return false, err
+	}
+	ref := "#" + strconv.Itoa(pr)
+	r, target, err := s.d.Gates.For(ctx, p, pr)
+	if err != nil {
+		return true, s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths)
+		s.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+				return
+			}
+			switch {
+			case err != nil:
+				err = s.askOwner(ctx, p, run, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
+			case len(outside) > 0:
+				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyBlocked, pr), entryBlocked)
+			default:
+				err = s.blockAnalysis(ctx, p, run, res.Text)
+			}
+			if err != nil {
+				s.fail(ctx, fmt.Errorf("sched: weigh the blocked report of %s against %s: %w", run.TaskID, ref, err))
+			}
+		})
+	})
+	return true, nil
+}
+
+// heldPR is the PR the task holds: the newest run that reported one, else the task's own; 0 is none
+// (SCENARIOS SC-7).
+func (s *Scheduler) heldPR(ctx context.Context, task model.Task) (int, error) {
+	runs, err := s.d.Store.Runs(ctx, task.ID)
+	if err != nil {
+		return 0, fmt.Errorf("sched: read the runs of %s: %w", task.ID, err)
+	}
+	for i := len(runs) - 1; i >= 0; i-- {
+		if r := runs[i].Result; r != nil && r.PR > 0 {
+			return r.PR, nil
+		}
+	}
+	if held, ok := model.HeldPR(task, runs); ok && held.PR > 0 {
+		return held.PR, nil
+	}
+	return 0, nil
+}
+
+// prFilesOutside reads the files of target with r and returns those outside allowed.
+func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, allowed []string) ([]string, error) {
+	files, err := r.Files(ctx, target.Repo, target.Number)
+	if err != nil {
+		return nil, err
+	}
+	return scope.Outside(allowed, files), nil
+}
+
+// latestRun reads the newest run of task id.
+func (s *Scheduler) latestRun(ctx context.Context, id model.TaskID) (model.Run, error) {
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return model.Run{}, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	if len(runs) == 0 {
+		return model.Run{}, fmt.Errorf("sched: task %s has no run: %w", id, store.ErrNotFound)
+	}
+	return runs[len(runs)-1], nil
+}

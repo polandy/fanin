@@ -79,6 +79,11 @@ type FailLogs interface {
 	FailedLog(ctx context.Context, p config.Project, pr int) (string, error)
 }
 
+// BaseFailLogs is what a FailLogs may also offer: the failed log of a commit, such as the red head of the base branch.
+type BaseFailLogs interface {
+	FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error)
+}
+
 // ReviewTexts reads the text of the latest review comment of PR pr of a project, whole, Blockers first.
 type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
