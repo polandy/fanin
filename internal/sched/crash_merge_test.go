@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
@@ -173,4 +175,18 @@ func TestRetryReconciles(t *testing.T) {
 		}
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 	})
+}
+
+// see SCENARIOS RP-13
+func TestMergeSettledIgnoresRunningHook(t *testing.T) {
+	r := newMergeRig(t, mergeConfig())
+	r.start()
+	r.ready("a1", prNumber)
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: hook.RunningReason(prNumber)})
+		return err
+	})
+	if r.mergeSettled("a1")() {
+		t.Fatal("a running post-merge hook's hold settled a1, want it to wait for the hook's end")
+	}
 }
