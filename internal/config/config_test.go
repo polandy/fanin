@@ -217,7 +217,7 @@ func TestLoad(t *testing.T) {
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), RequiredWait: Duration(15 * time.Minute), MaxWaits: 12,
 			MaxWatchFailures: 6}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
-		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt}, beta.Gate); diff != "" {
+		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
 		if beta.ReviewKind != ReviewKindClaude {

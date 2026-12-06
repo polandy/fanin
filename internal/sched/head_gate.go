@@ -214,6 +214,9 @@ func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.
 			waits = append(waits, t)
 		}
 	}
+	if err := s.endReviews(ctx, p, run.TaskID, head.HeadSHA); err != nil {
+		return err
+	}
 	prev := s.heads.gated[run.TaskID]
 	s.heads.gated[run.TaskID] = head.HeadSHA
 	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -241,6 +244,11 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 	if sha != "" && sha == s.heads.gated[id] {
 		task, err := s.d.Store.Task(ctx, id)
 		if err != nil || task.State == model.TaskGating {
+			return err
+		}
+	}
+	if sha != "" {
+		if err := s.endReviews(ctx, p, id, sha); err != nil {
 			return err
 		}
 	}

@@ -482,9 +482,17 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
   conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
   the owner like PH-4. A head that is not behind is reviewed at once.
-- The run checks on its own read that the PR still has that head and that no check on it is pending (OC-13). If
+- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-39): a
+  gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
+  and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
+  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-41), a red check and blockers of one head one
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-34), cancels the running review: its lease ends,
+  its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
+  GH-40, GH-42). No new review of the task starts until that result is back; then a gating task gets a
+  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-43).
+- The run checks on its own read that the PR still has that head (OC-13). If
   not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
-  `gate.WatchInterval`; the gate reads the head again and the review starts once its checks are green.
+  `gate.WatchInterval`; the gate reads the head again and reviews the head it finds.
 - Every run ends with one log line and one event, both with the PR and the head (OC-14): `review_posted`
   (`sched: fanin review posted`), `review_timed_out` (a `headless.ErrTimeout`: `ReviewTimedOut`) or
   `review_failed` (`ReviewFailed`, or `ReviewWaits` when not settled); the last counted attempt logs

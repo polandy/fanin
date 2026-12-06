@@ -158,6 +158,7 @@
               }
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-39, GH-43)", "type": "boolean", "default": true},
             "gitea": {
               "type": "object",
               "additionalProperties": false,

@@ -233,6 +233,9 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
+			if err == nil && !step.Final && tap.ok {
+				err = s.reviewEarly(ctx, p, run, target, tap.pr)
+			}
 			if err == nil && again && !step.Final {
 				err = s.gateTurn(ctx, p, run, pr)
 			}

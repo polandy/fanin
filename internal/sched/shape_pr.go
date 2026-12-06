@@ -380,6 +380,9 @@ func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Ru
 // backToWork moves the run to working and its task to running with the loop state and arms the stall and timeout
 // timers again.
 func (s *Scheduler) backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error {
+	if err := s.endReviews(ctx, p, run.TaskID, ""); err != nil {
+		return err
+	}
 	now := s.d.Clock.Now()
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {

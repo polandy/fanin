@@ -59,7 +59,7 @@ var (
 	ErrUnreadable = errors.New("review: unreadable review")
 	// ErrNoComment is a run that posted or edited no comment on the PR.
 	ErrNoComment = errors.New("review: no review comment")
-	// ErrNotSettled is a head that moved since the gate read it or whose checks are not all done; no review runs.
+	// ErrNotSettled is a head that moved since the gate read it; no review runs.
 	ErrNotSettled = errors.New("review: the head's checks are not settled")
 	// ErrSudoPassword is a run that stopped at a sudo password prompt.
 	ErrSudoPassword = errors.New("review: the run asked for a sudo password")

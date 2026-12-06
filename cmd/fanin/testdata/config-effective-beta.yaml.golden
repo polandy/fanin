@@ -55,6 +55,7 @@ settings:
       poll_interval: 1m0s # default
       noci_after_polls: 5 # default
       max_polls: 20 # projects/beta.yaml:10
+    review_parallel: true # default
   oc_merge: manual # projects/beta.yaml:6
   loop: bash # default
   stop_requires_base: overlap # default

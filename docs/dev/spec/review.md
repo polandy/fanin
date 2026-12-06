@@ -30,9 +30,9 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 
 1. Read the PR. It must be open (`forge.ErrNotOpen`), its head a hex SHA and its head branch a name git cannot
    read as a flag; otherwise `review.ErrUnreadable` and git never runs. The head must be the one the gate read
-   (`Request.Head`), no check on it but `fanin/review` pending, and at least one besides `fanin/scope` (OC-13);
-   otherwise `review.ErrNotSettled` (a moved head, a pending check, no CI) and git never runs. The gate starts a
-   review only on all checks green; a failed check that lands meanwhile stays evidence (OC-9).
+   (`Request.Head`, OC-13); otherwise `review.ErrNotSettled` and git never runs. The run waits for no check
+   (OC-39): when it starts against CI is the scheduler's order, `gate.review_parallel` (in parallel by default,
+   after green CI with `false`). A failed check that lands meanwhile stays evidence (OC-9).
 2. With `review_skip_paths` set, read the PR's files (`forge.Files`); when every file matches, post the skip
    below and stop. Then read the PR's comments as the baseline.
 3. `git -C <dir> fetch -q origin <branch>`, then check for a base merge (see below); a carried review ends here.
