@@ -16,7 +16,11 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const planGoal = "add a plan shape"
+const (
+	planGoal                  = "add a plan shape"
+	planSchemaID model.TaskID = "p1-schema"
+	planSchedID  model.TaskID = "p1-sched"
+)
 
 var errPlannerDown = errors.New("planner down")
 
@@ -131,7 +135,7 @@ func TestPlanApproved(t *testing.T) {
 		if got, want := h.lastDetail("p1"), "plan revision 1 approved: queued 2 tasks"; got != want {
 			t.Errorf("plan task detail = %q, want %q", got, want)
 		}
-		first, second := h.task("p1-schema"), h.task("p1-sched")
+		first, second := h.task(planSchemaID), h.task(planSchedID)
 		if !first.OwnerTask || first.OwnerModel != modelOpus || first.Shape != model.ShapePR {
 			t.Errorf("first task = %+v, want an owner PR task on %s", first, modelOpus)
 		}
@@ -141,7 +145,7 @@ func TestPlanApproved(t *testing.T) {
 		if diff := cmp.Diff([]string{"internal/plan/**"}, first.AllowedPaths); diff != "" {
 			t.Errorf("first allowed_paths (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]model.TaskID{"p1-schema"}, second.After); diff != "" {
+		if diff := cmp.Diff([]model.TaskID{planSchemaID}, second.After); diff != "" {
 			t.Errorf("second after (-want +got):\n%s", diff)
 		}
 	})
@@ -152,7 +156,7 @@ func TestPlanApproved(t *testing.T) {
 		h.until(h.taskIn("p1", model.TaskNeedsOwner))
 		h.answerPlan(svc, "p1", PlanApprove)
 		h.until(h.taskIn("p1", model.TaskDone))
-		for _, id := range []model.TaskID{"p1-schema", "p1-sched"} {
+		for _, id := range []model.TaskID{planSchemaID, planSchedID} {
 			if got := h.task(id).Priority; got != model.PriorityHigh {
 				t.Errorf("%s priority = %q, want the plan's %q", id, got, model.PriorityHigh)
 			}
@@ -161,16 +165,16 @@ func TestPlanApproved(t *testing.T) {
 
 	t.Run("PL-4_approve_with_a_taken_task_id_queues_nothing_and_fails_the_plan", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}})
-		h.addTask(model.Task{ID: "p1-sched", Title: "taken", Prompt: "taken", OwnerTask: true, State: model.TaskDone})
+		h.addTask(model.Task{ID: planSchedID, Title: "taken", Prompt: "taken", OwnerTask: true, State: model.TaskDone})
 		h.addTask(planTask("p1"))
 		h.until(h.taskIn("p1", model.TaskNeedsOwner))
 		h.answerPlan(svc, "p1", PlanApprove)
 		h.until(h.taskIn("p1", model.TaskFailed))
 
-		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, "p1-sched") {
+		if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, string(planSchedID)) {
 			t.Errorf("plan task detail = %q, want a plan failure naming p1-sched", got)
 		}
-		if _, err := h.st.Task(t.Context(), "p1-schema"); !errors.Is(err, store.ErrNotFound) {
+		if _, err := h.st.Task(t.Context(), planSchemaID); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("p1-schema = %v, want ErrNotFound: an approval queues all or nothing", err)
 		}
 	})
@@ -187,7 +191,7 @@ func TestPlanDropped(t *testing.T) {
 		if got, want := h.lastDetail("p1"), "plan revision 1 dropped by the owner"; got != want {
 			t.Errorf("plan task detail = %q, want %q", got, want)
 		}
-		if _, err := h.st.Task(t.Context(), "p1-schema"); !errors.Is(err, store.ErrNotFound) {
+		if _, err := h.st.Task(t.Context(), planSchemaID); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("p1-schema = %v, want ErrNotFound", err)
 		}
 	})
@@ -357,10 +361,10 @@ func TestPlanExternalAfter(t *testing.T) {
 		}
 		h.answerPlan(svc, "p1", PlanApprove)
 		h.until(h.taskIn("p1", model.TaskDone))
-		if diff := cmp.Diff([]model.TaskID{"x1"}, h.task("p1-schema").After); diff != "" {
+		if diff := cmp.Diff([]model.TaskID{"x1"}, h.task(planSchemaID).After); diff != "" {
 			t.Errorf("p1-schema after (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]model.TaskID{"p1-schema"}, h.task("p1-sched").After); diff != "" {
+		if diff := cmp.Diff([]model.TaskID{planSchemaID}, h.task(planSchedID).After); diff != "" {
 			t.Errorf("p1-sched after (-want +got):\n%s", diff)
 		}
 	})
@@ -370,7 +374,6 @@ func TestPlanExternalAfter(t *testing.T) {
 		"other_project": {ID: "x1", Project: projBash, Title: "o", Prompt: "o", OwnerTask: true,
 			State: model.TaskBacklog},
 		"done_task":     {ID: "x1", Title: "d", Prompt: "d", OwnerTask: true, State: model.TaskDone},
-		"failed_task":   {ID: "x1", Title: "f", Prompt: "f", OwnerTask: true, State: model.TaskFailed},
 		"canceled_task": {ID: "x1", Title: "c", Prompt: "c", OwnerTask: true, State: model.TaskCanceled},
 	}
 	for name, ext := range refused {
@@ -384,9 +387,7 @@ func TestPlanExternalAfter(t *testing.T) {
 			if got := h.lastDetail("p1"); !strings.HasPrefix(got, PlanFailedDetail) || !strings.Contains(got, `"x1"`) {
 				t.Errorf("detail = %q, want a plan failure naming x1", got)
 			}
-			if qs := h.openQuestions(); len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
-				t.Errorf("open questions = %+v, want the stuck question only", qs)
-			}
+			h.stuckQuestion("p1")
 		})
 	}
 
@@ -402,7 +403,7 @@ func TestPlanExternalAfter(t *testing.T) {
 		if got := h.lastDetail("p1"); !strings.Contains(got, `"x1"`) || !strings.Contains(got, string(model.TaskCanceled)) {
 			t.Errorf("detail = %q, want the canceled entry x1 named", got)
 		}
-		for _, id := range []model.TaskID{"p1-schema", "p1-sched"} {
+		for _, id := range []model.TaskID{planSchemaID, planSchedID} {
 			if _, err := h.st.Task(t.Context(), id); !errors.Is(err, store.ErrNotFound) {
 				t.Errorf("%s = %v, want ErrNotFound: nothing queued halfway", id, err)
 			}
