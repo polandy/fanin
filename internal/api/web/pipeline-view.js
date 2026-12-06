@@ -43,6 +43,14 @@ export function prsText(info, withParked) {
   const parked = withParked && info.parked_prs > 0 ? ' · ' + info.parked_prs + ' parked' : '';
   return 'PRs ' + (info.active_prs || 0) + '/' + info.max_active_prs + parked;
 }
+// milestoneChip is the project's open milestone, "m3 active 4/7", or null when it has none (SCENARIOS MS-14).
+export function milestoneChip(project, cls) {
+  const m = (snap.milestones || []).find((x) => x.project === project && x.state !== 'planned');
+  if (!m) return null;
+  const eta = m.forecast_days > 0 ? ', about ' + Math.ceil(m.forecast_days) + ' days left' : '';
+  return el('span', { class: cls + ' milestone ' + m.state, title: m.title + ': ' + m.goal + eta },
+    m.id.slice(project.length + 1) + ' ' + m.state + ' ' + m.done + '/' + m.total);
+}
 export const prsFull = (info) => !!info.max_active_prs && (info.active_prs || 0) >= info.max_active_prs;
 const PRS_FULL_TITLE = 'PR limit reached: queued tasks wait until a PR merges';
 
@@ -123,6 +131,8 @@ function pipeLaneHead(lane) {
     const full = prsFull(info);
     chips.push(el('span', { class: 'chip prs' + (full ? ' full' : ''), title: full ? PRS_FULL_TITLE : 'open PRs of the limit' }, prsText(info, true)));
   }
+  const ms = milestoneChip(lane.project, 'chip');
+  if (ms) chips.push(ms);
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {

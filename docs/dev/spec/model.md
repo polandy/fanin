@@ -120,5 +120,6 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
 ## Backlog state
 
 `backlog` is a task state for an idea that is not a task yet (SCENARIOS CH-13..CH-16). It is filed by `task add --backlog`,
+enters from `queued` only when a task moves into a planned milestone (SCENARIOS MS-4),
 leaves only to `queued` (promote, a state change with its detail) or `canceled` (drop, `task_cancelled`), is never picked by the scheduler, has stage `backlog` and
 no attention or waiting reason, and is listed apart in `board[].backlog`, `fanin status` and `fanin overview`.

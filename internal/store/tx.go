@@ -107,10 +107,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if task.State == "" {
 		task.State = model.TaskQueued
 	}
-	if _, err := model.ParseShape(string(task.Shape)); err != nil {
-		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
-	}
-	if _, err := model.ParseTaskState(string(task.State)); err != nil {
+	if err := checkTaskEnums(task); err != nil {
 		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
 	}
 	task.Priority = cmp.Or(task.Priority, model.PriorityNormal)
@@ -132,12 +129,12 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
 		allowed_paths, branch, pr, priority, labels, upgrade, chosen_model, model_rule, fix_lane,
-		superseded_by, fix_lane_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END)`,
+		superseded_by, fix_lane_seq, milestone, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?)`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
 		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
 		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule, boolToDB(task.FixLane),
-		string(task.SupersededBy), boolToDB(task.FixLane)); err != nil {
+		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size)); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{

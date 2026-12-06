@@ -91,8 +91,11 @@ type Task struct {
 	Labels    []string `json:"labels,omitempty"`
 	Upgrade   bool     `json:"upgrade,omitempty"`
 	// FixLane marks a task of the fix lane (SCENARIOS CH-8).
-	FixLane bool   `json:"fix_lane,omitempty"`
-	Worker  string `json:"worker,omitempty"`
+	FixLane bool `json:"fix_lane,omitempty"`
+	// Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).
+	Milestone string `json:"milestone,omitempty"`
+	Size      string `json:"size,omitempty"`
+	Worker    string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
@@ -269,6 +272,8 @@ type Snapshot struct {
 	ProjectInfo []ProjectInfo `json:"project_info"`
 	// Leases are the daemon-owned activities in flight: reviews, gate reads, hooks, picker and plan runs (DP-6).
 	Leases []Lease `json:"leases"`
+	// Milestones are the planned and open milestones of every project with their progress (SCENARIOS MS-14).
+	Milestones []Milestone `json:"milestones"`
 	// Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-20, DP-6).
 	Drain   Drain `json:"drain"`
 	LastSeq int64 `json:"last_seq"`

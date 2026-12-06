@@ -72,8 +72,8 @@ const (
 	DefaultStallSlices       = 3
 	DefaultBGShellWindow     = 20 * time.Minute
 	DefaultMaxBGWaits        = 50
-	DefaultResumeEnters      = 2
-	DefaultResumeGrace       = 120 * time.Second
+	DefaultUnsentEnters      = 2
+	DefaultSubmitGrace       = 120 * time.Second
 )
 
 // Config holds the adapter's limits; DefaultConfig gives the scenario values.
@@ -94,8 +94,9 @@ type Config struct {
 	StallSlices   int
 	BGShellWindow time.Duration
 	MaxBGWaits    int
-	ResumeEnters  int
-	ResumeGrace   time.Duration
+	// UnsentEnters Enters follow each fanin text left in the input box; SubmitGrace waits for work after one.
+	UnsentEnters int
+	SubmitGrace  time.Duration
 }
 
 // DefaultConfig returns the limits of docs/dev/spec/runtime-hc.md, Limits.
@@ -114,8 +115,8 @@ func DefaultConfig() Config {
 		StallSlices:       DefaultStallSlices,
 		BGShellWindow:     DefaultBGShellWindow,
 		MaxBGWaits:        DefaultMaxBGWaits,
-		ResumeEnters:      DefaultResumeEnters,
-		ResumeGrace:       DefaultResumeGrace,
+		UnsentEnters:      DefaultUnsentEnters,
+		SubmitGrace:       DefaultSubmitGrace,
 	}
 }
 
@@ -127,15 +128,17 @@ type Runtime struct {
 	logger   *slog.Logger
 	cfg      Config
 	mu       sync.Mutex
-	// prompted is when fanin last sent each terminal input, keyed by address.
+	// prompted is when fanin last sent each terminal input, keyed by address; inputs counts those inputs.
 	prompted map[string]time.Time
+	inputs   map[string]int
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
 
 // New returns an hc runtime.
 func New(runner runtime.Runner, streamer runtime.Streamer, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
-	return &Runtime{runner: runner, streamer: streamer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}}
+	return &Runtime{runner: runner, streamer: streamer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{},
+		inputs: map[string]int{}}
 }
 
 // hc runs one hc command and returns its stdout.
@@ -187,6 +190,14 @@ func (r *Runtime) notePrompt(h runtime.RunHandle) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.prompted[h.Pane] = r.clock.Now()
+	r.inputs[h.Pane]++
+}
+
+// inputCount is how many inputs fanin has sent h's terminal.
+func (r *Runtime) inputCount(h runtime.RunHandle) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inputs[h.Pane]
 }
 
 // forget drops h's terminal from the prompt record once it is removed.
@@ -194,6 +205,7 @@ func (r *Runtime) forget(h runtime.RunHandle) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.prompted, h.Pane)
+	delete(r.inputs, h.Pane)
 }
 
 // promptedSince reports whether fanin sent h's terminal input at or after t.

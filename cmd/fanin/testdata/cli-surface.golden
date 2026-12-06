@@ -11,6 +11,7 @@ commands:
   go
   hold
   mcp
+  milestone
   overview
   pause
   report
@@ -39,6 +40,14 @@ cmd_decision.go runDecisionOverturn: --text string
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_milestone.go runMilestoneAdd: --goal string
+cmd_milestone.go runMilestoneAdd: --project string
+cmd_milestone.go runMilestoneAdd: --title string
+cmd_milestone.go runMilestoneList: --project string
+cmd_milestone.go runMilestoneOne: --reason string
+cmd_milestone.go runTaskMilestone: --milestone string
+cmd_milestone.go runTaskMilestone: --none bool
+cmd_milestone.go runTaskMilestone: --size string
 cmd_report.go runReport: --branch string
 cmd_report.go runReport: --dir string
 cmd_report.go runReport: --issue int
@@ -54,11 +63,13 @@ cmd_task.go runTaskAdd: --analyze string
 cmd_task.go runTaskAdd: --branch string
 cmd_task.go runTaskAdd: --fix-for string
 cmd_task.go runTaskAdd: --label value
+cmd_task.go runTaskAdd: --milestone string
 cmd_task.go runTaskAdd: --model string
 cmd_task.go runTaskAdd: --plan string
 cmd_task.go runTaskAdd: --pr int
 cmd_task.go runTaskAdd: --priority string
 cmd_task.go runTaskAdd: --replaces string
+cmd_task.go runTaskAdd: --size string
 cmd_task.go runTaskAdd: --task string
 cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string

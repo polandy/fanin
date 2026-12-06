@@ -1,5 +1,5 @@
 import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
-import { foldSet, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
+import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { el, newestQuestion, render, snap } from './app.js';
@@ -154,7 +154,7 @@ function phoneCard(project, ctx) {
   const head = el('button', { class: 'mproj-h', type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
     if (phoneOpen.has(project)) phoneOpen.delete(project); else phoneOpen.add(project);
     render();
-  } }, el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, project), marks, el('span', { class: 'grow' }),
+  } }, el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, project), marks, milestoneChip(project, 'slotlbl'), el('span', { class: 'grow' }),
     slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;

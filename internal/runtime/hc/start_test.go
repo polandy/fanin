@@ -99,7 +99,7 @@ func TestStartReady(t *testing.T) {
 		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: emptyBox})
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":2}`})
 		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: typedBox})
-		f.runner.Expect(enterArgv, testutil.Reply{Stdout: `{"status":"working","turn":2}`})
+		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
 		done := f.startAsync(spec)
 		s := f.ready(t)
 		s.lines <- snapshot(1, "live", root("idle"))

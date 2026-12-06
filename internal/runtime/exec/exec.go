@@ -40,7 +40,7 @@ func (r Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error
 	if log == nil {
 		log = slog.Default()
 	}
-	return runtime.Timed(process{secrets: r.Secrets}, clk, log).Run(ctx, cmd)
+	return runtime.SerialiseGit(runtime.Timed(process{secrets: r.Secrets}, clk, log)).Run(ctx, cmd)
 }
 
 type process struct{ secrets []string }

@@ -60,6 +60,7 @@ var projectClasses = map[string]Class{
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "budgets": ClassLive,
 	"merge": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
+	"milestones": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,

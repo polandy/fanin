@@ -280,8 +280,18 @@ type Project struct {
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
 	Permissions Permissions `yaml:"permissions"`
+	// Milestones turns on the project's increments; nil means the project has none (SCENARIOS MS-1).
+	Milestones *Milestones `yaml:"milestones,omitempty"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
+}
+
+// Milestones is a project's milestones block.
+type Milestones struct {
+	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
+	Acceptance string `yaml:"acceptance"`
+	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
+	Release string `yaml:"release,omitempty"`
 }
 
 // Permissions are a project's rules for the permission prompts of its workers.

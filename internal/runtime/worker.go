@@ -129,10 +129,12 @@ const (
 // StallReason says why a run looks stalled.
 type StallReason string
 
-// The stall reasons (see SCENARIOS AW-4, AW-5).
+// The stall reasons (see SCENARIOS AW-4, AW-5, AW-8).
 const (
 	StallQuiet   StallReason = "quiet"
 	StallBGShell StallReason = "bg-shell"
+	// StallUnsentInput is fanin's text still in the input box after UnsentEnters Enters.
+	StallUnsentInput StallReason = "unsent-input"
 )
 
 // DialogUnreadable is the dialog text when the pane shows no readable question.

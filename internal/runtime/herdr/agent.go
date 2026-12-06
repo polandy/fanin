@@ -120,6 +120,14 @@ func (r *Runtime) notePrompt(h runtime.RunHandle) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.prompted[promptKey(h)] = r.clock.Now()
+	r.inputs[promptKey(h)]++
+}
+
+// inputCount is how many inputs fanin has sent h's agent.
+func (r *Runtime) inputCount(h runtime.RunHandle) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.inputs[promptKey(h)]
 }
 
 // promptedSince reports whether fanin sent h's agent input at or after t.
