@@ -45,6 +45,54 @@ func TestMilestoneStore(t *testing.T) {
 			t.Errorf("unknown milestone err = %v; want ErrNotFound", err)
 		}
 	})
+	t.Run("MS-1_reads_inside_a_transaction_match_the_store", func(t *testing.T) {
+		s, _ := newStore(t)
+		createMilestone(t, s, project, "search")
+		createTasks(t, s, "t1")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskMilestone(ctx, "t1", msOne); err != nil {
+				return err
+			}
+			m, err := tx.Milestone(ctx, msOne)
+			if err != nil || m.Title != "search" {
+				t.Errorf("Tx.Milestone = %+v, %v; want search", m, err)
+			}
+			tasks, err := tx.MilestoneTasks(ctx, msOne)
+			if err != nil || len(tasks) != 1 || tasks[0].ID != "t1" {
+				t.Errorf("Tx.MilestoneTasks = %+v, %v; want t1", tasks, err)
+			}
+			return nil
+		})
+	})
+	t.Run("MS-1_a_corrupt_state_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		createMilestone(t, s, project, "search")
+		if _, err := s.db.ExecContext(ctx, `UPDATE milestones SET state = 'nap'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Milestones(ctx, project); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("Milestones err = %v; want ErrCorrupt", err)
+		}
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, _, err := tx.OpenMilestone(ctx, project)
+			return err
+		})
+		if !errors.Is(err, ErrCorrupt) {
+			t.Errorf("OpenMilestone err = %v; want ErrCorrupt", err)
+		}
+	})
+	t.Run("MS-1_an_unreadable_store_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Milestones(ctx, project); err == nil {
+			t.Error("Milestones on a closed store = nil, want an error")
+		}
+		if _, err := s.MilestoneTasks(ctx, msOne); err == nil {
+			t.Error("MilestoneTasks on a closed store = nil, want an error")
+		}
+	})
 	t.Run("MS-1_create_without_a_title_is_invalid", func(t *testing.T) {
 		s, _ := newStore(t)
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
