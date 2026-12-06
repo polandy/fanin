@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/plan"
@@ -351,7 +352,7 @@ func extPlan(ext string) plan.Plan {
 func TestPlanExternalAfter(t *testing.T) {
 	open := model.Task{ID: "x1", Title: "open", Prompt: "open", OwnerTask: true, State: model.TaskBacklog}
 
-	t.Run("PL-6_approve_queues_the_edge_on_an_open_existing_task", func(t *testing.T) {
+	t.Run("PL-7_approve_queues_the_edge_on_an_open_existing_task", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
 		h.addTask(open)
 		h.addTask(planTask("p1"))
@@ -377,7 +378,7 @@ func TestPlanExternalAfter(t *testing.T) {
 		"canceled_task": {ID: "x1", Title: "c", Prompt: "c", OwnerTask: true, State: model.TaskCanceled},
 	}
 	for name, ext := range refused {
-		t.Run("PL-6_"+name+"_fails_the_plan_naming_the_entry", func(t *testing.T) {
+		t.Run("PL-7_"+name+"_fails_the_plan_naming_the_entry", func(t *testing.T) {
 			h, _ := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
 			if ext.ID != "" {
 				h.addTask(ext)
@@ -391,7 +392,7 @@ func TestPlanExternalAfter(t *testing.T) {
 		})
 	}
 
-	t.Run("PL-6_approve_after_the_external_task_was_canceled_refuses_and_queues_nothing", func(t *testing.T) {
+	t.Run("PL-7_approve_after_the_external_task_was_canceled_refuses_and_queues_nothing", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
 		h.addTask(open)
 		h.addTask(planTask("p1"))
@@ -407,6 +408,103 @@ func TestPlanExternalAfter(t *testing.T) {
 			if _, err := h.st.Task(t.Context(), id); !errors.Is(err, store.ErrNotFound) {
 				t.Errorf("%s = %v, want ErrNotFound: nothing queued halfway", id, err)
 			}
+		}
+	})
+}
+
+var errPlanTerminated = errors.New("plan run exited with code 143")
+
+// see SCENARIOS PL-6
+func TestPlanStopRequeues(t *testing.T) {
+	stopRun := func(h *harness, pl *fakePlanner) {
+		pl.err = errPlanTerminated
+		pl.during = func() { h.drainSw.Stop() }
+	}
+
+	t.Run("PL-6_a_stop_during_a_plan_run_requeues_the_task_and_asks_nothing", func(t *testing.T) {
+		pl := &fakePlanner{}
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.withOwner()
+		h.planner = pl
+		stopRun(h, pl)
+		h.start()
+		h.addTask(planTask("p1"))
+		if err := h.loopEnded(); err != nil {
+			t.Fatalf("Run after the stop = %v, want nil", err)
+		}
+
+		if got := h.task("p1").State; got != model.TaskQueued {
+			t.Errorf("state = %s, want queued", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+		evs := h.events("p1", model.EventPlanRequeued)
+		if len(evs) != 1 || !strings.Contains(evs[0], "revision 1") {
+			t.Errorf("plan_requeued events = %q, want one naming revision 1", evs)
+		}
+	})
+
+	t.Run("PL-6_a_stop_during_a_revision_run_keeps_the_owner_answer_for_the_next_run", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		svc := h.withOwner()
+		h.planner = pl
+		h.start()
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		stopRun(h, pl)
+		h.answerPlan(svc, "p1", "merge the two steps")
+		if err := h.loopEnded(); err != nil {
+			t.Fatalf("Run after the stop = %v, want nil", err)
+		}
+
+		if got := h.task("p1").State; got != model.TaskQueued {
+			t.Errorf("state = %s, want queued", got)
+		}
+		if qs := h.openQuestions(); len(qs) != 0 {
+			t.Errorf("open questions = %+v, want none", qs)
+		}
+		if latest, err := h.st.LatestPlan(t.Context(), "p1"); err != nil || latest.Revision != 1 {
+			t.Errorf("latest plan = %+v, %v; want revision 1 kept", latest, err)
+		}
+		if evs := h.events("p1", model.EventPlanRequeued); len(evs) != 1 || !strings.Contains(evs[0], "revision 2") {
+			t.Errorf("plan_requeued events = %q, want one naming revision 2", evs)
+		}
+	})
+
+	t.Run("PL-6_a_plain_failure_without_a_stop_still_fails_the_task", func(t *testing.T) {
+		h, _ := planHarness(t, &fakePlanner{err: errPlanTerminated})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		if evs := h.events("p1", model.EventPlanRequeued); len(evs) != 0 {
+			t.Errorf("plan_requeued events = %q, want none", evs)
+		}
+	})
+
+	t.Run("PL-6_a_refused_requeue_write_fails_the_task_as_before", func(t *testing.T) {
+		pl := &fakePlanner{}
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.withOwner()
+		h.planner = pl
+		stopRun(h, pl)
+		h.sql(`CREATE TRIGGER fault_requeue BEFORE INSERT ON events WHEN NEW.type = 'plan_requeued'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		h.start()
+		h.addTask(planTask("p1"))
+		if err := h.loopEnded(); err != nil {
+			t.Fatalf("Run after the stop = %v, want nil", err)
+		}
+
+		if got := h.task("p1").State; got != model.TaskFailed {
+			t.Errorf("state = %s, want failed", got)
+		}
+		if !h.logged("cannot requeue")() {
+			t.Errorf("log = %q, want the requeue failure", h.logs.String())
 		}
 	})
 }

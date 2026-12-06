@@ -28,7 +28,7 @@ The planner's answer is the last fenced ` ```json ` block of its output. It is v
 | `tasks[].allowed_paths` | at most 20, each passing `scope.Validate` (SC-1); empty means no scope |
 | `tasks[].checks` | 1 to 10 commands or acceptance points |
 | `tasks[].model` | optional; checked against the worker kind's models |
-| `tasks[].after` | keys of earlier tasks of the plan, or IDs of existing open tasks of the project (PL-6) |
+| `tasks[].after` | keys of earlier tasks of the plan, or IDs of existing open tasks of the project (PL-7) |
 
 Unknown keys, no block, junk, a broken rule, a failed run or a timeout are `plan.ErrBadPlan`, never a plan: the
 plan task ends `failed` with `plan failed: <cause>` and the owner gets a note. The same happens when a plan task
@@ -69,7 +69,7 @@ answer is not delivered to a worker; it is recorded and the task goes back to `q
   review verifies (see [worker contract](worker-contract.md)). An `after` ID of an existing task stays an ordinary
   `after` edge, like `task add --after`. If one task cannot be queued (its ID exists, say),
   nothing is queued and the plan task fails.
-- An existing task named in `after` (PL-6) must be of the plan task's project and not done, failed or canceled. The
+- An existing task named in `after` (PL-7) must be of the plan task's project and not done, failed or canceled. The
   plan is checked when it is made and again inside the approve transaction; a task that finished in between fails
   the plan naming the entry, and nothing is queued. The plan question lists each task's `waits on existing tasks`.
 - `drop` (option 2) ends the plan task `done` with `plan revision <n> dropped by the owner` and queues nothing.

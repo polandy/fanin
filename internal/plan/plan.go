@@ -125,7 +125,7 @@ func Parse(output string) (Plan, error) {
 }
 
 // Check applies the rules the schema cannot state: the mode's approaches, unique keys, After only on earlier keys
-// or on IDs of existing tasks (the caller checks those, SCENARIOS PL-6) and each task's scope (scope.Validate).
+// or on IDs of existing tasks (the caller checks those, SCENARIOS PL-7) and each task's scope (scope.Validate).
 func (p Plan) Check() error {
 	switch p.Mode {
 	case ModeOptions:

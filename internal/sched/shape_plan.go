@@ -34,6 +34,7 @@ const (
 	PlanDroppedDetail = "plan revision %d dropped by the owner"
 	planUsageWhat     = "plan"
 	planLeftDetail    = "plan task left queued during its plan run; plan dropped"
+	planRequeueDetail = "plan run for revision %d ended by fanind's stop (%v); task stays queued"
 )
 
 // ErrNoPlanner is a plan task on a scheduler without a planner or owner channel; it fails closed (SCENARIOS PL-2).
@@ -154,6 +155,9 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		s.fail(ctx, err)
 		return
 	}
+	if perr != nil && s.requeuePlan(ctx, p, id, rev, perr) {
+		return
+	}
 	if perr == nil {
 		_, perr = s.planRequests(p, task, res.Plan)
 	}
@@ -189,6 +193,30 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 	}
 }
 
+// requeuePlan records that a plan run ended because fanind stops and reports whether it did; the task is still
+// queued, so the next start runs revision rev again with the owner's answer. A refused write is logged and the
+// run fails the task as any other (SCENARIOS PL-7).
+func (s *Scheduler) requeuePlan(ctx context.Context, p config.Project, id model.TaskID, rev int, perr error) bool {
+	select {
+	case <-s.d.Drain.Stopping():
+	default:
+		return false
+	}
+	detail := fmt.Sprintf(planRequeueDetail, rev, perr)
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPlanRequeued, Project: p.Name, TaskID: id,
+			Detail: detail})
+		return err
+	})
+	log := s.logFor(p.Name, id, "")
+	if err != nil {
+		log.ErrorContext(ctx, "sched: cannot requeue a plan task after its stopped run", "err", err)
+		return false
+	}
+	log.InfoContext(ctx, "sched: "+detail)
+	return true
+}
+
 // planRequests turns the plan's tasks into owner tasks "<plan task>-<key>" of the plan task's project and worker
 // kind, each checked against the config (SCENARIOS PL-4).
 func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan) ([]intake.TaskRequest, error) {
@@ -214,7 +242,7 @@ func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan
 }
 
 // checkExternalAfter refuses a plan whose After names an existing task that is unknown, of another project or
-// finished (SCENARIOS PL-6); get reads a task, in the transaction on approve.
+// finished (SCENARIOS PL-7); get reads a task, in the transaction on approve.
 func checkExternalAfter(ctx context.Context, get func(context.Context, model.TaskID) (model.Task, error), project string,
 	pl plan.Plan) error {
 	for _, t := range pl.Tasks {
