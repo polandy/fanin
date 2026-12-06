@@ -343,6 +343,9 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .now-state.st-gating { color: var(--s-gating); } .now-state.st-watch { color: var(--warn); }
 .now-state.st-done { color: var(--s-ready); } .now-state.st-queued { color: var(--s-queued); }
 .now-empty { margin: 0; padding: 8px 2px; color: var(--muted); }
+.now-more { min-height: 44px; margin: 6px 0 0; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.now-more:focus-visible { outline: 2px solid var(--accent); }
+@media (max-width: 860px) { .now-more { display: block; width: 100%; } }
 .now-h { margin: 16px 0 6px; font-size: var(--fs-body); }
 .now > *, .now-sec, .now-list, .now-row, .now-row > button, .now-row > a, .now-row > .now-main { min-width: 0; max-width: 100%; }
 .now-list { grid-template-columns: minmax(0, 1fr); }
