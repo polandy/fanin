@@ -203,9 +203,10 @@ A restart opens the same file and reads:
 ## Retention
 
 The store keeps everything but telemetry. Tasks, runs, events, lifted holds, disarmed timers and answered
-questions are never deleted or rewritten: the event log is the audit trail that status, overview and the
-per-project Markdown log are rendered from. Rows are small, so one file holds years of history. Archiving or
-pruning them, if it is ever needed, is a separate decision with its own ADR and runs as an explicit owner command.
+questions are never deleted or rewritten, events only through `PruneEvents` below the stats watermark (SF-17): the
+event log is the audit trail that status, overview and the per-project Markdown log are rendered from. Rows are
+small, so one file holds years of history. Archiving or pruning them, if it is ever needed, is a separate decision
+with its own ADR and runs as an explicit owner command.
 
 Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
 attrs)` holds the high-frequency signals no decision reads from the event log: `heartbeat` (a `fanin_progress`
