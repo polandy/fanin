@@ -153,7 +153,7 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 
 **DP-15**
 - `deploy-self.sh deploy` runs `fanin drain --cancel` on any exit after a successful `fanin drain` other than a
-  successful restart (a ready timeout, a failed build or doctor, a failed record), so a failed deploy leaves fanind
+  successful restart (a ready timeout, a failed build, doctor or health check), so a failed deploy leaves fanind
   not draining. A failed cancel is printed with the fix (run `fanin drain --cancel` by hand) and the script exits
   with the original code. A failed drain arms no cancel. No event and no retry: DP-8 to DP-11 own those.
 - Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).

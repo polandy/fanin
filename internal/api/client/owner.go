@@ -30,6 +30,12 @@ func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/drain")
 }
 
+// DrainCancel calls POST /api/v1/drain/cancel: fanind starts new work again; a no-op when it does not drain
+// (SCENARIOS DP-13).
+func (c *Client) DrainCancel(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/drain/cancel")
+}
+
 // Reap calls POST /api/v1/reap: the scheduler runs one reaper pass now (SCENARIOS SW-16).
 func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/reap")
