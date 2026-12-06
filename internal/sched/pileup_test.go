@@ -489,3 +489,27 @@ func TestFixLane(t *testing.T) {
 		}
 	})
 }
+
+func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
+	t.Run("CH-8_a_resumed_fix_lane_task_in_gating_raises_no_parked_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'gating' WHERE id = 'f1'`)
+		stale := fix
+		stale.State = model.TaskPaused
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			if err := h.s.askFixPark(ctx, h.alpha(), stale); err != nil {
+				t.Errorf("askFixPark = %v", err)
+			}
+		})
+		if n := len(h.parkedQuestions()); n != 0 {
+			t.Errorf("parked questions = %d, want none for a task that is gating", n)
+		}
+		if got := h.events(fixID, model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("question_asked events = %v, want none for a task that is gating", got)
+		}
+	})
+}

@@ -68,16 +68,21 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 	}
 	for _, t := range tasks {
 		if t.FixLane && slices.Contains(fixParks, t.State) && !asked[t.ID] && !s.keptWaiting(ctx, t.ID, tasks) {
-			text, err := s.fixParkText(ctx, p, t)
-			if err != nil {
-				return err
-			}
-			if err := s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID)); err != nil {
+			if err := s.askFixPark(ctx, p, t); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// askFixPark asks the owner about the parked fix-lane task t.
+func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Task) error {
+	text, err := s.fixParkText(ctx, p, t)
+	if err != nil {
+		return err
+	}
+	return s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID))
 }
 
 // keptWaiting reports whether the owner's newest parked answer for task is Keep waiting and the task is unchanged

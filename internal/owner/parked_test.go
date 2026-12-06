@@ -54,3 +54,27 @@ func TestParkedAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestParkedUnparkWithOlderQuestion(t *testing.T) {
+	t.Run("CH-8_unpark_leaves_the_task_running_when_an_older_question_is_open", func(t *testing.T) {
+		e := newEnv(t)
+		ctx := context.Background()
+		if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionStalled,
+			Question: "alpha: the loop stalled", Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}}); err != nil {
+			t.Fatal(err)
+		}
+		e.parkFix(t, model.TaskPaused)
+		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("state = %s, want queued after Unpark", got)
+		}
+		if n := len(e.openOf(t, taskID)); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+		if got := e.events(t, model.EventQuestionAsked); len(got) > 2 {
+			t.Errorf("question_asked events = %v, want no re-raised parked question", got)
+		}
+	})
+}
