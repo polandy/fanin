@@ -16,6 +16,15 @@ These scenarios cover how the owner session learns that a worker settled.
 - Source: `watch-agents.sh`. Test: `watch-agents.sh` (unnumbered). Mark: CHANGES (C-LOOP): `fanin wait --owner`
   returns one event.
 
+**WA-7**
+- Given: a `question_asked` event whose question was closed (answered, superseded, or closed by a resume, cancel or
+  run end) before `fanin wait --owner` reached it.
+- Then: `wait --owner` skips it and returns the next owner event; a question still open is delivered once. The event
+  carries the question's ID (`question`) and the task revision it was raised at (`task_revision`). An unreadable
+  question is an error, never a skip.
+- Source: owner addition 2026-12-06 (fanin-638). Test: `internal/api/owner_routes_test.go`,
+  `internal/store/attrs_test.go`. Mark: CHANGES (C-LOOP)
+
 **WA-3**
 - `arm <agent> "<answer start>"` expects a new status after an answer.
 - `park <agent> <why>` keeps an agent watched for a pane answer: it reports `answered-in-pane`, or the pane
