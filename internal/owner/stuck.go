@@ -21,6 +21,8 @@ const (
 	RetryGateDetail = "gate retried by the owner"
 	// MarkDoneDetail starts the task_marked_done detail and ends the open run; the reason follows (OA-17).
 	MarkDoneDetail = "marked done by the owner"
+	// ReleaseDecisionWhy is the why of the decision record of a wait dropped on a task canceled without replacement.
+	ReleaseDecisionWhy = "predecessor canceled without replacement"
 	// StaleAnswer starts the answer of a stuck question whose task is no longer stuck (OA-18).
 	StaleAnswer = "no longer stuck: "
 )

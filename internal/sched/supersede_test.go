@@ -10,7 +10,7 @@ import (
 )
 
 func TestSupersededWait(t *testing.T) {
-	t.Run("OA-49_a_replacement_queued_after_the_cancel_lets_the_dependent_run_with_no_stuck_question", func(t *testing.T) {
+	t.Run("OA-22_a_cancel_with_a_replacement_points_the_dependent_at_it_and_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		svc := h.withOwner()
 		h.start()
@@ -18,23 +18,19 @@ func TestSupersededWait(t *testing.T) {
 		next := ownerTask("a2")
 		next.After = []model.TaskID{"a1"}
 		h.addTask(next)
-		if err := svc.Cancel(t.Context(), "a1", "", "obsolete"); err != nil {
+		h.addTask(ownerTask("a3"))
+		if err := svc.Cancel(t.Context(), "a1", "a3", "redo"); err != nil {
 			t.Fatal(err)
 		}
-		q := h.stuckQuestion("a2")
-		h.addTask(ownerTask("a3"))
-		if err := svc.Supersede(t.Context(), "a1", "a3", "redo"); err != nil {
-			t.Fatal(err)
+		got, err := h.st.Task(t.Context(), "a2")
+		if err != nil || len(got.After) != 1 || got.After[0] != "a3" {
+			t.Fatalf("a2 = %+v, %v; want it to wait on a3", got, err)
 		}
 		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
 		h.report(h.run(RunID("a3", 1)), model.Result{Kind: model.ResultNothing, Text: textNoTodo})
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		if n := h.questionsOf("a2"); n != 0 {
-			t.Errorf("open questions of a2 = %d, want none once its wait resolves to a3", n)
-		}
-		got, err := h.st.Question(t.Context(), q.ID)
-		if err != nil || got.Answer == "" {
-			t.Errorf("question = %+v, %v; want the stuck question of a2 closed by the supersede", got, err)
+			t.Errorf("open questions of a2 = %d, want none", n)
 		}
 	})
 

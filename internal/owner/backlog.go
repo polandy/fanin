@@ -33,7 +33,7 @@ func (s *Service) Drop(ctx context.Context, id model.TaskID, reason string) erro
 		if task.State != model.TaskBacklog {
 			return fmt.Errorf("%w: task %q is %s; only a backlog task is dropped, cancel the others", ErrNotBacklog, id, task.State)
 		}
-		_, err = cancelTx(ctx, tx, id, "", reason)
+		_, err = cancelTx(ctx, tx, id, "", reason, false)
 		return err
 	}); err != nil {
 		return fmt.Errorf("owner: drop task %q: %w", id, err)

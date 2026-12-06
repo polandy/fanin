@@ -155,8 +155,9 @@ func (l *Loop) OldestGate() (time.Time, bool) {
 type Option func(*options)
 
 type options struct {
-	loop *Loop
-	clk  clock.Clock
+	loop  *Loop
+	clk   clock.Clock
+	facts FactsSource
 }
 
 // WithLoop adds the loop's numbers; clk dates the age of the oldest gate episode.
