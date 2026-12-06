@@ -311,6 +311,28 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
 	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
 	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
+	t.Run("GH-32_a_second_fix_of_the_same_red_check_is_refused_with_a_pointer", testGH32DuplicateFix)
+}
+
+func testGH32DuplicateFix(t *testing.T) {
+	svc, st := newService(t)
+	ctx := context.Background()
+	const redTitle = "fix red CI on main: build"
+	auto, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: redTitle + "\n\nfanind's own fix"})
+	if err != nil {
+		t.Fatalf("Enqueue auto fix: %v", err)
+	}
+	_, err = svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: redTitle + "\n\nby hand"})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), string(auto.ID)) {
+		t.Errorf("err = %v; want ErrInvalid pointing at %s", err, auto.ID)
+	}
+	other, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "fix red CI on main: lint"})
+	if err != nil {
+		t.Errorf("fix of another check: %v; want it queued", err)
+	}
+	if got := openTasks(t, st); len(got) != 2 {
+		t.Errorf("tasks = %v; want %s and %s only", got, auto.ID, other.ID)
+	}
 }
 
 func testCH8FixForTask(t *testing.T) {

@@ -59,7 +59,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `paused #n: … (worker <a> still open)`. The log goes in as the GH-21 digest; a log that cannot be read is warned
   about and the digest says so.
 - Source: `loop.sh:237-266`. Test: `loop.sh#3`. Mark: CHANGES (C-BUDGET).
-  After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`.
+  After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`. A fresh run that reports the same head with the same red check is GH-32, not another round.
 
 **GH-10**
 - Given: a review-only RED.
@@ -260,3 +260,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the head becomes the run's branch and, when the task names no branch, the task's, so the gate runs and the
   next run's worktree is prepared on that branch instead of failing `worktree: in use`.
 - Source: owner addition 2026-12-05 (#301). Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
+
+**GH-32**
+- Given: a run reports `done_pr` and the gate is RED on CI, the PR head and the failed checks being those an earlier
+  run of the task already got red.
+- Then: no run starts on that head. When the failed checks are red on the base branch too, a ci hold opens on one fix
+  task (an existing `fix red CI on <base>: <checks>` task, else a new one) and the task pauses until that fix merges.
+  A check the base passes is the diff's own: one more fix round with the log digest, and a second repeat goes to the
+  owner. An unreadable base goes to the owner, never to a verdict. The decision is one `gate_verdict` event with
+  `repeat` set and the failed checks in `red`; a new head takes the normal flow.
+- Dedupe: queueing a `fix red CI on <base>: <checks>` task while an open task of the project fixes the same checks is
+  refused with a pointer to that task.
+- Source: owner addition 2026-12-05 (#581). Test: `internal/sched/repeat_red_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.

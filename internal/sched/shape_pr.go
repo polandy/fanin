@@ -191,6 +191,14 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		return s.needsGo(ctx, p, run, v, res)
 	}
 	if res.Verdict == gate.Red {
+		v.Red = res.Failed
+		repeated, parked, err := s.repeatRed(ctx, p, run, v.PR, res)
+		if err != nil {
+			return err
+		}
+		if v.Repeat = repeated; parked {
+			return s.redVerdict(ctx, p, run, v, res)
+		}
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err
 		}

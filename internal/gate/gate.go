@@ -103,6 +103,8 @@ type Result struct {
 	Reasons []string
 	// Head is the PR head a green verdict or a CauseReview or CauseNoReview RED is for.
 	Head string
+	// Failed names the failed checks of a CauseCI RED; the scheduler sets it, with Head, from the PR it read.
+	Failed []string
 	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
 	Reviewer string
 	// Unposted names the required checks nobody posted yet, set for a PENDING verdict (SCENARIOS GH-20, GH-22).
