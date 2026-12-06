@@ -86,6 +86,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 |---|---|
 | `gate_verdict` | `verdict` (`green`, `red`), `reason` (a red one), and on a verdict that waits for the owner's go `ready` (`true`), `pr` (number) and `summary` (EA-7) |
 | `review_result` | `verdict`, `round`, `head` |
+| `merged` | `head`, the PR head the merge merged; none on a merge outside fanind or one recorded before it (MG-21) |
 | `worker_nudged` | `kind` |
 | `run_state` | `reason` (stall or rollover) |
 | `question_asked` | `kind` |

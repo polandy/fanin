@@ -252,6 +252,16 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/sched/shape_pr_test.go`.
   Mark: NEW.
 
+**MG-21**
+- Given: a post-merge hook run after a merge.
+- Then: the hook's environment carries `FANIN_PROJECT`, `FANIN_PR`, `FANIN_MERGE_SHA` (the merged PR head),
+  `FANIN_HOOK_RUN_ID` (`<task id>-<merge sha short>`, the same for every attempt of that merge) and
+  `FANIN_HOOK_ATTEMPT` (`1`, or `2` on the retry after a restart, RP-26). A hook must be safe to run twice for the
+  same `FANIN_HOOK_RUN_ID`; a project whose hook is not opts out with `hook.retry: false`. A retry reuses the running
+  hold of the cut attempt.
+- Source: arch review E43. Test: `internal/hook/hook_test.go`, `internal/sched/merge_serial_test.go`,
+  `internal/sched/restart_results_test.go`. Mark: NEW.
+
 **MG-22**
 - Given: a merge or a pre-go check whose activity lease expired (WD-9), with `merge.retry_attempts` (default 3).
 - Then:

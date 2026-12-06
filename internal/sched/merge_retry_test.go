@@ -19,8 +19,8 @@ const retryAttempts = 3
 
 var errStoreDown = errors.New("injected store fault")
 
-// retryConfig is mergeConfig with the default merge retries.
-func retryConfig() config.Config {
+// mergeRetryConfig is mergeConfig with the default merge retries.
+func mergeRetryConfig() config.Config {
 	cfg := mergeConfig()
 	cfg.Projects[0].Merge.RetryAttempts = retryAttempts
 	return cfg
@@ -87,7 +87,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 	leaseRetry := string(model.RetryMergeLease) + "/1"
 
 	t.Run("MG-22_an_expired_merge_lease_with_the_PR_merged_records_one_merge_and_asks_nothing", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		in := stuckMerge(t, r, 1, true)
 		r.start()
 		r.ready("a1", prNumber)
@@ -115,7 +115,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 	})
 
 	t.Run("MG-22_an_expired_merge_lease_with_the_PR_open_retries_and_merges_once", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		in := stuckMerge(t, r, 1, false)
 		r.start()
 		r.ready("a1", prNumber)
@@ -134,7 +134,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 	})
 
 	t.Run("MG-22_three_failed_attempts_ask_the_owner_exactly_once", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		in := stuckMerge(t, r, retryAttempts+1, false)
 		r.start()
 		r.ready("a1", prNumber)
@@ -171,7 +171,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 	})
 
 	t.Run("MG-22_an_unreadable_PR_during_the_retry_is_an_error_never_a_verdict", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		in := stuckMerge(t, r, 1, false)
 		r.start()
 		r.ready("a1", prNumber)
@@ -197,7 +197,7 @@ func TestMergeLeaseRetry(t *testing.T) {
 
 	t.Run("MG-22_an_expired_pre-go_lease_runs_the_check_again_and_merges", func(t *testing.T) {
 		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
-		r := preGoRigWith(t, fr, retryConfig())
+		r := preGoRigWith(t, fr, mergeRetryConfig())
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.await(fr.in)
@@ -222,7 +222,7 @@ func TestMergeStoreRetry(t *testing.T) {
 	storeRetry := []string{string(model.RetryStoreError) + "/1"}
 
 	t.Run("RP-27_a_store_error_before_the_forge_call_runs_the_merge_again", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("AcquireLock", 1))}
 		r.reopen()
 		r.start()
@@ -241,7 +241,7 @@ func TestMergeStoreRetry(t *testing.T) {
 	})
 
 	t.Run("RP-27_a_store_error_after_the_forge_merge_retries_the_record_with_exactly_one_merge_call", func(t *testing.T) {
-		r := newMergeRig(t, retryConfig())
+		r := newMergeRig(t, mergeRetryConfig())
 		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("("+string(model.EventMerged), 2))}
 		r.reopen()
 		r.start()
@@ -255,8 +255,12 @@ func TestMergeStoreRetry(t *testing.T) {
 		if got := len(r.m.boundHeads()); got != 1 {
 			t.Errorf("merge calls = %d, want exactly 1", got)
 		}
-		if got := len(r.events("a1", model.EventMerged)); got != 1 {
-			t.Errorf("merged events = %d, want 1", got)
+		merged := r.attrs("a1", model.EventMerged)
+		if len(merged) != 1 {
+			t.Fatalf("merged events = %d, want 1", len(merged))
+		}
+		if got, want := merged[0][model.AttrHead], r.m.boundHeads()[0]; got != want {
+			t.Errorf("merged head = %q, want the forge-merged %q (MG-21)", got, want)
 		}
 		want := []string{storeRetry[0], string(model.RetryStoreError) + "/2"}
 		if diff := cmp.Diff(want, r.retries("a1")); diff != "" {

@@ -168,6 +168,7 @@ Settings, in a project file or under `defaults`:
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |
+| `hook.retry` | bool | `true` | a `post_merge_hook` a restart cut off runs once more with attempt 2; `false` keeps the unknown-state hold (MG-21, RP-26) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner (MG-2) |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3) |
 | `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go or merge lease and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked (MG-22, RP-27) |

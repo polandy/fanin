@@ -131,7 +131,7 @@ func (f *fakeHookRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Resu
 	f.cmds = append(f.cmds, cmd)
 	err, hold := f.err, f.hold
 	f.mu.Unlock()
-	f.log.add("hook #" + strings.TrimPrefix(cmd.Env[len(cmd.Env)-1], hook.EnvPR+"="))
+	f.log.add("hook #" + envOf(cmd, hook.EnvPR))
 	if hold != nil {
 		f.in <- struct{}{}
 		select {
@@ -144,6 +144,16 @@ func (f *fakeHookRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Resu
 		return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 1, StderrTail: "step 1\n" + hookLast + "\n"}
 	}
 	return runtime.Result{}, nil
+}
+
+// envOf is the value of key in cmd's environment; "" without it.
+func envOf(cmd runtime.Cmd, key string) string {
+	for _, e := range cmd.Env {
+		if v, ok := strings.CutPrefix(e, key+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 func (f *fakeHookRunner) calls() []runtime.Cmd {
@@ -378,7 +388,8 @@ func TestMerge(t *testing.T) {
 			t.Errorf("merges (-want +got):\n%s", diff)
 		}
 		want := []runtime.Cmd{{Argv: []string{hook.Shell, hook.ShellFlag, hookCmd}, Dir: stateDir, Timeout: hookLimit,
-			Env: []string{hook.EnvProject + "=" + projAlpha, hook.EnvPR + "=42"}}}
+			Env: []string{hook.EnvProject + "=" + projAlpha, hook.EnvPR + "=42", hook.EnvMergeSHA + "=" + headFirst,
+				hook.EnvHookRunID + "=a1-abc123", hook.EnvHookAttempt + "=1"}}}
 		if diff := cmp.Diff(want, r.hr.calls()); diff != "" {
 			t.Errorf("hook runs (-want +got):\n%s", diff)
 		}

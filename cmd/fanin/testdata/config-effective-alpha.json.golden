@@ -60,6 +60,7 @@
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
     "/settings/gate/github/watch_timeout": "default",
+    "/settings/hook/retry": "default",
     "/settings/host": "projects/alpha.yaml:2",
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
@@ -126,6 +127,9 @@
         "settle": "20s",
         "watch_timeout": "30m0s"
       }
+    },
+    "hook": {
+      "retry": true
     },
     "host": "local",
     "loop": "bash",

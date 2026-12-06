@@ -1,5 +1,11 @@
 package config
 
+// Hook is a project's hook block with the schema defaults applied.
+type Hook struct {
+	// Retry runs a hook a restart cut off once more with attempt 2; false keeps the unknown-state hold (RP-26).
+	Retry bool `yaml:"retry"`
+}
+
 // Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`

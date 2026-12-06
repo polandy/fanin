@@ -15,19 +15,6 @@ import (
 // (SCENARIOS MG-22, RP-27).
 const RetryBackoff = time.Minute
 
-// resumeKind is the part of a merge a restart or a retry starts again.
-type resumeKind int
-
-const (
-	_ resumeKind = iota // no restart cut the merge off
-	// resumeMerge reads the forge first: the merge may have landed before the stop.
-	resumeMerge
-	// resumeHook runs only the hook of a recorded merge.
-	resumeHook
-	// resumeRecord records a merge the forge made but the store did not take (SCENARIOS RP-27).
-	resumeRecord
-)
-
 // retryKind is how a merge that ended in a store error starts again.
 type retryKind int
 
@@ -156,7 +143,7 @@ func (s *Scheduler) mergeExpired(ctx context.Context, j mergeJob) error {
 // record after; once the attempts are spent the error stands (SCENARIOS RP-27).
 func (s *Scheduler) mergeStoreError(ctx context.Context, j mergeJob, end mergeEnd) error {
 	if end.retry == retryRecord {
-		j.resume = resumeRecord
+		j.resume, j.mergedHead = resumeRecord, end.head
 	}
 	return s.retryStep(ctx, j.p, j.run, model.LeaseMerge, model.RetryStoreError, end.err.Error(),
 		func(ctx context.Context) error { return s.mergeAgain(ctx, j) },
@@ -176,9 +163,9 @@ func (s *Scheduler) mergeAgain(ctx context.Context, j mergeJob) error {
 func (s *Scheduler) recordAgain(ctx context.Context, j mergeJob) mergeEnd {
 	fixFor, err := s.ciHoldFixedBy(ctx, j)
 	if err != nil {
-		return mergeEnd{err: err, retry: retryRecord}
+		return mergeEnd{err: err, retry: retryRecord, head: j.mergedHead}
 	}
-	return s.afterMerge(ctx, j, fixFor)
+	return s.afterMerge(ctx, j, fixFor, j.mergedHead)
 }
 
 // preGoExpired runs a pre-go check whose lease expired again while its run still gates; once the attempts are spent
