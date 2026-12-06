@@ -324,3 +324,52 @@ func TestStatsResponsesMatchSchemasSF19(t *testing.T) {
 		})
 	}
 }
+
+// TestStatsSummarySF28: see SCENARIOS SF-28. Targets, status and the service level expectation come from the
+// configured targets; without any the defaults apply.
+func TestStatsSummarySF28(t *testing.T) {
+	summary := func(t *testing.T, targets func() stats.Targets) wire.StatsSummary {
+		t.Helper()
+		e := newEnvConfig(t, func(c *Config) {
+			c.StatsRead = statsFixture()
+			c.StatsTargets = targets
+		})
+		var got wire.StatsSummary
+		if resp := statsGet(t, e, routeSummary, url.Values{paramRange: {string(stats.Range24h)}}, &got); resp.StatusCode != http.StatusOK {
+			t.Fatalf("summary = %d %s", resp.StatusCode, resp.Body)
+		}
+		return got
+	}
+
+	t.Run("SF-28_defaults_without_a_provider_and_too_little_data", func(t *testing.T) {
+		got := summary(t, nil)
+		cycle := metricOf(t, got, stats.MeasureCycleP50)
+		if cycle.Target == nil || num(cycle.Target.Max) != 2700.0 || cycle.Target.Min != nil ||
+			cycle.Status != string(stats.StatusTooLittleData) || cycle.Regressed {
+			t.Errorf("cycle p50 = %+v target %+v", cycle, cycle.Target)
+		}
+		if merged := metricOf(t, got, stats.MeasureMerged); merged.Target != nil {
+			t.Errorf("merged target = %+v, want none", merged.Target)
+		}
+		if got.SLE.TargetSeconds == nil || *got.SLE.TargetSeconds != 7200 || got.SLE.Percentile != 0.85 {
+			t.Errorf("sle = %+v", got.SLE)
+		}
+	})
+
+	t.Run("SF-28_configured_targets_judge_the_window", func(t *testing.T) {
+		got := summary(t, func() stats.Targets {
+			tg := stats.DefaultTargets()
+			tg.Regression.MinSample = 1
+			ten := 600.0
+			tg.Bounds[stats.MeasureCycleP50] = stats.Bound{Max: &ten}
+			return tg
+		})
+		cycle := metricOf(t, got, stats.MeasureCycleP50)
+		if cycle.Status != string(stats.StatusMissed) || num(cycle.Target.Max) != 600.0 {
+			t.Errorf("cycle p50 status %q target %+v, want missed over 600", cycle.Status, cycle.Target)
+		}
+		if got.SLE.Met == nil || !*got.SLE.Met || num(got.SLE.Observed) != 1200.0 || got.SLE.Samples != 1 {
+			t.Errorf("sle = %+v, want met at 1200s over one sample", got.SLE)
+		}
+	})
+}

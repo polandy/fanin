@@ -156,3 +156,35 @@
   behind, legacy facts, unpriced ledger rows and host hours without capacity.
 - Source: —. Test: `internal/store/statsquery_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
   (metrics M07).
+
+**SF-24**
+- `stats.DefaultTargets` holds the owner's initial targets (2026-12-02): cycle p50 at most 45 min, p85 at most 2 h,
+  first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, tokens per merge at most 1.5M, red CI ratio
+  at most 0.10, slot utilisation 0.35 to 0.80; regression: 20 % worse than the previous window with at least 20
+  samples.
+- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+
+**SF-25**
+- `Targets.Assess` gives a measure a status: `too_little_data` when the value is missing or has fewer samples than
+  `min_sample` (no colour), else `missed` when it is outside its target, else `regressed` when it moved in its bad
+  direction by more than `relative` against the previous window (which also needs `min_sample` samples), else `ok`.
+  A value exactly on the target or exactly at the threshold is not a miss and not a regression. A measure without a
+  target is judged by regression alone; slot utilisation has a band and no regression direction.
+- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+
+**SF-26**
+- The service level expectation of cycle time p85: `Targets.SLE` answers the target, the observed p85, the share of
+  merged tasks of the window that merged within the target, the sample count and whether the expectation is met
+  (observed p85 at most the target). Without a p85 target or without samples `met` is null.
+- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+
+**SF-27**
+- `fanin.yaml` takes `stats.targets.<measure>` as `{min, max}` (cycle times as durations such as `45m`, the others as
+  numbers) and `stats.regression` as `{relative, min_sample}`; an unset key keeps its default, an unknown measure or key
+  is an error, and the key is live.
+- Source: `stats`. Test: `internal/config/stats_test.go`. Mark: CHANGES (metrics M08).
+
+**SF-28**
+- `GET /api/v1/stats/summary` carries per metric its `target`, `status`, `regressed` and `change` against the previous
+  window, and an `sle` block for cycle time p85; the targets come from the live config.
+- Source: —. Test: `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M08).
