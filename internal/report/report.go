@@ -94,7 +94,8 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 		return model.Result{}, fmt.Errorf("report: %w", err)
 	}
 	return model.Result{Kind: kind, PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
-		Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test}, nil
+		Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test,
+		WidenPaths: r.WidenPaths}, nil
 }
 
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
@@ -125,7 +126,7 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
-			if normalized(*run.Result) == res {
+			if normalized(*run.Result).Same(res) {
 				return unchanged(nil, id)
 			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
@@ -159,7 +160,7 @@ func sameResult(ctx context.Context, tx *store.Tx, id model.RunID, res model.Res
 	if err != nil {
 		return false, err
 	}
-	return run.Result != nil && normalized(*run.Result) == res, nil
+	return run.Result != nil && normalized(*run.Result).Same(res), nil
 }
 
 // unchanged is err when set, else ErrUnchanged for run id.
