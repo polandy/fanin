@@ -21,6 +21,8 @@ type Tx struct {
 	cost model.CostTable
 	// written lists the event types appended, for the write hook's op.
 	written []string
+	// quiet marks a Quiet transaction: it signals no change and appends no event.
+	quiet bool
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -57,6 +59,9 @@ func (s *Store) signalChanged() {
 
 // AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
+	if t.quiet {
+		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
+	}
 	if _, err := model.ParseEventType(string(ev.Type)); err != nil {
 		return 0, fmt.Errorf("%w: event: %w", ErrInvalid, err)
 	}

@@ -124,7 +124,8 @@ func TestUIR09MigrationDropsRunUsageEvents(t *testing.T) {
 		details = append(details, d)
 	}
 	_ = rows.Close()
-	want := []string{"pick: 7 tokens (input 4, output 3, cache creation 0, cache read 0)", "x"}
+	// The headless call's event stays through 0035; 0046 then moves it to telemetry (SQ-20).
+	want := []string{"x"}
 	if d := cmp.Diff(want, details); d != "" {
 		t.Errorf("events after the migration (-want +got):\n%s", d)
 	}

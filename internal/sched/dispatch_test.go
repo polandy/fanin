@@ -104,9 +104,9 @@ func TestDispatch(t *testing.T) {
 				h.start()
 				h.addTask(model.Task{ID: "a1", Title: titleLoop})
 				h.until(tc.done(h))
-				want := []string{"pick: 115 tokens (input 10, output 5, cache creation 0, cache read 100)"}
-				if diff := cmp.Diff(want, h.events("a1", model.EventTokenUsage)); diff != "" {
-					t.Errorf("token_usage (-want +got):\n%s", diff)
+				want := []model.TelemetryUsage{{Label: "pick", Model: model.UnknownModel, Input: 10, Output: 5, CacheRead: 100}}
+				if diff := cmp.Diff(want, h.usage("a1")); diff != "" {
+					t.Errorf("token_usage telemetry (-want +got):\n%s", diff)
 				}
 			})
 		}
@@ -150,8 +150,8 @@ func TestDispatch(t *testing.T) {
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
 		h.until(h.taskIn("a1", model.TaskDone))
-		if got := h.events("a1", model.EventTokenUsage); len(got) != 0 {
-			t.Errorf("token_usage = %v, want none", got)
+		if got := h.usage("a1"); len(got) != 0 {
+			t.Errorf("token_usage telemetry = %+v, want none", got)
 		}
 	})
 
