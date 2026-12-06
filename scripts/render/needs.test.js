@@ -74,11 +74,11 @@ test('UI-R13 one owner view', async (t) => {
     }
   });
 
-  await t.test('the desktop nav has Pipeline, Decisions, Hosts and Needs you, no Inbox or Board', async () => {
+  await t.test('the desktop nav has Pipeline, Decisions, Stats and Needs you, no Inbox or Board; Hosts only with host data (UI-R20)', async () => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
       const nav = await page.locator('header nav a').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim().replace(/\s+\d+$/, '')));
-      assert.deepStrictEqual(nav, ['Pipeline', 'Decisions', 'Hosts', 'Needs you']);
+      assert.deepStrictEqual(nav, ['Pipeline', 'Decisions', 'Stats', 'Needs you']);
     } finally { await context.close(); }
   });
 });

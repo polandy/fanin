@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/stats"
 )
 
 // Token is the owner token of the fixture server; it opens nothing but the fixture.
@@ -45,7 +46,9 @@ type Fixture struct {
 	Locks       []model.Lock          `json:"locks"`
 	Events      []model.Event         `json:"events"`
 	Hosts       []wire.Host           `json:"hosts"`
-	clock       *clock.Manual
+	// Stats is what the stats routes read (Go field names); each read keeps the rows of its window.
+	Stats stats.Data `json:"stats"`
+	clock *clock.Manual
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
@@ -186,7 +189,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement})
+		Placement: f.placement, StatsRead: statsReader{f}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

@@ -438,3 +438,39 @@ func TestUIR12_LargeFixtureLoads(t *testing.T) {
 		t.Errorf("open tasks of harbor = %d, want at least 120", open["harbor"])
 	}
 }
+
+// see SCENARIOS UI-R20: the fixture serves the stats routes from its stats rows, narrowed to the asked window.
+func TestUIR20_FixtureServesStats(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	merged := func(rng string) float64 {
+		t.Helper()
+		var s wire.StatsSummary
+		if code := get(t, srv, "/api/v1/stats/summary?range="+rng, &s); code != http.StatusOK {
+			t.Fatalf("summary %s status = %d, want 200", rng, code)
+		}
+		for _, m := range s.Metrics {
+			if m.Metric == "merged" && m.Value != nil {
+				return *m.Value
+			}
+		}
+		t.Fatalf("summary %s has no merged value: %+v", rng, s.Metrics)
+		return 0
+	}
+	if day, hour, month := merged("24h"), merged("1h"), merged("30d"); hour >= day || day >= month || hour == 0 {
+		t.Errorf("merged 1h/24h/30d = %v/%v/%v, want 0 < 1h < 24h < 30d", hour, day, month)
+	}
+	var b wire.StatsBreakdown
+	if code := get(t, srv, "/api/v1/stats/breakdown?metric=merged&by=project&range=24h", &b); code != http.StatusOK {
+		t.Fatalf("breakdown status = %d, want 200", code)
+	}
+	if len(b.Groups) < 2 || len(b.Groups) >= len(fx.Projects) {
+		t.Errorf("breakdown groups = %+v, want at least 2 projects and one without a merge", b.Groups)
+	}
+}
