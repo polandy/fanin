@@ -121,7 +121,7 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
-## Task scope (SCENARIOS SC-1, SC-2, SC-3)
+## Task scope (SCENARIOS SC-1 to SC-8)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -140,9 +140,34 @@ against `allowed_paths` with the same functions before the push ([guard](guard.m
 posts `fanin/scope` red only for what the guard could not see.
 
 A live task's scope widens through `owner.WidenScope` ([owner](owner.md)). Its `scope_widened` event makes the
-scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the PR head of the task's latest
-`done_pr` result, whatever state the run is in; the gate starts at the worker's next report. A failed post goes to the
-owner like any scope post.
+scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the current head of the PR the task
+holds: the newest run that reported a PR, whatever its state and whatever a later run reported, else the task's
+own PR; without one it posts nothing (SC-7). When the task is running and its latest run reported `done_pr` on that
+PR, the gate starts from that head with the new status; otherwise it starts at the worker's next report. A failed
+post goes to the owner like any scope post.
+
+### fanind widens on its own (SCENARIOS SC-4 to SC-8)
+
+`scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
+path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
+directory (`scope.WorkflowDirs`), none lies in another open task's `allowed_paths`, the task's self-widened files
+stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
+stays at most `scope.MaxPaths`. Otherwise it returns the first rule that failed (`scope.Refusal`).
+`owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
+`fanind`), counts the files and records one decision with `decided_by: fanind`.
+
+It runs at three entries:
+
+- The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
+  outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
+- A worker's scope question (`question_asked` of kind `scope`): a pass answers it `Widen allowed_paths` by fanind.
+- A `blocked` report while the files of the PR the task holds leave the scope: a pass nudges the worker on with
+  `nudge-scope-widened`, in place of the stuck question.
+
+A refusal raises one scope question (`sched.ScopeAskText`) with the files as `widen_paths` and the rule in the text;
+a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
+goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
+and nudged, a `blocked` run goes to the stuck question.
 
 ## Causes
 

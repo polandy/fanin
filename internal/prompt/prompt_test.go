@@ -19,6 +19,10 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 
 const fixtureTemplate = "templates/x.md"
 
+// scopeAskSentence is the worker prompt's rule for a file outside the task's scope (SCENARIOS SC-8).
+const scopeAskSentence = "A file outside the task's `allowed_paths` is requested with a `fanin_ask` scope question " +
+	"whose `widen_paths` names the exact files, never with `blocked`."
+
 // The repository path and base branch the tests render with.
 const (
 	testRepo = "/r/repo"
@@ -240,6 +244,20 @@ func TestWorkerPromptsNameBlockedReasons(t *testing.T) {
 				if !strings.Contains(out, "`"+string(r)+"`") {
 					t.Errorf("%s does not name the blocked reason %s", n, r)
 				}
+			}
+		})
+	}
+}
+
+func TestWorkerPromptsAskForScope(t *testing.T) {
+	for _, n := range Names {
+		out := mustRender(t, n, vars)
+		if !strings.Contains(out, "`fanin_ask`") {
+			continue
+		}
+		t.Run("SC-8_"+string(n), func(t *testing.T) {
+			if !strings.Contains(out, scopeAskSentence) {
+				t.Errorf("%s does not tell the worker to ask a scope question for a file outside the scope", n)
 			}
 		})
 	}

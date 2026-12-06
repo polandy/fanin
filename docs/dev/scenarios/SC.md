@@ -28,3 +28,39 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: —. Test: `internal/owner/scope_test.go`, `internal/sched/scope_test.go`, `internal/ask/ask_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`, `internal/store/question_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-4**
+- A red `fanin/scope` on a reported PR head whose outside files pass fanind's widening rule is widened by fanind
+  itself: every path an exact file (no glob, no directory), none under `quality.guard_paths` or a forge workflow
+  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another open task's
+  `allowed_paths`, at most 10 self-widened files per task in all, at most 20 entries, and
+  `projects.<p>.scope_auto_widen` on (default true). fanind widens like `fanin task scope --add`, logs
+  `scope_widened` with actor `fanind` and the files, records one decision taken by `fanind`, posts `fanin/scope`
+  again on the current head and goes on with the gate: no worker run, no question.
+- Source: —. Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
+  `internal/store/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-5**
+- When the rule refuses, fanind changes nothing and raises one scope question: `widen_paths` holds the files, the
+  text names them and the first rule that failed. `scope_auto_widen: false` refuses every widening.
+- Source: —. Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
+  `internal/config/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-6**
+- `Widen allowed_paths` on that question applies the paths, posts `fanin/scope` again and goes on with the gate with
+  no second question. `Leave as is` changes nothing: the gate runs on the head with `fanin/scope` red and nudges the
+  worker.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-7**
+- The repost after a widening finds the PR from the newest run that reported one, so a widening after run 1's
+  `done_pr` and run 2's `blocked` posts on run 1's PR. A task without a PR gets no post.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-8**
+- A worker's scope question (`fanin_ask` with `widen_paths`) passes the same rule: fanind answers it with
+  `Widen allowed_paths` itself, else it waits for the owner. A `blocked` report while the PR's files leave the scope
+  goes through the rule instead of the stuck question: a widening nudges the worker on (`nudge-scope-widened`), a
+  refusal raises the scope question. The worker prompt says a file outside the scope is requested with a scope
+  question naming exact files, never with `blocked`.
+- Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
