@@ -57,6 +57,9 @@ stats:                              # optional; what the stats API judges agains
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
+metrics:                            # optional
+  prometheus:
+    enabled: false                  # true serves GET /metrics; off answers 404; live-reloadable
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the

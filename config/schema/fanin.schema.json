@@ -208,6 +208,20 @@
         }
       }
     },
+    "metrics": {
+      "description": "the Prometheus endpoint GET /metrics",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prometheus": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"description": "serve GET /metrics; without it the route answers 404 (default false)", "type": "boolean", "default": false}
+          }
+        }
+      }
+    },
     "defaults": {
       "description": "project settings every project file may override",
       "$ref": "settings.schema.json#/$defs/settings",

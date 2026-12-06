@@ -112,6 +112,7 @@ type Config struct {
 	Models    Models  // Models holds the aliases of the ledger's model names.
 	Prices    []Price // Prices are the dated list prices; none means no USD-eq.
 	Stats     Stats   // Stats are the targets and the regression rule of the stats API.
+	Metrics   Metrics // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.

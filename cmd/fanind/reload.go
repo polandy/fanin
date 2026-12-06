@@ -84,6 +84,11 @@ func statsTargetsOf(src config.Source) func() stats.Targets {
 	return func() stats.Targets { return src.Current().StatsTargets() }
 }
 
+// prometheusOn answers whether the current config serves GET /metrics, so a live reload switches it.
+func prometheusOn(src config.Source) func() bool {
+	return func() bool { return src.Current().Metrics.Prometheus.Enabled }
+}
+
 // placementOf lists the placement of the current config's projects (UI-9, CR-8).
 func placementOf(src config.Source) func() []api.ProjectPlacement {
 	return func() []api.ProjectPlacement { return placement(src.Current()) }
