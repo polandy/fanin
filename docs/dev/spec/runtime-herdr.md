@@ -10,7 +10,7 @@ adapter. Every herdr call goes through `runtime.Runner`, every wait through the 
 | `Start(ctx, RunSpec) (RunHandle, error)` | workspace, tab, agent start, prompt; returns once the agent works |
 | `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13) |
 | `Observe(ctx, RunHandle) (<-chan RunEvent, error)` | polls herdr and the pane and streams `RunEvent`s (see Observe) |
-| `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7) |
+| `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7); asks `agent get` first: a gone agent, or one in another pane, counts as closed and an unknown status is an error (WD-23) |
 
 `RunSpec` carries the task and run IDs (for logs), the project label, host, worktree and its branch (empty for opencode, which starts in the checkout), agent name, short title, model, prompt and MCP config path, plus the worker kind (`claude` or
 `opencode`; empty is claude), the base branch and a directory to put first on the pane's PATH.

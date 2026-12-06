@@ -51,7 +51,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`LN`](scenarios/LN.md): 8. Lanes
 - [`CH`](scenarios/CH.md): 17. Chain
 - [`WA`](scenarios/WA.md): 10. watch-agents, arm/park/check, Stop hook
-- [`WD`](scenarios/WD.md): 15. Watchdog
+- [`WD`](scenarios/WD.md): 18. Watchdog
 - [`OC`](scenarios/OC.md): 12. Opencode path + review
 - [`DR`](scenarios/DR.md): 13. deploy-release
 - [`ST`](scenarios/ST.md): 14. status / overview / agents

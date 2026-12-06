@@ -336,6 +336,13 @@ spent budget pauses it and a second stall sets it needs-owner. A pause ends the 
 goes to the next task; `fanin task resume` continues it. A run that has already reported its result is not
 checked against the budget: a reported PR is gated.
 
+A task that ends done or canceled (merge, mark done, cancel, release) ends every open run of it and closes each
+worker's pane; the log says `sched: worker closed` with the run id. At start and at every reconciliation pass
+(once a minute) fanind also closes any worker still open whose run has ended or whose task is done or canceled. It
+finds them by run directory: `runs/<run-id>/mcp.json` next to the store, without a `worker.closed` file. A close
+that fails is logged (`close it by hand`, with the run id) and tried again a minute later; the task's state does not
+wait for it. A worker of such a task that still reports is refused, naming its ended run.
+
 A run whose worker was never started (every spawn try failed, or fanind stopped inside the spawn) is not left
 running: when fanind restarts it ends as failed with `never started`, and its task is queued and spawned again. A
 cancel stops a spawn that is still retrying.

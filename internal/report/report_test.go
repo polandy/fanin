@@ -216,6 +216,48 @@ func TestReportEndedCurrentRunIsStale(t *testing.T) {
 	}
 }
 
+// TestReportOfEndedTask: a run of a done or canceled task reports nothing, late or not (see SCENARIOS WD-24).
+func TestReportOfEndedTask(t *testing.T) {
+	ctx := context.Background()
+	late := model.Result{Kind: model.ResultDonePR, PR: 42}
+	cases := []struct {
+		name  string
+		run   model.RunID
+		token string
+	}{
+		{"WD-24_a_timed_out_run_of_a_canceled_task_is_refused", "r2", curToken},
+		{"WD-24_a_handed_over_run_of_a_canceled_task_is_refused", "r1", oldToken},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.SetRunState(ctx, "r2", model.RunTimedOut, "timeout"); err != nil {
+					return err
+				}
+				return tx.SetTaskState(ctx, "t1", model.TaskCanceled, "cancel")
+			}); err != nil {
+				t.Fatal(err)
+			}
+			before, err := e.st.Events(ctx, "t1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = e.svc.Report(ctx, tc.run, tc.token, late)
+			if !errors.Is(err, ErrStaleRun) || !strings.Contains(err.Error(), string(tc.run)) {
+				t.Fatalf("Report = %v, want ErrStaleRun naming %s", err, tc.run)
+			}
+			after, err := e.st.Events(ctx, "t1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(after) != len(before) {
+				t.Errorf("events = %d after the report, want %d", len(after), len(before))
+			}
+		})
+	}
+}
+
 func TestReportUnknownRun(t *testing.T) {
 	e := newEnv(t)
 	err := e.svc.Report(context.Background(), "nope", curToken, model.Result{Kind: model.ResultNothing, Text: "x"})

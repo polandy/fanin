@@ -22,3 +22,13 @@ func (t *Tx) SetTaskBranch(ctx context.Context, id model.TaskID, branch string) 
 	}
 	return nil
 }
+
+// SetRunTail stores the worker's pane tail at its latest stop; it appends no event (SCENARIOS AW-12).
+func (t *Tx) SetRunTail(ctx context.Context, id model.RunID, tail string) error {
+	return t.setRun(ctx, id, "tail", `UPDATE runs SET tail = ? WHERE id = ?`, tail, string(id))
+}
+
+// SetRunBranch stores the branch the run's worker named; it appends no event.
+func (t *Tx) SetRunBranch(ctx context.Context, id model.RunID, branch string) error {
+	return t.setRun(ctx, id, "branch", `UPDATE runs SET branch = ? WHERE id = ?`, branch, string(id))
+}
