@@ -283,6 +283,7 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", run.State, to)
 	}
+	attrs = attrs.With(model.AttrRunState, string(to))
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail, Attrs: attrs,
 	})

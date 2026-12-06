@@ -5,7 +5,7 @@ import "time"
 // StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
 type StatsMetric struct {
 	Metric string `json:"metric"`
-	// Unit is count, seconds, ratio or tokens.
+	// Unit is count, seconds, ratio, tokens or slots (mean slots held).
 	Unit string `json:"unit"`
 	// Value is null when the range has no sample for a ratio, percentile or mean.
 	Value    *float64 `json:"value"`

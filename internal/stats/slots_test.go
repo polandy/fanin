@@ -55,14 +55,14 @@ func TestSlotHours(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := SlotHours(tc.changes, tc.runs, slotT0, tc.to)
+			got := SlotHours(tc.changes, tc.runs, nil, slotT0, tc.to)
 			if d := cmp.Diff(tc.want, got); d != "" {
 				t.Errorf("SlotHours mismatch (-want +got):\n%s", d)
 			}
 		})
 	}
 	t.Run("SF-10_from_is_cut_to_the_hour_and_later_hours_are_untouched", func(t *testing.T) {
-		got := SlotHours([]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 1, Reachable: true}}, nil, slotAt(70), slotAt(120))
+		got := SlotHours([]CapacityChange{{Host: "h1", At: slotAt(0), Slots: 1, Reachable: true}}, nil, nil, slotAt(70), slotAt(120))
 		want := []SlotHour{{Hour: slotAt(60), Host: "h1", Available: hour}}
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("mismatch (-want +got):\n%s", d)
@@ -74,14 +74,51 @@ func TestSlotHours(t *testing.T) {
 func TestSlotHoursZeroFrom(t *testing.T) {
 	changes := []CapacityChange{{Host: "h1", At: slotAt(30), Slots: 1, Reachable: true}}
 	runs := []RunSpan{{Host: "h1", Start: slotAt(45), End: slotAt(75)}}
-	want := SlotHours(changes, runs, slotAt(0), slotAt(120))
+	want := SlotHours(changes, runs, runs, slotAt(0), slotAt(120))
 	if len(want) == 0 {
 		t.Fatal("SlotHours with a bounded from = no rows, want some")
 	}
-	if d := cmp.Diff(want, SlotHours(changes, runs, time.Time{}, slotAt(120))); d != "" {
+	if d := cmp.Diff(want, SlotHours(changes, runs, runs, time.Time{}, slotAt(120))); d != "" {
 		t.Errorf("zero from differs from the first hour (-bounded +zero):\n%s", d)
 	}
-	if got := SlotHours(nil, nil, time.Time{}, slotAt(120)); got != nil {
+	if got := SlotHours(nil, nil, nil, time.Time{}, slotAt(120)); got != nil {
 		t.Errorf("SlotHours without changes or runs = %v, want nil", got)
+	}
+}
+
+// TestSlotHoursHeldAndPeak covers SCENARIOS SF-32: busy time comes from the held spans, the peak from the live runs.
+func TestSlotHoursHeldAndPeak(t *testing.T) {
+	changes := []CapacityChange{{Host: "h1", At: slotAt(0), Slots: 2, Reachable: true}}
+	// One run lives 0-60 but holds a slot only 0-10 (it gates after); a second lives 20-40 and holds it all.
+	held := []RunSpan{{Host: "h1", Start: slotAt(0), End: slotAt(10)}, {Host: "h1", Start: slotAt(20), End: slotAt(40)}}
+	live := []RunSpan{{Host: "h1", Start: slotAt(0), End: slotAt(60)}, {Host: "h1", Start: slotAt(20), End: slotAt(40)},
+		{Host: "h1", Start: slotAt(40), End: slotAt(50)}}
+	got := SlotHours(changes, held, live, slotT0, slotAt(60))
+	want := []SlotHour{{Hour: slotAt(0), Host: "h1", Busy: 30 * 60, Available: 2 * 3600, Peak: 2}}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("SlotHours mismatch (-want +got):\n%s", d)
+	}
+}
+
+// TestClassHours covers SCENARIOS SF-33: held slot-seconds per hour, project and class.
+func TestClassHours(t *testing.T) {
+	spans := []ClassSpan{
+		{Project: "a", Class: ClassFresh, Start: slotAt(30), End: slotAt(90)},
+		{Project: "a", Class: ClassGateReturn, Start: slotAt(0), End: slotAt(10)},
+		{Project: "b", Class: ClassFresh, Start: slotAt(100)},
+		{Project: "a", Class: ClassFresh, Start: slotAt(40), End: slotAt(50)},
+	}
+	got := ClassHours(spans, slotT0, slotAt(110))
+	want := []ClassHour{
+		{Hour: slotAt(0), Project: "a", Class: ClassFresh, Busy: 40 * 60},
+		{Hour: slotAt(0), Project: "a", Class: ClassGateReturn, Busy: 10 * 60},
+		{Hour: slotAt(60), Project: "a", Class: ClassFresh, Busy: 30 * 60},
+		{Hour: slotAt(60), Project: "b", Class: ClassFresh, Busy: 10 * 60},
+	}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("ClassHours mismatch (-want +got):\n%s", d)
+	}
+	if got := ClassHours(nil, slotT0, slotAt(60)); got != nil {
+		t.Errorf("ClassHours without spans = %v, want nil", got)
 	}
 }

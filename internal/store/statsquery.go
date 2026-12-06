@@ -11,7 +11,7 @@ import (
 )
 
 // StatsData reads what the stats queries compute over the window (from, to] (SCENARIOS SF-18): task facts by
-// finish, ledger rows by booking, PR check runs by finish and the slot hours that overlap it.
+// finish, ledger rows by booking, PR check runs by finish and the host and class slot hours that overlap it.
 func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, error) {
 	var d stats.Data
 	rows, err := s.db.QueryContext(ctx, taskFactsSQL+` WHERE finished_at > ? AND finished_at <= ? ORDER BY task_id`,
@@ -39,6 +39,9 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, 
 		return stats.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
 	if d.Slots, err = s.SlotHourly(ctx, from, to); err != nil {
+		return stats.Data{}, err
+	}
+	if d.Classes, err = s.SlotClassHourly(ctx, from, to); err != nil {
 		return stats.Data{}, err
 	}
 	return d, nil

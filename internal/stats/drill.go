@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -68,8 +69,25 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 	case DimHost:
 		from, to := sc.Span()
 		for _, r := range d.Slots {
-			if r.Hour.Add(time.Hour).After(from) && r.Hour.Before(to) {
+			if inHour(r.Hour, from, to) > 0 {
 				part(r.Host).Slots = append(part(r.Host).Slots, r)
+			}
+		}
+	case DimClass:
+		from, to := sc.Span()
+		for _, c := range d.Classes {
+			if inHour(c.Hour, from, to) > 0 {
+				part(string(c.Class)).Classes = append(part(string(c.Class)).Classes, c)
+			}
+		}
+	case DimKind:
+		return byKind(d.Tasks, sc)
+	}
+	if by == DimProject {
+		from, to := sc.Span()
+		for _, c := range d.Classes {
+			if inHour(c.Hour, from, to) > 0 {
+				part(c.Project).Classes = append(part(c.Project).Classes, c)
 			}
 		}
 	}
@@ -84,6 +102,25 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 	return out
 }
 
+// byKind is the mean queued seconds per kind over the started tasks that waited in that kind (SCENARIOS SF-34).
+func byKind(tasks []TaskFacts, sc Scope) []Group {
+	vals := map[string][]float64{}
+	for _, f := range tasks {
+		if f.FinishedAt.IsZero() || !sc.has(f.FinishedAt) || !hasStarted(f) {
+			continue
+		}
+		for k, secs := range f.QueuedByKind {
+			vals[k] = append(vals[k], float64(secs))
+		}
+	}
+	out := make([]Group, 0, len(vals))
+	for _, k := range slices.Sorted(maps.Keys(vals)) {
+		n := len(vals[k])
+		out = append(out, Group{Key: k, Value: Value{Value: mean(vals[k]), Samples: n, Coverage: ratio(n, n)}})
+	}
+	return out
+}
+
 // feeds reports whether p holds a row of m's source, so a project with only ledger rows is no merged row.
 func (m Measure) feeds(p Data) bool {
 	switch {
@@ -93,6 +130,8 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.Tokens) > 0
 	case m == MeasureCIRed:
 		return len(p.CI) > 0
+	case m == MeasureSlotOccupancy:
+		return len(p.Classes) > 0
 	}
 	return len(p.Slots) > 0
 }
@@ -106,10 +145,13 @@ type Contribution struct {
 
 // Drill lists exactly the tasks m was computed from in sc, worst first, then by task ID (SCENARIOS SF-22): the
 // samples of the contributions add up to the samples of Compute. Ledger rows without a task form one contribution
-// with an empty task ID. Slot utilisation belongs to hosts and has no drill-down.
+// with an empty task ID. The slot measures are per hour and have no drill-down.
 func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
-	if m == MeasureSlotUtilisation {
+	if m.perHost() {
 		return nil, fmt.Errorf("%w: %s is per host; use breakdown by=host", ErrNoDrill, m)
+	}
+	if m == MeasureSlotOccupancy {
+		return nil, fmt.Errorf("%w: %s is per hour; use breakdown by=project or by=class", ErrNoDrill, m)
 	}
 	type key struct {
 		id      model.TaskID

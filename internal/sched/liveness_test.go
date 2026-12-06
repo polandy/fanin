@@ -110,9 +110,10 @@ func TestLivenessInvariant(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.setHold(model.HoldStop, "")
 		h.start()
-		h.until(func() bool { return h.stats.StallAlarms() == 1 })
-		if !strings.Contains(h.logs.String(), "sched: project deadlocked") {
-			t.Errorf("log lacks the deadlock line:\n%s", h.logs.String())
+		h.until(func() bool { return h.stats.StallAlarms() >= 1 })
+		h.quiet()
+		if n := h.stats.StallAlarms(); n != 1 || strings.Count(h.logs.String(), "sched: project deadlocked") != 1 {
+			t.Errorf("alarms = %d, log:\n%s\nwant one alarm and one deadlock line across later steps", n, h.logs.String())
 		}
 	})
 }
