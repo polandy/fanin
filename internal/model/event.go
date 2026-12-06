@@ -93,10 +93,17 @@ const (
 	EventDecisionReviewed EventType = "decision_reviewed"
 	// EventResourceKept records a dirty worktree the reaper keeps; its detail names the path (SCENARIOS SW-9).
 	EventResourceKept EventType = "resource_kept"
+	// EventDrainStarted records that fanind went into drain for a restart, so it has no project (SCENARIOS RP-16).
+	EventDrainStarted EventType = "drain_started"
+	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
+	// (SCENARIOS RP-18).
+	EventActivityCut EventType = "activity_cut"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
-func (t EventType) Daemon() bool { return t == EventConfigReloaded || t == EventCapacityChanged }
+func (t EventType) Daemon() bool {
+	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted
+}
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
 const (
@@ -125,6 +132,7 @@ var AllEventTypes = []EventType{
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
+	EventDrainStarted, EventActivityCut,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

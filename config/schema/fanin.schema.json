@@ -8,6 +8,7 @@
   "properties": {
     "listen": {"description": "host:port of the HTTP API", "type": "string", "minLength": 1},
     "store": {"description": "SQLite file; a relative path is taken from the config directory", "type": "string", "minLength": 1},
+    "drain_timeout": {"description": "how long a stop waits for reviews, hooks and other daemon-owned activities before it cuts them; below the unit's TimeoutStopSec (45min)", "$ref": "settings.schema.json#/$defs/duration", "default": "40m"},
     "log": {
       "type": "object",
       "additionalProperties": false,

@@ -111,6 +111,9 @@ func (s *source) EventsAfter(_ context.Context, seq int64, limit int) ([]model.E
 	return out, nil
 }
 
+// Leases answers none: the fixture renders no activity in flight.
+func (s *source) Leases(context.Context) ([]store.Lease, error) { return nil, nil }
+
 func (s *source) LastEventSeq(context.Context) (int64, error) {
 	if len(s.f.Events) == 0 {
 		return 0, nil

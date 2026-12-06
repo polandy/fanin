@@ -3,6 +3,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
@@ -89,6 +91,8 @@ type Deps struct {
 	Beat func()
 	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
 	Stats *metrics.Loop
+	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
+	Drain *drain.State
 	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
@@ -208,6 +212,12 @@ type Scheduler struct {
 	stallWake time.Time
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
+	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
+	refused    atomic.Int64
+	drainStart <-chan struct{}
+	drainStop  <-chan struct{}
+	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
+	drainUntil time.Time
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
@@ -274,11 +284,16 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
+	s.drainStart, s.drainStop = s.d.Drain.Started(), s.d.Drain.Stopping()
 	for {
 		changed := s.d.Store.Changed()
 		s.step(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
+		}
+		if s.drained(ctx) {
+			s.unwatchAll()
+			return nil
 		}
 		wake, err := s.nextWake(ctx)
 		if err != nil {
@@ -297,6 +312,12 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			return nil
 		case <-changed:
 		case <-wake:
+		case <-s.drainStart:
+			s.startDrain(ctx)
+		case <-s.drainStop:
+			s.startDrain(ctx)
+			s.drainStop = nil
+			s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
 		case fn := <-s.done:
 			fn(ctx)
 		}
@@ -319,7 +340,7 @@ func (s *Scheduler) step(ctx context.Context) {
 		err = s.fireTimers(ctx)
 	}
 	s.retryObservers(ctx)
-	if err == nil {
+	if err == nil && !s.d.Drain.On() {
 		err = s.dispatch(ctx)
 	}
 	if err == nil {
@@ -351,48 +372,8 @@ func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
 	}
 	// The retry is due before the line is out: a reader of the line sees it armed.
 	s.retryAt = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
+	if errors.Is(err, drain.ErrDraining) {
+		return
+	}
 	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
-}
-
-// nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing
-// is due; a held project's timers wait for its hold's end.
-func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
-	next := s.reconcileAt
-	if !s.retryAt.IsZero() {
-		next = s.retryAt
-	} else {
-		timers, err := s.d.Store.ArmedTimers(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("sched: read the armed timers: %w", err)
-		}
-		for _, t := range timers {
-			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) || s.errHeld(t.Project) {
-				continue
-			}
-			if next.IsZero() || t.DueAt.Before(next) {
-				next = t.DueAt
-			}
-		}
-		for _, until := range s.errHold {
-			if next.IsZero() || until.Before(next) {
-				next = until
-			}
-		}
-		at, err := s.nextAutoAnswer(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
-			next = at
-		}
-	}
-	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
-		next = at
-	}
-	next = earliest(next, s.stallWake)
-	next = earliest(next, s.retentionAt)
-	if next.IsZero() {
-		return nil, nil
-	}
-	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
 }
