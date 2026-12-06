@@ -36,7 +36,8 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
-	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now()}
+	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now(),
+		OwnerPathsFile: p.Gate.OwnerPathsFile}
 	if t.Required, err = f.requiredChecks(ctx, client, p, repo); err != nil {
 		return nil, gate.Target{}, err
 	}

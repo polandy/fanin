@@ -94,3 +94,14 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: `/metrics` serves `fanin_review_findings_total{project,rule,layer}` counted from the store; an event detail
   that is not a finding fails the scrape with the cause.
 - Source: issue Q-06. Test: `internal/metrics/metrics_test.go`, `internal/store/count_test.go`. Mark: CHANGES (new).
+
+**QL-16**
+- Given: `gate.owner_paths_file` names a list of globs in the repo (fanin's own: `.fanin/owner-paths`).
+- Then: the gate reads the list from the PR's base branch; a green PR that changes a listed path, or the list file
+  itself, is RED with cause `owner`, a reason naming the matched paths and `changes fanind's guard code; it needs
+  the owner's go for this PR`; the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
+  PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
+  repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
+- Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
+  `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
+  `cmd/fanind/required_test.go`. Mark: CHANGES (new).

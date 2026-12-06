@@ -1,0 +1,55 @@
+# fanind's guard code: a PR that changes a path here, or this file, waits for the owner's go (QL-16).
+# One glob per line in allowed_paths syntax; dir/ holds everything below it. Read from the base branch.
+
+# scope checks and widening
+internal/scope/
+internal/sched/scope.go
+internal/sched/scope_widen.go
+internal/owner/auto_widen.go
+internal/owner/scope.go
+
+# the gate and its verdicts
+internal/gate/
+internal/sched/gated.go
+internal/sched/gate_ungated.go
+internal/sched/head_gate.go
+internal/sched/regate.go
+internal/sched/pre_go.go
+internal/sched/shape_pr.go
+cmd/fanind/required.go
+
+# quality guards
+internal/loosen/
+internal/config/quality.go
+
+# owner-only actions and their authorisation
+internal/owner/commands.go
+internal/owner/permission.go
+internal/permission/
+internal/allowrule/
+internal/api/auth.go
+internal/api/auth_routes.go
+internal/api/oidc.go
+internal/api/oidc_jwt.go
+internal/api/session.go
+internal/api/tokens.go
+internal/api/owner_routes.go
+
+# worker hooks that deny pushes and commands
+internal/guard/
+
+# merge policy
+internal/sched/merge_policy.go
+internal/sched/merge_job.go
+internal/sched/merge_regate.go
+internal/sched/merge_serial.go
+internal/hook/
+
+# hold handling
+internal/sched/ci_hold.go
+internal/sched/dispatch_hold.go
+
+# the config keys that switch any of these
+internal/config/gate.go
+config/schema/project.schema.json
+config/schema/settings.schema.json

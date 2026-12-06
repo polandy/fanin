@@ -210,6 +210,13 @@ type RequiredChecks interface {
 	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
 }
 
+// FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see
+// SCENARIOS QL-16).
+type FileReader interface {
+	// File returns the content of path at ref; ErrNotFound when ref has no such file.
+	File(ctx context.Context, repo, ref, path string) ([]byte, error)
+}
+
 // BranchHead is the head commit of a branch and the checks on it.
 type BranchHead struct {
 	SHA    string
