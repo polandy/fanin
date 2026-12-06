@@ -68,7 +68,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ev.Project == "" && !ev.Type.Daemon() {
 		return 0, fmt.Errorf("%w: event %q has no project; set Event.Project", ErrInvalid, ev.Type)
 	}
-	if err := checkEventStates(ev); err != nil {
+	if err := checkEvent(ev); err != nil {
 		return 0, err
 	}
 	if ev.At.IsZero() {
@@ -83,8 +83,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
 		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
-		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
-		model.CapField(ev.Actor), attrs)
+		string(ev.RunID), toDB(ev.At), storedDetail(ev), string(ev.From), string(ev.To), model.CapField(ev.Actor), attrs)
 	if err != nil {
 		return 0, appendError(ev, err)
 	}
