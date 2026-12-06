@@ -3,7 +3,6 @@
 package sched
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -131,6 +130,8 @@ type Deps struct {
 	Worktrees Worktrees
 	// Skills provisions the skill of a verify-init run; nil fails such a spawn (VF-24).
 	Skills Provisioner
+	// Milestones moves the open milestones on before each dispatch; nil runs none (SCENARIOS MS-5 to MS-8).
+	Milestones Milestones
 }
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.
@@ -333,16 +334,6 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-// beginStop sets the drain deadline once a stop is seen; it runs before the drain_started event is written.
-func (s *Scheduler) beginStop() {
-	select {
-	case <-s.drainStop:
-		s.drainStop = nil
-		s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
-	default:
-	}
-}
-
 // step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
 func (s *Scheduler) step(ctx context.Context) {
 	for p, until := range s.errHold {
@@ -359,6 +350,9 @@ func (s *Scheduler) step(ctx context.Context) {
 		err = s.fireTimers(ctx)
 	}
 	s.retryObservers(ctx)
+	if err == nil && s.d.Milestones != nil {
+		err = s.d.Milestones.Advance(ctx)
+	}
 	if err == nil && !s.d.Drain.On() {
 		err = s.dispatch(ctx)
 	}

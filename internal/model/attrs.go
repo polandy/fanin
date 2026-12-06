@@ -50,6 +50,10 @@ const (
 	AttrVerifyStep = "verify_step"
 	// AttrVerifyOutcome is the outcome a verify run ends in, on its progress event.
 	AttrVerifyOutcome = "verify_outcome"
+	// AttrMilestone is the milestone a milestone_state is about.
+	AttrMilestone = "milestone"
+	// AttrMilestoneState is the state a milestone_state moves its milestone to.
+	AttrMilestoneState = "milestone_state"
 	// AttrWaitedS is how many seconds a self-deploy waited: since the merge on deploy_started, since the trigger on
 	// deployed.
 	AttrWaitedS = "waited_s"
@@ -129,10 +133,12 @@ const (
 	StallBGShell StallReason = "bg_shell"
 	// StallNoHeartbeat is a run the stall timer found without a heartbeat.
 	StallNoHeartbeat StallReason = "no_heartbeat"
+	// StallUnsentInput is a worker whose input box kept fanin's text unsent.
+	StallUnsentInput StallReason = "unsent_input"
 )
 
 // AllStallReasons lists every StallReason.
-var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat}
+var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat, StallUnsentInput}
 
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
 type MergeRetryReason string
@@ -303,9 +309,10 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
-	EventDeployWaiting: {AttrReason: waitSpec},
-	EventDeployStarted: {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
-	EventDeployFailed:  {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
+	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
+	EventDeployWaiting:  {AttrReason: waitSpec},
+	EventDeployStarted:  {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
+	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},

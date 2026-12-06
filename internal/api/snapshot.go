@@ -105,7 +105,7 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 		Tasks:           []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
-		Leases: []wire.Lease{}, Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
 	}
 	leases, err := src.Leases(ctx)
 	if err != nil {
@@ -114,6 +114,9 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 	for _, l := range leases {
 		snap.Leases = append(snap.Leases, wire.Lease{Project: l.Project, TaskID: string(l.TaskID), Kind: string(l.Kind),
 			Subject: l.Subject, TakenAt: l.TakenAt, ExpiresAt: l.ExpiresAt})
+	}
+	if snap.Milestones, err = snapshotMilestones(ctx, s); err != nil {
+		return wire.Snapshot{}, err
 	}
 	if s.cfg.StateDir != "" {
 		rec, err := deploy.Read(s.cfg.StateDir)
@@ -296,7 +299,7 @@ func taskDTO(t model.Task) wire.Task {
 	return wire.Task{
 		ID: string(t.ID), Project: t.Project, Title: t.Title, Prompt: t.Prompt, Shape: string(t.Shape),
 		State: string(t.State), OwnerTask: t.OwnerTask, Priority: string(t.Priority), After: after, Model: t.Model(), ModelRule: t.ModelRule, Labels: t.Labels,
-		Upgrade: t.Upgrade, FixLane: t.FixLane, Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Upgrade: t.Upgrade, FixLane: t.FixLane, Milestone: string(t.Milestone), Size: string(t.Size), Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
 	}
 }
 

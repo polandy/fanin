@@ -163,3 +163,31 @@ func TestDispatchOpenPRFirst(t *testing.T) {
 		}
 	})
 }
+
+func TestDispatchMilestoneWork(t *testing.T) {
+	t.Run("MS-4_milestone_work_starts_before_an_older_owner_task", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.addTask(ownerTask("a1"))
+		h.clk.Advance(time.Minute)
+		member := model.Task{ID: "a2", Title: titleLoop, Milestone: "alpha-m1"}
+		h.addTask(member)
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while the milestone task a2 holds the slot", len(runs))
+		}
+	})
+	t.Run("MS-4_priority_still_ranks_above_milestone_work", func(t *testing.T) {
+		h := newHarness(t, oneSlot())
+		h.addTask(model.Task{ID: "a1", Title: titleLoop, Milestone: "alpha-m1"})
+		h.clk.Advance(time.Minute)
+		h.addTask(highTask(ownerTask("a2")))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Errorf("a1 runs = %d, want none while the high a2 holds the slot", len(runs))
+		}
+	})
+}

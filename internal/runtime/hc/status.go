@@ -19,7 +19,7 @@ func (o *observer) status(ctx context.Context, l line) error {
 	o.state = l.root.State
 	switch o.state {
 	case StatusWorking:
-		o.resume = false
+		o.resume, o.pending, o.inputs = false, false, o.r.inputCount(o.h)
 		if o.move(ctx, phaseWorking) {
 			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventWorking})
 		}
@@ -93,25 +93,19 @@ func questionOptions(msg string) []string {
 	return strings.Split(rest, optionSep)
 }
 
-// settle reads a done claude's screen: Enter on unsent input within the grace, a hold on a live footer, else idle.
+// settle reads a done claude's screen: Enter on fanin's unsent input, a hold on a live footer, else idle.
 func (o *observer) settle(ctx context.Context) error {
 	text, err := o.read(ctx)
 	if err != nil {
 		return err
 	}
-	if o.r.clock.Now().Sub(o.started) < o.r.cfg.ResumeGrace {
-		unsent := screen.UnsentInput(text)
-		if unsent && o.enters < o.r.cfg.ResumeEnters {
-			o.enters++
-			o.resume = true
-			return o.r.Press(ctx, o.h, KeyEnter)
-		}
-		if o.enters > 0 && !unsent {
-			o.resume = true
-			return nil
-		}
+	if held, err := o.unsent(ctx, text); held || err != nil {
+		return err
 	}
 	o.resume = false
+	if o.phase == phaseIdle {
+		return nil
+	}
 	kind := screen.LiveFooter(text)
 	hold := time.Duration(o.r.cfg.MaxBGWaits) * o.r.cfg.StallSlice
 	if kind != screen.FooterNone && (o.phase != phaseBG || o.span(o.sinceBeat) < hold) {
@@ -131,6 +125,40 @@ func (o *observer) settle(ctx context.Context) error {
 	return nil
 }
 
+// unsent confirms fanin's last input left the box: Enter on text still in it up to UnsentEnters times, then one
+// unsent-input stall; true while it holds the wait (AW-8).
+func (o *observer) unsent(ctx context.Context, text string) (bool, error) {
+	if n := o.r.inputCount(o.h); n != o.inputs {
+		o.inputs, o.pending, o.stuck, o.enters = n, true, false, 0
+	}
+	if !o.pending {
+		return false, nil
+	}
+	now := o.r.clock.Now()
+	if !screen.UnsentInput(text) {
+		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
+			o.resume = true
+			return true, nil
+		}
+		o.pending = false
+		return false, nil
+	}
+	if o.enters < o.r.cfg.UnsentEnters {
+		o.enters, o.entered, o.resume = o.enters+1, now, true
+		err := o.r.Press(ctx, o.h, KeyEnter)
+		o.inputs = o.r.inputCount(o.h)
+		return true, err
+	}
+	o.resume = false
+	if !o.stuck {
+		o.stuck = true
+		o.move(ctx, phaseIdle)
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
+			LastWords: screen.LastWords(text), Tail: text})
+	}
+	return true, nil
+}
+
 // shellStall reports a background shell whose screen has not changed for BGShellWindow (AW-5).
 func (o *observer) shellStall(ctx context.Context, text string) {
 	if fp := screen.Fingerprint(text); fp != o.fp {
@@ -145,7 +173,7 @@ func (o *observer) shellStall(ctx context.Context, text string) {
 		LastWords: screen.LastWords(text), Tail: text})
 }
 
-// tick runs the heartbeat checks: the quiet stall, the footer recheck and a pending resume (HC-12, HC-13, AW-8).
+// tick runs the heartbeat checks: the quiet stall, the footer recheck and fanin's unconfirmed input (HC-12, HC-13, AW-8).
 func (o *observer) tick(ctx context.Context) error {
 	quiet := time.Duration(o.r.cfg.StallSlices) * o.r.cfg.StallSlice
 	switch {
@@ -157,7 +185,8 @@ func (o *observer) tick(ctx context.Context) error {
 		}
 		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallQuiet,
 			LastWords: screen.LastWords(text), Tail: text})
-	case o.phase == phaseBG && o.span(o.checkBeat) >= o.r.cfg.StallSlice, o.resume:
+	case o.phase == phaseBG && o.span(o.checkBeat) >= o.r.cfg.StallSlice, o.resume,
+		o.phase == phaseIdle && o.r.inputCount(o.h) != o.inputs:
 		return o.settle(ctx)
 	}
 	return nil

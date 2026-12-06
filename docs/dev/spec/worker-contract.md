@@ -136,6 +136,8 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 
 - A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
+- Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
+  outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),

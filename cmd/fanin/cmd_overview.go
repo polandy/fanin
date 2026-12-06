@@ -49,6 +49,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 	for _, b := range snap.Board {
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))
+			out.Printf("%s", renderMilestones(snap.Milestones, b.Project))
 			out.Printf("%s", renderDecisions(snap.WorkerDecisions, b.Project))
 			out.Printf("%s", renderTokens(snap.Tokens, b.Project))
 			out.Printf("%s", renderTaskTokens(snap.TaskTokens, b.Project))

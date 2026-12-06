@@ -112,8 +112,11 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   `stalled` with reason `bg-shell`. Real output restarts the window, and each stall starts the next one. The
   daemon takes a missing `fanin_progress` heartbeat as the stall signal; the fingerprint is the fallback for
   workers without MCP.
-- **Resume (AW-8).** Within `ResumeGrace` (120 s) of Observe's start, text left in an idle agent's input box gets
-  Enter, at most `ResumeEnters` (2) times, and no `idle` is sent while the grace lasts.
+- **Unsent input (AW-8).** After every input fanin sends (and once on Observe's start), the next idle sample
+  confirms the input box is empty; a working sample confirms it as well. Text still in the box gets Enter, at most
+  `UnsentEnters` (2) times per input, and no `idle` is sent until the box is empty or `SubmitGrace` (120 s) after
+  the last Enter has passed. Text left after the last Enter is one `stalled` event with reason `unsent-input`; the
+  next input fanin sends starts the count again. Text fanin did not send gets no Enter.
 - **Last words (AW-12).** `LastWords` is the last 5 non-empty lines above the input box, so the box and the footer
   are dropped. `Tail` is the whole pane read; the daemon stores it per run.
 
@@ -136,8 +139,8 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
 | `StallSlices` | 3 | AW-4 |
 | `BGShellWindow` | 20 min | AW-5 |
 | `MaxBGWaits` | 50 slices | AW-3 |
-| `ResumeEnters` | 2 | AW-8 |
-| `ResumeGrace` | 120 s | AW-8 |
+| `UnsentEnters` | 2 Enters per fanin input | AW-8 |
+| `SubmitGrace` | 120 s after an Enter | AW-8 |
 
 They are not in the YAML config yet; the daemon wiring adds them when it starts workers.
 

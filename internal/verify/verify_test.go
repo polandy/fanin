@@ -3,6 +3,7 @@ package verify
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -381,4 +383,122 @@ func TestVerifyMirror(t *testing.T) {
 			t.Errorf("Run = %v, want an error naming the mirror", err)
 		}
 	})
+}
+
+// scopeDiff is the git call that lists the branch's changed paths against its merge base with the base branch.
+var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "origin/main...HEAD"}
+
+func scopedService(t *testing.T, r runtime.Runner, runs *fakeRuns, steps ...config.VerifyStep) *Service {
+	t.Helper()
+	p := project(projAlpha, config.HostLocal, steps...)
+	p.Base = "main"
+	return newService(t, r, clock.NewManual(time.Time{}), runs, p)
+}
+
+func scopedRuns(paths ...string) *fakeRuns {
+	runs := runsOf(map[model.RunID]string{"r1": projAlpha})
+	task := runs.runs["r1"]
+	task.AllowedPaths = paths
+	runs.runs["r1"] = task
+	return runs
+}
+
+// TestVerifyScopeGD10 covers SCENARIOS GD-10: the diff against the base is checked against allowed_paths before the
+// verify steps; a path outside blocks with its name, and the scope is read again on each call.
+func TestVerifyScopeGD10(t *testing.T) {
+	ctx := context.Background()
+	t.Run("GD-10_path_outside_fails_and_is_named_before_any_step", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00cmd/z.go\x00"})
+		got, err := scopedService(t, r, scopedRuns("internal/a/"), lint).Run(ctx, "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if got.Outcome != faninmcp.OutcomeFail || got.Step != StepScope {
+			t.Fatalf("result = %+v, want fail at step %s", got, StepScope)
+		}
+		for _, want := range []string{"docs/y.md", "cmd/z.go", "needs_decision", "task scope --add", "Revert"} {
+			if !strings.Contains(got.Text(), want) {
+				t.Errorf("text %q lacks %q", got.Text(), want)
+			}
+		}
+		if strings.Contains(got.Text(), "internal/a/x.go") {
+			t.Errorf("text %q names a path inside the scope", got.Text())
+		}
+		if n := len(r.Calls()); n != 1 {
+			t.Errorf("%d commands ran, want only the diff", n)
+		}
+	})
+	t.Run("GD-10_widened_scope_lets_the_same_diff_through", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		runs := scopedRuns("internal/a/")
+		s := scopedService(t, r, runs, lint)
+		if got, _ := s.Run(ctx, "r1", testToken); got.Outcome != faninmcp.OutcomeFail {
+			t.Fatalf("first run = %+v, want fail", got)
+		}
+		task := runs.runs["r1"]
+		task.AllowedPaths = []string{"internal/a/", "docs/"}
+		runs.runs["r1"] = task
+		got, err := s.Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("second run = %+v, %v, want pass", got, err)
+		}
+	})
+	t.Run("GD-10_no_allowed_paths_runs_no_diff", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := scopedService(t, r, scopedRuns(), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass || len(r.Calls()) != 1 {
+			t.Fatalf("Run = %+v, %v after %d calls, want pass after the lint step only", got, err, len(r.Calls()))
+		}
+	})
+	t.Run("GD-10_project_without_steps_is_still_scope_checked", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "docs/y.md\x00"})
+		got, err := scopedService(t, r, scopedRuns("cmd/")).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail {
+			t.Fatalf("Run = %+v, %v, want fail", got, err)
+		}
+	})
+	t.Run("GD-10_unreadable_diff_is_an_error_not_a_verdict", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
+		_, err := scopedService(t, r, scopedRuns("cmd/"), lint).Run(ctx, "r1", testToken)
+		if err == nil {
+			t.Fatal("Run succeeded on an unreadable diff, want an error")
+		}
+	})
+}
+
+// TestScopeFixtureGD10 pins that the guard decides on a table of globs exactly as scope.Outside does for the gate.
+func TestScopeFixtureGD10(t *testing.T) {
+	cases := []struct {
+		name  string
+		paths []string
+		files []string
+	}{
+		{"dir", []string{"internal/scope/"}, []string{"internal/scope/a.go", "internal/scopes/c.go"}},
+		{"star", []string{"cmd/*.go"}, []string{"cmd/a.go", "cmd/x/b.go"}},
+		{"double star", []string{"internal/**/*_test.go"}, []string{"internal/a_test.go", "internal/x/c.go"}},
+		{"rename and delete count by both paths", []string{"new/"}, []string{"old/a.go", "new/a.go"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			r.Expect(scopeDiff, testutil.Reply{Stdout: strings.Join(tc.files, "\x00") + "\x00"})
+			got, err := scopedService(t, r, scopedRuns(tc.paths...)).Run(context.Background(), "r1", testToken)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			want := scope.Outside(tc.paths, tc.files)
+			for _, f := range tc.files {
+				if named := strings.Contains(got.Log, f); named != slices.Contains(want, f) {
+					t.Errorf("%s named = %v, gate outside = %v", f, named, want)
+				}
+			}
+		})
+	}
 }

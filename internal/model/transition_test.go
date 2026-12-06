@@ -10,7 +10,7 @@ import (
 // The allowed transitions, written out independently of the package's table.
 var wantTaskTransitions = map[model.TaskState][]model.TaskState{
 	model.TaskBacklog: {model.TaskQueued, model.TaskCanceled},
-	model.TaskQueued:  {model.TaskRunning, model.TaskPaused, model.TaskCanceled},
+	model.TaskQueued:  {model.TaskRunning, model.TaskPaused, model.TaskCanceled, model.TaskBacklog},
 	model.TaskRunning: {
 		model.TaskGating, model.TaskQueued, model.TaskNeedsOwner, model.TaskPaused,
 		model.TaskDone, model.TaskFailed, model.TaskCanceled,

@@ -349,6 +349,7 @@ Project-only keys (not allowed under `defaults`):
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
+| `milestones` | map | none | opt-in increments: `acceptance` (required) is the instructions of the acceptance run, `release` (optional) those of the release task after your approval; without `release` an approved milestone closes. Without the block the project has no milestones (see [Milestones](operation.md#milestones)) |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
 
 Settings, in a project file or under `defaults`:

@@ -132,6 +132,8 @@ type Config struct {
 	Placement func() []ProjectPlacement
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
+	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.
+	Milestones Milestones
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
 	VerifyInit VerifyInit
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
