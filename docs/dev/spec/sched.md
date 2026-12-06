@@ -719,7 +719,10 @@ through once its other waits are done.
 ## Stuck tasks (OA-13, OA-14, OA-16 to OA-18)
 
 No task stops silently. A task is stuck when it is `paused`, `failed` or `needs_owner`, or `queued` with an `after`
-wait on a `failed` or `canceled` task. Every path into `paused` or `failed` ends the task's run, so the slot is
+wait on a `failed` task. A wait on a `canceled` task without a successor is never asked: `AskStuck` first drops it
+in the same transaction (`releaseCanceledTx`: `task_released`, one open worker-style decision `release`, why
+`predecessor canceled without replacement`, its `stuck` question closed), which covers the cancel itself, the
+event-driven check and the start-up sweep (SCENARIOS OA-22). Every path into `paused` or `failed` ends the task's run, so the slot is
 free; a `needs_owner` task keeps its worker's pane open. Every scheduler move to `needs_owner` (`toOwner`) asks
 `Questions.AskStuckWith` with the move as its `before`, so the state and the `stuck` question land in one
 transaction (OA-16); `askOwner` then sends no note of its own, the question's note carries the detail. The loop asks

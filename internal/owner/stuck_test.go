@@ -327,15 +327,15 @@ func TestAskStuck(t *testing.T) {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
-	t.Run("OA-14_a_dependent_of_a_canceled_task_is_asked_to_release", func(t *testing.T) {
+	t.Run("OA-14_a_dependent_of_a_failed_task_is_asked_to_release", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		e.to(t, "", model.TaskCanceled)
+		e.to(t, "", model.TaskFailed)
 		if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
 			t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 		}
 		qs := e.openOf(t, nextID)
-		if len(qs) != 1 || qs[0].Question != "t2 waits on canceled t1" {
+		if len(qs) != 1 || qs[0].Question != "t2 waits on failed t1" {
 			t.Fatalf("questions = %+v", qs)
 		}
 		if d := cmp.Diff([]string{StuckRelease, StuckCancel}, labelsOf(qs[0])); d != "" {
