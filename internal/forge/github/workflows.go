@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -50,7 +51,7 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 		if err != nil {
 			return "", err
 		}
-		return forge.Redact(tailOf(string(log), max)), nil
+		return forge.Redact(cutLog(string(log), max)), nil
 	}
 	return "", fmt.Errorf("%w: no failed run in %s on %s", forge.ErrNotFound, repo, sha)
 }
@@ -87,6 +88,38 @@ func (c *Client) Runs(ctx context.Context, repo, sha string) (forge.RunState, er
 		}
 	}
 	return st, nil
+}
+
+// timeoutBlockMax is how many bytes from a go test timeout panic line cutLog keeps with the tail: the panic line
+// and the "running tests:" block that follows it.
+const timeoutBlockMax = 4 << 10
+
+// timeoutPanic marks the line of a go test timeout; its "running tests:" block names the hung test.
+const timeoutPanic = "panic: test timed out after"
+
+// cutLog keeps at most max bytes of s: the tail, and when a go test timeout block lies before the tail, that
+// block in front of it, so the hung test is never cut away.
+func cutLog(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	i := strings.Index(s, timeoutPanic)
+	if i < 0 {
+		return tailOf(s, max)
+	}
+	start := strings.LastIndexByte(s[:i], '\n') + 1
+	block := s[start:min(start+timeoutBlockMax, len(s))]
+	if end := strings.LastIndexByte(block, '\n'); end >= 0 && len(block) == timeoutBlockMax {
+		block = block[:end+1]
+	}
+	if len(s)-max <= start || len(block) >= max {
+		return tailOf(s, max)
+	}
+	tail := tailOf(s, max-len(block))
+	if j := strings.IndexByte(tail, '\n'); j >= 0 {
+		tail = tail[j+1:]
+	}
+	return block + tail
 }
 
 // tailOf keeps at most max bytes from the end of s, never splitting a rune.

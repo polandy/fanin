@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -664,13 +665,13 @@ func TestPRRedSuspectFeed(t *testing.T) {
 			t.Fatalf("fix tasks after one task = %v, want none", got)
 		}
 		// a second report of the same task is not a second naming
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, []string{shared}); err != nil {
+		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		if got := r.fixTasks(); len(got) != 0 {
 			t.Fatalf("fix tasks after the same task named it twice = %v, want none", got)
 		}
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, []string{shared}); err != nil {
+		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		fixes := r.fixTasks()

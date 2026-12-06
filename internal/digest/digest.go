@@ -5,7 +5,9 @@ package digest
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // The bounds of a digest.
@@ -20,14 +22,39 @@ const (
 	ExcerptLines = 12
 	// MaxLine is the longest log line the excerpt keeps.
 	MaxLine = 200
+	// SuspectTimeoutHint tells a fix task which test a go test timeout panic means.
+	SuspectTimeoutHint = "On a go test timeout panic the hung test is the one listed under \"running tests:\"; " +
+		"goroutines parked in t.Parallel() only wait for it."
 )
+
+// The kinds of a failing step.
+const (
+	// KindFail is a step with failing tests or a plain failure.
+	KindFail = "fail"
+	// KindTimeout is a go test run that panicked with "test timed out".
+	KindTimeout = "timeout"
+)
+
+// Hung is a test a go test timeout found still running.
+type Hung struct {
+	// Test is the identifier, package-qualified when the log names the package.
+	Test string
+	// Duration is how long the test had run, as go test printed it.
+	Duration string
+}
 
 // Job is one failing step of one CI job.
 type Job struct {
 	Name, Step string
-	// Tests are the failing test identifiers the step's log names, in log order.
+	// Kind is KindFail or KindTimeout.
+	Kind string
+	// Timeout is the limit go test panicked at, for a KindTimeout step.
+	Timeout string
+	// Hung are the tests running at the timeout, in log order.
+	Hung []Hung
+	// Tests are the failing test identifiers the step's log names, in log order; the hung tests for a timeout.
 	Tests []string
-	// Excerpt is the last lines of the step's log.
+	// Excerpt is the last lines of the step's log; the panic line and the running tests for a timeout.
 	Excerpt string
 }
 
@@ -57,6 +84,9 @@ var (
 	timestamp  = regexp.MustCompile(`^\d{4}-\d\d-\d\dT[\d:.]+Z ?`)
 	goFail     = regexp.MustCompile(`^--- FAIL: (\S+)`)
 	goPkgFail  = regexp.MustCompile(`^FAIL\t(\S+)`)
+	goTimeout  = regexp.MustCompile(`^panic: test timed out after (\S+)`)
+	goRunning  = regexp.MustCompile(`^\s*running tests:\s*$`)
+	goHung     = regexp.MustCompile(`^\s+(\S+) \(([^)]+)\)\s*$`)
 	pytestFail = regexp.MustCompile(`^FAILED (\S+)`)
 	playwright = regexp.MustCompile(`^\s*\d+\) (?:\[[^\]]+\] › )?([^\s:]+):\d+(?::\d+)? › (.+?)(?: ─+)?$`)
 )
@@ -66,6 +96,11 @@ type group struct {
 	lines    []string
 	pending  []string
 	testSeen map[string]bool
+	// timeout lines: the panic line and the running tests block; running is true inside the block.
+	block       []string
+	running     bool
+	hung        []Hung
+	unqualified int
 }
 
 // Parse builds the digest of a `gh run view --log-failed` log: tab-separated job, step and timestamped message
@@ -105,6 +140,9 @@ func Parse(log string) Digest {
 
 func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
+	if g.timeoutLine(msg) {
+		return
+	}
 	if m := goFail.FindStringSubmatch(msg); m != nil {
 		g.pending = append(g.pending, m[1])
 		return
@@ -114,6 +152,10 @@ func (g *group) add(msg string) {
 			g.test(m[1] + "." + t)
 		}
 		g.pending = nil
+		for i := g.unqualified; i < len(g.hung); i++ {
+			g.hung[i].Test = m[1] + "." + g.hung[i].Test
+		}
+		g.unqualified = len(g.hung)
 		return
 	}
 	if m := pytestFail.FindStringSubmatch(msg); m != nil {
@@ -121,6 +163,32 @@ func (g *group) add(msg string) {
 	} else if m := playwright.FindStringSubmatch(msg); m != nil {
 		g.test(m[1] + " › " + m[2])
 	}
+}
+
+// timeoutLine takes the lines of a go test timeout panic: the panic line, the "running tests:" header and the
+// tests under it. Hung tests wait for a package-qualifying "FAIL\t<pkg>" line.
+func (g *group) timeoutLine(msg string) bool {
+	if m := goTimeout.FindStringSubmatch(msg); m != nil {
+		g.job.Kind, g.job.Timeout = KindTimeout, m[1]
+		g.block = append(g.block, msg)
+		g.running = false
+		return true
+	}
+	if g.job.Kind != KindTimeout {
+		return false
+	}
+	switch m := goHung.FindStringSubmatch(msg); {
+	case goRunning.MatchString(msg):
+		g.block = append(g.block, msg)
+		g.running = true
+		return true
+	case g.running && m != nil:
+		g.block = append(g.block, msg)
+		g.hung = append(g.hung, Hung{Test: m[1], Duration: m[2]})
+		return true
+	}
+	g.running = false
+	return false
 }
 
 func (g *group) test(id string) {
@@ -131,10 +199,19 @@ func (g *group) test(id string) {
 }
 
 func (g *group) finish() Job {
-	for _, t := range g.pending {
-		g.test(t)
-	}
 	lines := g.lines
+	if g.job.Kind == KindTimeout {
+		for _, h := range g.hung {
+			g.job.Hung = append(g.job.Hung, h)
+			g.test(h.Test)
+		}
+		lines = g.block
+	} else {
+		g.job.Kind = KindFail
+		for _, t := range g.pending {
+			g.test(t)
+		}
+	}
 	if len(lines) > ExcerptLines {
 		lines = lines[len(lines)-ExcerptLines:]
 	}
@@ -167,11 +244,81 @@ func (d Digest) Tests() []string {
 	return out
 }
 
-// Render writes the digest as text of at most max bytes.
+// Cause names what failed, independent of the order of the log.
+type Cause struct {
+	// Checks are the sorted, distinct job labels of the failing steps.
+	Checks []string
+	// Kind is KindTimeout when any step timed out, else KindFail.
+	Kind string
+	// Tests are the sorted, distinct failing or hung test identifiers.
+	Tests []string
+}
+
+// Cause is the cause of the failure the digest describes.
+func (d Digest) Cause() Cause {
+	c := Cause{Kind: KindFail}
+	for _, j := range d.Jobs {
+		if j.Kind == KindTimeout {
+			c.Kind = KindTimeout
+		}
+		if l := j.Label(); l != "" {
+			c.Checks = append(c.Checks, l)
+		}
+	}
+	c.Tests = d.Tests()
+	slices.Sort(c.Checks)
+	slices.Sort(c.Tests)
+	c.Checks, c.Tests = slices.Compact(c.Checks), slices.Compact(c.Tests)
+	return c
+}
+
+// Key is one stable string for the cause, equal for the same checks, kind and tests in any order.
+func (c Cause) Key() string {
+	return c.Kind + "\n" + strings.Join(c.Checks, "\n") + "\n\n" + strings.Join(c.Tests, "\n")
+}
+
+// headline is the line a timeout step opens the digest with: the limit, the hung tests and how long each ran.
+func (j Job) headline() string {
+	hung := make([]string, len(j.Hung))
+	for i, h := range j.Hung {
+		hung[i] = h.Test + " (" + h.Duration + ")"
+	}
+	line := "TIMEOUT: go test timed out after " + j.Timeout
+	if l := j.Label(); l != "" {
+		line += " in " + l
+	}
+	if len(hung) == 0 {
+		return line + "; the log names no running test"
+	}
+	return line + "; hung: " + strings.Join(hung, ", ")
+}
+
+// Render writes the digest as text of at most max bytes; a timeout's headline comes first.
 func (d Digest) Render(max int) string {
 	if d.Unreadable != "" {
 		return cut(fmt.Sprintf("The CI log is unreadable (%s); read the failed run yourself.", d.Unreadable), max)
 	}
+	head := d.headlines(max * 3 / 4)
+	max -= len(head)
+	return head + d.renderJobs(max)
+}
+
+// headlines is the timeout headline of every timing-out step and the hint once, within max bytes.
+func (d Digest) headlines(max int) string {
+	var b strings.Builder
+	for _, j := range d.Jobs {
+		if j.Kind == KindTimeout {
+			b.WriteString(j.headline() + "\n")
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	b.WriteString(SuspectTimeoutHint + "\n")
+	return headOf(b.String(), max)
+}
+
+func (d Digest) renderJobs(max int) string {
 	jobs := d.Jobs
 	more := 0
 	if len(jobs) > MaxJobs {
@@ -204,6 +351,21 @@ func renderJob(j Job, budget int) string {
 		b.WriteString("\n")
 	}
 	return cut(b.String(), budget-1) + "\n"
+}
+
+// headOf keeps at most max bytes from the start of s, ending on a line when it cuts.
+func headOf(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	s = s[:max]
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		return s[:i+1]
+	}
+	for s != "" && !utf8.RuneStart(s[len(s)-1]) {
+		s = s[:len(s)-1]
+	}
+	return s + "…\n"
 }
 
 // cut keeps at most max bytes from the end of s, never splitting a rune.
