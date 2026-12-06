@@ -23,6 +23,7 @@ const crashRestarts = 3
 const (
 	opTakeLease   = "TakeLease"
 	opReleaseLock = "ReleaseLock"
+	opSaveCursors = "SaveEventCursors"
 )
 
 // crashMergeRig is a merge rig on a hooked store whose forge reports PR 42 merged once the merger merged it.
@@ -43,17 +44,23 @@ func crashMergeRig(t *testing.T, inject func(int, string) error) (*mergeRig, *fa
 }
 
 // mergeThroughCrash readies a1's PR 42 and gives the go, which is write 1; inject numbers the writes from there.
-// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet.
+// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet; without a
+// fault a1 must be done, as the hold of the running hook is not a settled state.
 func mergeThroughCrash(t *testing.T, inject func(int, string) error) (*mergeRig, *faultState) {
 	t.Helper()
 	r, f := crashMergeRig(t, inject)
 	r.start()
 	r.ready("a1", prNumber)
+	r.quiet()
 	f.arm()
 	r.goMerge("a1")
+	settled := r.mergeSettled("a1")
+	if inject == nil {
+		settled = r.taskIn("a1", model.TaskDone)
+	}
 	for range crashRestarts {
 		if !r.guard(func() {
-			r.until(r.mergeSettled("a1"))
+			r.until(settled)
 			r.quiet()
 		}, func(*fakeRuntime) {}) {
 			return r, f
@@ -126,9 +133,12 @@ func TestCrashMerge(t *testing.T) {
 	if last < 0 {
 		t.Fatalf("writes after the go = %v, want one that releases the merge lock", writes)
 	}
-	// the cursor saves after the release race the loop's passes; the random driver covers them
+	// the cursor saves race the loop's passes; the random driver covers them
 	seen := map[string]int{}
 	for k, op := range writes[:last+1] {
+		if op == opSaveCursors {
+			continue
+		}
 		seen[op]++
 		if k == 0 {
 			continue

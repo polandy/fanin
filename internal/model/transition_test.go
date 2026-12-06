@@ -19,7 +19,7 @@ var wantTaskTransitions = map[model.TaskState][]model.TaskState{
 		model.TaskRunning, model.TaskPostMerge, model.TaskDone, model.TaskNeedsOwner,
 		model.TaskPaused, model.TaskFailed, model.TaskCanceled,
 	},
-	model.TaskPostMerge:  {model.TaskDone},
+	model.TaskPostMerge:  {model.TaskDone, model.TaskGating, model.TaskNeedsOwner},
 	model.TaskNeedsOwner: {model.TaskQueued, model.TaskRunning, model.TaskDone, model.TaskCanceled},
 	model.TaskPaused:     {model.TaskQueued, model.TaskCanceled},
 	model.TaskFailed:     {model.TaskQueued, model.TaskCanceled},

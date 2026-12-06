@@ -54,8 +54,8 @@ again, no second worker is started, no second run exists.
 - Given: the random-order driver: each step one seeded action (a task added, a worker result of any shape, a new
   head, CI green/red/pending, a review verdict, an owner answer, the clock moved by a multiple of the reconcile
   interval, a fanind restart), then the loop settles; 32 fixed seeds of 200 steps each.
-- Then: the scheduler invariants hold after every step of every seed, except the seeds `knownFailing` lists with a
-  reason; a failure names the seed and prints the step trace, one line per action.
+- Then: the scheduler invariants (WD-8, and after each reconcile pass WD-25) hold after every step of every seed,
+  except the seeds `knownFailing` lists with a reason; a failure names the seed and prints the step trace, one line per action.
 - Source: arch review E19. Test: `internal/sched/random_test.go`. Mark: CHANGES (new).
 
 **RP-9**
