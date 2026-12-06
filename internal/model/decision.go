@@ -43,6 +43,8 @@ type Decision struct {
 	Why string
 	// Important flags a decision the owner reviews first: scope, spec, rework, API or no clear recommendation.
 	Important bool
+	// DecidedBy is who took the decision: empty for the worker, ActorFanind for fanind (SCENARIOS SC-4).
+	DecidedBy string
 	State     DecisionState
 	// Text is the owner's correction of an overturned decision.
 	Text string
