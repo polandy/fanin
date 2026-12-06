@@ -41,17 +41,23 @@ func crashMergeRig(t *testing.T, inject func(int, string) error) (*mergeRig, *fa
 }
 
 // mergeThroughCrash readies a1's PR 42 and gives the go, which is write 1; inject numbers the writes from there.
-// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet.
+// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet; without a
+// fault a1 must be done, as the hold of the running hook is not a settled state.
 func mergeThroughCrash(t *testing.T, inject func(int, string) error) (*mergeRig, *faultState) {
 	t.Helper()
 	r, f := crashMergeRig(t, inject)
 	r.start()
 	r.ready("a1", prNumber)
+	r.quiet()
 	f.arm()
 	r.goMerge("a1")
+	settled := r.mergeSettled("a1")
+	if inject == nil {
+		settled = r.taskIn("a1", model.TaskDone)
+	}
 	for range crashRestarts {
 		if !r.guard(func() {
-			r.until(r.mergeSettled("a1"))
+			r.until(settled)
 			r.quiet()
 		}, func(*fakeRuntime) {}) {
 			return r, f
