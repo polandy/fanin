@@ -318,14 +318,24 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-changed:
 		case <-wake:
 		case <-s.drainStart:
+			s.beginStop()
 			s.startDrain(ctx)
 		case <-s.drainStop:
+			s.beginStop()
 			s.startDrain(ctx)
-			s.drainStop = nil
-			s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
 		case fn := <-s.done:
 			fn(ctx)
 		}
+	}
+}
+
+// beginStop sets the drain deadline once a stop is seen; it runs before the drain_started event is written.
+func (s *Scheduler) beginStop() {
+	select {
+	case <-s.drainStop:
+		s.drainStop = nil
+		s.drainUntil = s.d.Clock.Now().Add(cmp.Or(s.d.Config.DrainTimeout.Std(), config.DefaultDrainTimeout))
+	default:
 	}
 }
 
