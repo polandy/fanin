@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
@@ -41,17 +43,23 @@ func crashMergeRig(t *testing.T, inject func(int, string) error) (*mergeRig, *fa
 }
 
 // mergeThroughCrash readies a1's PR 42 and gives the go, which is write 1; inject numbers the writes from there.
-// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet.
+// The loop runs, restarting after a crash, until a1 is done or waits on the owner and the loop is quiet; without a
+// fault a1 must be done, as the hold of the running hook is not a settled state.
 func mergeThroughCrash(t *testing.T, inject func(int, string) error) (*mergeRig, *faultState) {
 	t.Helper()
 	r, f := crashMergeRig(t, inject)
 	r.start()
 	r.ready("a1", prNumber)
+	r.quiet()
 	f.arm()
 	r.goMerge("a1")
+	settled := r.mergeSettled("a1")
+	if inject == nil {
+		settled = r.taskIn("a1", model.TaskDone)
+	}
 	for range crashRestarts {
 		if !r.guard(func() {
-			r.until(r.mergeSettled("a1"))
+			r.until(settled)
 			r.quiet()
 		}, func(*fakeRuntime) {}) {
 			return r, f
@@ -80,7 +88,7 @@ func crashAtOp(op string, j int) func(int, string) error {
 	}
 }
 
-// mergeSettled holds once task id is done or waits on the owner with a question or a hold.
+// mergeSettled holds once task id is done or waits on the owner with a question or a hold the hook's run does not own.
 func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 	return func() bool {
 		if r.task(id).State == model.TaskDone {
@@ -95,7 +103,7 @@ func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 				return true
 			}
 		}
-		return len(r.holds()) > 0
+		return slices.ContainsFunc(r.holds(), func(h model.Hold) bool { return h.Reason != hook.RunningReason(prNumber) })
 	}
 }
 
@@ -173,4 +181,18 @@ func TestRetryReconciles(t *testing.T) {
 		}
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 	})
+}
+
+// see SCENARIOS RP-13
+func TestMergeSettledIgnoresRunningHook(t *testing.T) {
+	r := newMergeRig(t, mergeConfig())
+	r.start()
+	r.ready("a1", prNumber)
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: hook.RunningReason(prNumber)})
+		return err
+	})
+	if r.mergeSettled("a1")() {
+		t.Fatal("a running post-merge hook's hold settled a1, want it to wait for the hook's end")
+	}
 }

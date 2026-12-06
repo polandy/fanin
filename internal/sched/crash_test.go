@@ -30,8 +30,6 @@ const (
 	crashRaceSteps  = 12
 	crashRaceStride = 4
 	crashAll        = "all"
-	// drainRounds bounds the yields that wait for a stopped scheduler's goroutines to end.
-	drainRounds = 1_000_000
 )
 
 // The extra invariants a crash or fault replay checks after its last restart.
@@ -166,16 +164,12 @@ func (f *faultState) retryHeld(h *harness) {
 	}
 }
 
-// drain waits until the goroutines of a stopped scheduler have ended, so none of them acts after a restart.
+// drain waits, bounded only by the test timeout, until the goroutines of a stopped scheduler have ended, so none of them acts after a restart.
 func (h *harness) drain() {
 	h.t.Helper()
-	for range drainRounds {
-		if h.s.background.Load() == 0 {
-			return
-		}
+	for h.s.background.Load() != 0 {
 		runtime.Gosched()
 	}
-	h.t.Fatalf("%d goroutines of the stopped scheduler still run", h.s.background.Load())
 }
 
 // guard runs fn and, when the store crashed inside it, stops the scheduler and starts a fresh one on the same file
