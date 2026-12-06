@@ -70,6 +70,23 @@ func TestDrainRefusesNewWork(t *testing.T) {
 		}
 	})
 
+	t.Run("RP-16_in_drain_a_reported_head_is_not_tidied", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), badHead(), greenPR())
+		hy := &fakeHygiene{}
+		r.hygiene = hy
+		r.drainSw = drain.New()
+		r.start()
+		run := r.startPR("a1", "")
+		r.unchecked.Store(true)
+		r.drainSw.Start()
+		r.until(func() bool { return len(r.daemonEvents(model.EventDrainStarted)) == 1 })
+		r.report(run, donePR)
+		r.until(func() bool { return r.s.Refused() > 0 })
+		if got := hy.tidied(); len(got) != 0 {
+			t.Errorf("tidied heads in drain = %v, want none", got)
+		}
+	})
+
 	t.Run("RP-16_in_drain_a_queued_task_spawns_no_worker", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.drainSw = drain.New()
