@@ -24,6 +24,8 @@ const (
 	GateNone = "none"
 	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
 	GateUnreadNote = "gate unread, no forge reader; check the PR before the go"
+	// VerdictCap is the most bytes a structured gate_verdict detail holds; Detail shortens the summary to fit.
+	VerdictCap = 4000
 	// verdictRefSep ends the PR reference of an old verdict line.
 	verdictRefSep = ": "
 )

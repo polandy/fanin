@@ -1,6 +1,9 @@
 package model_test
 
 import (
+	"encoding/json"
+	"fmt"
+	"strings"
 	"errors"
 	"testing"
 	"time"
@@ -83,4 +86,46 @@ func TestGateVerdict(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestGateVerdictLong covers a verdict with many advisory checks (see SCENARIOS GH-51).
+func TestGateVerdictLong(t *testing.T) {
+	t.Run("GH-51_a_red_verdict_naming_40_advisory_checks_stays_whole_and_parses", func(t *testing.T) {
+		var names []string
+		for i := range 40 {
+			names = append(names, fmt.Sprintf("advisory check number %d", i))
+		}
+		v := model.GateVerdict{Gate: "github", State: model.VerdictRed, PR: 7,
+			Summary: "RED: review: not ready; advisory, not waited for: " + strings.Join(names, ", "), At: verdictAt}
+		detail, err := v.Detail()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := model.ParseGateVerdict(detail, verdictAt)
+		if err != nil || got.Summary != v.Summary {
+			t.Errorf("ParseGateVerdict = %q, %v; want the whole summary", got.Summary, err)
+		}
+	})
+	t.Run("GH-51_a_summary_over_the_cap_is_shortened_and_the_record_stays_valid_json", func(t *testing.T) {
+		for _, filler := range []string{"x", "<"} {
+			v := model.GateVerdict{State: model.VerdictRed, PR: 7, Summary: strings.Repeat(filler, 3*model.VerdictCap), At: verdictAt}
+			detail, err := v.Detail()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(detail) > model.VerdictCap || !json.Valid([]byte(detail)) {
+				t.Errorf("detail of %d bytes valid=%v, want valid JSON within %d", len(detail), json.Valid([]byte(detail)),
+					model.VerdictCap)
+			}
+			if got, err := model.ParseGateVerdict(detail, verdictAt); err != nil || got.PR != 7 {
+				t.Errorf("ParseGateVerdict = %+v, %v; want PR 7", got, err)
+			}
+		}
+	})
+	t.Run("GH-51_a_record_whose_checks_alone_exceed_the_cap_is_an_error", func(t *testing.T) {
+		v := model.GateVerdict{State: model.VerdictRed, PR: 7, Red: []string{strings.Repeat("c", 2*model.VerdictCap)}}
+		if _, err := v.Detail(); err == nil {
+			t.Error("Detail = nil, want an error: the failed checks are never cut")
+		}
+	})
 }
