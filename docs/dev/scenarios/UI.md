@@ -314,6 +314,24 @@
   against a stub daemon with 2 open, 2 confirmed and 1 overturned decision, and the empty state),
   `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
 
+**UI-R19**
+- The desktop pipeline (from 1100 px) has an insight strip between the header and the canvas: `<section class="insight"
+  aria-label="Summary">`, one row 44 px high, gap 8 px, outside the canvas so it neither scrolls sideways nor zooms.
+  Its buttons, in this order: "<n> need you" (owner tone, opens the review like the header button), "<n> being fixed"
+  (warn, selects the first task whose attention is not the owner's), "<n> running" (running, selects the first
+  running task), "<n> merged today" (done, no action; its title lists the last five merge titles), then one
+  "PR limit: <project> <active>/<max>" per project whose `active_prs` reached `max_active_prs` > 0 (warn, scrolls to the
+  lane head), at most three, then "+N more". The four numbers are the counts of `nowGroups` (`now.js`), the same as the
+  phone's Now tiles. A zero item stays, muted. Selecting scrolls the node to the centre and selects it with
+  `pipeSelect`, opening a closed queued or backlog fold first. When the row overflows (1100 px), the labels of zero
+  items go first, then the PR limit items collapse into "PR limit: n projects". Every button has a text label and an
+  aria-label that starts with its visible text and adds the action ("3 need you. Open the review"); the strip comes
+  before the nodes in the tab order, and a focused strip button keeps focus across a live re-render. The phone has no
+  strip.
+- Source: the owner's task fanin-520 of 2026-12-06 and the concept's insight strip
+  (`docs/dev/mockups/pipeline/concept.md`). Test: `scripts/render/insight.test.js` (1440x900, 1100x768 and 390x844
+  against the render fixture, and a stub daemon with projects at their PR limit). Mark: CHANGES (new).
+
 **UI-R13**
 - `attention.owner` (except `go`) decides the owner stage: a queued or running task with an open question is in the
   Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that

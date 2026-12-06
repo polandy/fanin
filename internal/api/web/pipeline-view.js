@@ -3,6 +3,7 @@ import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
 import { timeEl } from './times.js';
+import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
@@ -170,7 +171,11 @@ export function renderPipeline() {
   setPipeTasks(L.byId);
   const old = document.getElementById('pipe');
   const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
-  if (L.nodes.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
+  const strip = renderInsight();
+  if (L.nodes.length === 0) {
+    requestAnimationFrame(() => insightFit(strip));
+    return [strip, el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
+  }
   const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
   const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',
     title: c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
@@ -194,13 +199,33 @@ export function renderPipeline() {
   canvas.append(svg);
   const scaler = el('div', { class: 'scaler' }, head, canvas);
   const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe' }, scaler);
-  pipeAfterRender(pipe, scaler, canvas, svg, L, keep);
-  return [pipe];
+  pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip);
+  return [strip, pipe];
+}
+
+// pipeGoTo scrolls a task's node or a project's lane head to the centre and selects the task; a closed fold opens first.
+export function pipeGoTo({ task, project }) {
+  const find = () => document.querySelector(task ? '#pipe .node[data-id="' + CSS.escape(task.id) + '"]'
+    : '#pipe .lane[data-project="' + CSS.escape(project) + '"] .lanehead');
+  if (task && !find()) {
+    const fold = task.stage === 'backlog' ? pipeBacklog : pipeQueued;
+    if (!fold.set.has(task.project)) {
+      fold.toggle(task.project);
+      render();
+      requestAnimationFrame(() => pipeGoTo({ task }));
+      return;
+    }
+  }
+  const n = find();
+  if (!n) return;
+  n.scrollIntoView({ block: 'center', inline: 'nearest' });
+  if (task) pipeSelect(task.id);
 }
 
 // pipeAfterRender sizes the canvas (no zoom: the text keeps its size) and draws the edges once the nodes have their height.
-function pipeAfterRender(pipe, scaler, canvas, svg, L, keep) {
+function pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip) {
   requestAnimationFrame(() => {
+    insightFit(strip);
     const pos = new Map();
     for (const n of canvas.querySelectorAll('.node')) {
       const id = n.dataset.foldId || n.dataset.id;

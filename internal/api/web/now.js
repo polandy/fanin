@@ -21,8 +21,9 @@ const NOW_SECTIONS = [
   { key: 'merged', title: 'Merged today', empty: 'Nothing merged today. Merged PRs are listed here.' },
 ];
 
-// nowGroups splits the snapshot into the sections of the page; a task sits in exactly one of them.
-function nowGroups(s) {
+// nowGroups splits the snapshot into the sections of the page; a task sits in exactly one of them. The insight strip
+// above the desktop pipeline counts the same groups.
+export function nowGroups(s) {
   const needs = needsItems(s);
   const open = s.tasks.filter((t) => !t.attention);
   return {
