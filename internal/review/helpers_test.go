@@ -33,6 +33,8 @@ const (
 	parentSHA   = "0123456789abcdef"
 	baseSHA     = "9876543210fedcba"
 	reviewModel = "sonnet"
+	reqTask     = "t-1"
+	reqRun      = "r-1"
 	claudeBin   = "claude"
 	gitWorktree = "worktree"
 	commentURL  = "https://github.com/acme/widget/pull/42#issuecomment-9"
@@ -249,11 +251,32 @@ func (f *fakeForge) posted() []forge.Status {
 	return append([]forge.Status{}, f.statuses...)
 }
 
-// fakeEvents records the booked usages.
+// fakeEvents records the booked usages and the review worktrees registered and released; regErr fails a
+// registration.
 type fakeEvents struct {
-	mu     sync.Mutex
-	events []model.TokenUsage
-	err    error
+	mu         sync.Mutex
+	events     []model.TokenUsage
+	err        error
+	regErr     error
+	registered []model.Resource
+	released   []string
+}
+
+func (e *fakeEvents) RegisterResource(_ context.Context, r model.Resource) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.regErr != nil {
+		return e.regErr
+	}
+	e.registered = append(e.registered, r)
+	return nil
+}
+
+func (e *fakeEvents) ReleaseResourceAt(_ context.Context, _ model.ResourceKind, locator string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.released = append(e.released, locator)
+	return nil
 }
 
 func (e *fakeEvents) RecordUsage(_ context.Context, u model.TokenUsage) error {
@@ -303,7 +326,7 @@ func (s *setup) reviewer() *review.Reviewer {
 }
 
 func request() review.Request {
-	return review.Request{Project: project, TaskID: "t-1", RunID: "r-1", Repo: repo, Number: number, Dir: repoDir,
+	return review.Request{Project: project, TaskID: reqTask, RunID: reqRun, Repo: repo, Number: number, Dir: repoDir,
 		Head: headSHA}
 }
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -25,6 +26,14 @@ func (r *Reviewer) addWorktree(ctx context.Context, dir, wt string, pr forge.PR)
 // removeWorktree runs even when ctx is cancelled, so a shutdown leaves no worktree behind.
 func (r *Reviewer) removeWorktree(ctx context.Context, dir, wt string) error {
 	return r.git(context.WithoutCancel(ctx), dir, nil, "worktree", "remove", "--force", wt)
+}
+
+// releaseWorktree removes the worktree and releases its resource; one left behind stays open for the reaper.
+func (r *Reviewer) releaseWorktree(ctx context.Context, dir, wt string) error {
+	if err := r.removeWorktree(ctx, dir, wt); err != nil {
+		return err
+	}
+	return r.events.ReleaseResourceAt(context.WithoutCancel(ctx), model.ResourceReviewWorktree, wt)
 }
 
 // Sweep removes every review worktree a stopped fanind left below the clone dir, registered or not, and prunes

@@ -71,7 +71,7 @@ func (p *paneFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, erro
 			return runtime.Result{}, fail(cmd.Argv, "connection refused")
 		}
 		if p.status == herdr.StatusGone {
-			return runtime.Result{}, fail(cmd.Argv, "no such agent")
+			return runtime.Result{}, fail(cmd.Argv, noSuchAgent)
 		}
 		return out(fmt.Sprintf(`{"result":{"agent":{"agent_status":%q,"pane_id":%q}}}`, p.status, pane)), nil
 	case "agent list":
