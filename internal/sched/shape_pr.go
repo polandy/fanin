@@ -1,7 +1,6 @@
 package sched
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
@@ -260,28 +258,6 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	}
 	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
 		model.AttrReason: string(reason)})
-}
-
-// mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for
-// a verdict that never merges.
-func mergeRule(p config.Project, task model.Task, v gate.Verdict) (auto bool, note string, ok bool) {
-	switch v {
-	case gate.GreenDocs:
-		return true, DocsAutoNote, true
-	case gate.GreenCode:
-		return false, GateCodeNote, true
-	case gate.NoCI:
-		return false, NoCINote, true
-	case gate.Green:
-		if cmp.Or(task.WorkerKind, p.WorkerKind) != intake.KindOpencode {
-			return true, AutoNote, true
-		}
-		if p.OCMerge == config.OCMergeManual {
-			return false, OCManualNote, true
-		}
-		return true, OCAutoNote, true
-	}
-	return false, "", false
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
