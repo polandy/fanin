@@ -19,6 +19,9 @@ const (
 	VerifyRedNudges = 1
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
+	// SuspectTimeoutHint tells a fix task which test a go test timeout panic means.
+	SuspectTimeoutHint = "On a go test timeout panic the hung test is the one listed under \"running tests:\"; " +
+		"goroutines parked in t.Parallel() only wait for it."
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
@@ -120,7 +123,7 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	}
 	title := SuspectFixTitle + key
 	text := title + "\n\nTasks " + strings.Join(tasks, ", ") + " found " + key + " red for a cause outside " +
-		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test."
+		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test. " + SuspectTimeoutHint
 	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
 		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true}); err != nil {
 		return "", err
