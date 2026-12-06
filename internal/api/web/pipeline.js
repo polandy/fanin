@@ -2,7 +2,9 @@
 
 // PHONE_MAX_W is the width at and below which the phone layout replaces the graph; style.css repeats it in its media
 // queries and modules.test.js checks both.
-export const PHONE_MAX_W = 860;
+export const PHONE_MAX_W = 1099;
+// SPLIT_MIN_W is the width from which Now and the task page sit side by side, up to PHONE_MAX_W (UI-R18).
+export const SPLIT_MIN_W = 700;
 // NARROW_MAX_W is the second, style-only breakpoint (small phones).
 export const NARROW_MAX_W = 600;
 // TARGET_MAX_W is the style-only width up to which targets are 44 px whatever the pointer (tablets).

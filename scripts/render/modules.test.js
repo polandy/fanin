@@ -42,6 +42,16 @@ test('UI-R11 the phone breakpoint and the lane head height are the CSS values', 
   assert.match(css, new RegExp(`\\.lanehead \\{[^}]*height: ${LANE_HEAD}px`));
 });
 
+test('UI-R18 the pipeline starts at 1100 px and 700 to 1099 px is two columns', async () => {
+  const { PHONE_MAX_W, SPLIT_MIN_W } = await load();
+  const css = fs.readFileSync(path.join(WEB, 'style.css'), 'utf8');
+  assert.strictEqual(PHONE_MAX_W, 1099);
+  assert.strictEqual(SPLIT_MIN_W, 700);
+  const mins = [...css.matchAll(/min-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+  assert.deepStrictEqual([...new Set(mins)], [SPLIT_MIN_W], 'every min-width breakpoint of style.css is SPLIT_MIN_W');
+  assert.match(css, new RegExp(`@media \\(min-width: ${SPLIT_MIN_W}px\\) and \\(max-width: ${PHONE_MAX_W}px\\)`));
+});
+
 test('UI-R11 indexSnapshot builds the task and last-run maps in one pass', async () => {
   const { indexSnapshot } = await load();
   const snap = { tasks: [{ id: 'a' }, { id: 'b' }], runs: [{ task_id: 'a', number: 1 }, { task_id: 'a', number: 3 }, { task_id: 'a', number: 2 }, { task_id: 'b', number: 1 }] };

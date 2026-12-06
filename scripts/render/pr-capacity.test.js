@@ -38,8 +38,8 @@ test('UI-R15 PR capacity and the queued reason', async (t) => {
     });
   });
 
-  await t.test('1024x768: the lane head does not overflow or wrap', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1024, height: 768 } }, async ({ page }) => {
+  await t.test('1100x800: the lane head does not overflow or wrap', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1100, height: 800 } }, async ({ page }) => {
       const m = await page.locator('.lane[data-project="full"] .lanehead').evaluate((n) => ({ sw: n.scrollWidth, cw: n.clientWidth, meta: n.querySelector('.meta').offsetHeight }));
       assert.ok(m.sw <= m.cw, `scrollWidth ${m.sw} > clientWidth ${m.cw}`);
       assert.ok(m.meta <= 26, 'the chips stay on one line, got height ' + m.meta);
