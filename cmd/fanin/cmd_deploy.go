@@ -65,11 +65,18 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	return cli.Usagef("unknown deploy action %q; %s", args[0], usage)
 }
 
-// notRestartSafe names every phase in flight that a restart would cut off or redo (SCENARIOS DP-3, DP-5): a task
-// in post-merge, a live project lock (a merge is in flight) and a run whose spawn is in flight. Working, idle,
-// asking, gating and reviewing runs survive a restart (RP-1 to RP-7) and are not named.
+// leaseLabels names each lease kind in a deploy ready or drain reason (SCENARIOS DP-6).
+var leaseLabels = map[model.LeaseKind]string{
+	model.LeaseGate: "gate read", model.LeaseReview: "review", model.LeasePreGo: "pre-go check",
+	model.LeasePick: "picker", model.LeasePlan: "plan", model.LeaseMerge: "post-merge hook",
+}
+
+// notRestartSafe names every phase in flight that a restart would cut off or redo (SCENARIOS DP-3, DP-5, DP-6): a
+// task in post-merge, a live project lock (a merge is in flight), a run whose spawn is in flight, every daemon-owned
+// activity under a lease and every verify run. Working, idle, asking, gating and reviewing runs survive a restart
+// (RP-1 to RP-7) and are not named.
 func notRestartSafe(snap wire.Snapshot) []string {
-	var why []string
+	why := inFlight(snap)
 	for _, t := range snap.Tasks {
 		if t.State == string(model.TaskPostMerge) {
 			why = append(why, "task "+t.ID+" is in post-merge")
@@ -84,6 +91,22 @@ func notRestartSafe(snap wire.Snapshot) []string {
 		if r.State == string(model.RunStarting) {
 			why = append(why, "run "+r.ID+" of task "+r.TaskID+" is starting")
 		}
+	}
+	return why
+}
+
+// inFlight names the daemon-owned activities in flight, one reason each: the leased ones and the verify runs.
+func inFlight(snap wire.Snapshot) []string {
+	var why []string
+	for _, l := range snap.Leases {
+		label, ok := leaseLabels[model.LeaseKind(l.Kind)]
+		if !ok {
+			label = l.Kind
+		}
+		why = append(why, label+" of task "+l.TaskID+" is in flight")
+	}
+	for _, run := range snap.Drain.Verifying {
+		why = append(why, "verify of run "+run+" is in flight")
 	}
 	return why
 }

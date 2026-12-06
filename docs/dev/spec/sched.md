@@ -855,7 +855,9 @@ A stop by ctx is never a task failure:
 
 ### Restart at any time (RP-1 to RP-7, DP-5)
 
-fanind may be restarted at any time; a deploy waits only for what `fanin deploy ready` names. The restart changes
+fanind may be restarted at any time; a deploy drains first (`fanin drain`) and waits only for what `fanin deploy
+ready` names: besides the phases below, every activity lease (a gate read, review, pre-go check, picker, plan or
+merge with its hook) and every `fanin_verify` in flight, one reason each (DP-6). The restart changes
 nothing of the following, because every piece of it is a store row or a terminal that outlives the daemon:
 
 - **Live runs** keep their terminal (RP-1). The stored handle is observed again, no second worker is spawned and no
@@ -876,6 +878,24 @@ nothing of the following, because every piece of it is a store row or a terminal
   or the hook itself is cut off by the restart and only redone, not resumed.
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
+
+### Drain (RP-16 to RP-20)
+
+`Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
+`drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
+drains and then ends `Run`.
+
+- On the first of either the loop records one `drain_started` daemon event (no project, no task).
+- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
+  head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
+  hygiene, gate read, review, pre-go check, pick, plan or merge starts (RP-16). An event whose handler is refused holds its project without counting a failure or quarantining it: its
+  cursor stays, so the event is applied again after the restart.
+- Activities in flight run to completion or to their lease and post their results as usual.
+- After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-17). `drain_timeout` (default 40m,
+  validated below `config.StopTimeout`, the unit's `TimeoutStopSec`) bounds the wait on the injected clock: on
+  expiry every activity left is recorded as an `activity_cut` daemon event (`<kind> <subject> cut by the drain
+  deadline`, with its task) and cancelled, its lease left for the next start to drop; the loop then returns (RP-18). A cut activity is not
+  resumed: the next start runs it again from the loop state, as after a crash.
 
 ### Activity leases (WD-9)
 

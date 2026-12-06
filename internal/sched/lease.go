@@ -64,6 +64,9 @@ func leaseTerm(p config.Project, kind model.LeaseKind) time.Duration {
 // ctx ends when the lease ends or expires.
 func (s *Scheduler) takeLease(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 	subject string, expired func(context.Context) error) (store.Lease, context.Context, error) {
+	if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
+		return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
+	}
 	l, err := s.d.Store.TakeLease(ctx, store.LeaseRequest{Project: p.Name, TaskID: id, Kind: kind, Subject: subject,
 		Term: leaseTerm(p, kind)})
 	if err != nil {
