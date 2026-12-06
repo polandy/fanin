@@ -207,7 +207,7 @@ questions are never deleted or rewritten: the event log is the audit trail that 
 per-project Markdown log are rendered from. Rows are small, so one file holds years of history. Archiving or
 pruning them, if it is ever needed, is a separate decision with its own ADR and runs as an explicit owner command.
 
-Telemetry is the exception (ADR-0010, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
+Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
 attrs)` holds the high-frequency signals no decision reads from the event log: `heartbeat` (a `fanin_progress`
 without a note), `hook_progress` (a hook tool-call beat) and `token_usage` (the counts of one headless call, in
 `attrs`). `Store.Quiet` writes them in a transaction that signals no change, so a row wakes no scheduler step and
@@ -217,6 +217,11 @@ as a count per run, kind and UTC day, token_usage as sums per project, model and
 transaction; a failed delete rolls the sums back too. It deletes no event. Migration 0046 moved the existing
 `progress` events with detail `heartbeat` or `hook` and the `token_usage` events to telemetry; their seqs stay as
 gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
+Why: these rows were most of the event log, each woke the scheduler and every SSE client, and nothing reads
+them after a few hours. Keeping them as events forever keeps that growth; deleting old events of those types breaks
+the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
+event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
+the `token_usage` ledger.
 Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
