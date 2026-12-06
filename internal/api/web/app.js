@@ -528,6 +528,7 @@ export function render() {
   }
   main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
+  renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
   const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
@@ -541,7 +542,8 @@ export function render() {
 }
 
 // DECISION_STATE_COLOR keys each decision state to its pill colour.
-const DECISION_STATE_COLOR = { open: 'owner', confirmed: 'done', overturned: 'paused' };
+const DECISION_OPEN = 'open';
+const DECISION_STATE_COLOR = { [DECISION_OPEN]: 'owner', confirmed: 'done', overturned: 'paused' };
 
 const statePill = (word, color) => el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, word);
 
@@ -574,13 +576,34 @@ function decisionCard(d) {
     el('p', { class: 'dwhy' }, 'Why: ' + d.why),
     d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
     d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null,
-    d.state === 'open' ? decisionReview(d) : null);
+    d.state === DECISION_OPEN ? decisionReview(d) : null);
 }
 
-// renderProjects is the pipeline; on a phone the worker decisions follow the project cards.
+// renderProjects is the pipeline; the worker decisions have their own view.
 function renderProjects() {
   const out = renderPipeline();
-  return pipePhone() && (snap.worker_decisions || []).length ? [...out, ...renderDecisions()] : out;
+  return out;
+}
+
+// openDecisions is the number of worker decisions waiting for the owner; the nav, the tab bar and the heading all use it.
+export function openDecisions(s) {
+  return (s.worker_decisions || []).filter((d) => d.state === DECISION_OPEN).length;
+}
+
+// renderDecisionCount puts the open count into the nav link and the tab in place: no badge and no aria-label at zero.
+function renderDecisionCount() {
+  const n = openDecisions(snap);
+  for (const id of ['nav-decisions', 'tab-decisions']) {
+    const a = document.getElementById(id);
+    const badge = a.querySelector('.badge');
+    if (n === 0) {
+      badge?.remove();
+      a.removeAttribute('aria-label');
+      continue;
+    }
+    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').after(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
+    a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
+  }
 }
 
 // reviewedOpen keeps the Reviewed fold as the owner left it across live re-renders.
@@ -589,13 +612,13 @@ let reviewedOpen = false;
 // renderDecisions lists the open decisions of every project, important then oldest first, and the reviewed ones folded, newest first.
 function renderDecisions() {
   const ds = snap.worker_decisions || [];
-  const opened = ds.filter((d) => d.state === 'open')
+  const opened = ds.filter((d) => d.state === DECISION_OPEN)
     .sort((a, b) => (b.important === true) - (a.important === true) || Date.parse(a.decided_at) - Date.parse(b.decided_at));
   const resolved = (d) => Date.parse(d.resolved_at || d.decided_at);
-  const reviewed = ds.filter((d) => d.state !== 'open').sort((a, b) => resolved(b) - resolved(a));
+  const reviewed = ds.filter((d) => d.state !== DECISION_OPEN).sort((a, b) => resolved(b) - resolved(a));
   const out = [
-    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(opened.length))),
-    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + opened.length + ')'),
+    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
+    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
       opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));

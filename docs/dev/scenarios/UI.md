@@ -325,6 +325,19 @@
   `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
 
 **UI-R19**
+- The open worker decisions are counted where the owner looks. `openDecisions(snap)` (the worker decisions in state
+  `open`) feeds the desktop nav link, the phone Decisions tab and the heading of `#decisions`. With a count above zero
+  the nav link reads "Decisions" and a `.badge` (`aria-hidden`) with the count, and carries `aria-label="Decisions, N
+  open"`; at zero there is no badge element and no aria-label. A live snapshot changes the badge in place: the nav node
+  and its focus stay. On a phone (1099 px and below) the tab bar is Now, Projects, Decisions, Hosts (only with host
+  data), never more than 5 tabs; the Decisions tab (`#decisions`) has the same badge, and `#projects` holds no
+  decision cards. Every tab is at least 44 px high and 64 px wide at 390 px with four tabs, its label one line of at
+  least 12 px, and the tab bar does not overflow. The badge text has at least 4.5:1 contrast in the light and the dark
+  scheme.
+- Source: the owner's task fanin-522 of 2026-12-06. Test: `scripts/render/decisions.test.js` (1440x900, 390x844 and
+  820x1180, contrast computed in both schemes), `scripts/render/phone.test.js`. Mark: CHANGES (new).
+
+**UI-R19**
 - The desktop pipeline (from 1100 px) has an insight strip between the header and the canvas: `<section class="insight"
   aria-label="Summary">`, one row 44 px high, gap 8 px, outside the canvas so it neither scrolls sideways nor zooms.
   Its buttons, in this order: "<n> need you" (owner tone, opens the review like the header button), "<n> being fixed"
