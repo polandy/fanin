@@ -97,7 +97,7 @@ const question = (id, taskId, extra = {}) => ({
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null } = {}) {
   const posts = [];
   const logins = [];
-  const state = { snapshot, command, whoami, whoamiCalls: 0, details: {}, events: {}, taskReads: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, whoamiCalls: 0, details: {}, events: {}, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -119,7 +119,14 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       json(res, 401, unauthorized);
     } else if (req.url === '/api/v1/snapshot') {
       if (state.snapshotStatus !== 200) json(res, state.snapshotStatus, apiError('internal', 'store unreadable'));
-      else json(res, 200, withStages({ merged_today: [], ...state.snapshot() }, true));
+      else {
+        const body = JSON.stringify(withStages({ merged_today: [], ...state.snapshot() }, true));
+        const tag = '"' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 16) + '"';
+        state.snapshotReads.push({ ifNoneMatch: req.headers['if-none-match'] || '' });
+        if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag }); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json', ETag: tag });
+        res.end(body);
+      }
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);
@@ -136,7 +143,10 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       if (state.eventsStatus !== 200) { res.writeHead(state.eventsStatus); res.end(); return; }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       res.write(': open\n\n');
+      const q = new URL(req.url, 'http://x').searchParams;
+      state.streamReqs.push({ task: q.get('task') || '', after: q.get('after') || '', lastEventId: req.headers['last-event-id'] || '' });
       streams.add(res);
+      res.fanTask = q.get('task') || '';
       res.on('close', () => streams.delete(res));
     } else if (req.method === 'POST') {
       let body = '';
@@ -160,7 +170,14 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const close = () => { for (const s of sockets) s.destroy(); server.close(); };
   const dropStreams = () => { for (const res of streams) res.destroy(); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, state, close, dropStreams };
+  // push sends one event to every open stream that wants it (a task stream only its own task's events).
+  const push = (ev) => {
+    for (const res of streams) {
+      if (res.fanTask && res.fanTask !== ev.task_id) continue;
+      res.write(`id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify({ project: 'p', run_id: '', detail: '', at: new Date().toISOString(), ...ev })}\n\n`);
+    }
+  };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, state, close, dropStreams, push };
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
