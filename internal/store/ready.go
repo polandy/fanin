@@ -11,7 +11,7 @@ import (
 // Ready returns the queued tasks of a project whose After tasks are all done, oldest first. A failed or canceled
 // After task stands for the end of its superseded_by chain; a chain without an end fails Ready. A task that is not
 // done holds back only the tasks that name it; a duplicate of an open lane task is never ready (see SCENARIOS CH-2,
-// CH-17, CH-38).
+// CH-17, CH-39).
 func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error) {
 	tasks, err := s.ProjectTasks(ctx, project)
 	if err != nil {

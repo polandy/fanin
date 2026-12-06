@@ -63,7 +63,7 @@ type TaskRequest struct {
 	Upgrade bool
 	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
 	FixFor string
-	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-38).
+	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force bool
 	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
 	Backlog bool

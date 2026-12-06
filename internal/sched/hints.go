@@ -50,7 +50,7 @@ const ciTitleTests = 3
 
 // ciFixTask is the title and prompt of the fix task of the red base head sha: title, the names of the failing tests
 // and the digest of the head's failed run, then the fix guide; the cause is the digest's key and test names (empty
-// key when no test is named, so a check name alone never matches, SCENARIOS CH-38).
+// key when no test is named, so a check name alone never matches, SCENARIOS CH-39).
 func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string, model.FixCause) {
 	d := s.baseFailLog(ctx, p, sha)
 	cause := model.FixCause{}.WithTests(d.Tests()...)

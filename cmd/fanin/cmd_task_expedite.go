@@ -12,7 +12,7 @@ import (
 )
 
 // runTaskExpedite runs fanin task expedite <task> [--reason TEXT] [--force]; --force enters the fix lane although an
-// open lane task fixes the same cause (SCENARIOS OA-32, CH-38).
+// open lane task fixes the same cause (SCENARIOS OA-32, CH-39).
 func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	usage := "task expedite needs exactly one task: fanin task expedite <task> [--reason TEXT] [--force]"
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {

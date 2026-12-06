@@ -2599,7 +2599,7 @@ components:
           type: string
         force:
           type: boolean
-          description: 'Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-38).'
+          description: 'Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).'
     ReleaseRequest:
       type: object
       description: >-
@@ -2843,7 +2843,7 @@ components:
           description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
         duplicate_of:
           type: string
-          description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-38).'
+          description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).'
         milestone:
           type: string
           description: 'Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).'
@@ -2969,7 +2969,7 @@ components:
           description: 'FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).'
         force:
           type: boolean
-          description: 'Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-38).'
+          description: 'Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).'
         backlog:
           type: boolean
           description: 'Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).'

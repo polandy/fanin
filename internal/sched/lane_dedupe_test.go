@@ -45,7 +45,7 @@ func (h *harness) expediteMatched(id model.TaskID, force bool) (model.FixMatch, 
 }
 
 func TestFixLaneOneTaskPerCause(t *testing.T) {
-	t.Run("CH-38_expedite_naming_the_file_of_an_open_fix_is_a_duplicate_and_force_enters", func(t *testing.T) {
+	t.Run("CH-39_expedite_naming_the_file_of_an_open_fix_is_a_duplicate_and_force_enters", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "The "+dupFile+" suite is flaky, make it deterministic.")
@@ -86,7 +86,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-38_a_shared_test_name_matches_and_the_check_name_alone_does_not", func(t *testing.T) {
+	t.Run("CH-39_a_shared_test_name_matches_and_the_check_name_alone_does_not", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupTest+" which hangs.")
@@ -102,7 +102,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
 	})
 
-	t.Run("CH-38_no_shared_test_or_file_enters_both", func(t *testing.T) {
+	t.Run("CH-39_no_shared_test_or_file_enters_both", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Tidy internal/sched/other.go and TestSomethingElse.")
@@ -117,7 +117,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-38_a_merge_of_the_open_task_cancels_the_duplicate_as_superseded", func(t *testing.T) {
+	t.Run("CH-39_a_merge_of_the_open_task_cancels_the_duplicate_as_superseded", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupFile)
@@ -140,7 +140,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-38_a_failed_open_task_lets_the_oldest_duplicate_start", func(t *testing.T) {
+	t.Run("CH-39_a_failed_open_task_lets_the_oldest_duplicate_start", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupFile)
@@ -165,7 +165,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-38_a_store_error_reading_the_lane_tasks_marks_nothing_and_is_reported", func(t *testing.T) {
+	t.Run("CH-39_a_store_error_reading_the_lane_tasks_marks_nothing_and_is_reported", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupFile)
@@ -183,7 +183,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-38_the_worker_of_the_open_task_gets_the_duplicate_text_as_a_note", func(t *testing.T) {
+	t.Run("CH-39_the_worker_of_the_open_task_gets_the_duplicate_text_as_a_note", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Please also check "+dupFile+" for races.")
@@ -198,7 +198,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 			t.Errorf("note to %s = %q, want %q and the duplicate's text", agent, got[0], DupNoteHeader)
 		}
 	})
-	t.Run("CH-38_a_note_the_worker_refuses_does_not_undo_the_duplicate", func(t *testing.T) {
+	t.Run("CH-39_a_note_the_worker_refuses_does_not_undo_the_duplicate", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Please also check "+dupFile+" for races.")
@@ -216,7 +216,7 @@ func TestFixLaneOneTaskPerCause(t *testing.T) {
 }
 
 func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
-	t.Run("CH-38_fanind_makes_no_second_fix_task_for_a_cause_an_open_task_names", func(t *testing.T) {
+	t.Run("CH-39_fanind_makes_no_second_fix_task_for_a_cause_an_open_task_names", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		task := ownerTask("o1")
 		task.Prompt = "Fix " + dupTest + " by hand."
@@ -245,7 +245,7 @@ func TestSuspectFixAdoptsOpenLaneTask(t *testing.T) {
 }
 
 func TestFixLaneStoreFailures(t *testing.T) {
-	t.Run("CH-38_an_unreadable_cause_fails_the_ci_hold_and_the_settle_instead_of_guessing", func(t *testing.T) {
+	t.Run("CH-39_an_unreadable_cause_fails_the_ci_hold_and_the_settle_instead_of_guessing", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupFile)
@@ -269,7 +269,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 			t.Errorf("a2 = %s, want canceled", got)
 		}
 	})
-	t.Run("CH-38_a_note_for_an_unknown_task_is_an_error", func(t *testing.T) {
+	t.Run("CH-39_a_note_for_an_unknown_task_is_an_error", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.start()
 		ev := model.Event{Type: model.EventFixDuplicate, TaskID: "ghost"}
@@ -277,7 +277,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 			t.Error("noteDuplicate = nil error, want the unknown task reported")
 		}
 	})
-	t.Run("CH-38_unreadable_duplicates_runs_or_suspects_are_errors", func(t *testing.T) {
+	t.Run("CH-39_unreadable_duplicates_runs_or_suspects_are_errors", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.suspectFix("f1")
 		h.namingTask("a2", "Fix "+dupFile)

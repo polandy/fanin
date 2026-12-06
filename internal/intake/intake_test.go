@@ -311,7 +311,7 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
 	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
 	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
-	t.Run("CH-38_fix_for_naming_an_open_lane_tasks_file_is_a_duplicate_until_forced", testCH38FixForDuplicate)
+	t.Run("CH-39_fix_for_naming_an_open_lane_tasks_file_is_a_duplicate_until_forced", testCH38FixForDuplicate)
 	t.Run("GH-32_a_second_fix_of_the_same_red_check_is_refused_with_a_pointer", testGH32DuplicateFix)
 }
 

@@ -21,7 +21,7 @@ func laneTask(id string) model.Task {
 
 func TestEnterFixLane(t *testing.T) {
 	cause := model.FixCause{Tests: []string{testA}}
-	t.Run("CH-38_a_match_marks_the_duplicate_and_keeps_it_out_of_ready", func(t *testing.T) {
+	t.Run("CH-39_a_match_marks_the_duplicate_and_keeps_it_out_of_ready", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {
@@ -61,7 +61,7 @@ func TestEnterFixLane(t *testing.T) {
 			t.Errorf("events of a2 = %v, want a final fix_duplicate", got)
 		}
 	})
-	t.Run("CH-38_force_enters_despite_the_match", func(t *testing.T) {
+	t.Run("CH-39_force_enters_despite_the_match", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {
@@ -81,7 +81,7 @@ func TestEnterFixLane(t *testing.T) {
 			return nil
 		})
 	})
-	t.Run("CH-38_an_unreadable_cause_is_an_error_not_a_verdict", func(t *testing.T) {
+	t.Run("CH-39_an_unreadable_cause_is_an_error_not_a_verdict", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {
@@ -160,7 +160,7 @@ func TestDuplicateBookkeeping(t *testing.T) {
 
 func TestEnterFixLaneEdges(t *testing.T) {
 	cause := model.FixCause{Tests: []string{testA}}
-	t.Run("CH-38_an_unknown_task_is_not_found", func(t *testing.T) {
+	t.Run("CH-39_an_unknown_task_is_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
 			_, _, err := tx.EnterFixLane(ctx, "nope", true, cause, false)
@@ -170,7 +170,7 @@ func TestEnterFixLaneEdges(t *testing.T) {
 			t.Errorf("EnterFixLane(unknown) = %v, want ErrNotFound", err)
 		}
 	})
-	t.Run("CH-38_a_second_match_of_the_same_duplicate_logs_one_event", func(t *testing.T) {
+	t.Run("CH-39_a_second_match_of_the_same_duplicate_logs_one_event", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {
@@ -199,7 +199,7 @@ func TestEnterFixLaneEdges(t *testing.T) {
 			t.Errorf("fix_duplicate events = %d, want 1", n)
 		}
 	})
-	t.Run("CH-38_a_corrupt_tests_column_is_reported", func(t *testing.T) {
+	t.Run("CH-39_a_corrupt_tests_column_is_reported", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {
@@ -232,7 +232,7 @@ func TestFixCauseStoreFailures(t *testing.T) {
 		"duplicate_of": {`ALTER TABLE tasks DROP COLUMN duplicate_of`,
 			[]string{callEnter, "ClearDuplicate", "RepointDuplicates", "Duplicates"}},
 	} {
-		t.Run("CH-38_a_broken_"+name+"_is_an_error_everywhere", func(t *testing.T) {
+		t.Run("CH-39_a_broken_"+name+"_is_an_error_everywhere", func(t *testing.T) {
 			s, _ := newStore(t)
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 				if err := tx.CreateTask(ctx, laneTask("f1")); err != nil {

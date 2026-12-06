@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// The details of a duplicate's end and of the note to the open task's worker (SCENARIOS CH-38).
+// The details of a duplicate's end and of the note to the open task's worker (SCENARIOS CH-39).
 const (
 	// DupMergedDetail is the cancel reason of a duplicate whose open task merged; the task id follows.
 	DupMergedDetail = "superseded: the fix task it duplicates merged: "
@@ -43,7 +43,7 @@ func (s *Scheduler) noteDuplicate(ctx context.Context, p config.Project, ev mode
 }
 
 // settleDuplicates ends or starts the duplicates of lane task id: merged cancels them as superseded, a failed or
-// canceled id lets the oldest live one enter the lane and the rest wait behind it (SCENARIOS CH-38).
+// canceled id lets the oldest live one enter the lane and the rest wait behind it (SCENARIOS CH-39).
 func (s *Scheduler) settleDuplicates(ctx context.Context, p config.Project, id model.TaskID, merged bool) error {
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		dups, err := tx.Duplicates(ctx, id)
@@ -107,7 +107,7 @@ func (s *Scheduler) laneMerged(ctx context.Context, p config.Project, ev model.E
 	if err := s.settleDuplicates(ctx, p, ev.TaskID, true); err != nil {
 		return err
 	}
-	return s.resumeFixWaiters(ctx, ev)
+	return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
 }
 
 // laneFailed settles the duplicates of a task that moved to failed; other moves leave them.

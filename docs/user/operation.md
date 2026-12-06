@@ -113,7 +113,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. You get one question only for a
   parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
-  hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
+  hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
+  waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
+  ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
@@ -275,7 +277,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
-  of that test merges.
+  of that test merges. A PR red only on the checks a ci hold names is paused on that hold
+  (`parked on ci hold …`) without a fix round; when the hold lifts its worker gates the PR again, or, if the worker
+  is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
   and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
@@ -294,6 +298,9 @@ A run that reports the same PR head with the same red check as an earlier run ge
 fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
 is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
 the owner is asked. Queueing a second fix task for the same base and checks is refused with the first task's id.
+While the hold stands, any PR whose only red checks are the ones the hold names is parked on it at once: no fix
+round, no nudge, no automatic answer. When the hold lifts (fix merged or main green), each such PR is caught up with
+main and gated again.
 
 A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
 trailer) heals itself: the fix task lands a commit of its own, such as a dated docs note, and its green PR merges under

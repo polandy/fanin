@@ -85,7 +85,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
 }
 
-// queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-38); causeKey is the digest cause key or "".
+// queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".
 func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
 	key, digestText, causeKey string) (model.TaskID, error) {
 	rows, err := tx.SuspectTests(ctx, p.Name, key)

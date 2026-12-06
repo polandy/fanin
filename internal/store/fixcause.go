@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// SetFixCause records the red cause task id fixes, replacing an earlier one (SCENARIOS CH-38).
+// SetFixCause records the red cause task id fixes, replacing an earlier one (SCENARIOS CH-39).
 func (t *Tx) SetFixCause(ctx context.Context, id model.TaskID, c model.FixCause) error {
 	tests, err := json.Marshal(nonNil(c.Tests))
 	if err != nil {
@@ -138,7 +138,7 @@ func (t *Tx) Duplicates(ctx context.Context, id model.TaskID) ([]model.Task, err
 	return scanAll(rows, scanTask)
 }
 
-// RepointDuplicates moves the duplicates of lane task from to lane task to (SCENARIOS CH-38).
+// RepointDuplicates moves the duplicates of lane task from to lane task to (SCENARIOS CH-39).
 func (t *Tx) RepointDuplicates(ctx context.Context, from, to model.TaskID) error {
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET duplicate_of = ?, updated_at = ?, revision = revision + 1
 		WHERE duplicate_of = ?`, string(to), toDB(t.now), string(from)); err != nil {

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // autoGrace is the grace period of the auto answer in these tests.
@@ -80,6 +82,34 @@ func TestAutoAnswer(t *testing.T) {
 		}
 		if got := h.questionsOf("a1"); got != 1 {
 			t.Errorf("open questions = %d, want the stuck question", got)
+		}
+	})
+	t.Run("OA-50_a_task_waiting_on_a_hold_or_fix_is_not_answered", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.AddSuspectWait(ctx, projAlpha, redTest, "a1")
+		})
+		h.pausedWithQuestion(ownerTask("a2"))
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a2", model.EventAutoAnswered)) == 1 })
+		h.quiet()
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+			t.Errorf("auto_answered events of a1 = %v, want none", got)
+		}
+		if got := h.questionsOf("a1"); got != 1 {
+			t.Errorf("open questions of a1 = %d, want the stuck question", got)
+		}
+	})
+
+	t.Run("OA-50_unreadable_waits_fail_the_step_and_answer_nothing", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
+		h.clk.Advance(autoGrace)
+		h.until(h.logged(stepFailed))
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
 		}
 	})
 }

@@ -1,4 +1,4 @@
--- The red cause each fix-lane task fixes and the lane task a duplicate waits behind (see SCENARIOS CH-38).
+-- The red cause each fix-lane task fixes and the lane task a duplicate waits behind (see SCENARIOS CH-39).
 
 ALTER TABLE tasks ADD COLUMN duplicate_of TEXT NOT NULL DEFAULT '';
 

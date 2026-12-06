@@ -28,7 +28,7 @@ func (s *Service) Expedite(ctx context.Context, id model.TaskID, reason string) 
 }
 
 // ExpediteMatched is Expedite that answers with the open lane task id duplicates, if any: a task that shares a test,
-// a test file or the cause key with an open lane task stays queued behind it unless force is set (SCENARIOS CH-38).
+// a test file or the cause key with an open lane task stays queued behind it unless force is set (SCENARIOS CH-39).
 func (s *Service) ExpediteMatched(ctx context.Context, id model.TaskID, reason string,
 	force bool) (model.FixMatch, error) {
 	var match model.FixMatch

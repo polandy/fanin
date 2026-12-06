@@ -245,7 +245,7 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		RetryAttempts: 3, AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}

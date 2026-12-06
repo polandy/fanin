@@ -10,7 +10,7 @@ func TestCauseOfText(t *testing.T) {
 	got := CauseOfText("", "Fix TestReadHang in internal/store/read_test.go; see also README.md and TestOther/sub.")
 	want := FixCause{Tests: []string{"TestOther", "TestReadHang"}, Files: []string{"internal/store/read_test.go"}}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("CH-38 CauseOfText (-want +got):\n%s", diff)
+		t.Errorf("CH-39 CauseOfText (-want +got):\n%s", diff)
 	}
 }
 
@@ -28,7 +28,7 @@ func TestFixCauseOverlap(t *testing.T) {
 		{"same_check_other_test_is_no_match", FixCause{Key: "fail\nunit\n\npkg.TestB", Tests: []string{"TestB"}}, false},
 		{"empty", FixCause{}, false},
 	} {
-		t.Run("CH-38_"+tc.name, func(t *testing.T) {
+		t.Run("CH-39_"+tc.name, func(t *testing.T) {
 			if _, got := base.Overlap(tc.with); got != tc.want {
 				t.Errorf("Overlap = %v, want %v", got, tc.want)
 			}

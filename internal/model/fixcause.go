@@ -8,7 +8,7 @@ import (
 )
 
 // FixCause is the red cause a fix-lane task fixes: the digest cause key when fanind made the task, plus the test
-// names and repository files the task concerns (SCENARIOS CH-38).
+// names and repository files the task concerns (SCENARIOS CH-39).
 type FixCause struct {
 	// Key is the digest cause key (check, kind, tests) or the suspect key; empty for an owner-written task.
 	Key string

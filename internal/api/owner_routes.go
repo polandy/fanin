@@ -201,7 +201,7 @@ func withReason(detail string, run func(Owner, context.Context, model.TaskID, st
 }
 
 // expedite runs Owner.ExpediteMatched; a task that duplicates an open lane task stays queued and the ack names the
-// match (SCENARIOS OA-32, CH-38).
+// match (SCENARIOS OA-32, CH-39).
 func expedite(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.ReasonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {

@@ -904,7 +904,7 @@ func TestExpediteRoute(t *testing.T) {
 			t.Errorf("task_expedited events %+v, want one for t2 with the reason", evs)
 		}
 	})
-	t.Run("CH-38_expedite_naming_an_open_lane_tasks_file_answers_the_match_and_force_enters", func(t *testing.T) {
+	t.Run("CH-39_expedite_naming_an_open_lane_tasks_file_answers_the_match_and_force_enters", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			for _, id := range []model.TaskID{"t2", "t3"} {

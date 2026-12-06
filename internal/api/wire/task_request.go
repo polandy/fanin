@@ -22,7 +22,7 @@ type TaskRequest struct {
 	Upgrade bool     `json:"upgrade,omitempty"`
 	// FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor string `json:"fix_for,omitempty"`
-	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-38).
+	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force bool `json:"force,omitempty"`
 	// Backlog files the task in the backlog instead of the queue (SCENARIOS CH-13).
 	Backlog bool `json:"backlog,omitempty"`
