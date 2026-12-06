@@ -179,6 +179,7 @@ type Scheduler struct {
 	goHead    map[model.TaskID]string
 	// mergeErr marks a task whose last merge attempt ended in an error; prReading one whose PR the pass reads.
 	mergeErr, prReading map[model.TaskID]bool
+	heads               headState
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
 	policyRefused map[model.TaskID]string
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
@@ -197,6 +198,8 @@ type Scheduler struct {
 	descReview   map[model.TaskID]string // OC-30
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
+	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
+	reviewDrain map[model.TaskID]string
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
 	// caused in escalating (SCENARIOS WD-11).
 	repairs map[model.TaskID][]store.Repair
@@ -236,11 +239,11 @@ func New(d Deps) (*Scheduler, error) {
 		stopped: map[string]bool{}, done: make(chan func(context.Context)),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
-		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, policyRefused: map[model.TaskID]string{},
+		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{},
 		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}

@@ -210,6 +210,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return err
 	}
 	defer stopIntake()
+	if parts.sched != nil {
+		hooks.UseHeads(parts.sched)
+	}
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	vinit, err := newVerifyInit(live, st, d, in)
