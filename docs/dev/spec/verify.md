@@ -100,7 +100,7 @@ runs/<run>/evidence/
 
 The manifest is written last and atomically, so a half-written directory has none. fanind serves the directory
 read-only under the run's page and links it from the `fanin/verify` status (VF-13). Files outside the directory or
-absent from the manifest are not served. The sweep removes it with the run directory (SW-4).
+absent from the manifest are not served. The reaper removes it with the run directory (SW-4).
 
 ## Cleanup
 

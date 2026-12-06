@@ -37,6 +37,7 @@ settings:
     lock_wait: 1h0m0s # default
     lock_lease: 10m0s # default
     policy: auto # default
+    retry_attempts: 3 # default
   stall_after: 15m0s # default
   worker_timeout: 45m0s # default
   worker_max_wall: 1h30m0s # default

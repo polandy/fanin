@@ -2,6 +2,8 @@ package worktree
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
@@ -86,6 +88,22 @@ func TestRemoveDetached(t *testing.T) {
 			runReap(t, tc.script, func(m *Maker) error { return m.RemoveDetached(t.Context(), p, wt) }, tc.wantErr)
 		})
 	}
+}
+
+func TestRemoveDetachedBareDirectory(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	wt := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wt, "stale.go"), []byte("package stale\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("OC-38_a_directory_git_does_not_list_is_deleted", func(t *testing.T) {
+		runReap(t, []reapStep{{git("worktree", "list", "--porcelain"), testutil.Reply{Stdout: listing()}},
+			{git("worktree", "prune"), testutil.Reply{}}},
+			func(m *Maker) error { return m.RemoveDetached(t.Context(), p, wt) }, nil)
+		if _, err := os.Stat(wt); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the directory is still there (stat err %v)", err)
+		}
+	})
 }
 
 func TestDeleteBranch(t *testing.T) {

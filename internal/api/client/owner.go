@@ -30,6 +30,11 @@ func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/drain")
 }
 
+// Reap calls POST /api/v1/reap: the scheduler runs one reaper pass now (SCENARIOS SW-16).
+func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/reap")
+}
+
 // Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
 func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (wire.Ack, error) {
 	var ack wire.Ack
