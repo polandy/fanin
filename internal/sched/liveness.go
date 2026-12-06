@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"strings"
 
@@ -54,11 +53,8 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 	}
 	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project deadlocked", "ready", len(v.Skips))
 	if s.d.Owner != nil {
-		q := model.OwnerQuestion{ID: rand.Text(), TaskID: v.Skips[0].Task, Project: p.Name, Kind: model.QuestionStalled,
-			Question: deadlockText(p.Name, v.Skips),
-			Options: []model.Option{{Label: stalledAct, Description: v.Skips[0].Action},
-				{Label: stalledKeep, Description: deadlockKeepHint}},
-			Recommended: 1}
+		q := stalledQuestion(p.Name, v.Skips[0].Task, deadlockText(p.Name, v.Skips), v.Skips[0].Action,
+			deadlockKeepHint)
 		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 			return fmt.Errorf("sched: ask the owner about the deadlocked project %s: %w", p.Name, err)
 		}
