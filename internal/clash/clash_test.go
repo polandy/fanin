@@ -16,6 +16,11 @@ func series(t *testing.T, patterns ...string) []Series {
 	return s
 }
 
+const (
+	adr7a  = "docs/dev/adr/0007-a.md"
+	sameGo = "x/same.go"
+)
+
 func TestParseSeries(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -43,25 +48,25 @@ func TestParseSeries(t *testing.T) {
 
 func TestDetect(t *testing.T) {
 	adr := series(t, `docs/dev/adr/(\d{4})-`)
-	early := Entry{Task: "t-early", PR: 10, Added: []string{"docs/dev/adr/0007-a.md", "x/same.go"}}
-	later := Entry{Task: "t-later", PR: 12, Added: []string{"docs/dev/adr/0007-b.md", "x/same.go"}}
+	early := Entry{Task: "t-early", PR: 10, Added: []string{adr7a, sameGo}}
+	later := Entry{Task: "t-later", PR: 12, Added: []string{"docs/dev/adr/0007-b.md", sameGo}}
 	tests := []struct {
 		name    string
 		entries []Entry
 		want    []Slot
 	}{
 		{"CH-26 same added path", []Entry{
-			{Task: "a", PR: 1, Added: []string{"x/same.go"}}, {Task: "b", PR: 2, Added: []string{"x/same.go"}}},
-			[]Slot{{Path: "x/same.go"}}},
+			{Task: "a", PR: 1, Added: []string{sameGo}}, {Task: "b", PR: 2, Added: []string{sameGo}}},
+			[]Slot{{Path: sameGo}}},
 		{"CH-27 same series number", []Entry{
-			{Task: "a", PR: 1, Added: []string{"docs/dev/adr/0007-a.md"}},
+			{Task: "a", PR: 1, Added: []string{adr7a}},
 			{Task: "b", PR: 2, Added: []string{"docs/dev/adr/0007-b.md"}}},
 			[]Slot{{Series: `docs/dev/adr/(\d{4})-`, Number: "0007"}}},
 		{"CH-27 different numbers do not clash", []Entry{
-			{Task: "a", PR: 1, Added: []string{"docs/dev/adr/0007-a.md"}},
+			{Task: "a", PR: 1, Added: []string{adr7a}},
 			{Task: "b", PR: 2, Added: []string{"docs/dev/adr/0008-b.md"}}}, nil},
 		{"CH-27 path and number clash are two slots", []Entry{early, later},
-			[]Slot{{Path: "x/same.go"}, {Series: `docs/dev/adr/(\d{4})-`, Number: "0007"}}},
+			[]Slot{{Path: sameGo}, {Series: `docs/dev/adr/(\d{4})-`, Number: "0007"}}},
 		{"CH-29 a modified file is not in Added", []Entry{
 			{Task: "a", PR: 1, Added: []string{"x/new.go"}}, {Task: "b", PR: 2}}, nil},
 		{"CH-26 one entry alone", []Entry{early}, nil},

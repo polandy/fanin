@@ -244,19 +244,19 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Mark: CHANGES (new).
 
 **CH-31**
-- Given: the yielding task's worker is live (working, stalled or reported with its session open).
-- Then: the note goes into its session through the runtime as a nudge (`worker_nudged`, kind `clash`); a reported
-  run is sent back to work first.
+- Given: the yielding task's latest run is working or stalled.
+- Then: the note goes into its session through the runtime as a nudge (`worker_nudged`, kind `clash`).
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
 
 **CH-32**
-- Given: the yielding task's latest run is over (its worker is gone) and the task is open.
-- Then: a fresh run starts with the note in its prompt; its report is gated as any report.
+- Given: the yielding task's latest run has reported (its work is over) and the task is open.
+- Then: the run is handed over (reason `clash`): a fresh run starts with the note in its prompt, and its report is
+  gated as any report.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
 
 **CH-33**
 - Given: a PR whose merge would add a clash with another open PR that keeps the slot.
 - Then: the merge does not run; fanind posts `fanin/clash` failure on the head (`clash with #<n>: <slot>`), tells
-  the worker as in CH-31 or CH-32, and the standing go merges the next green head. The status is success when
+  the worker as in CH-31 or CH-32 (the standing go stays), and the standing go merges the next green head. The status is success when
   there is no clash.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).

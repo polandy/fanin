@@ -100,6 +100,8 @@ type mergeEnd struct {
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	head   string
+	// clashed are the clashes the merge would land: the worker renumbers and the standing go merges its next green.
+	clashed []clashNote
 	// owner moves the task to needs_owner with this detail.
 	owner string
 	// merged ends the merged task done with this detail.
@@ -262,6 +264,9 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if head == "" {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: %v", MergeErrorDetail, j.ref(), forge.ErrNoHead)}
 	}
+	if end, stop := s.clashBackstop(ctx, j, head); stop {
+		return end
+	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return mergeEnd{moved: true}
@@ -310,6 +315,9 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		j.heldWhy = end.heldWhy
 		s.held[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
+	case len(end.clashed) > 0:
+		s.goAgain[j.run.TaskID] = true
+		err = s.clashTell(ctx, j.p, end.clashed, true)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
 		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)

@@ -27,6 +27,7 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgePushed:    model.NudgeKindPushed,
 	prompt.NudgeLate:      model.NudgeKindLate,
 	prompt.NudgeVerifyRed: model.NudgeKindVerifyRed,
+	prompt.NudgeClash:     model.NudgeKindClash,
 }
 
 // nudgeKind is the kind of nudge name.

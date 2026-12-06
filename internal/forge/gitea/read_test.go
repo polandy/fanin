@@ -219,7 +219,7 @@ func TestAddedFiles(t *testing.T) {
 	t.Run("CH-29_only_added_paths", func(t *testing.T) {
 		f := newFake(t)
 		f.on(filesPath, reply(http.StatusOK, []map[string]any{
-			{keyFilename: "new.go", "status": "added"}, {keyFilename: "old.go", "status": "modified"},
+			{keyFilename: "new.go", keyStatus: "added"}, {keyFilename: "old.go", keyStatus: "modified"},
 			{keyFilename: "gone.go", "status": "removed"}}))
 		got, err := f.client(t).AddedFiles(context.Background(), repo, number)
 		if diff := cmp.Diff([]string{"new.go"}, got); err != nil || diff != "" {
@@ -228,7 +228,7 @@ func TestAddedFiles(t *testing.T) {
 	})
 	t.Run("empty_filename_is_unreadable", func(t *testing.T) {
 		f := newFake(t)
-		f.on(filesPath, reply(http.StatusOK, []map[string]any{{keyFilename: "", "status": "added"}}))
+		f.on(filesPath, reply(http.StatusOK, []map[string]any{{keyFilename: "", keyStatus: "added"}}))
 		if _, err := f.client(t).AddedFiles(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}

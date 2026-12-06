@@ -99,12 +99,13 @@ const (
 	NudgeKindLate      NudgeKind = "late"
 	NudgeKindCompact   NudgeKind = "compact"
 	NudgeKindDiagnosis NudgeKind = "diagnosis"
+	NudgeKindClash     NudgeKind = "clash"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash}
 
 // StallReason says why a run moved to stalled.
 type StallReason string
@@ -138,11 +139,13 @@ const (
 	RolloverArbiter RolloverReason = "arbiter"
 	// RolloverLost is a fresh worker after the pass found the run's pane gone (SCENARIOS WD-25).
 	RolloverLost RolloverReason = "lost"
+	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-32).
+	RolloverClash RolloverReason = "clash"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string
