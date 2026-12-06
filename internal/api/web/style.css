@@ -48,7 +48,7 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 .live { font-size: var(--fs-meta); color: var(--bad); }
 .live.on { color: var(--ok); }
 .who { font-size: var(--fs-meta); color: var(--muted); }
-.signout { font-size: var(--fs-meta); padding: .2rem .6rem; }
+.signout, #theme { font-size: var(--fs-meta); padding: .2rem .6rem; }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
 .band { position: sticky; top: 0; z-index: 5; }
 .notice.done { background: var(--ok); }
