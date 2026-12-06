@@ -43,7 +43,7 @@ func timeoutLog(t *testing.T) string {
 	return string(b)
 }
 
-// see SCENARIOS GH-27
+// see SCENARIOS GH-38
 func TestCIHoldDigest(t *testing.T) {
 	holdFix := func(t *testing.T, fl *fakeBaseLog) model.Task {
 		t.Helper()
@@ -61,7 +61,7 @@ func TestCIHoldDigest(t *testing.T) {
 		return r.task(hs[0].FixTask)
 	}
 
-	t.Run("GH-27_the_ci_fix_task_gets_the_digest_with_the_hung_test", func(t *testing.T) {
+	t.Run("GH-38_the_ci_fix_task_gets_the_digest_with_the_hung_test", func(t *testing.T) {
 		fl := &fakeBaseLog{log: timeoutLog(t)}
 		fix := holdFix(t, fl)
 		const hung = "github.com/polandy/fanin/internal/sched.TestHungQueue"
@@ -77,7 +77,7 @@ func TestCIHoldDigest(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-27_an_unreadable_log_still_creates_the_task_and_says_so", func(t *testing.T) {
+	t.Run("GH-38_an_unreadable_log_still_creates_the_task_and_says_so", func(t *testing.T) {
 		fix := holdFix(t, &fakeBaseLog{err: errors.New("gh down")})
 		if fix.Title != CIFixTitle+baseMain+": "+checkBuild {
 			t.Errorf("title = %q, want the plain ci fix title", fix.Title)
@@ -88,7 +88,7 @@ func TestCIHoldDigest(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-27
+// see SCENARIOS GH-38
 func TestSuspectFixDigest(t *testing.T) {
 	r := prRig(t, mergeConfig(), redPR())
 	r.start()

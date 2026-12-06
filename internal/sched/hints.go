@@ -22,18 +22,36 @@ func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run
 		return digest.Unreadable(err).Render(digest.MaxBytes)
 	}
 	d := digest.Parse(raw)
-	if err := s.recordFailingTests(ctx, p, run, d.Tests()); err != nil {
+	if err := s.recordFailingTests(ctx, p, run, d); err != nil {
 		log.WarnContext(ctx, "sched: failing tests not recorded as suspects", "pr", pr, "err", err)
 	}
 	return d.Render(digest.MaxBytes)
 }
 
-// recordFailingTests reports each failing test once per task to the suspect-test table, which queues a fix task
-// when unrelated tasks name the same test (BR-2, GH-21).
-func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, run model.Run, tests []string) error {
+// baseFailLog reads the failed run of the red base head sha into a digest; it is empty when the forge cannot read
+// a commit's log, and an unreadable log is warned about and the digest says so.
+func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha string) digest.Digest {
+	fl, ok := s.d.FailLog.(BaseFailLogs)
+	if !ok {
+		return digest.Digest{}
+	}
+	raw, err := fl.FailedLogOn(ctx, p, sha)
+	if err != nil {
+		s.logFor(p.Name, "", "").WarnContext(ctx, "sched: failed log of the base head unreadable; the fix task says so",
+			"sha", sha, "err", err)
+		return digest.Unreadable(err)
+	}
+	return digest.Parse(raw)
+}
+
+// recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
+// task carrying the digest when unrelated tasks name the same test (BR-2, GH-21).
+func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, run model.Run, d digest.Digest) error {
+	tests := d.Tests()
 	if len(tests) == 0 {
 		return nil
 	}
+	text := d.Render(digest.MaxBytes)
 	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		for _, test := range tests {
 			key := model.SuspectKey(test)
@@ -44,7 +62,7 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 			if slices.ContainsFunc(rows, func(r model.SuspectTest) bool { return r.TaskID == run.TaskID }) {
 				continue
 			}
-			fix, err := queueSuspectFix(ctx, tx, p, run, key)
+			fix, err := queueSuspectFix(ctx, tx, p, run, key, text)
 			if err != nil {
 				return err
 			}

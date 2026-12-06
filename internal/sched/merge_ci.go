@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
@@ -39,6 +40,8 @@ const (
 	MergedOutsideDetail = "merged outside fanind: #"
 	// CIHealingMergeLog is logged when a green PR merges under a ci hold whose red head no code fix can clear.
 	CIHealingMergeLog = "sched: healing merge under the ci hold, its fix task found no code defect"
+	// ciTitleTests is how many test names the title of a ci fix task carries.
+	ciTitleTests = 3
 	// CIFixGuide ends the prompt of a ci fix task: how to land a fix that is no code change.
 	CIFixGuide = "\n\nIf the red is not a code defect (a check that reads only the head commit of the base branch, " +
 		"say a commit trailer), do not report nothing: land a legitimate commit of your own as your PR, for example " +
@@ -202,6 +205,18 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 	fix model.TaskID) (model.TaskID, error) {
 	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
 	held := fix
+	taskTitle, text := title, title+CIFixGuide
+	if fix == "" {
+		d := s.baseFailLog(ctx, p, sha)
+		if tests := d.Tests(); len(tests) > 0 {
+			taskTitle += " (" + strings.Join(tests[:min(len(tests), ciTitleTests)], ", ") + ")"
+		}
+		text = taskTitle
+		if d.Jobs != nil || d.Unreadable != "" {
+			text += "\n\n" + d.Render(digest.MaxBytes)
+		}
+		text += CIFixGuide
+	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		id := fix
 		if id == "" {
@@ -209,8 +224,8 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 			if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
 				return err
 			}
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-				Prompt: title + CIFixGuide, OwnerTask: true}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: taskTitle,
+				Prompt: text, OwnerTask: true}); err != nil {
 				return err
 			}
 		}

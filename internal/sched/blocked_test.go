@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"

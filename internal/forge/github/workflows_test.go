@@ -106,7 +106,7 @@ func TestFailedLog(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-27_a_cut_log_keeps_the_timeout_header_and_the_tail", func(t *testing.T) {
+	t.Run("GH-38_a_cut_log_keeps_the_timeout_header_and_the_tail", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(listArgv, testutil.Reply{Stdout: runs})
 		header := "panic: test timed out after 10m0s\n\trunning tests:\n\t\tTestHung (9m59s)\n"
