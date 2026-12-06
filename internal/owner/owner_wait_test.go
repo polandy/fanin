@@ -33,7 +33,7 @@ func (e *env) reportPR(t *testing.T) {
 func (e *env) waitOwner(t *testing.T) string {
 	t.Helper()
 	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, blockDetail)
+		return tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, blockDetail, e.retryable)
 	})
 	if err != nil || !asked {
 		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
@@ -83,7 +83,7 @@ func TestAskStuckNeedsOwner(t *testing.T) {
 		e := newEnv(t)
 		boom := errors.New("boom")
 		_, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, blockDetail); err != nil {
+			if err := tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, blockDetail, e.retryable); err != nil {
 				return err
 			}
 			return boom

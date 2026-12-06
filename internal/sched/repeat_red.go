@@ -106,7 +106,7 @@ func (s *Scheduler) redHistory(ctx context.Context, run model.Run, res gate.Resu
 // parkOnFix pauses the task until fix merges: it waits on the suspect key of the fix task like a suspect test.
 func (s *Scheduler) parkOnFix(ctx context.Context, p config.Project, run model.Run, key string, fix model.TaskID,
 	detail string) error {
-	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, func(ctx context.Context, tx *store.Tx) (string, error) {
+	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
 		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
 			RunID: run.ID, FixTask: fix}); err != nil {
 			return "", err

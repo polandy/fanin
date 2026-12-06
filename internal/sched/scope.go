@@ -30,7 +30,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 	if s.d.Gates != nil && len(task.AllowedPaths) > 0 {
 		var err error
 		if r, target, err = s.d.Gates.For(ctx, p, pr); err != nil {
-			return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+			return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 		}
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -47,10 +47,10 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 			}
 			switch {
 			case err != nil:
-				err = s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: %s not posted: %v", GateErrorDetail, ref,
+				err = s.askOwnerErr(ctx, p, run, err, fmt.Sprintf("%s%s: %s not posted: %v", GateErrorDetail, ref,
 					scope.Context, err))
 			case filesErr != nil:
-				err = s.askOwner(ctx, p, run, fmt.Sprintf(scopeFilesDetail, ref)+filesErr.Error())
+				err = s.askOwnerErr(ctx, p, run, filesErr, fmt.Sprintf(scopeFilesDetail, ref)+filesErr.Error())
 			case len(outside) > 0:
 				log.InfoContext(ctx, "sched: fanin scope red", "pr", pr, "head", head.HeadSHA, "outside", outside)
 				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyGate, pr), entryGate)
@@ -109,7 +109,7 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, id, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
