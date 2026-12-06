@@ -59,14 +59,14 @@ test('UI-R05 the page is one ES module and has the phone layout elements', async
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
-  await t.test('the page loads app.js as its one module, every import resolves, with no page error', async () => {
+  await t.test('the page loads app.js as its one module besides theme-init.js, every import resolves, with no page error', async () => {
     const failed = [];
     await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline' }, async ({ page, errors }) => {
       page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
       await page.reload();
       await page.waitForSelector('#main > *');
       const scripts = await page.evaluate(() => [...document.scripts].map((s) => [s.type, new URL(s.src).pathname.split('/').pop()]));
-      assert.deepStrictEqual(scripts, [['module', 'app.js']]);
+      assert.deepStrictEqual(scripts, [['', 'theme-init.js'], ['module', 'app.js']]);
       assert.deepStrictEqual(await page.evaluate(() => typeof snap + typeof render), 'undefinedundefined', 'no module leaks a global');
       assert.deepStrictEqual(failed, []);
       assert.deepStrictEqual(errors, []);

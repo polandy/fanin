@@ -77,7 +77,7 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		},
 		{
 			name: "red verdict is stuck, not the owner's", stage: wire.StageGating,
-			task: wire.Task{ID: "a", State: string(model.TaskGating), GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed)}},
+			task: wire.Task{ID: "a", State: string(model.TaskGating), GateVerdict: &wire.GateVerdict{State: string(model.VerdictRed), Summary: "RED: failed: build"}},
 			want: &wire.Attention{Kind: wire.AttentionCIRed, Reason: reasonCIRed},
 		},
 		{name: "pending gate has no attention", stage: wire.StageGating,

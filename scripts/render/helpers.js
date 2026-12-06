@@ -50,7 +50,8 @@ function withStages(snap, force = false) {
     if (t.state === 'gating' && g && g.state === 'red') {
       if ((g.summary || '').includes('CONFLICTING')) return { kind: 'conflict', owner: false, reason: 'Merge conflict: the worker rebases' };
       if (/review: not ready|no review for head/.test(g.summary || '')) return { kind: 'review_open', owner: false, reason: 'Review not ready yet: the reviewer or the worker continues' };
-      return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+      if ((g.summary || '').includes('failed: ')) return { kind: 'ci_red', owner: false, reason: 'CI red: the worker fixes it' };
+      return { kind: 'gate_red', owner: false, reason: 'Gate red: the worker looks into it' };
     }
     if (t.state === 'paused') return { kind: 'paused', owner: false, reason: 'the task is paused' };
     if (t.state === 'needs_owner') return { kind: 'asks', owner: false, reason: 'asks you, but no open question is recorded' };

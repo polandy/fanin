@@ -3,6 +3,7 @@ import { prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSelect } from './pipeline-drawer.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
+import { NO_PROJECTS, timeEl } from './times.js';
 import { el, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
@@ -10,10 +11,10 @@ import { el, snap } from './app.js';
 const NOW_RUN_STAGES = ['running', 'gating', 'merging'];
 const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, r]) => [k, r.label])), dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
 const NOW_SECTIONS = [
-  { key: 'needs', title: 'Needs you', empty: 'Nothing needs you' },
-  { key: 'running', title: 'Running', empty: 'Nothing is running' },
-  { key: 'watch', title: 'Being fixed', empty: 'Nothing is being fixed' },
-  { key: 'merged', title: 'Merged today', empty: 'Nothing merged today' },
+  { key: 'needs', title: 'Needs you', empty: 'Nothing needs you. A question or a PR waiting for your go shows up here.' },
+  { key: 'running', title: 'Running', empty: 'Nothing is running. Queued tasks start when a worker slot is free.' },
+  { key: 'watch', title: 'Being fixed', empty: 'Nothing is being fixed. A red PR the worker repairs shows up here.' },
+  { key: 'merged', title: 'Merged today', empty: 'Nothing merged today. Merged PRs are listed here.' },
 ];
 
 // nowGroups splits the snapshot into the sections of the page; a task sits in exactly one of them.
@@ -49,10 +50,6 @@ function nowDuration(t) {
   return ageText(runs.reduce((a, b) => (b.number > a.number ? b : a)).started_at);
 }
 
-function nowTime(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
 function nowRows(key, g) {
   const open = (t) => () => pipeSelect(t.id);
   if (key === 'needs') {
@@ -67,7 +64,7 @@ function nowRows(key, g) {
     return g.watch.map((t) => nowRow({ project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
       tone: 'watch', detail: t.attention.reason, onclick: open(t) }));
   }
-  return g.merged.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: nowTime(m.merged_at) }));
+  return g.merged.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: timeEl(m.merged_at) }));
 }
 
 function nowSection(sec, g) {
@@ -90,7 +87,7 @@ function nowProjects() {
         info.max_active_prs ? el('span', { class: 'slotlbl prslbl' + (prsFull(info) ? ' full' : '') }, prsText(info, false)) : null)));
   });
   return el('section', { class: 'now-sec', id: 'now-projects' }, el('h2', {}, 'Projects'),
-    rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, 'No projects'));
+    rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, NO_PROJECTS));
 }
 
 export function renderNow() {

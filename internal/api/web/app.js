@@ -7,6 +7,8 @@ import { renderNow } from './now.js';
 import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll } from './taskpage.js';
+import { NO_PROJECTS, absTime, timeEl } from './times.js';
+import { themeInit } from './theme.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -21,6 +23,8 @@ const REFRESH_DELAY_MS = 200;
 const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'hosts', 'needs'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
+// ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
+const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
@@ -431,6 +435,9 @@ function viewFor(h) {
   return h === 'now' || h === 'projects' ? 'pipeline' : h;
 }
 
+// isKnownRoute is true for a view, a retired view or a task page.
+const isKnownRoute = (h) => VIEWS.includes(h) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+
 export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
@@ -468,13 +475,14 @@ export function taskLink(id, title) {
   return el('a', { href: '#task/' + encodeURIComponent(id) }, title || id);
 }
 
-function when(iso) {
-  return iso ? new Date(iso).toLocaleString() : '';
-}
-
 export function render() {
   if (!snap) return;
   const h = location.hash.replace(/^#/, '');
+  if (h && !isKnownRoute(h)) {
+    notice('There is no page "' + h.slice(0, ROUTE_ECHO_MAX) + '". This is the start view.');
+    location.replace('#' + defaultView());
+    return;
+  }
   if (REDIRECTS.includes(h)) { location.replace('#' + defaultView()); return; }
   const r = route();
   if (r.view !== 'needs') reviewDispose();
@@ -523,7 +531,7 @@ function decisionCard(d) {
     el('div', { class: 'dmeta' },
       el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id),
       statePill(d.state, DECISION_STATE_COLOR[d.state] || 'queued'), d.important ? statePill('important', 'failed') : null,
-      el('time', { datetime: d.decided_at, title: when(d.decided_at) }, Pipeline.agoLabel(d.decided_at, Date.now()))),
+      timeEl(d.decided_at)),
     el('p', { class: 'dq' }, d.question),
     el('p', { class: 'dchose' }, 'Chose: ', el('span', { class: 'pill' }, chosen.label), chosen.description ? el('span', { class: 'muted' }, ' ' + chosen.description) : null),
     el('p', { class: 'dwhy' }, 'Why: ' + d.why),
@@ -551,7 +559,7 @@ function renderDecisions() {
   const out = [
     el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(opened.length))),
     el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + opened.length + ')'),
-      opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions.')),
+      opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
   return out;
@@ -575,7 +583,7 @@ function hostLoad(h) {
   return [el('div', { class: 'row' }, el('strong', {}, String(used)),
     el('span', { class: 'muted' }, cap > 0 ? 'of ' + cap + ' slots in use' : 'no slots: no project runs here'),
     used > cap ? el('span', { class: 'warn-text' }, 'over capacity') : null), bar,
-  el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : 'No projects')];
+  el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : NO_PROJECTS)];
 }
 
 function renderHosts() {
@@ -584,7 +592,7 @@ function renderHosts() {
     if (!h.reachable) {
       return el('section', { class: 'card warn' }, el('div', { class: 'row' }, el('h2', {}, h.name), el('span', { class: 'warn-text' }, 'stale')),
         el('p', { class: 'warn-text' }, 'Warning: ' + (h.warning || 'not reachable')),
-        el('p', { class: 'muted' }, 'Last seen: ' + (h.last_seen ? when(h.last_seen) : 'never')), hostLoad(h));
+        el('p', { class: 'muted' }, 'Last seen: ' + (h.last_seen ? absTime(h.last_seen) : 'never')), hostLoad(h));
     }
     const group = (title, ws) => [el('h3', {}, title),
       ws.length ? el('ul', { class: 'plain' }, ws.map(workerRow)) : el('p', { class: 'muted' }, 'none')];
@@ -602,6 +610,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('online', resync);
 setInterval(paintFresh, FRESH_TICK_MS);
 document.getElementById('signout').addEventListener('click', signOut);
+themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();

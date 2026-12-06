@@ -17,7 +17,7 @@ function snapshotOf() {
     H.task('bad', 'p', 'failed', { created_at: at(3) }), H.task('run1', 'z', 'running', { created_at: at(4) }),
     H.task('gate1', 'z', 'gating', { created_at: at(5), gate_verdict: { gate: 'github', state: 'pending', ready: false, pr: 8, head: 'def5678', summary: 'CI runs' } }),
     H.task('down', 'p', 'queued', { after: ['bad'], created_at: at(6) }), H.task('red', 'z', 'gating', { created_at: at(7),
-      gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 9, head: '999aaaa', summary: 'CI red' } }),
+      gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 9, head: '999aaaa', summary: 'RED: failed: build' } }),
     H.task('mrg', 'z', 'post_merge', { created_at: at(8) }), ...H.redGateTasks('z'),
   ];
   return H.snapshotOf({
