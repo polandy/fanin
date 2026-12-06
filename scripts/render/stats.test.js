@@ -1,0 +1,228 @@
+'use strict';
+// SCENARIOS UI-R20: the Stats view (headline, range, project filter, throughput, flow, its states) and the phone's Today section.
+const test = require('node:test');
+const assert = require('node:assert');
+const { chromium } = require('playwright');
+const H = require('./helpers.js');
+
+const DESKTOP = { viewport: { width: 1280, height: 800 } };
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const TABLET = { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true };
+const PROJECTS = ['p', 'q', 'z', 'idle'];
+
+// full is a range with work: 5 merged in p, 2 in z, 1 in q and none in idle.
+const full = (range, project = '') => H.statsSummary(range, {
+  merged: project ? { p: 5, q: 1, z: 2, idle: 0 }[project] : 8,
+  cycle_time_p50: { value: 2400, target_max: 2700, status: 'ok', samples: 8 },
+  cycle_time_p85: { value: 8400, target_max: 7200, status: 'missed', samples: 8 },
+  lead_time_p50: { value: 5400, samples: 8 },
+  first_review_ready_ratio: { value: 0.67, target_min: 0.6, status: 'ok', samples: 8 },
+  zero_touch_ratio: { value: 0.25, target_min: 0.4, status: 'missed', samples: 8 },
+  tokens_per_merge: { value: 1545000, usd_eq: 3.86, target_max: 1500000, status: 'missed', samples: 8 },
+  tokens: { value: 12360000, usd_eq: 30.88, samples: 8 },
+  slot_utilisation: { value: 0.61, target_min: 0.35, target_max: 0.8, status: 'ok', samples: 24 },
+}, project);
+const fullStats = (route, params) => (route === 'breakdown'
+  ? H.statsBreakdown(params.project ? { [params.project]: { p: 5, q: 1, z: 2 }[params.project] } : { p: 5, z: 2, q: 1 }, params.range)
+  : full(params.range, params.project || ''));
+
+const snap = (over = {}) => () => H.snapshotOf({
+  projects: PROJECTS,
+  merged_today: [{ id: 'm1', project: 'p', title: 'Shipped one', merged_at: H.at(-60) }, { id: 'm2', project: 'z', title: 'Shipped two', merged_at: H.at(-30) }],
+  ...over,
+});
+
+async function setup(t, opts = {}) {
+  const daemon = await H.startDaemon({ snapshot: snap(), stats: fullStats, ...opts });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  return { daemon, browser };
+}
+
+const navTexts = (page) => page.evaluate(() => [...document.querySelectorAll('body > header nav a')]
+  .filter((a) => a.getClientRects().length).map((a) => a.firstChild.textContent.trim()));
+
+const kpis = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#main .stats-kpi')].map((k) => [k.dataset.metric, {
+  label: k.querySelector('.stats-kpi-label').textContent.trim(),
+  value: k.querySelector('.stats-kpi-value').textContent.replace(/\s+/g, ' ').trim(),
+  target: (k.querySelector('.stats-kpi-target') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(),
+  status: k.dataset.status,
+}])));
+
+const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#main .stats-tp-row')].map((r) => ({
+  project: r.dataset.project,
+  count: r.querySelector('.stats-tp-count').textContent.trim(),
+  color: r.querySelector('.stats-dot').style.getPropertyValue('--pc'),
+})));
+
+const lastRead = (daemon, route) => [...daemon.statsReads].reverse().find((r) => r.route === route);
+
+test('UI-R20 the main nav: Pipeline, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Needs you']);
+  });
+  daemon.state.snapshot = snap({ hosts: [{ name: 'nuc', reachable: true, capacity: 2, used: 0, projects: ['p'], workers: [] }] });
+  await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
+  });
+});
+
+test('UI-R20 #stats is a known route with its title, active link and the 24h default', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-kpi', ...DESKTOP }, async ({ page, errors }) => {
+    assert.strictEqual(new URL(page.url()).hash, '#stats');
+    assert.strictEqual(await page.locator('#notice').isHidden(), true, 'no unknown-route hint');
+    assert.match(await page.title(), /^(\(\d+\) )?Stats · fanin$/);
+    assert.strictEqual(await page.locator('body > header nav a[data-view=stats]').getAttribute('aria-current'), 'page');
+    assert.deepStrictEqual(await page.locator('.stats-range button').allInnerTexts(), ['1h', '12h', '24h', '2d', '7d', '30d']);
+    assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h');
+    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '24h' });
+    assert.strictEqual(await page.locator('.tp-back').count(), 0, 'the desktop has the nav, no back link');
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R20 range and project live in the URL, replace the history entry and narrow the reads', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
+    const depth = await page.evaluate(() => history.length);
+    await page.locator('.stats-range button', { hasText: '7d' }).click();
+    await page.waitForFunction(() => location.hash === '#stats?range=7d');
+    await page.locator('.stats-range button[aria-pressed=true]', { hasText: '7d' }).waitFor();
+    await page.locator('.stats-projects button', { hasText: 'q' }).click();
+    await page.waitForFunction(() => location.hash === '#stats?range=7d&project=q');
+    await page.locator('.stats-tp-row[data-project=q]').waitFor();
+    assert.strictEqual(await page.evaluate(() => history.length), depth, 'a filter click adds no history entry');
+    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '7d', project: 'q' });
+    assert.deepStrictEqual(lastRead(daemon, 'breakdown').params, { metric: 'merged', by: 'project', range: '7d', project: 'q' });
+    assert.deepStrictEqual((await rows(page)).map((r) => r.project), ['q'], 'the project filter narrows the throughput rows');
+    await page.locator('.stats-projects button', { hasText: 'All projects' }).click();
+    await page.waitForFunction(() => location.hash === '#stats?range=7d');
+  });
+  await H.withPage(browser, daemon.base, { hash: '#stats?range=2d&project=z', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
+    assert.strictEqual(await page.locator('#notice').isHidden(), true);
+    assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '2d');
+    assert.strictEqual(await page.locator('.stats-projects button[aria-pressed=true]').innerText(), 'z');
+    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '2d', project: 'z' });
+  });
+  await H.withPage(browser, daemon.base, { hash: '#stats?range=1y', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
+    assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h', 'an unknown range falls back to 24h');
+  });
+});
+
+test('UI-R20 the headline: values, units, targets and status from the summary', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
+    const k = await kpis(page);
+    assert.deepStrictEqual(Object.keys(k), ['merged', 'cycle_time_p50', 'first_review_ready_ratio', 'zero_touch_ratio', 'tokens_per_merge', 'slot_utilisation']);
+    assert.deepStrictEqual(k.merged, { label: 'Merged PRs', value: '8', target: '', status: 'too_little_data' });
+    assert.deepStrictEqual(k.cycle_time_p50, { label: 'Cycle time p50', value: '40 min', target: 'Target ≤ 45 min', status: 'ok' });
+    assert.deepStrictEqual(k.first_review_ready_ratio, { label: 'First review ready', value: '67%', target: 'Target ≥ 60%', status: 'ok' });
+    assert.deepStrictEqual(k.zero_touch_ratio, { label: 'Zero-touch merges', value: '25%', target: 'Target ≥ 40%', status: 'missed' });
+    assert.deepStrictEqual(k.tokens_per_merge, { label: 'Tokens per merged PR', value: '1.5M ≈ $3.86', target: 'Target ≤ 1.5M', status: 'missed' });
+    assert.deepStrictEqual(k.slot_utilisation, { label: 'Slot utilisation', value: '61%', target: 'Target 35–80%', status: 'ok' });
+    assert.match(await page.locator('.stats-kpi[data-metric=cycle_time_p50]').innerText(), /p85 2 h 20 min/);
+  });
+});
+
+test('UI-R20 throughput: total and one row per project with its colour, by count, zero-merge projects last', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tp-row', ...DESKTOP }, async ({ page }) => {
+    assert.strictEqual((await page.locator('.stats-throughput .stats-total').innerText()).trim(), '8');
+    const r = await rows(page);
+    assert.deepStrictEqual(r.map((x) => [x.project, x.count]), [['p', '5'], ['z', '2'], ['q', '1'], ['idle', '0']]);
+    assert.strictEqual(r[0].color, 'var(--pal-blue)');
+  });
+});
+
+test('UI-R20 flow: lead and cycle time with the service level expectation', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-flow', ...DESKTOP }, async ({ page }) => {
+    const text = await page.locator('.stats-flow').innerText();
+    assert.match(text, /Lead time p50\s*1 h 30 min/);
+    assert.match(text, /Cycle time p50\s*40 min/);
+    assert.match(text, /Cycle time p85\s*2 h 20 min/);
+  });
+});
+
+test('UI-R20 loading shows skeletons until the answer, then the numbers', async (t) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const { daemon, browser } = await setup(t, { stats: (route, params) => held.then(() => fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-loading', ...DESKTOP }, async ({ page }) => {
+    assert.strictEqual(await page.locator('.stats').getAttribute('aria-busy'), 'true');
+    assert.strictEqual(await page.locator('.stats-kpi').count(), 0);
+    release();
+    await page.locator('.stats-kpi').first().waitFor();
+    assert.strictEqual(await page.locator('.stats-loading').count(), 0);
+    assert.strictEqual(await page.locator('.stats').getAttribute('aria-busy'), 'false');
+  });
+});
+
+test('UI-R20 an empty range names it and offers 30 days of all projects', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: H.emptyStats });
+  await H.withPage(browser, daemon.base, { hash: '#stats?range=1h&project=q', ready: '.stats-empty', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-empty').innerText(), /No finished work in this range/);
+    assert.strictEqual(await page.locator('.stats-kpi').count(), 0);
+    await page.locator('.stats-empty button', { hasText: 'Show 30 days, all projects' }).click();
+    await page.waitForFunction(() => location.hash === '#stats?range=30d');
+  });
+});
+
+test('UI-R20 an unreadable answer is an error with retry, never numbers', async (t) => {
+  let broken = true;
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (broken ? { status: 500, body: H.apiError('internal', 'stats store unreadable') } : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-error', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-error').innerText(), /stats store unreadable/);
+    assert.strictEqual(await page.locator('.stats-kpi, .stats-tp-row').count(), 0);
+    broken = false;
+    await page.locator('.stats-error button', { hasText: 'Retry' }).click();
+    await page.locator('.stats-kpi').first().waitFor();
+  });
+});
+
+test('UI-R20 phone: no Stats tab; Now has Today above Projects and a link to the full view', async (t) => {
+  const { daemon, browser } = await setup(t);
+  for (const ctx of [PHONE, TABLET]) {
+    await H.withPage(browser, daemon.base, { hash: '#now', ready: '.now-today .now-today-cycle', ...ctx }, async ({ page }) => {
+      assert.strictEqual(await page.locator('#tabbar a[data-view=stats]').count(), 0);
+      const today = page.locator('.now-today');
+      const text = await today.innerText();
+      assert.match(text, /^Today/);
+      assert.match(await today.locator('.now-today-merged').innerText(), /^2\s*merged today$/);
+      assert.match(await today.locator('.now-today-cycle').innerText(), /40 min/);
+      assert.match(await today.locator('.now-today-tokens').innerText(), /12M\s*≈ \$30.88/);
+      assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: 'today' });
+      const order = await page.evaluate(() => {
+        const t = document.querySelector('.now-today');
+        const p = [...document.querySelectorAll('.now h2')].find((h) => /^Projects/.test(h.textContent));
+        return !!p && (t.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      });
+      assert.ok(order, 'Today comes before Projects');
+      const box = await today.boundingBox();
+      assert.ok(box.height <= ctx.viewport.height, `Today is ${box.height}px, higher than the screen ${ctx.viewport.height}px`);
+      await today.locator('a', { hasText: 'All stats' }).click();
+      await page.locator('.stats-kpi').first().waitFor();
+      assert.strictEqual(new URL(page.url()).hash, '#stats');
+      assert.strictEqual(await page.locator('.tp-back').getAttribute('href'), '#now');
+      const wide = await page.evaluate(() => ({ root: document.documentElement.scrollWidth, inner: window.innerWidth }));
+      assert.ok(wide.root <= wide.inner, `the stats page scrolls sideways: ${wide.root} > ${wide.inner}`);
+      assert.strictEqual(await page.locator('.stats-range').evaluate((n) => getComputedStyle(n).overflowX), 'auto', 'the range switch scrolls itself');
+    });
+  }
+});
+
+test('UI-R20 light and dark: the headline stays readable', async (t) => {
+  const { daemon, browser } = await setup(t);
+  for (const colorScheme of ['light', 'dark']) {
+    for (const ctx of [DESKTOP, PHONE]) {
+      await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-kpi', colorScheme, ...ctx }, async ({ page }) => {
+        for (const sel of ['.stats-kpi-value', '.stats-kpi-label', '.stats-tp-count']) {
+          const c = await H.contrastOf(page, sel);
+          assert.ok(c >= 4.5, `${sel} contrast ${c.toFixed(2)} in ${colorScheme} at ${ctx.viewport.width}`);
+        }
+      });
+    }
+  }
+});

@@ -6,6 +6,7 @@ import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
 import { NO_PROJECTS, timeEl } from './times.js';
+import { statsToday } from './stats.js';
 import { el, render, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
@@ -13,6 +14,8 @@ import { el, render, snap } from './app.js';
 const NOW_RUN_STAGES = ['running', 'gating', 'merging'];
 const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, r]) => [k, r.label])), dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
 const NOW_MERGED_SHOWN = 5;
+// MERGED_TODAY labels the count of today's merges on Now and in the insight strip.
+export const MERGED_TODAY = 'merged today';
 let nowMergedOpen = false; // page session only, so a live re-render keeps it
 const NOW_SECTIONS = [
   { key: 'needs', title: 'Needs you', empty: 'Nothing needs you. A question or a PR waiting for your go shows up here.' },
@@ -97,6 +100,16 @@ function nowSection(sec, g, sel) {
   return el('section', { class: 'now-sec', id: 'now-' + sec.key }, kids);
 }
 
+// nowToday is today's headline above Projects (UI-R20): merges, the median cycle time and the tokens, with the way to
+// the full stats page.
+function nowToday(g) {
+  return el('section', { class: 'now-sec now-today', id: 'now-today' }, el('h2', {}, 'Today'),
+    el('div', { class: 'now-today-cells' },
+      el('div', { class: 'now-today-merged' }, el('b', {}, String(g.merged.length)), el('span', {}, MERGED_TODAY)),
+      statsToday()),
+    el('a', { class: 'now-today-all', href: '#stats' }, 'All stats'));
+}
+
 // nowProjects is the last section: one line per project that opens its card on the Projects tab.
 function nowProjects() {
   const rows = snap.projects.map((name) => {
@@ -116,7 +129,7 @@ export function renderNow(sel) {
   const tiles = el('div', { class: 'now-tiles' }, NOW_SECTIONS.map((sec) => el('a', { class: 'now-tile', 'data-section': sec.key, href: '#now-' + sec.key,
     onclick: (ev) => { ev.preventDefault(); document.getElementById('now-' + sec.key).scrollIntoView({ block: 'start' }); } },
   el('b', {}, String(g[sec.key].length)), ' ', el('span', {}, sec.title))));
-  return [el('div', { class: 'now' }, tiles, NOW_SECTIONS.map((sec) => nowSection(sec, g, sel)), nowProjects())];
+  return [el('div', { class: 'now' }, tiles, NOW_SECTIONS.map((sec) => nowSection(sec, g, sel)), nowToday(g), nowProjects())];
 }
 
 // renderSplit is the tablet layout (UI-R18): Now on the left, on the right the task of the route, else the first
