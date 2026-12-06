@@ -128,7 +128,7 @@
 - Source: concept "Review mode". Test: `scripts/render/review.test.js` (a real browser against a stub daemon, the `render` CI job), `internal/api/web_routes_test.go`. Mark: CHANGES (new).
 
 **UI-16**
-- At a phone width (860 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
+- At a phone or tablet width (1099 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
   most urgent project first (needs you, then being fixed, then moving), only the first card open. The card header is one
   tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
   being fixed, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
@@ -251,11 +251,11 @@
   (Needs you, Pipeline and Hosts at 1440x900 and 390x844, the empty state), `scripts/render/review.test.js`. Mark: CHANGES (new).
 
 **UI-R13c**
-- One card for every item of the Needs you page, at most 720 px wide and centred (padding 20 px, 16 px at 860 px and
+- One card for every item of the Needs you page, at most 720 px wide and centred (padding 20 px, 16 px at 1099 px and
   below). Row 1: kind pill (fit-content, never stretched), project and task id as a link to `#task/<id>`. Row 2: the
   question (for a question) or the title as `h2`, 18 px, in full. Row 3, only when the task blocks others: "Blocks:
   <id>, <id>, <id> +N more" (at most three ids, each a link to `#task/<id>`). Row 4: the options, at least 44 px high at
-  860 px and below and with a coarse pointer, radio inputs 22 px. Row 5, 16 px under the options, one row: the main
+  1099 px and below and with a coarse pointer, radio inputs 22 px. Row 5, 16 px under the options, one row: the main
   action (Send on touch), Later, and the link "Show in the pipeline" (it replaces "Open task"). The keyboard hints
   ("1-9 answer, J/K next/previous") follow on one line and are hidden with a coarse pointer. No action sits at the
   bottom of the viewport.
@@ -275,7 +275,7 @@
 **UI-R14b**
 - Type scale and target sizes. One scale lives as custom properties next to the color tokens and every view uses it:
   desktop font 12/13/15/18 px (12 px is the smallest and the pipeline is no longer zoomed, so it stays 12 px), phone
-  (860 px and below) in rem 13 (meta)/14 (secondary)/16 (body)/20 (titles) so the system font size applies, space
+  (1099 px and below) in rem 13 (meta)/14 (secondary)/16 (body)/20 (titles) so the system font size applies, space
   4/8/12/16/24, radius 6/10; form fields stay at 16 px against the iOS zoom. For a coarse pointer and up to 1100 px
   width (a 1024 px tablet reports a coarse pointer only on some devices) every button, list link and field is at least
   44 px high, the main action (review footer, Send, sheet actions) 52 px, with at least 8 px between two targets;
@@ -295,7 +295,7 @@
   (body font, weight 600); "Chose: <label>" with the label in a pill and the option's description; "Why: <why>". No
   monospace text and no `question -> label (why)` line. Open cards keep Confirm and the Overturn form (same requests,
   the correction draft survives a re-render, UI-R03). Card text is 15 px, the meta line 13 px; links and buttons are
-  at least 24 px high, 44 px on a touch screen or at 860 px and below, and the page never scrolls sideways at 390 px.
+  at least 24 px high, 44 px on a touch screen or at 1099 px and below, and the page never scrolls sideways at 390 px.
 - Source: the owner's task fanin-519 of 2026-12-05. Test: `scripts/render/decisions.test.js` (1440x900 and 390x844
   against a stub daemon with 2 open, 2 confirmed and 1 overturned decision, and the empty state),
   `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
@@ -403,3 +403,17 @@
 - Source: the owner-approved web UI review of 2026-12-02 (U5, D7) and phone review (M6, M7, M8, M9, M16, M23, E-M2
   option b). Test: `scripts/render/taskpage.test.js`, `scripts/render/phone.test.js`, `scripts/render/confirm.test.js`,
   `internal/api/task_read_page_test.go`. Mark: CHANGES (new).
+
+**UI-R18**
+- Tablet two-column layout. Below 700 px the phone layout stays. From 700 to 1099 px `#now` and `#task/<id>` are two
+  columns: Now at a fixed 360 px on the left, the task page (UI-R10) on the right with the rest of the width (768 px:
+  360 + 408; 1024 px: 360 + 664), in its own scroll under the header. Without a selected task the right column shows
+  the first Needs-you item that has a task, else the one line "Nothing needs you. Pick a task on the left." Every row
+  with a task, a Needs-you row included, selects it: the right column and the route `#task/<id>` change, the row is
+  marked, focus moves to the task heading, and the back gesture returns to the previous selection. The tab bar keeps
+  Now, Projects and Hosts with Now active; Projects fills both columns. From 1100 px the desktop pipeline shows
+  (`PHONE_MAX_W` 1099, `SPLIT_MIN_W` 700 in `pipeline.js`). The render check runs at 768x1024, 820x1180 and 1024x768
+  in light and dark (both columns visible, the left 360 px wide, no sideways scroll) and at 1100x800 (the pipeline).
+- Source: the owner-approved phone review of 2026-12-02 (M18, E-M10 option b), revised after the UX review of
+  2026-12-05 (range 700 to 1099 px and the pipeline from 1100 px, owner-approved 2026-12-05). Test:
+  `scripts/render/tablet.test.js`, `scripts/render/modules.test.js`. Mark: CHANGES (new).

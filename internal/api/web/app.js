@@ -1,9 +1,9 @@
 import { Pipeline, indexSnapshot } from './pipeline.js';
 import { renderPipeline } from './pipeline-view.js';
-import { pipePhone } from './pipeline-phone.js';
+import { pipePhone, pipeSplit } from './pipeline-phone.js';
 import { renderDrawer } from './pipeline-drawer.js';
 import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
-import { renderNow } from './now.js';
+import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, focusedField, pruneDrafts, restoreFocus, setDraft } from './confirm.js';
 import { actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll } from './taskpage.js';
@@ -479,14 +479,16 @@ export function render() {
   if (REDIRECTS.includes(h)) { location.replace('#' + defaultView()); return; }
   const r = route();
   if (r.view !== 'needs') reviewDispose();
-  const tab = r.view === 'needs' && pipePhone() ? 'now' : r.view;
+  const split = pipeSplit() && ['now', 'task'].includes(r.view);
+  const tab = (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
   for (const a of document.querySelectorAll('nav a')) {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   main.classList.toggle('wide', r.view === 'pipeline');
+  main.classList.toggle('split-main', split);
   document.getElementById('tab-hosts').hidden = snap.hosts.length === 0;
-  const views = { now: renderNow, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
   const focus = focusedField();
   const strip = insightFocus();
   main.replaceChildren(...views[r.view](r));

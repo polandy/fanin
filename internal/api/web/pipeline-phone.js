@@ -1,4 +1,4 @@
-import { PHONE_MAX_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
+import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
 import { foldSet, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
@@ -7,6 +7,7 @@ import { el, newestQuestion, render, snap } from './app.js';
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_W}px)`;
+const SPLIT_QUERY = `(min-width: ${SPLIT_MIN_W}px) and (max-width: ${PHONE_MAX_W}px)`;
 const phoneOpen = new Set();
 const phoneDoneOpen = new Set();
 const phoneQueuedOpen = new Set();
@@ -15,6 +16,8 @@ const phoneChains = foldSet('phonechains');
 let phoneInitial = true;
 
 export const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
+// pipeSplit is the tablet range: Now on the left, the task page on the right.
+export const pipeSplit = () => window.matchMedia(SPLIT_QUERY).matches;
 
 // phoneBucket puts an open task in exactly one summary count.
 function phoneBucket(t, byId) {
@@ -201,4 +204,4 @@ export function renderPipelinePhone() {
 }
 
 // A resize across the breakpoint swaps the layout; the sheet or graph state is rebuilt from the snapshot.
-window.matchMedia(PHONE_QUERY).addEventListener('change', () => { if (snap) render(); });
+for (const q of [PHONE_QUERY, SPLIT_QUERY]) window.matchMedia(q).addEventListener('change', () => { if (snap) render(); });
