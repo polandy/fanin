@@ -251,3 +251,14 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: arch review E05. Test: `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
   `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/sched/shape_pr_test.go`.
   Mark: NEW.
+
+**MG-22**
+- Given: a merge or a pre-go check whose activity lease expired (WD-9), with `merge.retry_attempts` (default 3).
+- Then:
+  - The step starts again after a backoff of 1, 2 and 4 min; each retry is a `merge_retried` event with
+    `attempt` and `reason` (`merge_lease`, `pre_go_lease`) and counts in `fanin_merge_retries_total{reason}`.
+  - A merge retry reads the PR first: merged records the merge once (no second forge merge, no question); open
+    merges it; unreadable goes to the owner as `ERROR #<n>: merge state unreadable ...`, never a verdict.
+  - A pre-go retry runs the check again; the standing go merges on its ready verdict.
+  - Only the expiry after the last retry asks the owner, once, as WD-9 does.
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
