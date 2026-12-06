@@ -172,6 +172,11 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		WHERE id = ?`, string(to), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
 	}
+	if to == model.TaskDone || to == model.TaskCanceled {
+		if err := t.endOpenRuns(ctx, id, to); err != nil {
+			return err
+		}
+	}
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
 	}
@@ -352,16 +357,6 @@ func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) er
 		WHERE id = ?`, b.FixRounds, b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens,
 		b.ContextPct, b.FooterWaits, b.ContinueNudges, b.SecureNudges, b.SeenInput, b.SeenOutput, b.BillableTokens,
 		b.Compactions, b.Compacting, string(id))
-}
-
-// SetRunTail stores the worker's pane tail at its latest stop; it appends no event (SCENARIOS AW-12).
-func (t *Tx) SetRunTail(ctx context.Context, id model.RunID, tail string) error {
-	return t.setRun(ctx, id, "tail", `UPDATE runs SET tail = ? WHERE id = ?`, tail, string(id))
-}
-
-// SetRunBranch stores the branch the run's worker named; it appends no event.
-func (t *Tx) SetRunBranch(ctx context.Context, id model.RunID, branch string) error {
-	return t.setRun(ctx, id, "branch", `UPDATE runs SET branch = ? WHERE id = ?`, branch, string(id))
 }
 
 // setRun runs one UPDATE of a run row; a missing run is ErrNotFound.

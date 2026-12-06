@@ -170,7 +170,7 @@ func (r *Runtime) closeFailed(ctx context.Context, h runtime.RunHandle, err erro
 	if errors.Is(err, runtime.ErrTrustDialog) {
 		return err
 	}
-	if cerr := r.Stop(context.WithoutCancel(ctx), h); cerr != nil {
+	if cerr := r.closePane(context.WithoutCancel(ctx), h); cerr != nil {
 		return fmt.Errorf("%w; close it by hand: %w", err, cerr)
 	}
 	return err

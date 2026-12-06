@@ -495,3 +495,41 @@ func TestSetLateResultOncePerKind(t *testing.T) {
 		t.Errorf("late_result events = %d, want 2", n)
 	}
 }
+
+// TestTaskEndEndsOpenRuns covers SCENARIOS WD-22: a task that enters done or canceled ends each open run canceled.
+func TestTaskEndEndsOpenRuns(t *testing.T) {
+	for _, to := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+		t.Run("WD-22_"+string(to), func(t *testing.T) {
+			s, _ := newStore(t)
+			ctx := context.Background()
+			createTasks(t, s, "t1")
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				for _, r := range []model.Run{
+					{ID: "r1", TaskID: "t1", Number: 1, State: model.RunTimedOut},
+					{ID: "r2", TaskID: "t1", Number: 2, State: model.RunReported},
+					{ID: "r3", TaskID: "t1", Number: 3, State: model.RunWorking},
+				} {
+					if err := tx.CreateRun(ctx, r); err != nil {
+						return err
+					}
+				}
+				if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+					return err
+				}
+				return tx.SetTaskState(ctx, "t1", to, "ended")
+			})
+			runs, err := s.Runs(ctx, "t1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []model.RunState{model.RunTimedOut, model.RunCanceled, model.RunCanceled}
+			var got []model.RunState
+			for _, r := range runs {
+				got = append(got, r.State)
+			}
+			if d := cmp.Diff(want, got); d != "" {
+				t.Errorf("run states (-want +got):\n%s", d)
+			}
+		})
+	}
+}

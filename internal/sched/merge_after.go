@@ -87,6 +87,7 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 	log.InfoContext(ctx, "sched: "+detail)
 	s.unwatch(j.run.ID)
 	h := handle(j.p.Name, j.run)
+	s.closing[j.run.ID] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
@@ -94,10 +95,11 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.pr)
 		}
 		s.post(ctx, func(ctx context.Context) {
+			delete(s.closing, j.run.ID)
 			if ctx.Err() != nil {
 				return
 			}
-			if err != nil {
+			if err := s.markClosed(ctx, j.run, err); err != nil {
 				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 			if cleanErr != nil {

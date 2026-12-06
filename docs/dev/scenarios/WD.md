@@ -75,7 +75,8 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
 **WD-10**
-- Given: a worker whose run fanind timed out or handed over reports a result with its own run token.
+- Given: a worker whose run fanind timed out or handed over reports a result with its own run token, and its task
+  is neither done nor canceled (WD-24).
 - Then: the report is kept as a late result of that run (`late_result`), not refused and not taken as a current
   report. The reconciliation pass adopts it when the task has no newer result: a late `done_pr` becomes the live
   current run's result and the PR is gated, a late `pushed` branch is offered to the current run (`nudge-late`);
@@ -189,3 +190,26 @@ These scenarios cover how a hung loop is detected and killed.
 - Then: the worker gets a 5xx, never 200 `unchanged`.
 - Source: arch review E34. Test: `internal/report/unchanged_test.go`, `internal/api/report_routes_test.go`.
   Mark: CHANGES (new).
+
+**WD-22**
+- Given: a task enters done or canceled (merge, mark done, cancel, cancel with replacement, release) while runs of
+  it are still open (starting, working, stalled or reported).
+- Then: the same transaction ends every such run `canceled` with the detail `task <state>`; the loop closes the
+  worker pane of every run of the task still live, through the same close path a normal run end uses, and logs
+  `sched: worker closed` once per closed run.
+- Source: fanin-544. Test: `internal/store/tx_test.go`, `internal/sched/reap_test.go`. Mark: NEW.
+
+**WD-23**
+- Given: a live worker (its run directory `runs/<run-id>/` has `mcp.json` and no `worker.closed`) whose run is
+  terminal or whose task is done or canceled, at fanind start or at a reconciliation pass.
+- Then: the reaper ends a still open run `canceled` and closes its worker; a successful close writes
+  `worker.closed`, so it is not closed again. A failed close is logged with the run id and retried at the next
+  pass; the task's state never waits on it. The active run of a running task is never closed. herdr's `Stop`
+  counts a gone agent, or one no longer in the run's pane, as closed; an unknown agent status is an error.
+- Source: fanin-544. Test: `internal/sched/reap_test.go`, `internal/runtime/herdr/agent_test.go`. Mark: NEW.
+
+**WD-24**
+- Given: a worker of an ended run (timed out or handed over) reports while its task is done or canceled.
+- Then: the report is refused with `ErrStaleRun` naming the run (409); no `late_result` is written and the event
+  count does not change.
+- Source: fanin-544. Test: `internal/report/report_test.go`. Mark: NEW.
