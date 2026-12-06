@@ -69,6 +69,12 @@ test('UI-23 hosts view', async (t) => {
     });
   });
 
+  await t.test('a worker without a project gets a named group, never an empty heading', async () => {
+    await run([{ ...nuc, workers: [worker('loose', '', '', { kind: 'owner', status: 'idle' })] }], PHONE, async ({ page }) => {
+      assert.deepStrictEqual((await cards(page))[0].groups, ['No project']);
+    });
+  });
+
   await t.test('an unreachable host never seen says never', async () => {
     await run([{ ...stale, last_seen: undefined }], PHONE, async ({ page }) => {
       assert.match((await cards(page))[0].text, /Last seen: never/);

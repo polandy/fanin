@@ -3,6 +3,7 @@ import { el, snap, snapIndex, taskLink } from './app.js';
 // The hosts view (docs/dev/spec/ui.md "Hosts"): one card per host with its load and its workers per project.
 
 export const NO_HOSTS = 'No hosts reported. The daemon has no fleet view: add a host to the fleet config and reload it.';
+const NO_PROJECT = 'No project';
 const NO_WORKERS = 'No workers running on this host.';
 
 // hostLoad shows used of capacity slots; a host without slots never divides by zero, an overfull one is marked.
@@ -31,7 +32,7 @@ function projectGroups(workers) {
   const by = new Map();
   for (const w of workers) by.set(w.project, [...(by.get(w.project) || []), w]);
   return [...by].map(([project, ws]) => el('div', { class: 'host-proj' },
-    el('h4', { class: 'host-proj-name' }, project), el('ul', { class: 'plain' }, ws.map(workerRow))));
+    el('h4', { class: 'host-proj-name' }, project || NO_PROJECT), el('ul', { class: 'plain' }, ws.map(workerRow))));
 }
 
 function hostCard(h) {
