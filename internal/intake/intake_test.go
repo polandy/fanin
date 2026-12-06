@@ -311,6 +311,7 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
 	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
 	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
+	t.Run("CH-39_fix_for_naming_an_open_lane_tasks_file_is_a_duplicate_until_forced", testCH38FixForDuplicate)
 	t.Run("GH-32_a_second_fix_of_the_same_red_check_is_refused_with_a_pointer", testGH32DuplicateFix)
 }
 
@@ -356,6 +357,29 @@ func testCH8FixForTask(t *testing.T) {
 	plain, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "other"})
 	if err != nil || plain.FixLane {
 		t.Errorf("plain = %+v, %v; want no fix lane mark", plain, err)
+	}
+}
+
+func testCH38FixForDuplicate(t *testing.T) {
+	svc, _ := newService(t)
+	ctx := context.Background()
+	target, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "red pr"})
+	if err != nil {
+		t.Fatalf("Enqueue target: %v", err)
+	}
+	first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "fix TestHang in pkg/x/x_test.go",
+		FixFor: string(target.ID)})
+	if err != nil || !first.FixLane || first.DuplicateOf != "" {
+		t.Fatalf("first = %+v, %v; want a lane task", first, err)
+	}
+	dup, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "again pkg/x/x_test.go", FixFor: string(target.ID)})
+	if err != nil || dup.FixLane || dup.DuplicateOf != first.ID {
+		t.Fatalf("dup = %+v, %v; want a duplicate of %s outside the lane", dup, err, first.ID)
+	}
+	forced, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "and again pkg/x/x_test.go",
+		FixFor: string(target.ID), Force: true})
+	if err != nil || !forced.FixLane || forced.DuplicateOf != "" {
+		t.Errorf("forced = %+v, %v; want a lane task", forced, err)
 	}
 }
 
