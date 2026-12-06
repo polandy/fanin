@@ -206,3 +206,23 @@ func TestDeriveRuns(t *testing.T) {
 		}
 	})
 }
+
+func TestQuestionWaits(t *testing.T) {
+	t.Run("OB-22_waits_of_real_questions_only_in_sequence_order", func(t *testing.T) {
+		got := QuestionWaits([]model.Event{
+			question(0, model.EventQuestionAsked, string(model.QuestionReal)),
+			question(1, model.EventQuestionAsked, string(model.QuestionArtefact)),
+			question(2, model.EventQuestionAnswered, string(model.QuestionArtefact)),
+			question(10, model.EventQuestionAnswered, string(model.QuestionReal)),
+			question(11, model.EventQuestionAsked, string(model.QuestionReal)),
+		})
+		if diff := cmp.Diff([]time.Duration{10 * time.Minute}, got); diff != "" {
+			t.Errorf("waits (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("OB-22_an_answer_without_a_question_books_nothing", func(t *testing.T) {
+		if got := QuestionWaits([]model.Event{question(3, model.EventQuestionAnswered, string(model.QuestionReal))}); len(got) != 0 {
+			t.Errorf("waits = %v, want none", got)
+		}
+	})
+}
