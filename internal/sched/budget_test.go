@@ -117,6 +117,36 @@ func TestStallLadder(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-8_an_unsent_input_stall_after_max_runs_names_message_not_submitted", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
+			LastWords: "[Pasted text #1 +42 lines]"})
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		got := h.lastTaskDetail("a1")
+		if !strings.HasPrefix(got, "blocked a1-1: message not submitted: ") || strings.Contains(got, "no status") {
+			t.Errorf("task detail = %q, want the cause message not submitted", got)
+		}
+	})
+
+	t.Run("AW-8_an_unsent_input_stall_rolls_over_to_a_fresh_run_while_runs_remain", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.until(func() bool { return len(h.runs("a1")) == 2 })
+		if got := h.lastTaskDetail("a1"); strings.Contains(got, "needs_owner") {
+			t.Errorf("task detail = %q, want the run resumed, no owner question", got)
+		}
+	})
+
 	t.Run("AW-10_second_stall_after_max_runs_asks_the_owner", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
