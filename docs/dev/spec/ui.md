@@ -233,6 +233,16 @@ minutes later. A sign-in that returns within 30 seconds still unauthenticated is
 daemon still refuses. Without `oidc` the notice says no sign-in is configured; behind the trusted proxy the proxy's
 header is the login (PA-5). A refused or failed command shows the API's error message in the notice bar.
 
+## New task (SCENARIOS UI-R23)
+
+`#new` (`newtask.js`) is a form that queues a task through `POST /api/v1/tasks`: project, shape (`pr` sends `task`;
+`analyze`; `plan`), text, priority and optional after-ids (suggestions from the snapshot's task ids, Enter or a comma
+makes a chip). The entry is the "New task" link in the header, behind "⋯" on the phone. It sends the session cookie like
+every command and holds no token: the queue route takes anything the owner route takes. A success shows "Task <id>
+queued" and opens `#task/<id>`. A refusal keeps every input and shows the API's message at its field (`fieldOf`: 404 is
+the project, an intake message by its first word: `after`, `no task text`, `priority`); any other refusal shows above
+the submit button. The form state outlives a live repaint.
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)

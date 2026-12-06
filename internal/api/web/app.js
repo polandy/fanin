@@ -12,6 +12,7 @@ import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
+import { renderNewTask } from './newtask.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -23,7 +24,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs', 'new'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
@@ -39,11 +40,11 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
 const APP_TITLE = 'fanin';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
-  answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
+  tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
   pause: 'Project paused', lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
 };
 
@@ -102,7 +103,7 @@ function notice(msg) {
 let doneTimer = 0;
 
 // confirmed says briefly that an action went through.
-function confirmed(msg) {
+export function confirmed(msg) {
   const n = document.getElementById('done');
   n.textContent = msg;
   n.hidden = false;
@@ -229,10 +230,12 @@ export async function readError(resp) {
   return { code, msg };
 }
 
-// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
-export async function post(path, body, errorKey) {
-  const fail = (msg, retryable) => {
-    if (errorKey) {
+// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
+// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar.
+export async function post(path, body, errorKey, hooks = {}) {
+  const fail = (msg, retryable, status = 0, code = '') => {
+    if (hooks.onFail) hooks.onFail({ status, code, msg });
+    else if (errorKey) {
       answerErrors.set(errorKey, { msg, retry: retryable ? () => post(path, body, errorKey) : null });
       render();
     } else notice(msg);
@@ -249,8 +252,10 @@ export async function post(path, body, errorKey) {
   if (resp.ok) {
     notice('');
     answerErrors.delete(errorKey);
+    const data = hooks.onOk ? await resp.json().catch(() => null) : null;
     confirmed(DONE_TEXT[path.split('/').pop()] || 'Done');
     await refresh();
+    if (hooks.onOk) hooks.onOk(data);
     return true;
   }
   if (resp.status === 401) {
@@ -258,7 +263,7 @@ export async function post(path, body, errorKey) {
     if (signIn({ path, body: body || {}, errorKey })) return false;
   }
   const { code, msg } = await readError(resp);
-  fail(errorKey ? msg : 'Not done: ' + msg, resp.status >= 500);
+  fail(errorKey || hooks.onFail ? msg : 'Not done: ' + msg, resp.status >= 500, resp.status, code);
   if (code === 'stale') await refresh();
   return false;
 }
@@ -526,10 +531,12 @@ export function render() {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  const newLink = document.getElementById('new-link');
+  if (r.view === 'new') newLink.setAttribute('aria-current', 'page'); else newLink.removeAttribute('aria-current');
   main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);

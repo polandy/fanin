@@ -57,7 +57,7 @@ test('UI-R23 the shape picks the body key and the after field suggests the snaps
 });
 
 test('UI-R23 an unknown project is shown at the project field and keeps the text', async (t) => {
-  const msg = 'intake: unknown project "p"; configured: z';
+  const msg = 'intake: unknown project: "p"; configured: z';
   const { page } = await setup(t, () => ({ status: 404, body: H.apiError('not_found', msg) }));
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#newtask [name=text]').fill('keep me');
@@ -69,7 +69,7 @@ test('UI-R23 an unknown project is shown at the project field and keeps the text
 });
 
 test('UI-R23 a bad after id is shown at the after field and the form stays', async (t) => {
-  const msg = 'after "nope" is no task; list the tasks with \'fanin task list\'';
+  const msg = 'intake: invalid task request: after "nope" is no task; list the tasks with \'fanin task list\'';
   const { page } = await setup(t, () => ({ status: 400, body: H.apiError('bad_request', msg) }));
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#newtask [name=text]').fill('x');
@@ -81,7 +81,7 @@ test('UI-R23 a bad after id is shown at the after field and the form stays', asy
 });
 
 test('UI-R23 an empty text is refused by the API at the text field', async (t) => {
-  const msg = 'no task text; give the task, the analysis question or the plan goal';
+  const msg = 'intake: invalid task request: no task text; give the task, the analysis question or the plan goal';
   const { page } = await setup(t, () => ({ status: 400, body: H.apiError('bad_request', msg) }));
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#newtask button[type=submit]').click();
@@ -101,5 +101,8 @@ test('UI-R23 the form works on the phone layout', async (t) => {
   await page.locator('#newtask button[type=submit]').click();
   await page.waitForFunction(() => location.hash === '#task/p-ph');
   assert.strictEqual(daemon.posts[0].body.task, 'from the phone');
-  assert.ok(await page.locator('#tabbar a[href="#new"]').count() === 1);
+  await page.goto(page.url().split('#')[0] + '#now');
+  await page.locator('#more').click();
+  await page.locator('#more-menu a[href="#new"]').click();
+  await page.locator('#newtask').waitFor();
 });

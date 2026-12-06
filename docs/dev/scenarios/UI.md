@@ -518,7 +518,7 @@
   `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
 
 **UI-R23**
-- The web UI has a "New task" form (`#new`; "New task" in the header nav, a "New" tab on the phone) that queues a task
+- The web UI has a "New task" form (`#new`; the link "New task" in the header, behind "⋯" on the phone) that queues a task
   through `POST /api/v1/tasks` without the CLI: project (the snapshot's projects), shape (`pr` sends `task`, `analyze`,
   `plan`), the task text, priority (`normal` or `high`) and optional after-ids (a field with the snapshot's task ids as
   suggestions; Enter or a comma makes a chip). The page holds no token (UI-R06): the request carries the session cookie,
