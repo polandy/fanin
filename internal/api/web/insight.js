@@ -2,6 +2,7 @@ import { MERGED_TODAY, nowGroups } from './now.js';
 import { pipeGoTo, prsFull } from './pipeline-view.js';
 import { reviewOpen } from './pipeline-review.js';
 import { el, snap } from './app.js';
+import { captureState, restoreState } from './shell.js';
 // The insight strip above the desktop pipeline (docs/dev/spec/ui.md "Insight strip", SCENARIOS UI-R19): the numbers of
 // the Now tiles from the one nowGroups, plus one item per project at its PR limit.
 
@@ -61,18 +62,7 @@ export function insightFit(strip) {
   if (!overflows(strip) || !strip.querySelector('[data-key^="prs"]')) return;
   const fresh = renderInsight(true);
   fresh.classList.add('tight');
-  const focused = insightFocus();
+  const saved = captureState();
   strip.replaceWith(fresh);
-  insightRefocus(focused);
-}
-
-// insightFocus is the data-key of the focused strip button, so a re-render can focus it again.
-export function insightFocus() {
-  const f = document.activeElement;
-  return f && f.closest && f.closest('.insight') ? f.dataset.key : null;
-}
-
-export function insightRefocus(key) {
-  const b = key && document.querySelector('.insight .ins[data-key="' + CSS.escape(key) + '"]');
-  if (b) b.focus({ preventScroll: true });
+  restoreState(saved, false);
 }
