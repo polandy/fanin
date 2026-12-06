@@ -2,7 +2,7 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
-import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionResumeTask } from './actions.js';
+import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
 import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superseded, supersededNote } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
@@ -144,14 +144,22 @@ export function pipeNow(t, ps) {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
-    acts.push(actionResumeTask(t));
+    const reason = reasonField();
+    parts.push(reason.node);
+    acts.push(actionResumeTask(t, reason.value));
     if (t.state === 'failed') {
-      dz.push(actionCancel(t));
+      dz.push(actionMenu('more:' + t.id, 'More actions', [actionCancel(t)]));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (t.state === 'queued' && t.waiting) {
     parts.push(el('p', { class: 'waiting', 'data-kind': t.waiting.kind }, el('b', {}, ps === 'blocked' ? 'Blocked. ' : 'Queued. '), t.waiting.text + '.'));
+  } else if (t.attention && t.attention.kind === 'dead_wait' && t.attention.dead && t.attention.dead.length) {
+    const reason = reasonField();
+    const [first, ...rest] = t.attention.dead.map((a) => actionRelease(t, a, reason.value));
+    parts.push(el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + t.attention.dead.map((a) => a + ' (' + ((byId.get(a) || {}).state || 'gone') + ')').join(', ') + '.'), reason.node);
+    acts.push(first);
+    if (rest.length) dz.push(actionMenu('more:' + t.id, 'More actions', rest));
   } else if (ps === 'blocked') {
     const waits = t.after.filter((a) => byId.has(a)).map((a) => a + ' (' + byId.get(a).state + ')');
     parts.push(el('p', {}, el('b', {}, 'Blocked.'), ' Waits for ' + waits.join(', ') + '.'));

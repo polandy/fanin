@@ -417,3 +417,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
   moved on is only forgotten.
 - Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**GH-51**
+- Given: a gate verdict whose summary is long, e.g. a red PR with 40 advisory checks.
+- When: fanind stores it as a `gate_verdict` event.
+- Then: the structured record is stored whole (up to `model.VerdictCap`, 4000 bytes) and parses. A summary that would
+  exceed the cap is shortened before encoding, so the JSON stays valid; failed checks are never cut (an error). A gating
+  task whose latest verdict still cannot be parsed reads the gate again instead of stalling; the new verdict replaces it.
+- Source: owner task fanin-645 (2026-12-06). Test: `internal/model/verdict_test.go`, `internal/store/verdict_detail_test.go`,
+  `internal/sched/gate_go_test.go`. Mark: CHANGES.
