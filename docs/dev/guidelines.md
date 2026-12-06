@@ -244,6 +244,11 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
+CodeQL is not a PR check: `.github/workflows/codeql.yml` runs on push to `main`, weekly (Monday 04:17 UTC) and on
+manual dispatch, never on `pull_request`, so it does not take runners while the PR queue is saturated. It needs
+GitHub's default code-scanning setup switched off (Settings > Code security), which otherwise still scans every PR; no
+check in the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs only).
+
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
