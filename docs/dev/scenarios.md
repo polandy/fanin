@@ -49,7 +49,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`CF`](scenarios/CF.md): 6. Conflicts
 - [`MG`](scenarios/MG.md): 7. Merge lock, post-merge hook, merge hold
 - [`LN`](scenarios/LN.md): 8. Lanes
-- [`CH`](scenarios/CH.md): 17. Chain
+- [`CH`](scenarios/CH.md): 29. Chain
 - [`WA`](scenarios/WA.md): 10. watch-agents, arm/park/check, Stop hook
 - [`WD`](scenarios/WD.md): 18. Watchdog
 - [`OC`](scenarios/OC.md): 12. Opencode path + review
