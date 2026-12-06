@@ -634,6 +634,14 @@ Details: `docs/dev/spec/stats.md`.
 fanind removes the worktree and run directory of a `done` or `canceled` task 7 days after its last change, but only a
 worktree that is clean and fully pushed. A dirty or unpushed one stays; fanind logs a warning with its path.
 
+fanind also records every worktree, review worktree, pane, local branch and run directory it creates, before it
+creates it. Each reconcile pass (every minute) removes those of a `done` or `canceled` task, run directories after 7
+days, and the panes and review worktrees of a `failed` task or of an ended run that is not the task's latest. A
+worktree with uncommitted files stays: the task's feed shows one `resource_kept` event with its path; commit or clean
+the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
+`fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
+that keeps failing.
+
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
 when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then
 remove trees by hand with `git worktree remove`.

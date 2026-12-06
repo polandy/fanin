@@ -1,0 +1,116 @@
+package worktree
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+type reapStep struct {
+	argv  []string
+	reply testutil.Reply
+}
+
+func runReap(t *testing.T, script []reapStep, call func(*Maker) error, wantErr error) {
+	t.Helper()
+	r := testutil.NewRecordingRunner(t)
+	for _, s := range script {
+		r.Expect(s.argv, s.reply)
+	}
+	err := call(New(r))
+	if wantErr == nil && err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+	if wantErr != nil && !errors.Is(err, wantErr) {
+		t.Errorf("err = %v, want %v", err, wantErr)
+	}
+	r.Done()
+}
+
+func TestRemove(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	const old = "/srv/alpha-old"
+	list := git("worktree", "list", "--porcelain")
+	listed := testutil.Reply{Stdout: listing([2]string{old, branch})}
+	status := []string{gitProgram, "-C", old, "status", "--porcelain"}
+	unpushed := []string{gitProgram, "-C", old, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+	remove := git("worktree", "remove", old)
+	ok := testutil.Reply{}
+	tests := []struct {
+		name    string
+		script  []reapStep
+		wantErr error
+	}{
+		{name: "SW-6_a_clean_pushed_worktree_is_removed",
+			script: []reapStep{{list, listed}, {status, ok}, {unpushed, ok}, {remove, ok}}},
+		{name: "SW-6_a_worktree_git_no_longer_lists_is_gone",
+			script: []reapStep{{list, testutil.Reply{Stdout: listing()}}}},
+		{name: "SW-9_a_dirty_worktree_stays",
+			script:  []reapStep{{list, listed}, {status, testutil.Reply{Stdout: "?? notes.txt\n"}}},
+			wantErr: ErrDirty},
+		{name: "SW-8_an_unpushed_commit_stays",
+			script:  []reapStep{{list, listed}, {status, ok}, {unpushed, testutil.Reply{Stdout: "abc123\n"}}},
+			wantErr: ErrUnpushed},
+		{name: "SW-8_an_unreadable_listing_is_an_error",
+			script:  []reapStep{{list, testutil.Reply{ExitCode: 128, Stderr: "fatal: not a git repository"}}},
+			wantErr: ErrGit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			runReap(t, tc.script, func(m *Maker) error { return m.Remove(t.Context(), p, old) }, tc.wantErr)
+		})
+	}
+}
+
+func TestRemoveDetached(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	const wt = repoPath + "/.fanin-review/pr-7"
+	list := git("worktree", "list", "--porcelain")
+	prune := git("worktree", "prune")
+	ok := testutil.Reply{}
+	tests := []struct {
+		name    string
+		script  []reapStep
+		wantErr error
+	}{
+		{name: "SW-6_a_review_worktree_is_force_removed",
+			script: []reapStep{{list, testutil.Reply{Stdout: "worktree " + wt + "\nHEAD ccc\ndetached\n\n"}},
+				{git("worktree", "remove", "--force", wt), ok}, {prune, ok}}},
+		{name: "SW-6_a_gone_review_worktree_is_only_pruned",
+			script: []reapStep{{list, testutil.Reply{Stdout: listing()}}, {prune, ok}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			runReap(t, tc.script, func(m *Maker) error { return m.RemoveDetached(t.Context(), p, wt) }, tc.wantErr)
+		})
+	}
+}
+
+func TestDeleteBranch(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	unpushed := git("rev-list", "--max-count=1", "refs/heads/"+branch, "--not", "--remotes")
+	del := git("branch", "-D", branch)
+	ok := testutil.Reply{}
+	tests := []struct {
+		name    string
+		script  []reapStep
+		wantErr error
+	}{
+		{name: "SW-6_a_pushed_branch_is_deleted", script: []reapStep{{show, ok}, {unpushed, ok}, {del, ok}}},
+		{name: "SW-6_a_missing_branch_is_gone", script: []reapStep{{show, testutil.Reply{ExitCode: 1}}}},
+		{name: "SW-8_an_unpushed_branch_stays",
+			script:  []reapStep{{show, ok}, {unpushed, testutil.Reply{Stdout: "abc123\n"}}},
+			wantErr: ErrUnpushed},
+		{name: "SW-8_a_refused_delete_is_an_error",
+			script:  []reapStep{{show, ok}, {unpushed, ok}, {del, testutil.Reply{ExitCode: 1, Stderr: "checked out"}}},
+			wantErr: ErrGit},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			runReap(t, tc.script, func(m *Maker) error { return m.DeleteBranch(t.Context(), p, branch) }, tc.wantErr)
+		})
+	}
+}
