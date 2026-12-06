@@ -10,7 +10,7 @@ import (
 )
 
 const decisionColumns = `id, task_id, run_id, project, question, options, chosen, why, state, text, follow_up,
-	decided_at, resolved_at, important`
+	decided_at, resolved_at, important, decided_by`
 
 // AddDecision stores a validated worker decision as open, with a new ID when d.ID is empty, and appends
 // worker_decided. The task and its questions stay as they are (see SCENARIOS OA-40).
@@ -30,8 +30,9 @@ func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) 
 		return "", fmt.Errorf("store: encode options of decision %q: %w", d.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO decisions (`+decisionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?)`, d.ID, string(d.TaskID), string(d.RunID), task.Project,
-		d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionOpen), toDB(t.now), d.Important); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?, ?)`, d.ID, string(d.TaskID), string(d.RunID), task.Project,
+		d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionOpen), toDB(t.now), d.Important,
+		d.DecidedBy); err != nil {
 		return "", fmt.Errorf("store: add decision %q of task %q: %w", d.ID, d.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventWorkerDecided, Project: task.Project, TaskID: d.TaskID,
@@ -103,7 +104,7 @@ func scanDecision(sc scanner) (model.Decision, error) {
 		important                       int64
 	)
 	if err := sc.Scan(&d.ID, &task, &run, &d.Project, &d.Question, &opt, &d.Chosen, &d.Why, &state, &d.Text,
-		&followUp, &decided, &resolved, &important); err != nil {
+		&followUp, &decided, &resolved, &important, &d.DecidedBy); err != nil {
 		return model.Decision{}, err
 	}
 	var err error
@@ -117,4 +118,26 @@ func scanDecision(sc scanner) (model.Decision, error) {
 	d.Important = important != 0
 	d.DecidedAt, d.ResolvedAt = fromDB(decided), fromDB(resolved)
 	return d, nil
+}
+
+// AddSelfWidened records paths as files fanind added to task's allowed_paths on its own; a path recorded before
+// counts once (SCENARIOS SC-5).
+func (t *Tx) AddSelfWidened(ctx context.Context, task model.TaskID, paths []string) error {
+	for _, p := range paths {
+		if _, err := t.tx.ExecContext(ctx, `INSERT OR IGNORE INTO scope_self_widened (task_id, path) VALUES (?, ?)`,
+			string(task), p); err != nil {
+			return fmt.Errorf("store: record self-widened %q of task %q: %w", p, task, err)
+		}
+	}
+	return nil
+}
+
+// SelfWidened counts the files fanind added to task's allowed_paths on its own.
+func (t *Tx) SelfWidened(ctx context.Context, task model.TaskID) (int, error) {
+	var n int
+	if err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM scope_self_widened WHERE task_id = ?`,
+		string(task)).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count self-widened files of task %q: %w", task, err)
+	}
+	return n, nil
 }

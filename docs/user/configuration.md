@@ -386,6 +386,7 @@ Settings, in a project file or under `defaults`:
 | `max_parked_prs` | integer | `2` | PRs a project may have parked (paused, needs-owner, failed, merge held) before no ordinary task starts and you are asked |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
+| `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
 | `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
@@ -537,7 +538,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
