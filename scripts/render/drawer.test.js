@@ -54,10 +54,12 @@ test('UI-14 the detail drawer', async (t) => {
   await t.test('opening scrolls the node into view without moving the graph, closing restores the scroll', async () => {
     const { context, page, errors } = await open(browser, daemon.base, 200);
     try {
-      await page.evaluate(() => window.scrollTo(0, 120));
+      // 120 px into the canvas, below the insight strip (UI-R19)
+      const y0 = await page.evaluate(() => { const s = document.querySelector('.insight'); return 120 + (s ? document.getElementById('pipe').offsetTop - s.offsetTop : 0); });
+      await page.evaluate((y) => window.scrollTo(0, y), y0);
       const before = await graph(page);
       const sy = await page.evaluate(() => window.scrollY);
-      assert.strictEqual(sy, 120);
+      assert.strictEqual(sy, y0);
 
       await pick(page, 'rdy');
       await page.waitForSelector('#drawer[open]');
@@ -69,12 +71,12 @@ test('UI-14 the detail drawer', async (t) => {
       assert.strictEqual(seen.drawerPosition, 'fixed');
       assert.ok(seen.top >= 0 && seen.bottom <= seen.innerHeight, `node is in the viewport: ${JSON.stringify(seen)}`);
       assert.ok(seen.right <= seen.drawerLeft, 'node is not under the drawer');
-      assert.notStrictEqual(await page.evaluate(() => window.scrollY), 120, 'opening scrolled the page');
+      assert.notStrictEqual(await page.evaluate(() => window.scrollY), y0, 'opening scrolled the page');
       assert.deepStrictEqual(await graph(page), before, 'the graph did not move or rescale');
 
       await page.locator('#drawer .dclose').click();
       await page.waitForSelector('#drawer', { state: 'hidden' });
-      assert.strictEqual(await page.evaluate(() => window.scrollY), 120, 'closing restores the exact scroll');
+      assert.strictEqual(await page.evaluate(() => window.scrollY), y0, 'closing restores the exact scroll');
       assert.deepStrictEqual(await graph(page), before);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
