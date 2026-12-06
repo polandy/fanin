@@ -61,7 +61,10 @@ const (
 	EventClashDetected EventType = "clash_detected"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
-	EventAutoAnswered   EventType = "auto_answered"
+	EventAutoAnswered EventType = "auto_answered"
+	// EventAutoRefused records a stuck question fanin left to the owner because no retry can clear its cause; the
+	// detail names the task and the question (SCENARIOS OA-25).
+	EventAutoRefused    EventType = "auto_refused"
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"
 	EventReviewTimedOut EventType = "review_timed_out"
@@ -166,7 +169,7 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
-	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
+	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,

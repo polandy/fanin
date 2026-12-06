@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ func (h *harness) pausedWithQuestion(task model.Task) model.OwnerQuestion {
 func TestAutoAnswer(t *testing.T) {
 	t.Run("OA-23_the_recommended_option_is_applied_after_the_grace_period_and_recorded", func(t *testing.T) {
 		h := autoHarness(t, true)
-		q := h.pausedWithQuestion(ownerTask("a1"))
+		q := h.retryableQuestion(ownerTask("a1"))
 		h.advance(autoGrace - time.Second)
 		if got := h.questionsOf("a1"); got != 1 {
 			t.Fatalf("open questions before the grace period ends = %d, want 1", got)
@@ -62,7 +63,7 @@ func TestAutoAnswer(t *testing.T) {
 	})
 	t.Run("OA-26_a_project_with_the_policy_off_waits_for_the_owner", func(t *testing.T) {
 		h := autoHarness(t, false)
-		h.pausedWithQuestion(ownerTask("a1"))
+		h.retryableQuestion(ownerTask("a1"))
 		h.advance(10 * autoGrace)
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events = %v, want none", got)
@@ -75,7 +76,7 @@ func TestAutoAnswer(t *testing.T) {
 		h := autoHarness(t, true)
 		task := ownerTask("a1")
 		task.Priority = model.PriorityHigh
-		h.pausedWithQuestion(task)
+		h.retryableQuestion(task)
 		h.advance(10 * autoGrace)
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events = %v, want none", got)
@@ -86,11 +87,11 @@ func TestAutoAnswer(t *testing.T) {
 	})
 	t.Run("OA-50_a_task_waiting_on_a_hold_or_fix_is_not_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
-		h.pausedWithQuestion(ownerTask("a1"))
+		h.retryableQuestion(ownerTask("a1"))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			return tx.AddSuspectWait(ctx, projAlpha, redTest, "a1")
 		})
-		h.pausedWithQuestion(ownerTask("a2"))
+		h.retryableQuestion(ownerTask("a2"))
 		h.advance(autoGrace)
 		h.until(func() bool { return len(h.events("a2", model.EventAutoAnswered)) == 1 })
 		h.quiet()
@@ -104,12 +105,67 @@ func TestAutoAnswer(t *testing.T) {
 
 	t.Run("OA-50_unreadable_waits_fail_the_step_and_answer_nothing", func(t *testing.T) {
 		h := autoHarness(t, true)
-		h.pausedWithQuestion(ownerTask("a1"))
+		h.retryableQuestion(ownerTask("a1"))
 		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
 		h.clk.Advance(autoGrace)
 		h.until(h.logged(stepFailed))
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
+		}
+	})
+}
+
+// retryableQuestion moves a running task to needs_owner on a transient cause and returns its open stuck question.
+func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
+	h.t.Helper()
+	h.addTask(task)
+	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateRetryable(ctx, task.ID, model.TaskNeedsOwner, "gate: forge read failed", true)
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return h.stuckQuestion(task.ID)
+}
+
+func TestAutoAnswerNeedsChangedInput(t *testing.T) {
+	t.Run("OA-25_a_spent_budget_and_a_spawn_failure_stay_open_while_a_routine_question_is_answered", func(t *testing.T) {
+		h := autoHarness(t, true)
+		budget := h.pausedWithQuestion(ownerTask("a1"))
+		h.rt.mu.Lock()
+		h.rt.startErr = errors.New("herdr: no pane")
+		h.rt.mu.Unlock()
+		h.addTask(ownerTask("a2"))
+		h.until(h.runIn(RunID("a2", 1), model.RunFailed))
+		spawn := h.stuckQuestion("a2")
+		h.rt.mu.Lock()
+		h.rt.startErr = nil
+		h.rt.mu.Unlock()
+		routine := h.retryableQuestion(ownerTask("a3"))
+		for _, q := range []model.OwnerQuestion{budget, spawn} {
+			if q.Retryable || q.Options[q.Recommended].Label != owner.StuckCancel {
+				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, q.Retryable,
+					q.Options[q.Recommended].Label, owner.StuckCancel)
+			}
+		}
+		if !routine.Retryable || routine.Options[routine.Recommended].Label != owner.StuckResume {
+			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", routine.Retryable,
+				routine.Options[routine.Recommended].Label)
+		}
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a3", model.EventAutoAnswered)) == 1 })
+		h.quiet()
+		for _, id := range []model.TaskID{"a1", "a2"} {
+			if got := h.events(id, model.EventAutoAnswered); len(got) != 0 {
+				t.Errorf("auto_answered events of %s = %v, want none", id, got)
+			}
+			if got := h.events(id, model.EventAutoRefused); len(got) != 1 {
+				t.Errorf("auto_refused events of %s = %v, want one", id, got)
+			}
+			if got := h.questionsOf(id); got != 1 {
+				t.Errorf("open questions of %s = %d, want the stuck question", id, got)
+			}
 		}
 	})
 }

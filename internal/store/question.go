@@ -12,7 +12,7 @@ import (
 )
 
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
-	asked_at, answered_at, task_revision, answered_by, widen_paths`
+	asked_at, answered_at, task_revision, answered_by, widen_paths, retryable`
 
 // RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-27).
 const RunEndedAnswer = "worker ended: "
@@ -42,9 +42,9 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		return "", fmt.Errorf("store: encode widen paths of question %q: %w", q.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO owner_questions (`+questionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '', ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '', ?, ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
 		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now),
-		task.Revision, string(widen)); err != nil {
+		task.Revision, string(widen), boolToDB(q.Retryable)); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -113,17 +113,17 @@ func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 	var (
 		q                               model.OwnerQuestion
 		task, run, opt, kind, by, widen string
-		text, asked, ans                int64
+		text, asked, ans, retry         int64
 	)
 	if err := sc.Scan(&q.ID, &task, &run, &q.Project, &kind, &text, &q.Question, &opt, &q.Recommended, &q.Answer,
-		&asked, &ans, &q.TaskRevision, &by, &widen); err != nil {
+		&asked, &ans, &q.TaskRevision, &by, &widen, &retry); err != nil {
 		return model.OwnerQuestion{}, err
 	}
 	var err error
 	if q.Kind, err = model.ParseQuestionKind(kind); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
-	q.AllowText, q.AnsweredBy = text != 0, model.AnsweredBy(by)
+	q.AllowText, q.Retryable, q.AnsweredBy = text != 0, retry != 0, model.AnsweredBy(by)
 	if err := json.Unmarshal([]byte(opt), &q.Options); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
