@@ -35,7 +35,7 @@
 - Every `worker_nudged` carries `kind`: `fix`, `review`, `stall`, `continue`, `verify_red`, `conflict`, `secure`,
   `regate`, `ci_fixed`, `pushed`, `late`, `compact` or `diagnosis`; a nudge template without a kind is an error. A
   stall `run_state` carries `reason` `quiet`, `bg_shell` or `no_heartbeat`; a rollover carries `token_budget`,
-  `context_full`, `fix_budget`, `wall_time`, `stall`, `timeout` or `diagnosis`.
+  `context_full`, `fix_budget`, `wall_time`, `stall`, `timeout`, `diagnosis`, `arbiter` or `lost`.
 - Source: —. Test: `internal/sched/attrs_test.go`. Mark: CHANGES (metrics step 1).
 
 **EA-7**
