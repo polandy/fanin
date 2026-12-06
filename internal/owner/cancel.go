@@ -27,8 +27,8 @@ const replacedFor = " for "
 // Cancel ends a task for good with reason: its open run and question close, the task becomes canceled and
 // task_cancelled is appended last. A done, merged or canceled task is ErrNotCancellable (see SCENARIOS OA-8).
 // A non-empty replacement takes over the waits of the queued tasks that waited on it; without one each of them
-// is asked at once (see SCENARIOS OA-22); a title never names a replacement (OA-47). The replacement also becomes
-// the superseded_by of the task (OA-49).
+// drops its wait on the task and is asked nothing (see SCENARIOS OA-22); a title never names a
+// replacement (OA-47). The replacement also becomes the superseded_by of the task (OA-49).
 func (s *Service) Cancel(ctx context.Context, id, replacement model.TaskID, reason string) error {
 	return s.CancelWith(ctx, id, replacement, reason, false)
 }
