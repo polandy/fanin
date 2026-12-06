@@ -76,7 +76,7 @@ const (
 	rulePriceDate = "price-date"
 	// ruleDrainTimeout is a drain_timeout not above zero or not below StopTimeout.
 	ruleDrainTimeout = "drain-timeout"
-	// ruleProjectKnown is a trigger that names no configured project.
+	// ruleProjectKnown is a trigger or a self_deploy that names no configured project.
 	ruleProjectKnown = "project-known"
 )
 
@@ -230,7 +230,8 @@ type faninFile struct {
 	OIDC          *OIDC          `yaml:"oidc"`
 	DrainTimeout  *Duration      `yaml:"drain_timeout"`
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
-	TelemetryRetention Duration `yaml:"telemetry_retention"`
+	TelemetryRetention Duration    `yaml:"telemetry_retention"`
+	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
 }
 
 type hostsFile struct {
@@ -279,6 +280,10 @@ func (t tree) build() (Config, error) {
 	cfg.DrainTimeout = Duration(DefaultDrainTimeout)
 	if f.DrainTimeout != nil {
 		cfg.DrainTimeout = *f.DrainTimeout
+	}
+	if sd := f.SelfDeploy; sd != nil {
+		cfg.SelfDeploy = &SelfDeploy{Project: sd.Project, Command: sd.Command,
+			RetryAfter: cmp.Or(sd.RetryAfter, Duration(DefaultSelfDeployRetry))}
 	}
 	var hosts hostsFile
 	var forges forgesFile

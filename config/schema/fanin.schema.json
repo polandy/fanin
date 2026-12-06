@@ -138,6 +138,17 @@
       }
     },
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
+    "self_deploy": {
+      "description": "deploy fanind's own project onto fanind after each merge of it (SCENARIOS DP-8)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "command"],
+      "properties": {
+        "project": {"description": "the project whose merges are fanind's own code", "type": "string", "minLength": 1},
+        "command": {"description": "runs as sh -c in the state directory with FANIN_STATE_DIR set; must detach the deploy, e.g. systemd-run ... deploy-self.sh deploy", "type": "string", "minLength": 1},
+        "retry_after": {"description": "how long fanind waits after a failed deploy before it triggers again", "$ref": "settings.schema.json#/$defs/duration", "default": "20m"}
+      }
+    },
     "telemetry_retention": {
       "description": "how long heartbeats and headless token readings stay before the daily pass rolls them into sums",
       "$ref": "settings.schema.json#/$defs/duration",

@@ -26,6 +26,10 @@ log:
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
+self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
+  project: fanin                    # a project of projects/
+  command: systemctl start --no-block fanin-self-deploy.service  # must detach; runs in the state directory
+  retry_after: 20m                  # optional; wait after a failed deploy (default 20m)
 notify:                             # optional push channel for owner questions
   kind: signal                      # log (default), signal or webhook
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
@@ -53,6 +57,11 @@ token ledger and everything else stay. Zero or unset is the default, 14 days; th
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
 must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` does not start
 (`drain-timeout` names the rule). Raise both together if your reviews run longer.
+
+`self_deploy` makes fanind run `command` after a merge of `project` reaches its base, once no merge or post-merge
+step of it is in flight; see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo). The project must
+be configured (`project-known`), the command set, and `retry_after` a positive duration. Unset, nothing is
+triggered.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
 local detail: absolute paths (`<path>`), `~/` paths (`<home>`), `file://` URLs (`<file-url>`) and private IPv4
@@ -494,7 +503,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

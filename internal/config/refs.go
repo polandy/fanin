@@ -70,7 +70,23 @@ func (t tree) checkRefs(c Config) error {
 			return err
 		}
 	}
+	if err := c.checkSelfDeploy(t.path(fileFanin)); err != nil {
+		return err
+	}
 	return t.checkTriggers(c)
+}
+
+// checkSelfDeploy checks that self_deploy names a configured project.
+func (c Config) checkSelfDeploy(path string) error {
+	sd := c.SelfDeploy
+	if sd == nil {
+		return nil
+	}
+	if _, ok := c.Project(sd.Project); !ok {
+		return refErr(path, "/self_deploy/project", sd.Project, ruleProjectKnown, "not a project of "+dirProjects,
+			"name the project of fanin's own repo")
+	}
+	return nil
 }
 
 // checkProject checks the references of one project; a value may also come from defaults in fanin.yaml.
