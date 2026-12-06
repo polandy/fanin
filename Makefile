@@ -52,7 +52,7 @@ SHUFFLE_TIMEOUT ?= 120
 TEST_TIME_WARN ?= 75
 # Per-package timeouts in seconds of the coverage and integration runs, warned the same way.
 COVERAGE_TIMEOUT ?= 300
-INTEGRATION_TIMEOUT ?= 240
+INTEGRATION_TIMEOUT ?= 120
 
 test:
 	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
@@ -66,9 +66,10 @@ coverage:
 	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
 	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS)
 
-# Real-process tests against fake herdr, gh, claude and git on PATH.
+# Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
+INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))
 integration:
-	scripts/check-test-time.sh $(INTEGRATION_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -tags integration -timeout=$(INTEGRATION_TIMEOUT)s $(GO_PKGS)
+	scripts/check-test-time.sh $(INTEGRATION_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -tags integration -timeout=$(INTEGRATION_TIMEOUT)s $(INTEGRATION_PKGS)
 
 fmt-check:
 	@out="$$(gofmt -l $(GO_DIRS))"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi

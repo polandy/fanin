@@ -286,7 +286,7 @@ Notes on the targets:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
-  (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 240s). It never fails the job: a
+  (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
   timing threshold would be a flaky check. A package that warns gets its tests made cheaper before it turns red.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
 - **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
@@ -297,7 +297,9 @@ Notes on the targets:
   reason, for an undefined ID, for an ID that has a test, or for an ID that is also an exception fails, so the
   line is removed in the PR that adds the test. `scripts/scenario-exceptions.txt` has the same format for retired
   or out-of-repo behaviour that never gets a test here.
-- **Integration.** `make integration` runs the `-tags integration` tests; GitHub CI runs it as its own step.
+- **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
+  `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
+  GitHub CI runs it as its own step.
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was
