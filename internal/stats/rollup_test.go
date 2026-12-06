@@ -13,7 +13,7 @@ func rollupRow(at time.Time, project, metric, dim string, sum, count int64) Roll
 	return RollupRow{Start: at.Truncate(time.Hour), Project: project, Metric: metric, Dimension: dim, Sum: sum, Count: count}
 }
 
-// TestRollupSF13: see SCENARIOS SF-13. A task counts in the hour it ends, tokens and slot seconds in the hour they
+// TestRollupSF13: see SCENARIOS SF-13, SF-33. A task counts in the hour it ends, tokens and slot seconds in the hour they
 // accrue, and open tasks count nowhere.
 func TestRollupSF13(t *testing.T) {
 	end := rollupT0.Add(10 * time.Minute)
@@ -28,7 +28,8 @@ func TestRollupSF13(t *testing.T) {
 		},
 		Tokens: []TokenAt{{Project: "p", Model: "m", At: end, Billable: 100}, {Project: "p", Model: "m", At: end, Billable: 50},
 			{Project: "p", Model: "n", At: later, Billable: 7}},
-		Slots: []SlotHour{{Hour: rollupT0.Truncate(time.Hour), Host: "h1", Busy: 30, Available: 60, Unreachable: 5}},
+		Slots:   []SlotHour{{Hour: rollupT0.Truncate(time.Hour), Host: "h1", Busy: 30, Available: 60, Unreachable: 5}},
+		Classes: []ClassHour{{Hour: rollupT0.Truncate(time.Hour), Project: "p", Class: ClassGateReturn, Busy: 20}},
 	}
 	got := Rollup(in, time.Time{})
 	h0, h2 := rollupT0, later
@@ -42,6 +43,7 @@ func TestRollupSF13(t *testing.T) {
 		rollupRow(h0, "p", MetricQuestions, "artefact", 3, 1),
 		rollupRow(h0, "p", MetricQuestions, "real", 1, 1),
 		rollupRow(h0, "p", MetricRedGates, "", 1, 1),
+		rollupRow(h0, "p", MetricSlotHeld, string(ClassGateReturn), 20, 1),
 		rollupRow(h0, "p", MetricTokens, "m", 150, 2),
 		rollupRow(h0, "p", MetricZeroTouch, "", 1, 1),
 		rollupRow(h2, "p", MetricFinished, "merged", 1, 1),

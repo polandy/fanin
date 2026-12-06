@@ -61,8 +61,12 @@ These scenarios cover how a hung loop is detected and killed.
   fired timer leaves no event other than `reconciled`, no task state change, no lease start and no question. The
   exceptions are explicit: a stall or worker-timeout timer that only re-arms logs `stall spared` or
   `worker timeout spared`; a timer of an ended run or lifted hold only disarms; an await timer; a ci hold timer
-  that starts a base read; a gate timer while a read or the task's own merge is in flight.
-- Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
+  that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
+  at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
+  The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
+  of steps, or at once when the loop parks on a wake armed after work that was already due.
+- Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/progress_test.go`,
+  `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 
 **WD-9**
 - Given: a gate read, review, pre-go check, pick, plan run or merge that never returns.
@@ -125,7 +129,7 @@ These scenarios cover how a hung loop is detected and killed.
   owner question. When no ready task is startable and no reason is live, the project is deadlocked: in the same
   step it logs each skip with `reason_class`, `event` and `live`, logs `project deadlocked`, opens one `stalled`
   owner question on the oldest ready task naming each reason, its class and event, and a recommended action, and
-  counts it in `fanin_stall_alarms_total`. The open question dedupes and closes once a worker runs or no task is
+  counts it in `fanin_stall_alarms_total`. The open question dedupes (without an owner channel the alarm counts once per deadlock) and closes once a worker runs or no task is
   ready. `loop_stall_after` (WD-13) stays as the backstop. An unreadable store, timer table or question table is an
   error, never a verdict. The board's queued tasks carry `reason_class` (`self` or `owner`) beside `reason`. A
   fixed-seed property test applies random legal events (PRs in every parked state, stop and ci holds, lifts,

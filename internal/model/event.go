@@ -123,6 +123,12 @@ const (
 	EventDeployFailed EventType = "deploy_failed"
 	// EventDeployed records the first start on the commit a self-deploy built (SCENARIOS DP-9).
 	EventDeployed EventType = "deployed"
+	// EventSlotWaitStarted records that a gate return of a gating task waits for a free slot; the wait ends at the
+	// task's next state change (SCENARIOS CH-10, SF-29).
+	EventSlotWaitStarted EventType = "slot_wait_started"
+	// EventQueueWaiting records the dominant reason a queued task waits when it changes; its attr kind is a WaitKind
+	// (SCENARIOS SF-31).
+	EventQueueWaiting EventType = "queue_waiting"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -158,7 +164,7 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed,
+	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected,
 }
 

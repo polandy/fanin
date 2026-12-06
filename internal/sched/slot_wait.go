@@ -15,6 +15,9 @@ import (
 // SlotRepoll is how long a gate return waits before its gate is read again while no slot is free (SCENARIOS CH-10).
 const SlotRepoll = 30 * time.Second
 
+// slotWaitDetail is the detail of a slot_wait_started event.
+const slotWaitDetail = "gate return waits for a slot"
+
 // slotWait is a gate return that waits for a free slot; woken is set once its gate poll was armed for a freed one.
 type slotWait struct {
 	woken bool
@@ -48,6 +51,11 @@ func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.R
 		delete(s.slotWaits, run.TaskID)
 		return false, nil
 	}
+	if _, waits := s.slotWaits[run.TaskID]; !waits {
+		if err := s.slotWaitStarted(ctx, p, run); err != nil {
+			return false, err
+		}
+	}
 	s.slotWaits[run.TaskID] = &slotWait{}
 	s.gates[run.TaskID] = gate.State{}
 	_, err = storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
@@ -56,6 +64,19 @@ func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.R
 		return false, fmt.Errorf("sched: read the gate of %s again while it waits for a slot: %w", run.TaskID, err)
 	}
 	return true, nil
+}
+
+// slotWaitStarted records the start of a gate return's wait for a slot, once per wait (SCENARIOS SF-29).
+func (s *Scheduler) slotWaitStarted(ctx context.Context, p config.Project, run model.Run) error {
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
+			Type: model.EventSlotWaitStarted, Detail: slotWaitDetail})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record the slot wait of %s: %w", run.TaskID, err)
+	}
+	return nil
 }
 
 // reserveReturns counts the gate returns of p that wait for a slot into l.reserved, so no queued task takes the slot

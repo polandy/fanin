@@ -55,7 +55,11 @@ once fewer than `max_parallel` count and gets the lowest number no live run or p
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
-new work, and arms the poll at once when a slot frees. The fix lane returns through the extra slot. The counts come
+new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
+(the run of the return); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
+derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
+liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
+`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
 from the stored task and run states, so a restart keeps them (CH-11). Lanes are gone: neither the
 agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
@@ -618,8 +622,12 @@ runs at a time:
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
-  merge goes to the owner.
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. A PR the forge
+  refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
+  with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
+  mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
+  owner is asked and the stuck question recommends `resume`, not `retry gate` (MG-23). Any other failed merge goes
+  to the owner.
 - A store error in the merge is retried after the backoff of an expired lease (1, 2 and 4 min, at most
   `merge.retry_attempts`), each retry a `merge_retried` event with `reason=store_error` (RP-27). Before the forge
   call the whole merge runs again; after a forge merge only the record is retried and `Merge` is never called

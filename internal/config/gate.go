@@ -14,6 +14,8 @@ type Merge struct {
 	Policy string `yaml:"policy"`
 	// RetryAttempts bounds the retries of an expired pre-go or merge lease and of a store error in the merge (MG-22).
 	RetryAttempts int `yaml:"retry_attempts"`
+	// ConflictRuns bounds the fresh runs fanind starts for a merge the forge refuses as not mergeable; then the owner is asked.
+	ConflictRuns int `yaml:"conflict_runs"`
 	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).

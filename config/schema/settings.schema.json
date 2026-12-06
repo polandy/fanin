@@ -127,6 +127,7 @@
             "lock_lease": {"description": "lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3)", "$ref": "#/$defs/duration", "default": "10m"},
             "policy": {"description": "auto merges a green PR; go leaves it ready until the owner's go (MG-12)", "enum": ["auto", "go"], "default": "auto"},
             "retry_attempts": {"description": "retries, after 1, 2 and 4 min and doubling, of a pre-go check or merge whose lease expired and of a store error in the merge; after the last the owner is asked (MG-22, RP-27)", "type": "integer", "minimum": 0, "maximum": 10, "default": 3},
+            "conflict_runs": {"description": "fresh runs that merge the base into a PR the forge refuses to merge as not mergeable; after the last the owner is asked (MG-23)", "type": "integer", "minimum": 0, "maximum": 10, "default": 2},
             "auto_paths": {"description": "under policy go, a PR whose changed files all match these globs merges without the go (MG-12)", "type": "array", "items": {"type": "string"}},
             "trailers": {"description": "Key: Value lines that end every squash commit body (MG-6)", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+: \\S.*$"}},
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}
