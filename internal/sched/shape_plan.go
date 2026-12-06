@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
@@ -160,6 +161,9 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 	if perr == nil {
 		_, perr = s.planRequests(p, task, res.Plan)
 	}
+	if perr == nil {
+		perr = checkExternalAfter(ctx, s.d.Store.Task, p.Name, res.Plan)
+	}
 	var raw string
 	if perr == nil {
 		raw, perr = res.Plan.Encode()
@@ -218,8 +222,13 @@ func (s *Scheduler) requeuePlan(ctx context.Context, p config.Project, id model.
 func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan) ([]intake.TaskRequest, error) {
 	reqs := make([]intake.TaskRequest, 0, len(pl.Tasks))
 	for _, t := range pl.Tasks {
+		ext := pl.External(t)
 		after := make([]model.TaskID, 0, len(t.After))
 		for _, a := range t.After {
+			if slices.Contains(ext, a) {
+				after = append(after, model.TaskID(a))
+				continue
+			}
 			after = append(after, planTaskID(task.ID, a))
 		}
 		r := intake.TaskRequest{ID: planTaskID(task.ID, t.Key), Project: p.Name, Task: t.Title + "\n\n" + t.TaskPrompt(),
@@ -230,6 +239,31 @@ func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan
 		reqs = append(reqs, r)
 	}
 	return reqs, nil
+}
+
+// checkExternalAfter refuses a plan whose After names an existing task that is unknown, of another project or
+// finished (SCENARIOS PL-7); get reads a task, in the transaction on approve.
+func checkExternalAfter(ctx context.Context, get func(context.Context, model.TaskID) (model.Task, error), project string,
+	pl plan.Plan) error {
+	for _, t := range pl.Tasks {
+		for _, a := range pl.External(t) {
+			d, err := get(ctx, model.TaskID(a))
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				return fmt.Errorf("%w: task %q is after %q, which is no earlier task of the plan and no existing task; "+
+					"name a plan key or the ID of an open task", plan.ErrBadPlan, t.Key, a)
+			case err != nil:
+				return fmt.Errorf("sched: read task %s named by plan task %q: %w", a, t.Key, err)
+			case d.Project != project:
+				return fmt.Errorf("%w: task %q is after %q, which belongs to project %s, not %s; a plan waits only on "+
+					"its own project", plan.ErrBadPlan, t.Key, a, d.Project, project)
+			case d.State.Terminal():
+				return fmt.Errorf("%w: task %q is after %q, which is %s; wait only on an open task or ask for a revision",
+					plan.ErrBadPlan, t.Key, a, d.State)
+			}
+		}
+	}
+	return nil
 }
 
 func planTaskID(plan model.TaskID, key string) model.TaskID {
@@ -247,6 +281,9 @@ func (s *Scheduler) approvePlan(ctx context.Context, p config.Project, task mode
 	detail := fmt.Sprintf(PlanApprovedDetail, latest.Revision, len(reqs))
 	if err == nil {
 		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := checkExternalAfter(ctx, tx.Task, p.Name, pl); err != nil {
+				return err
+			}
 			for _, r := range reqs {
 				if _, err := intake.Queue(ctx, tx, s.d.Config, r); err != nil {
 					return err
