@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -97,5 +98,26 @@ func TestAutoMergeExceptions(t *testing.T) {
 		r.start()
 		r.readyPR()
 		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
+
+// TestMilestoneReleaseWaitsForTheGo covers SCENARIOS MS-8: a milestone's release task never merges by itself.
+func TestMilestoneReleaseWaitsForTheGo(t *testing.T) {
+	t.Run("MS-8_a_green_release_task_PR_waits_whatever_its_title", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, docFile)
+		r.start()
+		task := ownerTask("a1")
+		task.Labels = []string{model.LabelMilestoneRelease}
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		r.report(r.run(RunID("a1", 1)), donePR)
+		got := r.verdicts(1)
+		if len(got) != 1 || !strings.HasSuffix(got[0], ReleaseNote) {
+			t.Errorf("verdicts = %q; want one ending in %q", got, ReleaseNote)
+		}
+		r.noMerge()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s", got, model.TaskGating)
+		}
 	})
 }
