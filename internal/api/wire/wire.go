@@ -6,6 +6,9 @@ import "time"
 // StatusOK is the status of a healthy fanind.
 const StatusOK = "ok"
 
+// StatusUnchanged is the answer to a worker report identical to the run's last recorded result (SCENARIOS WD-18).
+const StatusUnchanged = "unchanged"
+
 // Error codes of the JSON error format.
 const (
 	CodeNotFound     = "not_found"

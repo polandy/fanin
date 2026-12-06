@@ -81,7 +81,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
 		model.CapField(ev.Actor), attrs)
 	if err != nil {
-		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
+		return 0, appendError(ev, err)
 	}
 	t.written = append(t.written, string(ev.Type))
 	seq, err := res.LastInsertId()
