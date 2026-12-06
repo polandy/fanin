@@ -324,6 +324,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
 	}
+	if parked, err := s.parkOnHold(ctx, p, cur, pr, res); parked || err != nil {
+		return err
+	}
 	name := prompt.NudgeFix
 	if res.Cause == gate.CauseConflict {
 		n, err := s.nudgesOf(ctx, run.TaskID, prompt.NudgeConflict)

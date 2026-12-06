@@ -72,6 +72,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
     the target is queued again exactly once (BR-6).
   - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
     is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
+  - Only a PR whose unpark trigger is the owner counts toward `max_parked_prs`; one waiting on a hold or a fix is
+    named in the reason but never raises the ceiling (CH-38).
   - At `max_parked_prs` with a ready task refused for it, no ordinary task starts and the refused task waits with
     the ceiling as its reason. The owner gets one question only while a parked PR waits for the owner (not a hold
     or a red outside the diff) and has no open question of its own; it names those PRs and closes once none is left
@@ -285,3 +287,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the worker as in CH-35 or CH-36 (the standing go stays), and the standing go merges the next green head. The status is success when
   there is no clash.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-38**
+- Given: a project at or above `max_parked_prs` parked PRs, some of them waiting on a hold or a fix (a ci hold as in
+  GH-38, a merge hold, a red outside the diff).
+- Then: `model.Admit` counts only the PRs whose unpark trigger is the owner against `max_parked_prs`; the others
+  never raise the ceiling, so a new ordinary task starts while they wait. A task refused at the ceiling has the
+  reason `waits (parked ceiling reached: <owner PRs>; not counted, waiting on a hold or fix: <PRs>)`. The ceiling
+  question and the liveness check consider only the owner-parked PRs. A PR parked only on base checks shows the
+  reason `red only on the base: check:<name>` with the trigger `hold_lifted`.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/model/pileup_test.go`, `internal/model/liveness_test.go`,
+  `internal/sched/hold_park_test.go`. Mark: CHANGES.

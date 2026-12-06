@@ -74,14 +74,17 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		}
 		return s.retryFixHeld(ctx, ev.TaskID)
 	case model.EventHoldLifted:
-		return s.retryHeld(ctx, ev.Project)
+		if err := s.retryHeld(ctx, ev.Project); err != nil {
+			return err
+		}
+		return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
 	case model.EventTaskCancelled:
 		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
 			return err
 		}
 		return s.fixCancelled(ctx, p, ev.TaskID)
 	case model.EventMerged:
-		return s.resumeFixWaiters(ctx, ev)
+		return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
 	case model.EventScopeWidened:

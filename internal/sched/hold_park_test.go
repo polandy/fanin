@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -132,6 +133,7 @@ func TestHoldPark(t *testing.T) {
 	t.Run("GH-38_prs_red_only_on_the_hold_park_without_budget_and_below_the_ceiling", func(t *testing.T) {
 		r := holdRig(t)
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
+		r.failLog = &fakeFailLog{log: ownLog}
 		r.start()
 		runs := []model.Run{r.startPR("a1", ""), r.startPR("a2", ""), r.startPR("a3", "")}
 		r.ciHoldOnBuild()
@@ -201,6 +203,126 @@ func TestHoldPark(t *testing.T) {
 		r.holdTestOf(holdTest)
 		r.reportRed(run, 50, checkBuild)
 		r.holdParked(run)
+	})
+
+	t.Run("GH-38_an_unreadable_failed_log_names_no_own_test_and_parks", func(t *testing.T) {
+		r := holdRig(t)
+		r.failLog = &fakeFailLog{err: errors.New("log gone")}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.holdTestOf(holdTest)
+		r.reportRed(run, 50, checkBuild)
+		r.holdParked(run)
+	})
+
+	t.Run("GH-38_a_hold_set_by_hand_names_no_check_and_the_pr_takes_the_fix_round", func(t *testing.T) {
+		r := holdRig(t)
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.sqlOnLoop(`UPDATE holds SET reason = 'main is red'`)
+		r.f.answerFor(holdPR(50, checkBuild))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.nudgedWith(run, 1)
+		if waits, err := r.st.TaskSuspectWaits(t.Context(), "a1"); err != nil || len(waits) != 0 {
+			t.Errorf("suspect waits = %v (%v), want none", waits, err)
+		}
+	})
+
+	t.Run("GH-38_an_unwritable_wait_fails_the_step_and_parks_nothing", func(t *testing.T) {
+		r := holdRig(t)
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.fault("suspect_waits", "INSERT")
+		r.f.answerFor(holdPR(50, checkBuild))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.until(r.logged(stepFailed))
+		if got := r.task("a1").State; got == model.TaskPaused {
+			t.Errorf("a1 = %s, want not paused while the wait is unwritable", got)
+		}
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("nudges = %q, want none", got)
+		}
+	})
+
+	t.Run("GH-38_an_unwritable_suspect_test_fails_the_step_and_parks_nothing", func(t *testing.T) {
+		r := holdRig(t)
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.fault("suspect_tests", "INSERT")
+		r.f.answerFor(holdPR(50, checkBuild))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.until(r.logged(stepFailed))
+		if waits, err := r.st.TaskSuspectWaits(t.Context(), "a1"); err != nil || len(waits) != 0 {
+			t.Errorf("suspect waits = %v (%v), want none", waits, err)
+		}
+	})
+
+	t.Run("GH-39_an_unwritable_task_state_on_the_lift_fails_the_step_and_keeps_the_park", func(t *testing.T) {
+		r := holdRig(t)
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
+		r.ciFixes = &fakeCIFixes{merged: map[int]bool{holdFixPR: true}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.reportRed(run, 50, checkBuild)
+		r.holdParked(run)
+		r.fault("tasks", "UPDATE")
+		r.clk.Advance(CIHoldRecheck)
+		r.until(r.logged(stepFailed))
+		if got := r.task("a1").State; got != model.TaskPaused {
+			t.Errorf("a1 = %s, want paused while its state is unwritable", got)
+		}
+	})
+
+	t.Run("GH-38_unreadable_hold_tests_fail_the_step_and_park_nothing", func(t *testing.T) {
+		r := holdRig(t)
+		r.failLog = &fakeFailLog{log: holdLog}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.sqlOnLoop(`ALTER TABLE suspect_tests RENAME TO suspect_tests_gone`)
+		r.f.answerFor(holdPR(50, checkBuild))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 50})
+		r.until(r.logged(stepFailed))
+		if got := r.task("a1").State; got == model.TaskPaused {
+			t.Errorf("a1 = %s, want not paused while the hold's tests are unreadable", got)
+		}
+	})
+
+	t.Run("GH-39_unreadable_fix_keys_fail_the_step_and_keep_the_park", func(t *testing.T) {
+		r := holdRig(t)
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.reportRed(run, 50, checkBuild)
+		r.holdParked(run)
+		r.sqlOnLoop(`ALTER TABLE suspect_tests RENAME TO suspect_tests_gone`)
+		r.clk.Advance(CIHoldRecheck)
+		r.until(r.logged(stepFailed))
+		if got := r.task("a1").State; got != model.TaskPaused {
+			t.Errorf("a1 = %s, want paused while the fix keys are unreadable", got)
+		}
+	})
+
+	t.Run("GH-39_an_unwritable_resume_fails_the_step_and_keeps_the_park", func(t *testing.T) {
+		r := holdRig(t)
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ciHoldOnBuild()
+		r.reportRed(run, 50, checkBuild)
+		r.holdParked(run)
+		r.fault("suspect_waits", "DELETE")
+		r.advance(CIHoldRecheck)
+		r.until(r.logged(stepFailed))
+		if got := r.task("a1").State; got != model.TaskPaused {
+			t.Errorf("a1 = %s, want paused while the resume is unwritable", got)
+		}
 	})
 
 	lifts := []struct {

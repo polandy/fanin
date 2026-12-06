@@ -151,7 +151,8 @@ checks; on Gitea any other RED), `no_review` (a GitHub head without any review, 
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
-(GH-17); `Cause` is the first of them. A RED with one cause has none.
+(GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
+checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-38).
 
 ## Docs-only (SCENARIOS GH-12)
 

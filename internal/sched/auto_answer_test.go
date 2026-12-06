@@ -101,4 +101,15 @@ func TestAutoAnswer(t *testing.T) {
 			t.Errorf("open questions of a1 = %d, want the stuck question", got)
 		}
 	})
+
+	t.Run("OA-50_unreadable_waits_fail_the_step_and_answer_nothing", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
+		h.clk.Advance(autoGrace)
+		h.until(h.logged(stepFailed))
+		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
+			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
+		}
+	})
 }

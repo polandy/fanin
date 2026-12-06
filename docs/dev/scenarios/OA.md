@@ -433,3 +433,10 @@ These scenarios cover how owner answers reach workers and what the owner session
   actor; cancel still moves the waits as in OA-22. A refused pair fails the whole write.
 - Source: owner decision 2026-12-05 (fanin-453). Test: `internal/owner/supersede_test.go`,
   `internal/intake/replaces_test.go`. Mark: CHANGES.
+
+**OA-50**
+- Given: a project with `auto_answer` and an open stuck question past its grace on a task that waits on a hold or a
+  fix (a suspect wait, GH-38 or BR-6).
+- Then: fanin does not answer it and arms no timer for it: the lift or the fix merge moves the task on. Other due
+  questions are answered as usual. An unreadable wait table is an error, never an answer.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.

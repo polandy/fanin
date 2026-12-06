@@ -273,6 +273,26 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   refused with a pointer to that task.
 - Source: owner addition 2026-12-05 (#581). Test: `internal/sched/repeat_red_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
+**GH-38**
+- Given: a project with an active ci hold on base checks `<checks>` and its fix task, and a run that reports
+  `done_pr` whose gate is RED on CI only.
+- Then: when every red check of the PR is one the hold names, the task pauses on the hold before any nudge: one
+  suspect wait per check (key `check:<name>`, fixed by the hold's fix task), detail `parked on ci hold <id> until fix
+  <task> merges or the base is green: red only on <checks>`. No nudge, no fix round and no diagnosis run is spent;
+  the run stays reported and the worker stays open. A PR red on another check, red for another cause, or whose
+  failed-step digest names a test the hold's cause does not name (both naming tests) is red on its own and takes
+  the normal fix round. An unreadable hold is an error; an unreadable log names no test of its own.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**GH-39**
+- Given: tasks parked on a ci hold as in GH-38.
+- When: the hold is lifted, by the merge of its fix PR or by a green base.
+- Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
+  reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on
+  the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
+  moved on is only forgotten.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
 **GH-33**
 - Given: a PR task whose CI goes red and whose failed checks (the suspect key) are the same as in the task's previous
   red CI verdict.

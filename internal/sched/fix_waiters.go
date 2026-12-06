@@ -2,24 +2,35 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
-// resumeFixWaiters queues again each task paused on a suspect test that the merged task fixed, once, and forgets
-// the waits; a waiter the owner already moved on is only forgotten (SCENARIOS BR-6).
-func (s *Scheduler) resumeFixWaiters(ctx context.Context, ev model.Event) error {
-	var resumed []model.TaskID
+// resumeFixWaiters moves on, once, each task paused on a suspect test or a base check that task fix fixes, and
+// forgets the waits: a PR whose live worker holds its reported result is gated again, any other waiter is queued
+// again; a waiter the owner already moved on is only forgotten. It runs when fix merges and when its ci hold is
+// lifted (SCENARIOS BR-6, GH-39).
+func (s *Scheduler) resumeFixWaiters(ctx context.Context, project string, fix model.TaskID) error {
+	if fix == "" {
+		return nil
+	}
+	type moved struct {
+		id     model.TaskID
+		regate bool
+	}
+	var out []moved
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		resumed = nil
-		tests, err := tx.FixedSuspects(ctx, ev.Project, ev.TaskID)
+		out = nil
+		tests, err := tx.FixedSuspects(ctx, project, fix)
 		if err != nil {
 			return err
 		}
 		for _, test := range tests {
-			waiters, err := tx.SuspectWaiters(ctx, ev.Project, test)
+			waiters, err := tx.SuspectWaiters(ctx, project, test)
 			if err != nil {
 				return err
 			}
@@ -34,24 +45,57 @@ func (s *Scheduler) resumeFixWaiters(ctx context.Context, ev model.Event) error 
 				if task.State != model.TaskPaused {
 					continue
 				}
-				detail := fmt.Sprintf(FixMergedDetail, ev.TaskID, test)
-				if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {
+				regate, err := s.resumeWaiter(ctx, tx, project, fix, test, id)
+				if err != nil {
 					return err
 				}
-				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: ev.Project,
-					TaskID: id, Detail: detail}); err != nil {
-					return err
-				}
-				resumed = append(resumed, id)
+				out = append(out, moved{id: id, regate: regate})
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("sched: resume the tasks waiting on the fix %s: %w", ev.TaskID, err)
+		return fmt.Errorf("sched: resume the tasks waiting on the fix %s: %w", fix, err)
 	}
-	for _, id := range resumed {
-		s.logFor(ev.Project, id, "").InfoContext(ctx, "sched: task resumed, its suspect test is fixed", "fix_task", ev.TaskID)
+	for _, m := range out {
+		s.logFor(project, m.id, "").InfoContext(ctx, "sched: task resumed, what it waited on is fixed",
+			"fix_task", fix, "gated_again", m.regate)
 	}
 	return nil
+}
+
+// resumeWaiter moves paused waiter id on in tx: back to running with gate_retried when its latest run reported a PR
+// and its worker still runs, else to queued with task_resumed, ending a run that has not ended; regate says which.
+func (s *Scheduler) resumeWaiter(ctx context.Context, tx *store.Tx, project string, fix model.TaskID, test string,
+	id model.TaskID) (bool, error) {
+	last, err := tx.LatestRun(ctx, id)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return false, err
+	}
+	hasRun := err == nil
+	if hasRun && last.State == model.RunReported && last.Result != nil && last.Result.Kind == model.ResultDonePR &&
+		s.watched[last.ID] != nil && !s.paneGone(last.ID) {
+		if err := tx.SetTaskState(ctx, id, model.TaskRunning, HoldRegateDetail); err != nil {
+			return false, err
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateRetried, Project: project, TaskID: id,
+			RunID: last.ID, Detail: HoldRegateDetail})
+		return true, err
+	}
+	detail := fmt.Sprintf(FixMergedDetail, fix, test)
+	if strings.HasPrefix(test, HoldCheckKey) {
+		detail = HoldRequeueDetail
+	}
+	resumed := model.Event{Type: model.EventTaskResumed, Project: project, TaskID: id, Detail: detail}
+	if hasRun && !last.State.Terminal() {
+		if err := endRun(ctx, tx, last.ID, detail); err != nil {
+			return false, err
+		}
+		resumed.RunID = last.ID
+	}
+	if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {
+		return false, err
+	}
+	_, err = tx.AppendEvent(ctx, resumed)
+	return false, err
 }
