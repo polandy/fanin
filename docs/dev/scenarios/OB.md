@@ -135,3 +135,25 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: once a day the scheduler prunes telemetry older than the limit into daily sums (SQ-15). A failing pass logs
   `telemetry retention failed`, keeps every row, fails no step and runs again an hour later.
 - Source: `docs/user/configuration.md`. Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
+
+**OB-21**
+- Given: the config key `metrics.prometheus.enabled` (default false, live-reloadable).
+- Then: off, `GET /metrics` answers 404; on, it serves the text format. An unknown key under `metrics` is a config
+  error.
+- Source: `docs/user/configuration.md`. Test: `internal/config/metrics_test.go`, `internal/metrics/facts_test.go`.
+  Mark: CHANGES (metrics M09).
+
+**OB-22**
+- Given: stored task, run and CI facts, capacity events and review events.
+- Then: a scrape adds histograms (cycle and stage times, owner-question wait), counters (finished tasks, reviews,
+  CI runs, flakes, reverts, nudges, owner questions, billable tokens, USD-eq) and gauges (slots busy and capacity,
+  oldest queued, last merge). Labels are low-cardinality: never a task, run or PR. A facts error is a 500, never
+  a partial answer.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`, `internal/store/metricsdata_test.go`,
+  `internal/stats/derive_test.go`. Mark: CHANGES (metrics M09).
+
+**OB-23**
+- Given: a daemon restarted over the same database.
+- Then: the facts-derived counters and histograms read the same as before the restart, as they are computed from
+  the store at scrape time. Retention that deletes old facts lowers them.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`. Mark: CHANGES (metrics M09).
