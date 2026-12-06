@@ -42,6 +42,15 @@ const (
 	filePerm       = 0o600
 )
 
+// RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files.
+type RunFiles interface {
+	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
+	// RunDir is the run directory Prepare creates for run.
+	RunDir(run model.RunID) string
+	// RemoveRunDir deletes the run directory at path with its files; one gone already is nil (SCENARIOS SW-6).
+	RemoveRunDir(path string) error
+}
+
 // RunPaths are the files Prepare wrote for one run.
 type RunPaths struct {
 	MCPConfig string
@@ -72,6 +81,19 @@ type Files struct {
 	DaemonURL string
 	// Command is the fanin CLI; empty means DefaultCommand.
 	Command string
+}
+
+// RunDir is <Dir>/<run ID>/.
+func (f Files) RunDir(run model.RunID) string {
+	return filepath.Join(f.Dir, string(run))
+}
+
+// RemoveRunDir deletes the run directory at path; one gone already is nil.
+func (f Files) RemoveRunDir(path string) error {
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("sched: remove the run directory %s: %w; delete it by hand", path, err)
+	}
+	return nil
 }
 
 type statusLine struct {
@@ -132,7 +154,7 @@ type opencodeConfig struct {
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
 // whose status line and hooks read the token from that file so that no command line carries it.
 func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunPaths, error) {
-	dir := filepath.Join(f.Dir, string(run.ID))
+	dir := f.RunDir(run.ID)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return RunPaths{}, fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run.ID, err,
 			f.Dir)

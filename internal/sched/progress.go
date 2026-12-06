@@ -107,6 +107,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 		return err
 	}
 	s.d.Stats.SetNoDriver(s.driverless)
+	s.reap(ctx)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
 }

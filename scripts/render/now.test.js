@@ -96,6 +96,66 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
+  // n merges, deliberately out of order: the page sorts by merged_at, not by snapshot order.
+  const mergedSnap = (n) => () => {
+    const s = snapshotOf();
+    s.merged_today = Array.from({ length: n }, (_, i) => ({ id: 'mm' + i, project: 'z', title: 'Merge ' + i, merged_at: at(100 + ((i * 7) % n)) }));
+    return s;
+  };
+  const feed = async (page, snapFn) => {
+    live.snap = snapFn;
+    await page.evaluate(async () => (await import('/app.js')).refresh());
+  };
+  const newest = (n) => 'Merge ' + [...Array(n).keys()].reduce((a, b) => (((b * 7) % n) > ((a * 7) % n) ? b : a));
+  const phone = { viewport: PHONE };
+  const tablet = { viewport: { width: 820, height: 1180 } };
+
+  for (const [name, vp] of [['390x844', phone], ['820x1180', tablet]]) {
+    await t.test('UI-R13 Merged today folds to the newest five at ' + name, async () => {
+      live.snap = mergedSnap(8);
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '', ready: '.now', hasTouch: true, isMobile: true, ...vp });
+      try {
+        const rows = await texts(page, '#now-merged .now-row');
+        assert.strictEqual(rows.length, 5, rows.join(' | '));
+        assert.match(rows[0], new RegExp(newest(8) + '\\b'));
+        const btn = page.locator('#now-merged button.now-more');
+        assert.strictEqual(await btn.innerText(), 'Show all 8');
+        assert.strictEqual(await btn.getAttribute('aria-expanded'), 'false');
+        assert.ok((await btn.boundingBox()).height >= 44);
+        assert.deepStrictEqual(await texts(page, '.now-tile[data-section="merged"]'), ['8 Merged today']);
+        await btn.click();
+        assert.strictEqual(await page.locator('#now-merged .now-row').count(), 8);
+        assert.strictEqual(await btn.getAttribute('aria-expanded'), 'true');
+        assert.strictEqual(await btn.innerText(), 'Show newest 5');
+        await feed(page, mergedSnap(9));
+        await page.waitForFunction(() => document.querySelectorAll('#now-merged .now-row').length === 9);
+        assert.strictEqual(await page.locator('#now-merged button.now-more').getAttribute('aria-expanded'), 'true');
+        await page.locator('#now-merged button.now-more').click();
+        assert.strictEqual(await page.locator('#now-merged .now-row').count(), 5);
+      } finally { live.snap = snapshotOf; await context.close(); }
+    });
+  }
+
+  await t.test('UI-R13 a long day keeps Projects within two screens at 390x844', async () => {
+    live.snap = mergedSnap(70);
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '', ready: '.now', viewport: PHONE, hasTouch: true, isMobile: true });
+    try {
+      const top = await page.evaluate(() => document.getElementById('now-projects').getBoundingClientRect().top + window.scrollY);
+      assert.ok(top < 2200, 'projects top ' + top);
+    } finally { live.snap = snapshotOf; await context.close(); }
+  });
+
+  await t.test('UI-R13 five or fewer merges show no button', async () => {
+    for (const n of [3, 5]) {
+      live.snap = mergedSnap(n);
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '', ready: '.now', viewport: PHONE, hasTouch: true, isMobile: true });
+      try {
+        assert.strictEqual(await page.locator('#now-merged .now-row').count(), n);
+        assert.strictEqual(await page.locator('#now-merged .now-more').count(), 0);
+      } finally { live.snap = snapshotOf; await context.close(); }
+    }
+  });
+
   await t.test('an empty section keeps one line instead of vanishing', async () => {
     live.snap = () => H.snapshotOf({ projects: ['p'] });
     const { context, page } = await open();

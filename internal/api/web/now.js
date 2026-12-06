@@ -5,12 +5,14 @@ import { pipeSplit } from './pipeline-phone.js';
 import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
-import { el, snap } from './app.js';
+import { el, render, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
 
 const NOW_RUN_STAGES = ['running', 'gating', 'merging'];
 const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, r]) => [k, r.label])), dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
+const NOW_MERGED_SHOWN = 5;
+let nowMergedOpen = false; // page session only, so a live re-render keeps it
 const NOW_SECTIONS = [
   { key: 'needs', title: 'Needs you', empty: 'Nothing needs you' },
   { key: 'running', title: 'Running', empty: 'Nothing is running' },
@@ -75,7 +77,16 @@ function nowRows(key, g, sel) {
     return g.watch.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
       tone: 'watch', detail: t.attention.reason, onclick: open(t) }));
   }
-  return g.merged.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: nowTime(m.merged_at) }));
+  const byNewest = [...g.merged].sort((a, b) => new Date(b.merged_at) - new Date(a.merged_at));
+  const shown = nowMergedOpen ? byNewest : byNewest.slice(0, NOW_MERGED_SHOWN);
+  return shown.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: nowTime(m.merged_at) }));
+}
+
+// nowMore is the fold toggle under the merged list; it redraws the page through render().
+function nowMore(total) {
+  return el('button', { type: 'button', class: 'now-more', 'aria-expanded': String(nowMergedOpen),
+    onclick: () => { nowMergedOpen = !nowMergedOpen; render(); } },
+  nowMergedOpen ? 'Show newest ' + NOW_MERGED_SHOWN : 'Show all ' + total);
 }
 
 function nowSection(sec, g, sel) {
@@ -85,6 +96,7 @@ function nowSection(sec, g, sel) {
     kids.push(el('a', { class: 'now-review', href: '#now', onclick: (ev) => { ev.preventDefault(); reviewOpen(); } }, 'Review all'));
   }
   kids.push(rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, sec.empty));
+  if (sec.key === 'merged' && g.merged.length > NOW_MERGED_SHOWN) kids.push(nowMore(g.merged.length));
   return el('section', { class: 'now-sec', id: 'now-' + sec.key }, kids);
 }
 

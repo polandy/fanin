@@ -36,6 +36,9 @@ const (
 	idle       = `{"result":{"agent":{"agent_status":"idle","pane_id":"w1:p9"}}}`
 	noAgents   = `{"result":{"agents":[{"name":"proj-1"}]}}`
 	plainShell = "~/path/to/proj-wt> \n"
+
+	noSuchAgent = "no such agent"
+	noSuchPane  = "no such pane"
 )
 
 var (
@@ -99,7 +102,7 @@ func (f *fixture) setup() {
 // failedStart scripts one start try that fails with no agent listed and no dialog in the pane.
 func (f *fixture) failedStart(stderr string) {
 	f.runner.Expect(startArgv, testutil.Reply{Stderr: stderr, ExitCode: 1})
-	f.runner.Expect(getArgv, testutil.Reply{Stderr: "no such agent", ExitCode: 1})
+	f.runner.Expect(getArgv, testutil.Reply{Stderr: noSuchAgent, ExitCode: 1})
 	f.runner.Expect(listArgv, testutil.Reply{Stdout: noAgents})
 	f.runner.Expect(trustArgv, testutil.Reply{Stdout: plainShell})
 }

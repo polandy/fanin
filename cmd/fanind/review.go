@@ -110,6 +110,16 @@ func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error 
 	})
 }
 
+// RegisterResource records a review worktree before its creation.
+func (e storeEvents) RegisterResource(ctx context.Context, r model.Resource) error {
+	return e.st.RegisterResource(ctx, r)
+}
+
+// ReleaseResourceAt marks a removed review worktree released.
+func (e storeEvents) ReleaseResourceAt(ctx context.Context, kind model.ResourceKind, locator string) error {
+	return e.st.ReleaseResourceAt(ctx, kind, locator)
+}
+
 // taskWaivers are the questions the owner answered on a task, oldest first; a question fanin closed itself and an
 // open one waive nothing. A nil store has none.
 func taskWaivers(ctx context.Context, st *store.Store, id model.TaskID) ([]review.Waiver, error) {
