@@ -108,6 +108,8 @@ type harness struct {
 	// branches and prs read the facts of a handover.
 	branches BranchWork
 	prs      PRViews
+	// changes reads the changed files of an active PR for the overlap ranking (CH-25).
+	changes PRChanges
 	// ocPush and ocReview deliver and review opencode branches.
 	ocPush   OCDelivery
 	ocReview OCReviewer
@@ -206,7 +208,7 @@ func (h *harness) start() {
 		post = hook.New(h.st, runtime.Timed(h.hookRun, h.clk, slog.New(slog.DiscardHandler)), h.clk, slog.New(slog.DiscardHandler))
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: h.clk,
-		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
+		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs, Changes: h.changes,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Arbiter: h.arbiter, Scopes: h.scopes, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
