@@ -88,7 +88,8 @@ main:focus, [tabindex="-1"]:focus { outline: none; }
   }
 }
 main.wide { max-width: none; }
-.insight { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; margin-bottom: 8px; overflow: hidden; white-space: nowrap; }
+.insight { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+main:has(> .insight) { padding-top: 0; }
 .ins { display: inline-flex; align-items: baseline; gap: 5px; flex: none; padding: 3px 10px; border-radius: 999px; border: 1px solid transparent;
   background: var(--ib, transparent); color: var(--ic, var(--fg)); font: inherit; font-size: 13px; cursor: pointer; }
 .ins b { font-size: 15px; font-weight: 700; }
