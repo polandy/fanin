@@ -55,8 +55,17 @@ export function actionGo(t) {
   return confirmButton('go:' + t.id, 'Go', 'Confirm go', () => actionDo('go sent', () => post(taskPath(t, 'go'))), 'go');
 }
 
-export function actionResumeTask(t) {
-  return el('button', { class: 'resume', 'data-act': true, onclick: () => actionDo('resumed', () => post(taskPath(t, 'resume'))) }, 'Resume');
+// reasonField is the optional "Reason (logged)" input of resume and release; value() is read when the action sends.
+export function reasonField() {
+  const input = el('input', { type: 'text', class: 'reason', name: 'reason', autocomplete: 'off' });
+  const node = el('label', { class: 'reason-field' }, 'Reason (logged)', input);
+  return { node, value: () => input.value.trim() };
+}
+
+const withReason = (body, reason) => (reason && reason() ? { ...body, reason: reason() } : body);
+
+export function actionResumeTask(t, reason) {
+  return el('button', { class: 'resume', 'data-act': true, onclick: () => actionDo('resumed', () => post(taskPath(t, 'resume'), withReason({}, reason))) }, 'Resume');
 }
 
 export function actionCancel(t) {
@@ -64,9 +73,30 @@ export function actionCancel(t) {
 }
 
 // actionRelease drops the wait of t on its dead dependency dep.
-export function actionRelease(t, dep) {
-  return el('button', { class: 'release', 'data-act': true, onclick: () => actionDo('released', () => post(taskPath(t, 'release'), { drop_after: dep })) },
+export function actionRelease(t, dep, reason) {
+  return el('button', { class: 'release', 'data-act': true, onclick: () => actionDo('released', () => post(taskPath(t, 'release'), withReason({ drop_after: dep }, reason))) },
     'Drop the wait on ' + dep);
+}
+
+export function actionPauseProject(project) {
+  return confirmButton('ppause:' + project, 'Pause project', 'Confirm pause',
+    () => actionDo('project paused', () => post('/projects/' + encodeURIComponent(project) + '/pause')), 'pause');
+}
+
+// menuOpen holds the keys of the open menus, so a refresh of the snapshot does not close one.
+const menuOpen = new Set();
+
+// actionMenu is the one menu button of a view: every valid action but the primary one sits behind it.
+export function actionMenu(key, label, items, cls) {
+  const d = el('details', { class: 'more ' + (cls || ''), 'data-menu': key, open: menuOpen.has(key),
+    ontoggle: () => { if (d.open) menuOpen.add(key); else menuOpen.delete(key); } },
+  el('summary', { 'aria-label': label }, label), el('div', { class: 'menu' }, items));
+  return d;
+}
+
+// actionProjectMenu is the "⋯" button of a project header: pause, or resume while it is paused.
+export function actionProjectMenu(project, paused) {
+  return actionMenu('project:' + project, '⋯', [paused ? actionResumeProject(project) : actionPauseProject(project)], 'project-menu');
 }
 
 export function actionConfirmDecision(id) {
