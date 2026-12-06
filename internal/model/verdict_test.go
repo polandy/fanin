@@ -127,5 +127,9 @@ func TestGateVerdictLong(t *testing.T) {
 		if _, err := v.Detail(); err == nil {
 			t.Error("Detail = nil, want an error: the failed checks are never cut")
 		}
+		v.Summary = "RED: checks failed"
+		if _, err := v.Detail(); err == nil {
+			t.Error("Detail with a summary = nil, want an error: the failed checks are never cut")
+		}
 	})
 }

@@ -79,7 +79,7 @@ func (v GateVerdict) Detail() (string, error) {
 			return string(b), nil
 		}
 		r := []rune(v.Summary)
-		if len(r) == 0 {
+		if v.Summary == "" || v.Summary == summaryCut {
 			return "", fmt.Errorf("model: gate verdict of PR #%d is %d bytes without its summary; the cap is %d, "+
 				"name fewer checks", v.PR, len(b), VerdictCap)
 		}
