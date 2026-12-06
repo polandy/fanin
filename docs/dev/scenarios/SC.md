@@ -64,3 +64,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   refusal raises the scope question. The worker prompt says a file outside the scope is requested with a scope
   question naming exact files, never with `blocked`.
 - Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-9**
+- A push the guard refuses for files outside `allowed_paths` reaches fanind as a `blocked` report whose
+  `widen_paths` name the files (at most 20, `blocked` only). The files still outside the scope pass the same rule
+  whether or not a PR exists: a pass widens (`scope_widened` by `fanind`, one decision) and nudges the worker on
+  with `nudge-scope-widened`, no question; a refusal (a guard path, a workflow file, `scope_auto_widen: false`, ...)
+  raises the scope question as in SC-5. The verify scope step tells the worker to report so.
+- Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/model/result_test.go`,
+  `internal/report/report_test.go`. Mark: CHANGES (C-LOOP).

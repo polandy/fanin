@@ -21,7 +21,7 @@ func init() {
 	register(Command{
 		Name: "report",
 		Summary: "report a run's result without MCP: report <kind> [--pr n] [--branch b] [--issue n] " +
-			"[--issue-url u] [--text t] [--reason r] [--test path] [--dir run-dir]",
+			"[--issue-url u] [--text t] [--reason r] [--test path] [--widen-path file]... [--dir run-dir]",
 		Run: runReport,
 	})
 }
@@ -37,6 +37,10 @@ func runReport(ctx context.Context, g Globals, _ cli.Output, args []string) erro
 	fs.StringVar(&rep.Text, "text", "", "reason of nothing, question or cause of blocked, or a note")
 	fs.StringVar((*string)(&rep.Reason), "reason", "", fmt.Sprintf("class of blocked, one of %v", faninmcp.Reasons))
 	fs.StringVar(&rep.Test, "test", "", "repo path of the red test of verify_red_outside_diff")
+	fs.Func("widen-path", "a file outside allowed_paths the push guard refused; repeat per file", func(v string) error {
+		rep.WidenPaths = append(rep.WidenPaths, v)
+		return nil
+	})
 	dir := fs.String("dir", "", "run directory to write "+faninmcp.ResultFileName+" into instead of calling the daemon")
 	kind, err := parseKindAndFlags(fs, args)
 	if err != nil {
