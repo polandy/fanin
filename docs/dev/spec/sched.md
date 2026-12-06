@@ -684,6 +684,28 @@ An unreadable base CI is never a verdict. Before a merge it goes to the owner as
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.
 
+## Clashes (CH-30 to CH-37)
+
+Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
+default `adr/(\d{4})-`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
+nil turns the check off) reads what each open PR adds (`forge.AddedFiles`, so a file a PR only modifies never
+counts), the files of `origin/<base>`, and posts `fanin/clash`.
+
+- On every final gate step of a task without a gate error, a background scan lists the PRs of the project's open
+  tasks (`openPRs`), reads what each adds and runs `clash.Detect`. The PR with the higher number was opened later
+  and yields; the earlier keeps the slot, whichever gated first. An unreadable listing is logged; the merge-time
+  backstop still stops the clash.
+- For each clash that involves the gated PR, the loop appends one `clash_detected` event to the yielding task per
+  pair of PRs and slot (detail `<keep PR>/<yield PR>/<slot>`; never an owner attention item) and tells its worker.
+  The note names the other task and PR, the path or number and, for a number, the next free number: one above every
+  number of the series on the base and in every open PR's added files at that moment.
+- A run that is working or stalled gets the note as a `nudge-clash` nudge. A run that has reported is handed over
+  (rollover reason `clash`): the fresh run's prompt carries the note and its report is gated as usual.
+- Backstop: under the merge lock, after the re-gate and before the merge, the clash check runs again for the PR.
+  When it is the yielding side, `fanin/clash` is posted as failure (`clash with #<n>: <slot>`), nothing merges, the
+  worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
+  status is posted as success.
+
 ## Resume and release (OA-11, OA-12)
 
 The owner's `ResumeTask` queues a `paused`, `needs_owner` or `failed` task again and logs `task_resumed`; its `RunID` names

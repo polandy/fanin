@@ -19,6 +19,12 @@ type Patches interface {
 	Patches(ctx context.Context, repo string, number int) ([]FilePatch, error)
 }
 
+// AddedFiles is what a forge offers to list the paths a pull request adds, without those it modifies or removes.
+type AddedFiles interface {
+	// AddedFiles lists the paths the pull request adds.
+	AddedFiles(ctx context.Context, repo string, number int) ([]string, error)
+}
+
 const (
 	diffHeader  = "diff --git "
 	hunkMark    = "@@"
