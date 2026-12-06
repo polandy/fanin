@@ -277,7 +277,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.quiet()
 		qs := h.parkedQuestions()
 		if len(qs) != 1 || !strings.Contains(qs[0].Question, "a1") || !strings.Contains(qs[0].Question, "a3") ||
-			qs[0].Recommended < 1 || qs[0].Recommended > len(qs[0].Options) {
+			qs[0].Recommended < 0 || qs[0].Recommended >= len(qs[0].Options) {
 			t.Errorf("questions = %+v, want one naming the parked a1 and a3 with a recommendation", qs)
 		}
 		if n := len(h.rt.starts()); n != 0 {
@@ -390,6 +390,9 @@ func TestParkedCeiling(t *testing.T) {
 		q := h.parkedQuestions()[0]
 		if q.TaskID != fixID || !strings.Contains(q.Question, "a1") || !strings.Contains(q.Question, string(fixID)) {
 			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
+		}
+		if got := q.Options[q.Recommended].Label; got != "Unpark "+string(fixID) || !strings.Contains(q.Question, "Recommended: unpark it") {
+			t.Errorf("recommended option = %q in %q, want the unpark option the text recommends (CH-40)", got, q.Question)
 		}
 	})
 
