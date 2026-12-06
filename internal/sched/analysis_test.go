@@ -71,15 +71,20 @@ type fakeForge struct {
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
+	// byNum answers a read of its PR numbers before the queue, so several PR tasks hold distinct PRs.
+	byNum map[int]forge.PR
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
 	return f.patches, nil
 }
 
-func (f *fakeForge) PR(context.Context, string, int) (forge.PR, error) {
+func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if pr, ok := f.byNum[n]; ok {
+		return pr, nil
+	}
 	i := min(f.reads, max(len(f.prs), len(f.errs))-1)
 	f.reads++
 	var pr forge.PR
@@ -108,6 +113,16 @@ func (f *fakeForge) answer(prs ...forge.PR) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prs, f.errs, f.reads = prs, nil, 0
+}
+
+// answerFor answers every later read of PR pr.Number with pr.
+func (f *fakeForge) answerFor(pr forge.PR) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.byNum == nil {
+		f.byNum = map[int]forge.PR{}
+	}
+	f.byNum[pr.Number] = pr
 }
 
 func (f *fakeForge) prReads() int {
