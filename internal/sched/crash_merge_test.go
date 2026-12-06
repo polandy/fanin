@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
@@ -21,6 +22,7 @@ const crashRestarts = 3
 const (
 	opTakeLease   = "TakeLease"
 	opReleaseLock = "ReleaseLock"
+	opSaveCursors = "SaveEventCursors"
 )
 
 // crashMergeRig is a merge rig on a hooked store whose forge reports PR 42 merged once the merger merged it.
@@ -47,6 +49,7 @@ func mergeThroughCrash(t *testing.T, inject func(int, string) error) (*mergeRig,
 	r, f := crashMergeRig(t, inject)
 	r.start()
 	r.ready("a1", prNumber)
+	r.quiet()
 	f.arm()
 	r.goMerge("a1")
 	for range crashRestarts {
@@ -80,7 +83,8 @@ func crashAtOp(op string, j int) func(int, string) error {
 	}
 }
 
-// mergeSettled holds once task id is done or waits on the owner with a question or a hold.
+// mergeSettled holds once task id is done or waits on the owner with a question or a hold; the hold of a running
+// hook is not settled, as the merge goroutine still ends it.
 func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 	return func() bool {
 		if r.task(id).State == model.TaskDone {
@@ -95,7 +99,7 @@ func (r *mergeRig) mergeSettled(id model.TaskID) func() bool {
 				return true
 			}
 		}
-		return len(r.holds()) > 0
+		return slices.ContainsFunc(r.holds(), func(h model.Hold) bool { return h.Reason != hook.RunningReason(prNumber) })
 	}
 }
 
@@ -124,9 +128,12 @@ func TestCrashMerge(t *testing.T) {
 	if last < 0 {
 		t.Fatalf("writes after the go = %v, want one that releases the merge lock", writes)
 	}
-	// the cursor saves after the release race the loop's passes; the random driver covers them
+	// the cursor saves race the loop's passes; the random driver covers them
 	seen := map[string]int{}
 	for k, op := range writes[:last+1] {
+		if op == opSaveCursors {
+			continue
+		}
 		seen[op]++
 		if k == 0 {
 			continue
