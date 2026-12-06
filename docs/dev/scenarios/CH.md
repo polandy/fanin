@@ -196,3 +196,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: `fix_lane_slots` defaults to 2 and is read from the project; a value below 1 is a config error naming
   `/fix_lane_slots`.
 - Source: owner decision 2026-12-05. Test: `internal/config/fix_lane_test.go`. Mark: CHANGES.
+
+**CH-25**
+- Given: a project with an active PR that changes files, and ready tasks of one priority class.
+- Then: a task whose `allowed_paths` match a changed file of an active PR of the project (the `scope` glob rules) is
+  ranked behind the others of its class; it still starts when nothing else of the class is ready. A fix lane task, a
+  task that continues a PR (`pr` set) or holds the PR, and a task without `allowed_paths` are never ranked behind.
+  The changed files are read per active PR on the forge and cached per head; an unreadable answer ranks as before
+  and logs a warning.
+- Source: owner addition 2026-12-06 (about 18 merge-conflict rounds per two days in the busiest project). Test:
+  `internal/sched/overlap_test.go`. Mark: CHANGES.

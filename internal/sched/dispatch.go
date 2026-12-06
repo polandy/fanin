@@ -67,7 +67,8 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first unblocked ready task: high, then open PR, then owner, then oldest (CH-6, CH-7). A task
+// nextTask returns the first unblocked ready task: high, then open PR, then owner, then one that overlaps no active
+// PR, then oldest (CH-6, CH-7, CH-25). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
@@ -82,10 +83,11 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	overlap := s.overlapping(ctx, p, ready, open, fixes)
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
 			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask),
-			laneOrder(a, b))
+			boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), laneOrder(a, b))
 	})
 	var ceiling model.TaskID
 	for _, t := range ready {
