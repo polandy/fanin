@@ -323,4 +323,3 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   index come from one constant, so they cannot disagree.
 - Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
   `internal/sched/pileup_test.go`. Mark: CHANGES (new).
-
