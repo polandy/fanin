@@ -174,6 +174,8 @@ type reviewResult struct {
 	head    string
 	// round is the blocker ledger round of PR pr to store with the result; nil stores none.
 	round *blockerRound
+	// pr is the PR whose stored reviewed description a round-less review clears; zero touches none.
+	pr int
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
@@ -224,6 +226,11 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 				return err
 			}
 			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.round.pr, res.round.desc); err != nil {
+				return err
+			}
+		}
+		if res.round == nil && res.pr != 0 {
+			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, ""); err != nil {
 				return err
 			}
 		}

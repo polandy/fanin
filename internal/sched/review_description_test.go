@@ -103,6 +103,29 @@ func TestDescriptionBlockerRestart(t *testing.T) {
 	})
 }
 
+// see SCENARIOS OC-30
+func TestDescriptionSeenCleared(t *testing.T) {
+	t.Run("OC-30_a_review_without_blockers_clears_the_stored_description", func(t *testing.T) {
+		r, rv := blockerRig(t, []model.Blocker{openBlocker("D1", model.BlockerDescription)}, nil)
+		rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+		live := &livePR{title: titleBefore}
+		r.prs = live
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		if got, err := r.st.DescriptionSeen(t.Context(), projAlpha, 42); err != nil || got == "" {
+			t.Fatalf("OC-30: stored description = %q, %v; want the fingerprint of round 1", got, err)
+		}
+		live.set(titleAfter)
+		r.report(run, donePR)
+		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(func() bool {
+			got, err := r.st.DescriptionSeen(t.Context(), projAlpha, 42)
+			return err == nil && got == ""
+		})
+	})
+}
+
 // errView is a PRViews whose read always fails.
 type errView struct{}
 

@@ -40,7 +40,7 @@ type blockerRound struct {
 // policy: an owner decision parks the PR, a round without progress or the round cap hands the task to the owner
 // (SCENARIOS OC-26 to OC-29).
 func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
-	res := reviewResult{verdict: out.Verdict, head: out.Head}
+	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr}
 	if out.Blockers != nil {
 		prev, prog, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
 		if err != nil {
