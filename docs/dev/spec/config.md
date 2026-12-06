@@ -125,6 +125,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches CI screenshots ([review spec](review.md), OC-10) |
+| `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
 | `review_skip_paths` | list of patterns | none | a PR whose files all match is ready without a review run ([review spec](review.md), OC-17) |
 | `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]` (UI-4, UI-5) |
 
@@ -238,7 +239,7 @@ Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keep
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `budgets`, `clash_series`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
 | restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges`, `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
