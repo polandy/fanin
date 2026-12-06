@@ -374,3 +374,81 @@ func TestScopeWorkerEntry(t *testing.T) {
 		}
 	})
 }
+
+// pushRefused starts task a1 and reports its run blocked on files the push guard refused, before any PR.
+func (r *mergeRig) pushRefused(files []string) model.Run {
+	r.t.Helper()
+	r.start()
+	run := r.startScoped("a1", widenBase)
+	r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+		Text: "push refused: outside allowed_paths", WidenPaths: files})
+	return run
+}
+
+// see SCENARIOS SC-9
+func TestScopePushRefused(t *testing.T) {
+	t.Run("SC-9_a_push_refused_on_a_plain_file_is_widened_and_the_worker_nudged", func(t *testing.T) {
+		r, sc := widenRig(t, widenConfig(), nil)
+		r.withOwner()
+		run := r.pushRefused(plainFiles)
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(widenBase), plainFiles...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		widened := r.fullEvents("a1", model.EventScopeWidened)
+		if len(widened) != 1 || widened[0].Actor != model.ActorFanind {
+			t.Errorf("scope_widened = %+v, want one by %s", widened, model.ActorFanind)
+		}
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 1 || ds[0].TaskID != "a1" || ds[0].DecidedBy != model.ActorFanind {
+			t.Errorf("decisions = %+v, want one on a1 taken by %s", ds, model.ActorFanind)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+		if got := sc.posted(); len(got) != 0 {
+			t.Errorf("scope posts %+v, want none without a PR", got)
+		}
+	})
+
+	t.Run("SC-9_files_already_in_scope_are_not_weighed_again", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.pushRefused(append([]string{scopeDir + "widen.go"}, plainFiles...))
+		r.checkRefused("a1", plainFiles, scope.RefusedGuard)
+	})
+
+	cases := []struct {
+		name string
+		cfg  config.Config
+		rule scope.Refusal
+	}{
+		{name: "SC-9_a_push_refused_on_a_guard_path_asks_the_owner", cfg: guardConfig(), rule: scope.RefusedGuard},
+		{name: "SC-9_a_push_refused_with_scope_auto_widen_off_asks_the_owner", cfg: mergeConfig(),
+			rule: scope.RefusedOff},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := widenRig(t, tc.cfg, nil)
+			r.withOwner()
+			run := r.pushRefused(plainFiles)
+			r.checkRefused("a1", plainFiles, tc.rule)
+			if got := r.task("a1").State; got != model.TaskNeedsOwner {
+				t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
+			}
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+				t.Errorf("nudges %q, want none", got)
+			}
+		})
+	}
+}
