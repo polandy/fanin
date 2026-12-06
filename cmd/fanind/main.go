@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -22,6 +23,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/decide"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
@@ -76,6 +78,8 @@ type deps struct {
 	hangups <-chan os.Signal
 	// secrets are the variable names no child process gets; serveDaemon sets them from the config (SP-25).
 	secrets []string
+	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-16 to RP-20).
+	drain *drain.State
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -132,6 +136,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
 	d.secrets = childSecrets(cfg)
+	d.drain = drain.New()
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -227,7 +232,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Owner: svc, Intake: in,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st}, Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc,
+		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -236,7 +241,30 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("%w: listen %q: %w; set listen in fanin.yaml of %s to a free host:port", errListen, cfg.Listen, err, *cfgPath)
 	}
-	return serve(ctx, ln, h, log, d)
+	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d) })
+}
+
+// drainDaemon drains fanind once it is told to stop: the scheduler takes no new lease and ends once its activities
+// have, then the verify runs in flight finish; drain_timeout bounds the whole wait (SCENARIOS RP-17, RP-18).
+func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, d deps) {
+	timeout := cmp.Or(live.Current().DrainTimeout.Std(), config.DefaultDrainTimeout)
+	log.Info("fanind: draining before the stop", "drain_timeout", timeout)
+	d.drain.Stop()
+	deadline := d.clock.After(timeout)
+	if loopDone != nil {
+		select {
+		case <-loopDone:
+		case <-deadline:
+			log.Warn("fanind: drain_timeout passed before the scheduler ended; stopping it")
+			return
+		}
+	}
+	select {
+	case <-d.drain.VerifyIdle():
+		log.Info("fanind: drained")
+	case <-deadline:
+		log.Warn("fanind: drain_timeout passed with verify runs in flight; cutting them", "runs", d.drain.Verifying())
+	}
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
@@ -281,8 +309,9 @@ func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.S
 	}, nil
 }
 
-// serve runs the API on ln until ctx ends, then cancels open requests (event streams) and waits for them.
-func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger, d deps) error {
+// serve runs the API on ln until ctx ends, keeps serving it through drain, then cancels open requests (event
+// streams) and waits for them.
+func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logger, d deps, drainFirst func()) error {
 	reqCtx, cancelReqs := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelReqs()
 	srv := &http.Server{Handler: h, BaseContext: func(net.Listener) context.Context { return reqCtx },
@@ -298,6 +327,7 @@ func serve(ctx context.Context, ln net.Listener, h http.Handler, log *slog.Logge
 	case <-ctx.Done():
 	}
 	log.Info("fanind: stopping")
+	drainFirst()
 	cancelReqs()
 	shutCtx, cancelShut := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelShut()

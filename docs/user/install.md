@@ -100,6 +100,20 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+### Stopping drains
+
+A stop of the unit drains `fanind` (see [Stopping and draining](operation.md#stopping-and-draining)). Two settings
+of the unit carry it:
+
+- `KillMode=mixed`: SIGTERM goes to `fanind` alone, so the reviews, hooks and verify runs it started finish; only
+  what is still running after `TimeoutStopSec` gets SIGKILL.
+- `TimeoutStopSec=45min`: the longest activity `fanind` owns is a review, 30m by default; `drain_timeout` (40m)
+  adds margin to that, and `TimeoutStopSec` adds 5m to `drain_timeout` for the cut and the exit. `drain_timeout`
+  must stay below `TimeoutStopSec`; raise both together.
+
+A `systemctl stop` or `restart` can therefore take up to 45 minutes while a review runs. Run `fanin drain` first
+to see what is in flight.
+
 ## Opencode sandbox
 
 Opencode workers run as the sandbox user `aiagent` in its clone `/srv/aiagent/<project>`; fanind calls `sudo -n`,
@@ -169,16 +183,19 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
 1. Set `post_merge_hook` of the fanin project to `scripts/deploy-self.sh record` with `FANIN_STATE_DIR` set to the
    daemon's state directory (the `state` directory next to the store). It fetches the repo and records `origin/main`
    as the merged head; it does not restart anything.
-2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, waits until
-   `fanin deploy ready` succeeds (`FANIN_IDLE_TIMEOUT`, default 1800 s, then it fails, names the blocker and
-   upgrades nothing), runs `upgrade.sh` on exactly that commit and records it as deployed.
+2. Run `scripts/deploy-self.sh deploy` (by hand or from a systemd timer). It records the merged head, runs
+   `fanin drain` (an older `fanin` without it is warned about and skipped), waits until `fanin deploy ready`
+   succeeds (`FANIN_IDLE_TIMEOUT`, default 2700 s, then it fails, names the blocker and upgrades nothing), runs
+   `upgrade.sh` on exactly that commit and records it as deployed.
 
-   fanind may be restarted at any time except in three short phases. `fanin deploy ready` names exactly those and
-   nothing else: a task in `post_merge` (its hook would be cut off), a live project lock (a merge is in flight) and
-   a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task again). Live workers keep
-   running in their own terminals and are adopted after the restart, with their stall and nudge timers, open
-   questions, gates and loop state; a review or a gate read in flight is run again, a merge in flight is checked
-   against the PR before anything merges again, and events recorded while fanind was down are applied once. A
+   fanind may be restarted at any time except while it does work of its own. `fanin deploy ready` names exactly
+   those and nothing else, one reason each: a task in `post_merge` (its hook would be cut off), a live project lock
+   (a merge is in flight), a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task
+   again), and every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
+   `fanin drain` none of these starts anew, so the wait ends. Live workers keep running in their own terminals and
+   are adopted after the restart, with their stall and nudge timers, open questions, gates and loop state; a merge
+   cut off anyway is checked against the PR before anything merges again, and events recorded while fanind was down
+   are applied once. A
    deploy script of your own therefore waits only on `fanin deploy ready` (exit 0, prints `ready`; otherwise it
    lists the blockers on stderr) and needs no check for live tasks or runs: such a check would wait for hours on
    work the restart does not disturb. `fanin deploy idle` is the former name of the same check.

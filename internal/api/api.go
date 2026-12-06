@@ -16,8 +16,10 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -56,6 +58,8 @@ type Source interface {
 	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
 	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
 	PausedProjects(ctx context.Context) ([]string, error)
+	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
+	Leases(ctx context.Context) ([]store.Lease, error)
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
@@ -135,6 +139,8 @@ type Config struct {
 	TrustedProxy *TrustedProxy
 	// OIDC adds browser sign-in through an identity provider (SCENARIOS UI-R06); nil leaves it off.
 	OIDC *OIDC
+	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
+	Drain *drain.State
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -230,6 +236,9 @@ func New(cfg Config) (http.Handler, error) {
 	})
 	for _, rt := range cfg.Registry.Routes() {
 		h := rt.Handler(s)
+		if rt.StartsWork {
+			h = s.refuseInDrain(h)
+		}
 		switch {
 		case rt.Auth == AuthPublic:
 		case isCommand(rt.Pattern):
@@ -305,6 +314,22 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
+}
+
+// writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
+func writeDraining(w http.ResponseWriter) {
+	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
+}
+
+// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-20).
+func (s *Server) refuseInDrain(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Drain.On() {
+			writeDraining(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // WriteError writes the JSON error format. The message names what was wrong and what to do.

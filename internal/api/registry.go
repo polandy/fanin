@@ -28,6 +28,8 @@ type Route struct {
 	Pattern string
 	Handler func(*Server) http.Handler
 	Auth    Auth
+	// StartsWork marks a command that starts work; in drain it answers 503 (SCENARIOS RP-20).
+	StartsWork bool
 }
 
 // Registry collects the routes of the API. Each file adds its own, so strands never edit one shared list.

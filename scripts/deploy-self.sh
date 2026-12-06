@@ -3,14 +3,14 @@
 # The self-deploy step after a merge to fanin's own repo
 # (docs/user/install.md#self-deploy-after-a-merge-to-fanins-own-repo).
 #   record  fetch the repo and record origin/main as the merged head; quick, safe as a post-merge hook.
-#   deploy  record the merged head, wait until `fanin deploy ready` names no phase a restart would cut off (a merge
-#           or post-merge hook in flight, a spawn in flight), run upgrade.sh on exactly that commit and record it as
-#           deployed. Live workers, timers, open questions and gates survive the restart. Prints one line per step.
+#   deploy  record the merged head, drain fanind (`fanin drain`: no new work starts), wait until `fanin deploy ready`
+#           names no phase a restart would cut off (a review, gate read, pre-go check, picker, plan, merge, hook,
+#           verify run or spawn in flight), run upgrade.sh on exactly that commit and record it as deployed. Live workers, timers, open questions and gates survive the restart. Prints one line per step.
 # Environment: FANIN_REPO (default: the repo holding this script), FANIN_STATE_DIR (the daemon's state directory,
 # required), FANIN_REF (default origin/main), FANIN_URL, FANIN_BIN_DIR and FANIN_CONFIG (as upgrade.sh),
 # FANIN_DEPLOY_PATHS (paths whose change needs a deploy; default the daemon, the web UI and the build files),
 # FANIN_DEPLOY_EVENT_CMD (run as `CMD deployed <commit>` after a deploy, to report it),
-# FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL in seconds (default 1800 and 5), FANIN_CLI (default fanin).
+# FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL in seconds (default 2700, the unit's TimeoutStopSec, and 5), FANIN_CLI (default fanin).
 set -euo pipefail
 
 die() { echo "deploy-self: $*" >&2; exit 1; }
@@ -19,7 +19,7 @@ repo=${FANIN_REPO:-$(cd "$(dirname "$0")/.." && pwd)}
 state_dir=${FANIN_STATE_DIR:-}
 ref=${FANIN_REF:-origin/main}
 cli=${FANIN_CLI:-fanin}
-idle_timeout=${FANIN_IDLE_TIMEOUT:-1800}
+idle_timeout=${FANIN_IDLE_TIMEOUT:-2700}
 idle_interval=${FANIN_IDLE_INTERVAL:-5}
 
 [ $# -eq 1 ] || die "give one action: record or deploy"
@@ -45,6 +45,8 @@ case $1 in
   record) record_merged || [ $? -eq "$skip_status" ] ;;
   deploy)
     record_merged || { [ $? -eq "$skip_status" ] && exit 0; exit 1; }
+    # An older fanin lacks drain; deploy ready alone still guards the restart.
+    "$cli" drain || echo "deploy-self: drain failed; waiting on deploy ready alone" >&2
     waited=0
     echo "deploy-self: waiting until fanind is ready for a restart"
     until why=$("$cli" deploy ready 2>&1); do

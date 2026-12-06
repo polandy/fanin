@@ -36,17 +36,6 @@ const (
 	LevelError = "error"
 )
 
-// Notify kinds.
-const (
-	NotifyLog     = "log"
-	NotifySignal  = "signal"
-	NotifyWebhook = "webhook"
-	NotifyNtfy    = "ntfy"
-)
-
-// DefaultSignalCLI is the signal-cli program when notify.signal_cli is unset.
-const DefaultSignalCLI = "signal-cli"
-
 // HostLocal is the built-in host name for the host fanind runs on.
 const HostLocal = "local"
 
@@ -139,6 +128,8 @@ type Config struct {
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
 	TrustedProxy *TrustedProxy
 	OIDC         *OIDC // browser sign-in through an identity provider; nil leaves it off
+	// DrainTimeout bounds how long a stop waits for daemon-owned activities before it cuts them.
+	DrainTimeout Duration
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
 	lines map[string]map[string]int
 }
