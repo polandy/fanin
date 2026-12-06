@@ -228,6 +228,23 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/drain:
+    post:
+      summary: Drain fanind without stopping it
+      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+      operationId: post_drain
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks:
     get:
       summary: Open tasks
@@ -276,6 +293,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}:
     get:
       summary: One task with its runs, questions and events
@@ -363,6 +382,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/cancel:
     post:
       summary: Cancel a task
@@ -433,6 +454,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/supersede:
     post:
       summary: Point a failed or canceled task at its replacement
@@ -643,6 +666,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/drop:
     post:
       summary: Drop a backlog task for good (it ends canceled)
@@ -836,6 +861,8 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/projects/{p}/verify/init:
     post:
       summary: Queue the task that writes the project verify skill
@@ -871,6 +898,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/runs/{id}/report:
     post:
       summary: Report the result of a run
@@ -1212,6 +1241,8 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/config/reload:
     post:
       summary: Load the config directory again and apply it
@@ -1323,7 +1354,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
     Error503:
-      description: busy
+      description: busy, or draining for a restart
       content:
         application/json:
           schema:
@@ -1613,6 +1644,19 @@ components:
         behind:
           type: boolean
           description: 'Behind is true when the running commit is not the newest merged one.'
+    Drain:
+      type: object
+      description: >-
+        Drain is fanind's drain state.
+      required: [draining, verifying]
+      properties:
+        draining:
+          type: boolean
+        verifying:
+          type: array
+          items:
+            type: string
+          description: 'Verifying are the runs whose fanin_verify runs in fanind, sorted.'
     Error:
       type: object
       description: >-
@@ -1770,6 +1814,27 @@ components:
         reachable:
           type: boolean
         last_seen:
+          type: string
+          format: date-time
+    Lease:
+      type: object
+      description: >-
+        Lease is one daemon-owned activity in flight under a store lease.
+      required: [project, task_id, kind, taken_at, expires_at]
+      properties:
+        project:
+          type: string
+        task_id:
+          type: string
+        kind:
+          type: string
+          description: 'Kind is gate_read, review, pre_go, pick, plan or merge (the merge and its post-merge hook).'
+        subject:
+          type: string
+        taken_at:
+          type: string
+          format: date-time
+        expires_at:
           type: string
           format: date-time
     Lock:
@@ -2086,7 +2151,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, drain, last_seq]
       properties:
         version:
           type: string
@@ -2160,6 +2225,14 @@ components:
           items:
             $ref: '#/components/schemas/ProjectInfo'
           description: 'ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).'
+        leases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lease'
+          description: 'Leases are the daemon-owned activities in flight: reviews, gate reads, hooks, picker and plan runs (DP-6).'
+        drain:
+          $ref: '#/components/schemas/Drain'
+          description: 'Drain says whether fanind drains and which verify runs are in flight (SCENARIOS RP-20, DP-6).'
         last_seq:
           type: integer
     SupersedeRequest:

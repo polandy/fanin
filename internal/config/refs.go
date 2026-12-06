@@ -19,6 +19,10 @@ func (t tree) checkRefs(c Config) error {
 				"not a regular expression ("+err.Error()+")", "fix the expression")
 		}
 	}
+	if d := c.DrainTimeout.Std(); d <= 0 || d >= StopTimeout {
+		return refErr(t.path(fileFanin), "/drain_timeout", d.String(), ruleDrainTimeout,
+			"not between zero and the unit's TimeoutStopSec "+StopTimeout.String(), "set a shorter drain_timeout, e.g. 40m")
+	}
 	if err := t.checkTrustedProxy(c.TrustedProxy); err != nil {
 		return err
 	}

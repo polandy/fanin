@@ -1,0 +1,78 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// The lines a drain leaves (SCENARIOS RP-16 to RP-18).
+const (
+	// DrainRefusedLog is logged when drain refuses the lease of an activity that would start.
+	DrainRefusedLog = "sched: draining, background work not started"
+	// DrainStartedDetail is the detail of the drain_started event.
+	DrainStartedDetail = "fanind drains: no new work starts, work in flight runs to its end"
+	// ActivityCutLog is logged for each activity the drain deadline canceled.
+	ActivityCutLog = "sched: drain deadline passed, background work cut"
+	// DrainedLog is logged when a stop's drain ends and the loop stops.
+	DrainedLog = "sched: drained, loop stops"
+)
+
+// Refused is the number of leases drain refused.
+func (s *Scheduler) Refused() int64 { return s.refused.Load() }
+
+// startDrain records the drain_started event once; a failed write is logged, the drain goes on.
+func (s *Scheduler) startDrain(ctx context.Context) {
+	if s.drainStart == nil {
+		return
+	}
+	s.drainStart = nil
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDrainStarted, Detail: DrainStartedDetail})
+		return err
+	})
+	if err != nil {
+		s.d.Log.ErrorContext(ctx, "sched: cannot record the drain start", "err", err)
+	}
+}
+
+// drained reports whether a stop's drain is over: nothing is in flight, or the deadline passed and what was left
+// is cut (SCENARIOS RP-17, RP-18).
+func (s *Scheduler) drained(ctx context.Context) bool {
+	if s.drainUntil.IsZero() {
+		return false
+	}
+	if len(s.inflight) > 0 || len(s.spawning) > 0 {
+		if s.d.Clock.Now().Before(s.drainUntil) {
+			return false
+		}
+		s.cutAll(ctx)
+	}
+	s.d.Log.InfoContext(ctx, DrainedLog)
+	return true
+}
+
+// cutAll cancels every activity and worker start in flight and records each activity as cut; its lease stays for
+// the next start to drop (SCENARIOS RP-18).
+func (s *Scheduler) cutAll(ctx context.Context) {
+	for token, a := range s.inflight {
+		l := a.lease
+		s.logFor(l.Project, l.TaskID, "").WarnContext(ctx, ActivityCutLog, "kind", l.Kind, "subject", l.Subject)
+		err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventActivityCut, Project: l.Project,
+				TaskID: l.TaskID, Detail: fmt.Sprintf("%s %s cut by the drain deadline", l.Kind, l.Subject)})
+			return err
+		})
+		if err != nil {
+			s.logFor(l.Project, l.TaskID, "").ErrorContext(ctx, "sched: cannot record a cut activity", "err", err)
+		}
+		a.cancel()
+		delete(s.inflight, token)
+	}
+	for run, cancel := range s.spawning {
+		s.d.Log.WarnContext(ctx, ActivityCutLog, "run_id", run)
+		cancel()
+	}
+}
