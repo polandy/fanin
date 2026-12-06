@@ -82,6 +82,7 @@ fanin task add --project alpha --task "rework the gate" --label risky --upgrade 
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
+fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
@@ -127,7 +128,12 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
   is failed, canceled, of another project or would make the waits circular is refused and nothing changes.
   The replacement is also recorded as the task's `superseded_by`. A title never names a replacement: without one,
-  each waiting task gets a question at once: `release` (recommended) or `cancel`.
+  each waiting task drops its wait on the canceled task at once, as the answer `release` would, and runs once
+  its other waits are done. No question is asked; each drop is a decision record (`fanin decision list --open`,
+  chosen `release`, why `predecessor canceled without replacement`) and a `task_released` event. A question of
+  that kind left from an earlier version is released the same way when fanind starts.
+  `--cascade` cancels the queued tasks that wait on it too, recursively, with the same reason; it cannot be
+  combined with `--replacement`, and without it nothing cascades. The MCP tool `fanin_cancel` takes `cascade`.
 - `task supersede <old> <new>` records that the failed or canceled `old` is replaced by `new`, also after the
   cancel. A wait on `old` follows `superseded_by` to the end of the chain (at most 16 hops): a done end counts as
   done, an open end as waiting, and the open stuck questions it answers close. Unknown ids, `old` equal to `new`, a

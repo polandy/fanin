@@ -72,9 +72,9 @@ func TestStuckOptionsExplainThemselves(t *testing.T) {
 			e.to(t, "paused r1: token budget spent", model.TaskPaused)
 			return e.asked(t, taskID)
 		}, StuckResume, nil},
-		{"OA-14_a_wait_on_a_canceled_task_recommends_release_naming_it", func(t *testing.T, e *env) model.OwnerQuestion {
+		{"OA-14_a_wait_on_a_failed_task_recommends_release_naming_it", func(t *testing.T, e *env) model.OwnerQuestion {
 			e.dependent(t)
-			e.to(t, "", model.TaskCanceled)
+			e.to(t, "", model.TaskFailed)
 			return e.asked(t, nextID)
 		}, StuckRelease, func(t *testing.T, q model.OwnerQuestion) {
 			if got, want := optionOf(t, q, StuckRelease).Description, "Start it without waiting for t1"; got != want {
