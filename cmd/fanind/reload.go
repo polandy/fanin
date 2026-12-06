@@ -18,6 +18,8 @@ import (
 type reloadParts struct {
 	sched  *sched.Scheduler
 	forges *forges
+	// loopDone is closed once the scheduler loop has ended; nil without a scheduler.
+	loopDone <-chan struct{}
 }
 
 // newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).

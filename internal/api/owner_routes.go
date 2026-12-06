@@ -54,8 +54,8 @@ const (
 func init() { RegisterBuiltin(registerOwner) }
 
 func registerOwner(r *Registry) {
-	cmd := func(pattern string, fn func(s *Server, r *http.Request) (wire.Ack, error)) {
-		r.Add(Route{Pattern: pattern, Handler: func(s *Server) http.Handler {
+	command := func(pattern string, starts bool, fn func(s *Server, r *http.Request) (wire.Ack, error)) {
+		r.Add(Route{Pattern: pattern, StartsWork: starts, Handler: func(s *Server) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if s.cfg.Owner == nil {
 					WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -72,19 +72,25 @@ func registerOwner(r *Registry) {
 			})
 		}})
 	}
+	cmd := func(pattern string, fn func(s *Server, r *http.Request) (wire.Ack, error)) {
+		command(pattern, false, fn)
+	}
+	startCmd := func(pattern string, fn func(s *Server, r *http.Request) (wire.Ack, error)) {
+		command(pattern, true, fn)
+	}
 	cmd("POST /api/v1/tasks/{id}/answer", answer)
-	cmd("POST /api/v1/tasks/{id}/go", func(s *Server, r *http.Request) (wire.Ack, error) {
+	startCmd("POST /api/v1/tasks/{id}/go", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailGo}, s.cfg.Owner.Go(r.Context(), model.TaskID(r.PathValue("id")))
 	})
 	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
 	cmd("POST /api/v1/tasks/{id}/supersede", supersede)
-	cmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
+	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
 	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
 	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
 	cmd("POST /api/v1/tasks/{id}/drop", withReason(detailDropped, Owner.Drop))
-	cmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
+	startCmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailLifted}, s.cfg.Owner.LiftHold(r.Context(), r.PathValue("id"))
 	})
@@ -101,7 +107,7 @@ func registerOwner(r *Registry) {
 		}
 		return wire.Ack{Detail: detailPaused}, err
 	})
-	cmd("POST /api/v1/projects/{p}/resume", func(s *Server, r *http.Request) (wire.Ack, error) {
+	startCmd("POST /api/v1/projects/{p}/resume", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
 			return wire.Ack{}, err

@@ -71,6 +71,8 @@ const (
 	ruleAlias = "model-alias"
 	// rulePriceDate is a price whose from is no calendar day, or a second price of a model for one day.
 	rulePriceDate = "price-date"
+	// ruleDrainTimeout is a drain_timeout not above zero or not below StopTimeout.
+	ruleDrainTimeout = "drain-timeout"
 	// ruleProjectKnown is a trigger that names no configured project.
 	ruleProjectKnown = "project-known"
 )
@@ -223,6 +225,7 @@ type faninFile struct {
 	Defaults      map[string]any `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
 	OIDC          *OIDC          `yaml:"oidc"`
+	DrainTimeout  *Duration      `yaml:"drain_timeout"`
 }
 
 type hostsFile struct {
@@ -266,6 +269,10 @@ func (t tree) build() (Config, error) {
 	}
 	if cfg.Log.Level == "" {
 		cfg.Log.Level = LevelInfo
+	}
+	cfg.DrainTimeout = Duration(DefaultDrainTimeout)
+	if f.DrainTimeout != nil {
+		cfg.DrainTimeout = *f.DrainTimeout
 	}
 	var hosts hostsFile
 	var forges forgesFile

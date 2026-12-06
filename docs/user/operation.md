@@ -14,7 +14,8 @@ fanind --config /path/to/config
 It exits with 1 and a message naming the fix when the config is missing or invalid, the token variable or a
 webhook secret variable is empty, or the address is taken.
 
-SIGINT or SIGTERM stops it: open requests end, the store is closed and the exit code is 0. A stop changes no task.
+SIGINT or SIGTERM stops it after a drain (see [Stopping and draining](#stopping-and-draining)): open requests end,
+the store is closed and the exit code is 0. A stop changes no task.
 SIGHUP reloads the config directory without a stop, see
 [Change the config at runtime](configuration.md#change-the-config-at-runtime).
 
@@ -387,6 +388,27 @@ After the ruling: a fresh worker takes the task with the ledger (on `model_rules
 the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
 error, as before.
 
+## Stopping and draining
+
+A stop drains `fanind` instead of cutting the work it owns:
+
+1. The scheduler takes no new lease and logs one `drain_started` event: no worker spawns, no review, gate read,
+   pre-go check, picker, plan or merge starts. A worker result that arrives now is kept and applied after the
+   restart.
+2. What is in flight runs to completion or to its lease: a review posts, a post-merge hook ends, a `fanin_verify`
+   returns. The API keeps serving reads and worker reports. Commands that would start work (`fanin go`, `resume`,
+   `promote`, project `resume`, `task add`, `verify init` and a new `fanin_verify`) answer 503 `draining`; retry
+   them once `fanind` is back.
+3. Once nothing is in flight, the scheduler stops and `fanind` exits. `drain_timeout` (default 40m) bounds the
+   wait: on expiry, what is left is cancelled and logged as an `activity_cut` event, and the next start runs it
+   again. A cut review or hook is not resumed.
+
+`fanin drain` does steps 1 and 2 without stopping: it prints `drained` when nothing is in flight, else
+`draining; in flight:` and one line per activity (`review of task a1 is in flight`). `fanind` stays in drain until
+it restarts. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
+processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
+[Install](install.md#stopping-drains).
+
 ## When fanind cannot gate its own fix
 
 `fanin/review` is a required check, and only a running fanind posts it. When a PR fixes fanind itself and the
@@ -397,8 +419,8 @@ hand as repo admin:
 2. Read the diff yourself; no review gate stands behind this merge.
 3. Merge the PR as repo admin, bypassing the required `fanin/review` check.
 4. Build `fanind` from the merged main and deploy it.
-5. Wait until `fanin deploy ready` prints `ready` (it names a merge, post-merge hook or spawn in flight; live workers,
-   timers and open questions survive the restart) and restart fanind (see [Starting fanind](#starting-fanind)); the
+5. Run `fanin drain`, then wait until `fanin deploy ready` prints `ready` (it names a review, gate read, merge,
+   hook, verify run or spawn in flight; live workers, timers and open questions survive the restart) and restart fanind (see [Starting fanind](#starting-fanind)); the
    fixed daemon adopts the live runs and gates the next PRs.
 6. Run `fanin doctor` and fix anything it reports.
 

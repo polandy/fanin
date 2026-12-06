@@ -501,5 +501,10 @@
       "error": "project config unreadable: \"gone\""
     }
   ],
+  "leases": [],
+  "drain": {
+    "draining": false,
+    "verifying": []
+  },
   "last_seq": 15
 }

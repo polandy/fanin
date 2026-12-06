@@ -1,0 +1,50 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// nextWake returns a channel that fires at the next armed timer, reconciliation pass or retry, or nil when nothing
+// is due; a held project's timers wait for its hold's end.
+func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
+	next := s.reconcileAt
+	if !s.retryAt.IsZero() {
+		next = s.retryAt
+	} else {
+		timers, err := s.d.Store.ArmedTimers(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("sched: read the armed timers: %w", err)
+		}
+		for _, t := range timers {
+			if _, ok := s.project(t.Project); !ok || !ownTimer(t.Kind) || s.errHeld(t.Project) {
+				continue
+			}
+			if next.IsZero() || t.DueAt.Before(next) {
+				next = t.DueAt
+			}
+		}
+		for _, until := range s.errHold {
+			if next.IsZero() || until.Before(next) {
+				next = until
+			}
+		}
+		at, err := s.nextAutoAnswer(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+			next = at
+		}
+	}
+	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
+		next = at
+	}
+	next = earliest(next, s.stallWake)
+	next = earliest(next, s.drainUntil)
+	if next.IsZero() {
+		return nil, nil
+	}
+	return s.d.Clock.After(next.Sub(s.d.Clock.Now())), nil
+}

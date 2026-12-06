@@ -18,6 +18,10 @@ WatchdogSec=180s
 NotifyAccess=main
 Restart=on-failure
 RestartSec=5s
+# A stop drains: SIGTERM reaches fanind alone, which lets its reviews, hooks and verify runs end (drain_timeout,
+# default 40m: the 30m default review plus margin), then exits; the rest is killed only after TimeoutStopSec.
+KillMode=mixed
+TimeoutStopSec=45min
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only

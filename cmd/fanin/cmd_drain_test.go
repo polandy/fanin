@@ -1,0 +1,143 @@
+package main
+
+import (
+	"context"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// The lines fanin drain prints with nothing and with something in flight.
+const (
+	drainedLine  = "drained\n"
+	drainingLine = "draining; in flight:\n"
+)
+
+// leaseAll creates task a1 of alpha and takes one lease of every kind for it.
+func leaseAll(t *testing.T, st *store.Store) {
+	t.Helper()
+	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range model.AllLeaseKinds {
+		if _, err := st.TakeLease(context.Background(), store.LeaseRequest{Project: projAlpha, TaskID: "a1", Kind: k,
+			Subject: "head1", Term: time.Hour}); err != nil {
+			t.Fatalf("TakeLease %s: %v", k, err)
+		}
+	}
+}
+
+// inFlightReasons is what deploy ready and drain name for leaseAll's leases.
+var inFlightReasons = []string{
+	"gate read of task a1 is in flight", "review of task a1 is in flight", "pre-go check of task a1 is in flight",
+	"picker of task a1 is in flight", "plan of task a1 is in flight", "post-merge hook of task a1 is in flight",
+}
+
+// see SCENARIOS DP-6: deploy ready names every daemon-owned activity in flight, one reason each.
+func TestDeployReadyLeases(t *testing.T) {
+	st, _, url := startDaemon(t)
+	env := map[string]string{envURL: url, envToken: statusToken}
+	leaseAll(t, st)
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	if code == cli.ExitOK {
+		t.Fatalf("deploy ready with leases: exit 0, stderr %q", errOut)
+	}
+	for _, want := range inFlightReasons {
+		if strings.Count(errOut, want) != 1 {
+			t.Errorf("stderr %q does not name %q once", errOut, want)
+		}
+	}
+}
+
+// see SCENARIOS DP-6: deploy ready names a verify run in flight, and is ready once it ends.
+func TestDeployReadyVerify(t *testing.T) {
+	ds := drain.New()
+	_, url := startDrainDaemon(t, ds)
+	env := map[string]string{envURL: url, envToken: statusToken}
+	end, err := ds.BeginVerify("r2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	if code == cli.ExitOK || !strings.Contains(errOut, "verify of run r2 is in flight") {
+		t.Fatalf("verify in flight: exit %d, stderr %q", code, errOut)
+	}
+	end()
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("after the verify: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+}
+
+// startDrainDaemon is startDaemon with the drain switch ds.
+func startDrainDaemon(t *testing.T, ds *drain.State) (*store.Store, string) {
+	t.Helper()
+	clk := clock.NewManual(statusT0)
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	reg := api.NewRegistry()
+	api.RegisterBuiltins(reg)
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+		Projects: fixed([]string{projAlpha}), Drain: ds})
+	if err != nil {
+		t.Fatalf("api.New: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return st, srv.URL
+}
+
+// see SCENARIOS DP-7: fanin drain puts fanind into drain and reports what is still in flight, or that nothing is.
+func TestDrainCommand(t *testing.T) {
+	t.Run("DP-7_nothing_in_flight", func(t *testing.T) {
+		ds := drain.New()
+		_, url := startDrainDaemon(t, ds)
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "drain")
+		if code != cli.ExitOK || out != drainedLine {
+			t.Fatalf("drain: exit %d, out %q, stderr %s", code, out, errOut)
+		}
+		if !ds.On() {
+			t.Error("fanind is not draining after fanin drain")
+		}
+	})
+	t.Run("DP-7_names_every_activity_in_flight", func(t *testing.T) {
+		ds := drain.New()
+		st, url := startDrainDaemon(t, ds)
+		leaseAll(t, st)
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "drain")
+		if code != cli.ExitOK || !strings.HasPrefix(out, drainingLine) {
+			t.Fatalf("drain: exit %d, out %q, stderr %s", code, out, errOut)
+		}
+		for _, want := range inFlightReasons {
+			if !strings.Contains(out, want) {
+				t.Errorf("out %q lacks %q", out, want)
+			}
+		}
+		if !ds.On() {
+			t.Error("fanind is not draining after fanin drain")
+		}
+	})
+	t.Run("DP-7_an_unreachable_daemon_fails", func(t *testing.T) {
+		code, _, _ := runArgs(t, defaultRegistry, map[string]string{envURL: "http://127.0.0.1:9", envToken: statusToken}, "drain")
+		if code == cli.ExitOK {
+			t.Error("drain against no daemon exited 0")
+		}
+	})
+}
