@@ -654,7 +654,8 @@ session is told its branch, base and open PR.
 
 ## Metrics, overview and doctor
 
-- `GET /metrics` on the daemon's `listen` address serves Prometheus text: `fanin_tasks` and `fanin_runs` per
+- `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true
+  (default false: 404; reloads live; a scrape secret is a follow-up after UI-R06). It lists `fanin_tasks` and `fanin_runs` per
   project and state, and the counters `fanin_runs_started_total`, `fanin_nudges_total`, `fanin_merges_total` and
   `fanin_adapter_errors_total`. It also lists `fanin_reconcile_repairs_total`, `fanin_late_reports_total`,
   `fanin_pick_fallbacks_total` (picks the model made because the todo file did not parse),
