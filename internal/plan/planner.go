@@ -94,7 +94,9 @@ func Prompt(req Request) string {
 		"tasks.\n", ModeReview)
 	b.WriteString("Each task is one pull request: a key (lowercase, digits, dashes), a title, the worker's prompt, " +
 		"allowed_paths (repo-relative paths or globs it may touch), checks (commands or acceptance points the worker " +
-		"must pass) and after (keys of earlier tasks it waits for).\n\n")
+		"must pass) and after (keys of earlier tasks it waits for).\n")
+	fmt.Fprintf(&b, "An after entry may also be the ID of an open task of project %s (not done, canceled or failed) "+
+		"that the task must wait for; give no ID of another project or of a finished task.\n\n", req.Project)
 	fmt.Fprintf(&b, "Keep each task small, a soft cap and no gate: at most about %d changed lines and at most about %d "+
 		"files. Split a larger task into tasks chained with after, so a review chain delivers one finding cluster per "+
 		"PR; keep a task above the cap only where a split would break it.\n", SoftMaxChangedLines, SoftMaxChangedFiles)
@@ -132,6 +134,9 @@ func Question(project, task string, rev int, p Plan) string {
 			fmt.Fprintf(&b, " (after %s)", strings.Join(t.After, ", "))
 		}
 		fmt.Fprintf(&b, "\n  paths: %s\n  checks: %s\n", orNone(t.AllowedPaths), strings.Join(t.Checks, "; "))
+		if ext := p.External(t); len(ext) > 0 {
+			fmt.Fprintf(&b, "  waits on existing tasks: %s\n", strings.Join(ext, ", "))
+		}
 	}
 	b.WriteString("\nApprove to queue these tasks, drop to end the plan, or answer with text to get a revised plan.")
 	return b.String()
