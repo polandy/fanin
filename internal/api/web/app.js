@@ -416,8 +416,8 @@ function openStream() {
     }
   };
   es.onmessage = scheduleRefresh;
-  // The server names each SSE event after its type; listen to every one that can change the snapshot.
-  for (const type of EVENT_TYPES) if (!QUIET_EVENTS.includes(type)) es.addEventListener(type, scheduleRefresh);
+  // The server names each SSE event after its type; listen to every one, quiet ones change no snapshot.
+  for (const type of EVENT_TYPES) es.addEventListener(type, QUIET_EVENTS.includes(type) ? () => {} : scheduleRefresh);
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
