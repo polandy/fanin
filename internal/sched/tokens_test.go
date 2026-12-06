@@ -51,8 +51,8 @@ func TestTokenAccounting(t *testing.T) {
 		if got := h.tokenTotals()[model.PhasePick]; got.Missing != 1 || got.Total() != 0 {
 			t.Errorf("pick totals = %+v, want one missing reading and no tokens", got)
 		}
-		if got := h.events("a1", model.EventTokenUsage); len(got) != 1 {
-			t.Errorf("token_usage = %q, want one event naming the missing reading", got)
+		if got := h.usage("a1"); len(got) != 1 || got[0].Missing != 1 {
+			t.Errorf("token_usage telemetry = %+v, want one row naming the missing reading", got)
 		}
 	})
 

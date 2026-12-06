@@ -114,8 +114,8 @@ func TestPlanAsked(t *testing.T) {
 		if err != nil || latest.Revision != 1 || latest.QuestionID != qs[0].ID {
 			t.Errorf("latest plan = %+v, %v; want revision 1 bound to question %s", latest, err, qs[0].ID)
 		}
-		if got := h.events("p1", model.EventTokenUsage); len(got) != 1 || !strings.HasPrefix(got[0], planUsageWhat+": 7 tokens") {
-			t.Errorf("token_usage = %q, want one plan usage of 7 tokens", got)
+		if got := h.usage("p1"); len(got) != 1 || got[0].Label != planUsageWhat || got[0].Tokens().Total() != 7 {
+			t.Errorf("token_usage telemetry = %+v, want one plan usage of 7 tokens", got)
 		}
 	})
 }
