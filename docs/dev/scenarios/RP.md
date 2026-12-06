@@ -142,10 +142,10 @@ again, no second worker is started, no second run exists.
 
 **RP-22**
 - Given: fanin's review in flight when fanind stops, so no result file exists.
-- Then: the start removes the review's worktree below the clone (as `clearLeftover` does) and runs the review again
+- Then: the start releases the review's worktree through the reaper's removal function (`clearLeftover`'s guard) and runs the review again
   on the same head at once; the task ends with one `review_result` and the PR merges once.
-- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`.
-  Mark: CHANGES (new).
+- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/review/leftover_test.go`,
+  `cmd/fanind/review_test.go`. Mark: CHANGES (new).
 
 **RP-23**
 - Given: the review lease's result file is unreadable or malformed (not JSON, another head or run, an unknown
@@ -182,3 +182,13 @@ again, no second worker is started, no second run exists.
   second attempt.
 - Source: arch review E43. Test: `internal/sched/restart_results_test.go`, `internal/config/config_test.go`.
   Mark: NEW.
+
+**RP-27**
+- Given: a store error inside a merge, with `merge.retry_attempts` (default 3).
+- Then:
+  - Before the forge merge (lock, re-gate, holds), the merge runs again after a backoff of 1, 2 and 4 min.
+  - After a successful forge merge, only the record (merged event, `post_merge`, hook) is retried; `Merger.Merge`
+    is never called again, so the PR merges once and records one `merged` event.
+  - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
+    `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
+- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.

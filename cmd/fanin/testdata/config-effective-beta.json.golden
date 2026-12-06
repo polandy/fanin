@@ -73,6 +73,7 @@
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
     "/settings/merge/policy": "default",
+    "/settings/merge/retry_attempts": "default",
     "/settings/oc_merge": "projects/beta.yaml:6",
     "/settings/path": "projects/beta.yaml:1",
     "/settings/permissions/allow": "default",
@@ -136,7 +137,8 @@
     "merge": {
       "lock_lease": "10m0s",
       "lock_wait": "1h0m0s",
-      "policy": "auto"
+      "policy": "auto",
+      "retry_attempts": 3
     },
     "oc_merge": "manual",
     "path": "/path/to/repo",

@@ -59,7 +59,6 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	if err != nil {
 		return reloadParts{}, nil, err
 	}
-	sweepReviews(ctx, faninProjects(cfg), runnerOf(d), log)
 	// The loop outlives the stop signal: it drains and ends on its own (SCENARIOS RP-17).
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan struct{})
@@ -70,11 +69,9 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 		}
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
-	swept := startSweep(loopCtx, live, st, sd.Worktrees, log, d)
 	return reloadParts{sched: s, forges: fg, loopDone: done}, func() {
 		stop()
 		<-done
-		<-swept
 	}, nil
 }
 
@@ -111,11 +108,13 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	if d.workers == nil {
 		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)
 	}
+	trees := worktree.New(runner)
+	rm := sched.Remover{Trees: trees, Store: st}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
-		Drain: d.drain, Worktrees: worktree.New(runner), Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
-		Reviewer:  newReviews(fg, runner, d.clock, log, st),
+		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Drain: d.drain, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
+		Reviewer:  newReviews(fg, runner, d.clock, log, st, rm),
 		Arbiter:   newArbiters(runner, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},

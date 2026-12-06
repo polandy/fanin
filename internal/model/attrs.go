@@ -54,6 +54,8 @@ const (
 	AttrMilestone = "milestone"
 	// AttrMilestoneState is the state a milestone_state moves its milestone to.
 	AttrMilestoneState = "milestone_state"
+	// AttrAttempt is the attempt of a merge_retried, counted from 1.
+	AttrAttempt = "attempt"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -125,6 +127,22 @@ const (
 
 // AllStallReasons lists every StallReason.
 var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat}
+
+// MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
+type MergeRetryReason string
+
+// The merge retry reasons.
+const (
+	// RetryPreGoLease is a pre-go check that ran past its lease.
+	RetryPreGoLease MergeRetryReason = "pre_go_lease"
+	// RetryMergeLease is a merge that ran past its lease.
+	RetryMergeLease MergeRetryReason = "merge_lease"
+	// RetryStoreError is a store error inside the merge.
+	RetryStoreError MergeRetryReason = "store_error"
+)
+
+// AllMergeRetryReasons lists every MergeRetryReason.
+var AllMergeRetryReasons = []MergeRetryReason{RetryPreGoLease, RetryMergeLease, RetryStoreError}
 
 // RolloverReason says why a run was handed over to a fresh run.
 type RolloverReason string
@@ -243,6 +261,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
 	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},

@@ -89,6 +89,8 @@ type deps struct {
 	secrets []string
 	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-16 to RP-20).
 	drain *drain.State
+	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
+	reap *sched.ReapTrigger
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -146,6 +148,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	log := cfg.Logger(d.logOut)
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
+	d.reap = sched.NewReapTrigger()
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -244,7 +247,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Handler(st, log, metrics.WithLoop(loop, d.clock)), ForgeTokens: forgeTokens(cfg, d.getenv),
-		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain,
+		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap,
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)

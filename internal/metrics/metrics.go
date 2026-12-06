@@ -148,6 +148,11 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	for _, reason := range ReconcileReasons {
 		fmt.Fprintf(w, "fanin_reconcile_loops_total{reason=%q} %d\n", reason, o.loop.ReconcileLoops(reason))
 	}
+	fmt.Fprint(w, "# HELP fanin_merge_retries_total Merge steps started again after an expired lease or a store error, per reason.\n"+
+		"# TYPE fanin_merge_retries_total counter\n")
+	for _, reason := range model.AllMergeRetryReasons {
+		fmt.Fprintf(w, "fanin_merge_retries_total{reason=%q} %d\n", reason, o.loop.MergeRetries(string(reason)))
+	}
 	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	return nil

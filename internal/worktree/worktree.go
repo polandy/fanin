@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -260,7 +261,8 @@ func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error
 	return err
 }
 
-// RemoveDetached force-removes the detached worktree at path, such as a review's, and prunes; gone is nil.
+// RemoveDetached force-removes the detached worktree at path, such as a review's, and prunes; a directory git does
+// not list is deleted, gone is nil.
 func (m *Maker) RemoveDetached(ctx context.Context, p config.Project, path string) error {
 	lock := m.lock(p.Path)
 	lock.Lock()
@@ -274,8 +276,17 @@ func (m *Maker) RemoveDetached(ctx context.Context, p config.Project, path strin
 			return err
 		}
 	}
-	_, err = m.git(ctx, p, "worktree", "prune")
-	return err
+	if _, err := m.git(ctx, p, "worktree", "prune"); err != nil {
+		return err
+	}
+	if listed {
+		return nil
+	}
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("worktree: project %s: delete the leftover directory %s: %w; remove it by hand", p.Name,
+			path, err)
+	}
+	return nil
 }
 
 // DeleteBranch deletes the local branch for the reaper: a missing one is nil, one with commits no remote-tracking
