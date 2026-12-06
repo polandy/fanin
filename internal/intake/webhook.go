@@ -62,7 +62,7 @@ type Releaser interface {
 	Submit(ev ReleaseEvent) error
 }
 
-// Heads takes the push of a branch, so the scheduler reads the head of an open PR on it (SCENARIOS GH-39).
+// Heads takes the push of a branch, so the scheduler reads the head of an open PR on it (SCENARIOS GH-40).
 type Heads interface {
 	// HeadSeen hands the push of branch in project to the scheduler; an error is a push it did not take.
 	HeadSeen(ctx context.Context, project, branch string) error
@@ -194,7 +194,7 @@ func (w *Webhooks) issue(ctx context.Context, hook config.Webhook, event string,
 }
 
 // push hands the branch of a push to the scheduler; tags, deletions and pushes without a head are ignored
-// (SCENARIOS GH-39).
+// (SCENARIOS GH-40).
 func (w *Webhooks) push(ctx context.Context, hook config.Webhook, body []byte) (Delivery, error) {
 	var p struct {
 		Ref     string `json:"ref"`

@@ -198,7 +198,7 @@ type Scheduler struct {
 	descReview   map[model.TaskID]string // OC-30
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
-	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-46).
+	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
 	reviewDrain map[model.TaskID]string
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
 	// caused in escalating (SCENARIOS WD-11).

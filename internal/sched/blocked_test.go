@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
@@ -119,7 +120,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		fix := fixes[0]
 		if fix.Priority != model.PriorityHigh || fix.Shape != model.ShapePR ||
 			!strings.Contains(fix.Title, suspectPath) || !strings.Contains(fix.Prompt, "a1") ||
-			!strings.Contains(fix.Prompt, "a2") || !strings.Contains(fix.Prompt, SuspectTimeoutHint) {
+			!strings.Contains(fix.Prompt, "a2") || !strings.Contains(fix.Prompt, digest.SuspectTimeoutHint) {
 			t.Errorf("fix task = %+v, want a high PR task on %s naming a1 and a2 and the timeout hint", fix, suspectPath)
 		}
 		a3 := r.startPR("a3", "")

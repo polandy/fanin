@@ -21,7 +21,7 @@ its description carries the review's reasons. Every other check is CI. The first
 | PR not open | RED `PR is MERGED, not OPEN` |
 | `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
-| `Target.ReviewParallel` and a review on the head with a verdict that is not ready | RED `review: not ready: <description>`, cause `review`, while CI still runs (GH-45) |
+| `Target.ReviewParallel` and a review on the head with a verdict that is not ready | RED `review: not ready: <description>`, cause `review`, while CI still runs (GH-46) |
 | A check pending | PENDING `checks running` (without `Target.ReviewParallel` review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
 | A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
@@ -122,7 +122,7 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
-## Gate start (SCENARIOS GH-38 to GH-42)
+## Gate start (SCENARIOS GH-39 to GH-43)
 
 Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
 that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A

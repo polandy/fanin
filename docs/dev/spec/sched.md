@@ -381,7 +381,7 @@ an analysis. A final answer decides:
 | Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
-| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
@@ -446,7 +446,7 @@ A ready PR waits gating for the owner's go. A red re-gate under the merge (see M
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
-## PR head trigger (GH-38 to GH-42)
+## PR head trigger (GH-39 to GH-43)
 
 The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is
 `gating`, or `running` with a known PR (a `done_pr` result of an earlier run, and a latest run that works, stalls or
@@ -466,7 +466,7 @@ read or a gate read in flight is read by the next pass.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
 dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
-already `gating` and its gate timers stay armed (GH-40).
+already `gating` and its gate timers stay armed (GH-41).
 
 ## Review run (OC-3, concept D5)
 
@@ -482,14 +482,14 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
   conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
   the owner like PH-4. A head that is not behind is reviewed at once.
-- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-43): a
+- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-44): a
   gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
   and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
-  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-45), a red check and blockers of one head one
-  nudge (GH-17). A nudge back to work, or a new head gated (GH-38), cancels the running review: its lease ends,
+  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-46), a red check and blockers of one head one
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-39), cancels the running review: its lease ends,
   its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
-  GH-44, GH-46). No new review of the task starts until that result is back; then a gating task gets a
-  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-47).
+  GH-45, GH-47). No new review of the task starts until that result is back; then a gating task gets a
+  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-48).
 - The run checks on its own read that the PR still has that head (OC-13). If
   not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
   `gate.WatchInterval`; the gate reads the head again and reviews the head it finds.
@@ -1131,3 +1131,5 @@ the open tasks of scheduled projects and re-derives each task from the store and
   it registered with `last_error` `dirty`, reports it once as `resource_kept` (SW-9) and removes it once it is
   clean. A follow-up that adopts the branch meanwhile fails with `ErrDirty` (SP-19). The fast-forward of a clean
   checkout on the base is not done yet.
+
+A new ci-hold fix task reads the failed run of the red base head through `BaseFailLogs.FailedLogOn` (optional on `Deps.FailLog`) and carries the rendered digest (GH-38) in its prompt and up to 3 test names in its title; without the reader the task is as before.

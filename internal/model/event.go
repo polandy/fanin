@@ -17,7 +17,7 @@ const (
 	// EventLateResult records a result of a run fanind had timed out or handed over; its detail is the kind (WD-10).
 	EventLateResult  EventType = "late_result"
 	EventGateVerdict EventType = "gate_verdict"
-	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-38).
+	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
 	EventGateStarted      EventType = "gate_started"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"

@@ -242,7 +242,7 @@ func TestCancelledCheckByStart(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-43, GH-45
+// see SCENARIOS GH-44, GH-46
 func TestGitHubParallelReview(t *testing.T) {
 	ci := check("ci", forge.CheckPending, 1)
 	tests := []struct {
@@ -251,14 +251,14 @@ func TestGitHubParallelReview(t *testing.T) {
 		parallel bool
 		want     gate.Result
 	}{
-		{"GH-45_review_blockers_while_CI_runs_are_a_review_red", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
+		{"GH-46_review_blockers_while_CI_runs_are_a_review_red", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
 			true, redAt(gate.CauseReview, "review: not ready: no docs")},
-		{"GH-43_a_ready_review_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckSuccess, 5, "")),
+		{"GH-44_a_ready_review_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckSuccess, 5, "")),
 			true, runningFor(1, 0)},
-		{"GH-43_a_review_in_progress_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckPending, 5, "")),
+		{"GH-44_a_review_in_progress_while_CI_runs_stays_pending", openPR(ci, review(forge.CheckPending, 5, "")),
 			true, runningFor(1, 0)},
-		{"GH-43_no_review_while_CI_runs_stays_pending", openPR(ci), true, runningFor(1, 0)},
-		{"GH-47_serial_review_blockers_while_CI_runs_wait_for_CI", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
+		{"GH-44_no_review_while_CI_runs_stays_pending", openPR(ci), true, runningFor(1, 0)},
+		{"GH-48_serial_review_blockers_while_CI_runs_wait_for_CI", openPR(ci, review(forge.CheckFailure, 5, "no docs")),
 			false, runningFor(1, 0)},
 	}
 	for _, tc := range tests {

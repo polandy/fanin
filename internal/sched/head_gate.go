@@ -13,10 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// HeadUnreadableLog is logged at error level when a head trigger cannot read the PR head; nothing starts (GH-41).
+// HeadUnreadableLog is logged at error level when a head trigger cannot read the PR head; nothing starts (GH-42).
 const HeadUnreadableLog = "sched: PR head unreadable, no gate started"
 
-// HeadDetail is the run detail of a run whose PR head moved without a report (SCENARIOS GH-38).
+// HeadDetail is the run detail of a run whose PR head moved without a report (SCENARIOS GH-39).
 const HeadDetail = "PR head moved"
 
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
@@ -39,7 +39,7 @@ func headAt(pr int, sha string) string {
 }
 
 // HeadSeen hands a push of branch in project to the loop, which reads the PR head of each open PR task on that
-// branch (SCENARIOS GH-39); it fails only when ctx ends before the loop took it.
+// branch (SCENARIOS GH-40); it fails only when ctx ends before the loop took it.
 func (s *Scheduler) HeadSeen(ctx context.Context, project, branch string) error {
 	if !s.post(ctx, func(ctx context.Context) { s.pushed(ctx, project, branch) }) {
 		return fmt.Errorf("sched: push of %s in %s not taken: %w", branch, project, context.Cause(ctx))
@@ -74,7 +74,7 @@ func (s *Scheduler) pushed(ctx context.Context, project, branch string) {
 	}
 }
 
-// pollHeads reads the head of every PR task the reconcile pass found running with a known PR or gating (GH-38).
+// pollHeads reads the head of every PR task the reconcile pass found running with a known PR or gating (GH-39).
 func (s *Scheduler) pollHeads(ctx context.Context, pr progress) {
 	for _, t := range pr.tasks {
 		p, ok := s.project(t.Project)
@@ -107,7 +107,7 @@ func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
 }
 
 // readHead reads the PR head in the background and hands it to headSeen; an unreadable head is logged and starts
-// nothing (SCENARIOS GH-41). A task with a gate read in flight is read by the next pass.
+// nothing (SCENARIOS GH-42). A task with a gate read in flight is read by the next pass.
 func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.TaskID, run model.Run, pr int) {
 	if s.d.Gates == nil || s.heads.polls[id] || s.busy[id] != turnIdle {
 		return
@@ -137,7 +137,7 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 	})
 }
 
-// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-38, GH-39): a running
+// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40): a running
 // task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight.
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)
@@ -234,7 +234,7 @@ func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.
 }
 
 // startGate moves the task to gating and reads the gate of its PR, first from head when it is set (SCENARIOS GH-11);
-// gate_started and the gated head are written with the move (GH-38). A second way to the same head starts nothing.
+// gate_started and the gated head are written with the move (GH-39). A second way to the same head starts nothing.
 func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
 	id := run.TaskID
 	var sha string
@@ -272,7 +272,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 }
 
 // reportTimers is the timers a result disarms: all of the task's, but the gate timers of a task a head move already
-// put to gating (SCENARIOS GH-40).
+// put to gating (SCENARIOS GH-41).
 func (s *Scheduler) reportTimers(ctx context.Context, id model.TaskID) ([]store.Timer, error) {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
