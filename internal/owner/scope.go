@@ -39,6 +39,12 @@ func (s *Service) WidenScope(ctx context.Context, id model.TaskID, globs []strin
 }
 
 func widenScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID, globs []string, reason string) error {
+	return widenTx(ctx, tx, id, globs, ScopeWidenedDetail, reason, "")
+}
+
+// widenTx is the widening of widenScopeTx with the detail's lead and the event's actor; an empty actor is the
+// context's.
+func widenTx(ctx context.Context, tx *store.Tx, id model.TaskID, globs []string, lead, reason, actor string) error {
 	if len(globs) == 0 {
 		return fmt.Errorf("%w: pass --add with a repo-relative path or glob such as docs/dev/", ErrNoGlobs)
 	}
@@ -68,14 +74,14 @@ func widenScopeTx(ctx context.Context, tx *store.Tx, id model.TaskID, globs []st
 			return err
 		}
 	}
-	detail := ScopeWidenedDetail + noNewGlobs
+	detail := lead + noNewGlobs
 	if len(added) > 0 {
-		detail = ScopeWidenedDetail + strings.Join(added, ", ")
+		detail = lead + strings.Join(added, ", ")
 	}
 	if reason != "" {
 		detail += ": " + reason
 	}
-	ev := model.Event{Type: model.EventScopeWidened, Project: task.Project, TaskID: id, Detail: detail}
+	ev := model.Event{Type: model.EventScopeWidened, Project: task.Project, TaskID: id, Detail: detail, Actor: actor}
 	if run, err := tx.LatestRun(ctx, id); err == nil {
 		ev.RunID = run.ID
 	} else if !errors.Is(err, store.ErrNotFound) {

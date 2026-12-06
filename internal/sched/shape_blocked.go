@@ -28,7 +28,8 @@ const (
 	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
 
-// blocked applies the policy of the result's reason class; no reason asks the owner (SCENARIOS BR-2 to BR-5).
+// blocked applies the policy of the result's reason class; a red scope goes to scopeBlocked, else no reason asks
+// the owner (SCENARIOS BR-2 to BR-5, SC-8).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	switch res.Reason {
@@ -38,6 +39,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:
+		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
+			return err
+		}
 		return s.blockAnalysis(ctx, p, run, res.Text)
 	}
 }

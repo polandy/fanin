@@ -236,6 +236,8 @@ type Project struct {
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
 	// (SCENARIOS WD-13); zero turns the watchdog off.
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
+	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
+	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
 	AutoAnswer      bool     `yaml:"auto_answer"`
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
