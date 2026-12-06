@@ -599,8 +599,12 @@ runs at a time:
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. Any other failed
-  merge goes to the owner.
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. A PR the forge
+  refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
+  with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
+  mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
+  owner is asked and the stuck question recommends `resume`, not `retry gate` (MG-23). Any other failed merge goes
+  to the owner.
 - A store error in the merge is retried after the backoff of an expired lease (1, 2 and 4 min, at most
   `merge.retry_attempts`), each retry a `merge_retried` event with `reason=store_error` (RP-27). Before the forge
   call the whole merge runs again; after a forge merge only the record is retried and `Merge` is never called

@@ -22,6 +22,8 @@ const (
 	MergedDetail = "merged "
 	// MergeErrorDetail leads the detail of a merge that went to the owner.
 	MergeErrorDetail = "ERROR "
+	// ConflictRunDetail leads the detail of the fresh run a not-mergeable merge starts.
+	ConflictRunDetail = "merge conflict, new run: "
 	// MergeHeldNote is the middle of a merge a hold paused.
 	MergeHeldNote = ": merge held "
 	// RegateDetail leads the detail of a task whose re-gate under the lock was red.
