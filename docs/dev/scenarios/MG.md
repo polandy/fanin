@@ -316,3 +316,18 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: it is logged and the owner gets one note per project until a read succeeds; a later failure notes again.
   It never opens a hold.
 - Source: owner task fanin-644. Test: `internal/sched/base_watch_test.go`. Mark: NEW.
+
+**MG-27**
+- Given: a green gate whose merge GitHub refuses with `refusing to allow an OAuth App to create or update workflow …
+  without workflow scope`.
+- Then: the forge wraps it as `ErrTokenScope` (never `ErrAuth`, never retried). The task goes to needs_owner with
+  `merge refused, token scope missing:` and the advice to merge it yourself then mark done, or refresh the token and
+  retry the gate. The stuck question recommends `mark done`, never `cancel`; no fresh run starts.
+- Source: owner task fanin-715. Test: `internal/sched/token_scope_test.go`, `internal/forge/github/scopes_test.go`.
+  Mark: NEW.
+
+**MG-28**
+- Given: a PR that changes a path under `.github/workflows/` and a token whose reported scopes lack `workflow`.
+- Then: at the task's first gate read the owner gets one note naming the files, the missing scope and the fix. A token
+  with the scope, one that reports none, or a PR outside the workflows gets no note.
+- Source: owner task fanin-715. Test: `internal/sched/token_scope_test.go`. Mark: NEW.
