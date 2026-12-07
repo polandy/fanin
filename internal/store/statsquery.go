@@ -46,6 +46,16 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, 
 	if d.Interventions, err = scanAll(rows, scanInterventionRow); err != nil {
 		return stats.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
 	}
+	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, type, json_extract(attrs, '$.arbiter_agreed'), at FROM events
+		WHERE (type = ? AND json_extract(attrs, '$.arbiter') = ? OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL)
+		AND at > ? AND at <= ? ORDER BY seq`, string(model.EventQuestionAsked), model.AttrTrue,
+		string(model.EventQuestionAnswered), toDB(from), toDB(to))
+	if err != nil {
+		return stats.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
+	}
+	if d.Arbiter, err = scanAll(rows, scanArbiterRow); err != nil {
+		return stats.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
+	}
 	if d.Slots, err = s.SlotHourly(ctx, from, to); err != nil {
 		return stats.Data{}, err
 	}
@@ -110,5 +120,25 @@ func scanInterventionRow(sc scanner) (stats.InterventionRow, error) {
 		return stats.InterventionRow{}, err
 	}
 	r.TaskID, r.At = model.TaskID(id), fromDB(at)
+	return r, nil
+}
+
+func scanArbiterRow(sc scanner) (stats.ArbiterRow, error) {
+	var (
+		r       stats.ArbiterRow
+		id, typ string
+		agreed  sql.NullString
+		at      int64
+	)
+	if err := sc.Scan(&id, &r.Project, &typ, &agreed, &at); err != nil {
+		return stats.ArbiterRow{}, err
+	}
+	r.TaskID, r.At, r.Outcome = model.TaskID(id), fromDB(at), stats.ArbiterRaised
+	if model.EventType(typ) == model.EventQuestionAnswered {
+		r.Outcome = stats.ArbiterDiffered
+		if agreed.String == model.AttrTrue {
+			r.Outcome = stats.ArbiterAgreed
+		}
+	}
 	return r, nil
 }

@@ -38,6 +38,10 @@ const (
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrArbiter marks a question_asked raised from an arbiter ruling; its value is AttrTrue.
+	AttrArbiter = "arbiter"
+	// AttrArbiterAgreed says whether an owner answer to an arbiter question matched the recommended option.
+	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
@@ -330,10 +334,11 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
-		AttrTaskRevision: {integer: true, zero: true}},
+		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}}},
 	EventQuestionAnswered: {
-		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
-		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
+		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
 	},
 }
 
