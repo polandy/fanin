@@ -68,6 +68,27 @@ func withVerifyRunDefaults(m map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// exploreDefaults returns the schema defaults of a project's explore block.
+var exploreDefaults = sync.OnceValues(func() (map[string]any, error) {
+	return schemaDefaults(schemaProject, explorePointer)
+})
+
+// withExploreDefaults fills the defaults into the explore block of the project mapping m; a project without the
+// block stays without it.
+func withExploreDefaults(m map[string]any) (map[string]any, error) {
+	block, ok := m[keyExplore].(map[string]any)
+	if !ok {
+		return m, nil
+	}
+	defaults, err := exploreDefaults()
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(m)
+	out[keyExplore] = merge(merge(map[string]any{}, defaults), block)
+	return out, nil
+}
+
 // qualityDefaults returns the schema defaults of a project's quality block.
 var qualityDefaults = sync.OnceValues(func() (map[string]any, error) {
 	return schemaDefaults(schemaProject, qualityPointer)

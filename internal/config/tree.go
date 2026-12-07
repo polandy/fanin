@@ -320,6 +320,9 @@ func (t tree) build() (Config, error) {
 		if m, err = withVerifyRunDefaults(m); err != nil {
 			return Config{}, err
 		}
+		if m, err = withExploreDefaults(m); err != nil {
+			return Config{}, err
+		}
 		if m, err = withQualityDefaults(m); err != nil {
 			return Config{}, err
 		}

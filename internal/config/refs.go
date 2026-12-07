@@ -138,6 +138,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := checkVerifyRun(path, p); err != nil {
 		return err
 	}
+	if err := checkExplore(path, p); err != nil {
+		return err
+	}
 	if err := c.checkRoles(path, p, kind); err != nil {
 		return err
 	}
