@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -33,7 +34,8 @@ func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, err
 		return time.Time{}, err
 	}
 	for _, ev := range evs {
-		if ev.RunID == run.ID && (ev.Type == model.EventProgress || ev.Type == model.EventQuestionAnswered) &&
+		if ev.RunID == run.ID && !strings.HasPrefix(ev.Detail, model.ProgressStallSparedPrefix) &&
+			(ev.Type == model.EventProgress || ev.Type == model.EventQuestionAnswered) &&
 			ev.At.After(act) {
 			act = ev.At
 		}

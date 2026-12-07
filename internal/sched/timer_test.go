@@ -287,6 +287,11 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		if diff := cmp.Diff([]string{model.ProgressStallSparedBG}, h.events("a1", model.EventProgress)); diff != "" {
 			t.Errorf("progress events at 30 min (-want +got):\n%s", diff)
 		}
+		h.advance(30 * time.Minute)
+		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {
+			t.Errorf("run = %s with %d stalls after silent output past a second stall_after, want stalled with one",
+				got.State, got.Budget.Stalls)
+		}
 	})
 
 	t.Run("AW-29_silent_background_output_stalls_after_stall_after_and_names_what_it_saw", func(t *testing.T) {
