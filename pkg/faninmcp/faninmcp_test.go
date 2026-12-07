@@ -57,7 +57,7 @@ func newClient(t *testing.T, url string) *Client {
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	return c
+	return c.WithTimer(&instantClock{})
 }
 
 // connect serves NewServer(c) in memory and returns a connected client session.
