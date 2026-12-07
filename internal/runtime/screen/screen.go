@@ -33,6 +33,7 @@ const (
 	shellWord     = "shell"
 	optionSep     = " / "
 	ellipsis      = "…"
+	borderRule    = "─"
 )
 
 // TrustDialog is the text of claude's folder trust dialog.
@@ -76,10 +77,14 @@ func bottom(ls []string, n int) []string { return ls[max(0, len(ls)-n):] }
 // unframe drops the box frame and the indent around a line.
 func unframe(l string) string { return strings.Trim(l, frameChars) }
 
+// isBorder reports a box border: box-drawing runes only, or a rule with a title in it (claude --name).
 func isBorder(l string) bool {
 	l = strings.TrimSpace(l)
 	if l == "" {
 		return false
+	}
+	if strings.HasPrefix(l, borderRule) && strings.HasSuffix(l, borderRule) {
+		return true
 	}
 	for _, r := range l {
 		if r < '─' || r > '╿' {
@@ -187,32 +192,51 @@ func LastWords(text string) string {
 	return strings.Join(words, "\n")
 }
 
-// UnsentInput reports text typed into claude's input box but not sent (see SCENARIOS AW-8).
-func UnsentInput(text string) bool {
+// Unsent reports fanin's text still in claude's input box: a paste placeholder, or box text that starts sent. A grey
+// suggestion or the owner's own typing is neither (see SCENARIOS AW-8, AW-48).
+func Unsent(text, sent string) bool {
 	ls := lines(text)
 	i := inputBox(ls)
 	if i < 0 {
 		return pasteLeft(bottom(ls, pasteLines))
 	}
-	typed := strings.TrimSpace(strings.TrimPrefix(unframe(ls[i]), inputMark))
-	return typed != "" && !strings.HasPrefix(typed, inputHint)
+	typed := strings.TrimSpace(hcEnvelope.ReplaceAllString(boxText(ls[i:]), ""))
+	if pastePlaceholder.MatchString(typed) {
+		return true
+	}
+	return typed != "" && strings.HasPrefix(squeeze(sent), squeeze(typed))
 }
 
 // pasteLines is how far up the pane the placeholder of a paste left in the input line is looked for.
 const pasteLines = 6
 
-// pastePlaceholder is claude's input line for a pasted block, e.g. `❯ [Pasted text #1 +42 lines]`.
-var pastePlaceholder = regexp.MustCompile(`^` + inputMark + ` *\[Pasted text #\d+( \+\d+ lines)?\]`)
+// pastePlaceholder is claude's text for a pasted block, e.g. `[Pasted text #1 +42 lines]`.
+var pastePlaceholder = regexp.MustCompile(`^\[Pasted text #\d+( \+\d+ lines)?\]`)
+
+// hcEnvelope is the wrapper hc puts around text sent from inside another hc terminal.
+var hcEnvelope = regexp.MustCompile(`^<hc from="[^"]*">|</hc>$`)
 
 // pasteLeft reports a paste placeholder on an input line, found without the frame claude draws around the box.
 func pasteLeft(ls []string) bool {
 	for _, l := range ls {
-		if pastePlaceholder.MatchString(unframe(l)) {
+		if typed, ok := strings.CutPrefix(unframe(l), inputMark); ok && pastePlaceholder.MatchString(strings.TrimSpace(typed)) {
 			return true
 		}
 	}
 	return false
 }
 
-// Unsent reports fanin's sent text, or a paste, still in claude's input box (see SCENARIOS AW-8, AW-48).
-func Unsent(text, sent string) bool { return UnsentInput(text) }
+// boxText is the text in the input box from its ❯ line down to its bottom border, wrapped lines joined.
+func boxText(ls []string) string {
+	parts := []string{strings.TrimPrefix(unframe(ls[0]), inputMark)}
+	for _, l := range ls[1:] {
+		if isBorder(l) {
+			break
+		}
+		parts = append(parts, unframe(l))
+	}
+	return strings.TrimSpace(strings.Join(parts, " "))
+}
+
+// squeeze drops all white space, so text wrapped in the box compares with the text sent.
+func squeeze(s string) string { return strings.Join(strings.Fields(s), "") }
