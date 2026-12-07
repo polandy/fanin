@@ -159,11 +159,16 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
   Mark: CHANGES (new).
 
+**UI-R04b**
+- The drawer head is a grid: row 1 the task id (one line, ellipsis, full id as tooltip) and the 44x44 px close button
+  "Close task details" at the top right, row 2 the title, row 3 the chips (state pill, project, PR link). The drawer
+  takes focus on open, Esc closes it and returns focus to the opener, a live re-render keeps the focused control and the
+  drawer scroll, the selected node is not covered, and the width is 400 px from 1200 px and 360 px below.
+- Source: the UX review of 2026-12-05. Test: `scripts/render/drawer.test.js`. Mark: CHANGES (new).
+
 **UI-R04**
 - Layout fixes. The sticky rule applies to the page header only (`body > header`), so the drawer head is no second
-  banner. The drawer head lays out explicitly: the title on the full first line, the meta line below it (state pill at the
-  start, then the task id), the 44x44 px close button at the top right; an id of 30 characters stays on one line with an
-  ellipsis. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
+  banner. The drawer head layout is UI-R04b. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
   bottom of its predecessor (`Pipeline.edgePath`, the layout hands over `sameCol`). Render checks: no edge ends outside
   its node, a folded queue draws none to a hidden task, and no more than three edge ends lie within 8 px of one point.
 - Source: the owner-approved web UI review of 2026-12-02 (D3, D2) and the UX review of 2026-12-05. Test:
