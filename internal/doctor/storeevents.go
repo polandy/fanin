@@ -28,7 +28,11 @@ func (d *doctor) storeEvents(st *store.Store, path string) Result {
 	if err != nil {
 		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
 	}
-	parts := []string{"db " + humanBytes(size), "last hour:"}
+	mode, err := st.AutoVacuum(context.Background())
+	if err != nil {
+		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
+	}
+	parts := []string{"db " + humanBytes(size), autoVacuumLabel(mode), "last hour:"}
 	if len(rates) == 0 {
 		parts = append(parts, "no events")
 	}
@@ -66,4 +70,15 @@ func humanBytes(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGT"[exp])
+}
+
+// autoVacuumLabel names the auto_vacuum mode; mode 0 says how to get the pages back.
+func autoVacuumLabel(mode int) string {
+	switch mode {
+	case store.AutoVacuumIncremental:
+		return "auto_vacuum incremental"
+	case store.AutoVacuumNone:
+		return "auto_vacuum none (stop fanind and run VACUUM once, see docs/user/operation.md)"
+	}
+	return fmt.Sprintf("auto_vacuum mode %d", mode)
 }

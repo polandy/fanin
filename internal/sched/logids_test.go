@@ -14,7 +14,7 @@ import (
 var idKeys = []string{"project=", "task_id=", "run_id="}
 
 // notTaskBound are scheduler lines about the loop itself.
-var notTaskBound = []string{"sched: step failed, retrying", telemetryPruned, telemetryRetentionFailed, reconcileDeferredRan}
+var notTaskBound = []string{"sched: step failed, retrying", telemetryPruned, telemetryRetentionFailed, storageMaintained, walCheckpointBusy, storageMaintenanceFailed, reconcileDeferredRan}
 
 func requireIDs(t *testing.T, logs string) {
 	t.Helper()
