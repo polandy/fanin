@@ -31,7 +31,7 @@
 **SF-5**
 - `UpdateStats` re-derives every task with an event after the watermark `last_seq`, and every task whose ledger rows
   changed since (marked in `stats_dirty`, as worker tokens are booked without an event), and moves the watermark to the
-  last event read, in one transaction; it rebuilds instead (SF-6) when the stored `facts_version` differs from
+  last event read, in one write transaction (derived beforehand on a read snapshot, SF-35); it rebuilds instead (SF-6) when the stored `facts_version` differs from
   `stats.FactsVersion`: the facts and the watermark commit together or not at all. A run that
   stopped between an event and the watermark derives the same rows again. An unreadable event is an error and
   leaves facts and watermark as they were.
@@ -51,7 +51,7 @@
 
 **SF-8**
 - fanind updates the facts when an event is committed, not on a timer: it runs `UpdateStats` at start and
-  after each committed transition.
+  after committed transitions (at most once per interval, SF-36).
 - Source: —. Test: `cmd/fanind/stats_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-9**
@@ -228,3 +228,18 @@
   `slot_occupancy` (mean slots held, `by=project` or `class`) and `peak_workers` (`by=host`). A metric without a sample
   is null, not 0; the project filter narrows all but `peak_workers`.
 - Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES (#620).
+
+**SF-35**
+- `UpdateStats` and `RebuildStats` derive on a query-only connection in one read snapshot and take the write
+  connection only for one short transaction that writes the derived rows: a scheduler transition commits while a
+  derivation is in progress. Events and ledger bookings committed during the derivation are derived by the next
+  update. A write that finds the watermark moved since the snapshot (a concurrent rebuild) writes nothing and is
+  `ErrStatsMoved`; a failed write leaves facts and watermark as they were and the store usable. Each update reports
+  its derive time, connection wait and write time.
+- Source: —. Test: `internal/store/stats_writer_test.go`. Mark: CHANGES (fanin-686).
+
+**SF-36**
+- fanind runs at most one stats update per `statsMinInterval`: commits within it share one update, which includes
+  all of them; it logs the update's times at debug and warns when the wait for the write connection plus the write
+  exceed `statsSlowWrite`.
+- Source: —. Test: `cmd/fanind/stats_test.go`. Mark: CHANGES (fanin-686).
