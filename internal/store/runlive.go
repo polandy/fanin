@@ -7,13 +7,13 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// requireNoLiveRun refuses run while another live run holds its slot (slot 0 is no slot).
-func (t *Tx) requireNoLiveRun(ctx context.Context, run model.Run) error {
+// requireNoLiveRun refuses run while another live run of its project holds its slot (slot 0 is no slot).
+func (t *Tx) requireNoLiveRun(ctx context.Context, project string, run model.Run) error {
 	if run.Slot < 1 {
 		return nil
 	}
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE slot = ? AND id != ?`, run.Slot,
-		string(run.ID))
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE slot = ? AND id != ? AND task_id IN
+		(SELECT id FROM tasks WHERE project = ?)`, run.Slot, string(run.ID), project)
 	if err != nil {
 		return fmt.Errorf("store: read the runs of slot %d before run %q: %w", run.Slot, run.ID, err)
 	}
