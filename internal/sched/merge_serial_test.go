@@ -389,7 +389,7 @@ func TestMerge(t *testing.T) {
 		}
 		want := []runtime.Cmd{{Argv: []string{hook.Shell, hook.ShellFlag, hookCmd}, Dir: stateDir, Timeout: hookLimit,
 			Env: []string{hook.EnvProject + "=" + projAlpha, hook.EnvPR + "=42", hook.EnvMergeSHA + "=" + headFirst,
-				hook.EnvHookRunID + "=a1-abc123", hook.EnvHookAttempt + "=1"}}}
+				hook.EnvHookRunID + "=a1-abc123", hook.EnvTaskID + "=a1", hook.EnvHookAttempt + "=1"}}}
 		if diff := cmp.Diff(want, r.hr.calls()); diff != "" {
 			t.Errorf("hook runs (-want +got):\n%s", diff)
 		}
