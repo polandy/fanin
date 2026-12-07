@@ -163,3 +163,13 @@
   the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
   and rows per task and hour (zero today); a failure names what it wrote beyond the list.
 - Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-29**
+- A run's pane tail is kept whole only while the run lives. A transition into a terminal state replaces the tail by
+  its last `model.RunTailLines` (40, the handover's `HandoverTailLines`) non-blank lines in the same transaction; a
+  failing trim rolls the state change back. A handover read before the transition still carries its lines. A late
+  `SetRunTail` of an ended run is trimmed too. `CreateRun` caps the hint at `model.RunHintCap` (8 KiB). Migration
+  0063 trims, once after the upgrade and in batches of `tailTrimBatch` runs, the tails of runs that ended over a day
+  ago and leaves live and recent runs whole. The task read sets `tail_truncated` for an ended run at the line limit.
+- Source: owner task fanin-740 (2026-12-08). Test: `internal/store/runtail_test.go`,
+  `internal/sched/handover_attrs_test.go`, `internal/api/task_read_test.go`. Mark: CHANGES (new).
