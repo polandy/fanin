@@ -8,7 +8,7 @@ import (
 )
 
 // keepWorkAttrs marks a stuck question's task_state with resume when there is work to keep: keep is set, or the
-// task has an open PR (AW-48).
+// task has an open PR (AW-49).
 func (s *Scheduler) keepWorkAttrs(ctx context.Context, id model.TaskID, keep bool) (model.Attrs, error) {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {

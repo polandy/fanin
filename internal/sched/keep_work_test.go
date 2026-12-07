@@ -17,7 +17,7 @@ func recommended(t *testing.T, q model.OwnerQuestion) string {
 }
 
 func TestNoStatusRecommendation(t *testing.T) {
-	t.Run("AW-48_unsent_input_in_the_pane_recommends_resume", func(t *testing.T) {
+	t.Run("AW-49_unsent_input_in_the_pane_recommends_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
@@ -32,7 +32,7 @@ func TestNoStatusRecommendation(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-48_a_task_with_an_open_pr_recommends_resume", func(t *testing.T) {
+	t.Run("AW-49_a_task_with_an_open_pr_recommends_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
@@ -46,7 +46,7 @@ func TestNoStatusRecommendation(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-48_unpushed_commits_recommend_resume", func(t *testing.T) {
+	t.Run("AW-49_unpushed_commits_recommend_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.up.commits = []string{"9f8e7d keep this work"}
@@ -64,7 +64,7 @@ func TestNoStatusRecommendation(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-48_nothing_to_keep_recommends_cancel", func(t *testing.T) {
+	t.Run("AW-49_nothing_to_keep_recommends_cancel", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()

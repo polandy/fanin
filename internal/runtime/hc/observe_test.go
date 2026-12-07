@@ -28,6 +28,9 @@ func screen(body, input, foot string) string {
 
 var idleScreen = screen(reply, "", footer)
 
+// leftPaste is claude's placeholder for a paste left in the input box.
+const leftPaste = "[Pasted text #1 +3 lines]"
+
 // watch is one Observe under test.
 type watch struct {
 	f        *fixture

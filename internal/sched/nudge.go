@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/runtime/screen"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -136,7 +135,7 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	return nil
 }
 
-// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-48).
+// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).
 func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
 	commits []string, scanErr error) error {
 	w := s.watched[h.RunID]
@@ -162,7 +161,7 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	cause, unsent := NoStatus, screen.UnsentInput(ev.Tail)
+	cause, unsent := NoStatus, unsentIn(ev)
 	if unsent {
 		cause = MessageNotSubmitted
 	}

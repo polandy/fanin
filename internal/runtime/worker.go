@@ -162,6 +162,8 @@ type RunEvent struct {
 	Tail      string
 	// BGFooter is set on RunEventIdle when a live background footer outlasted the adapter's hold (SCENARIOS AW-11).
 	BGFooter bool
+	// Unsent is set on RunEventIdle and RunEventStalled while fanin's text sits unsent in the input box (AW-48).
+	Unsent bool
 	// Err is set on RunEventUnreachable; it wraps ErrUnreachable, or ErrPromptRefused for a failed Enter.
 	Err error
 }

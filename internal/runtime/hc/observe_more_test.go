@@ -88,7 +88,7 @@ func TestObserveBackground(t *testing.T) {
 	})
 	t.Run("AW-8_unsent_input_gets_enter_within_the_grace", func(t *testing.T) {
 		f := newFixture(t)
-		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(reply, "please continue", footer)})
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(reply, leftPaste, footer)})
 		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", root("idle")))
@@ -102,7 +102,7 @@ func TestObserveBackground(t *testing.T) {
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
-		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(reply, "please continue", footer)})
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(reply, prompt, footer)})
 		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
 		w := f.observe(t)
 		w.pass(t, cfg.SubmitGrace+beat)
@@ -118,7 +118,7 @@ func TestObserveBackground(t *testing.T) {
 	})
 	t.Run("AW-8_input_still_unsent_after_the_limit_is_one_unsent_input_stall", func(t *testing.T) {
 		f := newFixture(t)
-		unsent := screen(reply, "please continue", footer)
+		unsent := screen(reply, leftPaste, footer)
 		for range cfg.UnsentEnters {
 			f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: unsent})
 			f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterIdle})
@@ -127,7 +127,8 @@ func TestObserveBackground(t *testing.T) {
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", root("done")))
 		w.pass(t, time.Duration(cfg.UnsentEnters)*beat)
-		if ev := w.expect(t, runtime.RunEventStalled)[0]; ev.Reason != runtime.StallUnsentInput || ev.LastWords != reply {
+		if ev := w.expect(t, runtime.RunEventStalled)[0]; ev.Reason != runtime.StallUnsentInput || ev.LastWords != reply ||
+			!ev.Unsent {
 			t.Errorf("stalled = %+v, want reason %q with last words %q", ev, runtime.StallUnsentInput, reply)
 		}
 		w.pass(t, cfg.SubmitGrace)
@@ -135,6 +136,37 @@ func TestObserveBackground(t *testing.T) {
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.expect(t, runtime.RunEventDialog)
 		f.runner.Done()
+	})
+	t.Run("AW-48_a_paste_in_a_titled_box_gets_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: titledBox(leftPaste)})
+		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", root("idle")))
+		w.status("working")
+		w.expect(t, runtime.RunEventWorking)
+		f.runner.Done()
+	})
+	t.Run("AW-48_a_grey_suggestion_after_a_prompt_gets_no_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: titledBox("yes, write them now")})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", root("done")))
+		w.expect(t, runtime.RunEventIdle)
+		if err := f.rt.Prompt(t.Context(), want, prompt); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		w.pass(t, beat)
+		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
+		w.expect(t, runtime.RunEventDialog)
+		f.runner.Done()
+		if n := countCalls(f, enterArgv); n != 0 {
+			t.Errorf("Enters = %d, want none on a suggestion", n)
+		}
 	})
 	t.Run("AW-8_empty_input_gets_no_enter", func(t *testing.T) {
 		f := newFixture(t)
