@@ -54,18 +54,18 @@ func TestAC6SnapshotDoneWindow(t *testing.T) {
 		finishTask(t, e, "old1")
 		finishTask(t, e, "old2")
 		e.clk.Advance(DefaultDoneSince + time.Hour)
-		finishTask(t, e, "fresh")
+		finishTask(t, e, "ac6-new")
 		snap := snapshot(t, e)
 		if snap.DoneOmitted != 2 {
 			t.Errorf("done_omitted = %d, want 2: the two tasks done before the window", snap.DoneOmitted)
 		}
-		if len(snap.MergedToday) != 1 || snap.MergedToday[0].ID != "fresh" {
-			t.Errorf("merged_today = %+v, want only fresh", snap.MergedToday)
+		if len(snap.MergedToday) != 1 || snap.MergedToday[0].ID != "ac6-new" {
+			t.Errorf("merged_today = %+v, want only ac6-new", snap.MergedToday)
 		}
 	})
 	t.Run("AC-6_done_since_widens_the_window", func(t *testing.T) {
 		e := newEnv(t)
-		finishTask(t, e, "old")
+		finishTask(t, e, "ac6-ancient")
 		e.clk.Advance(48 * time.Hour)
 		if snap, code := snapshotAt(t, e, "/api/v1/snapshot?done_since=72h"); code != http.StatusOK || snap.DoneOmitted != 0 {
 			t.Errorf("done_since=72h: status %d, done_omitted %d; want 200 and 0", code, snap.DoneOmitted)
@@ -76,7 +76,7 @@ func TestAC6SnapshotDoneWindow(t *testing.T) {
 	})
 	t.Run("AC-6_a_bad_done_since_is_a_400", func(t *testing.T) {
 		e := newEnv(t)
-		for _, v := range []string{"soon", "-1h", "0s"} {
+		for _, v := range []string{"ac6-bad", "-1h", "0s"} {
 			if resp := e.do(t, http.MethodGet, "/api/v1/snapshot?done_since="+v, ownerToken, nil); resp.StatusCode != http.StatusBadRequest {
 				t.Errorf("done_since=%s: status %d, want 400", v, resp.StatusCode)
 			}
@@ -84,13 +84,13 @@ func TestAC6SnapshotDoneWindow(t *testing.T) {
 	})
 	t.Run("AC-6_a_wait_on_a_task_done_before_the_window_is_met", func(t *testing.T) {
 		e := newEnv(t)
-		finishTask(t, e, "old")
+		finishTask(t, e, "ac6-ancient")
 		e.clk.Advance(DefaultDoneSince + time.Hour)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "next", Project: projAlpha, Title: "next", Shape: model.ShapePR, After: []model.TaskID{"old"}})
+			return tx.CreateTask(ctx, model.Task{ID: "ac6-waiter", Project: projAlpha, Title: "ac6-waiter", Shape: model.ShapePR, After: []model.TaskID{"ac6-ancient"}})
 		})
 		for _, tk := range snapshot(t, e).Tasks {
-			if tk.ID == "next" && tk.Waiting != nil {
+			if tk.ID == "ac6-waiter" && tk.Waiting != nil {
 				t.Errorf("next waits (%+v) on old, which is done: the window must not hide it", tk.Waiting)
 			}
 		}
