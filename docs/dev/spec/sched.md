@@ -1122,6 +1122,10 @@ the open tasks of scheduled projects and re-derives each task from the store and
   starts it again at once.
 - `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
+- `gating` with no armed gate timer that no case above resumes (a gate state without a phase, a standing go
+  without a timer): the gate is read now, on the task's last PR and its current head, never waiting again on a
+  stored `WaitEnds`; the line `sched: gate resumed` names the stored state found. Every gating task leaves resume
+  with an armed gate timer, a hold, a merge in progress, a go, or a gate turn started (SP-18).
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
   while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
   cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.
