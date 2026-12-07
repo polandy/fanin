@@ -207,8 +207,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: a task whose `allowed_paths` match a changed file of an active PR of the project (the `scope` glob rules) is
   ranked behind the others of its class; it still starts when nothing else of the class is ready. A fix lane task, a
   task that continues a PR (`pr` set) or holds the PR, and a task without `allowed_paths` are never ranked behind.
-  The changed files are read per active PR on the forge and cached per head; an unreadable answer ranks as before
-  and logs a warning.
+  The changed files come from the loop's cache, read per active PR off the loop (CH-41); a missing, stale or
+  unreadable entry ranks as before.
 - Source: owner addition 2026-12-06 (about 18 merge-conflict rounds per two days in the busiest project). Test:
   `internal/sched/overlap_test.go`. Mark: CHANGES.
 
@@ -325,3 +325,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   index come from one constant, so they cannot disagree.
 - Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
   `internal/sched/pileup_test.go`. Mark: CHANGES (new).
+
+**CH-41**
+- Given: a project with an active PR and ready tasks, while the forge answers slowly, not at all or with an error.
+- Then: the loop never reads a PR's head or changed files itself. The overlap rank (CH-25) reads only the loop's
+  cache; an active PR without a fresh entry (none yet, older than `OverlapFresh` (5 min), or a failed read) ranks
+  without its files, and its read is requested, not awaited: a background read posts the files back, at most once
+  per `OverlapRefresh` (1 min) per PR. A failed read leaves the entry without files and is logged once. The loop
+  keeps taking posts (reloads, results) while a read hangs; once the files arrived, the next fill defers an
+  overlapping task. A PR that is no longer active drops its entry.
+- Source: owner task fanin-692 (2026-12-07; a hung `gh pr view` blocked the loop for minutes and `fanin config
+  reload` with it). Test: `internal/sched/overlap_test.go`. Mark: CHANGES (new).

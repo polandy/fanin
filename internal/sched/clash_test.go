@@ -39,6 +39,7 @@ type clashPost struct {
 }
 
 func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([]string, error) {
+	offLoop("Clashes.AddedFiles")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.reads == nil {
@@ -49,11 +50,13 @@ func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([
 }
 
 func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
+	offLoop("Clashes.BaseFiles")
 	return f.base, nil
 }
 
 func (f *fakeClashes) PostClash(_ context.Context, _ config.Project, pr int, head string, state forge.StatusState,
 	desc string) error {
+	offLoop("Clashes.PostClash")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts = append(f.posts, clashPost{pr, head, state, desc})

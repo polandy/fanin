@@ -23,6 +23,7 @@ type fakeSkills struct {
 }
 
 func (f *fakeSkills) Provision(_ context.Context, worktree string, names ...string) error {
+	offLoop("Skills.Provision")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.got = append(f.got, worktree+" "+strings.Join(names, ","))
