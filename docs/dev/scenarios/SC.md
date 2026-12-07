@@ -73,3 +73,25 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   raises the scope question as in SC-5. The verify scope step tells the worker to report so.
 - Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/model/result_test.go`,
   `internal/report/report_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-10**
+- A widening that would leave `allowed_paths` over 20 entries (the owner's `Widen allowed_paths` answer,
+  `fanin task scope --add`, fanind's own widening) compacts the merged list first, deterministically: exact files of
+  one directory with a common basename prefix and extension become `dir/prefix*.ext` (`x.go` + `x_test.go` →
+  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`. A glob never reaches past one
+  directory level and never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
+  list still over the cap is refused.
+- Source: —. Test: `internal/scope/compact_test.go`, `internal/owner/scope_test.go`,
+  `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-11**
+- When no compaction brings `allowed_paths` plus the files under the cap, fanind raises no scope question with a
+  widen option that cannot succeed: it raises the stuck question, whose text states the overflow and asks to
+  replace `allowed_paths` with broader globs or split the task.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-12**
+- A successful `fanin task scope --add` whose result covers every `widen_paths` entry of an open scope question
+  closes it (answer `Widen allowed_paths`, answered by `fanin`) and resumes the task by itself; a question with a
+  path left uncovered stays open.
+- Source: —. Test: `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
