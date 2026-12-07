@@ -235,3 +235,10 @@ These scenarios cover how a hung loop is detected and killed.
   driver (RP-8), that no open task has one of these gaps unrepaired.
 - Source: spec sched.md "Open" (each case needed the owner). Test: `internal/sched/reconcile_driver_test.go`.
   Mark: NEW.
+
+**WD-26**
+- Given: the scheduler test harness, whose fakes of every adapter (forge, gate, runtime, worktrees, notifier,
+  picker, ...) check the goroutine they run on.
+- Then: an adapter call on the loop goroutine fails the test, unless it is one of the known inline calls listed in
+  `docs/dev/spec/sched.md` "Loop goroutine"; each of those is a follow-up to move off the loop.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/loopguard_test.go`. Mark: NEW.

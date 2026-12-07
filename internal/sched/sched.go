@@ -132,6 +132,8 @@ type Deps struct {
 	Skills Provisioner
 	// Milestones moves the open milestones on before each dispatch; nil runs none (SCENARIOS MS-5 to MS-8).
 	Milestones Milestones
+	// ReloadWait bounds how long Reconfigure waits for the loop to take a config; zero is ReloadWait (CR-11).
+	ReloadWait time.Duration
 }
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.
@@ -152,8 +154,8 @@ type Scheduler struct {
 	closing map[model.RunID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
-	// changed caches the changed files of each PR head (SCENARIOS CH-25).
-	changed map[changedKey][]string
+	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
+	changed map[prKey]prFiles
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
 	retryAt time.Time
@@ -239,7 +241,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[changedKey][]string{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
@@ -337,49 +339,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
 		case fn := <-s.done:
-			fn(ctx)
+			s.timed(ctx, phasePosted, func() { fn(ctx) })
 		}
 	}
-}
-
-// step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
-func (s *Scheduler) step(ctx context.Context) {
-	for p, until := range s.errHold {
-		if !s.d.Clock.Now().Before(until) {
-			delete(s.errHold, p)
-		}
-	}
-	if s.d.Clock.Now().Before(s.retryAt) {
-		return
-	}
-	s.retryAt = time.Time{}
-	err := s.readEvents(ctx)
-	if err == nil {
-		err = s.fireTimers(ctx)
-	}
-	s.retryObservers(ctx)
-	if err == nil && s.d.Milestones != nil {
-		err = s.d.Milestones.Advance(ctx)
-	}
-	if err == nil && !s.d.Drain.On() {
-		err = s.dispatch(ctx)
-	}
-	if err == nil {
-		err = s.watchStalls(ctx)
-	}
-	if err == nil {
-		err = s.payOwed(ctx)
-	}
-	if err == nil {
-		err = s.autoAnswerDue(ctx)
-	}
-	if err == nil {
-		err = s.reconcileAll(ctx)
-	}
-	if err != nil {
-		s.fail(ctx, err)
-	}
-	s.pruneTelemetry(ctx)
 }
 
 // fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.

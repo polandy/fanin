@@ -157,3 +157,9 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: the facts-derived counters and histograms read the same as before the restart, as they are computed from
   the store at scrape time. Retention that deletes old facts lowers them.
 - Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`. Mark: CHANGES (metrics M09).
+
+**OB-24**
+- Given: one phase of a scheduler loop step (events, timers, dispatch, reconciliation, a posted result, ...) that
+  takes `SlowStep` (5 s, on the injected clock) or longer.
+- Then: `sched: slow loop step` is logged at warn with `phase` and `took`; a faster phase logs nothing.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/step_test.go`. Mark: CHANGES (new).

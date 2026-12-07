@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
@@ -141,16 +142,31 @@ func (s *Scheduler) closeAllStale(ctx context.Context) {
 
 // post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
 func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
+	return s.postWithin(ctx, nil, fn) == postTaken
+}
+
+// The outcomes of postWithin.
+const (
+	postTaken = iota
+	postCancelled
+	postExpired
+)
+
+// postWithin is post that also gives up when expire fires first; a nil expire never does.
+func (s *Scheduler) postWithin(ctx context.Context, expire <-chan time.Time, fn func(context.Context)) int {
 	s.background.Add(1)
 	select {
 	case s.done <- func(ctx context.Context) {
 		defer s.background.Add(-1)
 		fn(ctx)
 	}:
-		return true
+		return postTaken
 	case <-ctx.Done():
 		s.background.Add(-1)
-		return false
+		return postCancelled
+	case <-expire:
+		s.background.Add(-1)
+		return postExpired
 	}
 }
 
