@@ -261,9 +261,13 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
 	var run model.Run
+	var superseded []model.Run
 	paused := false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if paused, err = tx.ConsumePause(ctx, p.Name); err != nil || paused {
+			return err
+		}
+		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
 		n, err := nextRunNumber(ctx, tx, task.ID)
@@ -291,8 +295,38 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
+	for _, old := range superseded {
+		if stop := s.spawning[old.ID]; stop != nil {
+			stop()
+		}
+		if old.Worker.Pane != "" {
+			s.closePane(ctx, p, old)
+		}
+	}
 	s.launch(ctx, p, task, run, spec)
 	return nil
+}
+
+// SupersededDetail is the run_state detail of a live run a newer run of its task replaces.
+const SupersededDetail = "superseded by a new run of the task"
+
+// endLiveRuns cancels every live run of task and returns them, so a task never has two live runs (SCENARIOS SP-31).
+func endLiveRuns(ctx context.Context, tx *store.Tx, task model.TaskID) ([]model.Run, error) {
+	runs, err := tx.Runs(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	var ended []model.Run
+	for _, r := range runs {
+		if r.State.Terminal() {
+			continue
+		}
+		if err := tx.SetRunState(ctx, r.ID, model.RunCanceled, SupersededDetail); err != nil {
+			return nil, err
+		}
+		ended = append(ended, r)
+	}
+	return ended, nil
 }
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends

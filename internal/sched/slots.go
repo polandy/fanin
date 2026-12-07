@@ -32,16 +32,22 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 		return l, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range tasks {
-		if t.State.Terminal() || t.State == model.TaskQueued {
+		if t.State.Terminal() {
 			continue
 		}
-		l.taken = append(l.taken, t.Title)
+		queued := t.State == model.TaskQueued
+		if !queued {
+			l.taken = append(l.taken, t.Title)
+		}
 		runs, err := s.d.Store.Runs(ctx, t.ID)
 		if err != nil {
 			return l, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
 		if n := len(runs); n > 0 && !runs[n-1].State.Terminal() {
 			l.used[runs[n-1].Slot] = true
+			if queued {
+				continue
+			}
 			if !slices.Contains(ownerWaits, t.State) {
 				l.busy++
 			}
