@@ -76,6 +76,13 @@ type fakeForge struct {
 	byNum map[int]forge.PR
 	// contents are the repo files File answers; a missing one is forge.ErrNotFound.
 	contents map[string]string
+	// scopes are the token scopes TokenScopes answers; the zero value is a token that reports none.
+	scopes forge.TokenScopeInfo
+}
+
+func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
+	offLoop("Forge.TokenScopes")
+	return f.scopes, nil
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
