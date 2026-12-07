@@ -23,6 +23,9 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
     `After(due.Sub(Now()))`: an `Advance` between the two reads moves the deadline, and the wake never fires.
   - An absence assertion needs a positive signal next to it ("X happened, and Y did not"). Prove the test can
     fail.
+  - A wait on a signal from a real daemon (integration tests) ends before the go test timeout, on a context
+    with its deadline from `t.Deadline()`, and fails with the daemon's log, its state and all goroutines
+    (`await` in `cmd/fanind/analysis_integration_test.go`). A hang must name its cause in the CI log.
 - **Failure paths are required** for safety-critical code: gate, merge, lock, hold, store, owner answers, and
   every external call. "Unreadable" must never turn into a verdict (SCENARIOS FP-6).
 

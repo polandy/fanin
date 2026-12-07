@@ -762,7 +762,12 @@ session is told its branch, base and open PR.
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
   fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
   have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
-  a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  a hung job fails instead of keeping the gate pending. A local GitHub project whose repo has `.github/workflows`
+  gets a `token-scope` row that fails when the token's `X-OAuth-Scopes` lack `workflow` (GitHub refuses to merge a
+  PR that changes a workflow file without it); refresh it with `gh auth refresh -s workflow`. A token that reports no
+  scopes is `skip`. At gate start the owner gets one note when a PR changes `.github/workflows/` and the token lacks
+  the scope. A merge refused for it asks the owner and recommends `mark done` after merging the PR yourself, never
+  `cancel`. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
 
