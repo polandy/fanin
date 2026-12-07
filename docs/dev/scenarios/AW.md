@@ -77,7 +77,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   works. While the text stays, it presses Enter, at most `UnsentEnters` (2) times per input, and after an Enter waits
   at most `SubmitGrace` (120 s) for "working" without sending `idle`. Text still unsent after the last Enter is one
   `stalled` event with reason `unsent-input` (run attr `unsent_input`) instead of `idle`, which takes the AW-10 stall
-  ladder. An empty box gets no Enter; text fanin did not send (the owner typing) is left alone.
+  ladder. An empty box gets no Enter; text fanin did not send (the owner typing, claude's grey suggestion) is left
+  alone. What counts as fanin's text is AW-48.
   A paste placeholder (`❯ [Pasted text #1 +42 lines]`) counts as unsent text even where the box frame is not
   readable. The ladder's hand-over of such a stall names the cause `message not submitted`, never `no status`, and
   rolls over to a fresh run while `runs < max_runs_per_task`; the owner is asked only after that.
@@ -397,6 +398,21 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the client retries with a doubling backoff (1 s up to 15 s) and succeeds once fanind answers; any other
   transport error is not retried.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-48**
+- Given: a fanin worker's real claude screen: the input box border carries the session title (`--name`), the input
+  line is `❯` plus a no-break space, and fanin's nudge sits in the box collapsed (`[Pasted text #2 +15 lines]`) or
+  inline, wrapped over several lines; or the box shows claude's grey suggestion.
+- Then: fanin's text is recognised as unsent: a paste placeholder always, inline text when it starts the text fanin
+  last pasted into that terminal, white space and hc's `<hc from=…>` envelope ignored. A suggestion or other text
+  is not. The confirm step (HC-22, SP-30) and the observers (AW-8) press Enter on it; the stuck-run check (AW-44)
+  submits it instead of blocking. After a fanind restart, when the sent text is unknown, only a placeholder counts.
+  A worker that is still blocked, as `message not submitted` or `no status`, records `resume` on its `task_state`, so
+  the owner question recommends resume, never cancel.
+- Source: fanin-706 (fanin-344 run 1 blocked `no status` with its nudge unsent; measured: one Enter submits the paste,
+  the check never saw it). Test: `internal/runtime/screen/unsent_test.go`, `internal/runtime/hc/input_test.go`,
+  `internal/runtime/hc/observe_more_test.go`, `internal/runtime/herdr/submit_test.go`, `internal/sched/unsent_test.go`.
+  Mark: NEW.
 
 **AW-47**
 - Given: the daemon stays unreachable for the whole retry budget (2 minutes of waits).
