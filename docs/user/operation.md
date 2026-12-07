@@ -71,6 +71,7 @@ fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is 
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
@@ -831,6 +832,17 @@ How often the owner follows the arbiter (duty 10: switching it from `recommend` 
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
 arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
+Whether stacking a dependant on its parent's branch would pay shows in the overlap windows of the after-edges:
+`fanin stats after-windows [--project p] [--since 14d]` (or `GET /api/v1/stats/after-windows`, `project` and `since`
+as whole days or hours, default 14d). It is read from the event log and the tasks' `after` lists; nothing is stored.
+For every edge whose parent merged after the child existed, it prints the seconds from the parent's first green gate
+verdict to its merge (the window), whether the parent's head changed after that verdict (a new run, a red verdict or a
+new review), and whether the project had another ready task or a free PR lane in the window (a PR lane is free while
+fewer tasks than `max_active_prs` run or gate). Per project it sums the gross window, the part not covered by other
+ready work, and both again over the parents whose head did not change. A parent merged outside fanin, or merged
+with no green verdict, is listed without a window and left out of the sums; a multi-parent child has one row per
+parent. Events older than 30 days before `--since` are not read, and pruned events leave their edges out. An event
+row fanind cannot read fails the report; it never counts as zero.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
