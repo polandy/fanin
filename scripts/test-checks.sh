@@ -160,9 +160,9 @@ expect pass "skills intake accepts a vendored original at a full sha with a lice
 expect fail "skills intake rejects a vendored original without a licence" tpcheck "$tmp/tp-nolic"
 expect fail "skills intake rejects a vendored original under a short sha" tpcheck "$tmp/tp-short"
 # check-gen (AC-7): the committed client follows the spec; a spec edit without make gen fails.
-expect pass "gen-check passes on the repo tree" scripts/check-gen.sh
+expect pass "AC-7 gen-check passes on the repo tree" scripts/check-gen.sh
 sed 's|^  /api/v1/health:|  /api/v1/gen-probe:\n    get:\n      operationId: getGenProbe\n      x-fanin-auth: public\n      responses:\n        "200": {description: ok}\n&|' docs/dev/openapi.yaml > "$tmp/spec-edited.yaml"
-expect fail "gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
+expect fail "AC-7 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
 # check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
 root=$PWD
 api="$tmp/api"

@@ -136,7 +136,7 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"WhoAmI", wire.WhoAmI{}, gen.WhoAmI{}},
 		{"Worker", wire.Worker{}, gen.Worker{}},
 	} {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run("AC-6 "+c.name, func(t *testing.T) {
 			agree(t, c.name, reflect.TypeOf(c.wire), reflect.TypeOf(c.gen))
 		})
 	}
