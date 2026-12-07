@@ -17,6 +17,7 @@
       "state": "running",
       "owner_task": false,
       "priority": "normal",
+      "rank": 1024,
       "after": [
         "t0"
       ],
@@ -35,6 +36,7 @@
       "state": "queued",
       "owner_task": false,
       "priority": "normal",
+      "rank": 1024,
       "after": [],
       "model": "",
       "revision": 1,
@@ -61,6 +63,7 @@
       "state": "queued",
       "owner_task": false,
       "priority": "normal",
+      "rank": 1024,
       "after": [],
       "model": "",
       "worker": "mystery",
@@ -255,6 +258,7 @@
         "count": 0,
         "newest": []
       },
+      "queue": [],
       "backlog": []
     },
     {
@@ -284,6 +288,7 @@
         "count": 0,
         "newest": []
       },
+      "queue": [],
       "backlog": []
     },
     {
@@ -312,6 +317,15 @@
         "count": 0,
         "newest": []
       },
+      "queue": [
+        {
+          "id": "t2",
+          "title": "second",
+          "priority": "normal",
+          "position": 1,
+          "rank": 1024
+        }
+      ],
       "backlog": []
     },
     {
@@ -339,6 +353,15 @@
         "count": 0,
         "newest": []
       },
+      "queue": [
+        {
+          "id": "t3",
+          "title": "of a deleted project",
+          "priority": "normal",
+          "position": 1,
+          "rank": 1024
+        }
+      ],
       "backlog": []
     }
   ],

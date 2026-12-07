@@ -11,8 +11,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// queue adds the queued tasks q1, q2, q3 of alpha and the task o1 of another project.
-func (e *env) queue(t *testing.T) {
+// queueTasks adds the queued tasks q1, q2, q3 of alpha and the task o1 of another project.
+func (e *env) queueTasks(t *testing.T) {
 	t.Helper()
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		for _, id := range []model.TaskID{"q1", "q2", "q3"} {
@@ -29,7 +29,7 @@ func (e *env) queue(t *testing.T) {
 func TestMoveTask(t *testing.T) {
 	t.Run("OA-54_a_queued_task_moves_and_logs_task_moved", func(t *testing.T) {
 		e := newEnv(t)
-		e.queue(t)
+		e.queueTasks(t)
 		if err := e.svc.MoveTask(context.Background(), "q3", model.PlaceBefore, "q1"); err != nil {
 			t.Fatal(err)
 		}
@@ -43,7 +43,7 @@ func TestMoveTask(t *testing.T) {
 
 	t.Run("OA-54_a_paused_task_moves_to_the_top", func(t *testing.T) {
 		e := newEnv(t)
-		e.queue(t)
+		e.queueTasks(t)
 		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "q2", model.TaskPaused, "")
 		}); err != nil {
@@ -68,8 +68,8 @@ func TestMoveTask(t *testing.T) {
 		{"OA-54_a_reference_that_is_not_queued_is_refused", "q1", model.PlaceBefore, taskID, ErrNotMovable},
 		{"OA-54_a_task_of_another_project_is_refused", "o1", model.PlaceBefore, "q1", ErrCrossProject},
 		{"OA-54_a_reference_of_another_project_is_refused", "q1", model.PlaceAfter, "o1", ErrCrossProject},
-		{"OA-54_an_unknown_task_is_not_found", "nope", model.PlaceTop, "", store.ErrNotFound},
-		{"OA-54_an_unknown_reference_is_not_found", "q1", model.PlaceBefore, "nope", store.ErrNotFound},
+		{"OA-54_an_unknown_task_is_not_found", unknown, model.PlaceTop, "", store.ErrNotFound},
+		{"OA-54_an_unknown_reference_is_not_found", "q1", model.PlaceBefore, unknown, store.ErrNotFound},
 		{"OA-54_an_unknown_placement_is_refused", "q1", "sideways", "", ErrInvalidPlacement},
 		{"OA-54_before_needs_a_reference", "q1", model.PlaceBefore, "", ErrInvalidPlacement},
 		{"OA-54_top_takes_no_reference", "q1", model.PlaceTop, "q2", ErrInvalidPlacement},
@@ -77,7 +77,7 @@ func TestMoveTask(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
-			e.queue(t)
+			e.queueTasks(t)
 			before := map[model.TaskID]int64{}
 			for _, id := range []model.TaskID{"q1", "q2", "q3", "o1"} {
 				before[id] = e.task(t, id).Rank

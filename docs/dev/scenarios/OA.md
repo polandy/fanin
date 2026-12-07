@@ -481,3 +481,15 @@ These scenarios cover how owner answers reach workers and what the owner session
   another open question as a side effect. With exactly one open question the answer needs no ID, as before.
 - Source: owner, a Deny for a permission prompt landed as "Changes needed" on a mockup approval. Test:
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
+
+**OA-54**
+- Given: queued or paused tasks of one project.
+- Then: `fanin task move <task> --before <t2> | --after <t2> | --top | --bottom` (CLI, `POST /api/v1/tasks/{id}/move`,
+  owner token needed) sets the task's rank to the midpoint between its new neighbours among the project's queued and
+  paused tasks, and logs `task_moved` (detail `moved by the owner: before t2`). When no gap is left, the project's
+  ranks are renumbered `RankGap` apart in one store transaction; a write error mid-renumber leaves the old order
+  intact. An unknown task or reference is 404, a task or reference that is not queued or paused and a move across
+  projects are 409, a missing or unknown placement and a move relative to itself are 400, a missing token is 401.
+  Dependencies (`--after`) are not touched.
+- Source: owner task fanin-402 (2026-12-07). Test: `internal/owner/move_test.go`, `internal/store/rank_test.go`,
+  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).

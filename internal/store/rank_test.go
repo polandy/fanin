@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -33,7 +34,7 @@ func queueIDs(t *testing.T, s *Store) []model.TaskID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	slices.SortFunc(tasks, func(a, b model.Task) int { return model.CompareRank(a, b) })
+	slices.SortFunc(tasks, model.CompareRank)
 	ids := make([]model.TaskID, len(tasks))
 	for i, tk := range tasks {
 		ids[i] = tk.ID
@@ -68,7 +69,7 @@ func TestTaskRank(t *testing.T) {
 		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			o := task("o1")
-			o.Project = "other"
+			o.Project = otherProject
 			return tx.CreateTask(ctx, o)
 		})
 		if got := rankOf(t, s, "o1"); got != model.RankGap {
@@ -101,9 +102,7 @@ func TestTaskRank(t *testing.T) {
 		}
 		for _, id := range []string{"t2", "t1", "t3"} {
 			clk.Advance(1)
-			if err := old.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task(id)) }); err != nil {
-				t.Fatal(err)
-			}
+			insertPreRankTask(t, old, id, project, "", false, clk.Now())
 		}
 		if err := old.Close(); err != nil {
 			t.Fatal(err)
@@ -170,9 +169,9 @@ func TestMoveTask(t *testing.T) {
 		for _, id := range []model.TaskID{"t1", "t4", "t2", "t3"} {
 			ranks[id] = rankOf(t, s, id)
 		}
-		if ranks["t1"] != model.RankGap || ranks["t4"] != 2*model.RankGap || ranks["t2"] != 3*model.RankGap ||
-			ranks["t3"] != 4*model.RankGap {
-			t.Errorf("ranks = %v, want gap spacing in the new order", ranks)
+		if ranks["t1"] != model.RankGap || ranks["t2"] != 2*model.RankGap || ranks["t3"] != 3*model.RankGap ||
+			ranks["t4"] != model.RankGap+model.RankGap/2 {
+			t.Errorf("ranks = %v, want gap spacing and t4 at the midpoint below t2", ranks)
 		}
 	})
 
@@ -235,3 +234,17 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 }
+
+// insertPreRankTask writes a queued task into a store migrated below rankMigration, which CreateTask cannot do.
+func insertPreRankTask(t *testing.T, s *Store, id, project, prompt string, ownerTask bool, at time.Time) {
+	t.Helper()
+	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO tasks (id, project, title, prompt, shape, state,
+		owner_task, after_ids, owner_model, project_model, picked_model, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, '[]', '', '', '', ?, ?)`, id, project, "title "+id,
+		prompt, string(model.ShapePR), string(model.TaskQueued), boolToDB(ownerTask), toDB(at), toDB(at)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// otherProject is a project other than the one under test.
+const otherProject = "other"

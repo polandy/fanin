@@ -30,7 +30,7 @@ func TestMoveTaskRoute(t *testing.T) {
 	t.Run("OA-54_move_after_reorders_the_queue_and_logs_task_moved", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2", "t3")
-		ack, err := e.c.MoveTask(ctx, "t2", string(model.PlaceAfter), "t3")
+		ack, err := e.c.MoveInQueue(ctx, "t2", string(model.PlaceAfter), "t3")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestMoveTaskRoute(t *testing.T) {
 			} else {
 				queuedTasks(t, e, projAlpha, "t3")
 			}
-			_, err := e.c.MoveTask(ctx, tc.id, tc.place, tc.ref)
+			_, err := e.c.MoveInQueue(ctx, tc.id, tc.place, tc.ref)
 			wantAPIError(t, err, tc.status, tc.code)
 			if evs := e.events(t, model.EventTaskMoved); len(evs) != 0 {
 				t.Errorf("task_moved events %+v, want none", evs)
@@ -78,7 +78,7 @@ func TestMoveTaskRoute(t *testing.T) {
 	t.Run("OA-54_move_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2")
-		_, err := client.New(e.url, "", nil).MoveTask(ctx, "t2", "top", "")
+		_, err := client.New(e.url, "", nil).MoveInQueue(ctx, "t2", "top", "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 	t.Run("OA-54_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
@@ -122,10 +122,10 @@ func TestSnapshotQueue(t *testing.T) {
 		}
 		want := []wire.QueueTask{
 			{ID: "q2", Priority: "high", Position: 1},
-			{ID: "q1", Priority: "normal", Position: 2},
-			{ID: "q4", Priority: "normal", Position: 3, Reason: "waits on q1"},
-			{ID: "q5", Priority: "normal", Position: 4},
-			{ID: "q6", Priority: "normal", Position: 5},
+			{ID: "q1", Priority: string(model.PriorityNormal), Position: 2},
+			{ID: "q4", Priority: string(model.PriorityNormal), Position: 3, Reason: "waits on q1"},
+			{ID: "q5", Priority: string(model.PriorityNormal), Position: 4},
+			{ID: "q6", Priority: string(model.PriorityNormal), Position: 5},
 		}
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("queue (-want +got):\n%s", d)

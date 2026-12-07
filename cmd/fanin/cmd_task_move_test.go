@@ -35,7 +35,7 @@ func TestTaskMoveCommand(t *testing.T) {
 	t.Run("OA-54_before_moves_the_task_below_the_reference", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		queue(t, st)
-		code, out, errOut := ownerRun(t, url, argTask, "move", "a3", "--before", "a2")
+		code, out, errOut := ownerRun(t, url, argTask, taskMove, "a3", "--before", "a2")
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a3: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
@@ -43,15 +43,15 @@ func TestTaskMoveCommand(t *testing.T) {
 			t.Errorf("a3 rank %d, want below a2's %d", a3, a2)
 		}
 	})
-	for _, flag := range []string{"--top", "--bottom"} {
+	for _, flag := range []string{flagTop, flagBottom} {
 		t.Run("OA-54_"+strings.TrimPrefix(flag, "--")+"_moves_the_task_to_the_end_of_the_queue", func(t *testing.T) {
 			st, _, url := startOwnerDaemon(t)
 			queue(t, st)
-			if code, _, errOut := ownerRun(t, url, argTask, "move", "a2", flag); code != cli.ExitOK {
+			if code, _, errOut := ownerRun(t, url, argTask, taskMove, "a2", flag); code != cli.ExitOK {
 				t.Fatalf("exit %d, stderr %q", code, errOut)
 			}
 			a2, a3 := rank(t, st, "a2"), rank(t, st, "a3")
-			if (flag == "--top") != (a2 < a3) {
+			if (flag == flagTop) != (a2 < a3) {
 				t.Errorf("a2 rank %d, a3 rank %d after %s", a2, a3, flag)
 			}
 		})
@@ -60,7 +60,7 @@ func TestTaskMoveCommand(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		queue(t, st)
 		before := rank(t, st, "a1")
-		if code, _, errOut := ownerRun(t, url, argTask, "move", "a1", "--top"); code != cli.ExitError ||
+		if code, _, errOut := ownerRun(t, url, argTask, taskMove, "a1", flagTop); code != cli.ExitError ||
 			!strings.Contains(errOut, "a1") {
 			t.Errorf("exit %d, stderr %q; want 1 naming the task", code, errOut)
 		}
@@ -69,12 +69,18 @@ func TestTaskMoveCommand(t *testing.T) {
 		}
 	})
 	t.Run("OA-54_usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{argTask, "move"}, {argTask, "move", "a2"},
-			{argTask, "move", "a2", "--top", "--bottom"}, {argTask, "move", "a2", "--before", "a3", "--top"},
-			{argTask, "move", "a2", "--before"}, {argTask, "move", "a2", "--top", "x"}} {
+		for _, args := range [][]string{{argTask, taskMove}, {argTask, taskMove, "a2"},
+			{argTask, taskMove, "a2", flagTop, flagBottom}, {argTask, taskMove, "a2", "--before", "a3", flagTop},
+			{argTask, taskMove, "a2", "--before"}, {argTask, taskMove, "a2", flagTop, "x"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
 			}
 		}
 	})
 }
+
+// The placement flags of task move.
+const (
+	flagTop    = "--top"
+	flagBottom = "--bottom"
+)
