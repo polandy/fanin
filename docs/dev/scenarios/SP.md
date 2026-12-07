@@ -132,7 +132,9 @@ These scenarios cover starting a worker and handing it its prompt.
   a review capped before the restart goes to the owner on the same failure as without it; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
   off by the stop keeps its hold (MG-5) and fails the task's hook. A result reported while fanind was down, or
   whose handling a stop cut off, is taken on the start; so is a first gate read cut off before its phase was
-  stored. Every scenario chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
+  stored. Every gating task leaves a restart with an armed gate timer, a hold, a merge in progress, a go or a
+  gate turn started: a stored gate state without a phase or a timer is read again at once. Every scenario
+  chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
