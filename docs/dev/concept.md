@@ -86,6 +86,8 @@ fanin does not run merges itself. It combines existing building blocks and stays
 - Why: the merge path is the most delicate part of the bash orchestrator. On the forge it becomes configuration
   that the forge enforces for humans and agents alike.
 - The forge interface, the resolver and the GitHub and Gitea clients: [`spec/forge.md`](spec/forge.md).
+- Bot PRs (Dependabot, Renovate) take this path through input modules: the module sets the forge's auto-merge and
+  fanind only observes ([ADR-0011](adr/0011-input-modules.md), [`spec/modules.md`](spec/modules.md)).
 
 ### D5. The review is a required check
 

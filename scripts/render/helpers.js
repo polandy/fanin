@@ -25,7 +25,7 @@ const STATS_MEASURES = [
   ['tokens', 'tokens'], ['real_questions', 'count'], ['ci_red_ratio', 'ratio'], ['slot_utilisation', 'ratio'],
   ['return_slot_wait_p50', 'seconds'], ['return_slot_wait_p85', 'seconds'], ['pr_open_time_p50', 'seconds'],
   ['pr_open_time_p85', 'seconds'], ['queued_wait', 'seconds'], ['conflict_nudges_per_merge', 'count'],
-  ['slot_occupancy', 'slots'], ['peak_workers', 'count'],
+  ['slot_occupancy', 'slots'], ['peak_workers', 'count'], ['owner_interventions', 'count'],
 ];
 
 // statsSummary is a /stats/summary answer (internal/api/wire StatsSummary); values maps a measure to its value or to
@@ -155,6 +155,7 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  markers: () => ({ markers: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {

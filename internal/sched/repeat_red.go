@@ -37,7 +37,8 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 	key := strings.Join(res.Failed, ", ")
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	if again {
-		return true, true, s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, RepeatRedAsk, key))
+		return true, true, s.askRepeatedRed(ctx, p, run, pr, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, RepeatRedAsk,
+			key), false)
 	}
 	if s.d.BaseCI == nil {
 		return true, true, s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: cannot compare %s with %s: no base CI",
@@ -106,7 +107,7 @@ func (s *Scheduler) redHistory(ctx context.Context, run model.Run, res gate.Resu
 // parkOnFix pauses the task until fix merges: it waits on the suspect key of the fix task like a suspect test.
 func (s *Scheduler) parkOnFix(ctx context.Context, p config.Project, run model.Run, key string, fix model.TaskID,
 	detail string) error {
-	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
+	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
 			RunID: run.ID, FixTask: fix}); err != nil {
 			return "", err

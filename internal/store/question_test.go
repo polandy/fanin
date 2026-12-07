@@ -16,7 +16,7 @@ import (
 func question(task model.TaskID) model.OwnerQuestion {
 	return model.OwnerQuestion{
 		TaskID: task, RunID: "r1", Question: "proj-a: ship the cache now or after the audit?",
-		Options:     []model.Option{{Label: "now", Description: "ships today"}, {Label: "later"}},
+		Options:     []model.Option{{Label: nowLabel, Description: "ships today"}, {Label: laterLabel}},
 		Recommended: 0,
 	}
 }
@@ -44,13 +44,13 @@ func TestOwnerQuestions(t *testing.T) {
 
 	clk.Advance(time.Minute)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, id, "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
 	})
 	got, err := s.Question(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want.Answer, want.AnsweredAt, want.AnsweredBy = "now", t0.Add(time.Minute), model.AnsweredByOwner
+	want.Answer, want.AnsweredAt, want.AnsweredBy = nowLabel, t0.Add(time.Minute), model.AnsweredByOwner
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("answered question (-want +got):\n%s", d)
 	}
@@ -72,7 +72,7 @@ func TestOwnerQuestionFailures(t *testing.T) {
 		if _, err := tx.AskQuestion(ctx, answered); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, "q1", laterLabel, model.AnsweredByOwner)
 	})
 	invalid := question("t1")
 	invalid.Options = invalid.Options[:1]
@@ -92,7 +92,7 @@ func TestOwnerQuestionFailures(t *testing.T) {
 		},
 			ErrInvalid},
 		{"answered twice", func(ctx context.Context, tx *Tx) error {
-			return tx.AnswerQuestion(ctx, "q1", "now", model.AnsweredByOwner)
+			return tx.AnswerQuestion(ctx, "q1", nowLabel, model.AnsweredByOwner)
 		},
 			ErrNotFound},
 	}
@@ -149,7 +149,7 @@ func TestOpenTaskQuestion(t *testing.T) {
 			got.AllowText, second)
 	}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, second, "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, second, nowLabel, model.AnsweredByOwner)
 	})
 	if got, err := s.OpenTaskQuestion(ctx, "t1"); err != nil || got.ID != first {
 		t.Errorf("OpenTaskQuestion after the answer = %q %v, want %q", got.ID, err, first)
@@ -201,10 +201,10 @@ func TestAnswerQuestionEvent(t *testing.T) {
 		return err
 	})
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.AnswerQuestion(ctx, withRun, "now", model.AnsweredByOwner); err != nil {
+		if err := tx.AnswerQuestion(ctx, withRun, nowLabel, model.AnsweredByOwner); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, taskOnly, "later", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, taskOnly, laterLabel, model.AnsweredByOwner)
 	})
 	evs, err := s.Events(context.Background(), "t1")
 	if err != nil {
@@ -240,7 +240,7 @@ func TestOpenRunQuestions(t *testing.T) {
 		clk.Advance(time.Second)
 	}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, ids["answered"], "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, ids["answered"], nowLabel, model.AnsweredByOwner)
 	})
 	var got []string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -371,5 +371,97 @@ func TestWidenedScopeSurvivesRestart(t *testing.T) {
 	q, err := s.Question(ctx, id)
 	if err != nil || q.Kind != model.QuestionScope || !cmp.Equal(q.WidenPaths, []string{"cmd/**"}) {
 		t.Errorf("SC-3 question after restart = %+v %v, want the scope question with cmd/**", q, err)
+	}
+}
+
+// TestAnswerInterventionOA52 covers SCENARIOS OA-52: only an owner answer that differs from the recommendation logs
+// owner_intervened.
+func TestAnswerInterventionOA52(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		answer string
+		by     model.AnsweredBy
+		want   int
+	}{
+		{"owner_off_recommendation", laterLabel, model.AnsweredByOwner, 1},
+		{"owner_matches_recommendation", nowLabel, model.AnsweredByOwner, 0},
+		{"fanin_off_recommendation", laterLabel, model.AnsweredByFanin, 0},
+		{"pane_off_recommendation", laterLabel, model.AnsweredByPane, 0},
+	} {
+		t.Run("OA-52_"+tc.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			createTasks(t, s, "t1")
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				id, err := tx.AskQuestion(ctx, question("t1"))
+				if err != nil {
+					return err
+				}
+				return tx.AnswerQuestion(ctx, id, tc.answer, tc.by)
+			})
+			evs, err := s.EventsAfter(context.Background(), 0, 50)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var kinds []string
+			for _, ev := range evs {
+				if ev.Type == model.EventOwnerIntervened {
+					kinds = append(kinds, ev.Attrs[model.AttrKind])
+				}
+			}
+			if len(kinds) != tc.want || (tc.want == 1 && kinds[0] != model.InterventionAnswerOffRecommendation) {
+				t.Errorf("owner_intervened kinds = %v, want %d of %q", kinds, tc.want, model.InterventionAnswerOffRecommendation)
+			}
+		})
+	}
+}
+
+// laterLabel and nowLabel are the option labels in the question tests.
+const (
+	laterLabel = "later"
+	nowLabel   = "now"
+)
+
+// TestInvalidEventAttrsDoNotBlockAnswers: an events row whose attrs are not JSON (empty, legacy text) must not
+// abort the json_extract lookups behind answering a question and behind the stats arbiter read.
+func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
+	for _, bad := range []string{"", "not json", "{broken"} {
+		t.Run("attrs_"+bad, func(t *testing.T) {
+			s, _ := newStore(t)
+			ctx := context.Background()
+			createTasks(t, s, "t1")
+			for _, typ := range []model.EventType{model.EventQuestionAsked, model.EventQuestionAnswered, model.EventOwnerIntervened, model.EventReviewResult} {
+				if _, err := s.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
+					to_state, actor, attrs) VALUES (?, ?, 't1', '', ?, '', '', '', '', ?)`, string(typ), project, toDB(t0), bad); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q := question("t1")
+			q.Arbiter = true
+			var id string
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				var err error
+				id, err = tx.AskQuestion(ctx, q)
+				return err
+			})
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
+			})
+			var agreed string
+			if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(json_extract(attrs, '$.arbiter_agreed'), '') FROM events
+				WHERE type = ? AND json_valid(attrs) AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL`,
+				string(model.EventQuestionAnswered)).Scan(&agreed); err != nil {
+				t.Fatal(err)
+			}
+			if agreed != "true" {
+				t.Errorf("arbiter_agreed = %q, want \"true\": the arbiter flag was not read", agreed)
+			}
+			got, err := s.StatsData(ctx, t0.Add(-time.Hour), t0.Add(time.Hour))
+			if err != nil {
+				t.Fatalf("StatsData with invalid attrs: %v", err)
+			}
+			if len(got.Arbiter) == 0 {
+				t.Errorf("arbiter rows empty, want the arbiter question and its answer")
+			}
+		})
 	}
 }

@@ -107,3 +107,10 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Then: the error wraps `ErrPromptRefused` and `ErrTerminalGone`; a nudge that meets it queues the task again with a
   `task_resumed` event, so a new run continues it, instead of failing the task.
 - Source: incident 2026-12. Test: `internal/runtime/hc/input_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (new).
+
+**HC-22**
+- Given: a message sent to a running worker (`Prompt`) whose text stays in the input box.
+- Then: Prompt reads the box after the send and presses Enter only, never a second send, waiting `WorkCheckInterval`
+  after each Enter, until the box is empty. Text still there after `UnsentEnters` Enters, or an unreadable box, is
+  `ErrNotSubmitted` naming the agent, the task, the terminal and the status.
+- Source: fanin-693. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.

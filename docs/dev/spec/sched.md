@@ -282,6 +282,9 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
+An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -352,6 +355,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   that ask the owner to decide.
 - `env_broken`: the task is paused with `paused <agent>: env_broken: <text>`, the run ends canceled and its pane
   is closed. Like every stopped task it gets the OA-13 stuck question (resume, cancel), no decision question.
+- `env_broken` in a daemon restart (BR-7): when fanind recorded a `drain_started` at or after the run's start, the
+  first such block of a task is not paused: the run ends canceled and the task is queued again with a
+  `task_resumed` event (`resumed: env_broken during a daemon restart: ...`). The second pauses as above.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
@@ -476,10 +482,13 @@ handover asks for the root cause first. It needs an upgrade model that differs f
 worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
 task's one use; later runs take the task's stored model again.
 
-Red-cause breaker (GH-33): a CI red whose sorted failed checks equal those of the task's previous red CI verdict is
-not nudged. The first repeat starts the diagnosis run above with the failure in its handover and records
+Red-cause breaker (GH-33): a CI red whose red cause equals that of the task's previous red CI verdict is
+not nudged. The cause key lists the sorted failed checks, each with its failing step and normalised first error line
+read from the failed CI log (`digest.Job.FirstError`); the gate verdict stores it in `cause`, and a check or a
+verdict without it keeps the plain check name. The first repeat starts the diagnosis run above with the failure in its handover and records
 `breaker_opened` (`diagnosis: <checks>`); a further repeat, or a repeat the diagnosis run cannot start for, records
-`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered. Other failed checks nudge as usual.
+`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
+cause nudges as usual.
 
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
@@ -738,8 +747,25 @@ A green PR that is a draft (`forge.PR.Draft`, `gate.Result.Draft`) is never merg
 for go with one `gated` question and the note `DraftNote`, and a re-gate under the merge lock that still reads a draft
 waits again instead of calling the forge (MG-19).
 
-A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
-[owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
+A base that went red without a fanind merge gets its hold from the base watch (MG-24 to MG-26). `Run` arms one
+`base_watch` timer per project with `Deps.BaseCI` (no task, due every `BaseWatchEvery`, 5 min; a project added by a
+reload gets one too). Each tick re-arms, then reads off the loop, one read per project at a time, under the
+project's merge lock (holder `base-watch`; a held lock skips the tick, as that merge reads the base itself). With an
+active ci hold it reads nothing. Otherwise it reads the base head with `BaseCI.BaseChecks` and judges it with
+`baseVerdict`: a red head that is not red on `merge.head_only_checks` alone goes to `openCIHold`, the same call the
+merge path makes, so a head whose hold was lifted (`LastCIBase`) opens none and the fix task is the one `openCIHold`
+adopts or creates under fanin-609's one fix task per cause; the watch queues no task of its own. Green or unsettled
+does nothing. An unreadable base, or a fix PR `adoptableFix` cannot read, is logged (`BaseWatchUnreadLog`) and noted
+to the owner once per project until a read succeeds; it is never a hold. The owner can still open one with `fanin
+hold add ci` (see [owner](owner.md)).
+
+Boundaries of the base watch:
+
+- fanin-610: everything after the hold is open (fix task, parked PRs, lift, nudges) stays fanin-610's; the base
+  watch only decides when to open it.
+- fanin-612: its part of the hold path stays as fanin-612 leaves it; the base watch does not touch it.
+- fanin-397: the base watch adds no merge-step behaviour and no new lift rule; the existing lift path lifts its hold
+  and nudges the live workers to merge `origin/<base>`.
 
 A new hold adopts an existing fix: `adoptableFix` takes an unfinished task titled `fix red CI on …`, else the first
 unfinished task whose PR (`Task.PR`, or the PR of its last `done_pr`) `Deps.CIFixes.FixesRed` calls green with a
@@ -828,7 +854,10 @@ Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of pr
 (OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
 Every `askOwner` site sets the flag: `askOwnerErr` derives it from `forge.Transient(err)`, every other site asks a
 non-retryable question, and the `task_state` into the wait carries the `retryable` attr that the stuck question
-copies. Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first
+assertion lines of the failed log and names a failed diagnosis run, capped at `model.FieldCap` characters with the
+assertion lines cut first, and a test failure inside the task's
+`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its

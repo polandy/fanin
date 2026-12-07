@@ -133,6 +133,8 @@ type Service struct {
 	followUps FollowUps
 	// milestones runs the answers to milestone questions; nil refuses them.
 	milestones MilestoneAnswerer
+	// guardPaths returns a project's quality.guard_paths; nil means none.
+	guardPaths func(project string) []string
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
 }
@@ -348,7 +350,7 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		}
 		rev := seen.Revision
 		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
-			if rev, err = widenAt(ctx, tx, task, q, rev); err != nil {
+			if rev, err = s.widenAt(ctx, tx, task, q, rev); err != nil {
 				return err
 			}
 		}
@@ -366,26 +368,6 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, fmt.Errorf("owner: record the answer to question %q: %w", q.ID, err)
 	}
 	return d, nil
-}
-
-// widenAt widens the task by q's paths and returns its new revision when it still is at rev, else rev, so the
-// resume sees a task that moved on meanwhile (SCENARIOS SC-6).
-func widenAt(ctx context.Context, tx *store.Tx, task model.TaskID, q model.OwnerQuestion, rev int64) (int64, error) {
-	before, err := tx.Task(ctx, task)
-	if err != nil {
-		return 0, err
-	}
-	if err := widenScopeTx(ctx, tx, task, q.WidenPaths, answeredDetail+" question "+q.ID); err != nil {
-		return 0, err
-	}
-	if before.Revision != rev {
-		return rev, nil
-	}
-	after, err := tx.Task(ctx, task)
-	if err != nil {
-		return 0, err
-	}
-	return after.Revision, nil
 }
 
 // resumeTask moves a needs_owner task on once its question is answered: back to its run, else to the queue.

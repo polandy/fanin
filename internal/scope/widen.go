@@ -68,7 +68,7 @@ func CheckWiden(f WidenFacts) Refusal {
 	if f.SelfWidened+len(added) > MaxSelfWidened {
 		return RefusedSelfCap
 	}
-	if len(f.Allowed)+len(added) > MaxPaths {
+	if _, err := Merge(f.Allowed, added, f.GuardPaths); err != nil {
 		return RefusedEntryCap
 	}
 	return ""

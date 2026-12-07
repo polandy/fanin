@@ -69,6 +69,8 @@ fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
+fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
@@ -121,8 +123,8 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
-  question naming the chain it blocks. If main's CI went red on its own (no ci hold exists), open one with
-  `fanin hold add ci --project <p> --fix <task>`.
+  question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
+  minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -156,7 +158,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
-  `allowed_paths`, up to 20 in all. An invalid glob or a finished task is refused. fanind logs `scope_widened` and posts
+  `allowed_paths`, up to 20 in all: past 20, fanind folds exact files of one directory into globs (`x.go` + `x_test.go` → `x*.go`, then `dir/*.ext`), never over a guard path, workflow or `scripts/check-*`, and refuses only what still does not fit. An invalid glob or a finished task is refused. A scope question the new list covers closes and its task resumes by itself. fanind logs `scope_widened` and posts
   `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
   question. A worker's scope question (`Widen allowed_paths`) does the same with the paths it names.
 - `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
@@ -320,6 +322,10 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+A base that goes red on its own, with no merge, gets the same hold: every 5 minutes fanind reads the base head of
+each project that has no ci hold and opens one on a red head, with the same fix task a merge would get. It opens
+none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
+head. If the base cannot be read, you get one note per project until a read works again, and no hold.
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
 ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
 that was not expedited (e.g. `task add --fix-for`) waits for the lift.
@@ -743,7 +749,17 @@ Retention: facts 400 days, hourly sums 90 days, then one row per day (`stats_dai
 itself once per day. Event pruning, once enabled, never deletes an event the stats layer has not consumed.
 The owner reads the numbers through `GET /api/v1/stats/summary`, `series`, `breakdown` and `tasks` with
 `range=today|1h|12h|24h|2d|7d|30d` (rolling windows ending now, UTC). `GET /api/v1/stats/health` shows whether the
-facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts.
+facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts. `fanin stats report [--range 7d] [--project p]` prints the same numbers as a
+report: every metric with its previous value, change, target and status (tokens with their USD list-price
+equivalent), merges per project, tokens per model and the data gaps.
+Each owner workaround (hold add, lift or fix, task resume, cancel with a replacement, scope --add, expedite, an answer
+that is not the recommended option) is logged as an `owner_intervened` event with a kind key; the metric
+`owner_interventions` counts them, and `fanin stats breakdown --by kind` (or `--by project`) shows how often each
+workaround was needed. Answers and steps by fanin itself are not counted.
+How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
+Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
+`arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
+arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs

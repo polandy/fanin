@@ -201,3 +201,10 @@ These scenarios cover starting a worker and handing it its prompt.
   - A box that still holds it at the last check fails the spawn with `ErrPromptRefused` (and `ErrNotWorking`),
     naming the agent, the pane and the status, so the run never starts as a silent worker that ends in "no status".
 - Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.
+
+**SP-30**
+- Given: a message sent to a running herdr worker (`Prompt`) whose pasted text stays in the input box.
+- Then: as SP-29 for the start prompt: Prompt presses Enter only, never a second paste, waiting `WorkCheckInterval`
+  after each, until the box is empty. Text still there after `UnsentEnters` Enters is `ErrNotSubmitted` naming the
+  agent, the pane and the status.
+- Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.

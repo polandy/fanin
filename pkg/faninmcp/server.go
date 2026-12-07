@@ -107,7 +107,7 @@ func fail(tool, baseURL string, err error) *mcp.CallToolResult {
 	var apiErr *Error
 	msg := fmt.Sprintf("%s: %v", tool, err)
 	if !errors.As(err, &apiErr) {
-		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s or write %s in the run directory",
+		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s; fanind restarts for deploys, so wait a minute and call the tool again before you write %s in the run directory",
 			tool, baseURL, err, EnvURL, ResultFileName)
 	}
 	res := text(msg)

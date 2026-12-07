@@ -163,12 +163,12 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	switch {
 	case len(ap.Ask) > 0 || rung == arbiter.RungPark && call.escalated && len(open) > 0:
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			if err := save(ctx, tx, " -> park"); err != nil {
 				return "", err
 			}
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID,
-				Kind: model.QuestionBlocker, AllowText: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
+				Kind: model.QuestionBlocker, AllowText: true, Arbiter: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
 				Options: blockerOptions, Recommended: recommendation(ap.Ask)})
 			return ArbiterParkedDetail + openIDs(ap.Ledger), err
 		})

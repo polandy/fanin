@@ -19,7 +19,7 @@ const resultFileMode = 0o600
 
 func init() {
 	register(Command{
-		Name: "report",
+		Name: statsReport,
 		Summary: "report a run's result without MCP: report <kind> [--pr n] [--branch b] [--issue n] " +
 			"[--issue-url u] [--text t] [--reason r] [--test path] [--widen-path file]... [--dir run-dir]",
 		Run: runReport,
@@ -27,7 +27,7 @@ func init() {
 }
 
 func runReport(ctx context.Context, g Globals, _ cli.Output, args []string) error {
-	fs := flag.NewFlagSet("report", flag.ContinueOnError)
+	fs := flag.NewFlagSet(statsReport, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var rep faninmcp.Report
 	fs.IntVar(&rep.PR, "pr", 0, "pull request number of done_pr")
@@ -105,7 +105,7 @@ func writeResultFile(dir, token string, rep faninmcp.Report) error {
 }
 
 func sendReport(ctx context.Context, g Globals, token string, rep faninmcp.Report) error {
-	c, err := faninmcp.NewClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token, nil)
+	c, err := workerClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token)
 	if err != nil {
 		return cli.Usagef("report: %v", err)
 	}

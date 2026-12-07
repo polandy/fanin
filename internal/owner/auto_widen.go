@@ -68,7 +68,8 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return r, nil
 	}
 	added := scope.Added(task.AllowedPaths, w.Paths)
-	if err := widenTx(ctx, tx, task.ID, added, ScopeWidenedByFanind, w.Why, model.ActorFanind); err != nil {
+	if err := widenTx(ctx, tx, task.ID, added, ScopeWidenedByFanind, w.Why, model.ActorFanind,
+		func(string) []string { return w.GuardPaths }); err != nil {
 		return "", err
 	}
 	if err := tx.AddSelfWidened(ctx, task.ID, added); err != nil {

@@ -74,7 +74,7 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-health .stats-gap', ...DESKTOP }, async ({ page, errors }) => {
     const titles = await page.locator('.stats-more > section h2').allInnerTexts();
-    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Cost', 'Autonomy', 'Health']);
+    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Cost', 'Autonomy', 'Arbiter', 'Health']);
 
     const util = page.locator('.stats-util');
     assert.match(await text(util.locator('.stats-stat[data-metric=slot_utilisation]')), /Slot utilisation 61% Target 35–80%/);
@@ -108,7 +108,9 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
     assert.strictEqual(await health.locator('.stats-coverage [data-metric=merged]').count(), 0, 'full coverage is not listed');
 
     assert.deepStrictEqual(reads(daemon, 'breakdown').filter((p) => p.range === '7d').map((p) => p.metric + '/' + p.by).sort(),
-      ['ci_red_ratio/project', 'merged/project', 'slot_utilisation/host', 'tokens/model']);
+      ['arbiter_agreed/project', 'arbiter_agreement/project', 'arbiter_answered/project', 'arbiter_rulings/project',
+        'ci_red_ratio/project', 'merged/project', 'slot_utilisation/host', 'tokens/model']);
+    assert.match(await text(page.locator('.stats-arbiter-card')), /No arbiter ruling reached the owner in this range\./);
     assert.ok(reads(daemon, 'health').length >= 1, 'the health route is read');
     assert.deepStrictEqual(errors, []);
   });

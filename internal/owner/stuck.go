@@ -52,7 +52,10 @@ const (
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return resumeTx(ctx, tx, id, reason)
+		if err := resumeTx(ctx, tx, id, reason); err != nil {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskResume)
 	}); err != nil {
 		return fmt.Errorf("owner: resume task %q: %w", id, err)
 	}
@@ -244,10 +247,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
 		q.Question = fmt.Sprintf("%s is %s", task.ID, task.State)
 		ev, err := tx.LastTaskEvent(ctx, task.ID, model.EventTaskState)
+		resume := false
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
 			q.Retryable = ev.Attrs[model.AttrRetryable] == model.AttrTrue
+			resume = ev.Attrs[model.AttrResume] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
 		}
@@ -284,7 +289,10 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				labels = append(labels, StuckReleaseDependents)
 			}
 		}
-		if !q.Retryable {
+		switch {
+		case resume && task.State == model.TaskNeedsOwner:
+			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
+		case !q.Retryable:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}
 		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)

@@ -30,12 +30,18 @@ const (
 	AttrKind = "kind"
 	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
 	AttrRetryable = "retryable"
+	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
+	AttrResume = "resume"
 	// AttrQuestion is the ID of the question a question_asked event opened.
 	AttrQuestion = "question"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrArbiter marks a question_asked raised from an arbiter ruling; its value is AttrTrue.
+	AttrArbiter = "arbiter"
+	// AttrArbiterAgreed says whether an owner answer to an arbiter question matched the recommended option.
+	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
@@ -308,16 +314,17 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
-	EventHoldSet:      holdSpec,
-	EventHoldLifted:   holdSpec,
-	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
-	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventMerged:       {AttrHead: {}},
-	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
-	EventTaskState:    {AttrRetryable: {values: []string{AttrTrue}}},
-	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)},
-	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
+	EventHoldSet:         holdSpec,
+	EventHoldLifted:      holdSpec,
+	EventProgress:        {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventReviewResult:    {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventMerged:          {AttrHead: {}},
+	EventWorkerNudged:    {AttrKind: valueSet(AllNudgeKinds)},
+	EventRunState:        {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventTaskState:       {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}},
+	EventQueueWaiting:    {AttrKind: valueSet(AllWaitKinds)},
+	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
+	EventMergeRetried:    {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
 	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
@@ -327,10 +334,11 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
-		AttrTaskRevision: {integer: true, zero: true}},
+		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}}},
 	EventQuestionAnswered: {
-		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
-		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
+		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
 	},
 }
 
