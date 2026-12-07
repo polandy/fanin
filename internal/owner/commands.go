@@ -104,6 +104,19 @@ func (s *Service) PauseFor(ctx context.Context, project string, span time.Durati
 	return ok, nil
 }
 
+// DeployDrain starts the deploy drain for span (see SCENARIOS DP-17): no worker starts, nothing answers or resumes by
+// itself, and the scheduler lifts it at the deadline.
+func (s *Service) DeployDrain(ctx context.Context, span time.Duration) (d store.DeployDrain, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		d, err = tx.StartDeployDrain(ctx, span)
+		return err
+	})
+	if err != nil {
+		return store.DeployDrain{}, fmt.Errorf("owner: deploy drain for %s: %w", span, err)
+	}
+	return d, nil
+}
+
 // Resume clears the project's pause flag and lets it run workers again.
 func (s *Service) Resume(ctx context.Context, project string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

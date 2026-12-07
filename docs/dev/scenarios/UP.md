@@ -188,3 +188,29 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   (`reason` `activity`). The snapshot's `deploy.pending` lists each pending task with its commit and `live_runs`.
 - Source: —. Test: `internal/deploy/deploy_test.go`, `internal/deploy/blockers_test.go`,
   `internal/selfdeploy/selfdeploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-17**
+- A deploy drain is one stored row (`deploy_drain`: start and deadline), so a restart keeps it. `StartDeployDrain`
+  needs a span above zero (`ErrInvalid` otherwise), appends the daemon event `drain_started` and, while a drain is on,
+  only moves its deadline and keeps its start. `EndDeployDrain` removes the row and appends `drain_ended` (detail
+  `expired` at the deadline); without a drain it writes nothing.
+- Source: —. Test: `internal/store/deploy_drain_test.go`. Mark: CHANGES (new).
+
+**DP-18**
+- Given: a deploy drain until a deadline (`fanin deploy drain --for`).
+- Then: until the deadline the scheduler starts no worker, takes no auto answer of a stuck question and no auto resume
+  of a pause with an expiry (FP-13); running workers, gate reads, reviews and every other activity continue. At the
+  deadline the scheduler ends the drain by itself, records `drain_ended` with detail `expired`, and the held spawns,
+  answers and resumes follow in the same loop. A restart keeps the drain and its deadline. The drain changes no
+  restart predicate: `fanin deploy ready` still names only what DP-3, DP-5, DP-6 and DP-16 name, so it is ready
+  outside a merge, a post-merge step and a spawn in flight (a gate read, review or verify still blocks it as before).
+  An unreadable drain row ends the step as an error, never as "no drain".
+- Source: —. Test: `internal/sched/deploy_drain_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-19**
+- `fanin deploy drain --for <duration>` calls `POST /api/v1/deploy/drain` (owner, body `{"for": "2h"}`; 400
+  `bad_request` for a duration that is not above zero) and prints `deploy drain until <RFC 3339 deadline>`, then
+  `nothing in flight; fanin deploy ready decides the restart` or `in flight:` with one line per blocker `fanin deploy
+  ready` names. A missing, zero, negative or unparsable `--for` or an extra argument is a usage error. The snapshot's
+  `drain.deploy` (`since`, `until`) is present while the drain holds and absent otherwise.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (new).

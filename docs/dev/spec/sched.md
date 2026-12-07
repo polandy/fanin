@@ -68,7 +68,9 @@ new work, and arms the poll at once when a slot frees. The first `awaitSlot` of 
 `a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
 derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
-`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
+`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The last recorded kind is the `queue_wait` row of the task: the store upserts it and appends the event in one
+transaction only when the kind differs, and deletes the row once the task leaves `queued`. A pass over one project
+never touches another's rows, and a restart records nothing again. The fix lane returns through the extra slot. The counts come
 from the stored task and run states, so a restart keeps them (CH-11). Lanes are gone: neither the
 agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
@@ -291,6 +293,10 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+When the cause is `ErrUnreachable` or `ErrPromptRefused` (not a gone terminal) the failed task also arms an
+`auto_resume` timer 30 minutes out, stored so a restart keeps it. It queues the task again, still `failed`, with an
+`auto_resumed` event naming the cause, once per task: a second such failure asks the owner as before. Other causes
+(a spent budget, a spawn failure, an identity block) arm none (AW-50).
 Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
 An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
 its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
@@ -1108,6 +1114,16 @@ drains and then ends `Run`.
   expiry every activity left is recorded as an `activity_cut` daemon event (`<kind> <subject> cut by the drain
   deadline`, with its task) and cancelled, its lease left for the next start to drop; the loop then returns (RP-18). A cut activity is not
   resumed: the next start runs it again from the loop state, as after a crash.
+
+### Deploy drain (DP-17 to DP-19)
+
+`fanin deploy drain --for` stores one `deploy_drain` row (start, deadline; migration 0061) through `owner.DeployDrain`
+and appends `drain_started`. `syncDeployDrain` reads it at the start of each loop step, after the timers: at the
+deadline it appends `drain_ended` (`expired`) and clears `deployDrainUntil`; an unreadable row fails the step. While
+`deployDrainUntil` is set the step skips `resumeExpired` (FP-13), `dispatch` and `autoAnswerDue`, and `nextWake`
+leaves out the pause end and the auto-answer grace and wakes at the deadline instead. Events, leases (gate read,
+review, merge) and running workers are untouched, unlike the in-memory drain above, which refuses leases. The
+state is in the store, so a restart keeps it; it never changes `fanin deploy ready`.
 
 ### Activity leases (WD-9)
 

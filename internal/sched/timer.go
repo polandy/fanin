@@ -311,7 +311,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume {
 			out = append(out, t)
 		}
 	}

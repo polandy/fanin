@@ -1504,6 +1504,30 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/deploy/drain:
+    post:
+      summary: Start a deploy drain
+      operationId: post_deploy_drain
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployDrainRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/resume:
     post:
       summary: Resume a project
@@ -2289,6 +2313,14 @@ components:
       properties:
         for:
           type: string
+    DeployDrainRequest:
+      type: object
+      description: >-
+        DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+      required: [for]
+      properties:
+        for:
+          type: string
     CIHoldRequest:
       type: object
       description: >-
@@ -2429,6 +2461,21 @@ components:
           items:
             type: string
           description: 'Verifying are the runs whose fanin_verify runs in fanind, sorted.'
+        deploy:
+          $ref: '#/components/schemas/DeployDrain'
+    DeployDrain:
+      type: object
+      description: >-
+        DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or
+        resumes nothing by itself.
+      required: [since, until]
+      properties:
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
     Error:
       type: object
       description: >-

@@ -13,12 +13,16 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// deployCommand is the name of the deploy command.
+const deployCommand = "deploy"
+
 // The deploy actions (see SCENARIOS DP-1, DP-3 and DP-5); idle is the former name of ready.
 const (
 	deployMerged   = "merged"
 	deployDeployed = "deployed"
 	deployReady    = "ready"
 	deployIdle     = "idle"
+	deployDrain    = "drain"
 )
 
 // ErrNotReady is `fanin deploy ready` while a phase that does not survive a restart is in flight.
@@ -26,14 +30,14 @@ var ErrNotReady = errors.New("fanind is not ready for a restart")
 
 func init() {
 	register(Command{
-		Name:    "deploy",
-		Summary: "self-deploy record: deploy merged|deployed <state dir> <commit>, deploy ready",
+		Name:    deployCommand,
+		Summary: "self-deploy: deploy merged|deployed <state dir> <commit>, deploy ready, deploy drain --for DURATION",
 		Run:     runDeploy,
 	})
 }
 
 func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	const usage = "deploy needs an action: fanin deploy merged|deployed <state dir> <commit>, or fanin deploy ready"
+	const usage = "deploy needs an action: fanin deploy merged|deployed <state dir> <commit>, fanin deploy ready, or fanin deploy drain --for DURATION"
 	if len(args) == 0 {
 		return cli.Usagef("%s", usage)
 	}
@@ -54,6 +58,8 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 		}
 		out.Println("recorded " + args[0] + " " + args[2])
 		return nil
+	case deployDrain:
+		return runDeployDrain(ctx, g, out, args[1:])
 	case deployReady, deployIdle:
 		c, err := daemonClient(g, "deploy")
 		if err != nil {
