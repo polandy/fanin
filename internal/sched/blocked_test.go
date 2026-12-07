@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 	"time"
 
 	"github.com/polandy/fanin/internal/digest"
@@ -14,6 +16,8 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
+
+const skeletonTitle = "feat(tui): skeleton"
 
 const suspectPath = "internal/a/a_test.go"
 
@@ -405,5 +409,46 @@ func TestBlockedVerifyRed(t *testing.T) {
 		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
 			t.Errorf("task_resumed events = %q, want none", got)
 		}
+	})
+}
+
+func TestBlockedOpenPredecessor(t *testing.T) {
+	const why = "predecessor not on main: feat(tui): skeleton is not merged"
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: why}
+	t.Run("BR-8_a_task_blocked_on_an_open_predecessor_is_parked_after_it_without_a_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.addTask(model.Task{ID: "a0", Title: skeletonTitle, Prompt: skeletonTitle,
+			State: model.TaskPaused, OwnerTask: true})
+		task := ownerTask("a1")
+		task.Prompt = "slice 2\n\nNeeds slice 1 (feat(tui): skeleton) on main."
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		run := r.run(RunID("a1", 1))
+		r.report(run, blocked)
+		r.until(r.runIn(run.ID, model.RunCanceled))
+		r.until(r.taskIn("a1", model.TaskQueued))
+		if diff := cmp.Diff([]model.TaskID{"a0"}, r.task("a1").After); diff != "" {
+			t.Errorf("after mismatch (-want +got):\n%s", diff)
+		}
+		if n := len(r.events("a1", model.EventTaskResumed)); n != 1 {
+			t.Errorf("task_resumed events = %d, want 1", n)
+		}
+		if qs, err := r.st.OpenTaskQuestions(t.Context(), "a1"); err != nil || len(qs) != 0 {
+			t.Errorf("open questions of a1 = %v (err %v), want none", qs, err)
+		}
+	})
+	t.Run("BR-8_a_predecessor_that_is_done_still_asks_the_owner", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.addTask(model.Task{ID: "a0", Title: skeletonTitle, State: model.TaskDone, OwnerTask: true})
+		task := ownerTask("a1")
+		task.Prompt = "Needs slice 1 (feat(tui): skeleton) on main."
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		r.report(r.run(RunID("a1", 1)), blocked)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	})
 }

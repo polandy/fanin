@@ -312,6 +312,7 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
 	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
 	t.Run("CH-39_fix_for_naming_an_open_lane_tasks_file_is_a_duplicate_until_forced", testCH38FixForDuplicate)
+	t.Run("IN-6_a_text_naming_an_open_task_without_after_is_refused", testIN6NamedOpenPredecessor)
 	t.Run("GH-32_a_second_fix_of_the_same_red_check_is_refused_with_a_pointer", testGH32DuplicateFix)
 }
 
@@ -477,5 +478,32 @@ func TestEnqueueBracketScopeSC13(t *testing.T) {
 		if err := add(ok); err != nil {
 			t.Errorf("Enqueue(%q) = %v; want nil", ok, err)
 		}
+	}
+}
+
+func testIN6NamedOpenPredecessor(t *testing.T) {
+	svc, st := newService(t)
+	ctx := context.Background()
+	first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "feat(tui): skeleton"})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	text := "feat(tui): slice 2\n\nNeeds slice 1 (feat(tui): skeleton) on main."
+	_, err = svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: text})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), string(first.ID)) || !strings.Contains(err.Error(), "--after") {
+		t.Fatalf("Enqueue without after = %v, want ErrInvalid naming %s and --after", err, first.ID)
+	}
+	if n := len(openTasks(t, st)); n != 1 {
+		t.Errorf("open tasks = %d, want 1: a refused add queues nothing", n)
+	}
+	got, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: text, After: []model.TaskID{first.ID}})
+	if err != nil {
+		t.Fatalf("Enqueue with after: %v", err)
+	}
+	if diff := cmp.Diff([]model.TaskID{first.ID}, got.After); diff != "" {
+		t.Errorf("after mismatch (-want +got):\n%s", diff)
+	}
+	if _, err := svc.Enqueue(ctx, TaskRequest{Project: projGitea, Task: text}); err != nil {
+		t.Errorf("Enqueue in another project = %v, want queued: only the same project's open tasks count", err)
 	}
 }
