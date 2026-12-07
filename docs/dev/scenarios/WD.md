@@ -210,6 +210,7 @@ These scenarios cover how a hung loop is detected and killed.
   `worker.closed`, so it is not closed again. A failed close is logged with the run id and retried at the next
   pass; the task's state never waits on it. The active run of a running task is never closed. herdr's `Stop`
   counts a gone agent, or one no longer in the run's pane, as closed; an unknown agent status is an error.
+  A run the owner's cancel ended since the reaper read it is left alone, not failed as a second cancel.
 - Source: fanin-544. Test: `internal/sched/reap_test.go`, `internal/runtime/herdr/agent_test.go`. Mark: NEW.
 
 **WD-24**

@@ -135,7 +135,7 @@ func TestReapEndsOnlyAnOpenRun(t *testing.T) {
 		h.cancelTask("a1")
 		h.stop()
 		before := h.lastSeq()
-		h.tx(func(ctx context.Context, tx *store.Tx) error { return endRun(ctx, tx, run.ID, model.TaskCanceled) })
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return endRun(ctx, tx, run.ID, "reaped") })
 		if got := h.run(run.ID).State; got != model.RunCanceled {
 			t.Errorf("run state = %s, want %s", got, model.RunCanceled)
 		}

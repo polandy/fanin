@@ -189,6 +189,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-22**
 - Given: expedited tasks waiting for a lane slot, then a fanind restart.
 - Then: they start in the same order after the restart: the order is stored, not held in memory.
+  A slot that frees while one pass checks the queue goes to the earlier task, never to one behind it.
 - Source: owner decision 2026-12-05. Test: `internal/sched/lane_slots_test.go`. Mark: CHANGES.
 
 **CH-23**

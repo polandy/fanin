@@ -94,6 +94,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), laneOrder(a, b))
 	})
 	var ceiling model.TaskID
+	queue := laneQueue{s: s}
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
 			continue
@@ -105,7 +106,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			continue
 		}
 		if fixes[t.ID] {
-			busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+			busy, err := queue.busy(ctx, p, fixes, t.ID)
 			if err != nil {
 				return model.Task{}, false, err
 			}

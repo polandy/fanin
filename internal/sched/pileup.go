@@ -119,6 +119,27 @@ func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map
 	return len(holders) >= laneSlots(p), nil
 }
 
+// laneQueue answers fixLaneBusy over one pass of the ready tasks in lane order: once a task finds the lane full, every
+// later task waits too, so a slot that frees mid-pass goes to the earlier task (SCENARIOS CH-22).
+type laneQueue struct {
+	s    *Scheduler
+	full bool
+}
+
+// busy is fixLaneBusy, except that a task behind a refused one stays refused unless it is the fix task of a ci hold.
+func (q *laneQueue) busy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
+	except model.TaskID) (bool, error) {
+	if q.full {
+		fix, err := q.s.isHoldFix(ctx, p, except)
+		if err != nil || !fix {
+			return !fix, err
+		}
+	}
+	busy, err := q.s.fixLaneBusy(ctx, p, fixes, except)
+	q.full = q.full || busy
+	return busy, err
+}
+
 // isHoldFix is true when task is the fix task of an active ci hold of the project.
 func (s *Scheduler) isHoldFix(ctx context.Context, p config.Project, task model.TaskID) (bool, error) {
 	holds, err := s.d.Store.Holds(ctx, p.Name)
@@ -219,11 +240,12 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
+	queue := laneQueue{s: s}
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
 			continue
 		}
-		busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+		busy, err := queue.busy(ctx, p, fixes, t.ID)
 		if err != nil {
 			return model.Task{}, false, err
 		}

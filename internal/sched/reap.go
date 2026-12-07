@@ -73,7 +73,7 @@ func (s *Scheduler) reapWorker(ctx context.Context, id model.RunID, owned bool) 
 	}
 	if !run.State.Terminal() {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunState(ctx, id, model.RunCanceled, fmt.Sprintf(reapDetail, task.State))
+			return endRun(ctx, tx, id, fmt.Sprintf(reapDetail, task.State))
 		})
 		if err != nil {
 			return err
