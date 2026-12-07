@@ -228,6 +228,9 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if err != nil {
 		return err
 	}
+	if err := t.requireNoLiveRun(ctx, task.Project, run); err != nil {
+		return err
+	}
 	if run.StartedAt.IsZero() {
 		run.StartedAt = t.now
 	}

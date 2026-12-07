@@ -15,6 +15,7 @@ import (
 
 // docsAll and scopeBase are the globs the widen tests use.
 const (
+	docsDir   = "docs/"
 	docsAll   = "docs/**"
 	scopeBase = "internal/scope/"
 )
@@ -51,7 +52,7 @@ func TestWidenScope(t *testing.T) {
 		{"SC-3_an_invalid_glob_is_refused", []string{"docs/[a"}, taskID, scope.ErrInvalid},
 		{"SC-3_an_absolute_path_is_refused", []string{"/etc"}, taskID, scope.ErrInvalid},
 		{"SC-3_no_glob_is_refused", nil, taskID, ErrNoGlobs},
-		{"SC-3_an_unknown_task_is_not_found", []string{"docs/"}, unknown, store.ErrNotFound},
+		{"SC-3_an_unknown_task_is_not_found", []string{docsDir}, unknown, store.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
@@ -82,7 +83,7 @@ func TestWidenScope(t *testing.T) {
 	t.Run("SC-3_a_finished_task_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.to(t, "", model.TaskGating, model.TaskPostMerge, model.TaskDone)
-		if err := e.svc.WidenScope(context.Background(), taskID, []string{"docs/"}, ""); !errors.Is(err, ErrScopeClosed) {
+		if err := e.svc.WidenScope(context.Background(), taskID, []string{docsDir}, ""); !errors.Is(err, ErrScopeClosed) {
 			t.Errorf("WidenScope = %v, want %v", err, ErrScopeClosed)
 		}
 	})

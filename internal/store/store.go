@@ -32,6 +32,8 @@ var (
 	ErrLateRecorded = errors.New("store: late result already recorded")
 	// ErrInvalid is returned for a record that misses a field the store needs.
 	ErrInvalid = errors.New("store: invalid record")
+	// ErrRunLive is a run that would start on a slot a live run still holds; nothing was written.
+	ErrRunLive = errors.New("store: a live run holds the slot")
 	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.
 	ErrCorrupt = errors.New("store: corrupt data")
 	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
@@ -85,6 +87,9 @@ func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
 func WithWriteHook(hook func(n int, op string) error) Option {
 	return func(c *openConfig) { c.writeHook = hook }
 }
+
+// Queries counts the read queries the store has run; a test reads it before and after a call to bound the call's queries.
+func (s *Store) Queries() int64 { return s.cache.queries.Load() }
 
 // WriteHooked reports whether opts set a write hook.
 func WriteHooked(opts ...Option) bool {

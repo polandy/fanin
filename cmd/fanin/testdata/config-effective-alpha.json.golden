@@ -57,6 +57,7 @@
     "/settings/fallback": "projects/alpha.yaml:5",
     "/settings/fix_lane_slots": "default",
     "/settings/forge": "projects/alpha.yaml:3",
+    "/settings/formal_verify/timeout": "default",
     "/settings/gate/gitea/max_polls": "default",
     "/settings/gate/gitea/noci_after_polls": "default",
     "/settings/gate/gitea/poll_interval": "default",
@@ -122,6 +123,9 @@
     "fallback": "opencode",
     "fix_lane_slots": 2,
     "forge": "github",
+    "formal_verify": {
+      "timeout": "20m0s"
+    },
     "gate": {
       "gitea": {
         "max_polls": 40,

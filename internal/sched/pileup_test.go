@@ -20,10 +20,16 @@ const (
 // seedOpenPR stores owner task id in state with one ended run that reported PR heldPR on heldBranch.
 func (h *harness) seedOpenPR(id model.TaskID, state model.TaskState) {
 	h.t.Helper()
+	h.seedOpenPRAt(id, state, 1)
+}
+
+// seedOpenPRAt is seedOpenPR with its ended run on slot; slot 0 collides with no live worker.
+func (h *harness) seedOpenPRAt(id model.TaskID, state model.TaskState, slot int) {
+	h.t.Helper()
 	h.addTask(ownerTask(id))
 	run := RunID(id, 1)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 1, Branch: heldBranch, Token: "t",
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: slot, Branch: heldBranch, Token: "t",
 			Worker: model.Worker{Agent: AgentName(id, 1)}}); err != nil {
 			return err
 		}

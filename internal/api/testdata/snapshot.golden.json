@@ -144,6 +144,7 @@
   "questions": [
     {
       "id": "q1",
+      "state": "open",
       "task_id": "t2",
       "run_id": "",
       "project": "beta",
@@ -230,6 +231,8 @@
     }
   ],
   "worker_decisions": [],
+  "worker_decisions_total": 0,
+  "done_omitted": 0,
   "merged_today": [],
   "board": [
     {

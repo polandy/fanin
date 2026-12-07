@@ -55,9 +55,15 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if parked, err := s.parkOnPredecessor(ctx, p, task, run, res); parked || err != nil {
 			return err
 		}
+		if held, err := s.scopeQuestionOpen(ctx, run); held || err != nil {
+			return err
+		}
 		outside := scope.Outside(task.AllowedPaths, res.WidenPaths)
 		if len(task.AllowedPaths) > 0 && len(outside) > 0 {
 			return s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyPush, run.ID), entryBlocked)
+		}
+		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
+			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))
 		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err

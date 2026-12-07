@@ -245,8 +245,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`. Mark: CHANGES (new).
 
 **CH-31**
-- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-`), and
-  two open PRs that add files with the same number in one series.
+- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-` and
+  `migrations/(\d{4})_`), and two open PRs that add files with the same number in one series.
 - Then: that is a clash; different numbers are none. A pattern without exactly one capture group or that does not
   compile is a config error naming the key and the pattern.
 - Source: owner addition 2026-12-06 (two ADRs with number 0007). Test: `internal/clash/clash_test.go`.

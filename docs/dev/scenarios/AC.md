@@ -52,3 +52,32 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   no log line holds it.
 - Source: issue #289. Test: `internal/api/queue_token_test.go`, `internal/config/effective_test.go`,
   `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**AC-6**
+- Given: done tasks finished before, inside and (more than `DoneLimit` = 200) beyond the window of `done_since`
+  (default 7 days; a Go duration such as `72h`).
+- Then: `GET /api/v1/snapshot` shapes `merged_today` and the board's Erledigt counts from the newest 200 done tasks
+  inside the window only and says how many done tasks it left out in `done_omitted`. A queued task waiting on a task
+  done before the window still counts that wait as met. A `done_since` that is no positive duration is a 400.
+- Source: owner's task fanin-651 (arch review E16). Test: `internal/api/snapshot_bound_test.go`
+  (`TestAC6SnapshotDoneWindow`, `TestAC6StoreDoneSinceLimit`). Mark: CHANGES (new).
+
+**AC-7**
+- Given: a snapshot read with 1 open task and with 50 open tasks, each with a run.
+- Then: the SQL queries of the snapshot are the same number: runs, nudge counts and gate verdicts of the open tasks
+  are one `IN (...)` query each, never one per task. A wait on a superseded task is still read per wait.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC7SnapshotQueryCount`, counted
+  by `store.Queries`). Mark: CHANGES (new).
+
+**AC-8**
+- Given: the store fails reading any one section of the snapshot (done tasks, runs, verdicts, token totals, worker
+  decisions).
+- Then: the snapshot is a 500 naming the cause and carries no partial body.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC8SnapshotFailsWhole`).
+  Mark: CHANGES (new).
+
+**AC-9**
+- Given: more than `DecisionLimit` = 50 recorded worker decisions, the oldest still open.
+- Then: `worker_decisions` holds the newest 50 and every open decision, and `worker_decisions_total` counts all.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC9SnapshotDecisionCap`).
+  Mark: CHANGES (new).

@@ -278,6 +278,13 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 		if err != nil {
 			return err
 		}
+		cur, err := tx.Run(ctx, run)
+		if err != nil {
+			return err
+		}
+		if cur.Result != nil && cur.Result.Kind == model.ResultBlocked {
+			open = slices.DeleteFunc(open, func(q model.OwnerQuestion) bool { return q.Kind == model.QuestionScope })
+		}
 		for _, q := range open {
 			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer, model.AnsweredByPane); err != nil {
 				return err

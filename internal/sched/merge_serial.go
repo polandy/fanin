@@ -280,7 +280,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if head == "" {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: %v", MergeErrorDetail, j.ref(), forge.ErrNoHead)}
 	}
-	if end, stop := s.clashBackstop(ctx, j, head); stop {
+	if end, stop := s.preMerge(ctx, j, head); stop {
 		return end
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
