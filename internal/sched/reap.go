@@ -51,6 +51,17 @@ func (s *Scheduler) panesOwned(ctx context.Context) (map[model.RunID]bool, error
 	return owned, nil
 }
 
+// endRun cancels run id unless it is terminal by now: a cancel may end it between the reaper's read and this write.
+func (s *Scheduler) endRun(ctx context.Context, id model.RunID, task model.TaskState) error {
+	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		run, err := tx.Run(ctx, id)
+		if err != nil || run.State.Terminal() {
+			return err
+		}
+		return tx.SetRunState(ctx, id, model.RunCanceled, fmt.Sprintf(reapDetail, task))
+	})
+}
+
 // reapWorker ends the run id when its task has ended and closes its worker unless the resource reaper owns the pane.
 func (s *Scheduler) reapWorker(ctx context.Context, id model.RunID, owned bool) error {
 	run, err := s.d.Store.Run(ctx, id)
@@ -72,10 +83,7 @@ func (s *Scheduler) reapWorker(ctx context.Context, id model.RunID, owned bool) 
 		return nil
 	}
 	if !run.State.Terminal() {
-		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunState(ctx, id, model.RunCanceled, fmt.Sprintf(reapDetail, task.State))
-		})
-		if err != nil {
+		if err := s.endRun(ctx, id, task.State); err != nil {
 			return err
 		}
 		run.State = model.RunCanceled

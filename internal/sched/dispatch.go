@@ -86,6 +86,10 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
@@ -105,7 +109,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			continue
 		}
 		if fixes[t.ID] {
-			busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+			busy, err := laneBusy(ctx, t.ID)
 			if err != nil {
 				return model.Task{}, false, err
 			}
@@ -122,13 +126,6 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		}
 	}
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
-}
-
-func boolOrder(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
