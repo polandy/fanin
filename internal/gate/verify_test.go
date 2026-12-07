@@ -24,6 +24,13 @@ func verifyTarget() gate.Target {
 	return t
 }
 
+// runningBuild is the PENDING result of the one running check "build".
+func runningBuild() gate.Result {
+	res := runningFor(1, 0)
+	res.Pending = []string{"build"}
+	return res
+}
+
 // see SCENARIOS VF-10, VF-31
 func TestGitHubVerifyStage(t *testing.T) {
 	ci := check("ci", forge.CheckSuccess, 0)
@@ -64,7 +71,7 @@ func TestGitHubVerifyStage(t *testing.T) {
 			verifyStatus(forge.CheckFailure, 1, failDesc)),
 			redFor(gate.CauseCI, "failed: build failure")},
 		{"VF-10_ci_pending_waits_before_verify", openPR(ci, check("build", forge.CheckPending, 1), ready),
-			runningFor(1, 0)},
+			runningBuild()},
 		{"VF-10_verify_alone_is_no_ci", openPR(okVerify), pendingFor(gate.WaitNoChecks)},
 		{"VF-10_verify_and_scope_alone_are_no_ci", openPR(okVerify, check(scope.Context, forge.CheckSuccess, 1)),
 			pendingFor(gate.WaitNoChecks)},
@@ -107,7 +114,7 @@ func TestGateWithoutVerifyIsUnchanged(t *testing.T) {
 		{"VF-31_review_not_ready", openPR(ci, review(forge.CheckFailure, 2, "x")),
 			redAt(gate.CauseReview, "review: not ready: x")},
 		{"VF-31_failed_ci", openPR(check("build", forge.CheckFailure, 1), ready), redFor(gate.CauseCI, "failed: build failure")},
-		{"VF-31_pending_ci", openPR(ci, check("build", forge.CheckPending, 1), ready), runningFor(1, 0)},
+		{"VF-31_pending_ci", openPR(ci, check("build", forge.CheckPending, 1), ready), runningBuild()},
 		{"VF-31_no_checks", openPR([]forge.Check{}...), pendingFor(gate.WaitNoChecks)},
 	}
 	for _, tt := range tests {
