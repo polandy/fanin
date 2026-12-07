@@ -469,3 +469,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `workflow` missing fails the row and names the fix (`gh auth refresh -s workflow`); present is ok; a token that
   reports no scopes is `skip`; an unreadable call fails. A repo without workflows gets no row.
 - Source: owner task fanin-715. Test: `internal/doctor/doctor_test.go`, `internal/forge/github/scopes_test.go`. Mark: NEW.
+
+**GH-55**
+- Given: a gate read (required checks, PR) whose `gh` call is cut off by a fanind shutdown or killed by a signal.
+- Then: a read cancelled by the context asks the owner nothing and leaves the task gating, so the gate reads again
+  after the restart. A `gh` killed by a signal (exit below 0) is a transient forge error (`ErrNetwork`), not an auth
+  failure. The "check that gh is authenticated" hint appears only on an error that points at auth (`ErrAuth`).
+- Source: owner task fanin-722. Test: `internal/forge/github/required_test.go`, `internal/sched/ask_retryable_test.go`.
+  Mark: NEW.
