@@ -21,6 +21,9 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
 	}
+	if err == nil {
+		s.timed(ctx, phasePauses, func() { err = s.resumeExpired(ctx) })
+	}
 	s.timed(ctx, phaseObservers, func() { s.retryObservers(ctx) })
 	if err == nil && s.d.Milestones != nil {
 		s.timed(ctx, phaseMilestones, func() { err = s.d.Milestones.Advance(ctx) })
@@ -56,6 +59,7 @@ const slowStep = "sched: slow loop step"
 const (
 	phaseEvents     = "events"
 	phaseTimers     = "timers"
+	phasePauses     = "pauses"
 	phaseObservers  = "observers"
 	phaseMilestones = "milestones"
 	phaseDispatch   = "dispatch"

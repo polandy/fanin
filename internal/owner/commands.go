@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -87,6 +88,18 @@ func (s *Service) Pause(ctx context.Context, project string) (ok bool, err error
 	})
 	if err != nil {
 		return false, fmt.Errorf("owner: pause project %q: %w", project, err)
+	}
+	return ok, nil
+}
+
+// PauseFor is Pause that ends by itself after span: the scheduler resumes the project then (see SCENARIOS FP-13).
+func (s *Service) PauseFor(ctx context.Context, project string, span time.Duration) (ok bool, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		ok, err = tx.RequestPauseFor(ctx, project, span)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("owner: pause project %q for %s: %w", project, span, err)
 	}
 	return ok, nil
 }

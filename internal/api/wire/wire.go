@@ -306,6 +306,10 @@ type ProjectInfo struct {
 	ParkedPRs int    `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
+	// PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the
+	// project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
+	PausedSince *time.Time `json:"paused_since,omitempty"`
+	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`

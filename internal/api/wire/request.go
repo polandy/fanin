@@ -53,6 +53,12 @@ type ScopeRequest struct {
 	Reason string   `json:"reason,omitempty"`
 }
 
+// PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the
+// project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+type PauseRequest struct {
+	For string `json:"for,omitempty"`
+}
+
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`

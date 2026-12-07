@@ -61,8 +61,8 @@ type Source interface {
 	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
 	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
 	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
-	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
-	PausedProjects(ctx context.Context) ([]string, error)
+	// Pauses lists the projects with a pause requested or in force, with their start and deadline (SCENARIOS UI-6, FP-16).
+	Pauses(ctx context.Context) ([]store.Pause, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]store.Lease, error)
 	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
@@ -178,6 +178,7 @@ type Owner interface {
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
+	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
 	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
