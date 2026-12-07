@@ -64,7 +64,8 @@ A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, o
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
 new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
-(the run of the return); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
+(the run of the return) with the reason `ready task skipped: no slot` and logs `ready task skipped` (class `self`, event
+`a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
 derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
 `model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
