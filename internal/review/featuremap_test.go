@@ -22,7 +22,7 @@ const (
 // featureSetup is a render setup without render checks whose worktree checkout holds the given feature files.
 func featureSetup(t *testing.T, skill string, features map[string]string, prFiles ...string) *renderSetup {
 	t.Helper()
-	r := newRenderSetup(t, []forge.Comment{comment(9, readyBody)})
+	r := newRenderSetup(t, nil, []forge.Comment{comment(9, readyBody)})
 	r.s.cfg.Render = nil
 	r.s.cfg.VerifySkill = skill
 	r.f.prFiles = prFiles
@@ -40,9 +40,20 @@ func featureSetup(t *testing.T, skill string, features map[string]string, prFile
 	return r
 }
 
+// scriptNoRender queues the calls of a review without a render check, which asks for the head's parents.
+func (r *renderSetup) scriptNoRender(claude ...testutil.Reply) {
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitFetch, "-q", gitRemote, headBranch}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, "rev-list", "--parents", "-n", "1", headSHA}, ownCommit)
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
+	for _, c := range claude {
+		r.rr.Expect(claudeArgv, c)
+	}
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, gitRemove, "--force", r.wt}, testutil.Reply{})
+}
+
 func featurePrompt(t *testing.T, r *renderSetup) string {
 	t.Helper()
-	r.script(testutil.Reply{Stdout: okJSON})
+	r.scriptNoRender(testutil.Reply{Stdout: okJSON})
 	if _, err := r.review(); err != nil {
 		t.Fatalf("Review: %v", err)
 	}
@@ -101,7 +112,7 @@ func TestReviewFeatureMapFailuresVF43(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("VF-43_"+tt.name+"_posts_nothing", func(t *testing.T) {
 			r := featureSetup(t, tt.skill, tt.features, "internal/ui/page.go")
-			r.script()
+			r.scriptNoRender()
 			_, err := r.review()
 			if !errors.Is(err, review.ErrEvidence) || !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want ErrEvidence wrapping %v", err, tt.want)
@@ -115,7 +126,7 @@ func TestReviewFeatureMapFailuresVF43(t *testing.T) {
 	t.Run("VF-43_unreadable_file_list_posts_nothing", func(t *testing.T) {
 		r := featureSetup(t, verifySkill, map[string]string{"ui.md": uiFeature})
 		r.f.filesErr = forge.ErrUnreadable
-		r.script()
+		r.scriptNoRender()
 		if _, err := r.review(); !errors.Is(err, forge.ErrUnreadable) {
 			t.Fatalf("err = %v, want forge.ErrUnreadable", err)
 		}
