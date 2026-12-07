@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -9,9 +10,26 @@ import (
 	"github.com/polandy/fanin/internal/notify"
 )
 
-// askOwnerErr is askOwner for a failed read: the question is retryable when err is transient (forge.Transient).
+// ReadCancelledLog is logged when a forge read cancelled by shutdown asks the owner nothing (SCENARIOS GH-55).
+const ReadCancelledLog = "sched: forge read cancelled, no question asked"
+
+// askOwnerErr is askOwner for a failed read: the question is retryable when err is transient (forge.Transient); a
+// read cancelled by shutdown asks nothing.
 func (s *Scheduler) askOwnerErr(ctx context.Context, p config.Project, run model.Run, err error, detail string) error {
+	if s.readCancelled(ctx, p, run, err) {
+		return nil
+	}
 	return s.askOwnerRetry(ctx, p, run, forge.Transient(err), fixedDetail(detail))
+}
+
+// readCancelled reports a read cut off by shutdown, which says nothing about the forge: the gate reads again after
+// the restart.
+func (s *Scheduler) readCancelled(ctx context.Context, p config.Project, run model.Run, err error) bool {
+	if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+		return false
+	}
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, ReadCancelledLog, "err", err)
+	return true
 }
 
 // askOwnerRetry is askOwnerWith whose question says whether a retry can help (OA-25).

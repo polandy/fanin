@@ -152,3 +152,28 @@ func TestResultSame(t *testing.T) {
 		t.Error("SC-9 results with other widen paths are the same")
 	}
 }
+
+// htmlName is a valid result file name.
+const htmlName = "a.html"
+
+func TestResultFile(t *testing.T) {
+	big := strings.Repeat("x", model.MaxResultFileBytes+1)
+	for _, c := range []struct {
+		name string
+		res  model.Result
+		ok   bool
+	}{
+		{"html", model.Result{Kind: model.ResultFile, File: htmlName, Content: "<p>"}, true},
+		{"markdown", model.Result{Kind: model.ResultFile, File: "a.md", Content: "# a"}, true},
+		{"unknown_extension", model.Result{Kind: model.ResultFile, File: "a.pdf", Content: "x"}, false},
+		{"no_name", model.Result{Kind: model.ResultFile, Content: "x"}, false},
+		{"too_big", model.Result{Kind: model.ResultFile, File: htmlName, Content: big}, false},
+		{"file_on_another_kind", model.Result{Kind: model.ResultNothing, Text: "x", File: htmlName}, false},
+	} {
+		t.Run("AF-1_"+c.name, func(t *testing.T) {
+			if err := c.res.Normalize().Validate(); (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}

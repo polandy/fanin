@@ -30,10 +30,11 @@ func promptSubmitted(ctx context.Context, rt runtime.WorkerRuntime, log *slog.Lo
 }
 
 // submitUnsent presses Enter on a worker whose tail shows fanin text left in the input box, once until the worker
-// works again, and keeps the run; it reports whether it took ev. A failed Enter runs next, today's handling (AW-44).
+// works again, and keeps the run; it reports whether it took ev. A failed Enter runs next, today's handling (AW-44,
+// AW-48).
 func (s *Scheduler) submitUnsent(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent,
 	next func(ctx context.Context) error) bool {
-	if w.submitted || !screen.UnsentInput(ev.Tail) {
+	if w.submitted || !unsentIn(ev) {
 		return false
 	}
 	w.submitted = true
@@ -57,3 +58,6 @@ func (s *Scheduler) submitUnsent(ctx context.Context, p config.Project, w *watch
 	})
 	return true
 }
+
+// unsentIn reports fanin text left in the input box: the runtime saw its own text there, or the tail shows a paste.
+func unsentIn(ev runtime.RunEvent) bool { return ev.Unsent || screen.Unsent(ev.Tail, "") }

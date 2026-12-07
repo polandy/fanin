@@ -39,8 +39,9 @@ func (b Blocker) HoldsTrigger() bool {
 
 // leaseLabels names each lease kind in a blocker (SCENARIOS DP-6).
 var leaseLabels = map[model.LeaseKind]string{
-	model.LeaseGate: "gate read", model.LeaseReview: "review", model.LeasePreGo: "pre-go check",
-	model.LeasePick: "picker", model.LeasePlan: "plan", model.LeaseMerge: "post-merge hook",
+	model.LeaseGate: "gate read", model.LeaseReview: "review", model.LeaseVerify: "verify run",
+	model.LeasePreGo: "pre-go check",
+	model.LeasePick:  "picker", model.LeasePlan: "plan", model.LeaseMerge: "post-merge hook",
 }
 
 // Blockers names every phase of p that is not restart-safe (SCENARIOS DP-3, DP-5, DP-6, DP-16): the activities in

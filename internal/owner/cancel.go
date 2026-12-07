@@ -61,6 +61,12 @@ func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, 
 	return nil
 }
 
+// CancelReplacedTx is Cancel of id with replacement inside tx, for a cancel fanind takes on its own (SCENARIOS SC-14).
+func CancelReplacedTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string) error {
+	_, err := cancelTx(ctx, tx, id, replacement, reason, false)
+	return err
+}
+
 // cancelTx is Cancel inside tx; it returns the questions it asked the dependents.
 func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string, cascade bool) (
 	[]askedQuestion, error) {

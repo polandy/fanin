@@ -77,7 +77,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   works. While the text stays, it presses Enter, at most `UnsentEnters` (2) times per input, and after an Enter waits
   at most `SubmitGrace` (120 s) for "working" without sending `idle`. Text still unsent after the last Enter is one
   `stalled` event with reason `unsent-input` (run attr `unsent_input`) instead of `idle`, which takes the AW-10 stall
-  ladder. An empty box gets no Enter; text fanin did not send (the owner typing) is left alone.
+  ladder. An empty box gets no Enter; text fanin did not send (the owner typing, claude's grey suggestion) is left
+  alone. What counts as fanin's text is AW-48.
   A paste placeholder (`❯ [Pasted text #1 +42 lines]`) counts as unsent text even where the box frame is not
   readable. The ladder's hand-over of such a stall names the cause `message not submitted`, never `no status`, and
   rolls over to a fresh run while `runs < max_runs_per_task`; the owner is asked only after that.
@@ -255,12 +256,18 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 
 **AW-29**
 - Given: an idle worker held by its own live background work (a background shell, task, agent or monitor in its
-  footer), such as long repeated test runs, past `stall_after` without a heartbeat.
-- Then: no stall, no nudge: the stall timer logs `stall spared: own background work` and looks again one
-  `stall_after` later, and the worker timeout spares it too. The spare ends `BGFooterMax` (180 min) after the hold
-  began, and the stall ladder climbs as usual. Once the worker works again or the footer is gone, the stall path
-  runs as before.
-- Source: workers blocked as stalled while their own `--repeat-each` runs went on. Test:
+  footer), such as long repeated test runs.
+- Then: while the pane output changes, each change is a sign of work (`background` event with `Grew`): no stall, no
+  nudge, however long the hold lasts. Output that stays silent for the project's `stall_after` stalls the run and
+  climbs the ladder; the detail names it: `stalled: no heartbeat for <stall_after>; background work held it, its
+  pane output did not change for <d>`. The worker timeout still spares a hold for `BGFooterMax` (180 min) without
+  output growth. A stall the timer spares for live background work (growing output, a lease, a working child
+  process) writes one progress event with the reason (`stall spared: bg`, `stall spared: <signal>`), so the stuck
+  budget, WD-13 and the progress invariant count it as progress. That event does not move the stall clock: silent
+  output still stalls one `stall_after` after the spare. Once the worker works again or the footer is gone, the stall path runs as before. A
+  project whose commands stay silent for long sets a larger `stall_after` in its project file.
+- Source: workers blocked as stalled while their own `--repeat-each` runs went on; rollovers over 7 days
+  (11x `stalled: bg-shell`, 6x `no heartbeat 30m`) in a project whose e2e runs take over 30 min. Test:
   `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`,
   `internal/runtime/screen/footer_test.go` (a monitor count in the footer is live work). Mark: CHANGES (new).
 
@@ -333,7 +340,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-38**
 - Given: a Claude run whose responses read most of their context from the prompt cache.
 - Then: `max_tokens_per_run` is measured on billable-weighted tokens (input 1, cache creation 1.25, cache read
-  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early.
+  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early. The
+  limit is the project's `budgets.max_tokens_per_run` (a project value over the `fanin.yaml` default over the
+  3 000 000 schema default), and the rollover text names that key and the limit it measured.
 - Source: issue #107; runs handed over on cached input they did not pay for. Test:
   `internal/report/transcript_test.go`, `internal/model/usage_test.go`, `internal/sched/handover_facts_test.go`.
   Mark: CHANGES (C-BUDGET).
@@ -398,9 +407,40 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   transport error is not retried.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
 
+**AW-48**
+- Given: a fanin worker's real claude screen: the input box border carries the session title (`--name`), the input
+  line is `❯` plus a no-break space, and fanin's nudge sits in the box collapsed (`[Pasted text #2 +15 lines]`) or
+  inline, wrapped over several lines; or the box shows claude's grey suggestion.
+- Then: fanin's text is recognised as unsent: a paste placeholder always, inline text when it starts the text fanin
+  last pasted into that terminal, white space and hc's `<hc from=…>` envelope ignored. A suggestion or other text
+  is not. The confirm step (HC-22, SP-30) and the observers (AW-8) press Enter on it; the stuck-run check (AW-44)
+  submits it instead of blocking. After a fanind restart, when the sent text is unknown, only a placeholder counts.
+  A worker that is still blocked as `message not submitted` records `resume` on its `task_state`, so the owner
+  question recommends resume, never cancel; a `no status` block follows AW-49.
+- Source: fanin-706 (fanin-344 run 1 blocked `no status` with its nudge unsent; measured: one Enter submits the paste,
+  the check never saw it). Test: `internal/runtime/screen/unsent_test.go`, `internal/runtime/hc/input_test.go`,
+  `internal/runtime/hc/observe_more_test.go`, `internal/runtime/herdr/submit_test.go`, `internal/sched/unsent_test.go`.
+  Mark: NEW.
+
 **AW-47**
 - Given: the daemon stays unreachable for the whole retry budget (2 minutes of waits).
 - Then: the call fails with `faninmcp: fanind unreachable`, naming the daemon address and that every connection was
   refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to
   report `blocked` for it.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-49**
+- Given: a worker that stopped without a result (AW-11) and the ladder is spent.
+- Then: the stuck question recommends `resume` when work is at stake: the task has an open PR, commits are unpushed or
+  cannot be listed, or the pane tail shows unsent input (the Enter of AW-44 was already tried). It recommends `cancel`
+  only when there is nothing to keep. The task_state carries `resume`, so the recommendation holds (OA-25, GH-53).
+- Source: owner addition 2026-12-07 (fanin-712). Test: `internal/sched/keep_work_test.go`. Mark: NEW.
+
+**AW-50**
+- Given: a nudge that ends in `unreachable` or `prompt refused` (not a gone terminal, HC-11), so the run ends and the
+  task goes `failed`.
+- Then: the task is queued again once for a fresh run 30 minutes later (`TimerAutoResume`, stored, so a restart keeps
+  it), and `auto_resumed` names the cause. Nothing happens before the 30 minutes; a task that moved on meanwhile only
+  loses the timer. A second such failure of the same task arms nothing and asks the owner as before. A spent fix
+  budget, a spawn failure and an identity block never arm it.
+- Source: owner addition 2026-12-07 (fanin-381). Test: `internal/sched/auto_resume_test.go`. Mark: NEW.

@@ -90,7 +90,7 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read token totals: %w", err)
 	}
-	paused, err := src.PausedProjects(ctx)
+	pauses, err := src.Pauses(ctx)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read the project pause flags: %w", err)
 	}
@@ -110,6 +110,13 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 	snap.ForgeLimits = []wire.ForgeLimit{}
 	if s.cfg.ForgeLimits != nil {
 		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
+	}
+	deployDrain, on, err := src.DeployDrain(ctx)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read the deploy drain: %w", err)
+	}
+	if on {
+		snap.Drain.Deploy = &wire.DeployDrain{Since: deployDrain.Since, Until: deployDrain.Until}
 	}
 	leases, err := src.Leases(ctx)
 	if err != nil {
@@ -220,7 +227,7 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 	snap.Projects = projectOrder(s.Projects(), projects)
 	lane := classify(tasks, holds, open)
 	for _, p := range snap.Projects {
-		info := projectInfo(p, slices.Contains(paused, p), s.cfg.ProjectInfo)
+		info := projectInfo(p, pauseOf(pauses, p), s.cfg.ProjectInfo)
 		info.SlotsUsed = slots[p]
 		for _, o := range lane[p] {
 			switch o.Class {
@@ -282,21 +289,6 @@ func ProjectColor(project, override string) (color, source string, err error) {
 		return color, wire.ColorOverride, nil
 	}
 	return color, wire.ColorDerived, nil
-}
-
-// projectInfo is the info entry of project; resolve may be nil. A resolve error keeps the entry with the error.
-func projectInfo(project string, paused bool, resolve ProjectResolver) wire.ProjectInfo {
-	info := wire.ProjectInfo{Color: palette.Derived(project), ColorSource: wire.ColorDerived}
-	if resolve != nil {
-		got, err := resolve(project)
-		if err != nil {
-			info.Error = err.Error()
-		} else {
-			info = got
-		}
-	}
-	info.Name, info.Paused = project, paused
-	return info
 }
 
 func taskDTO(t model.Task) wire.Task {

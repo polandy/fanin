@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
 Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16, UI-R07 and UI-R15 (pipeline, confirmation, waiting reasons), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
-Planned: the start splash ([web-splash](web-splash.md)); the terminal client is [tui](tui.md).
+The start splash is [web-splash](web-splash.md) (UI-R25); the terminal client is [tui](tui.md).
 
 ## Delivery
 
@@ -18,6 +18,8 @@ Planned: the start splash ([web-splash](web-splash.md)); the terminal client is 
 The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Hosts (Hosts only when the snapshot has hosts), and "Needs you (n)" replaces the inbox. The phone starts on `#now` with up to four tabs (Now with the one owner counter, Projects, Decisions, Hosts; Hosts only when the snapshot has hosts), each with an icon and 13 px text, at least 44 px high and 64 px wide, label on one line. `openDecisions(snap)` counts the worker decisions in state `open`; the desktop nav link, the Decisions tab and the view heading all use it (UI-R19): a `.badge` with the count (`aria-hidden`) and `aria-label="Decisions, N open"` on the link or tab, neither at zero. Live snapshots change the badge in place, the nav is not rebuilt. `#inbox` and `#board` are removed: they redirect to the start page of the device, as do `#now` on the desktop and `#pipeline` on a phone (`#projects`). The views are chosen by the URL hash; the task page is the link target for a task.
 
 **One owner view (UI-R13).** `needsItems(snapshot)` (`pipeline-review.js`) is the one function for what needs the owner: it feeds the counter, the card order of Now and the review pass. The daemon decides per task (`task.stage`, `task.attention` with kind, reason and owner) and per project (`slots_used`, `slots_note`); rules live in `internal/api/attention.go` and the browser only draws. `actions.js` has one function per owner action (request, confirmation, message), used by every view. The drawer's stage bar (U7) derives the stage from the last run and shows pause or failure as its own warning marker.
+
+**Evidence panel (VF-40).** The task page reads `GET /api/v1/tasks/{id}/evidence` and draws an Evidence section after the activity: per run, newest head first, a verdict badge (verify passed, verify failed, verify skill broken), the head, the reasons, "Features driven: …" and per feature the screenshots inline (lazy images linking to the file), terminal captures as text (read through the file route, cut at 64 KiB) and the side effects as a list. A run whose head is older than the task's current head says "This verify is older than the head". No evidence reads "No verify evidence yet."; a failed read shows its error. The stage bar has a `verify` stage between running and gating: it takes the newest run's verdict (ticked on pass, red on fail or a broken skill) and is dimmed once the task is past running with no run. `evidence.js` holds both; `scripts/render/evidence.test.js` checks it in a browser.
 
 **Insight strip (UI-R19).** Above the desktop pipeline (from 1100 px; not on the phone or tablet) a one-row strip summarises the day: "n need you" (opens the review), "n being fixed" and "n running" (each selects the first such task, opening its fold first), "n merged today" (the last five titles as its title) and "PR limit: <project> a/m" for each project at its `max_active_prs` (at most three, then "+N more"; scrolls to the lane). `insight.js` counts with `nowGroups` of `now.js`, the function behind the phone's Now tiles, so both show the same numbers. Tones are the state tokens (owner, running, done, warn) with a text label; a zero item stays, muted. On a narrow desktop the labels of zero items go first, then the PR limit items fold into "PR limit: n projects". The strip sits outside the canvas, is in the tab order before the nodes, and keeps keyboard focus across a live re-render.
 
@@ -97,6 +99,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+- **Compare card (UI-R24).** Last card: marker select (newest first), window select (default 7d), the pills "N h before"
+  and "N h after", and a grid Metric | Before | After | Change from `GET /api/v1/stats/compare` with `n=` per side,
+  USD for tokens, "within noise" under 5% (`COMPARE_NOISE`) and "too few runs" on `too_little_data`; a change in the
+  better direction is green, the worse red. It has its own cache and failure: an unreadable answer shows its cause in the card only.
 - **Drill-down (UI-R21).** Every number of a measure (headline cards, throughput total, flow values, card lines) is a
   link to `#stats/<measure>?range=<r>&project=<name>`. It reads `tasks?metric=<m>` with the range and project (kept
   60 s) and lists the tasks behind the number, worst first: task (a link to `#task/<id>`; a ledger row without a task
@@ -183,6 +189,11 @@ The stats view (`stats.js`), built on [stats](stats.md).
   row 2 the title (h2, 15 px, 600, wraps), row 3 the chips in one wrapping row (state pill, project, PR link, shape,
   model, branch, task page). Width 400 px from 1200 px, 360 px from 1100 to 1199 px (below that the tablet and phone
   layouts replace the drawer); opening scrolls the graph so the node ends at least 16 px left of the drawer.
+- **Focus ring and tab order.** One rule, `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }`,
+  covers every focusable element in the pipeline, the drawer and the nav; a mouse click shows no ring. `--accent` has at
+  least 3:1 against the page in both schemes (asserted). A `.node.stuck` keeps its red ring while focused: its
+  outline sits at 4px offset, outside the ring. The pipeline appends each lane's nodes by column, then row, so Tab
+  follows the lane and column order the eye reads; `a11y.test.js` walks it at 1440 x 900.
 - **Review pass.** `#needs` stays a routed page (UI-R13b), not a dialog. Entering it moves focus to the item heading,
   and every repaint that takes focus from inside it does the same; Esc or the phone's close button gives focus back to
   the control that opened it ("Needs you", "Review all"), or `main` when that control is gone. Focus never lands on a
@@ -323,6 +334,8 @@ by searching the source.
 `scripts/render/stats.test.js` (UI-R20): the nav, the route and title, range and project in the URL, the headline, throughput and flow, loading, empty and error states, the phone Today section at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/stats-drill.test.js` (UI-R21): the five cards and their breakdowns, the health lines, every number a drill link, the drawer (rows, sum, focus, Escape, close), host and empty, loading and error states, an unknown measure, the drill page at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/hosts.test.js` (UI-23): two hosts, an unreachable one, capacity 0, no workers, no hosts (tab hidden, empty state).
+`scripts/render/splash-controller.test.js` (UI-R25, `make ui-unit`): the splash state machine with a manual clock.
+`scripts/render/splash.test.js` (UI-R25): the end frame in light, dark and on the phone read pixel by pixel, reduced motion, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).

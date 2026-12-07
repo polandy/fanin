@@ -27,7 +27,7 @@ func (r *Runtime) awaitWorking(ctx context.Context, h runtime.RunHandle, spec ru
 		if err != nil {
 			return err
 		}
-		unsent := claude && screen.UnsentInput(text)
+		unsent := claude && screen.Unsent(text, spec.Prompt)
 		if st.Status == StatusWorking && !unsent {
 			return nil
 		}
@@ -50,7 +50,7 @@ func (r *Runtime) awaitWorking(ctx context.Context, h runtime.RunHandle, spec ru
 }
 
 // confirm checks that a sent message left the input box; text still in it gets Enter only, up to UnsentEnters
-// times, never a second paste (SCENARIOS SP-30).
+// times, never a second paste (SCENARIOS SP-30, AW-48).
 func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle) error {
 	for enters := 0; ; enters++ {
 		if enters > 0 {
@@ -63,7 +63,7 @@ func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle) error {
 			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of pane %s is unreadable: %w",
 				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
 		}
-		if !screen.UnsentInput(text) {
+		if !screen.Unsent(text, r.lastSent(h)) {
 			return nil
 		}
 		if enters == r.cfg.UnsentEnters {

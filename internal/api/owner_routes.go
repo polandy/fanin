@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
@@ -24,6 +25,7 @@ const (
 	detailCIHold        = "ci hold "
 	detailHoldFix       = "fix task set to "
 	detailPaused        = "paused before the next worker"
+	detailDeployDrain   = "deploy drain until "
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
 	detailCancelled     = "cancelled"
@@ -47,6 +49,8 @@ const (
 
 	shapePriority = `{"priority": "high|normal"}`
 	shapeScope    = `{"add": ["<glob>"], "reason": "<text>"}`
+	shapePause    = `{"for": "<duration, e.g. 2h>"}`
+	shapeDrain    = `{"for": "<duration, e.g. 2h>"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
@@ -102,12 +106,25 @@ func registerOwner(r *Registry) {
 		if err != nil {
 			return wire.Ack{}, err
 		}
-		ok, err := s.cfg.Owner.Pause(r.Context(), p)
+		span, err := pauseSpan(r)
+		if err != nil {
+			return wire.Ack{}, err
+		}
+		var ok bool
+		if span > 0 {
+			ok, err = s.cfg.Owner.PauseFor(r.Context(), p, span)
+		} else {
+			ok, err = s.cfg.Owner.Pause(r.Context(), p)
+		}
 		if !ok {
 			return wire.Ack{Detail: detailAlreadyPaused}, err
 		}
+		if span > 0 {
+			return wire.Ack{Detail: detailPaused + ", resumes after " + span.String()}, err
+		}
 		return wire.Ack{Detail: detailPaused}, err
 	})
+	cmd("POST /api/v1/deploy/drain", deployDrain)
 	startCmd("POST /api/v1/projects/{p}/resume", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
@@ -268,6 +285,42 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	return wire.Ack{Detail: detailCIHold + id}, err
 }
 
+// deployDrain starts the deploy drain for the body's duration (SCENARIOS DP-19).
+func deployDrain(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.DeployDrainRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: err}
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	d, err := s.cfg.Owner.DeployDrain(r.Context(), span)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	return wire.Ack{Detail: detailDeployDrain + d.Until.UTC().Format(time.RFC3339)}, nil
+}
+
+// pauseSpan reads the optional pause body; zero means no expiry.
+func pauseSpan(r *http.Request) (time.Duration, error) {
+	var req wire.PauseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, io.EOF) {
+			return 0, nil
+		}
+		return 0, &bodyError{shape: shapePause, err: err}
+	}
+	if req.For == "" {
+		return 0, nil
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return 0, &bodyError{shape: shapePause, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	return span, nil
+}
+
 // bodyError is a request body that is no JSON of the expected shape.
 type bodyError struct {
 	shape string
@@ -298,7 +351,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,6 +27,10 @@ type TrustedProxy struct {
 	Prefixes []netip.Prefix
 	// UserHeader names the header the proxy sets to the authenticated user.
 	UserHeader string
+	// SecretHeader and Secret, set together, are a header the proxy adds with a shared secret; when set a command
+	// also needs it (SCENARIOS PA-6).
+	SecretHeader string
+	Secret       string
 }
 
 func (tp *TrustedProxy) check() error {
@@ -40,6 +45,10 @@ func (tp *TrustedProxy) check() error {
 	}
 	if tp.UserHeader == "" {
 		return fmt.Errorf("%w: no user header; set trusted_proxy.user_header, such as Remote-User", ErrBadTrustedProxy)
+	}
+	if (tp.SecretHeader == "") != (tp.Secret == "") {
+		return fmt.Errorf("%w: secret header and secret must be set together; set trusted_proxy.secret_header and "+
+			"trusted_proxy.secret_env, or neither", ErrBadTrustedProxy)
 	}
 	return nil
 }
@@ -58,10 +67,32 @@ func (s *Server) proxyUser(r *http.Request) string {
 	addr := peer.Addr().Unmap()
 	for _, p := range tp.Prefixes {
 		if p.Contains(addr) {
-			return strings.TrimSpace(r.Header.Get(tp.UserHeader))
+			user := strings.TrimSpace(r.Header.Get(tp.UserHeader))
+			if user != "" && !s.proxySecretOK(r, tp) {
+				return ""
+			}
+			return user
 		}
 	}
 	return ""
+}
+
+// proxySecretOK reports whether r carries the proxy's shared secret, always true when none is configured. A refusal
+// is logged with the header's name, never a value.
+func (s *Server) proxySecretOK(r *http.Request, tp *TrustedProxy) bool {
+	if tp.SecretHeader == "" {
+		return true
+	}
+	got := r.Header.Get(tp.SecretHeader)
+	if subtle.ConstantTimeCompare([]byte(got), []byte(tp.Secret)) == 1 {
+		return true
+	}
+	reason := "wrong"
+	if got == "" {
+		reason = "missing"
+	}
+	s.cfg.Logger.Warn("api: trusted proxy secret refused", "header", tp.SecretHeader, "reason", reason, "path", r.URL.Path)
+	return false
 }
 
 // crossOrigin reports whether a browser marked r as coming from another origin than the UI's.

@@ -5,6 +5,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -32,6 +33,9 @@ var (
 	ErrHeadMoved = errors.New("forge: PR head moved")
 	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
 	ErrNotMergeable = errors.New("forge: PR does not merge cleanly")
+	// ErrTokenScope is a call the forge refuses because the token lacks an OAuth scope, such as a merge of a PR
+	// that changes workflow files without the workflow scope: a retry cannot help, the token must be refreshed.
+	ErrTokenScope = errors.New("forge: token scope missing")
 	// ErrNoHead is a merge without the head a green gate passed; it merges nothing.
 	ErrNoHead = errors.New("forge: merge without a gated head")
 )
@@ -276,4 +280,26 @@ type Artifacts interface {
 // forge-side 5xx. Auth, not found and every unclassified error are permanent.
 func Transient(err error) bool {
 	return errors.Is(err, ErrNetwork)
+}
+
+// ScopeWorkflow is the OAuth scope a GitHub token needs to create or update files under .github/workflows.
+const ScopeWorkflow = "workflow"
+
+// WorkflowDir is the directory whose files need ScopeWorkflow to change.
+const WorkflowDir = ".github/workflows/"
+
+// TokenScopeInfo is the OAuth scopes a token reports; Known is false for a token that reports none, such as a
+// fine-grained token.
+type TokenScopeInfo struct {
+	Known  bool
+	Scopes []string
+}
+
+// Lacks reports whether the token reports its scopes and scope is not among them.
+func (t TokenScopeInfo) Lacks(scope string) bool { return t.Known && !slices.Contains(t.Scopes, scope) }
+
+// TokenScopes reads the OAuth scopes of the forge token.
+type TokenScopes interface {
+	// TokenScopes returns the token's scopes; a read that fails is an error, never an empty list.
+	TokenScopes(ctx context.Context) (TokenScopeInfo, error)
 }

@@ -45,15 +45,13 @@ done` ends it `done` and its open run `canceled` with `marked done by the owner`
 a task whose latest run reported no PR (SCENARIOS OA-17). The command closes the question; a refused command is the
 answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other kind.
 
-`Service.Answer(ctx, task, raw, ref)` takes the newest open question of the task. `ask` moves the task to
+`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
-question of another task, one that is not the newest open one, or a revision other than the task's current one is
+question of another task, or a revision other than the task's current one is
 `owner.ErrStaleAnswer`, and nothing is sent or recorded (SCENARIOS OA-9). Empty fields are not checked.
-The answer to a dialog closes the run's open permission questions as `answered_by` fanin with
-`SupersededQuestionAnswer`, so a permission question never outlives the dialog it led to (SCENARIOS OA-31). The API
-keeps the newest-open rule rather than accepting any open question: the worker is blocked on one prompt, and an
-answer to an older one could be typed into the wrong dialog.
+A named open question is answered whichever it is, and answering one never closes another; the task stays
+`needs_owner` until its last open question is closed (SCENARIOS OA-53).
 
 1. Parse: a single digit 1–9 that names an option picks it; free text only when the question allows it. Anything
    else is `owner.ErrInvalidAnswer` with the options listed (`1) ship, 2) wait`); nothing is sent or recorded

@@ -10,6 +10,10 @@ import (
 type TrustedProxy struct {
 	Cidrs      []string `yaml:"cidrs"`
 	UserHeader string   `yaml:"user_header"`
+	// SecretHeader and SecretEnv, set together, add a fixed header the proxy sends with the secret held in $SecretEnv
+	// (SCENARIOS PA-6).
+	SecretHeader string `yaml:"secret_header,omitempty"`
+	SecretEnv    string `yaml:"secret_env,omitempty"`
 }
 
 // checkTrustedProxy refuses a cidr that does not parse and one with prefix length 0, which trusts every peer.

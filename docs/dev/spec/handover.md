@@ -11,7 +11,7 @@ document below.
 
 | Trigger | Reason in the handover | Fallback after `max_runs_per_task` |
 |---|---|---|
-| `billable_tokens >= max_tokens_per_run` (AW-38) | `token budget spent: <n> of <limit> billable-weighted tokens` | `paused` |
+| `billable_tokens >= max_tokens_per_run` (AW-38) | `token budget spent: <n> of <limit> billable-weighted tokens (budgets.max_tokens_per_run)` | `paused` |
 | `context_pct >= rollover_pct` | `context <n>% full, roll-over at <limit>%` | `paused` |
 | `fix_rounds > fix_rounds_per_run` | `fix budget spent: fix round <n> of <limit>` | `paused` |
 | a working run past `worker_max_wall` (WD-5) | `wall time spent: running for <d>, limit <max>` | `paused` |

@@ -84,8 +84,11 @@
           "uniqueItems": true,
           "items": {"type": "string", "minLength": 1}
         },
-        "user_header": {"description": "the request header the proxy sets to the authenticated user, such as Remote-User", "type": "string", "pattern": "^[A-Za-z0-9-]+$"}
-      }
+        "user_header": {"description": "the request header the proxy sets to the authenticated user, such as Remote-User", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+        "secret_header": {"description": "a fixed request header the proxy adds with the secret held in secret_env; when set, a command without a token also needs it. Set together with secret_env", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+        "secret_env": {"description": "the environment variable that holds the proxy's secret; must be non-empty at start. Set together with secret_header", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+      },
+      "dependentRequired": {"secret_header": ["secret_env"], "secret_env": ["secret_header"]}
     },
     "oidc": {
       "description": "browser sign-in through an OpenID Connect provider (authorization code flow with PKCE); fanind then sets its own session cookie. Off when absent. The owner token keeps working for the CLI and scripts",

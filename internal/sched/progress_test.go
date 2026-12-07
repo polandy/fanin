@@ -11,21 +11,24 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// onLoop runs fn on the loop goroutine and waits until it ran.
+// onLoop runs fn on the loop goroutine and waits until the loop's next wait, so that step's progress check is done.
 func (h *harness) onLoop(fn func(context.Context)) {
 	h.t.Helper()
-	ran := make(chan struct{})
+	ran := make(chan int64, 1)
 	go h.s.post(h.t.Context(), func(ctx context.Context) {
 		fn(ctx)
-		close(ran)
+		ran <- h.waits.Load()
 	})
+	after := int64(-1)
 	h.until(func() bool {
-		select {
-		case <-ran:
-			return true
-		default:
-			return false
+		if after < 0 {
+			select {
+			case after = <-ran:
+			default:
+				return false
+			}
 		}
+		return h.waits.Load() > after
 	})
 }
 

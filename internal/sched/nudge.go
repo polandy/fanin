@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/runtime/screen"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -136,8 +134,7 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	return nil
 }
 
-// afterScan sends NUDGE_SECURE once while commits are unpushed or cannot be listed, else asks the owner with the
-// unpushed commits and the tail (AW-11, AW-12).
+// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).
 func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
 	commits []string, scanErr error) error {
 	w := s.watched[h.RunID]
@@ -163,13 +160,17 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	cause := NoStatus
-	if screen.UnsentInput(ev.Tail) {
+	cause, unsent := NoStatus, unsentIn(ev)
+	if unsent {
 		cause = MessageNotSubmitted
 	}
-	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
-		model.CapField(ev.LastWords))
-	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail)
+	attrs, err := s.keepWorkAttrs(ctx, run.TaskID, unsent || unpushed != unpushedNone)
+	if err != nil {
+		return err
+	}
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(fmt.Sprintf(
+		"%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed, model.CapField(ev.LastWords))))
+	return err
 }
 
 // logReader reads a log tail for a nudge off the loop's goroutine; "" leaves the log out.
@@ -245,52 +246,6 @@ func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, s
 		return model.PhaseFix, fmt.Sprintf("fix-%d", roundsAfter)
 	}
 	return model.PhaseNudge, string(name)
-}
-
-// nudgeFailed ends the run and its task failed, or queues the task again when the worker's terminal is gone (HC-11): nothing is awaited after a lost nudge (AW-13).
-func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model.Run, cause error) {
-	detail := fmt.Sprintf("%s%s failed: %v", NudgeFailedDetail, run.Worker.Agent, cause)
-	gone := errors.Is(cause, runtime.ErrTerminalGone)
-	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: nudge failed", "agent", run.Worker.Agent,
-		"err", cause)
-	timers, err := s.taskTimers(ctx, run.TaskID)
-	if err == nil {
-		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			cur, err := tx.Run(ctx, run.ID)
-			if err != nil {
-				return err
-			}
-			if cur.State.CanTransition(model.RunFailed) == nil {
-				if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
-					return err
-				}
-			}
-			task, err := tx.Task(ctx, run.TaskID)
-			if err != nil {
-				return err
-			}
-			if gone && task.State.CanTransition(model.TaskQueued) == nil {
-				// The worker is gone, not the task: a new run continues it (HC-11).
-				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskQueued, detail); err != nil {
-					return err
-				}
-				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name,
-					TaskID: run.TaskID, RunID: run.ID, Detail: detail}); err != nil {
-					return err
-				}
-			} else if task.State.CanTransition(model.TaskFailed) == nil {
-				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail); err != nil {
-					return err
-				}
-			}
-			return disarm(ctx, tx, timers)
-		})
-	}
-	if err != nil {
-		s.fail(ctx, fmt.Errorf("sched: record the failed nudge of %s: %w", run.ID, err))
-		return
-	}
-	s.unwatch(run.ID)
 }
 
 // toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled and

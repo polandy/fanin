@@ -264,6 +264,8 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// Explore is the opt-in scheduled exploration run; nil means the project has none (SCENARIOS EX-1).
+	Explore *Explore `yaml:"explore,omitempty"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
 	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
@@ -277,6 +279,10 @@ type Project struct {
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
+	// PRTitlePattern is a regexp the PR title must match and CommitTrailers are the trailer keys the PR's commits must
+	// carry; fanind nudges the worker before the gate when either fails (SCENARIOS PH-9, PH-10).
+	PRTitlePattern string   `yaml:"pr_title_pattern,omitempty"`
+	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
@@ -304,19 +310,6 @@ type Milestones struct {
 type Permissions struct {
 	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
 	Allow []string `yaml:"allow"`
-}
-
-// VerifyRun is a project's verify_run block with the schema defaults applied.
-type VerifyRun struct {
-	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
-	Skill string `yaml:"skill"`
-	// RequiredFor are the globs a PR's changed files must match for a verify run to be required.
-	RequiredFor []string `yaml:"required_for"`
-	// Host is the host the run starts on; always local (SCENARIOS VF-3).
-	Host    string   `yaml:"host"`
-	Timeout Duration `yaml:"timeout"`
-	// Model is the verify agent's model; empty means the worker's.
-	Model string `yaml:"model,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

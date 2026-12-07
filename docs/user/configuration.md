@@ -254,7 +254,7 @@ A project with a render check gets no carried review for a base merge.
 ```yaml
 verify_run:
   skill: verify-web         # directory under .claude/skills/ on the base branch
-  required_for: ["web/**"]  # globs of changed files that need a run; default ["**"]
+  required_for: ["web/**"]  # globs of changed files that need a run (the gate then waits for fanin/verify); default ["**"]
   host: local               # default local; a remote host fails the load
   timeout: 30m              # default 30m
   model: opus               # default: the worker's model
@@ -264,6 +264,31 @@ verify_run:
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+## Explore
+
+`explore` is opt-in, per project, never under `defaults`. Without it nothing changes.
+
+```yaml
+explore:
+  tool: bombadil                 # required; the only tool
+  launch: scripts/explore-up.sh  # required; prints the base URL of a fresh seeded instance
+  cleanup: scripts/explore-down.sh  # required; removes the instance
+  specs: [explore/login.ts]      # repo-relative spec files; default [] (the tool's default properties)
+  schedule: "0 2 * * *"          # daily start as "M H * * *"; default 02:00
+  time_limit: 20m                # per run; default 20m, at most max_time_limit
+  max_time_limit: 2h             # default 2h, at most 24h
+  launch_timeout: 5m             # default 5m
+  deny_urls: []                  # regexes a launch URL may not match
+  confirm: true                  # replay a new finding on a second instance
+  keep_days: 30                  # days a finding's trace is kept
+  keep_bytes: 2GiB               # per-host cap for kept traces
+```
+
+`launch` and `cleanup` take a list of arguments or one string, split on whitespace (no shell). The load fails, naming
+the key, the value and the fix, for an unknown key, an unknown `tool`, a missing `tool`, `launch` or `cleanup`, a
+`schedule` that is not a daily time, a bad duration, a `time_limit` above `max_time_limit`, a `specs` path that is
+absolute or leaves the checkout, and a `deny_urls` entry that is no regexp.
 
 ## Quality
 
@@ -353,6 +378,8 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host |
+| `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
+| `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
@@ -361,6 +388,7 @@ Project-only keys (not allowed under `defaults`):
 | `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
+| `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
 | `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
 | `milestones` | map | none | opt-in increments: `acceptance` (required) is the instructions of the acceptance run, `release` (optional) those of the release task after your approval; without `release` an approved milestone closes. Without the block the project has no milestones (see [Milestones](operation.md#milestones)) |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
@@ -392,7 +420,7 @@ Settings, in a project file or under `defaults`:
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
 | `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
-| `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
+| `stall_after` | duration | `15m` | no heartbeat for this long is a stall; a background shell whose pane output keeps changing counts as heartbeat, a silent one stalls after it. Set it per project for long silent commands |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
 | `max_active_prs` | integer | `1` | PRs a project may have active (running, gating, queued for their resume) before a further task waits; the fix lane ignores it. Set it above `max_parallel`: a gating PR holds a place here but no slot, so with `max_active_prs` at or below `max_parallel` the queue gains nothing while CI and review run, and `fanin config validate` warns |
@@ -405,7 +433,7 @@ Settings, in a project file or under `defaults`:
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
-| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run: cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
+| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run (the only cap; a project with longer runs sets it in its project file or under `defaults.budgets` in `fanin.yaml`): cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
@@ -500,7 +528,29 @@ Anything that can connect from those addresses acts as the owner, so:
 
 - list only the proxy's own address; `0.0.0.0/0` and `::/0` are refused;
 - make the proxy set or overwrite `user_header` on every request and drop a client's own copy of it;
-- keep `listen` unreachable for other hosts on that address.
+- keep `listen` unreachable for other hosts on that address;
+- on a shared proxy host, also set a shared secret (below).
+
+### Proxy secret
+
+Other processes on the proxy host can connect from the same address. A shared secret narrows trust to the proxy
+itself:
+
+```yaml
+trusted_proxy:
+  cidrs: [192.0.2.10/32]
+  user_header: Remote-User
+  secret_header: X-Proxy-Secret   # a fixed header only the proxy adds
+  secret_env: FANIN_PROXY_SECRET  # the variable that holds the secret
+```
+
+Both keys go together. Export a long random value in `FANIN_PROXY_SECRET` (the same file as the owner token, see
+[Install](install.md#secrets)); `fanind` refuses to start when the variable is empty. Then make the proxy add
+`X-Proxy-Secret: <that value>` to every request it forwards, for example with a request-header middleware or a
+`proxy_set_header` / `header_up` directive, and drop a client's own copy of that header. A command without a token is
+accepted only when the address, the user header and the secret all match (constant-time compare); a missing or wrong
+secret is a 401 and a log line naming the header, never the value. The owner token, worker and webhook calls are
+unchanged.
 
 Without the block, commands need the token or an [OIDC sign-in](#web-sign-in-oidc).
 
@@ -557,7 +607,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 | When | Keys |
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;

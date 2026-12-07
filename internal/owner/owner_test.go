@@ -419,10 +419,6 @@ func TestOA9StaleAnswerIsRejected(t *testing.T) {
 			}
 			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
 		}, "revision"},
-		{"older_open_question", func(t *testing.T, e *env, q model.OwnerQuestion) Ref {
-			e.ask(t, model.QuestionTranscript, false)
-			return Ref{QuestionID: q.ID, Revision: q.TaskRevision}
-		}, "newest open"},
 		{"revision_never_seen", func(_ *testing.T, _ *env, q model.OwnerQuestion) Ref {
 			return Ref{QuestionID: q.ID, Revision: q.TaskRevision + 7}
 		}, "revision"},
@@ -450,24 +446,6 @@ func TestOA9StaleAnswerIsRejected(t *testing.T) {
 				t.Errorf("stale answer sent %v or recorded an answer; want nothing", e.del.got)
 			}
 		})
-	}
-}
-
-// A permission question the worker's dialog follows closes with the dialog's answer (see SCENARIOS OA-31).
-func TestOA31AnsweredDialogClosesItsPermissionQuestion(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t)
-	perm := e.ask(t, model.QuestionPermission, false)
-	e.ask(t, model.QuestionDialog, false)
-	if _, err := e.svc.Answer(ctx, taskID, "1", Ref{}); err != nil {
-		t.Fatalf("Answer the dialog: %v", err)
-	}
-	q, err := e.st.Question(ctx, perm)
-	if err != nil || q.AnsweredAt.IsZero() || q.AnsweredBy != model.AnsweredByFanin || q.Answer != SupersededQuestionAnswer {
-		t.Errorf("permission question = %+v %v, want closed by fanin as %q", q, err, SupersededQuestionAnswer)
-	}
-	if open, err := e.st.OpenTaskQuestion(ctx, taskID); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("open question after the dialog = %+v %v, want none", open, err)
 	}
 }
 

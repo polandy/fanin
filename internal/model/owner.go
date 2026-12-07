@@ -131,6 +131,8 @@ type OwnerQuestion struct {
 	// Retryable says a retry can clear the cause the question is about (a transient forge read); fanin auto-answers
 	// only such a question, and never recommends a plain retry or resume for another.
 	Retryable bool
+	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
+	Arbiter bool
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).

@@ -171,12 +171,20 @@
       "readOnlyHint": false,
       "title": "Report the run result"
     },
-    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text. Report again after a fix round; the newest report counts.",
+    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text, file the path of an .html or .md result file (an analysis's only result). Report again after a fix round; the newest report counts.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "branch": {
           "description": "branch name; required for pushed and committed",
+          "type": "string"
+        },
+        "content": {
+          "description": "the body of the result file; the MCP tool fills it from file, result.json carries it inline",
+          "type": "string"
+        },
+        "file": {
+          "description": "path of the result file, .html (self-contained) or .md; required for file, an analysis's only result",
           "type": "string"
         },
         "issue": {
@@ -188,14 +196,15 @@
           "type": "string"
         },
         "kind": {
-          "description": "the outcome: done_pr, pushed, committed, issue, nothing or blocked",
+          "description": "the outcome: done_pr, pushed, committed, issue, nothing, blocked or file",
           "enum": [
             "done_pr",
             "pushed",
             "committed",
             "issue",
             "nothing",
-            "blocked"
+            "blocked",
+            "file"
           ],
           "type": "string"
         },

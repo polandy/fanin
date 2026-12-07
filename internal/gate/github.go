@@ -17,8 +17,14 @@ func GitHub(pr forge.PR, t Target) Result {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
 	var ci []forge.Check
-	var review *forge.Check
+	var review, verify *forge.Check
 	for i, c := range pr.Checks {
+		if c.Name == VerifyContext {
+			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
+				verify = &pr.Checks[i]
+			}
+			continue
+		}
 		if c.Name != ReviewContext {
 			ci = append(ci, c)
 			continue
@@ -38,7 +44,7 @@ func GitHub(pr forge.PR, t Target) Result {
 		held = slices.DeleteFunc(slices.Clone(ci), func(c forge.Check) bool { return slices.Contains(adv, c.Name) && c.State == forge.CheckPending })
 	}
 	bad, queued, running := sortChecks(held, t.Now)
-	missing := notStarted(ci, t.Required)
+	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext }))
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
 		return res
 	}
@@ -65,6 +71,10 @@ func GitHub(pr forge.PR, t Target) Result {
 		return pending(WaitNoChecks)
 	case pr.Mergeable != forge.MergeableYes:
 		return pending(WaitMergeable)
+	case t.VerifyRequired && verifyReason(verify, pr.HeadSHA) != "":
+		res := red(verifyCause(verify), verifyReason(verify, pr.HeadSHA))
+		res.Head, res.Advisory = pr.HeadSHA, adv
+		return res
 	case review == nil:
 		res := red(CauseNoReview, verdict)
 		res.Head, res.Advisory = pr.HeadSHA, adv
@@ -122,15 +132,40 @@ func reviewReason(review *forge.Check, head string) string {
 	return "review: not ready: " + review.Description
 }
 
+// verifyReason is why the verify status keeps the PR red, or "" when it passed on this head.
+func verifyReason(verify *forge.Check, head string) string {
+	switch {
+	case verify == nil:
+		return "no verify for head " + head
+	case verify.State == forge.CheckSuccess:
+		return ""
+	case verify.State == forge.CheckPending || verify.State == forge.CheckSkipped:
+		return "verify has no verdict"
+	case verify.Description == "":
+		return "verify: failed"
+	}
+	return "verify: failed: " + verify.Description
+}
+
+// verifyCause is CauseNoVerify for a missing or unfinished verify status and CauseVerify for any other that is
+// not a pass.
+func verifyCause(verify *forge.Check) Cause {
+	if verify == nil || verify.State == forge.CheckPending || verify.State == forge.CheckSkipped {
+		return CauseNoVerify
+	}
+	return CauseVerify
+}
+
 // reviewDone reports whether a review status carries a verdict rather than a review still running.
 func reviewDone(state forge.CheckState) bool {
 	return state != forge.CheckPending && state != forge.CheckSkipped
 }
 
-// hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope status is none.
+// hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope and fanin/verify
+// statuses are none.
 func hasCI(checks []forge.Check) bool {
 	for _, c := range checks {
-		if c.Name != scope.Context {
+		if c.Name != scope.Context && c.Name != VerifyContext {
 			return true
 		}
 	}

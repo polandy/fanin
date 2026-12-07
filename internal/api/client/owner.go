@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/gen"
 	"github.com/polandy/fanin/internal/api/wire"
@@ -156,7 +158,22 @@ func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wi
 
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
-	return bare("POST /api/v1/projects/{p}/pause", func() (*http.Response, error) { return c.gen.PostProjectsPPause(ctx, project) })
+	return bare("POST /api/v1/projects/{p}/pause", func() (*http.Response, error) { return c.gen.PostProjectsPPauseWithBody(ctx, project, "", nil) })
+}
+
+// PauseFor calls POST /api/v1/projects/{p}/pause with a deadline: the project resumes by itself after span
+// (SCENARIOS FP-13).
+func (c *Client) PauseFor(ctx context.Context, project string, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause", wire.PauseRequest{For: span.String()}, &ack)
+	return ack, err
+}
+
+// DeployDrain calls POST /api/v1/deploy/drain: no worker starts for span (SCENARIOS DP-19).
+func (c *Client) DeployDrain(ctx context.Context, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span.String()}, &ack)
+	return ack, err
 }
 
 // Resume calls POST /api/v1/projects/{p}/resume.

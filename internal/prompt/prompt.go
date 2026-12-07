@@ -47,6 +47,8 @@ const (
 	NudgeFix Name = "nudge-fix"
 	// NudgeReview carries the reviewer's text of a red review (SCENARIOS GH-10, OC-8).
 	NudgeReview Name = "nudge-review"
+	// NudgeVerify carries the findings and the evidence location of a failed verify run (SCENARIOS VF-11).
+	NudgeVerify Name = "nudge-verify"
 	// NudgeConflict asks the worker to merge the base into a conflicting PR (SCENARIOS CF-1).
 	NudgeConflict Name = "nudge-conflict"
 	// NudgePushed asks a worker that reported pushed to open its PR and report done_pr (SCENARIOS GH-16).
@@ -57,6 +59,8 @@ const (
 	NudgeVerifyRed Name = "nudge-verify-red"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"
+	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
+	NudgeHygiene Name = "nudge-hygiene"
 )
 
 // Names lists every shipped worker template.
@@ -64,7 +68,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
-	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -82,6 +86,8 @@ type Vars struct {
 	Branch   string
 	// PR is the number of the task's open PR for {{PR}}, 0 when it has none.
 	PR int
+	// PRRules, when set, is the project's PR title and trailer rules, appended after the template (PH-13).
+	PRRules string
 	// Review, when set, is appended before Log: the review comment of a RED with more causes (SCENARIOS GH-17).
 	Review string
 	// Log, when set, is appended in a code fence: the digest of the failed CI log.
@@ -98,6 +104,9 @@ type Vars struct {
 
 // ReviewHeading leads the review comment a nudge carries besides its reasons.
 const ReviewHeading = "The review comment, to address in the same round:"
+
+// PRRulesHeading leads the PR rules block of a worker prompt.
+const PRRulesHeading = "PR rules of this project:"
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -156,6 +165,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", v.NonRoutine, "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
+	}
+	if v.PRRules != "" {
+		out += "\n" + PRRulesHeading + "\n" + strings.TrimRight(v.PRRules, "\n") + "\n"
 	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"

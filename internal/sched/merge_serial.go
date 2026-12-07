@@ -287,14 +287,14 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return mergeEnd{moved: true}
 	}
-	owner := fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)
+	detail := mergeFailDetail(j, err)
 	switch {
 	case errors.Is(err, forge.ErrMergePolicy):
-		return mergeEnd{policy: true, head: head, owner: owner}
+		return mergeEnd{policy: true, head: head, owner: detail}
 	case errors.Is(err, forge.ErrNotMergeable):
-		return mergeEnd{conflict: true, owner: owner}
+		return mergeEnd{conflict: true, owner: detail}
 	case err != nil:
-		return mergeEnd{owner: owner}
+		return mergeEnd{owner: detail}
 	}
 	return s.afterMerge(ctx, j, fixFor, head)
 }
@@ -341,8 +341,8 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.clashTell(ctx, j.p, end.clashed, true)
-	case end.red != nil && s.reviewable(j.run.TaskID, *end.red):
-		err = s.goReview(ctx, j, *end.red)
+	case end.red != nil && (s.verifiable(j.run.TaskID, *end.red) || s.reviewable(j.run.TaskID, *end.red)):
+		err = s.goBackground(ctx, j, *end.red)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
 		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)

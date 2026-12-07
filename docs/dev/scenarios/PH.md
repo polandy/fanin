@@ -56,3 +56,34 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
   fanind: #<n>` (a `merged` event, the PR head as `head`, the post-merge hook once, clean-up); no owner question is
   asked. A closed unmerged or unreadable PR keeps PH-4: one `PR hygiene #<n>: …` question.
 - Source: owner, 2026-12-07. Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-9**
+- Given: a project sets `pr_title_pattern` (a regular expression) and/or `commit_trailers` (trailer keys).
+- Then: both load; a pattern that does not compile, an empty pattern or list, a key that is no trailer token and a
+  duplicate key (any case) are `ErrInvalid` naming the key and the fix.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/config/pr_rules_test.go`. Mark: CHANGES (new).
+
+**PH-10**
+- Given: a reported PR head whose title fails `pr_title_pattern`, or whose commits lack a `commit_trailers` key.
+- Then: before the gate, fanind nudges the worker once with the exact correction (`nudge-hygiene`), the task goes
+  back to running, no gate verdict is recorded and the fix-round counter is unchanged.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/sched/hygiene_test.go`,
+  `internal/prompt/worker_test.go`. Mark: CHANGES (new).
+
+**PH-11**
+- Given: a head that meets the configured rules, or a project with none.
+- Then: no nudge; the head goes to scope and the gate as before. A correction the worker pushed gates on the next report.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/sched/hygiene_test.go`.
+  Mark: CHANGES (new).
+
+**PH-12**
+- Given: a head still in violation after `sched.RuleNudges` hygiene nudges.
+- Then: fanind stops nudging and gates the head; CI judges it as it would without the rule.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-13**
+- Given: a project with `pr_title_pattern` and/or `commit_trailers`.
+- Then: the worker prompt names both rules in a `PR rules` block, so the worker sees them up front; a project
+  without them gets no block.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/prompt/worker_test.go`.
+  Mark: CHANGES (new).

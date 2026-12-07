@@ -26,6 +26,8 @@ its description carries the review's reasons. Every other check is CI. The first
 | A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
+| `Target.VerifyRequired`, CI green, no `fanin/verify` status on the head (or a pending one) | RED `no verify for head <sha>` or `verify has no verdict`, cause `no_verify`, `Result.Head` the head (VF-10) |
+| `Target.VerifyRequired`, newest `fanin/verify` not success | RED `verify: failed[: <description>]`, cause `verify`; it comes before the review rule (VF-10) |
 | No review on the head | RED `no review for head <sha>`, cause `no_review`, `Result.Head` the head |
 | Review pending or skipped | RED `review has no verdict` |
 | Review failed | RED `review: not ready: <description>` |
@@ -130,7 +132,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-8)
+## Task scope (SCENARIOS SC-1 to SC-16)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -188,10 +190,23 @@ a worker's own question stays open for the owner. `Widen allowed_paths` widens a
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
 
+A refusal for another open task's scope (`scope.RefusedOtherTask`) first tries `sched.replaceOwned` (SC-14). It acts
+only when every file lies in the `allowed_paths` of other open tasks of the project, none is a guarded path
+(`quality.guard_paths`, `scope.WorkflowDirs`, the `Edit(...)` globs of the worker deny list `sched.deniedClaude`) and
+the task is a `pr` task with no PR, no pushed branch (no `branch`/`pr` on the task, no run result `pushed`,
+`done_pr` or with a PR), no `high` priority and none of the labels `release`, `secrets`, `deletion`, `deploy`.
+Then one transaction queues the replacement through `intake.Queue` (the task's prompt plus a line naming the owning
+tasks, `after` them, `allowed_paths` the task's list merged with the files, model, worker, priority, labels and
+milestone carried over), records a decision by `fanind`, answers the open scope question by `fanin` and cancels
+the task with `owner.CancelReplacedTx` and reason `scope owned by <tasks>`, so `superseded_by` and the dependents
+move to the replacement as in OA-49 and the reaper ends the worker. A rule that fails, an intake refusal or a bad
+replacement (a wait cycle) rolls the transaction back and the scope question stays with the owner as above
+(SC-15); a store error rolls back the replacement, the cancel and the answer together and is an error (SC-16).
+
 ## Causes
 
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
-checks; on Gitea any other RED), `no_review` (a GitHub head without any review, every other check green), `review`
+checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
@@ -250,7 +265,7 @@ within 30 s. A PENDING read after the wait has run out opens the next wait.
 
 An invalid target is final at once with `forge.ErrInvalidRequest`.
 
-## PR hygiene (SCENARIOS PH-1 to PH-8)
+## PR hygiene (SCENARIOS PH-1 to PH-13)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -266,6 +281,11 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   before it is an error (PH-7). A branch without a worktree (an opencode sandbox) is skipped. A conflict, with the
   remote head or the base, is aborted and left to the gate, which reads `CONFLICTING` and sends the conflict nudge
   (CF-1, CF-2, CF-5, CF-6); this is the only repair that ends in a worker nudge.
+- **Project rules.** With `pr_title_pattern` or `commit_trailers` set, `hygiene.Check` runs on the head after the
+  repairs (the commits come from `Forge.Commits`; a key counts when any commit carries it as a trailer). A broken rule
+  is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
+  running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
+  head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
 - **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
   any CI check PENDING `no checks`, never green.
 

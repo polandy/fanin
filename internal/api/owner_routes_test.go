@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
@@ -252,7 +253,7 @@ func TestAnswerRoute(t *testing.T) {
 			t.Errorf("sent %v; want nothing sent or recorded", e.del.got)
 		}
 	})
-	t.Run("OA-31_two_open_questions_only_the_newest_takes_an_answer", func(t *testing.T) {
+	t.Run("OA-31_OA-53_two_open_questions_need_a_question_id", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			for _, q := range []model.OwnerQuestion{
@@ -269,16 +270,17 @@ func TestAnswerRoute(t *testing.T) {
 		if err != nil || len(qs.Questions) != 2 {
 			t.Fatalf("Questions = %+v %v, want both open", qs, err)
 		}
-		_, err = e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "perm"})
-		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
-		if !strings.Contains(err.Error(), "newest open") || len(e.del.got) != 0 {
-			t.Errorf("error %q, deliveries %v; want the newest-open message and nothing sent", err, e.del.got)
+		_, err = e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1"})
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+		if !strings.Contains(err.Error(), "--question") || !strings.Contains(err.Error(), "perm") ||
+			!strings.Contains(err.Error(), "dlg") || len(e.del.got) != 0 {
+			t.Errorf("error %q, deliveries %v; want both questions and --question named, nothing sent", err, e.del.got)
 		}
-		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "dlg"}); err != nil {
-			t.Fatalf("answer to the newest question: %v", err)
+		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "perm"}); err != nil {
+			t.Fatalf("answer to the named older question: %v", err)
 		}
-		if qs, err := e.c.Questions(ctx); err != nil || len(qs.Questions) != 0 {
-			t.Errorf("after the dialog Questions = %+v %v, want none left open", qs, err)
+		if qs, err := e.c.Questions(ctx); err != nil || len(qs.Questions) != 1 || qs.Questions[0].ID != "dlg" {
+			t.Errorf("after the permission answer Questions = %+v %v, want only dlg open", qs, err)
 		}
 	})
 	t.Run("needs_the_owner_token", func(t *testing.T) {
@@ -679,6 +681,42 @@ func TestPauseRoutes(t *testing.T) {
 			t.Errorf("consumed=%v paused=%v %v; want the flag consumed", consumed, p, err)
 		}
 	})
+	t.Run("FP-16_pause_for_stores_resume_at_and_the_snapshot_shows_it", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.PauseFor(ctx, projAlpha, 2*time.Hour); err != nil {
+			t.Fatalf("PauseFor: %v", err)
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info := projectInfoOf(t, snap, projAlpha)
+		if info.ResumeAt == nil || !info.ResumeAt.Equal(t0.Add(2*time.Hour)) || info.PausedSince == nil || !info.PausedSince.Equal(t0) {
+			t.Errorf("paused_since/resume_at = %v/%v, want %v/%v", info.PausedSince, info.ResumeAt, t0, t0.Add(2*time.Hour))
+		}
+		if _, err := e.c.Pause(ctx, projGamma); err != nil {
+			t.Fatal(err)
+		}
+		snap, err = e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info := projectInfoOf(t, snap, projGamma); info.ResumeAt != nil || info.PausedSince == nil {
+			t.Errorf("pause without --for: paused_since/resume_at = %v/%v, want a start and no end", info.PausedSince, info.ResumeAt)
+		}
+	})
+	t.Run("FP-13_pause_for_refuses_a_bad_duration", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []time.Duration{0, -time.Hour} {
+			err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: span.String()}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: "soon"}, &wire.Ack{})
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if p, err := e.st.Paused(ctx, projAlpha); err != nil || p {
+			t.Errorf("paused after refused requests = %v %v, want false", p, err)
+		}
+	})
 	t.Run("resume", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		if _, err := e.c.Pause(ctx, projAlpha); err != nil {
@@ -1062,5 +1100,45 @@ func TestScopeRoute(t *testing.T) {
 		e := newOwnerEnv(t)
 		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t1", []string{scopeDocs}, "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+	})
+}
+
+// see SCENARIOS DP-17, DP-19
+func TestDeployDrainRoute(t *testing.T) {
+	ctx := context.Background()
+	t.Run("DP-19_the_drain_is_stored_and_the_snapshot_shows_since_and_until", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.DeployDrain(ctx, 2*time.Hour); err != nil {
+			t.Fatalf("DeployDrain: %v", err)
+		}
+		d, on, err := e.st.DeployDrain(ctx)
+		if err != nil || !on || !d.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Fatalf("stored drain = %+v %v %v, want one until %v", d, on, err, t0.Add(2*time.Hour))
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := snap.Drain.Deploy
+		if got == nil || !got.Since.Equal(t0) || !got.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Errorf("snapshot drain.deploy = %+v, want %v to %v", got, t0, t0.Add(2*time.Hour))
+		}
+	})
+	t.Run("DP-19_a_snapshot_without_a_drain_has_no_deploy_field", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil || snap.Drain.Deploy != nil {
+			t.Errorf("snapshot drain.deploy = %+v %v, want none", snap.Drain.Deploy, err)
+		}
+	})
+	t.Run("DP-19_a_bad_duration_is_refused", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []string{"0s", "-1h", "soon", ""} {
+			err := e.c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		if _, on, err := e.st.DeployDrain(ctx); err != nil || on {
+			t.Errorf("drain after refused requests = %v %v, want off", on, err)
+		}
 	})
 }

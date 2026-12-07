@@ -11,7 +11,7 @@ import (
 )
 
 // recordQueueWaits appends a queue_waiting event for each queued task of p whose wait kind changed (SCENARIOS SF-31).
-// The kind is model.WaitingOf over what the liveness check read; a restart may record the same kind again.
+// The kind is model.WaitingOf over what the liveness check read; the store keeps the last one, so a restart records nothing again.
 func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in model.LivenessInput,
 	v model.Liveness) error {
 	wi := model.WaitInput{Open: map[model.TaskID]model.Task{}, Done: map[model.TaskID]bool{},
@@ -29,10 +29,8 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 			wi.Open[t.ID] = t
 		}
 	}
-	for id := range s.queueKinds {
-		if t, ok := wi.Open[id]; !ok || t.State != model.TaskQueued {
-			delete(s.queueKinds, id)
-		}
+	if err := s.d.Store.PruneQueueWaits(ctx, p.Name); err != nil {
+		return fmt.Errorf("sched: %w", err)
 	}
 	if len(queued) == 0 {
 		return nil
@@ -66,20 +64,22 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 		return err
 	}
 	wi.Slots = l.slots
+	kinds, err := s.d.Store.QueueWaits(ctx, p.Name)
+	if err != nil {
+		return fmt.Errorf("sched: %w", err)
+	}
 	for _, t := range queued {
 		w, waits := model.WaitingOf(t, wi)
-		if !waits || s.queueKinds[t.ID] == w.Kind {
+		if !waits || kinds[t.ID] == w.Kind {
 			continue
 		}
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AppendEvent(ctx, model.Event{Project: p.Name, TaskID: t.ID, Type: model.EventQueueWaiting,
-				Detail: w.Short, Attrs: map[string]string{model.AttrKind: string(w.Kind)}})
+			_, err := tx.RecordQueueWait(ctx, p.Name, t.ID, w.Kind, w.Short)
 			return err
 		})
 		if err != nil {
 			return fmt.Errorf("sched: record the wait kind %s of %s: %w", w.Kind, t.ID, err)
 		}
-		s.queueKinds[t.ID] = w.Kind
 	}
 	return nil
 }

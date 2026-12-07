@@ -4,12 +4,12 @@ import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
-import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superseded, supersededNote } from './app.js';
+import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
-const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
+const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
 
 // PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
 const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
@@ -99,13 +99,12 @@ function pipeHolds(t) {
 
 // pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
 function pipeNextQuestion(doneTask) {
-  const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
+  const next = snap.questions.find((q) => q.task_id !== doneTask);
   if (next) pipeSelect(next.task_id); else pipeClose();
 }
 
 // pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
 export function pipeQuestion(q) {
-  if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
     const ok = await actionDo('answered', () => actionAnswer(q, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
@@ -128,15 +127,17 @@ function pipeVerdict(t) {
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
 export function pipeNow(t, ps) {
   const byId = pipeTasks;
-  const q = newestQuestion(t.id);
+  const qs = openQuestions(t.id);
   const run = snapIndex().lastRunByTask.get(t.id);
   const parts = [];
   const acts = [];
   const dz = [];
-  if (q) {
-    const ui = pipeQuestion(q);
-    parts.push(...ui.parts);
-    acts.push(...ui.acts);
+  if (qs.length) {
+    for (const q of qs) {
+      const ui = pipeQuestion(q);
+      parts.push(...ui.parts);
+      acts.push(...ui.acts);
+    }
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
     acts.push(actionGo(t));
@@ -196,11 +197,16 @@ function drawerStage(t) {
 }
 
 // pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
-export function pipeStages(t) {
+// verify is the verdict of the task's newest verify run ('' without evidence): it ticks on a pass, turns red on a
+// failure or a broken skill, and is dimmed once the task is past running without one.
+export function pipeStages(t, verify = '') {
   const at = DRAWER_STAGES.indexOf(drawerStage(t));
   const stuck = Pipeline.stageOf(t) === 'owner';
-  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
-    { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s)));
+  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => {
+    if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, s);
+    if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, s);
+    return el('div', { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s);
+  }));
   if (!stuck) return bar;
   const why = t.attention ? t.attention.reason : t.state;
   return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));

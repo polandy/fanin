@@ -61,6 +61,7 @@ fanin answer t1 2              # pick option 2 of t1's open question
 fanin answer t1 ship it today  # free text, only where the question allows it
 fanin answer t1 --text "use a table"   # types the text into the dialog's "Type something." option
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
+                                 # --question is required when t1 has several open questions
 fanin go t1                    # give the go for a task in its gates
 fanin decision list --open     # routine decisions workers took that you have not reviewed yet
 fanin decision confirm d1      # accept the worker's decision
@@ -72,6 +73,7 @@ fanin stats rebuild            # re-derive the metrics facts from the event log 
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
+fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
@@ -204,7 +206,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
-  or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
+  or a glob (`*` within a directory, `**` across directories), at most 20. A bracket in a segment is a
+  character class (`[id]` matches `i` or `d`), so a SvelteKit or Next folder is written `\[id\]`; `task add` refuses an
+  unescaped bracket that matches no tracked file and shows the escaped form (SC-13). fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
   scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
   directory, none is in another open task's scope, the task stays at 10 self-widened files or fewer and at 20
@@ -213,9 +217,15 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
   A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
-  push again.
-- An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
-  pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
+  push again. When every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
+  of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that
+  replacement and reason `scope owned by <tasks>` and closes its question. It does so only for a task without PR or
+  pushed branch, not `high` priority, without a `release`, `secrets`, `deletion` or `deploy` label, and never for a
+  guard path, workflow file or a file on the worker deny list; every other case stays your question.
+- An analysis on a `loop: fanin` project ends by its report: a file result (see [Analysis results](#analysis-results))
+  or nothing ends it `done` and closes its pane; blocked notifies you and keeps the pane. An issue is a
+  contract violation: the task moves to `needs_owner` and names it; a PR is logged as one and stays gated for
+  your go.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
   when a run's result names a self-contained `.html` file, or its task is labelled `design`, the PR waits and
   you get the question `approve mockup <path>?`. `fanin answer <id> 1` approves (the PR then merges by the usual
@@ -266,11 +276,16 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `running`: a worker is on it. A worker that stalls or spends its budget gets nudged or handed over to a fresh
   run, and the task goes back to `queued` for that.
 - `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,
-  a `fanin/review` verdict on the PR head and a mergeable PR. A red verdict sends the worker a
-  fix, review or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
+  a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
+  `fanin/review` verdict on the PR head and a mergeable PR, in that order. fanind runs the verify itself, in the
+  background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
+  asks you. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
+  as a fix round. A verify that ends `skill_broken` (the skill failed, not the head) nudges nobody: fanind queues one
+  maintenance task for the skill and asks you once. A red verdict sends the worker a
+  fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
-  the head and, once enabled, the verify stage. Four things still wait for `fanin go <task>`: a release PR (a
+  the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
@@ -340,6 +355,12 @@ task's question (for example `retry gate`).
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
 
+`fanin pause <project> --for 2h` (any Go duration: `90m`, `36h`) pauses with an expiry: the scheduler resumes the
+project at that time and records `project_resumed` with the detail `auto`. A manual `fanin resume` clears the
+expiry, and a `fanind` restart keeps it; an expiry that passed while `fanind` was down resumes the project on start.
+A pause without `--for` has no end. `fanin status` shows `project paused (since T, resume_at T)` in the `open:`
+list, and the web view shows how long the pause has lasted and when it resumes.
+
 ## Verify init
 
 `fanin verify init <project> [--app NAME]` sets up the verify skill of a project that has a `verify_run` block
@@ -397,7 +418,7 @@ an entry to the project's `permissions.allow`; see [configuration](configuration
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle
-while its own background shell, task or monitor runs is not stalled, for up to 180 min. The fresh
+while its own background shell, task or monitor runs is not stalled as long as the pane output keeps changing; output silent for `stall_after` is a stall, so a project with long silent commands raises `stall_after` in its project file. The fresh
 run's prompt carries a handover: state, open items, branch, last errors and the pane tail. A spent budget
 (`budgets` in the config) does the same, and so does a run still working `worker_max_wall` after its start. A worker that stops without a result is waited for while a background
 shell runs, then nudged to continue, then to push. After that its task is needs-owner, with the unpushed commits
@@ -453,6 +474,10 @@ leases of the process before it, except what a review or post-merge hook left be
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
 
+A PR task whose worker reports `nothing` ends idle. When the reason names none of the words of the task's title
+(or picked item), the task also gets a `nothing_off_topic` event: check that the worker looked at the right task.
+A follow-up task a review queued works on its own prompt, never on an item picked from the todo file.
+
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
@@ -497,6 +522,17 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 ``run `fanin drain --cancel` by hand`` and keeps the original exit code. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
+
+### Draining for a deploy with an expiry
+
+`fanin deploy drain --for 2h` holds new work back for a deploy without stopping what runs: for the given time
+`fanind` starts no worker and takes no auto answer (stuck questions) and no auto resume (`fanin pause --for`).
+Running workers, gate reads, reviews and merges go on. It prints `deploy drain until <time>` and what is in flight
+(`nothing in flight; fanin deploy ready decides the restart` when it is idle). The drain ends by itself at the
+deadline, records `drain_ended`, and the held work starts; a `fanind` restart keeps it. A second call moves the
+deadline. The API snapshot shows it as `drain.deploy` (`since`, `until`). It is no restart
+predicate: restart only when `fanin deploy ready` prints `ready`. Unlike `fanin drain` it is stored and has an end,
+so a forgotten drain cannot hold work back for good.
 
 ## When fanind cannot gate its own fix
 
@@ -544,12 +580,31 @@ step is retried on its own. A store event that fails five times in a row is skip
 and the error) and sends you the same text as a note. Look at the named run with `fanin status`; the task's later
 events are applied as usual.
 
+## Analysis results
+
+An analysis never writes its answer into a repo: no docs PR, no issue. The worker writes one self-contained HTML
+file (inline CSS, no script; a Markdown file is the fallback and is rendered to HTML) and reports it as kind `file`.
+fanind stores it with the task and serves it read-only at `GET /api/v1/tasks/<id>/result`, which the task page of the
+web UI links ("Result") and which the owner note of a finished analysis names. The answer carries a content security
+policy that allows no script and no network and puts the page in a sandbox, so nothing in a result reaches the UI. A
+file of more than 2 MiB or without an `.html` or `.md` extension is refused when it is reported. If the worker reports
+a file fanind holds no copy of, or opens a PR or an issue, the task goes to `needs_owner` and is never `done`. Work
+the analysis recommends is a recommendation in the file; you turn it into tasks (`fanin task add`).
+
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; only the newest open question of a task takes an answer, an older one is marked superseded and closes with it), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
+
+### Verify evidence
+
+The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify
+drove, its screenshots and terminal captures and its side effects, newest head first. "This verify is older than the
+head" means the PR moved on after that run. The stage bar shows `verify` between running and gating. The same data is
+`GET /api/v1/tasks/<id>/evidence`; the files are served only when the run's manifest lists them. The forge sees only
+the status `fanin/verify` with a short line and a link; screenshots and captures stay in fanin.
 
 ### Web sign-in
 
@@ -573,6 +628,16 @@ Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplie
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
 `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
+
+## Terminal client
+
+`fanin tui` opens the terminal client on the alternate screen; it needs a terminal on stdin and stdout and otherwise
+exits with an error that points to `fanin overview` for a one-shot view. `--view inbox|board|pipeline|hosts|errors|help`
+picks the start view (default `inbox`), `--project NAME` filters the lists, `--ascii` draws with ASCII characters;
+`NO_COLOR`, `TERM=dumb` and a locale without UTF-8 drop colour and Unicode too. The terminal must be at least 44
+columns wide. Every key is one lowercase letter, a digit or Enter: `v` opens the views sheet (then `1`-`6`), `?` the
+help, `b` goes back (Esc works too), `q` quits. This first slice has the frame, header, help and views sheet; the
+data views follow.
 
 ## Driving fanin from Claude Code
 
@@ -603,7 +668,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 ```
 
 - `fanin_questions`: the open questions with their options.
-- `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options.
+- `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options, and with several open questions `question_id` is required (the refusal lists each question).
 - `fanin_go` (`task`, `confirm`): same as `fanin go`. Destructive: it refuses without `confirm: true`, which the agent passes after you agreed.
 - `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; destructive like `fanin_go`.
 - `fanin_supersede` (`task`, `by`, optional `reason`): same as `fanin task supersede`.
@@ -625,7 +690,7 @@ A daemon that cannot be reached, or a refused call, is a tool error that names t
 for each run; without them the command refuses to start and names the missing variable.
 
 - `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
-  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report
+  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `file`, `nothing`, `blocked`; a `blocked` report
   names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
   may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
   kept as one line of at most 400 characters.
@@ -729,7 +794,12 @@ session is told its branch, base and open PR.
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
   fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
   have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
-  a hung job fails instead of keeping the gate pending. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
+  a hung job fails instead of keeping the gate pending. A local GitHub project whose repo has `.github/workflows`
+  gets a `token-scope` row that fails when the token's `X-OAuth-Scopes` lack `workflow` (GitHub refuses to merge a
+  PR that changes a workflow file without it); refresh it with `gh auth refresh -s workflow`. A token that reports no
+  scopes is `skip`. At gate start the owner gets one note when a PR changes `.github/workflows/` and the token lacks
+  the scope. A merge refused for it asks the owner and recommends `mark done` after merging the PR yourself, never
+  `cancel`. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
 
@@ -756,6 +826,10 @@ Each owner workaround (hold add, lift or fix, task resume, cancel with a replace
 that is not the recommended option) is logged as an `owner_intervened` event with a kind key; the metric
 `owner_interventions` counts them, and `fanin stats breakdown --by kind` (or `--by project`) shows how often each
 workaround was needed. Answers and steps by fanin itself are not counted.
+How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
+Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
+`arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
+arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs

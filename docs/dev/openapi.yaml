@@ -378,6 +378,34 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/result:
+    get:
+      summary: The result file of a finished analysis task
+      description: >-
+        The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store`
+        and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+      operationId: get_tasks_id_result
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
       summary: Server-sent event stream of one task
@@ -414,6 +442,94 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/Error400'
+  /api/v1/tasks/{id}/evidence:
+    get:
+      summary: The evidence of a task's verify runs
+      description: >-
+        One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the
+        head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+      operationId: get_tasks_id_evidence
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceList'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/evidence/{run}/{name}:
+    get:
+      summary: One evidence file of a verify run
+      description: >-
+        Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt,
+        log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options:
+        nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+      operationId: get_tasks_id_evidence_run_name
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: run
+          in: path
+          required: true
+          description: Run ID of the task.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as the manifest lists it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: the file
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          description: The file's extension is not on the content-type allow-list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/answer:
     post:
       summary: Answer the open owner question
@@ -1059,7 +1175,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -1085,6 +1201,95 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/markers:
+    get:
+      summary: List the change markers
+      description: >-
+        The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+      operationId: get_stats_markers
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: only the markers inside that rolling window; without it all markers up to now. Any other value is a 400.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsMarkers'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      summary: Set a change marker
+      description: >-
+        Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+      operationId: post_stats_markers
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatsMarkerRequest'
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsMarker'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/compare:
+    get:
+      summary: Every stats metric before and after a marker
+      description: >-
+        Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+      operationId: get_stats_compare
+      x-fanin-auth: read
+      parameters:
+        - name: marker
+          in: query
+          required: true
+          description: 'The ID of a marker from GET /api/v1/stats/markers; an unknown one is a 404, a non-number a 400.'
+          schema:
+            type: integer
+        - name: window
+          in: query
+          required: false
+          description: '1h, 12h, 24h, 2d, 7d or 30d: the length of each side. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCompare'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/breakdown:
     get:
       summary: One stats metric per project, host or model
@@ -1096,7 +1301,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.'
           schema:
             type: string
         - name: by
@@ -1139,7 +1344,7 @@ paths:
         - name: metric
           in: query
           required: true
-          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.'
+          description: 'merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.'
           schema:
             type: string
         - name: range
@@ -1282,6 +1487,12 @@ paths:
           description: Project name.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
       responses:
         '200':
           description: ok
@@ -1291,6 +1502,30 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '404':
           $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/deploy/drain:
+    post:
+      summary: Start a deploy drain
+      operationId: post_deploy_drain
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployDrainRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/resume:
@@ -2070,6 +2305,22 @@ components:
           type: integer
         total_tokens:
           type: integer
+    PauseRequest:
+      type: object
+      description: >-
+        PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the
+        project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+      properties:
+        for:
+          type: string
+    DeployDrainRequest:
+      type: object
+      description: >-
+        DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+      required: [for]
+      properties:
+        for:
+          type: string
     CIHoldRequest:
       type: object
       description: >-
@@ -2128,6 +2379,64 @@ components:
           type: array
           items:
             type: string
+    EvidenceFile:
+      type: object
+      description: >-
+        EvidenceFile is one file of a verify run's manifest; url is empty for a name that cannot be served.
+      required: [name, kind, feature, bytes, sha256, content_type, url]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+        feature:
+          type: string
+        bytes:
+          type: integer
+        sha256:
+          type: string
+        content_type:
+          type: string
+        url:
+          type: string
+    EvidenceRun:
+      type: object
+      description: EvidenceRun is the evidence of one verify run for one PR head.
+      required: [run, number, head, verdict, reasons, stale, files]
+      properties:
+        run:
+          type: string
+        number:
+          type: integer
+        head:
+          type: string
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        stale:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceFile'
+        error:
+          type: string
+    EvidenceList:
+      type: object
+      description: EvidenceList is the evidence of a task's verify runs, newest run first.
+      required: [task_id, runs]
+      properties:
+        task_id:
+          type: string
+        current_head:
+          type: string
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRun'
     ForgeLimit:
       type: object
       description: >-
@@ -2152,6 +2461,21 @@ components:
           items:
             type: string
           description: 'Verifying are the runs whose fanin_verify runs in fanind, sorted.'
+        deploy:
+          $ref: '#/components/schemas/DeployDrain'
+    DeployDrain:
+      type: object
+      description: >-
+        DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or
+        resumes nothing by itself.
+      required: [since, until]
+      properties:
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
     Error:
       type: object
       description: >-
@@ -2515,6 +2839,13 @@ components:
         paused:
           type: boolean
           description: 'Paused is true while a pause is requested or in force, until the project is resumed.'
+        paused_since:
+          type: string
+          format: date-time
+          description: 'PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).'
+        resume_at:
+          type: string
+          format: date-time
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
@@ -2929,6 +3260,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        result_url:
+          type: string
+          description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
         waiting:
           $ref: '#/components/schemas/Waiting'
           description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'
@@ -3346,7 +3680,7 @@ components:
       type: object
       description: >-
         StatsSeries is one measure per hour (ranges up to 2d) or per UTC day (SCENARIOS SF-20).
-      required: [metric, unit, range, project, bucket, from, to, points]
+      required: [metric, unit, range, project, bucket, from, to, points, markers]
       properties:
         metric:
           type: string
@@ -3369,6 +3703,140 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsPoint'
+        markers:
+          type: array
+          description: 'Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).'
+          items:
+            $ref: '#/components/schemas/StatsMarker'
+    StatsMarker:
+      type: object
+      description: >-
+        StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
+      required: [id, at, kind, label]
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          description: 'Kind is release, config or manual.'
+        label:
+          type: string
+    StatsMarkers:
+      type: object
+      description: >-
+        StatsMarkers is the answer of GET /api/v1/stats/markers, oldest first.
+      required: [markers]
+      properties:
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsMarker'
+    StatsMarkerRequest:
+      type: object
+      description: >-
+        StatsMarkerRequest is the body of POST /api/v1/stats/markers; the time is RFC 3339 and defaults to now, the kind to manual.
+      required: [at, kind, label]
+      properties:
+        at:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+    StatsCompareWindow:
+      type: object
+      description: >-
+        StatsCompareWindow is one side of a compare: the span (from, to].
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+    StatsCompareSide:
+      type: object
+      description: >-
+        StatsCompareSide is a measure on one side of a marker.
+      required: [value, samples, usd_eq]
+      properties:
+        value:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        usd_eq:
+          type: number
+          nullable: true
+    StatsCompareMetric:
+      type: object
+      description: >-
+        StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
+      required: [metric, unit, lower_is_better, before, after, change, too_little_data]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+        lower_is_better:
+          type: boolean
+        before:
+          $ref: '#/components/schemas/StatsCompareSide'
+        after:
+          $ref: '#/components/schemas/StatsCompareSide'
+        change:
+          type: number
+          nullable: true
+          description: 'Change is (after - before) / |before|; null when a side is too small or before is 0.'
+        too_little_data:
+          type: boolean
+    StatsCompareProject:
+      type: object
+      description: >-
+        StatsCompareProject is how many tasks of a project finished on each side: the project mix.
+      required: [project, before, after]
+      properties:
+        project:
+          type: string
+        before:
+          type: integer
+        after:
+          type: integer
+    StatsCompare:
+      type: object
+      description: >-
+        StatsCompare is every measure before and after a marker over two windows of equal length.
+      required: [marker, window, span_seconds, project, min_sample, before, after, metrics, projects]
+      properties:
+        marker:
+          $ref: '#/components/schemas/StatsMarker'
+        window:
+          type: string
+          description: 'Window is the requested span; span_seconds is the span used, shorter for a marker younger than the window.'
+        span_seconds:
+          type: integer
+          format: int64
+        project:
+          type: string
+        min_sample:
+          type: integer
+        before:
+          $ref: '#/components/schemas/StatsCompareWindow'
+        after:
+          $ref: '#/components/schemas/StatsCompareWindow'
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCompareMetric'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCompareProject'
     StatsGroup:
       type: object
       description: >-

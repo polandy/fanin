@@ -47,10 +47,14 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		task.Revision, string(widen), boolToDB(q.Retryable)); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
+	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrQuestion: q.ID,
+		model.AttrTaskRevision: strconv.FormatInt(task.Revision, 10)}
+	if q.Arbiter {
+		attrs[model.AttrArbiter] = model.AttrTrue
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAsked, Project: task.Project, TaskID: q.TaskID, RunID: q.RunID, Detail: q.Question,
-		Attrs: model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrQuestion: q.ID,
-			model.AttrTaskRevision: strconv.FormatInt(task.Revision, 10)},
+		Attrs: attrs,
 	})
 	return q.ID, err
 }
@@ -77,11 +81,21 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	if to == "" {
 		to = string(q.TaskID)
 	}
+	agrees := answersRecommendation(q, answer)
+	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())}
+	if by == model.AnsweredByOwner {
+		arbiter, err := t.askedFromArbiter(ctx, id)
+		if err != nil {
+			return err
+		}
+		if arbiter {
+			attrs[model.AttrArbiterAgreed] = strconv.FormatBool(agrees)
+		}
+	}
 	if _, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAnswered, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
-		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer),
-		Attrs:  model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())},
-	}); err != nil || by != model.AnsweredByOwner || answersRecommendation(q, answer) {
+		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer), Attrs: attrs,
+	}); err != nil || by != model.AnsweredByOwner || agrees {
 		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -89,6 +103,18 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 		Attrs: model.Attrs{model.AttrKind: model.InterventionAnswerOffRecommendation},
 	})
 	return err
+}
+
+// askedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.
+func (t *Tx) askedFromArbiter(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type = ?
+		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ? END`,
+		string(model.EventQuestionAsked), id, model.AttrTrue).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("store: read whether question %q came from an arbiter ruling: %w", id, err)
+	}
+	return n > 0, nil
 }
 
 // answersRecommendation reports whether answer is the recommended option's label, with or without typed text.
@@ -215,6 +241,16 @@ func (t *Tx) OpenRunQuestions(ctx context.Context, run model.RunID) ([]model.Own
 // OpenTaskQuestions returns the unanswered questions of a task inside the transaction, oldest first.
 func (t *Tx) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
 	rows, err := t.tx.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read open questions of task %q: %w", task, err)
+	}
+	return scanAll(rows, scanQuestion)
+}
+
+// OpenTaskQuestions returns the unanswered questions of a task, oldest first.
+func (s *Store) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
 		WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task))
 	if err != nil {
 		return nil, fmt.Errorf("store: read open questions of task %q: %w", task, err)

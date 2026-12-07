@@ -13,7 +13,7 @@ func TestUIR01SecurityHeaders(t *testing.T) {
 	e := newEnv(t)
 	for _, path := range []string{uiPath, uiPath + "app.js", "/api/v1/health", "/api/v1/nope", uiPath + "nope.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
-		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		if got := resp.Header.Get("X-Content-Type-Options"); got != noSniff {
 			t.Errorf("GET %s X-Content-Type-Options = %q, want nosniff", path, got)
 		}
 		csp := resp.Header.Get("Content-Security-Policy")

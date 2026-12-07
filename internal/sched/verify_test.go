@@ -1,0 +1,422 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/verify"
+)
+
+const (
+	testVerifySkill   = "verify-web"
+	testVerifyFailMsg = "the login form rejects a valid password"
+	testVerifyEvDir   = "/state/runs/a1-1/evidence"
+	testVerifyFeature = "login"
+)
+
+var errVerify = errors.New("verify agent did not start")
+
+// fakeVerifier records each verify run and answers from outcomes and errs in turn; a run that returns an outcome
+// makes the forge answer its entry of posts, as the posted status would. With hold set, the first run signals held and
+// waits for hold to close.
+type fakeVerifier struct {
+	mu       sync.Mutex
+	f        *fakeForge
+	rv       *fakeReviewer
+	heads    []string
+	reviewed []int
+	errs     []error
+	outcomes []VerifyOutcome
+	posts    []forge.PR
+	hold     chan struct{}
+	held     chan struct{}
+}
+
+func (v *fakeVerifier) Verify(ctx context.Context, _ config.Project, _ model.Run, pr int, gated string) (VerifyOutcome, error) {
+	head, err := v.f.PR(ctx, repoAlpha, pr)
+	if err != nil {
+		return VerifyOutcome{}, err
+	}
+	v.mu.Lock()
+	i := len(v.heads)
+	v.heads = append(v.heads, gated)
+	n := 0
+	if v.rv != nil {
+		n = len(v.rv.reviewed())
+	}
+	v.reviewed = append(v.reviewed, n)
+	v.mu.Unlock()
+	if v.hold != nil && i == 0 {
+		v.held <- struct{}{}
+		select {
+		case <-v.hold:
+		case <-ctx.Done():
+			return VerifyOutcome{}, ctx.Err()
+		}
+	}
+	if i < len(v.errs) && v.errs[i] != nil {
+		return VerifyOutcome{}, v.errs[i]
+	}
+	if i < len(v.posts) && v.posts[i].HeadSHA != "" {
+		v.f.answer(v.posts[i])
+	}
+	out := VerifyOutcome{Head: head.HeadSHA, Verdict: verify.VerdictPass}
+	if i < len(v.outcomes) {
+		out = v.outcomes[i]
+		if out.Head == "" {
+			out.Head = head.HeadSHA
+		}
+	}
+	return out, nil
+}
+
+func (v *fakeVerifier) verified() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.heads)
+}
+
+func (v *fakeVerifier) reviewsBefore() []int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.reviewed)
+}
+
+// noVerifyPR has green CI at head and neither a verify nor a review status.
+func noVerifyPR(head string) forge.PR { return noReviewPR(head) }
+
+// withVerify is pr with a fanin/verify status of state on its head.
+func withVerify(pr forge.PR, state forge.CheckState) forge.PR {
+	desc := "pass"
+	if state == forge.CheckFailure {
+		desc = "fail: see evidence in fanin"
+	}
+	pr.Checks = append(slices.Clone(pr.Checks), forge.Check{Name: gate.VerifyContext, State: state, Description: desc,
+		UpdatedAt: epoch.Add(30 * time.Second)})
+	return pr
+}
+
+// verifyRig is a review rig of a project whose verify is required, with a fake verifier and reviewer.
+func verifyRig(t *testing.T, first forge.PR, posts ...forge.PR) (*mergeRig, *fakeVerifier, *fakeReviewer) {
+	t.Helper()
+	return verifyRigWith(t, mergeConfig(), first, posts...)
+}
+
+// verifyRigWith is verifyRig on cfg.
+func verifyRigWith(t *testing.T, cfg config.Config, first forge.PR, posts ...forge.PR) (*mergeRig, *fakeVerifier, *fakeReviewer) {
+	t.Helper()
+	cfg.Projects[0].VerifyRun = &config.VerifyRun{Skill: testVerifySkill, RequiredFor: []string{"**"}}
+	r := prRig(t, cfg, first)
+	rv := &fakeReviewer{f: r.f}
+	v := &fakeVerifier{f: r.f, rv: rv, posts: posts}
+	r.reviewer, r.verifier = rv, v
+	r.gates.(*fakeGates).verifyRequired = true
+	return r, v, rv
+}
+
+// verifyAsks counts the failed verify runs whose log line is written.
+func (r *mergeRig) verifyAsks() func() int {
+	return func() int { return strings.Count(r.logs.String(), VerifyFailed) }
+}
+
+// askedAbout counts the task_state events of task id whose detail contains text, the moves that ask the owner.
+func (r *mergeRig) askedAbout(id model.TaskID, text string) int {
+	n := 0
+	for _, d := range r.events(id, model.EventTaskState) {
+		if strings.Contains(d, text) {
+			n++
+		}
+	}
+	return n
+}
+
+// see SCENARIOS VF-10
+func TestVerifyStage(t *testing.T) {
+	t.Run("VF-10_green_CI_without_a_verify_runs_one_verify_before_the_review_and_merges", func(t *testing.T) {
+		ok := withVerify(noVerifyPR(headFirst), forge.CheckSuccess)
+		r, v, rv := verifyRig(t, noVerifyPR(headFirst), ok, forge.PR{})
+		rv.posts = []forge.PR{greenAt(headFirst)}
+		// The review's status lands on top of the verify status.
+		rv.posts[0].Checks = append(rv.posts[0].Checks, ok.Checks[len(ok.Checks)-1])
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]int{0}, v.reviewsBefore()); diff != "" {
+			t.Errorf("reviews run before the verify (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+
+	t.Run("VF-10_a_new_head_gets_a_new_verify_and_no_merge_without_a_pass_for_it", func(t *testing.T) {
+		pushed := withVerify(noVerifyPR(headPushed), forge.CheckSuccess)
+		pushed.Checks = append(pushed.Checks, greenAt(headPushed).Checks[1])
+		r, v, _ := verifyRig(t, withVerify(noVerifyPR(headFirst), forge.CheckSuccess), pushed)
+		r.f.prs = []forge.PR{noVerifyPR(headPushed)}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headPushed}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("VF-10_pending_CI_runs_no_verify_yet", func(t *testing.T) {
+		pending := noVerifyPR(headFirst)
+		pending.Checks[0].State = forge.CheckPending
+		r, v, _ := verifyRig(t, pending)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return r.f.prReads() >= 1 })
+		if got := v.verified(); len(got) != 0 {
+			t.Errorf("verified heads = %v, want none while CI is pending", got)
+		}
+	})
+
+	t.Run("VF-10_red_CI_is_nudged_as_CI_and_runs_no_verify", func(t *testing.T) {
+		red := noVerifyPR(headFirst)
+		red.Checks[0].State = forge.CheckFailure
+		r, v, _ := verifyRig(t, red)
+		r.start()
+		run := r.startPR("a1", "")
+		if text := r.redRound(run, 1); !strings.Contains(text, "failed: ci") {
+			t.Errorf("nudge = %q, want the failed CI", text)
+		}
+		if got := v.verified(); len(got) != 0 {
+			t.Errorf("verified heads = %v, want none on red CI", got)
+		}
+		if diff := cmp.Diff([]string{string(prompt.NudgeFix)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("worker_nudged (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("VF-10_a_verify_run_takes_no_worker_slot", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].MaxParallel, cfg.Projects[0].MaxActivePRs = 2, 2
+		r, v, _ := verifyRigWith(t, cfg, noVerifyPR(headFirst))
+		v.hold, v.held = make(chan struct{}), make(chan struct{}, 1)
+		r.addTask(ownerTask("a0"))
+		r.sql(`UPDATE tasks SET state = 'done' WHERE id = 'a0'`)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.await(v.held)
+		stacked := ownerTask("a2")
+		stacked.After = []model.TaskID{"a0"}
+		r.addTask(stacked)
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		if got := r.run(RunID("a2", 1)).Slot; got != 2 {
+			t.Errorf("slot of a2 = %d, want 2 while a1 is verified", got)
+		}
+		close(v.hold)
+		r.until(func() bool { return len(v.verified()) == 1 })
+	})
+}
+
+// see SCENARIOS VF-11
+func TestVerifyFailNudge(t *testing.T) {
+	failed := func(head string) forge.PR { return withVerify(noVerifyPR(head), forge.CheckFailure) }
+	t.Run("VF-11_a_failed_verify_nudges_the_worker_with_the_findings_and_the_evidence_location", func(t *testing.T) {
+		r, v, rv := verifyRig(t, noVerifyPR(headFirst), failed(headFirst))
+		v.outcomes = []VerifyOutcome{{Verdict: verify.VerdictFail, Reasons: []string{testVerifyFailMsg}, Evidence: testVerifyEvDir}}
+		r.start()
+		run := r.startPR("a1", "")
+		text := r.redRound(run, 1)
+		for _, want := range []string{testVerifyFailMsg, testVerifyEvDir} {
+			if !strings.Contains(text, want) {
+				t.Errorf("nudge = %q, want it to contain %q", text, want)
+			}
+		}
+		if diff := cmp.Diff([]string{string(prompt.NudgeVerify)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("worker_nudged (-want +got):\n%s", diff)
+		}
+		if got := r.run(run.ID).Budget.FixRounds; got != 1 {
+			t.Errorf("fix rounds = %d, want 1: a verify nudge counts as a fix round", got)
+		}
+		if got := rv.reviewed(); len(got) != 0 {
+			t.Errorf("reviewed heads = %v, want none before the verify passes", got)
+		}
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+		pass := withVerify(noVerifyPR(headPushed), forge.CheckSuccess)
+		pass.Checks = append(pass.Checks, greenAt(headPushed).Checks[1])
+		r.f.answer(pass)
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("VF-11_a_failed_verify_comes_before_a_review_that_is_not_ready", func(t *testing.T) {
+		pr := failed(headFirst)
+		pr.Checks = append(pr.Checks, forge.Check{Name: gate.ReviewContext, State: forge.CheckFailure,
+			Description: "a blocker", UpdatedAt: epoch.Add(time.Minute)})
+		r, _, _ := verifyRig(t, pr)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		if diff := cmp.Diff([]string{string(prompt.NudgeVerify)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("worker_nudged (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// see SCENARIOS VF-12
+func TestVerifySkillBroken(t *testing.T) {
+	broken := VerifyOutcome{Verdict: verify.VerdictSkillBroken, Reasons: []string{"the dev server never came up"},
+		Features: []string{testVerifyFeature}, Evidence: testVerifyEvDir}
+	t.Run("VF-12_skill_broken_nudges_no_worker_queues_one_maintenance_task_and_asks_the_owner_once", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		v.outcomes = []VerifyOutcome{broken}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.quiet()
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("worker prompts = %q, want none for a broken skill", got)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+		if n := r.askedAbout("a1", "verify skill"); n != 1 {
+			t.Errorf("owner asked %d times, want once", n)
+		}
+		var maint []model.Task
+		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if slices.Contains(task.Labels, model.LabelVerifyMaintain) {
+				maint = append(maint, task)
+			}
+		}
+		if len(maint) != 1 {
+			t.Fatalf("maintenance tasks = %d, want one", len(maint))
+		}
+		m := maint[0]
+		if m.Shape != model.ShapePR || !m.OwnerTask {
+			t.Errorf("maintenance task shape %s owner_task %v, want a PR owner task", m.Shape, m.OwnerTask)
+		}
+		for _, want := range []string{testVerifySkill, testVerifyFeature} {
+			if !strings.Contains(m.Title, want) {
+				t.Errorf("maintenance title = %q, want it to name %q", m.Title, want)
+			}
+		}
+		if diff := cmp.Diff([]string{".claude/skills/" + testVerifySkill + "/**"}, m.AllowedPaths); diff != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", diff)
+		}
+		r.advance(gate.RetryInterval)
+		r.advance(gate.WatchInterval)
+		r.quiet()
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if n := r.askedAbout("a1", "verify skill"); n != 1 {
+			t.Errorf("owner asked %d times after the retries, want once", n)
+		}
+	})
+}
+
+// see SCENARIOS VF-30
+func TestVerifyAttempts(t *testing.T) {
+	t.Run("VF-30_a_failed_run_is_retried_and_the_last_failed_attempt_asks_the_owner", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		v.errs = []error{errVerify, errVerify, errVerify}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		asks := r.verifyAsks()
+		for attempt := 1; attempt < VerifyAttempts; attempt++ {
+			r.until(func() bool { return asks() == attempt })
+			if got := r.task("a1").State; got != model.TaskGating {
+				t.Fatalf("task state after attempt %d = %s, want %s", attempt, got, model.TaskGating)
+			}
+			r.advance(gate.RetryInterval)
+		}
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.quiet()
+		if diff := cmp.Diff([]string{headFirst, headFirst, headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if n := r.askedAbout("a1", "fanin verify of head"); n != 1 {
+			t.Errorf("owner asked %d times, want once", n)
+		}
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("worker prompts = %q, want none", got)
+		}
+		r.noMerge()
+	})
+
+	t.Run("VF-30_an_unreadable_verify_is_an_error_never_a_pass", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst), withVerify(noVerifyPR(headFirst), forge.CheckSuccess))
+		v.errs = []error{errVerify}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { return r.verifyAsks()() == 1 })
+		if logs := r.logs.String(); !strings.Contains(logs, errVerify.Error()) {
+			t.Errorf("log lacks %q:\n%s", errVerify, logs)
+		}
+		r.noMerge()
+	})
+}
+
+// see SCENARIOS VF-31
+func TestVerifyAbsentIsUnchanged(t *testing.T) {
+	t.Run("VF-31_a_project_without_verify_merges_as_before_and_runs_no_verify", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+		rv := &fakeReviewer{f: r.f, posts: []forge.PR{greenAt(headFirst)}}
+		v := &fakeVerifier{f: r.f}
+		r.reviewer, r.verifier = rv, v
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := v.verified(); len(got) != 0 {
+			t.Errorf("verified heads = %v, want none: verify is not required", got)
+		}
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("VF-31_a_project_without_a_verifier_is_not_asked_for_one", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+}

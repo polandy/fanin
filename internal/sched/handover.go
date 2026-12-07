@@ -380,7 +380,7 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	}
 	reason := ResumedReason
 	for _, ev := range evs {
-		if ev.Type == model.EventTaskResumed {
+		if ev.Type == model.EventTaskResumed || ev.Type == model.EventAutoResumed {
 			reason = cmp.Or(ev.Detail, ResumedReason)
 		}
 	}

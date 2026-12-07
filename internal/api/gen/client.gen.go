@@ -293,9 +293,22 @@ type Deploy struct {
 	Running string        `json:"running"`
 }
 
+// DeployDrain DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or resumes nothing by itself.
+type DeployDrain struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+}
+
+// DeployDrainRequest DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+type DeployDrainRequest struct {
+	For string `json:"for"`
+}
+
 // Drain Drain is fanind's drain state.
 type Drain struct {
-	Draining bool `json:"draining"`
+	// Deploy DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or resumes nothing by itself.
+	Deploy   *DeployDrain `json:"deploy,omitempty"`
+	Draining bool         `json:"draining"`
 
 	// Verifying Verifying are the runs whose fanin_verify runs in fanind, sorted.
 	Verifying []string `json:"verifying"`
@@ -329,6 +342,36 @@ type Event struct {
 // EventPage EventPage is the data of the page event that ends a replay page: Next is the cursor to resume from.
 type EventPage struct {
 	Next int64 `json:"next"`
+}
+
+// EvidenceFile EvidenceFile is one file of a verify run's manifest; url is empty for a name that cannot be served.
+type EvidenceFile struct {
+	Bytes       int    `json:"bytes"`
+	ContentType string `json:"content_type"`
+	Feature     string `json:"feature"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Sha256      string `json:"sha256"`
+	Url         string `json:"url"`
+}
+
+// EvidenceList EvidenceList is the evidence of a task's verify runs, newest run first.
+type EvidenceList struct {
+	CurrentHead *string       `json:"current_head,omitempty"`
+	Runs        []EvidenceRun `json:"runs"`
+	TaskId      string        `json:"task_id"`
+}
+
+// EvidenceRun EvidenceRun is the evidence of one verify run for one PR head.
+type EvidenceRun struct {
+	Error   *string        `json:"error,omitempty"`
+	Files   []EvidenceFile `json:"files"`
+	Head    string         `json:"head"`
+	Number  int            `json:"number"`
+	Reasons []string       `json:"reasons"`
+	Run     string         `json:"run"`
+	Stale   bool           `json:"stale"`
+	Verdict string         `json:"verdict"`
 }
 
 // ForgeLimit ForgeLimit is a forge account that waits for its rate limit to lift.
@@ -507,6 +550,11 @@ type OverturnRequest struct {
 	Text string `json:"text"`
 }
 
+// PauseRequest PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+type PauseRequest struct {
+	For *string `json:"for,omitempty"`
+}
+
 // PendingTask PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.
 type PendingTask struct {
 	Commit   string   `json:"commit"`
@@ -541,8 +589,12 @@ type ProjectInfo struct {
 	ParkedPrs    int    `json:"parked_prs"`
 
 	// Paused Paused is true while a pause is requested or in force, until the project is resumed.
-	Paused  bool    `json:"paused"`
-	Runtime *string `json:"runtime,omitempty"`
+	Paused bool `json:"paused"`
+
+	// PausedSince PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
+	PausedSince *time.Time `json:"paused_since,omitempty"`
+	ResumeAt    *time.Time `json:"resume_at,omitempty"`
+	Runtime     *string    `json:"runtime,omitempty"`
 
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote *string `json:"slots_note,omitempty"`
@@ -720,6 +772,62 @@ type StatsBreakdown struct {
 	Unit    string       `json:"unit"`
 }
 
+// StatsCompare StatsCompare is every measure before and after a marker over two windows of equal length.
+type StatsCompare struct {
+	// After StatsCompareWindow is one side of a compare: the span (from, to].
+	After StatsCompareWindow `json:"after"`
+
+	// Before StatsCompareWindow is one side of a compare: the span (from, to].
+	Before StatsCompareWindow `json:"before"`
+
+	// Marker StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
+	Marker      StatsMarker           `json:"marker"`
+	Metrics     []StatsCompareMetric  `json:"metrics"`
+	MinSample   int                   `json:"min_sample"`
+	Project     string                `json:"project"`
+	Projects    []StatsCompareProject `json:"projects"`
+	SpanSeconds int64                 `json:"span_seconds"`
+
+	// Window Window is the requested span; span_seconds is the span used, shorter for a marker younger than the window.
+	Window string `json:"window"`
+}
+
+// StatsCompareMetric StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
+type StatsCompareMetric struct {
+	// After StatsCompareSide is a measure on one side of a marker.
+	After StatsCompareSide `json:"after"`
+
+	// Before StatsCompareSide is a measure on one side of a marker.
+	Before StatsCompareSide `json:"before"`
+
+	// Change Change is (after - before) / |before|; null when a side is too small or before is 0.
+	Change        *float32 `json:"change"`
+	LowerIsBetter bool     `json:"lower_is_better"`
+	Metric        string   `json:"metric"`
+	TooLittleData bool     `json:"too_little_data"`
+	Unit          string   `json:"unit"`
+}
+
+// StatsCompareProject StatsCompareProject is how many tasks of a project finished on each side: the project mix.
+type StatsCompareProject struct {
+	After   int    `json:"after"`
+	Before  int    `json:"before"`
+	Project string `json:"project"`
+}
+
+// StatsCompareSide StatsCompareSide is a measure on one side of a marker.
+type StatsCompareSide struct {
+	Samples int      `json:"samples"`
+	UsdEq   *float32 `json:"usd_eq"`
+	Value   *float32 `json:"value"`
+}
+
+// StatsCompareWindow StatsCompareWindow is one side of a compare: the span (from, to].
+type StatsCompareWindow struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
 // StatsCoverage StatsCoverage is how many candidate rows a measure could use over the health window.
 type StatsCoverage struct {
 	Coverage *float32 `json:"coverage"`
@@ -763,6 +871,28 @@ type StatsHealth struct {
 	SlotHorizon time.Time `json:"slot_horizon"`
 	To          time.Time `json:"to"`
 	WantVersion int       `json:"want_version"`
+}
+
+// StatsMarker StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
+type StatsMarker struct {
+	At time.Time `json:"at"`
+	Id int64     `json:"id"`
+
+	// Kind Kind is release, config or manual.
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// StatsMarkerRequest StatsMarkerRequest is the body of POST /api/v1/stats/markers; the time is RFC 3339 and defaults to now, the kind to manual.
+type StatsMarkerRequest struct {
+	At    string `json:"at"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// StatsMarkers StatsMarkers is the answer of GET /api/v1/stats/markers, oldest first.
+type StatsMarkers struct {
+	Markers []StatsMarker `json:"markers"`
 }
 
 // StatsMetric StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
@@ -823,14 +953,17 @@ type StatsSLE struct {
 // StatsSeries StatsSeries is one measure per hour (ranges up to 2d) or per UTC day (SCENARIOS SF-20).
 type StatsSeries struct {
 	// Bucket Bucket is hour or day.
-	Bucket  string       `json:"bucket"`
-	From    time.Time    `json:"from"`
-	Metric  string       `json:"metric"`
-	Points  []StatsPoint `json:"points"`
-	Project string       `json:"project"`
-	Range   string       `json:"range"`
-	To      time.Time    `json:"to"`
-	Unit    string       `json:"unit"`
+	Bucket string    `json:"bucket"`
+	From   time.Time `json:"from"`
+
+	// Markers Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).
+	Markers []StatsMarker `json:"markers"`
+	Metric  string        `json:"metric"`
+	Points  []StatsPoint  `json:"points"`
+	Project string        `json:"project"`
+	Range   string        `json:"range"`
+	To      time.Time     `json:"to"`
+	Unit    string        `json:"unit"`
 }
 
 // StatsSummary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
@@ -919,6 +1052,9 @@ type Task struct {
 	Priority string `json:"priority"`
 	Project  string `json:"project"`
 	Prompt   string `json:"prompt"`
+
+	// ResultUrl ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
+	ResultUrl *string `json:"result_url,omitempty"`
 
 	// Revision Revision counts the writes of the task.
 	Revision int     `json:"revision"`
@@ -1224,7 +1360,7 @@ type GetSnapshotParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions; any other is a 400.
@@ -1237,6 +1373,18 @@ type GetStatsBreakdownParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetStatsCompareParams defines parameters for GetStatsCompare.
+type GetStatsCompareParams struct {
+	// Marker The ID of a marker from GET /api/v1/stats/markers; an unknown one is a 404, a non-number a 400.
+	Marker int `form:"marker" json:"marker"`
+
+	// Window 1h, 12h, 24h, 2d, 7d or 30d: the length of each side. Default 7d; any other value is a 400.
+	Window *string `form:"window,omitempty" json:"window,omitempty"`
+
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
 // GetStatsHealthParams defines parameters for GetStatsHealth.
 type GetStatsHealthParams struct {
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
@@ -1246,9 +1394,15 @@ type GetStatsHealthParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetStatsMarkersParams defines parameters for GetStatsMarkers.
+type GetStatsMarkersParams struct {
+	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: only the markers inside that rolling window; without it all markers up to now. Any other value is a 400.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+}
+
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
@@ -1269,7 +1423,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers or owner_interventions; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
@@ -1309,6 +1463,9 @@ type GetWaitParams struct {
 // PostDecisionsIdOverturnJSONRequestBody defines body for PostDecisionsIdOverturn for application/json ContentType.
 type PostDecisionsIdOverturnJSONRequestBody = OverturnRequest
 
+// PostDeployDrainJSONRequestBody defines body for PostDeployDrain for application/json ContentType.
+type PostDeployDrainJSONRequestBody = DeployDrainRequest
+
 // PostHoldsIdFixJSONRequestBody defines body for PostHoldsIdFix for application/json ContentType.
 type PostHoldsIdFixJSONRequestBody = CIHoldRequest
 
@@ -1323,6 +1480,9 @@ type PostMilestonesIdProposeJSONRequestBody = ReasonRequest
 
 // PostProjectsPHoldsCiJSONRequestBody defines body for PostProjectsPHoldsCi for application/json ContentType.
 type PostProjectsPHoldsCiJSONRequestBody = CIHoldRequest
+
+// PostProjectsPPauseJSONRequestBody defines body for PostProjectsPPause for application/json ContentType.
+type PostProjectsPPauseJSONRequestBody = PauseRequest
 
 // PostProjectsPVerifyInitJSONRequestBody defines body for PostProjectsPVerifyInit for application/json ContentType.
 type PostProjectsPVerifyInitJSONRequestBody = VerifyInitRequest
@@ -1347,6 +1507,9 @@ type PostRunsIdUsageJSONRequestBody = PostRunsIdUsageJSONBody
 
 // PostRunsIdVerifyJSONRequestBody defines body for PostRunsIdVerify for application/json ContentType.
 type PostRunsIdVerifyJSONRequestBody = PostRunsIdVerifyJSONBody
+
+// PostStatsMarkersJSONRequestBody defines body for PostStatsMarkers for application/json ContentType.
+type PostStatsMarkersJSONRequestBody = StatsMarkerRequest
 
 // PostTasksJSONRequestBody defines body for PostTasks for application/json ContentType.
 type PostTasksJSONRequestBody = TaskRequest
@@ -1493,6 +1656,20 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/decisions/{id}/overturn (the `PostDecisionsIdOverturn` operationId).
 	PostDecisionsIdOverturn(ctx context.Context, id string, body PostDecisionsIdOverturnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostDeployDrainWithBody Start a deploy drain
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+	PostDeployDrainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostDeployDrain Start a deploy drain
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+	PostDeployDrain(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostDrain Drain fanind without stopping it
 	//
 	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -1611,10 +1788,19 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/projects/{p}/holds/ci (the `PostProjectsPHoldsCi` operationId).
 	PostProjectsPHoldsCi(ctx context.Context, p string, body PostProjectsPHoldsCiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostProjectsPPause Pause a project
+	// PostProjectsPPauseWithBody Pause a project
+	//
+	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
-	PostProjectsPPause(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	PostProjectsPPauseWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostProjectsPPause Pause a project
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
+	PostProjectsPPause(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostProjectsPResume Resume a project
 	//
@@ -1783,12 +1969,44 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/stats/breakdown (the `GetStatsBreakdown` operationId).
 	GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdownParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetStatsCompare Every stats metric before and after a marker
+	//
+	// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+	//
+	// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
+	GetStatsCompare(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetStatsHealth How far the stats reach
 	//
 	// The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
 	//
 	// Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 	GetStatsHealth(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsMarkers List the change markers
+	//
+	// The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+	//
+	// Corresponds with GET /api/v1/stats/markers (the `GetStatsMarkers` operationId).
+	GetStatsMarkers(ctx context.Context, params *GetStatsMarkersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostStatsMarkersWithBody Set a change marker
+	//
+	// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+	PostStatsMarkersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostStatsMarkers Set a change marker
+	//
+	// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+	PostStatsMarkers(ctx context.Context, body PostStatsMarkersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostStatsRebuild Rebuild the metrics facts
 	//
@@ -1891,6 +2109,20 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 	GetTasksIdEvents(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetTasksIdEvidence The evidence of a task's verify runs
+	//
+	// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
+	GetTasksIdEvidence(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdEvidenceRunName One evidence file of a verify run
+	//
+	// Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
+	GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostTasksIdExpediteWithBody Start a queued or paused task at once through the fix lane
 	//
 	// Takes any type of body and a specified content type.
@@ -1965,6 +2197,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdResult The result file of a finished analysis task
+	//
+	// The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store` and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/result (the `GetTasksIdResult` operationId).
+	GetTasksIdResult(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdResumeWithBody Resume a paused, waiting or failed task
 	//
@@ -2105,6 +2344,40 @@ func (c *Client) PostDecisionsIdOverturnWithBody(ctx context.Context, id string,
 // Corresponds with POST /api/v1/decisions/{id}/overturn (the `PostDecisionsIdOverturn` operationId).
 func (c *Client) PostDecisionsIdOverturn(ctx context.Context, id string, body PostDecisionsIdOverturnJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDecisionsIdOverturnRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDeployDrainWithBody Start a deploy drain
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+func (c *Client) PostDeployDrainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDeployDrainRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDeployDrain Start a deploy drain
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+func (c *Client) PostDeployDrain(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDeployDrainRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2413,11 +2686,30 @@ func (c *Client) PostProjectsPHoldsCi(ctx context.Context, p string, body PostPr
 	return c.Client.Do(req)
 }
 
-// PostProjectsPPause Pause a project
+// PostProjectsPPauseWithBody Pause a project
+//
+// Takes any type of body and a specified content type.
 //
 // Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
-func (c *Client) PostProjectsPPause(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostProjectsPPauseRequest(c.Server, p)
+func (c *Client) PostProjectsPPauseWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPPauseRequestWithBody(c.Server, p, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostProjectsPPause Pause a project
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
+func (c *Client) PostProjectsPPause(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPPauseRequest(c.Server, p, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2805,6 +3097,23 @@ func (c *Client) GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdow
 	return c.Client.Do(req)
 }
 
+// GetStatsCompare Every stats metric before and after a marker
+//
+// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+//
+// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
+func (c *Client) GetStatsCompare(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsCompareRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetStatsHealth How far the stats reach
 //
 // The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -2812,6 +3121,61 @@ func (c *Client) GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdow
 // Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 func (c *Client) GetStatsHealth(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatsHealthRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsMarkers List the change markers
+//
+// The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+//
+// Corresponds with GET /api/v1/stats/markers (the `GetStatsMarkers` operationId).
+func (c *Client) GetStatsMarkers(ctx context.Context, params *GetStatsMarkersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsMarkersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostStatsMarkersWithBody Set a change marker
+//
+// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+func (c *Client) PostStatsMarkersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostStatsMarkersRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostStatsMarkers Set a change marker
+//
+// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+func (c *Client) PostStatsMarkers(ctx context.Context, body PostStatsMarkersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostStatsMarkersRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3073,6 +3437,40 @@ func (c *Client) GetTasksIdEvents(ctx context.Context, id string, params *GetTas
 	return c.Client.Do(req)
 }
 
+// GetTasksIdEvidence The evidence of a task's verify runs
+//
+// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+//
+// Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
+func (c *Client) GetTasksIdEvidence(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdEvidenceRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdEvidenceRunName One evidence file of a verify run
+//
+// Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+//
+// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
+func (c *Client) GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdEvidenceRunNameRequest(c.Server, id, run, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostTasksIdExpediteWithBody Start a queued or paused task at once through the fix lane
 //
 // Takes any type of body and a specified content type.
@@ -3248,6 +3646,23 @@ func (c *Client) PostTasksIdReleaseWithBody(ctx context.Context, id string, cont
 // Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 func (c *Client) PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdReleaseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdResult The result file of a finished analysis task
+//
+// The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store` and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+//
+// Corresponds with GET /api/v1/tasks/{id}/result (the `GetTasksIdResult` operationId).
+func (c *Client) GetTasksIdResult(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdResultRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3554,6 +3969,46 @@ func NewPostDecisionsIdOverturnRequestWithBody(server string, id string, content
 	}
 
 	operationPath := "/api/v1/decisions/" + pathParam0 + "/overturn"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostDeployDrainRequest calls the generic PostDeployDrain builder with application/json body
+func NewPostDeployDrainRequest(server string, body PostDeployDrainJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostDeployDrainRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostDeployDrainRequestWithBody constructs an http.Request for the PostDeployDrain method, with any body, and a specified content type
+func NewPostDeployDrainRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/deploy/drain"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -4109,8 +4564,19 @@ func NewPostProjectsPHoldsCiRequestWithBody(server string, p string, contentType
 	return req, nil
 }
 
-// NewPostProjectsPPauseRequest constructs an http.Request for the PostProjectsPPause method
-func NewPostProjectsPPauseRequest(server string, p string) (*http.Request, error) {
+// NewPostProjectsPPauseRequest calls the generic PostProjectsPPause builder with application/json body
+func NewPostProjectsPPauseRequest(server string, p string, body PostProjectsPPauseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostProjectsPPauseRequestWithBody(server, p, "application/json", bodyReader)
+}
+
+// NewPostProjectsPPauseRequestWithBody constructs an http.Request for the PostProjectsPPause method, with any body, and a specified content type
+func NewPostProjectsPPauseRequestWithBody(server string, p string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4135,10 +4601,12 @@ func NewPostProjectsPPauseRequest(server string, p string) (*http.Request, error
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -4731,6 +5199,80 @@ func NewGetStatsBreakdownRequest(server string, params *GetStatsBreakdownParams)
 	return req, nil
 }
 
+// NewGetStatsCompareRequest constructs an http.Request for the GetStatsCompare method
+func NewGetStatsCompareRequest(server string, params *GetStatsCompareParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/compare"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "marker", params.Marker, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Window != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "window", *params.Window, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetStatsHealthRequest constructs an http.Request for the GetStatsHealth method
 func NewGetStatsHealthRequest(server string, params *GetStatsHealthParams) (*http.Request, error) {
 	var err error
@@ -4793,6 +5335,100 @@ func NewGetStatsHealthRequest(server string, params *GetStatsHealthParams) (*htt
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetStatsMarkersRequest constructs an http.Request for the GetStatsMarkers method
+func NewGetStatsMarkersRequest(server string, params *GetStatsMarkersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/markers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostStatsMarkersRequest calls the generic PostStatsMarkers builder with application/json body
+func NewPostStatsMarkersRequest(server string, body PostStatsMarkersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostStatsMarkersRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostStatsMarkersRequestWithBody constructs an http.Request for the PostStatsMarkers method, with any body, and a specified content type
+func NewPostStatsMarkersRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/markers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5392,6 +6028,88 @@ func NewGetTasksIdEventsRequest(server string, id string, params *GetTasksIdEven
 	return req, nil
 }
 
+// NewGetTasksIdEvidenceRequest constructs an http.Request for the GetTasksIdEvidence method
+func NewGetTasksIdEvidenceRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/evidence"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTasksIdEvidenceRunNameRequest constructs an http.Request for the GetTasksIdEvidenceRunName method
+func NewGetTasksIdEvidenceRunNameRequest(server string, id string, run string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "run", run, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/evidence/" + pathParam1 + "/" + pathParam2
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostTasksIdExpediteRequest calls the generic PostTasksIdExpedite builder with application/json body
 func NewPostTasksIdExpediteRequest(server string, id string, body PostTasksIdExpediteJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5657,6 +6375,40 @@ func NewPostTasksIdReleaseRequestWithBody(server string, id string, contentType 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetTasksIdResultRequest constructs an http.Request for the GetTasksIdResult method
+func NewGetTasksIdResultRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/result"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -6014,6 +6766,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/decisions/{id}/overturn (the `PostDecisionsIdOverturn` operationId).
 	PostDecisionsIdOverturnWithResponse(ctx context.Context, id string, body PostDecisionsIdOverturnJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsIdOverturnResponse, error)
 
+	// PostDeployDrainWithBodyWithResponse Start a deploy drain
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+	PostDeployDrainWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDeployDrainResponse, error)
+
+	// PostDeployDrainWithResponse Start a deploy drain
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+	PostDeployDrainWithResponse(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDeployDrainResponse, error)
+
 	// PostDrainWithResponse Drain fanind without stopping it
 	//
 	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -6148,12 +6914,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/projects/{p}/holds/ci (the `PostProjectsPHoldsCi` operationId).
 	PostProjectsPHoldsCiWithResponse(ctx context.Context, p string, body PostProjectsPHoldsCiJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsCiResponse, error)
 
-	// PostProjectsPPauseWithResponse Pause a project
+	// PostProjectsPPauseWithBodyWithResponse Pause a project
 	//
-	// Returns a wrapper object for the known response body format(s).
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
-	PostProjectsPPauseWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error)
+	PostProjectsPPauseWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error)
+
+	// PostProjectsPPauseWithResponse Pause a project
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
+	PostProjectsPPauseWithResponse(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error)
 
 	// PostProjectsPResumeWithResponse Resume a project
 	//
@@ -6332,6 +7105,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/stats/breakdown (the `GetStatsBreakdown` operationId).
 	GetStatsBreakdownWithResponse(ctx context.Context, params *GetStatsBreakdownParams, reqEditors ...RequestEditorFn) (*GetStatsBreakdownResponse, error)
 
+	// GetStatsCompareWithResponse Every stats metric before and after a marker
+	//
+	// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
+	GetStatsCompareWithResponse(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*GetStatsCompareResponse, error)
+
 	// GetStatsHealthWithResponse How far the stats reach
 	//
 	// The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -6340,6 +7122,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 	GetStatsHealthWithResponse(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*GetStatsHealthResponse, error)
+
+	// GetStatsMarkersWithResponse List the change markers
+	//
+	// The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/markers (the `GetStatsMarkers` operationId).
+	GetStatsMarkersWithResponse(ctx context.Context, params *GetStatsMarkersParams, reqEditors ...RequestEditorFn) (*GetStatsMarkersResponse, error)
+
+	// PostStatsMarkersWithBodyWithResponse Set a change marker
+	//
+	// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+	PostStatsMarkersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostStatsMarkersResponse, error)
+
+	// PostStatsMarkersWithResponse Set a change marker
+	//
+	// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+	PostStatsMarkersWithResponse(ctx context.Context, body PostStatsMarkersJSONRequestBody, reqEditors ...RequestEditorFn) (*PostStatsMarkersResponse, error)
 
 	// PostStatsRebuildWithResponse Rebuild the metrics facts
 	//
@@ -6456,6 +7265,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 	GetTasksIdEventsWithResponse(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*GetTasksIdEventsResponse, error)
 
+	// GetTasksIdEvidenceWithResponse The evidence of a task's verify runs
+	//
+	// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
+	GetTasksIdEvidenceWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceResponse, error)
+
+	// GetTasksIdEvidenceRunNameWithResponse One evidence file of a verify run
+	//
+	// Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
+	GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error)
+
 	// PostTasksIdExpediteWithBodyWithResponse Start a queued or paused task at once through the fix lane
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -6532,6 +7359,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdReleaseWithResponse(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdReleaseResponse, error)
+
+	// GetTasksIdResultWithResponse The result file of a finished analysis task
+	//
+	// The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store` and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/result (the `GetTasksIdResult` operationId).
+	GetTasksIdResultWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdResultResponse, error)
 
 	// PostTasksIdResumeWithBodyWithResponse Resume a paused, waiting or failed task
 	//
@@ -6838,6 +7674,61 @@ func (r PostDecisionsIdOverturnResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostDecisionsIdOverturnResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostDeployDrainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostDeployDrainResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostDeployDrainResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostDeployDrainResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostDeployDrainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostDeployDrainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostDeployDrainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostDeployDrainResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8551,6 +9442,68 @@ func (r GetStatsBreakdownResponse) ContentType() string {
 	return ""
 }
 
+type GetStatsCompareResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsCompare
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsCompareResponse) GetJSON200() *StatsCompare {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsCompareResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetStatsCompareResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsCompareResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsCompareResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsCompareResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsCompareResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsCompareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetStatsHealthResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8600,6 +9553,116 @@ func (r GetStatsHealthResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetStatsHealthResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsMarkersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsMarkers
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsMarkersResponse) GetJSON200() *StatsMarkers {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsMarkersResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsMarkersResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsMarkersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsMarkersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsMarkersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsMarkersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostStatsMarkersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *StatsMarker
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostStatsMarkersResponse) GetJSON201() *StatsMarker {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostStatsMarkersResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostStatsMarkersResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostStatsMarkersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostStatsMarkersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostStatsMarkersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostStatsMarkersResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9253,6 +10316,144 @@ func (r GetTasksIdEventsResponse) ContentType() string {
 	return ""
 }
 
+type GetTasksIdEvidenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EvidenceList
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdEvidenceResponse) GetJSON200() *EvidenceList {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdEvidenceResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdEvidenceResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdEvidenceResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdEvidenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdEvidenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdEvidenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdEvidenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTasksIdEvidenceRunNameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Error413
+	// JSON415 the response for an HTTP 415 `application/json` response
+	JSON415 *ErrorBody
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON413() *Error413 {
+	return r.JSON413
+}
+
+// GetJSON415 returns the response for an HTTP 415 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON415() *ErrorBody {
+	return r.JSON415
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdEvidenceRunNameResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdEvidenceRunNameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdEvidenceRunNameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdEvidenceRunNameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdEvidenceRunNameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostTasksIdExpediteResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9668,6 +10869,61 @@ func (r PostTasksIdReleaseResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostTasksIdReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTasksIdResultResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdResultResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdResultResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdResultResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdResultResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdResultResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdResultResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdResultResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10131,6 +11387,32 @@ func (c *ClientWithResponses) PostDecisionsIdOverturnWithResponse(ctx context.Co
 	return ParsePostDecisionsIdOverturnResponse(rsp)
 }
 
+// PostDeployDrainWithBodyWithResponse Start a deploy drain
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+func (c *ClientWithResponses) PostDeployDrainWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDeployDrainResponse, error) {
+	rsp, err := c.PostDeployDrainWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDeployDrainResponse(rsp)
+}
+
+// PostDeployDrainWithResponse Start a deploy drain
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
+func (c *ClientWithResponses) PostDeployDrainWithResponse(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDeployDrainResponse, error) {
+	rsp, err := c.PostDeployDrain(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDeployDrainResponse(rsp)
+}
+
 // PostDrainWithResponse Drain fanind without stopping it
 //
 // No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -10373,13 +11655,26 @@ func (c *ClientWithResponses) PostProjectsPHoldsCiWithResponse(ctx context.Conte
 	return ParsePostProjectsPHoldsCiResponse(rsp)
 }
 
-// PostProjectsPPauseWithResponse Pause a project
+// PostProjectsPPauseWithBodyWithResponse Pause a project
 //
-// Returns a wrapper object for the known response body format(s).
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
-func (c *ClientWithResponses) PostProjectsPPauseWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error) {
-	rsp, err := c.PostProjectsPPause(ctx, p, reqEditors...)
+func (c *ClientWithResponses) PostProjectsPPauseWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error) {
+	rsp, err := c.PostProjectsPPauseWithBody(ctx, p, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostProjectsPPauseResponse(rsp)
+}
+
+// PostProjectsPPauseWithResponse Pause a project
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
+func (c *ClientWithResponses) PostProjectsPPauseWithResponse(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error) {
+	rsp, err := c.PostProjectsPPause(ctx, p, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -10689,6 +11984,21 @@ func (c *ClientWithResponses) GetStatsBreakdownWithResponse(ctx context.Context,
 	return ParseGetStatsBreakdownResponse(rsp)
 }
 
+// GetStatsCompareWithResponse Every stats metric before and after a marker
+//
+// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
+func (c *ClientWithResponses) GetStatsCompareWithResponse(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*GetStatsCompareResponse, error) {
+	rsp, err := c.GetStatsCompare(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsCompareResponse(rsp)
+}
+
 // GetStatsHealthWithResponse How far the stats reach
 //
 // The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -10702,6 +12012,51 @@ func (c *ClientWithResponses) GetStatsHealthWithResponse(ctx context.Context, pa
 		return nil, err
 	}
 	return ParseGetStatsHealthResponse(rsp)
+}
+
+// GetStatsMarkersWithResponse List the change markers
+//
+// The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/markers (the `GetStatsMarkers` operationId).
+func (c *ClientWithResponses) GetStatsMarkersWithResponse(ctx context.Context, params *GetStatsMarkersParams, reqEditors ...RequestEditorFn) (*GetStatsMarkersResponse, error) {
+	rsp, err := c.GetStatsMarkers(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsMarkersResponse(rsp)
+}
+
+// PostStatsMarkersWithBodyWithResponse Set a change marker
+//
+// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+func (c *ClientWithResponses) PostStatsMarkersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostStatsMarkersResponse, error) {
+	rsp, err := c.PostStatsMarkersWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostStatsMarkersResponse(rsp)
+}
+
+// PostStatsMarkersWithResponse Set a change marker
+//
+// Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/stats/markers (the `PostStatsMarkers` operationId).
+func (c *ClientWithResponses) PostStatsMarkersWithResponse(ctx context.Context, body PostStatsMarkersJSONRequestBody, reqEditors ...RequestEditorFn) (*PostStatsMarkersResponse, error) {
+	rsp, err := c.PostStatsMarkers(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostStatsMarkersResponse(rsp)
 }
 
 // PostStatsRebuildWithResponse Rebuild the metrics facts
@@ -10909,6 +12264,36 @@ func (c *ClientWithResponses) GetTasksIdEventsWithResponse(ctx context.Context, 
 	return ParseGetTasksIdEventsResponse(rsp)
 }
 
+// GetTasksIdEvidenceWithResponse The evidence of a task's verify runs
+//
+// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
+func (c *ClientWithResponses) GetTasksIdEvidenceWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceResponse, error) {
+	rsp, err := c.GetTasksIdEvidence(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdEvidenceResponse(rsp)
+}
+
+// GetTasksIdEvidenceRunNameWithResponse One evidence file of a verify run
+//
+// Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
+func (c *ClientWithResponses) GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error) {
+	rsp, err := c.GetTasksIdEvidenceRunName(ctx, id, run, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdEvidenceRunNameResponse(rsp)
+}
+
 // PostTasksIdExpediteWithBodyWithResponse Start a queued or paused task at once through the fix lane
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -11050,6 +12435,21 @@ func (c *ClientWithResponses) PostTasksIdReleaseWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParsePostTasksIdReleaseResponse(rsp)
+}
+
+// GetTasksIdResultWithResponse The result file of a finished analysis task
+//
+// The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store` and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/result (the `GetTasksIdResult` operationId).
+func (c *ClientWithResponses) GetTasksIdResultWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdResultResponse, error) {
+	rsp, err := c.GetTasksIdResult(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdResultResponse(rsp)
 }
 
 // PostTasksIdResumeWithBodyWithResponse Resume a paused, waiting or failed task
@@ -11343,6 +12743,46 @@ func ParsePostDecisionsIdOverturnResponse(rsp *http.Response) (*PostDecisionsIdO
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostDeployDrainResponse parses an HTTP response from a PostDeployDrainWithResponse call
+func ParsePostDeployDrainResponse(rsp *http.Response) (*PostDeployDrainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostDeployDrainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -12654,6 +14094,53 @@ func ParseGetStatsBreakdownResponse(rsp *http.Response) (*GetStatsBreakdownRespo
 	return response, nil
 }
 
+// ParseGetStatsCompareResponse parses an HTTP response from a GetStatsCompareWithResponse call
+func ParseGetStatsCompareResponse(rsp *http.Response) (*GetStatsCompareResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsCompareResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsCompare
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetStatsHealthResponse parses an HTTP response from a GetStatsHealthWithResponse call
 func ParseGetStatsHealthResponse(rsp *http.Response) (*GetStatsHealthResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12674,6 +14161,86 @@ func ParseGetStatsHealthResponse(rsp *http.Response) (*GetStatsHealthResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsMarkersResponse parses an HTTP response from a GetStatsMarkersWithResponse call
+func ParseGetStatsMarkersResponse(rsp *http.Response) (*GetStatsMarkersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsMarkersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsMarkers
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostStatsMarkersResponse parses an HTTP response from a PostStatsMarkersWithResponse call
+func ParsePostStatsMarkersResponse(rsp *http.Response) (*PostStatsMarkersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostStatsMarkersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest StatsMarker
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error400
@@ -13176,6 +14743,117 @@ func ParseGetTasksIdEventsResponse(rsp *http.Response) (*GetTasksIdEventsRespons
 	return response, nil
 }
 
+// ParseGetTasksIdEvidenceResponse parses an HTTP response from a GetTasksIdEvidenceWithResponse call
+func ParseGetTasksIdEvidenceResponse(rsp *http.Response) (*GetTasksIdEvidenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdEvidenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EvidenceList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdEvidenceRunNameResponse parses an HTTP response from a GetTasksIdEvidenceRunNameWithResponse call
+func ParseGetTasksIdEvidenceRunNameResponse(rsp *http.Response) (*GetTasksIdEvidenceRunNameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdEvidenceRunNameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest ErrorBody
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case rsp.StatusCode == 200:
+		// Content-type (text/plain) unsupported
+
+	}
+
+	return response, nil
+}
+
 // ParsePostTasksIdExpediteResponse parses an HTTP response from a PostTasksIdExpediteWithResponse call
 func ParsePostTasksIdExpediteResponse(rsp *http.Response) (*PostTasksIdExpediteResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13494,6 +15172,46 @@ func ParsePostTasksIdReleaseResponse(rsp *http.Response) (*PostTasksIdReleaseRes
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdResultResponse parses an HTTP response from a GetTasksIdResultWithResponse call
+func ParseGetTasksIdResultResponse(rsp *http.Response) (*GetTasksIdResultResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdResultResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500

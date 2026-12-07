@@ -280,14 +280,17 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-05 (#581). Test: `internal/sched/repeat_red_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
 
 **GH-33**
-- Given: a PR task whose CI goes red and whose failed checks (the suspect key) are the same as in the task's previous
-  red CI verdict.
+- Given: a PR task whose CI goes red and whose red cause is the same as in the task's previous red CI verdict. The
+  cause is, per failed check, the check name with the failing step and the normalised first error line of the
+  failed CI log (timestamps and the `##[error]` marker stripped, line and column numbers kept); a matrix job's
+  unrelated steps are different causes. A check the log does not name, or an unreadable log, keeps the plain check
+  name as its key.
 - Then: no fix nudge. The task gets exactly one run on the project's `model_rules.upgrade` model (the AW-39 diagnosis
   run) with the failure analysis in its handover, recorded as `worker_nudged` `diagnosis` and
   `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, pauses the task
-  with an owner question and one `breaker_opened` `paused: <checks>`; the question is never auto-answered and carries
-  the failing tests (GH-53). A red with
-  other failed checks takes the normal nudge path.
+  with an owner question and one `breaker_opened` `paused: <checks>`; the question names the step and error line
+  that repeat, recommends `resume` (never `cancel`), is never auto-answered and carries the failing tests (GH-53).
+  A red with another cause takes the normal nudge path.
 - Source: owner addition 2026-12-06. Test: `internal/sched/breaker_test.go`. Mark: CHANGES.
 
 **GH-34**
@@ -453,8 +456,24 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   (`failing: …`) and their first assertion lines (`assertion: …`). A diagnosis run whose first report is on the head
   from before the diagnosis and states no blocker is named: `the diagnosis run failed: it reported without a push or
   a stated blocker`. When every failed step names failing tests in test files inside the task's `allowed_paths` (a
-  task without a scope owns every test), the question recommends `resume`; otherwise (a timeout, a check without
-  test names, a file outside the scope, an unreadable log) it keeps today's recommendation, `cancel`. The question is
+  task without a scope owns every test), the question of GH-32 recommends `resume`; otherwise (a timeout, a check
+  without test names, a file outside the scope, an unreadable log) it keeps `cancel`. The question of the GH-33
+  breaker always recommends `resume`. The question is
   never auto-answered; no gate check is loosened and a red head is never merged.
 - Source: owner task fanin-690 (2026-12-07). Test: `internal/sched/breaker_failures_test.go`. Mark: CHANGES (GH-32,
   GH-33).
+
+**GH-54**
+- Given: a local GitHub project whose repo has files under `.github/workflows`.
+- Then: `fanin doctor` reads the token's scopes (`gh api -i user`, header `X-OAuth-Scopes`) into a `token-scope` row.
+  `workflow` missing fails the row and names the fix (`gh auth refresh -s workflow`); present is ok; a token that
+  reports no scopes is `skip`; an unreadable call fails. A repo without workflows gets no row.
+- Source: owner task fanin-715. Test: `internal/doctor/doctor_test.go`, `internal/forge/github/scopes_test.go`. Mark: NEW.
+
+**GH-55**
+- Given: a gate read (required checks, PR) whose `gh` call is cut off by a fanind shutdown or killed by a signal.
+- Then: a read cancelled by the context asks the owner nothing and leaves the task gating, so the gate reads again
+  after the restart. A `gh` killed by a signal (exit below 0) is a transient forge error (`ErrNetwork`), not an auth
+  failure. The "check that gh is authenticated" hint appears only on an error that points at auth (`ErrAuth`).
+- Source: owner task fanin-722. Test: `internal/forge/github/required_test.go`, `internal/sched/ask_retryable_test.go`.
+  Mark: NEW.

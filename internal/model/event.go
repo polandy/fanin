@@ -38,7 +38,10 @@ const (
 	EventNotifyFailed     EventType = "notify_failed"
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
-	EventTaskReleased     EventType = "task_released"
+	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached; the
+	// detail names the cause (SCENARIOS AW-50).
+	EventAutoResumed  EventType = "auto_resumed"
+	EventTaskReleased EventType = "task_released"
 	// EventMilestoneState records a milestone's move from one state to another; the detail says why (MS-1).
 	EventMilestoneState EventType = "milestone_state"
 	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
@@ -98,6 +101,9 @@ const (
 	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
 	// its command or path (SCENARIOS PM-3).
 	EventPermissionApproved EventType = "permission_approved"
+	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
+	// names the subject (SCENARIOS OC-46).
+	EventNothingOffTopic EventType = "nothing_off_topic"
 	// EventPickFallback records a pick the model made because the todo file did not parse (SCENARIOS PK-11).
 	EventPickFallback EventType = "pick_fallback"
 	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
@@ -118,6 +124,8 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventDrainEnded records that a deploy drain ended: its detail says whether it expired (SCENARIOS DP-17).
+	EventDrainEnded EventType = "drain_ended"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"
@@ -146,7 +154,8 @@ const (
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
-	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted
+	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
+		t == EventDrainEnded
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -155,6 +164,10 @@ const (
 	ProgressHook = "hook"
 	// ProgressStopRefused is a stop the hook refused because the run has no result; the worker goes on.
 	ProgressStopRefused = "hook: stop refused, no result"
+	// ProgressStallSparedPrefix leads the detail of the progress event a spared stall writes; the reason follows.
+	ProgressStallSparedPrefix = "stall spared: "
+	// ProgressStallSparedBG is the detail when the run's own background work, its pane output growing, spared it.
+	ProgressStallSparedBG = ProgressStallSparedPrefix + "bg"
 )
 
 // The details of a worker_stopped event: the turn ended with or without a result, or the session ended.
@@ -170,7 +183,7 @@ var AllEventTypes = []EventType{
 	EventResultReported, EventGateVerdict, EventGateStarted, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
-	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
+	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded, EventAutoResumed,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
@@ -179,7 +192,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened,
+	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

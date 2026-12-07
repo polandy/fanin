@@ -150,20 +150,42 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `slot_occupancy` | slots | mean slots held over the window: held slot-seconds over its seconds |
 | `peak_workers` | count | most runs alive on one host at once in an hour of the window |
 | `owner_interventions` | count | `owner_intervened` events in the window, read from the event log at query time (OA-52); lower is better, no target |
+| `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` | count | `question_asked` events with the `arbiter` attr (a question raised from an arbiter ruling, OC-36), the owner's answers to them, and those that matched the recommended option (OC-42, OC-43) |
+| `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
 
 `project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
-`answer_off_recommendation`, see [owner](owner.md)). `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
+`answer_off_recommendation`, see [owner](owner.md)). The arbiter measures break down by project only; the Stats view's
+Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
-store is a 500. Period comparison markers (M12) build on these routes.
+store is a 500. Change markers and the before/after compare build on these routes, see below.
 
-`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
+## Change markers and compare (metrics M12)
+
+`stats_markers` (migration 0057) keeps `at`, `kind` (`release`, `config`, `manual`), `label` and a `ref`; it has no
+retention. `GET /api/v1/stats/markers` lists them oldest first (all up to now, or those in `range`);
+`POST /api/v1/stats/markers` (owner only, `{at?, kind?, label}`, time defaults to now, kind to `manual`) adds one and
+answers 201. `GET /api/v1/stats/series` carries the markers of its range in `markers`.
+
+- **Release.** fanind start records `fanind <version> (<commit>)` unless the newest release marker has the same `ref`;
+  a return to an older build is a new marker.
+- **Config.** A reload that applied a behaviour key records `config: <keys>` (cut at 200 characters); a failure is
+  logged, never a failed reload. Behaviour keys are every applied key but `stats`, `metrics`, `prices`,
+  `telemetry_retention` and colours.
+- **Compare.** `GET /api/v1/stats/compare?marker=<id>&window=7d[&project=]` (window 1h, 12h, 24h, 2d, 7d, 30d) takes
+  two windows of the same length that meet at the marker: `(at-span, at]` and `(at, at+span]`. A marker younger than
+  the span shrinks both sides to its age; a marker at or after now is a 400, an unknown one a 404. Per measure it
+  returns both values with their sample sizes, the relative `change` and `too_little_data` when either side has
+  fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
+  project on each side.
+
+`fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 

@@ -38,6 +38,10 @@ const (
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrArbiter marks a question_asked raised from an arbiter ruling; its value is AttrTrue.
+	AttrArbiter = "arbiter"
+	// AttrArbiterAgreed says whether an owner answer to an arbiter question matched the recommended option.
+	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
@@ -94,11 +98,13 @@ const (
 	ReasonClosed GateReason = "closed"
 	// ReasonGuardedPath is a green PR whose diff loosens a quality.guard_paths file (SCENARIOS QL-6).
 	ReasonGuardedPath GateReason = "guarded_path"
+	// ReasonVerifyFailed is a head whose verify run failed or has not posted its status (SCENARIOS VF-10).
+	ReasonVerifyFailed GateReason = "verify_failed"
 )
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -126,12 +132,13 @@ const (
 	NudgeKindDiagnosis NudgeKind = "diagnosis"
 	NudgeKindClash     NudgeKind = "clash"
 	NudgeKindScope     NudgeKind = "scope"
+	NudgeKindVerify    NudgeKind = "verify"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene}
 
 // StallReason says why a run moved to stalled.
 type StallReason string
@@ -330,10 +337,11 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
-		AttrTaskRevision: {integer: true, zero: true}},
+		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}}},
 	EventQuestionAnswered: {
-		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
-		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
+		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
 	},
 }
 

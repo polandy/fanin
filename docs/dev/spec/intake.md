@@ -29,6 +29,9 @@ the text, cut at 80 runes.
 - Opencode (kind named `intake.KindOpencode`) runs only GitHub projects' owner tasks: a Gitea project or an analysis is
   refused (SP-9).
 - `After` tasks must exist in the same project, else `ErrInvalid`.
+- A task text that says it needs another task ("Needs <title> on main", "after <id>"; `model.NamedPredecessors`) and
+  names an open task of the project that `After` lacks is `ErrInvalid`, naming the task and `--after` (IN-6). Import
+  goes through the same check.
 - An explicit `ID` that exists is `ErrExists`; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
 - `intake.Queue` runs these checks and creates the task in a caller's transaction; an approved plan queues its tasks
   through it (PL-4).
@@ -104,4 +107,5 @@ is lost, and the sender's redelivery starts it again.
 ## CLI
 
 `fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
-ID. `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+ID. An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
+hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.

@@ -309,3 +309,63 @@ These scenarios cover sandboxed opencode workers and the PR review.
   for a missing review, so no re-report on an unchanged head is kept as a late result.
 - Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
   Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
+
+**OC-42**
+- Given: a question raised from an arbiter ruling (OC-36) and an answer to it.
+- Then: its `question_asked` carries `arbiter=true`; an owner answer carries `arbiter_agreed` (`true` when it is the
+  recommended option, with or without typed text, else `false` and the `owner_intervened` of OA-52). An answer by
+  fanin or the pane and any other question carry none.
+- Source: task `feat(stats): how often the owner follows the arbiter` (duty 10).
+  Test: `internal/store/arbiter_answer_test.go`. Mark: CHANGES.
+
+**OC-43**
+- Given: arbiter questions and owner answers inside the stats window.
+- Then: per project `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` count them and `arbiter_agreement` is
+  agreed over answered (no value without an answer); rows outside the window are not counted.
+- Source: the same task. Test: `internal/stats/arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
+  Mark: CHANGES.
+
+**OC-44**
+- Given: the stats API and the Stats view with arbiter rows.
+- Then: `breakdown` by project and `summary` answer the four measures, and the Stats view shows them per project in
+  its Arbiter card. Nothing writes the `arbiter` setting from them.
+- Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
+
+**OC-45**
+- Given: a follow-up task a review round queued (OC-28).
+- Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
+  evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
+- Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
+  Test: `internal/store/blockers_test.go`, `internal/store/followup_migration_test.go`,
+  `internal/sched/followup_test.go`. Mark: CHANGES. Migration 0059 makes a follow-up queued before the fix an owner task.
+
+**OC-46**
+- Given: a PR task whose worker reports `nothing` with a reason that names none of the task's subject words (the
+  title of an owner task, else the picked hint).
+- Then: the task still ends idle, and gets a `nothing_off_topic` event naming the subject, plus a warning log. A
+  reason that names a subject word logs neither.
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES.
+
+**OC-47**
+- Given: a PR whose reviews left open blockers over several rounds, and a review that is not ready.
+- Then: the review nudge opens with one checklist (`- [ ] <id> (<class>): <summary> (evidence …; done when …)`) of every
+  open must-fix, critical or description blocker of the PR's ledger across all rounds, closed ones and follow-ups left out, then the latest review comment. The next
+  review gets the same ledger to set each blocker done or open (OC-24), so earlier findings are confirmed or closed,
+  not found again.
+- Source: task `feat(review): bound review loops`. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-48**
+- Given: the third or a later posted review of a task.
+- Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
+  `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
+  and two are asked as before. The round is the task's posted `review_result` count plus one; a failed review does
+  not count.
+- Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
+
+**OC-49**
+- Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`
+  (an unknown key, a missing field, a class, layer, severity or status outside its enum).
+- Then: the review is retried once with the schema error in the correction note; a second failure is a
+  `review_failed` whose detail names the block and the schema path (`review of … after 2 tries: … breaks the review
+  schema: …`), counted toward `ReviewAttempts`.
+- Source: the same task. Test: `internal/review/bounded_test.go`. Mark: CHANGES.
