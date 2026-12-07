@@ -414,6 +414,94 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/Error400'
+  /api/v1/tasks/{id}/evidence:
+    get:
+      summary: The evidence of a task's verify runs
+      description: >-
+        One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the
+        head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+      operationId: get_tasks_id_evidence
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceList'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/evidence/{run}/{name}:
+    get:
+      summary: One evidence file of a verify run
+      description: >-
+        Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt,
+        log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options:
+        nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+      operationId: get_tasks_id_evidence_run_name
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: run
+          in: path
+          required: true
+          description: Run ID of the task.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as the manifest lists it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: the file
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          description: The file's extension is not on the content-type allow-list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/answer:
     post:
       summary: Answer the open owner question
@@ -2217,6 +2305,64 @@ components:
           type: array
           items:
             type: string
+    EvidenceFile:
+      type: object
+      description: >-
+        EvidenceFile is one file of a verify run's manifest; url is empty for a name that cannot be served.
+      required: [name, kind, feature, bytes, sha256, content_type, url]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+        feature:
+          type: string
+        bytes:
+          type: integer
+        sha256:
+          type: string
+        content_type:
+          type: string
+        url:
+          type: string
+    EvidenceRun:
+      type: object
+      description: EvidenceRun is the evidence of one verify run for one PR head.
+      required: [run, number, head, verdict, reasons, stale, files]
+      properties:
+        run:
+          type: string
+        number:
+          type: integer
+        head:
+          type: string
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        stale:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceFile'
+        error:
+          type: string
+    EvidenceList:
+      type: object
+      description: EvidenceList is the evidence of a task's verify runs, newest run first.
+      required: [task_id, runs]
+      properties:
+        task_id:
+          type: string
+        current_head:
+          type: string
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRun'
     ForgeLimit:
       type: object
       description: >-

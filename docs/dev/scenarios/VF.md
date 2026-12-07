@@ -66,8 +66,8 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-13**
 - Evidence: `runs/<run>/evidence/` holds `evidence.json` (written last, atomically) and the files it lists; fanind
-  serves exactly those, read-only.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+  serves exactly those, read-only (VF-37, VF-38).
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
 
 **VF-14**
 - Cleanup: the PIDs the run started are recorded and their process groups killed when it ends and, for a dead run,
@@ -180,3 +180,30 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a project without `verify_run`, or a diff that matches no `required_for` glob.
 - Then: the gate gives the same results as before the verify stage, and a `fanin/verify` status is ignored.
 - Source: issue #176. Test: `internal/gate/verify_test.go`, `internal/sched/verify_test.go`, `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**VF-37**
+- Given: a task with verify runs under `runs/<run>/evidence/`.
+- Then: `GET /api/v1/tasks/{id}/evidence` lists each run with head, verdict, reasons and files, newest first; a run
+  whose head is not the task's current head is marked stale; a missing manifest is no evidence, an unreadable one says
+  why, an unknown task is a 404; owner auth only.
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-38**
+- Given: the evidence files of a run.
+- Then: `GET /api/v1/tasks/{id}/evidence/{run}/{name}` serves a file only when the manifest lists it; traversal,
+  unlisted names, symlinks and a manifest that escapes are refused, a disallowed type is a 415, a file over the cap a
+  413; the answer is `nosniff`, `Content-Security-Policy: sandbox` and carries a `Content-Disposition`.
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-39**
+- Given: a verify run with evidence and a verdict.
+- Then: the forge receives only the generic `fanin/verify` status line and the link to fanin, never a reason, a file
+  name or a feature.
+- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+
+**VF-40**
+- Given: a task with verify evidence.
+- Then: the task page shows an Evidence panel (verdict badge, features driven, screenshots inline, terminal captures as
+  text, side effects, newest head first, a note when the verify is older than the head) and a verify stage in the
+  stage bar.
+- Source: issue #176. Test: `internal/api/web_routes_test.go`, `scripts/render/evidence.test.js`. Mark: CHANGES (new).

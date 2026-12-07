@@ -206,12 +206,15 @@ html.drawer-open { overflow: hidden; scrollbar-gutter: stable; }
 .drawer .dh .handle { position: absolute; top: 4px; left: 0; right: 0; }
 .drawer .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-meta); }
 .drawer .body { padding: 12px 16px 16px; display: grid; gap: 14px; }
-.drawer .stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.drawer .stages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .drawer .stages div { font-size: var(--fs-meta); text-align: center; padding: 4px 2px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-weight: 600; }
 .drawer .stages div.on { background: var(--s-running-bg); color: var(--s-running); border-color: transparent; }
 .drawer .stages div.on.stuck { background: var(--warn-bg, transparent); color: var(--warn); border: 1px solid var(--warn); }
 .drawer .stage-warn { margin: 6px 0 0; font-size: var(--fs-meta); font-weight: 600; color: var(--warn); }
 .drawer .stages div.past { color: var(--s-done); }
+.drawer .stages div.fail { background: var(--s-failed-bg); color: var(--s-failed); border-color: transparent; }
+.drawer .stages div.fail::before { content: "✗ "; }
+.drawer .stages div.skip { opacity: .55; }
 .drawer .stages div.past::before { content: "✓ "; }
 .now { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: var(--fs-sec); display: grid; gap: 6px; }
 .now h3 { margin: 0; font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; }
@@ -663,3 +666,16 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .nt-chip button { min-width: var(--target); min-height: var(--target); background: none; border: 0; color: inherit; font-size: var(--fs-title); cursor: pointer; }
 .newtask button.send { align-self: flex-start; padding: 0 var(--sp-5); }
 @media (max-width: 1099px) { .newtask button.send { align-self: stretch; } }
+
+/* evidence panel of the task page */
+.tp-evidence { margin-top: 1rem; padding: .8rem 1rem; }
+.ev-run + .ev-run { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.ev-badge { color: var(--sc); background: var(--sb); }
+.ev-reasons { display: grid; gap: .2rem; margin: .4rem 0; overflow-wrap: anywhere; }
+.ev-feature h4 { margin: .6rem 0 .3rem; font-size: var(--fs-sec); }
+.ev-shots { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ev-fig { margin: 0; max-width: 100%; }
+.ev-fig figcaption { font-size: var(--fs-meta); color: var(--muted); overflow-wrap: anywhere; }
+.ev-shot { display: block; max-width: min(100%, 360px); height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.ev-term { margin: .2rem 0; padding: .5rem .6rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: var(--fs-meta); }
+.ev-effects { display: grid; gap: .2rem; overflow-wrap: anywhere; }

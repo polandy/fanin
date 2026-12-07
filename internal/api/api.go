@@ -148,6 +148,8 @@ type Config struct {
 	Metrics http.Handler
 	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
 	ForgeTokens func() []wire.ForgeToken
+	// RunsDir holds one directory per run; the evidence routes read runs/<run>/evidence below it. Without it they answer 500.
+	RunsDir string
 	// StateDir holds the self-deploy record; without it the snapshot carries none.
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
