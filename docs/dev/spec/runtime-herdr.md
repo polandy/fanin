@@ -120,7 +120,8 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   confirms the input box is empty; a working sample confirms it as well. Text still in the box gets Enter, at most
   `UnsentEnters` (2) times per input, and no `idle` is sent until the box is empty or `SubmitGrace` (120 s) after
   the last Enter has passed. Text left after the last Enter is one `stalled` event with reason `unsent-input`; the
-  next input fanin sends starts the count again. Text fanin did not send gets no Enter.
+  next input fanin sends starts the count again. Text fanin did not send gets no Enter: fanin's text is a paste
+  placeholder or the start of the text it last pasted to that agent, a grey suggestion is not (AW-48).
 - **Last words (AW-12).** `LastWords` is the last 5 non-empty lines above the input box, so the box and the footer
   are dropped. `Tail` is the whole pane read; the daemon stores it per run.
 

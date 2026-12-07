@@ -284,7 +284,10 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
 Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
 An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
-its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44).
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
+`Unsent` flag or a paste placeholder in the tail says so (AW-48). A worker that stopped without a result and is
+blocked anyway (`message not submitted` or `no status`) records `resume` on its `task_state`, so the owner question
+recommends resume, never cancel (AW-48).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used

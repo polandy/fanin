@@ -213,3 +213,6 @@ func pasteLeft(ls []string) bool {
 	}
 	return false
 }
+
+// Unsent reports fanin's sent text, or a paste, still in claude's input box (see SCENARIOS AW-8, AW-48).
+func Unsent(text, sent string) bool { return UnsentInput(text) }
