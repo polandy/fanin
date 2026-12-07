@@ -38,7 +38,10 @@ const (
 	EventNotifyFailed     EventType = "notify_failed"
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
-	EventTaskReleased     EventType = "task_released"
+	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached; the
+	// detail names the cause (SCENARIOS AW-50).
+	EventAutoResumed  EventType = "auto_resumed"
+	EventTaskReleased EventType = "task_released"
 	// EventMilestoneState records a milestone's move from one state to another; the detail says why (MS-1).
 	EventMilestoneState EventType = "milestone_state"
 	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
@@ -177,7 +180,7 @@ var AllEventTypes = []EventType{
 	EventResultReported, EventGateVerdict, EventGateStarted, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
-	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
+	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded, EventAutoResumed,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
