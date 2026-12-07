@@ -35,12 +35,12 @@ const statsReportWant = `fanin report 2026-11-25 12:00 to 2026-12-02 12:00 UTC (
 
 Cycle time SLE: p85 1h40m against 2h00m, met; 90% of 146 merged within the target
 
-Metric                    Value          Previous  Change  Target   Status           Samples
-merged                    146            120       +22%    -        ok               146
-cycle_time_p50            42m            40m       +5%     <= 45m   ok               146
-first_review_ready_ratio  42%            50%       -16%    >= 60%   regressed        43
-tokens_per_merge          $9.50 (1.84M)  -         -       <= 1.50M missed           146
-slot_utilisation          -              -         -       35%-80%  too_little_data  0
+Metric                    Value          Previous  Change  Target    Status           Samples
+merged                    146            120       +22%    -         ok               146
+cycle_time_p50            42m            40m       +5%     <= 45m    ok               146
+first_review_ready_ratio  42%            50%       -16%    >= 60%    regressed        43
+tokens_per_merge          $9.50 (1.84M)  -         -       <= 1.50M  missed           146
+slot_utilisation          -              -         -       35%-80%   too_little_data  0
 
 Merged per project
   alpha  100
@@ -81,7 +81,7 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 func TestStatsReport(t *testing.T) {
 	run := func(url string, args ...string) (int, string, string) {
 		return runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken},
-			append([]string{cmdStats, "report"}, args...)...)
+			append([]string{cmdStats, statsReport}, args...)...)
 	}
 	t.Run("SF-37_renders_the_report_byte_for_byte", func(t *testing.T) {
 		url := statsReportServer(t, nil)
@@ -129,7 +129,7 @@ func TestStatsReport(t *testing.T) {
 	t.Run("SF-37_bad_arguments_are_a_usage_error", func(t *testing.T) {
 		for _, args := range [][]string{{"extra"}, {"--bogus"}} {
 			code, _, errOut := run(statsReportServer(t, nil), args...)
-			if code != cli.ExitUsage || !strings.Contains(errOut, "report") {
+			if code != cli.ExitUsage || !strings.Contains(errOut, statsReport) {
 				t.Errorf("args %v: exit %d err %q, want a usage error naming report", args, code, errOut)
 			}
 		}
