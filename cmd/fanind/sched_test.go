@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -219,7 +220,9 @@ const (
 var (
 	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, ghViewFields}
-	baseArgv   = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
+	// compareArgv compares the head of ghView with main for the series guard (SCENARIOS MG-30).
+	compareArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/compare/abc123...main"}
+	baseArgv    = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
 	rulesArgv      = []string{"gh", ghAPI, "repos/" + ghRepo + "/rules/branches/main"}
 	protectionArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/branches/main/protection/required_status_checks"}
@@ -282,13 +285,22 @@ func TestDaemonForges(t *testing.T) {
 			r.Expect(originArgv, origin)
 			expectUnprotected(r)
 			r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
+			if tc.want == gate.Green {
+				r.Expect(compareArgv, testutil.Reply{Stdout: `{"ahead_by":0,"files":[]}`})
+			}
 			reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if len(target.Series) != len(clash.DefaultSeries) {
+				t.Errorf("target series = %d, want the %d default ones (SCENARIOS MG-30)", len(target.Series),
+					len(clash.DefaultSeries))
+			}
+			got := target
+			got.Series = nil
 			want := gate.Target{Kind: forge.KindGitHub, Repo: ghRepo, Number: ghPRNumber, Base: baseBranch,
 				Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
-			if diff := cmp.Diff(want, target); diff != "" {
+			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("target (-want +got):\n%s", diff)
 			}
 			res, err := gate.Read(t.Context(), reader, target)

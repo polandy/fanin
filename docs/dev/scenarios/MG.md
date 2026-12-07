@@ -331,3 +331,21 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: at the task's first gate read the owner gets one note naming the files, the missing scope and the fix. A token
   with the scope, one that reports none, or a PR outside the workflows gets no note.
 - Source: owner task fanin-715. Test: `internal/sched/token_scope_test.go`. Mark: NEW.
+
+**MG-29**
+- Given: a green PR with the go whose head lacks commits of the current base (forge compare `head...base` ahead by
+  more than 0).
+- Then: fanin never merges that head. It updates the branch on the forge (GitHub `update-branch` bound to the head,
+  Gitea `pulls/{n}/update`), drops the go and gates the new head again: CI and a review newer than it. A compare that
+  cannot be read merges nothing and asks the owner; a head that contains the base merges without an update.
+- Source: owner task fanin-728 (two PRs each green on their own head both added migration 0061). Test:
+  `internal/sched/stale_head_test.go`, `internal/forge/github/basesync_test.go`,
+  `internal/forge/gitea/basesync_test.go`. Mark: NEW.
+
+**MG-30**
+- Given: a PR that adds a file numbered in a `clash_series` series (default `adr/NNNN-` and `migrations/NNNN_`) whose
+  number a file the base added since the branch point already has.
+- Then: the gate is RED with cause `series` before CI ends, reason `<path> takes number N of series S, which <base>
+  already has as <path>; renumber <path> after merging <base>`, and the worker gets a fix nudge. An unreadable compare
+  is an error, never a verdict; distinct numbers keep the verdict.
+- Source: owner task fanin-728. Test: `internal/gate/series_test.go`. Mark: NEW.

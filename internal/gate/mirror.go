@@ -29,18 +29,18 @@ type Mirror interface {
 
 // readGiteaMirror judges a Gitea PR by the mirror run on its head instead of the forge's checks (SCENARIOS GT-11).
 // Only the review, scope and verify statuses are read from the forge; a PR that cannot merge runs no mirror.
-func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, error) {
+func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, string, error) {
 	pr, err := r.PR(ctx, t.Repo, t.Number)
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
+		return Result{}, "", fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
 	if pr.State != forge.StateOpen || pr.BaseBranch != t.Base || pr.Mergeable == forge.MergeableConflicted {
 		pr.Checks = nil
-		return Gitea(pr, t), nil
+		return Gitea(pr, t), pr.HeadSHA, nil
 	}
 	run, err := t.Mirror.Run(ctx, t.Repo, t.Number, pr.HeadSHA)
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: mirror of %s#%d on %s: %w", ErrUnreadable, t.Repo, t.Number, pr.HeadSHA, err)
+		return Result{}, "", fmt.Errorf("%w: mirror of %s#%d on %s: %w", ErrUnreadable, t.Repo, t.Number, pr.HeadSHA, err)
 	}
 	mirror := forge.Check{Name: MirrorCheck, State: forge.CheckSuccess}
 	if !run.Passed {
@@ -57,7 +57,7 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, error) {
 	if res.Verdict == Red && !run.Passed {
 		res.Reasons = append(res.Reasons, "mirror log: "+tail(strings.TrimSpace(run.Log), MirrorLogMax))
 	}
-	return res, nil
+	return res, pr.HeadSHA, nil
 }
 
 // tail is the last n bytes of s.
