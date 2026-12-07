@@ -268,11 +268,16 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `running`: a worker is on it. A worker that stalls or spends its budget gets nudged or handed over to a fresh
   run, and the task goes back to `queued` for that.
 - `gating`: the worker reported a PR and fanin checks it, but does not merge. The gate wants CI green,
-  a `fanin/review` verdict on the PR head and a mergeable PR. A red verdict sends the worker a
-  fix, review or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
+  a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
+  `fanin/review` verdict on the PR head and a mergeable PR, in that order. fanind runs the verify itself, in the
+  background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
+  asks you. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
+  as a fix round. A verify that ends `skill_broken` (the skill failed, not the head) nudges nobody: fanind queues one
+  maintenance task for the skill and asks you once. A red verdict sends the worker a
+  fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
-  the head and, once enabled, the verify stage. Four things still wait for `fanin go <task>`: a release PR (a
+  the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`

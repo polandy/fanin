@@ -119,6 +119,8 @@ type Deps struct {
 	OCReview  OCReviewer
 	// Reviewer reviews a green PR head without fanin/review; nil leaves it to the worker's nudge (SCENARIOS OC-3, D5).
 	Reviewer PRReviewer
+	// Verifier runs the verify of a green-CI head without fanin/verify; nil leaves a required verify to the owner (SCENARIOS VF-10).
+	Verifier PRVerifier
 	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes  ScopeChecks
@@ -206,6 +208,10 @@ type Scheduler struct {
 	catchingUp map[model.TaskID]bool
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
 	reviewDrain map[model.TaskID]string
+	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
+	verified    map[model.TaskID]string
+	verifyFails map[model.TaskID]verifyFails
+	verifyOut   map[model.TaskID]VerifyOutcome
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
 	// caused in escalating (SCENARIOS WD-11).
 	repairs map[model.TaskID][]store.Repair
@@ -255,6 +261,7 @@ func New(d Deps) (*Scheduler, error) {
 		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
+		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},

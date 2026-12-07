@@ -136,4 +136,35 @@ func TestPromptConfirmsSubmit(t *testing.T) {
 			t.Errorf("prompts = %d, enters = %d; want 1 and %d", fake.prompts, fake.enters, herdr.DefaultUnsentEnters)
 		}
 	})
+
+	t.Run("AW-48_a_collapsed_paste_in_a_titled_box_gets_enter", func(t *testing.T) {
+		fake := &paneFake{status: herdr.StatusIdle, text: titledBox("")}
+		fake.onPrompt = func(p *paneFake) { p.text = titledBox(pasted) }
+		fake.onEnter = func(p *paneFake) { p.status, p.text = herdr.StatusWorking, titledBox("") }
+
+		if _, err := promptOn(t, fake); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		if fake.prompts != 1 || fake.enters != 1 {
+			t.Errorf("prompts = %d, enters = %d; want one paste and one Enter", fake.prompts, fake.enters)
+		}
+	})
+
+	t.Run("AW-48_a_grey_suggestion_in_a_titled_box_gets_no_enter", func(t *testing.T) {
+		fake := &paneFake{status: herdr.StatusIdle, text: titledBox("")}
+		fake.onPrompt = func(p *paneFake) { p.status, p.text = herdr.StatusIdle, titledBox("yes, write them now") }
+
+		if _, err := promptOn(t, fake); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		if fake.enters != 0 {
+			t.Errorf("enters = %d, want none on a suggestion", fake.enters)
+		}
+	})
+}
+
+// titledBox is claude's input box as a fanin worker (--name) draws it: a titled border, a no-break space after ❯.
+func titledBox(input string) string {
+	return "⏺ Done.\n\n──────── fanin · fix(runtime): a nudge · fanin-706-1 ─\n❯\u00a0" + input +
+		"\n────────────────\n" + footer + "\n"
 }

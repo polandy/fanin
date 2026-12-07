@@ -135,7 +135,7 @@ func (o *observer) unsent(ctx context.Context, text string) (bool, error) {
 		return false, nil
 	}
 	now := o.r.clock.Now()
-	if !screen.UnsentInput(text) {
+	if !screen.Unsent(text, o.r.lastSent(o.h)) {
 		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
 			o.resume = true
 			return true, nil
@@ -154,7 +154,7 @@ func (o *observer) unsent(ctx context.Context, text string) (bool, error) {
 		o.stuck = true
 		o.move(ctx, phaseIdle)
 		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
-			LastWords: screen.LastWords(text), Tail: text})
+			LastWords: screen.LastWords(text), Tail: text, Unsent: true})
 	}
 	return true, nil
 }
