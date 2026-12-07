@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-// TestReviewRoundPrompt covers SCENARIOS OC-42: from the third review the prompt asks for blockers only.
+// TestReviewRoundPrompt covers SCENARIOS OC-46: from the third review the prompt asks for blockers only.
 func TestReviewRoundPrompt(t *testing.T) {
 	for _, tc := range []struct {
 		round int
@@ -23,17 +23,17 @@ func TestReviewRoundPrompt(t *testing.T) {
 		req := request()
 		req.Round = tc.round
 		if _, err := newSetup(rr, f).reviewer().Review(context.Background(), req); err != nil {
-			t.Fatalf("OC-42: round %d: Review: %v", tc.round, err)
+			t.Fatalf("OC-46: round %d: Review: %v", tc.round, err)
 		}
 		rr.Done()
 		got := strings.Contains(string(rr.Calls()[3].Stdin), review.BlockersOnlyNote)
 		if got != tc.only {
-			t.Errorf("OC-42: round %d: blockers-only note in the prompt = %v, want %v", tc.round, got, tc.only)
+			t.Errorf("OC-46: round %d: blockers-only note in the prompt = %v, want %v", tc.round, got, tc.only)
 		}
 	}
 }
 
-// TestReviewSchema covers SCENARIOS OC-43: output that breaks the review schema is retried once with the schema
+// TestReviewSchema covers SCENARIOS OC-47: output that breaks the review schema is retried once with the schema
 // error, then fails with a readable reason.
 func TestReviewSchema(t *testing.T) {
 	bad := strings.Replace(notReadyBody, `"class":"must-fix"`, `"class":"bogus"`, 1)
@@ -42,13 +42,13 @@ func TestReviewSchema(t *testing.T) {
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, bad)}, []forge.Comment{comment(9, notReadyBody)})
 		if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
-			t.Fatalf("OC-43: Review: %v", err)
+			t.Fatalf("OC-47: Review: %v", err)
 		}
 		rr.Done()
 		second := string(rr.Calls()[4].Stdin)
 		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, "schema") ||
 			!strings.Contains(second, "class") {
-			t.Errorf("OC-43: retry prompt does not carry the schema error: %q", second)
+			t.Errorf("OC-47: retry prompt does not carry the schema error: %q", second)
 		}
 	})
 	t.Run("fails_with_the_reason_after_the_retry", func(t *testing.T) {
@@ -58,7 +58,7 @@ func TestReviewSchema(t *testing.T) {
 		_, err := newSetup(rr, f).reviewer().Review(context.Background(), request())
 		if !errors.Is(err, review.ErrUnreadable) || !strings.Contains(err.Error(), "schema") ||
 			!strings.Contains(err.Error(), "2 tries") {
-			t.Errorf("OC-43: err = %v, want ErrUnreadable naming the schema after 2 tries", err)
+			t.Errorf("OC-47: err = %v, want ErrUnreadable naming the schema after 2 tries", err)
 		}
 	})
 }

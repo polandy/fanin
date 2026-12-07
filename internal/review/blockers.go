@@ -34,6 +34,24 @@ const lateInstruction = "A new blocker is allowed only if it lies in the fix dif
 	"is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); anything else is class " +
 	"follow-up.\n"
 
+// BlockersOnlyRound is the first review round whose prompt asks for blockers only (OC-42).
+const BlockersOnlyRound = 3
+
+// BlockersOnlyNote opens the prompt addition of a review from BlockersOnlyRound on.
+const BlockersOnlyNote = "Blockers only:"
+
+// blockersOnly asks a review from BlockersOnlyRound on for blockers alone; a note that does not block goes into the
+// blocker block as class follow-up, which fanin queues as a follow-up task and which never fails the gate.
+func blockersOnly(round int) string {
+	if round < BlockersOnlyRound {
+		return ""
+	}
+	return fmt.Sprintf("\n%s this is review round %d of the PR. Report only what blocks the merge: a must-fix, "+
+		"critical, owner-decision or description blocker. Put every note that does not block into the `%s` block "+
+		"as class follow-up instead of the verdict; it does not make the review Not ready.\n",
+		BlockersOnlyNote, round, BlockersFence)
+}
+
 // ParseBlockers returns the blockers of a review comment's one BlockersFence block; `[]` is no blockers. A missing
 // block is nil when required is false and ErrUnreadable otherwise; a repeated, unclosed or malformed one, or a
 // blocker without a stable ID, a known class and status, evidence or acceptance, is ErrUnreadable (OC-23).
@@ -61,7 +79,11 @@ func ParseBlockers(body string, required bool) ([]model.Blocker, error) {
 	case open:
 		return nil, unreadableError{reason: "has a ```" + BlockersFence + " block that is never closed"}
 	}
-	dec := json.NewDecoder(bytes.NewReader([]byte(strings.Join(raw, "\n"))))
+	text := strings.Join(raw, "\n")
+	if ok, err := checkSchema(schemaBlockers, BlockersFence, text); ok && err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(text)))
 	dec.DisallowUnknownFields()
 	var list []*model.Blocker
 	if err := dec.Decode(&list); err != nil {

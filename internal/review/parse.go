@@ -277,7 +277,11 @@ func ParseFindings(body string) ([]model.Finding, error) {
 	case open:
 		return nil, unreadableError{reason: "has a ```" + FindingsFence + " block that is never closed"}
 	}
-	dec := json.NewDecoder(bytes.NewReader([]byte(strings.Join(raw, "\n"))))
+	text := strings.Join(raw, "\n")
+	if ok, err := checkSchema(schemaFindings, FindingsFence, text); ok && err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader([]byte(text)))
 	dec.DisallowUnknownFields()
 	var list []*model.Finding
 	if err := dec.Decode(&list); err != nil {
