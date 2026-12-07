@@ -264,7 +264,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st))), ForgeTokens: forgeTokens(cfg, d.getenv),
+		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st))), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {

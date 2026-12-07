@@ -62,7 +62,7 @@ func TestStatsAfterWindowsSF42(t *testing.T) {
 	t.Run("SF-42_rows_and_sums", func(t *testing.T) {
 		f := awFixture()
 		var got wire.StatsAfterWindows
-		resp := statsGet(t, awEnv(t, f), "after-windows", url.Values{"project": {projAlpha}, "since": {"2d"}}, &got)
+		resp := statsGet(t, awEnv(t, f), "after-windows", url.Values{paramProject: {projAlpha}, "since": {"2d"}}, &got)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("after-windows = %d %s", resp.StatusCode, resp.Body)
 		}
@@ -70,7 +70,7 @@ func TestStatsAfterWindowsSF42(t *testing.T) {
 			t.Errorf("reader asked for %q since %v, want %s since %v", f.project, f.since, projAlpha, t0.Add(-48*time.Hour))
 		}
 		want := wire.StatsAfterWindows{Since: t0.Add(-48 * time.Hour), To: t0, Project: projAlpha,
-			Edges: []wire.StatsAfterWindowEdge{{Project: projAlpha, Child: "b", Parent: "a", Status: "merged", GreenAt: &green,
+			Edges: []wire.StatsAfterWindowEdge{{Project: projAlpha, Child: "b", Parent: "a", Status: string(stats.AfterEdgeMerged), GreenAt: &green,
 				MergedAt: &merged, WindowSeconds: 1800}},
 			Projects: []wire.StatsAfterWindowProject{{Project: projAlpha, Edges: 1, Windows: 1, GrossSeconds: 1800,
 				UncoveredSeconds: 1800, UnchangedGrossSeconds: 1800, UnchangedUncoveredSeconds: 1800}}}

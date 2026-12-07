@@ -276,3 +276,12 @@
 - A config reload that applies a behaviour key records a config marker naming the keys; keys that only steer the
   stats, metrics, prices or retention record none, and a marker that cannot be written does not fail the reload.
 - Source: —. Test: `internal/reload/marker_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-42**
+- `GET /api/v1/stats/after-windows` and `fanin stats after-windows [--project p] [--since 14d]` report, from the event
+  log alone, for every after-edge whose parent merged after the child existed: the seconds from the parent's first
+  green gate verdict to its merge, whether the parent's head changed after it, and whether another ready task or a
+  free PR lane existed in the window; per project the gross window, the part not covered by other ready work, and
+  both over the parents whose head did not change. A parent merged outside fanin or without a green verdict has no
+  window; a multi-parent child has a row per parent; an unreadable event row is an error, never a zero.
+- Source: —. Test: `internal/stats/afterwindow_test.go`, `internal/store/afterwindow_test.go`, `internal/api/stats_afterwindow_test.go`, `cmd/fanin/cmd_stats_afterwindows_test.go`. Mark: CHANGES (metrics M12).

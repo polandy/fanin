@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -49,6 +50,16 @@ func (l *awLog) parent(project string, task model.TaskID, green, merge int) {
 	l.state(1, project, task, model.TaskRunning, model.TaskGating)
 	l.green(green, project, task)
 	l.merged(merge, project, task)
+}
+
+// events is the log in time order with its sequence numbers renumbered, as the store appends it.
+func (l *awLog) events() []model.Event {
+	out := slices.Clone(l.evs)
+	slices.SortStableFunc(out, func(a, b model.Event) int { return a.At.Compare(b.At) })
+	for i := range out {
+		out[i].Seq = int64(i + 1)
+	}
+	return out
 }
 
 func edge(project string, child, parent model.TaskID) AfterEdge {
@@ -158,7 +169,7 @@ func TestAfterWindowsSF42(t *testing.T) {
 				l.created(2, "p", "b")
 			},
 			edges: []AfterEdge{edge("p", "b", "a1"), edge("p", "b", "a2")},
-			limit: 2,
+			limit: 3,
 			want: []AfterEdgeRow{
 				{Project: "p", Child: "b", Parent: "a1", Status: AfterEdgeMerged, GreenAt: awT0.Add(10 * time.Minute),
 					MergedAt: awT0.Add(40 * time.Minute), WindowSeconds: 1800, CoveredSeconds: 1800, LaneFree: true},
@@ -230,7 +241,7 @@ func TestAfterWindowsSF42(t *testing.T) {
 			if tt.name == "SF-42_merge_before_since_is_left_out" {
 				since = awT0.Add(time.Hour)
 			}
-			rows, sums := AfterWindows(AfterWindowInput{Since: since, Edges: tt.edges, Events: l.evs,
+			rows, sums := AfterWindows(AfterWindowInput{Since: since, Edges: tt.edges, Events: l.events(),
 				ActiveLimit: map[string]int{"p": tt.limit}})
 			if d := cmp.Diff(tt.want, rows); d != "" {
 				t.Errorf("rows (-want +got):\n%s", d)

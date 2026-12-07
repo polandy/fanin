@@ -36,11 +36,11 @@ func TestStatsAfterWindowsSF42(t *testing.T) {
 			append([]string{cmdStats, "after-windows"}, args...)...)
 	}
 	t.Run("SF-42_prints_the_sums_and_a_line_per_edge", func(t *testing.T) {
-		code, out, errOut := run("--project", "alpha", "--since", "14d")
+		code, out, errOut := run("--project", projAlpha, "--since", "14d")
 		if code != cli.ExitOK {
 			t.Fatalf("exit %d out %q err %q", code, out, errOut)
 		}
-		for _, want := range []string{"alpha", "gross 30m0s", "uncovered 20m0s", "b after a", "head changed", "other ready"} {
+		for _, want := range []string{projAlpha, "gross 30m0s", "uncovered 20m0s", "b after a", "head changed", "other ready"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("out %q lacks %q", out, want)
 			}
