@@ -142,6 +142,9 @@ comes first: it keeps even the tasks the limits let through.
   - A failed pick spawns with an empty hint, so the worker chooses its own task (PK-4).
 - The model follows `config.WorkerModel`: the owner's model, then the project's, then the picked one, then the
   kind's default. A kind without models gets none (PK-5).
+- A pause with an expiry (`resume_at`) ends in the `pauses` loop phase: once the clock reaches it the scheduler
+  runs `AutoResume` (`project_resumed`, detail `auto`) and un-stops the project; the next wake is armed for the
+  earliest `resume_at`. A manual resume deletes the row and so the expiry; a restart reads it from the store (FP-13..FP-15).
 - A pending pause is consumed before the picker and again in the spawn transaction. The project then starts no
   worker until `project_resumed`. The stop is stored: the consumed flag keeps its `project_pauses` row with
   `consumed_at`, and `Run` restores every such project as stopped on start, so a daemon restart spawns no worker
@@ -429,7 +432,7 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
 names one. `Deps.Hygiene` then repairs the PR's title and a behind base
-(PH-1 to PH-7, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)) and reads the PR again when it changed;
+(PH-1 to PH-13, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-13)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
 a file outside the scope is RED, CI. A scope that cannot be posted goes to the owner as
@@ -485,7 +488,8 @@ The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run b
 are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
-A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
+A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
+ledger, across all rounds, never a follow-up, then the latest review comment (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
 memory is the loop's, so a restart may send one extra nudge.
 

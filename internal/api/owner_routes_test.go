@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
@@ -678,6 +679,42 @@ func TestPauseRoutes(t *testing.T) {
 		})
 		if p, err := e.st.Paused(ctx, projAlpha); !consumed || err != nil || p {
 			t.Errorf("consumed=%v paused=%v %v; want the flag consumed", consumed, p, err)
+		}
+	})
+	t.Run("FP-16_pause_for_stores_resume_at_and_the_snapshot_shows_it", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.PauseFor(ctx, projAlpha, 2*time.Hour); err != nil {
+			t.Fatalf("PauseFor: %v", err)
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info := projectInfoOf(t, snap, projAlpha)
+		if info.ResumeAt == nil || !info.ResumeAt.Equal(t0.Add(2*time.Hour)) || info.PausedSince == nil || !info.PausedSince.Equal(t0) {
+			t.Errorf("paused_since/resume_at = %v/%v, want %v/%v", info.PausedSince, info.ResumeAt, t0, t0.Add(2*time.Hour))
+		}
+		if _, err := e.c.Pause(ctx, projGamma); err != nil {
+			t.Fatal(err)
+		}
+		snap, err = e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info := projectInfoOf(t, snap, projGamma); info.ResumeAt != nil || info.PausedSince == nil {
+			t.Errorf("pause without --for: paused_since/resume_at = %v/%v, want a start and no end", info.PausedSince, info.ResumeAt)
+		}
+	})
+	t.Run("FP-13_pause_for_refuses_a_bad_duration", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []time.Duration{0, -time.Hour} {
+			err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: span.String()}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: "soon"}, &wire.Ack{})
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if p, err := e.st.Paused(ctx, projAlpha); err != nil || p {
+			t.Errorf("paused after refused requests = %v %v, want false", p, err)
 		}
 	})
 	t.Run("resume", func(t *testing.T) {

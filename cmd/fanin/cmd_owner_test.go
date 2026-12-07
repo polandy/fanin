@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/cli"
@@ -257,6 +258,29 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		}
 		if p, err := st.Paused(context.Background(), projAlpha); err != nil || p {
 			t.Errorf("paused = %v %v, want false", p, err)
+		}
+	})
+	// see SCENARIOS FP-13, FP-16
+	t.Run("FP-13_FP-16_pause_for_and_status_shows_resume_at", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, out, errOut := ownerRun(t, url, "pause", projAlpha, "--for", "2h"); code != cli.ExitOK ||
+			!strings.Contains(out, "resumes after 2h0m0s") {
+			t.Fatalf("pause --for: exit %d %q %s", code, out, errOut)
+		}
+		pauses, err := st.Pauses(context.Background())
+		if err != nil || len(pauses) != 1 || pauses[0].ResumeAt.IsZero() {
+			t.Fatalf("pauses = %+v %v, want one with a resume_at", pauses, err)
+		}
+		code, out, errOut := ownerRun(t, url, "status", projAlpha)
+		want := "project paused (since " + pauses[0].RequestedAt.UTC().Format(time.RFC3339) + ", resume_at " +
+			pauses[0].ResumeAt.UTC().Format(time.RFC3339) + ")"
+		if code != cli.ExitOK || !strings.Contains(out, want) {
+			t.Errorf("status: exit %d %q %s, want it to contain %q", code, out, errOut, want)
+		}
+		for _, bad := range []string{"0s", "-1h", "soon"} {
+			if code, _, _ := ownerRun(t, url, "pause", projAlpha, "--for", bad); code != cli.ExitUsage {
+				t.Errorf("pause --for %s: exit %d, want usage", bad, code)
+			}
 		}
 	})
 	t.Run("usage_errors", func(t *testing.T) {

@@ -3,7 +3,7 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
-import { timeEl } from './times.js';
+import { pauseText, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
@@ -169,7 +169,7 @@ function pipeLaneHead(lane) {
   for (const h of snap.holds.filter((x) => x.project === lane.project)) {
     chips.push(el('span', { class: 'chip hold', title: h.reason }, h.kind + ' hold'));
   }
-  if (info.paused) chips.push(el('span', { class: 'chip hold' }, 'paused'));
+  if (info.paused) chips.push(el('span', { class: 'chip hold', title: pauseText(info) }, pauseText(info)));
   const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips), actionProjectMenu(lane.project, !!info.paused));
   if (info.why_nothing) head.append(el('p', { class: 'why-nothing' }, info.why_nothing));
   return head;

@@ -179,11 +179,12 @@ func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { retu
 
 func (s *source) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, nil }
 
-func (s *source) PausedProjects(context.Context) ([]string, error) {
-	var out []string
+func (s *source) Pauses(context.Context) ([]store.Pause, error) {
+	var out []store.Pause
 	for _, p := range s.f.ProjectInfo {
 		if p.Paused {
-			out = append(out, p.Name)
+			pause := store.Pause{Project: p.Name}
+			out = append(out, pause)
 		}
 	}
 	return out, nil
