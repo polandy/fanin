@@ -420,3 +420,55 @@ const (
 	laterLabel = "later"
 	nowLabel   = "now"
 )
+
+// TestInvalidEventAttrsDoNotBlockAnswers: an events row whose attrs are not JSON (empty, legacy text) must not
+// abort the json_extract lookups behind answering a question and behind the stats arbiter read.
+func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
+	for _, bad := range []string{"", "not json", "{broken"} {
+		t.Run("attrs_"+bad, func(t *testing.T) {
+			s, _ := newStore(t)
+			ctx := context.Background()
+			createTasks(t, s, "t1")
+			for _, typ := range []model.EventType{model.EventQuestionAsked, model.EventQuestionAnswered, model.EventOwnerIntervened, model.EventReviewResult} {
+				if _, err := s.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
+					to_state, actor, attrs) VALUES (?, ?, 't1', '', ?, '', '', '', '', ?)`, string(typ), project, toDB(t0), bad); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q := question("t1")
+			q.Arbiter = true
+			var id string
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				var err error
+				id, err = tx.AskQuestion(ctx, q)
+				return err
+			})
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
+			})
+			evs, err := s.EventsAfter(ctx, 0, 50)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var agreed string
+			for _, ev := range evs {
+				if ev.Type == model.EventQuestionAnswered && ev.Attrs != nil {
+					agreed = ev.Attrs[model.AttrArbiterAgreed]
+				}
+			}
+			if agreed != "true" {
+				t.Errorf("arbiter_agreed = %q, want \"true\": the arbiter flag was not read", agreed)
+			}
+			got, err := s.StatsData(ctx, t0.Add(-time.Hour), t0.Add(time.Hour))
+			if err != nil {
+				t.Fatalf("StatsData with invalid attrs: %v", err)
+			}
+			if len(got.Arbiter) == 0 {
+				t.Errorf("arbiter rows empty, want the arbiter question and its answer")
+			}
+			if _, err := s.MetricsData(ctx); err != nil {
+				t.Fatalf("metrics data with invalid attrs: %v", err)
+			}
+		})
+	}
+}
