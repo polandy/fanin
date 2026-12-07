@@ -84,6 +84,9 @@ func (s *Scheduler) reconfigure(ctx context.Context, cfg config.Config) error {
 		if err := s.armCIHolds(ctx, name); err != nil {
 			return err
 		}
+		if err := s.armBaseWatch(ctx, name); err != nil {
+			return err
+		}
 	}
 	for _, p := range s.projects {
 		if !hasProject(next, p.Name) {

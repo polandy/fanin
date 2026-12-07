@@ -32,6 +32,8 @@ const (
 	TimerCIHold = "ci_hold"
 	// TimerHeadRetry reads a PR head again after a transient forge error (SCENARIOS GH-28).
 	TimerHeadRetry = "head_retry"
+	// TimerBaseWatch reads the base head of a project for a red no merge has seen; it has no task (SCENARIOS MG-24).
+	TimerBaseWatch = "base_watch"
 )
 
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
@@ -213,6 +215,9 @@ type Scheduler struct {
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
 	ciReading map[string]bool
 	ciUnread  map[string]bool
+	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
+	baseReading map[string]bool
+	baseUnread  map[string]bool
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
@@ -251,7 +256,8 @@ func New(d Deps) (*Scheduler, error) {
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, baseReading: map[string]bool{},
+		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
@@ -305,6 +311,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 	for _, p := range s.projects {
 		if err := s.armCIHolds(ctx, p.Name); err != nil {
+			return err
+		}
+		if err := s.armBaseWatch(ctx, p.Name); err != nil {
 			return err
 		}
 	}
