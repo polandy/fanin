@@ -112,10 +112,26 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 // scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/app.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/app.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
 		}
+	}
+}
+
+// see SCENARIOS VF-40: the task page loads the evidence module, which reads the API and renders the panel
+// (the browser check is scripts/render/evidence.test.js).
+func TestVF40EvidencePanelMarkup(t *testing.T) {
+	e := newEnv(t)
+	js := string(e.do(t, http.MethodGet, "/ui/evidence.js", "", nil).Body)
+	for _, want := range []string{"/evidence'", "aria-label': 'Evidence'", "ev-shot", "ev-term", "verify failed", "older than the head", "side effect: "} {
+		if !strings.Contains(js, want) {
+			t.Errorf("evidence.js lacks %q", want)
+		}
+	}
+	page := string(e.do(t, http.MethodGet, "/ui/taskpage.js", "", nil).Body)
+	if !strings.Contains(page, "evidencePanel(") || !strings.Contains(page, "verifyStageState(") {
+		t.Errorf("taskpage.js does not render the evidence panel and the verify stage")
 	}
 }

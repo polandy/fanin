@@ -564,6 +564,14 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Verify evidence
+
+The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify
+drove, its screenshots and terminal captures and its side effects, newest head first. "This verify is older than the
+head" means the PR moved on after that run. The stage bar shows `verify` between running and gating. The same data is
+`GET /api/v1/tasks/<id>/evidence`; the files are served only when the run's manifest lists them. The forge sees only
+the status `fanin/verify` with a short line and a link; screenshots and captures stay in fanin.
+
 ### Web sign-in
 
 Every read and every command needs the owner, except `GET /api/v1/health`. The UI signs in through your OIDC
