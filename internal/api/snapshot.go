@@ -111,6 +111,13 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 	if s.cfg.ForgeLimits != nil {
 		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
 	}
+	deployDrain, on, err := src.DeployDrain(ctx)
+	if err != nil {
+		return wire.Snapshot{}, fmt.Errorf("read the deploy drain: %w", err)
+	}
+	if on {
+		snap.Drain.Deploy = &wire.DeployDrain{Since: deployDrain.Since, Until: deployDrain.Until}
+	}
 	leases, err := src.Leases(ctx)
 	if err != nil {
 		return wire.Snapshot{}, fmt.Errorf("read leases: %w", err)
