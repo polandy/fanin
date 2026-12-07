@@ -22,13 +22,16 @@ func (s *Scheduler) step(ctx context.Context) {
 		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
 	}
 	if err == nil {
+		s.timed(ctx, phaseDeployDrain, func() { err = s.syncDeployDrain(ctx) })
+	}
+	if err == nil && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phasePauses, func() { err = s.resumeExpired(ctx) })
 	}
 	s.timed(ctx, phaseObservers, func() { s.retryObservers(ctx) })
 	if err == nil && s.d.Milestones != nil {
 		s.timed(ctx, phaseMilestones, func() { err = s.d.Milestones.Advance(ctx) })
 	}
-	if err == nil && !s.d.Drain.On() {
+	if err == nil && !s.d.Drain.On() && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phaseDispatch, func() { err = s.dispatch(ctx) })
 	}
 	if err == nil {
@@ -37,7 +40,7 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil {
 		s.timed(ctx, phaseOwed, func() { err = s.payOwed(ctx) })
 	}
-	if err == nil {
+	if err == nil && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phaseAutoAnswer, func() { err = s.autoAnswerDue(ctx) })
 	}
 	if err == nil {
@@ -57,18 +60,19 @@ const slowStep = "sched: slow loop step"
 
 // The loop phases a slow step names.
 const (
-	phaseEvents     = "events"
-	phaseTimers     = "timers"
-	phasePauses     = "pauses"
-	phaseObservers  = "observers"
-	phaseMilestones = "milestones"
-	phaseDispatch   = "dispatch"
-	phaseStalls     = "stalls"
-	phaseOwed       = "owed"
-	phaseAutoAnswer = "auto_answer"
-	phaseReconcile  = "reconcile"
-	phaseTelemetry  = "telemetry"
-	phasePosted     = "posted"
+	phaseEvents      = "events"
+	phaseTimers      = "timers"
+	phasePauses      = "pauses"
+	phaseDeployDrain = "deploy_drain"
+	phaseObservers   = "observers"
+	phaseMilestones  = "milestones"
+	phaseDispatch    = "dispatch"
+	phaseStalls      = "stalls"
+	phaseOwed        = "owed"
+	phaseAutoAnswer  = "auto_answer"
+	phaseReconcile   = "reconcile"
+	phaseTelemetry   = "telemetry"
+	phasePosted      = "posted"
 )
 
 // timed runs one loop phase and warns when it took SlowStep or longer (SCENARIOS OB-24).
