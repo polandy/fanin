@@ -11,6 +11,8 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 )
 
+const statsBreakdownPath = "/api/v1/stats/breakdown"
+
 const statsReportSummary = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"",
 "metrics":[
 {"metric":"merged","unit":"count","value":146,"previous":120,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":0.2166},
@@ -65,9 +67,9 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 			_, _ = w.Write([]byte(statsReportSummary))
 		case r.URL.Path == "/api/v1/stats/health":
 			_, _ = w.Write([]byte(statsReportHealth))
-		case r.URL.Path == "/api/v1/stats/breakdown" && r.URL.Query().Get("metric") == "merged":
+		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "merged":
 			_, _ = w.Write([]byte(statsReportMerged))
-		case r.URL.Path == "/api/v1/stats/breakdown" && r.URL.Query().Get("metric") == "tokens":
+		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "tokens":
 			_, _ = w.Write([]byte(statsReportModels))
 		default:
 			http.NotFound(w, r)
