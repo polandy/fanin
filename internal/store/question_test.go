@@ -483,7 +483,7 @@ func TestStoreOpenTaskQuestions(t *testing.T) {
 		clk.Advance(time.Second)
 	}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, ids[0], "done", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, ids[0], "answered", model.AnsweredByOwner)
 	})
 	got, err := s.OpenTaskQuestions(ctx, "t1")
 	if err != nil || len(got) != 1 || got[0].ID != ids[1] {
