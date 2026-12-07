@@ -16,7 +16,7 @@ import (
 func question(task model.TaskID) model.OwnerQuestion {
 	return model.OwnerQuestion{
 		TaskID: task, RunID: "r1", Question: "proj-a: ship the cache now or after the audit?",
-		Options:     []model.Option{{Label: "now", Description: "ships today"}, {Label: laterLabel}},
+		Options:     []model.Option{{Label: nowLabel, Description: "ships today"}, {Label: laterLabel}},
 		Recommended: 0,
 	}
 }
@@ -44,13 +44,13 @@ func TestOwnerQuestions(t *testing.T) {
 
 	clk.Advance(time.Minute)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, id, "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
 	})
 	got, err := s.Question(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want.Answer, want.AnsweredAt, want.AnsweredBy = "now", t0.Add(time.Minute), model.AnsweredByOwner
+	want.Answer, want.AnsweredAt, want.AnsweredBy = nowLabel, t0.Add(time.Minute), model.AnsweredByOwner
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("answered question (-want +got):\n%s", d)
 	}
@@ -92,7 +92,7 @@ func TestOwnerQuestionFailures(t *testing.T) {
 		},
 			ErrInvalid},
 		{"answered twice", func(ctx context.Context, tx *Tx) error {
-			return tx.AnswerQuestion(ctx, "q1", "now", model.AnsweredByOwner)
+			return tx.AnswerQuestion(ctx, "q1", nowLabel, model.AnsweredByOwner)
 		},
 			ErrNotFound},
 	}
@@ -149,7 +149,7 @@ func TestOpenTaskQuestion(t *testing.T) {
 			got.AllowText, second)
 	}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, second, "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, second, nowLabel, model.AnsweredByOwner)
 	})
 	if got, err := s.OpenTaskQuestion(ctx, "t1"); err != nil || got.ID != first {
 		t.Errorf("OpenTaskQuestion after the answer = %q %v, want %q", got.ID, err, first)
@@ -201,7 +201,7 @@ func TestAnswerQuestionEvent(t *testing.T) {
 		return err
 	})
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.AnswerQuestion(ctx, withRun, "now", model.AnsweredByOwner); err != nil {
+		if err := tx.AnswerQuestion(ctx, withRun, nowLabel, model.AnsweredByOwner); err != nil {
 			return err
 		}
 		return tx.AnswerQuestion(ctx, taskOnly, laterLabel, model.AnsweredByOwner)
@@ -240,7 +240,7 @@ func TestOpenRunQuestions(t *testing.T) {
 		clk.Advance(time.Second)
 	}
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		return tx.AnswerQuestion(ctx, ids["answered"], "now", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, ids["answered"], nowLabel, model.AnsweredByOwner)
 	})
 	var got []string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -384,7 +384,7 @@ func TestAnswerInterventionOA52(t *testing.T) {
 		want   int
 	}{
 		{"owner_off_recommendation", laterLabel, model.AnsweredByOwner, 1},
-		{"owner_matches_recommendation", "now", model.AnsweredByOwner, 0},
+		{"owner_matches_recommendation", nowLabel, model.AnsweredByOwner, 0},
 		{"fanin_off_recommendation", laterLabel, model.AnsweredByFanin, 0},
 		{"pane_off_recommendation", laterLabel, model.AnsweredByPane, 0},
 	} {
@@ -415,5 +415,8 @@ func TestAnswerInterventionOA52(t *testing.T) {
 	}
 }
 
-// laterLabel is the non-recommended option label in the question tests.
-const laterLabel = "later"
+// laterLabel and nowLabel are the option labels in the question tests.
+const (
+	laterLabel = "later"
+	nowLabel   = "now"
+)
