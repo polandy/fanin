@@ -141,6 +141,7 @@
   "questions": [
     {
       "id": "q1",
+      "state": "open",
       "task_id": "t2",
       "run_id": "",
       "project": "beta",
@@ -486,6 +487,7 @@
       "active_prs": 0,
       "parked_prs": 0,
       "paused": true,
+      "paused_since": "2026-03-04T05:06:07Z",
       "color": "orange",
       "color_source": "override"
     },

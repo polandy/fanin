@@ -28,6 +28,10 @@ const (
 	RestartResumes = 1
 	// restartScanPage is how many events one read of the restart scan takes.
 	restartScanPage = 1000
+	// PredecessorMarker in a blocked text says the task found its predecessor missing from main (BR-8).
+	PredecessorMarker = "predecessor not on main"
+	// ParkedDetail leads the task_resumed detail of a task parked after its still open predecessor.
+	ParkedDetail = "parked after "
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
@@ -48,9 +52,18 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:
+		if parked, err := s.parkOnPredecessor(ctx, p, task, run, res); parked || err != nil {
+			return err
+		}
+		if held, err := s.scopeQuestionOpen(ctx, run); held || err != nil {
+			return err
+		}
 		outside := scope.Outside(task.AllowedPaths, res.WidenPaths)
 		if len(task.AllowedPaths) > 0 && len(outside) > 0 {
 			return s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyPush, run.ID), entryBlocked)
+		}
+		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
+			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))
 		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
@@ -226,4 +239,58 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 		return "", err
 	}
 	return id, nil
+}
+
+// parkOnPredecessor queues a task again with an after edge on the open predecessors its text names, when it
+// reported blocked with PredecessorMarker; it reports whether it did (SCENARIOS BR-8).
+func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	res model.Result) (bool, error) {
+	if !strings.Contains(strings.ToLower(res.Text), PredecessorMarker) {
+		return false, nil
+	}
+	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+	}
+	var ids []string
+	after := slices.Clone(task.After)
+	for _, d := range model.NamedPredecessors(task.Prompt+"\n"+res.Text, tasks) {
+		if d.ID == task.ID || slices.Contains(after, d.ID) {
+			continue
+		}
+		after = append(after, d.ID)
+		ids = append(ids, string(d.ID))
+	}
+	if len(ids) == 0 {
+		return false, nil
+	}
+	detail := ParkedDetail + strings.Join(ids, ", ") + ": " + res.Text
+	timers, err := s.taskTimers(ctx, task.ID)
+	if err != nil {
+		return false, err
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskAfter(ctx, task.ID, after); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, task.ID, model.TaskQueued, detail); err != nil {
+			return err
+		}
+		if err := endRun(ctx, tx, run.ID, detail); err != nil {
+			return err
+		}
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name, TaskID: task.ID,
+			RunID: run.ID, Detail: detail}); err != nil {
+			return err
+		}
+		return disarm(ctx, tx, timers)
+	})
+	if err != nil {
+		return false, fmt.Errorf("sched: park %s after %s: %w", task.ID, strings.Join(ids, ", "), err)
+	}
+	s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
+	if run.Worker.Pane != "" {
+		s.closePane(ctx, p, run)
+	}
+	return true, nil
 }

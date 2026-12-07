@@ -51,23 +51,23 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
 
 **VF-10**
-- Gate order: no `fanin/verify` status holds the gate with cause `no_verify`; a pending or red one with cause `verify`;
-  the review does not wait for it.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Gate order: CI, then verify, then the review. No `fanin/verify` status (or a pending one) holds the gate with cause
+  `no_verify`; a red one with cause `verify`; only a diff matching `required_for` needs one.
+- Source: issue #176. Test: `internal/gate/verify_test.go`, `internal/sched/verify_test.go`, `cmd/fanind/required_test.go`. Mark: CHANGES (new).
 
 **VF-11**
-- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path; it counts as a fix round.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-12**
-- Verdict `skill_broken`: no nudge to the worker, the owner is asked. Status error is open: the runner posts no status
-  yet, so the gate holds with `no_verify`.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Verdict `skill_broken`: no nudge to the worker; one maintenance task is queued and the owner is asked once. Status
+  error is open: the runner posts no status yet, so the gate holds with `no_verify`.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-13**
 - Evidence: `runs/<run>/evidence/` holds `evidence.json` (written last, atomically) and the files it lists; fanind
-  serves exactly those, read-only.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+  serves exactly those, read-only (VF-37, VF-38).
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
 
 **VF-14**
 - Cleanup: the PIDs the run started are recorded and their process groups killed when it ends and, for a dead run,
@@ -169,3 +169,66 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: fanind queues one `verify-maintain` task with `allowed_paths` `.claude/skills/verify-*/**`, unless one is
   queued, running or has an open PR.
 - Source: issue #190 (Q-16). Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-30**
+- Given: a head with cause `no_verify` and a verify run in a project with `verify_run`.
+- Then: the run goes in the background under a lease, outside the worker slots, one per task; a failed run is tried
+  again, the third failure on one head asks the owner.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-31**
+- Given: a project without `verify_run`, or a diff that matches no `required_for` glob.
+- Then: the gate gives the same results as before the verify stage, and a `fanin/verify` status is ignored.
+- Source: issue #176. Test: `internal/gate/verify_test.go`, `internal/sched/verify_test.go`, `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**VF-37**
+- Given: a task with verify runs under `runs/<run>/evidence/`.
+- Then: `GET /api/v1/tasks/{id}/evidence` lists each run with head, verdict, reasons and files, newest first; a run
+  whose head is not the task's current head is marked stale; a missing manifest is no evidence, an unreadable one says
+  why, an unknown task is a 404; owner auth only.
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-38**
+- Given: the evidence files of a run.
+- Then: `GET /api/v1/tasks/{id}/evidence/{run}/{name}` serves a file only when the manifest lists it; traversal,
+  unlisted names, symlinks and a manifest that escapes are refused, a disallowed type is a 415, a file over the cap a
+  413; the answer is `nosniff`, `Content-Security-Policy: sandbox` and carries a `Content-Disposition`.
+- Source: issue #176. Test: `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-39**
+- Given: a verify run with evidence and a verdict.
+- Then: the forge receives only the generic `fanin/verify` status line and the link to fanin, never a reason, a file
+  name or a feature.
+- Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+
+**VF-40**
+- Given: a task with verify evidence.
+- Then: the task page shows an Evidence panel (verdict badge, features driven, screenshots inline, terminal captures as
+  text, side effects, newest head first, a note when the verify is older than the head) and a verify stage in the
+  stage bar.
+- Source: issue #176. Test: `internal/api/web_routes_test.go`, `scripts/render/evidence.test.js`. Mark: CHANGES (new).
+
+**VF-41**
+- Given: a project with `verify_run` and a PR whose files match the `paths` of a feature while no `features/*.md` of the
+  skill is in the diff.
+- Then: fanind computes the list with `featuremap.TouchedWithoutUpdate` and puts it in the review prompt's evidence
+  with the rule to name those features and mark the PR not ready unless the change is clearly internal; a diff that
+  also changes a feature file, or touches no feature, adds nothing.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-42**
+- Given: a project without `verify_run`.
+- Then: the review prompt is the same as before the feature map check; no feature map is read.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-43**
+- Given: a project with `verify_run` whose feature map or PR file list cannot be read, or whose feature files are
+  invalid or duplicate.
+- Then: the review fails with an error that names the file and the fix and posts no status; it is never an empty list.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-44**
+- Given: `fanin doctor` on a project with `verify_run`.
+- Then: a `feature-map` row warns for each feature file whose `paths` match no file on the base branch (a stale
+  map); a map that cannot be read or parsed is a FAIL; a project without `verify_run` has no row.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).

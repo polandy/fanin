@@ -1,0 +1,12 @@
+● The monitor expiring doesn't change anything. Verify had already passed and I pushed the fix, so I don't need to re-arm it.
+
+  DONE PR #428 review=pending
+
+✻ Crunched for 3s · done 2:35 PM
+
+─────────────────────────────────────────────────────────────────────────────────────────────── fanin · feat(analysis): an analysis ends in a browser-viewable file result, never in the · fanin-344-1 ─
+❯ [Pasted text #2 +15 lines]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  fanin fanin-344-run-1 · context 11%
+  ⏵⏵ auto mode on (shift+tab to cycle) · PR #428
+

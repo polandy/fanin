@@ -32,6 +32,8 @@ var (
 	ErrLateRecorded = errors.New("store: late result already recorded")
 	// ErrInvalid is returned for a record that misses a field the store needs.
 	ErrInvalid = errors.New("store: invalid record")
+	// ErrRunLive is a run that would start on a slot a live run still holds; nothing was written.
+	ErrRunLive = errors.New("store: a live run holds the slot")
 	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.
 	ErrCorrupt = errors.New("store: corrupt data")
 	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.

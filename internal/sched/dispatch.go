@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
@@ -260,9 +260,13 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
 	var run model.Run
+	var superseded []model.Run
 	paused := false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if paused, err = tx.ConsumePause(ctx, p.Name); err != nil || paused {
+			return err
+		}
+		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
 		n, err := nextRunNumber(ctx, tx, task.ID)
@@ -290,6 +294,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
+	s.closeSuperseded(ctx, p, superseded)
 	s.launch(ctx, p, task, run, spec)
 	return nil
 }
@@ -328,7 +333,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
@@ -382,16 +387,4 @@ func promptName(kind string, shape model.Shape, forge string) prompt.Name {
 // RunID is the ID of the task's run number n.
 func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
-}
-
-// nextRunNumber is one past the task's latest run, so a failed run's number is never reused (SP-8).
-func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, error) {
-	latest, err := tx.LatestRun(ctx, task)
-	if errors.Is(err, store.ErrNotFound) {
-		return 1, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return latest.Number + 1, nil
 }

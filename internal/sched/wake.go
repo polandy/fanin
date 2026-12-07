@@ -30,17 +30,27 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 				next = until
 			}
 		}
-		at, err := s.nextAutoAnswer(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !at.IsZero() && (next.IsZero() || at.Before(next)) {
-			next = at
+		if s.deployDrainUntil.IsZero() {
+			at, err := s.nextAutoAnswer(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if !at.IsZero() && (next.IsZero() || at.Before(next)) {
+				next = at
+			}
 		}
 	}
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
 		next = at
 	}
+	if s.deployDrainUntil.IsZero() {
+		end, err := s.nextPauseEnd(ctx)
+		if err != nil {
+			return nil, err
+		}
+		next = earliest(next, end)
+	}
+	next = earliest(next, s.deployDrainUntil)
 	next = earliest(next, s.stallWake)
 	next = earliest(next, s.drainUntil)
 	next = earliest(next, s.retentionAt)

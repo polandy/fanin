@@ -147,12 +147,33 @@ func TestObserveStall(t *testing.T) {
 		o.tick(30)
 		o.fake.set(herdr.StatusIdle, screen("⏺ Bash(make ci)\n  ok internal/a\n  ok internal/b", "", bgShell))
 		o.tick(polls(herdr.DefaultBGShellWindow))
-		if diff := cmp.Diff(types(runtime.RunEventBackground), o.types()); diff != "" {
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventBackground), o.types()); diff != "" {
 			t.Fatalf("events within the restarted window (-want +got):\n%s", diff)
 		}
 		o.tick(1)
-		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventStalled), o.types()); diff != "" {
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventBackground, runtime.RunEventStalled),
+			o.types()); diff != "" {
 			t.Errorf("events (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("AW-29_a_changed_pane_in_a_background_hold_says_the_output_grew", func(t *testing.T) {
+		o := observe(t, herdr.StatusIdle, screen("⏺ Bash(make ci)\n  ok internal/a", "", bgShell))
+		o.tick(2)
+		if o.last().Grew {
+			t.Fatal("the first background event has Grew set")
+		}
+		o.fake.set(herdr.StatusIdle, screen("⏺ Bash(make ci)\n  ok internal/a\n  ok internal/b", "", bgShell))
+		o.tick(1)
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventBackground), o.types()); diff != "" {
+			t.Fatalf("events (-want +got):\n%s", diff)
+		}
+		if !o.last().Grew {
+			t.Error("the background event after a changed pane lacks Grew")
+		}
+		o.tick(5)
+		if diff := cmp.Diff(types(runtime.RunEventBackground, runtime.RunEventBackground), o.types()); diff != "" {
+			t.Errorf("an unchanged pane sent more events (-want +got):\n%s", diff)
 		}
 	})
 }
@@ -299,7 +320,7 @@ func TestObserveResume(t *testing.T) {
 	})
 
 	t.Run("AW-8_submitted_nudge_starts_work_without_answered_in_pane", func(t *testing.T) {
-		o := observe(t, herdr.StatusIdle, screen(reply, unsentText, footer), func(p *paneFake) {
+		o := observe(t, herdr.StatusIdle, screen(reply, pasted, footer), func(p *paneFake) {
 			p.onEnter = func(p *paneFake) { p.status, p.text = herdr.StatusWorking, workingPane(1, 0) }
 		})
 		o.tick(1)

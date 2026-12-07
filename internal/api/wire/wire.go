@@ -111,6 +111,8 @@ type Task struct {
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
+	ResultURL string `json:"result_url,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
 	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).
@@ -197,9 +199,19 @@ type Option struct {
 	FreeText bool `json:"free_text,omitempty"`
 }
 
+// Question states.
+const (
+	// QuestionOpen is a question the owner has not answered.
+	QuestionOpen = "open"
+	// QuestionAnswered is a question that is closed, by an answer or by fanin.
+	QuestionAnswered = "answered"
+)
+
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID        string   `json:"id"`
+	ID string `json:"id"`
+	// State is QuestionOpen or QuestionAnswered.
+	State     string   `json:"state"`
 	TaskID    string   `json:"task_id"`
 	RunID     string   `json:"run_id"`
 	Project   string   `json:"project"`
@@ -304,6 +316,10 @@ type ProjectInfo struct {
 	ParkedPRs int    `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
+	// PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the
+	// project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
+	PausedSince *time.Time `json:"paused_since,omitempty"`
+	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`

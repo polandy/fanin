@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -89,6 +90,31 @@ func (s *Service) Pause(ctx context.Context, project string) (ok bool, err error
 		return false, fmt.Errorf("owner: pause project %q: %w", project, err)
 	}
 	return ok, nil
+}
+
+// PauseFor is Pause that ends by itself after span: the scheduler resumes the project then (see SCENARIOS FP-13).
+func (s *Service) PauseFor(ctx context.Context, project string, span time.Duration) (ok bool, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		ok, err = tx.RequestPauseFor(ctx, project, span)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("owner: pause project %q for %s: %w", project, span, err)
+	}
+	return ok, nil
+}
+
+// DeployDrain starts the deploy drain for span (see SCENARIOS DP-17): no worker starts, nothing answers or resumes by
+// itself, and the scheduler lifts it at the deadline.
+func (s *Service) DeployDrain(ctx context.Context, span time.Duration) (d store.DeployDrain, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		d, err = tx.StartDeployDrain(ctx, span)
+		return err
+	})
+	if err != nil {
+		return store.DeployDrain{}, fmt.Errorf("owner: deploy drain for %s: %w", span, err)
+	}
+	return d, nil
 }
 
 // Resume clears the project's pause flag and lets it run workers again.

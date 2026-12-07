@@ -217,7 +217,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		defer stop()
 	}
-	in := intake.New(live, st)
+	in := intake.New(live, st).WithTracked(intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles)
 	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
 	if err != nil {
@@ -252,7 +252,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	proxy, err := trustedProxy(cfg)
+	proxy, err := trustedProxy(cfg, d.getenv)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -266,7 +266,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st))), ForgeTokens: forgeTokens(cfg, d.getenv),
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
-		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
+		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

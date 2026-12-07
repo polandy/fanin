@@ -13,6 +13,7 @@ import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
+import { createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -42,6 +43,7 @@ const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
 const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
 const APP_TITLE = 'fanin';
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
   tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
@@ -115,7 +117,12 @@ export function confirmed(msg) {
 // retry sends the same answer again and is null for a refusal that sending again cannot change.
 const answerErrors = new Map();
 
-// newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
+// openQuestions is every open question of the task, newest first; each takes its own answer (SCENARIOS OA-53).
+export function openQuestions(taskId) {
+  return snap.questions.filter((q) => q.task_id === taskId).sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at));
+}
+
+// newestQuestion is the task's newest open question, the one its row and phone card show.
 export function newestQuestion(taskId) {
   let newest = null;
   for (const q of snap.questions) {
@@ -124,7 +131,7 @@ export function newestQuestion(taskId) {
   return newest;
 }
 
-// questionNote is the text under a question: the server's refusal of its answer, or that a newer question took over.
+// questionNote is the text under a question: the server's refusal of its answer.
 export function questionNote(q) {
   const notes = [];
   const err = answerErrors.get(q.id);
@@ -134,17 +141,6 @@ export function questionNote(q) {
       el('button', { type: 'button', class: 'dismiss', onclick: () => { answerErrors.delete(q.id); render(); } }, 'Dismiss')));
   }
   return notes;
-}
-
-// superseded reports whether a newer open question of the task takes the answer instead of q.
-export function superseded(q) {
-  const newest = newestQuestion(q.task_id);
-  return newest !== null && newest.id !== q.id;
-}
-
-// supersededNote replaces the answer controls of a question that is not the task's newest open one.
-export function supersededNote() {
-  return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
 // loadWho asks the daemon who this tab is signed in as; a failed read leaves who as it was.
@@ -298,6 +294,7 @@ export async function refresh() {
     loadFailed(e);
     return;
   }
+  main.removeAttribute('aria-busy');
   const shown = JSON.stringify(next);
   const same = snap !== null && shown === snapShown;
   snap = next;
@@ -319,6 +316,7 @@ export async function refresh() {
 
 // loadFailed schedules the next try on the backoff and connects the event stream without waiting for a snapshot.
 function loadFailed(e) {
+  main.removeAttribute('aria-busy');
   const delay = RETRY_MS[Math.min(loadFailures, RETRY_MS.length - 1)];
   loadFailures++;
   retryAt = Date.now() + delay;
@@ -448,12 +446,12 @@ export const EVENT_TYPES = [
   'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
-  'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
+  'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
   'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
-  'owner_intervened',
+  'owner_intervened', 'nothing_off_topic',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
@@ -645,7 +643,12 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
+const splash = createSplash({ root: document.getElementById('splash'), main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION) });
+splash.start();
+document.addEventListener('click', splash.skip);
+document.addEventListener('keydown', splash.skip);
 refresh().then(async () => {
+  if (snap) splash.snapshot(); else splash.error();
   if (snap) await replayPending();
 });
 

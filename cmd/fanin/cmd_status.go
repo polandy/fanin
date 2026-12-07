@@ -155,6 +155,9 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		i := slices.IndexFunc(items, func(s string) bool { return strings.HasPrefix(s, openCapped+" ") })
 		items[i] += " (" + capNote + ")"
 	}
+	if note := pauseNote(snap, project); note != "" {
+		items = append(items, note)
+	}
 	for _, h := range snap.Holds {
 		if h.Project != project {
 			continue
@@ -177,6 +180,28 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		"open: " + orNone(strings.Join(items, ", ")),
 	}
 	return strings.Join(fields, fieldSpacer), nil
+}
+
+// pauseNote names a paused project with when the pause began and when it ends by itself (SCENARIOS FP-16).
+func pauseNote(snap wire.Snapshot, project string) string {
+	for _, info := range snap.ProjectInfo {
+		if info.Name != project || !info.Paused {
+			continue
+		}
+		note := "project paused"
+		var parts []string
+		if info.PausedSince != nil {
+			parts = append(parts, "since "+info.PausedSince.UTC().Format(time.RFC3339))
+		}
+		if info.ResumeAt != nil {
+			parts = append(parts, "resume_at "+info.ResumeAt.UTC().Format(time.RFC3339))
+		}
+		if len(parts) > 0 {
+			note += " (" + strings.Join(parts, ", ") + ")"
+		}
+		return note
+	}
+	return ""
 }
 
 func counts(names []string, ns []int) []string {

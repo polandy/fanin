@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fanin.invalid/schema/review.schema.json",
+  "title": "fanin review output",
+  "$defs": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "layer", "path", "severity"],
+        "properties": {
+          "rule": {"type": "string", "pattern": "\\S"},
+          "layer": {"enum": ["compiler", "check", "verify", "review", "human"]},
+          "path": {"type": "string", "pattern": "\\S"},
+          "severity": {"enum": ["blocker", "major", "minor"]}
+        }
+      }
+    },
+    "blockers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "class", "summary", "evidence", "acceptance", "status"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"},
+          "class": {"enum": ["must-fix", "follow-up", "owner-decision", "critical", "description"]},
+          "summary": {"type": "string", "pattern": "\\S"},
+          "evidence": {"type": "string", "pattern": "\\S"},
+          "acceptance": {"type": "string", "pattern": "\\S"},
+          "status": {"enum": ["open", "done"]},
+          "in_fix_diff": {"type": "boolean"},
+          "rule_quote": {"type": "string"}
+        }
+      }
+    }
+  }
+}

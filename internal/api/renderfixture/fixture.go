@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -189,7 +190,11 @@ func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan st
 func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
+	runsDir, err := os.MkdirTemp("", "fanin-render-runs-")
+	if err != nil {
+		return nil, fmt.Errorf("renderfixture: runs directory: %w", err)
+	}
+	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
 		Placement: f.placement, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}})
 	if err != nil {

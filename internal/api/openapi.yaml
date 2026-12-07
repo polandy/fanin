@@ -378,6 +378,34 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/result:
+    get:
+      summary: The result file of a finished analysis task
+      description: >-
+        The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store`
+        and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+      operationId: get_tasks_id_result
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
       summary: Server-sent event stream of one task
@@ -414,6 +442,94 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/Error400'
+  /api/v1/tasks/{id}/evidence:
+    get:
+      summary: The evidence of a task's verify runs
+      description: >-
+        One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the
+        head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+      operationId: get_tasks_id_evidence
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceList'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/evidence/{run}/{name}:
+    get:
+      summary: One evidence file of a verify run
+      description: >-
+        Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt,
+        log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options:
+        nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
+      operationId: get_tasks_id_evidence_run_name
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: run
+          in: path
+          required: true
+          description: Run ID of the task.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as the manifest lists it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: the file
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          description: The file's extension is not on the content-type allow-list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/answer:
     post:
       summary: Answer the open owner question
@@ -1371,6 +1487,12 @@ paths:
           description: Project name.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
       responses:
         '200':
           description: ok
@@ -1380,6 +1502,30 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '404':
           $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/deploy/drain:
+    post:
+      summary: Start a deploy drain
+      operationId: post_deploy_drain
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployDrainRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/resume:
@@ -2159,6 +2305,22 @@ components:
           type: integer
         total_tokens:
           type: integer
+    PauseRequest:
+      type: object
+      description: >-
+        PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the
+        project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+      properties:
+        for:
+          type: string
+    DeployDrainRequest:
+      type: object
+      description: >-
+        DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+      required: [for]
+      properties:
+        for:
+          type: string
     CIHoldRequest:
       type: object
       description: >-
@@ -2217,6 +2379,64 @@ components:
           type: array
           items:
             type: string
+    EvidenceFile:
+      type: object
+      description: >-
+        EvidenceFile is one file of a verify run's manifest; url is empty for a name that cannot be served.
+      required: [name, kind, feature, bytes, sha256, content_type, url]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+        feature:
+          type: string
+        bytes:
+          type: integer
+        sha256:
+          type: string
+        content_type:
+          type: string
+        url:
+          type: string
+    EvidenceRun:
+      type: object
+      description: EvidenceRun is the evidence of one verify run for one PR head.
+      required: [run, number, head, verdict, reasons, stale, files]
+      properties:
+        run:
+          type: string
+        number:
+          type: integer
+        head:
+          type: string
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        stale:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceFile'
+        error:
+          type: string
+    EvidenceList:
+      type: object
+      description: EvidenceList is the evidence of a task's verify runs, newest run first.
+      required: [task_id, runs]
+      properties:
+        task_id:
+          type: string
+        current_head:
+          type: string
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRun'
     ForgeLimit:
       type: object
       description: >-
@@ -2241,6 +2461,21 @@ components:
           items:
             type: string
           description: 'Verifying are the runs whose fanin_verify runs in fanind, sorted.'
+        deploy:
+          $ref: '#/components/schemas/DeployDrain'
+    DeployDrain:
+      type: object
+      description: >-
+        DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or
+        resumes nothing by itself.
+      required: [since, until]
+      properties:
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
     Error:
       type: object
       description: >-
@@ -2604,6 +2839,13 @@ components:
         paused:
           type: boolean
           description: 'Paused is true while a pause is requested or in force, until the project is resumed.'
+        paused_since:
+          type: string
+          format: date-time
+          description: 'PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).'
+        resume_at:
+          type: string
+          format: date-time
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
@@ -2679,9 +2921,11 @@ components:
       type: object
       description: >-
         Question is an owner question; it is open while AnsweredAt is zero.
-      required: [id, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
+      required: [id, state, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
       properties:
         id:
+          type: string
+        state:
           type: string
         task_id:
           type: string
@@ -3018,6 +3262,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        result_url:
+          type: string
+          description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
         waiting:
           $ref: '#/components/schemas/Waiting'
           description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'

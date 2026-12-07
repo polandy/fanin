@@ -95,3 +95,39 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   closes it (answer `Widen allowed_paths`, answered by `fanin`) and resumes the task by itself; a question with a
   path left uncovered stays open.
 - Source: —. Test: `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-13**
+- A bracket in an `allowed_paths` segment is a glob character class, so `src/routes/[id]/**` never matches the
+  folder `[id]`; the escaped `src/routes/\[id\]/**` does. `fanin task add` refuses an entry with an unescaped bracket
+  that matches no file tracked in the project's clone and shows the escaped form; an escaped entry and an ordinary
+  pattern pass.
+- Source: —. Test: `internal/scope/scope_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-14**
+- A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
+  `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
+  open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
+  naming the owning tasks, `after` them, `allowed_paths` the task's list merged with the files; the original
+  canceled with that replacement (`superseded_by`, OA-49) and reason `scope owned by <tasks>`; its scope question
+  answered by `fanin`; one decision by `fanind`. The cancel ends the original's worker.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-15**
+- The owner keeps the scope question, and nothing is written, when a file has no owning task, a file is a guarded
+  path (`quality.guard_paths`, a forge workflow directory, an `Edit` rule of the worker deny list), or the task has a
+  PR, a pushed branch (task `branch`/`pr`, a run result `pushed`, `done_pr` or with a PR), priority `high` or a
+  label `release`, `secrets`, `deletion` or `deploy`. SC-4..SC-8 stay as they are.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-16**
+- A store error during the replacement rolls back the replacement, the cancel and the answer together; it is an
+  error, never a verdict.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-17**
+- A `blocked` report of a run with an open scope question waits for the answer (the question stays open, the task is
+  not parked): `Widen allowed_paths`, by the owner or by `fanin task scope --add`, nudges the worker on with
+  `nudge-scope-widened`; `Leave as is` goes to the stuck question. A `blocked` report whose `widen_paths` the scope
+  already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
+  question lists carry `state` (`open` or `answered`) on every question.
+- Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).

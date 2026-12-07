@@ -208,3 +208,14 @@ These scenarios cover starting a worker and handing it its prompt.
   after each, until the box is empty. Text still there after `UnsentEnters` Enters is `ErrNotSubmitted` naming the
   agent, the pane and the status.
 - Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.
+
+**SP-31**
+- Given: a task whose run is still live when it is started again (queued while its run works), or a run created on a
+  slot a live run still holds.
+- Then:
+  - Starting the run cancels every earlier live run of the task (`superseded by a new run of the task`) and closes
+    its worker, so a task has one live run.
+  - A queued task's live run still holds its slot for the dispatcher, so no other task takes it.
+  - The store refuses a run on a slot a live run holds (`ErrRunLive`).
+  - A question of a run that ended or that a newer run replaced is refused (`ErrStaleRun`) and filed nowhere.
+- Test: `internal/sched/one_run_test.go`, `internal/store/run_live_test.go`, `internal/owner/tool_test.go`. Mark: NEW.

@@ -85,7 +85,7 @@ var handoverTriggers = []struct {
 	reason string
 	spend  func(h *harness, run model.Run)
 }{
-	{"tokens", "token budget spent: 3000000 of 3000000 billable-weighted tokens", func(h *harness, run model.Run) {
+	{"tokens", "token budget spent: 3000000 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run)", func(h *harness, run model.Run) {
 		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
 	}},
 	{"context", "context 80% full, roll-over at 75%", func(h *harness, run model.Run) {

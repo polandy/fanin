@@ -20,6 +20,14 @@ import (
 const (
 	// AnalysisIssueDetail leads the detail of an analysis that filed an issue for the owner.
 	AnalysisIssueDetail = "analysis needs-owner "
+	// AnalysisFileDetail leads the detail of an analysis that ended in a stored result file; the file's name follows.
+	AnalysisFileDetail = "analysis result file "
+	// AnalysisNoFileDetail leads the question of an analysis that reported a file fanind did not store.
+	AnalysisNoFileDetail = "analysis contract violation: reported a result file but fanind holds none for this task"
+	// AnalysisViolationDetail leads the question of an analysis that put its answer into a repo or a tracker.
+	AnalysisViolationDetail = "analysis contract violation: reported "
+	// AnalysisPRViolationLog is the log line of an analysis that opened a PR instead of a file result.
+	AnalysisPRViolationLog = "analysis contract violation: opened a PR, an analysis ends in a file result"
 	// GatingDetail leads the detail of an analysis whose PR is being gated.
 	GatingDetail = "gating "
 	// ReadyDetail leads the gate verdict of an analysis PR that waits for the owner's go.
@@ -82,17 +90,21 @@ func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev mod
 	}
 	res := *run.Result
 	switch res.Kind {
+	case model.ResultFile:
+		return s.finishFile(ctx, p, run, res)
+	case model.ResultDonePR:
+		s.flagViolation(p, run, res)
+		return s.startGate(ctx, p, run, res.PR, nil)
 	case model.ResultIssue:
-		return s.closeAnalysis(ctx, p, run, AnalysisIssueDetail+issueRef(res))
+		return s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s%s; an analysis ends in a file result (kind %s), never in a "+
+			"repo or a tracker", AnalysisViolationDetail, res.Kind, model.ResultFile))
 	case model.ResultNothing:
 		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
-	case model.ResultDonePR:
-		return s.startGate(ctx, p, run, res.PR, nil)
 	}
-	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("analysis reported %s; it ends with %s, %s, %s or %s",
-		res.Kind, model.ResultIssue, model.ResultNothing, model.ResultBlocked, model.ResultDonePR))
+	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("analysis reported %s; it ends with %s, %s or %s",
+		res.Kind, model.ResultFile, model.ResultNothing, model.ResultBlocked))
 }
 
 // closeAnalysis ends the run succeeded and the task done with detail, then closes the pane.
@@ -202,7 +214,12 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	s.busy[run.TaskID] = turnRunning
 	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	scopes := !s.scopeChecked[run.TaskID]
+	s.scopeChecked[run.TaskID] = true
 	s.goCounted(actx, log, func(ctx context.Context) {
+		if scopes {
+			s.checkTokenScope(ctx, p, run, r, target)
+		}
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
@@ -278,6 +295,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	delete(s.gates, run.TaskID)
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
+	case step.Err == nil && s.verifiable(run.TaskID, step.Result):
+		return s.catchUpThen(ctx, p, run, task, pr, step.Result.Head, model.LeaseVerify, s.verify)
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)
 	case step.Err != nil:

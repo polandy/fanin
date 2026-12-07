@@ -90,6 +90,8 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`MS`](scenarios/MS.md): 47. Milestones
 - [`IM`](scenarios/IM.md): 48. Input modules
 - [`VB`](scenarios/VB.md): 49. deps module
+- [`EX`](scenarios/EX.md): 50. Explore
+- [`AF`](scenarios/AF.md): 51. Analysis file result
 
 ## Adding a scenario
 

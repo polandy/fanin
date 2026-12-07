@@ -151,7 +151,7 @@ func deadWait(t wire.Task, byID map[string]wire.Task) *wire.Attention {
 		Reason: "waits for " + strings.Join(dead, ", ") + ", which will not finish"}
 }
 
-// newestQuestion is the task's newest open question, the one the API takes an answer for (SCENARIOS OA-31).
+// newestQuestion is the task's newest open question, the one its attention reason shows.
 func newestQuestion(qs []wire.Question, task string) *wire.Question {
 	var newest *wire.Question
 	for i := range qs {

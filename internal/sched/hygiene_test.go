@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,8 @@ type fakeHygiene struct {
 	err   error
 	// errs answer the first calls in turn, before err.
 	errs []error
+	// reps answer the first calls in turn, before rep.
+	reps []hygiene.Report
 }
 
 func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
@@ -38,6 +41,11 @@ func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, he
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)
+	if len(f.reps) > 0 {
+		rep := f.reps[0]
+		f.reps = f.reps[1:]
+		return rep, nil
+	}
 	if len(f.errs) > 0 {
 		err := f.errs[0]
 		f.errs = f.errs[1:]
@@ -179,5 +187,73 @@ func TestPRHygiene(t *testing.T) {
 			t.Errorf("merged events = %q, want none", n)
 		}
 		r.noMerge()
+	})
+}
+
+const titleRule = "pr title must match ^feat: .+ \\(#\\d+\\)$; set it to \"feat: add the widget (#42)\""
+
+func TestPRRuleNudge(t *testing.T) {
+	t.Run("PH-10_a_title_or_trailer_violation_nudges_before_the_gate_and_counts_no_fix_round", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR(), greenPR())
+		hy := &fakeHygiene{reps: []hygiene.Report{{Violations: []string{titleRule}}}}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		text := r.redRound(run, 1)
+		if !strings.Contains(text, titleRule) {
+			t.Errorf("nudge = %q, want the exact correction %q", text, titleRule)
+		}
+		if diff := cmp.Diff([]string{string(prompt.NudgeHygiene)}, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
+		if v := r.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("gate verdicts = %q, want none before the correction", v)
+		}
+		if got := r.run(run.ID).Budget.FixRounds; got != 0 {
+			t.Errorf("fix rounds = %d, want 0: a hygiene nudge is no fix round", got)
+		}
+		r.noMerge()
+	})
+
+	t.Run("PH-11_a_clean_head_gates_and_merges_after_the_correction", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), greenPR(), greenPR(), greenPR())
+		r.hygiene = &fakeHygiene{reps: []hygiene.Report{{Violations: []string{titleRule}}}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.run(run.ID).Budget.FixRounds; got != 0 {
+			t.Errorf("fix rounds = %d, want 0", got)
+		}
+	})
+
+	t.Run("PH-11_a_clean_head_never_nudges", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.hygiene = &fakeHygiene{}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+
+	t.Run("PH-12_a_head_that_stays_in_violation_is_gated_after_the_nudge_limit", func(t *testing.T) {
+		bad := hygiene.Report{Violations: []string{titleRule}}
+		reps := make([]hygiene.Report, 0, RuleNudges)
+		for range RuleNudges {
+			reps = append(reps, bad)
+		}
+		r := prRig(t, mergeConfig(), slices.Repeat([]forge.PR{greenPR()}, 2*RuleNudges+2)...)
+		r.hygiene = &fakeHygiene{reps: reps, rep: bad}
+		r.start()
+		run := r.startPR("a1", "")
+		for i := 1; i <= RuleNudges; i++ {
+			r.redRound(run, i)
+		}
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
 	})
 }

@@ -179,12 +179,21 @@ func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { retu
 
 func (s *source) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, nil }
 
-func (s *source) PausedProjects(context.Context) ([]string, error) {
-	var out []string
+func (s *source) Pauses(context.Context) ([]store.Pause, error) {
+	var out []store.Pause
 	for _, p := range s.f.ProjectInfo {
 		if p.Paused {
-			out = append(out, p.Name)
+			pause := store.Pause{Project: p.Name}
+			out = append(out, pause)
 		}
 	}
 	return out, nil
+}
+
+func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
+	return store.DeployDrain{}, false, nil
+}
+
+func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
+	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
 }

@@ -76,6 +76,13 @@ type fakeForge struct {
 	byNum map[int]forge.PR
 	// contents are the repo files File answers; a missing one is forge.ErrNotFound.
 	contents map[string]string
+	// scopes are the token scopes TokenScopes answers; the zero value is a token that reports none.
+	scopes forge.TokenScopeInfo
+}
+
+func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
+	offLoop("Forge.TokenScopes")
+	return f.scopes, nil
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
@@ -159,6 +166,8 @@ type fakeGates struct {
 	guard []string
 	// ownerList is the gate's gate.owner_paths_file.
 	ownerList string
+	// verifyRequired is the gate's VerifyRequired.
+	verifyRequired bool
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -171,7 +180,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 		kind = forge.KindGitHub
 	}
 	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required,
-		GuardPaths: f.guard, OwnerPathsFile: f.ownerList}, nil
+		GuardPaths: f.guard, OwnerPathsFile: f.ownerList, VerifyRequired: f.verifyRequired}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.
@@ -234,11 +243,6 @@ func TestAnalysisResults(t *testing.T) {
 		res    model.Result
 		detail string
 	}{
-		{"FP-3_issue_closes_the_pane_and_ends_done_analysis_needs_owner_with_url",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL},
-			AnalysisIssueDetail + issueURL},
-		{"FP-3_issue_without_url_ends_done_with_the_issue_number",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum}, AnalysisIssueDetail + "#7"},
 		{"FP-3_nothing_closes_the_pane_and_ends_idle",
 			model.Result{Kind: model.ResultNothing, Text: textNoTodo}, IdleDetail + textNoTodo},
 	}
@@ -335,7 +339,7 @@ func TestAnalysisResults(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.fault("tasks", "UPDATE")
-		h.report(run, model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL})
+		h.report(run, model.Result{Kind: model.ResultNothing, Text: textNoTodo})
 		h.until(h.logged(stepFailed))
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task state after the fault = %s, want %s", got, model.TaskRunning)
