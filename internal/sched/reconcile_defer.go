@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// ReconcileMaxDefer is the longest a due pass waits for unread store events before it runs on a drained snapshot
+// ReconcileMaxDefer is the longest a due pass waits for unread store events before it runs on re-read rows
 // (SCENARIOS WD-8).
 const ReconcileMaxDefer = 3 * ReconcileEvery
 
@@ -13,7 +13,8 @@ const ReconcileMaxDefer = 3 * ReconcileEvery
 const reconcileDeferredRan = "sched: reconcile ran after deferral"
 
 // deferReconcile counts a pass that found unread events. Within ReconcileMaxDefer it says to wait; after that it
-// drains the events read so far and reads the rows again, so the pass never acts on a state older than them.
+// reads the rows again, after the step's own event read, so the pass never acts on a state older than the events
+// handled.
 func (s *Scheduler) deferReconcile(ctx context.Context, now time.Time, pr progress) (bool, progress, error) {
 	if s.deferredSince.IsZero() {
 		s.deferredSince = now
@@ -21,9 +22,6 @@ func (s *Scheduler) deferReconcile(ctx context.Context, now time.Time, pr progre
 	s.d.Stats.ReconcileDeferred()
 	if now.Sub(s.deferredSince) < ReconcileMaxDefer {
 		return false, pr, nil
-	}
-	if err := s.readEvents(ctx); err != nil {
-		return false, pr, err
 	}
 	pr, err := s.readProgress(ctx)
 	return err == nil, pr, err
