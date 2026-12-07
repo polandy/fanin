@@ -473,6 +473,29 @@
 - Source: the owner-approved phone review of 2026-12-02 (M2, E-M7) and the hosts mockup (`#hosts`). Test:
   `scripts/render/hosts.test.js`. Mark: CHANGES (new).
 
+**UI-24**
+- Extends UI-9. fanind wires a real fleet: `snapshot.hosts` always lists the built-in `local` host first (`local`
+  true, `label` the daemon's hostname), then every `hosts.yaml` host by name (`observe` true for an observe-only one).
+  Each host lists its agents from `hc ls --json` (remote hosts through `hc exec --on <host>`): a terminal with a
+  status is an agent; one that is the agent of an unfinished run is a managed worker with that run's project and task,
+  any other is an owner session, and `blocked` means waiting on the owner. An empty `hosts.yaml` still shows `local`
+  with its running runs.
+- Source: owner request 2026-12-06 (the Hosts tab was always empty). Test: `internal/fleet/fleet_test.go`,
+  `cmd/fanind/fleet_test.go`. Mark: CHANGES (new).
+
+**UI-25**
+- Extends UI-24. A host that cannot be read (ssh down, hc missing, an answer that is no terminal list) shows with
+  `warning` set to the error, no workers and `reachable` false; the snapshot and the scheduler are served as usual.
+  Each host read is bounded by a 5 s timeout, and a host's answer, a failure too, is reused for 10 s so a snapshot
+  never asks a host twice inside that time.
+- Source: owner request 2026-12-06. Test: `internal/fleet/fleet_test.go`. Mark: CHANGES (new).
+
+**UI-26**
+- Extends UI-23. The hosts view shows the local host first with its hostname and a "this host" mark, and an
+  observe-only host with an "observe only" mark, its owner sessions and the line "Observed only: no worker is placed
+  on this host."
+- Source: owner request 2026-12-06. Test: `scripts/render/hosts.test.js`. Mark: CHANGES (new).
+
 **UI-R08**
 - Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
   streams only that task's events; on a reconnect `Last-Event-ID` wins over `?after=`. The snapshot carries an `ETag`

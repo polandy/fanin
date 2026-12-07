@@ -313,38 +313,6 @@ type ProjectInfo struct {
 	WhyNothing string `json:"why_nothing,omitempty"`
 }
 
-// Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
-type Worker struct {
-	Agent   string `json:"agent"`
-	Project string `json:"project"`
-	Session string `json:"session"`
-	Status  string `json:"status"`
-	Kind    string `json:"kind"`
-	TaskID  string `json:"task_id,omitempty"`
-	// WaitingOwner is set while the agent waits on the owner.
-	WaitingOwner bool `json:"waiting_owner"`
-}
-
-// The worker kinds.
-const (
-	WorkerManaged = "managed"
-	WorkerOwner   = "owner"
-)
-
-// Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be
-// read; Workers is then empty, the load stays and Reachable is false.
-type Host struct {
-	Name    string   `json:"name"`
-	Warning string   `json:"warning,omitempty"`
-	Workers []Worker `json:"workers"`
-	// Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
-	Capacity  int        `json:"capacity"`
-	Used      int        `json:"used"`
-	Projects  []string   `json:"projects"`
-	Reachable bool       `json:"reachable"`
-	LastSeen  *time.Time `json:"last_seen,omitempty"`
-}
-
 // Event is one entry of the event log, the data of a server-sent event.
 type Event struct {
 	Seq     int64     `json:"seq"`
