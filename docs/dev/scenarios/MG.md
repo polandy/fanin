@@ -86,8 +86,8 @@ These scenarios cover how merges are serialised and what happens after one.
   - Cancelling the fix task reads the base: green lifts the hold; still red asks a `stuck` question (`keep ci
     hold` (recommended: `requeue fix` cannot resume a canceled task), `lift ci hold`).
   - An unreadable base CI is never a verdict: before a merge it goes to the owner, on the timer it is a note.
-  - A base that went red on its own (a CI job timeout, no fanind merge) has no hold. The owner opens one by hand:
-    `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
+  - A base that went red on its own (a CI job timeout, no fanind merge) gets its hold from the base watch
+    (MG-24). The owner can also open one by hand: `fanin hold add ci --project <p> --fix <task> [--reason TEXT]`. The fix task must be an unfinished task of the
     project and the project must have no ci hold for it yet; otherwise it is refused. The hold is an ordinary `ci`
     hold, so the fix task skips the PR limits (CH-8) and takes the extra slot, and a green base lifts it. A
     hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
@@ -294,3 +294,25 @@ These scenarios cover how merges are serialised and what happens after one.
   - An auth failure goes to needs_owner with the auth hint at once.
 - Source: owner report (fanin-620, PR #368). Test: `internal/sched/merge_conflict_test.go`,
   `internal/forge/github/write_test.go`. Mark: NEW.
+
+**MG-24**
+- Given: a project with base CI and no active ci hold whose base head goes red on its own, with no fanind merge.
+- Then:
+  - Within `BaseWatchEvery` (5 min) the base watch timer reads the base head and opens the project's ci hold through
+    `openCIHold`, the call the merge path makes: on an existing `fix red CI on …` task or the one new fix task
+    (fanin-609); the watch queues no task of its own.
+  - The next tick sees the active hold and opens no second one; the existing lift path lifts it and nudges the live
+    workers to merge `origin/<base>`.
+- Source: owner task fanin-644 (duty 5). Test: `internal/sched/base_watch_test.go`. Mark: NEW.
+
+**MG-25**
+- Given: a base watch tick on a base head that is green, unsettled, red only on `merge.head_only_checks`, or red on
+  the SHA of a ci hold that was lifted.
+- Then: no hold opens and no task is queued; a lifted head logs `CIHoldSkippedLog`.
+- Source: owner task fanin-644. Test: `internal/sched/base_watch_test.go`. Mark: NEW.
+
+**MG-26**
+- Given: a base watch tick whose base read fails.
+- Then: it is logged and the owner gets one note per project until a read succeeds; a later failure notes again.
+  It never opens a hold.
+- Source: owner task fanin-644. Test: `internal/sched/base_watch_test.go`. Mark: NEW.
