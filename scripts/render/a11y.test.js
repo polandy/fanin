@@ -116,6 +116,7 @@ test('UI-R14a pipeline focus order and focus ring', async (t) => {
           if (!a || !a.classList.contains('node')) return null;
           return { id: a.dataset.id };
         });
+        if (at && seen.some((x) => x.id === at.id)) break;
         if (at) seen.push(at);
       }
       assert.ok(seen.length >= 6, 'the tab walk reached the nodes: ' + JSON.stringify(seen));
