@@ -51,18 +51,18 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: issue #176. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
 
 **VF-10**
-- Gate order: no `fanin/verify` status holds the gate with cause `no_verify`; a pending or red one with cause `verify`;
-  the review does not wait for it.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Gate order: CI, then verify, then the review. No `fanin/verify` status (or a pending one) holds the gate with cause
+  `no_verify`; a red one with cause `verify`; only a diff matching `required_for` needs one.
+- Source: issue #176. Test: `internal/gate/verify_test.go`, `internal/sched/verify_test.go`, `cmd/fanind/required_test.go`. Mark: CHANGES (new).
 
 **VF-11**
-- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Verdict `fail`: status failure, and the worker is nudged with the findings and the evidence path; it counts as a fix round.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-12**
-- Verdict `skill_broken`: no nudge to the worker, the owner is asked. Status error is open: the runner posts no status
-  yet, so the gate holds with `no_verify`.
-- Source: issue #176. Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Verdict `skill_broken`: no nudge to the worker; one maintenance task is queued and the owner is asked once. Status
+  error is open: the runner posts no status yet, so the gate holds with `no_verify`.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-13**
 - Evidence: `runs/<run>/evidence/` holds `evidence.json` (written last, atomically) and the files it lists; fanind
@@ -169,3 +169,14 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: fanind queues one `verify-maintain` task with `allowed_paths` `.claude/skills/verify-*/**`, unless one is
   queued, running or has an open PR.
 - Source: issue #190 (Q-16). Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+
+**VF-30**
+- Given: a head with cause `no_verify` and a verify run in a project with `verify_run`.
+- Then: the run goes in the background under a lease, outside the worker slots, one per task; a failed run is tried
+  again, the third failure on one head asks the owner.
+- Source: issue #176. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-31**
+- Given: a project without `verify_run`, or a diff that matches no `required_for` glob.
+- Then: the gate gives the same results as before the verify stage, and a `fanin/verify` status is ignored.
+- Source: issue #176. Test: `internal/gate/verify_test.go`, `internal/sched/verify_test.go`, `cmd/fanind/required_test.go`. Mark: CHANGES (new).
