@@ -194,3 +194,9 @@ func readBlockers(body string, verdict Verdict, ledger []model.Blocker) ([]model
 	}
 	return blockers, checkLedger(verdict, blockers, ledger)
 }
+
+// Waiver is one owner decision on the task: a question and the owner's answer.
+type Waiver struct {
+	Question string
+	Answer   string
+}

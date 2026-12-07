@@ -126,12 +126,6 @@ type Request struct {
 	Waivers []Waiver
 }
 
-// Waiver is one owner decision on the task: a question and the owner's answer.
-type Waiver struct {
-	Question string
-	Answer   string
-}
-
 // Result is a posted verdict.
 type Result struct {
 	// HeadSHA is the head the review saw and the status is on.
