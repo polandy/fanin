@@ -107,4 +107,22 @@ func TestAutoResume(t *testing.T) {
 			t.Errorf("auto_resumed = %d, want 1", got)
 		}
 	})
+
+	t.Run("AW-50_a_task_that_moved_on_only_loses_the_timer", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.rt.promptErr = unreachable
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, quietStall(""))
+		h.until(h.taskIn("a1", model.TaskFailed))
+		h.cancelTask("a1")
+		h.advance(AutoResumeAfter)
+		h.until(func() bool { return len(h.timers("a1")) == 0 })
+		if got := len(h.events("a1", model.EventAutoResumed)); got != 0 {
+			t.Errorf("auto_resumed = %d, want none", got)
+		}
+		if got := h.task("a1").State; got != model.TaskCanceled {
+			t.Errorf("task = %s, want canceled", got)
+		}
+	})
 }
