@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 )
@@ -75,6 +76,39 @@ func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 			s.closeStale(ctx, t)
 		}
 	}
+}
+
+// reask asks the owner again about stopped task id whose last question closed without moving it, so a stopped
+// task always has an open question (SCENARIOS OA-51).
+func (s *Scheduler) reask(ctx context.Context, id model.TaskID) {
+	if s.d.Owner == nil || id == "" {
+		return
+	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		s.d.Log.ErrorContext(ctx, stuckAskFailed, "task_id", id, "err", err)
+		return
+	}
+	if slices.Contains(stopStates, task.State) {
+		s.askStuck(ctx, task)
+	}
+}
+
+// askUnasked asks the owner about stopped or queued task t without an open question; another repair of t that
+// waits never keeps it from the question (SCENARIOS WD-8, OA-51).
+func (s *Scheduler) askUnasked(ctx context.Context, p config.Project, t model.Task, g gaps) error {
+	if s.d.Owner == nil || !g.unasked {
+		return nil
+	}
+	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
+	if err != nil {
+		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
+		return nil
+	}
+	if !ok {
+		return nil
+	}
+	return s.recordReconciled(ctx, p, t.ID, "", ReconcileNoQuestion, nil)
 }
 
 // waitsOn reports whether a wait of t resolves to task id through superseded_by (SCENARIOS CH-17).

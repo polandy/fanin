@@ -170,13 +170,28 @@ func TestCommitted(t *testing.T) {
 		}
 	})
 
-	t.Run("OC-19_a_done_pr_after_another_owner_question_is_not_taken", func(t *testing.T) {
+	t.Run("OC-19_OA-51_a_done_pr_after_another_owner_question_is_gated", func(t *testing.T) {
 		r := ocRig(t, &fakeOC{})
 		r.start()
 		run := r.startPR("a1", "")
-		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which way?"})
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: whichWay})
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("OC-19_a_result_older_than_the_move_to_the_owner_is_not_taken_again", func(t *testing.T) {
+		r := ocRig(t, &fakeOC{})
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: whichWay})
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: projAlpha,
+				TaskID: "a1", RunID: run.ID}); err != nil {
+				t.Errorf("replay the result: %v", err)
+			}
+		})
 		r.noMerge()
 		if got := r.task("a1").State; got != model.TaskNeedsOwner {
 			t.Errorf("task state = %s, want needs_owner", got)

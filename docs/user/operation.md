@@ -162,7 +162,8 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
 - `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
   required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
   slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
-  stop hold or a merge hold and never takes a running task's slot. With every `fix_lane_slots` slot taken, the
+  stop hold or a merge hold and never takes a running task's slot. It does start while a `ci` hold stands (fanind
+  logs it and records `hold_passed` once for the task), but its merge waits until that hold lifts. With every `fix_lane_slots` slot taken, the
   expedite is accepted and the task waits in lane order (the order of the expedites, kept across a daemon restart);
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
@@ -317,6 +318,9 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
+ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
+that was not expedited (e.g. `task add --fix-for`) waits for the lift.
 
 A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
 on every attempt, or a required status check nobody posts (for example a branch protection that requires a context

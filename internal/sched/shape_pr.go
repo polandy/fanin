@@ -29,7 +29,7 @@ const (
 	OCManualNote = "oc_merge manual, the owner's go merges"
 	// NoCINote ends the verdict of a Gitea PR without any check.
 	NoCINote = "no CI, the owner's go merges"
-	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the ERROR.
+	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the move.
 	LatePRDetail = "PR reported after the question, gated: "
 	// PreGoFailedDetail leads the question of a PR whose pre_go_check failed or could not run.
 	PreGoFailedDetail = "pre-go check "
