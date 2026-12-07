@@ -55,17 +55,21 @@ func (s *Store) QueueWaits(ctx context.Context, project string) (map[model.TaskI
 	if err != nil {
 		return nil, fmt.Errorf("store: read the wait kinds of %s: %w", project, err)
 	}
-	defer rows.Close()
-	out := map[model.TaskID]model.WaitKind{}
-	for rows.Next() {
-		var id, kind string
-		if err := rows.Scan(&id, &kind); err != nil {
-			return nil, fmt.Errorf("store: read the wait kinds of %s: %w", project, err)
-		}
-		out[model.TaskID(id)] = model.WaitKind(kind)
+	type wait struct {
+		id   model.TaskID
+		kind model.WaitKind
 	}
-	if err := rows.Err(); err != nil {
+	ws, err := scanAll(rows, func(sc scanner) (wait, error) {
+		var id, kind string
+		err := sc.Scan(&id, &kind)
+		return wait{model.TaskID(id), model.WaitKind(kind)}, err
+	})
+	if err != nil {
 		return nil, fmt.Errorf("store: read the wait kinds of %s: %w", project, err)
+	}
+	out := make(map[model.TaskID]model.WaitKind, len(ws))
+	for _, w := range ws {
+		out[w.id] = w.kind
 	}
 	return out, nil
 }
