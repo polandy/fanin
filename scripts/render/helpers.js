@@ -155,13 +155,16 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  markers: () => ({ markers: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
+
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {
   const posts = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -191,6 +194,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         res.writeHead(200, { 'Content-Type': 'application/json', ETag: tag });
         res.end(body);
       }
+    } else if (req.method === 'GET' && /^\/api\/v1\/tasks\/[^/]+\/evidence/.test(req.url)) {
+      // state.evidence[id] is the list; a file is a 1x1 png, or the text in state.evidence.texts[name].
+      const [, id, rest] = /^\/api\/v1\/tasks\/([^/]+)\/evidence\/?(.*)$/.exec(req.url.split('?')[0]);
+      const list = state.evidence[decodeURIComponent(id)];
+      if (!rest) json(res, 200, list || { task_id: decodeURIComponent(id), current_head: '', runs: [] });
+      else if (rest.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
+      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').slice(1).join('/'))] || ''); }
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);

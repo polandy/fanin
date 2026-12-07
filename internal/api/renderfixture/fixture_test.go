@@ -10,10 +10,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
+	"github.com/polandy/fanin/internal/stats"
 )
 
 const fixturePath = "../testdata/render/fixture.json"
@@ -503,5 +505,50 @@ func TestUIR21_FixtureServesDrill(t *testing.T) {
 	var health wire.StatsHealth
 	if code := get(t, srv, "/api/v1/stats/health", &health); code != http.StatusOK {
 		t.Fatalf("health status = %d, want 200", code)
+	}
+}
+
+// see SCENARIOS UI-R20: the fixture serves the stats marker list from its marker rows, narrowed to the asked window.
+func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Markers = []stats.Marker{
+		{ID: 1, At: fx.Now.Add(-2 * time.Hour), Kind: stats.MarkerRelease, Label: "v1.2.0"},
+		{ID: 2, At: fx.Now.Add(-48 * time.Hour), Kind: stats.MarkerManual, Label: "older"},
+	}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	var all, day wire.StatsMarkers
+	if code := get(t, srv, "/api/v1/stats/markers", &all); code != http.StatusOK {
+		t.Fatalf("markers status = %d, want 200", code)
+	}
+	if code := get(t, srv, "/api/v1/stats/markers?range=24h", &day); code != http.StatusOK {
+		t.Fatalf("markers 24h status = %d, want 200", code)
+	}
+	if len(all.Markers) != 2 || len(day.Markers) != 1 || day.Markers[0].Label != "v1.2.0" {
+		t.Errorf("markers all/24h = %+v / %+v, want both / only v1.2.0", all.Markers, day.Markers)
+	}
+}
+
+// see SCENARIOS VF-40: the fixture has no evidence, and the task page's evidence read still answers 200 with no runs.
+func TestVF40_FixtureEvidenceListIsEmptyNot500(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK || len(snap.Tasks) == 0 {
+		t.Fatalf("snapshot status = %d, tasks = %d, want 200 and some", code, len(snap.Tasks))
+	}
+	var list wire.EvidenceList
+	if code := get(t, srv, "/api/v1/tasks/"+snap.Tasks[0].ID+"/evidence", &list); code != http.StatusOK || len(list.Runs) != 0 {
+		t.Errorf("evidence status = %d, runs = %d, want 200 and none", code, len(list.Runs))
 	}
 }

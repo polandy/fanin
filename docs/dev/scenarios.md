@@ -67,7 +67,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`FG`](scenarios/FG.md): 24. Forge redaction
 - [`WI`](scenarios/WI.md): 25. Project worker instructions
 - [`HL`](scenarios/HL.md): 26. Health
-- [`UI`](scenarios/UI.md): 29. Web UI render check
+- [`UI`](scenarios/UI.md): 30. Web UI render check
 - [`UP`](scenarios/UP.md): 28. Upgrade and build version
 - [`BR`](scenarios/BR.md): 29. Blocked reasons
 - [`PH`](scenarios/PH.md): 30. PR hygiene
@@ -86,10 +86,11 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`TU`](scenarios/TU.md): 43. TUI
 - [`EA`](scenarios/EA.md): 44. Event attrs
 - [`CI`](scenarios/CI.md): 45. CI run statistics
-- [`SF`](scenarios/SF.md): 37. Stats facts
+- [`SF`](scenarios/SF.md): 41. Stats facts
 - [`MS`](scenarios/MS.md): 47. Milestones
 - [`IM`](scenarios/IM.md): 48. Input modules
 - [`VB`](scenarios/VB.md): 49. deps module
+- [`EX`](scenarios/EX.md): 50. Explore
 
 ## Adding a scenario
 

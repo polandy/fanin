@@ -96,3 +96,24 @@ func TestStatsUpdatesCoalesce(t *testing.T) {
 		}
 	})
 }
+
+// TestReleaseMarkerSF40: see SCENARIOS SF-40. fanind records a release marker for its build at start; a restart of the
+// same build records none, a different build one more.
+func TestReleaseMarkerSF40(t *testing.T) {
+	ctx := t.Context()
+	clk := clock.NewManual(time.Unix(1000, 0))
+	st := storetest.Open(t, clk)
+	for i, step := range []struct {
+		version string
+		want    int
+	}{{"v1", 1}, {"v1", 1}, {"v2", 2}} {
+		clk.Advance(time.Minute)
+		if err := recordRelease(ctx, st, step.version, "abc", slog.New(slog.DiscardHandler)); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		ms, err := st.StatsMarkers(ctx, time.Time{}, clk.Now())
+		if err != nil || len(ms) != step.want {
+			t.Fatalf("step %d: markers = %+v, %v; want %d", i, ms, err, step.want)
+		}
+	}
+}
