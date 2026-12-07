@@ -34,6 +34,8 @@ const (
 	TimerHeadRetry = "head_retry"
 	// TimerBaseWatch reads the base head of a project for a red no merge has seen; it has no task (SCENARIOS MG-24).
 	TimerBaseWatch = "base_watch"
+	// TimerAutoResume queues a task whose worker could not be reached for a fresh run (SCENARIOS AW-50).
+	TimerAutoResume = "auto_resume"
 )
 
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).

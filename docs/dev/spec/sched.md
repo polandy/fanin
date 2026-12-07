@@ -291,6 +291,10 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+When the cause is `ErrUnreachable` or `ErrPromptRefused` (not a gone terminal) the failed task also arms an
+`auto_resume` timer 30 minutes out, stored so a restart keeps it. It queues the task again, still `failed`, with an
+`auto_resumed` event naming the cause, once per task: a second such failure asks the owner as before. Other causes
+(a spent budget, a spawn failure, an identity block) arm none (AW-50).
 Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
 An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
 its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
