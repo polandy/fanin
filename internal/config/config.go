@@ -302,12 +302,6 @@ type Milestones struct {
 	Release string `yaml:"release,omitempty"`
 }
 
-// Permissions are a project's rules for the permission prompts of its workers.
-type Permissions struct {
-	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
-	Allow []string `yaml:"allow"`
-}
-
 // VerifyRun is a project's verify_run block with the schema defaults applied.
 type VerifyRun struct {
 	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
@@ -319,12 +313,6 @@ type VerifyRun struct {
 	Timeout Duration `yaml:"timeout"`
 	// Model is the verify agent's model; empty means the worker's.
 	Model string `yaml:"model,omitempty"`
-}
-
-// FormalVerify is a project's formal_verify block with the schema defaults applied.
-type FormalVerify struct {
-	// Timeout kills a formal verification run that is still going; the kill is no verdict (SCENARIOS FV-1).
-	Timeout Duration `yaml:"timeout"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
