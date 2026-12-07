@@ -48,7 +48,7 @@ herdr reports `working`, `blocked`, `idle` and `done`. The adapter adds `gone` f
 cannot read and `agent list` does not list. A failing or unreadable `agent list`, or an agent that is listed but
 has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and never followed by a second start.
 
-## Start (SP-1 to SP-6)
+## Start (SP-1 to SP-6, SP-29)
 
 1. Reuse the workspace labelled with the project, else create it. Open a new tab labelled with the agent.
 2. Wait `ShellPause` (5 s) for the pane's shell, then put the PATH directory first when the spec has one.
@@ -61,9 +61,13 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
      `invalid_agent_name`) is never retried: it is `ErrInvalidSpec` at once (SP-15).
 4. `agent prompt`; a refusal is `ErrPromptRefused` with herdr's reason and the pane (SP-5). A tab or workspace
    answer without its ids is `ErrOddAnswer`, before any start (SP-5).
-5. Up to `WorkChecks` times, every `WorkCheckInterval`: `working` or `blocked` ends the start. Otherwise read 6
-   pane lines; an empty input box (claude: `❯` alone or with its `Try "` hint; opencode: `┃  Ask anything`) gets the prompt again, any other
-   box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status.
+5. Up to `WorkChecks` times, every `WorkCheckInterval`: `blocked` ends the start, and so does `working` for
+   opencode. Otherwise read 6 pane lines. A claude whose box no longer holds unsent input (`screen.UnsentInput`,
+   e.g. `❯ [Pasted text #1 +36 lines]`) and that herdr calls `working` has taken the prompt: the start ends.
+   Unsent input gets Enter only, never a second paste, even while herdr already calls the agent `working` (SP-29);
+   an empty input box (claude: `❯` alone or with its `Try "` hint; opencode: `┃  Ask anything`) gets the prompt
+   again, any other box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status; when the
+   prompt still sits in the box it also wraps `ErrPromptRefused` and says so, naming the agent and the pane (SP-29).
 
 A failed pane read, resend or Enter is an error, not a skipped step.
 

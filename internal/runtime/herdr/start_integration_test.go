@@ -20,13 +20,14 @@ func TestStartOverExecAgainstFakeHerdr(t *testing.T) {
 		fake := bin.Fake(herdr.Program)
 		script := [][]string{
 			hd("workspace", "list")[1:], hd("tab", "create", "--workspace", ws, "--cwd", worktree, "--label", agent, "--no-focus")[1:],
-			startArgv[1:], promptArgv[1:], getArgv[1:],
+			startArgv[1:], promptArgv[1:], getArgv[1:], inputArgv[1:],
 		}
 		fake.On(script[0], fakebin.Answer{Stdout: wsList})
 		fake.On(script[1], fakebin.Answer{Stdout: tabCreated})
 		fake.On(script[2], fakebin.Answer{})
 		fake.On(script[3], fakebin.Answer{})
 		fake.On(script[4], fakebin.Answer{Stdout: working})
+		fake.On(script[5], fakebin.Answer{Stdout: sentBox})
 		bin.Install()
 		clk := &signalClock{Manual: clock.NewManual(start), waits: make(chan time.Duration)}
 		f := &fixture{clock: clk, rt: herdr.New(exec.Runner{}, clk, logger, herdr.DefaultConfig())}
