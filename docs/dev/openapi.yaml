@@ -378,6 +378,34 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/result:
+    get:
+      summary: The result file of a finished analysis task
+      description: >-
+        The stored `.html` file, or a `.md` file rendered to escaped HTML, served as `text/html` with `nosniff`, `no-store`
+        and a content security policy that allows no script and no network and sandboxes the page (SCENARIOS AF-1).
+      operationId: get_tasks_id_result
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
       summary: Server-sent event stream of one task
@@ -2929,6 +2957,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        result_url:
+          type: string
+          description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
         waiting:
           $ref: '#/components/schemas/Waiting'
           description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'

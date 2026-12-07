@@ -48,6 +48,8 @@ type Source interface {
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
+	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
+	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
 	DoneTasks(ctx context.Context) ([]model.Task, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)

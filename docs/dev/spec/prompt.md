@@ -12,7 +12,7 @@ people.
 | `worker` | a worker with forge access: task to reviewed PR; composed in Go from parts, see Worker variants |
 | `worker-oc` | a sandboxed worker without network: task to a commit |
 | `worker-gitea` | a worker without forge access in a repo that deploys: task to a pushed branch |
-| `worker-analyze` | an analysis question, answered as a docs PR or an owner-decision issue |
+| `worker-analyze` | an analysis question, answered as a file result fanind stores and serves (SCENARIOS AF-4) |
 | `worker-gitea-analyze` | the analysis variant without forge access |
 
 Shared text lives in `templates/parts/` (`owner-input`, `no-herdr-no-ssh`, `hard-limits-hosts`, `status-line`, and the `worker-*` parts of the `worker` prompt).

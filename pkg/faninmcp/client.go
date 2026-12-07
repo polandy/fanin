@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -94,8 +96,19 @@ func (c *Client) WithTimer(t Timer) *Client {
 // BaseURL returns the daemon URL the client calls.
 func (c *Client) BaseURL() string { return c.base }
 
-// Report sends the run's result.
+// ErrResultFile is a result file the worker named that cannot be read.
+var ErrResultFile = errors.New("faninmcp: unreadable result file")
+
+// Report sends the run's result; a file result is read from its path first.
 func (c *Client) Report(ctx context.Context, r Report) error {
+	if r.Kind == KindFile && r.Content == "" {
+		data, err := os.ReadFile(r.File)
+		if err != nil {
+			return fmt.Errorf("%w: %w; write the report to a .html or .md file and name its path in file",
+				ErrResultFile, err)
+		}
+		r.File, r.Content = filepath.Base(r.File), string(data)
+	}
 	return c.post(ctx, ReportPath(c.run), r, nil)
 }
 

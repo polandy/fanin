@@ -214,8 +214,10 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
   push again.
-- An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
-  pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
+- An analysis on a `loop: fanin` project ends by its report: a file result (see [Analysis results](#analysis-results))
+  or nothing ends it `done` and closes its pane; blocked notifies you and keeps the pane. An issue is a
+  contract violation: the task moves to `needs_owner` and names it; a PR is logged as one and stays gated for
+  your go.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
   when a run's result names a self-contained `.html` file, or its task is labelled `design`, the PR waits and
   you get the question `approve mockup <path>?`. `fanin answer <id> 1` approves (the PR then merges by the usual
@@ -544,6 +546,17 @@ step is retried on its own. A store event that fails five times in a row is skip
 and the error) and sends you the same text as a note. Look at the named run with `fanin status`; the task's later
 events are applied as usual.
 
+## Analysis results
+
+An analysis never writes its answer into a repo: no docs PR, no issue. The worker writes one self-contained HTML
+file (inline CSS, no script; a Markdown file is the fallback and is rendered to HTML) and reports it as kind `file`.
+fanind stores it with the task and serves it read-only at `GET /api/v1/tasks/<id>/result`, which the task page of the
+web UI links ("Result") and which the owner note of a finished analysis names. The answer carries a content security
+policy that allows no script and no network and puts the page in a sandbox, so nothing in a result reaches the UI. A
+file of more than 2 MiB or without an `.html` or `.md` extension is refused when it is reported. If the worker reports
+a file fanind holds no copy of, or opens a PR or an issue, the task goes to `needs_owner` and is never `done`. Work
+the analysis recommends is a recommendation in the file; you turn it into tasks (`fanin task add`).
+
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; only the newest open question of a task takes an answer, an older one is marked superseded and closes with it), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
@@ -625,7 +638,7 @@ A daemon that cannot be reached, or a refused call, is a tool error that names t
 for each run; without them the command refuses to start and names the missing variable.
 
 - `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
-  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report
+  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `file`, `nothing`, `blocked`; a `blocked` report
   names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
   may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
   kept as one line of at most 400 characters.

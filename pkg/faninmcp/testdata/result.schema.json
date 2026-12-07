@@ -7,14 +7,15 @@
     },
     "kind": {
       "type": "string",
-      "description": "the outcome: done_pr, pushed, committed, issue, nothing or blocked",
+      "description": "the outcome: done_pr, pushed, committed, issue, nothing, blocked or file",
       "enum": [
         "done_pr",
         "pushed",
         "committed",
         "issue",
         "nothing",
-        "blocked"
+        "blocked",
+        "file"
       ]
     },
     "pr": {
@@ -60,6 +61,14 @@
         "type": "string"
       },
       "description": "blocked only: the exact files outside allowed_paths the push guard refused; fanind adds them itself where its rule allows"
+    },
+    "file": {
+      "type": "string",
+      "description": "path of the result file, .html (self-contained) or .md; required for file, an analysis's only result"
+    },
+    "content": {
+      "type": "string",
+      "description": "the body of the result file; the MCP tool fills it from file, result.json carries it inline"
     }
   },
   "required": [
