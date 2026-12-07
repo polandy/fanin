@@ -47,6 +47,8 @@ const (
 	NudgeFix Name = "nudge-fix"
 	// NudgeReview carries the reviewer's text of a red review (SCENARIOS GH-10, OC-8).
 	NudgeReview Name = "nudge-review"
+	// NudgeVerify carries the findings and the evidence location of a failed verify run (SCENARIOS VF-11).
+	NudgeVerify Name = "nudge-verify"
 	// NudgeConflict asks the worker to merge the base into a conflicting PR (SCENARIOS CF-1).
 	NudgeConflict Name = "nudge-conflict"
 	// NudgePushed asks a worker that reported pushed to open its PR and report done_pr (SCENARIOS GH-16).
@@ -64,7 +66,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
-	NudgeFix, NudgeReview, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

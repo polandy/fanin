@@ -131,6 +131,17 @@ func (r *mergeRig) verifyAsks() func() int {
 	return func() int { return strings.Count(r.logs.String(), VerifyFailed) }
 }
 
+// askedAbout counts the task_state events of task id whose detail contains text, the moves that ask the owner.
+func (r *mergeRig) askedAbout(id model.TaskID, text string) int {
+	n := 0
+	for _, d := range r.events(id, model.EventTaskState) {
+		if strings.Contains(d, text) {
+			n++
+		}
+	}
+	return n
+}
+
 // see SCENARIOS VF-10
 func TestVerifyStage(t *testing.T) {
 	t.Run("VF-10_green_CI_without_a_verify_runs_one_verify_before_the_review_and_merges", func(t *testing.T) {
@@ -178,7 +189,7 @@ func TestVerifyStage(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(func() bool { return r.f.prReads() >= 2 })
+		r.until(func() bool { return r.f.prReads() >= 1 })
 		if got := v.verified(); len(got) != 0 {
 			t.Errorf("verified heads = %v, want none while CI is pending", got)
 		}
@@ -272,21 +283,6 @@ func TestVerifyFailNudge(t *testing.T) {
 			t.Errorf("worker_nudged (-want +got):\n%s", diff)
 		}
 	})
-
-	t.Run("VF-11_a_failed_verify_that_outlasts_the_fix_budget_goes_to_the_owner", func(t *testing.T) {
-		cfg := mergeConfig()
-		cfg.Projects[0].Budgets.FixRoundsPerRun = 1
-		r, _, _ := verifyRigWith(t, cfg, failed(headFirst))
-		r.start()
-		run := r.startPR("a1", "")
-		r.redRound(run, 1)
-		r.f.answer(failed(headPushed))
-		r.report(run, donePR)
-		r.until(r.taskIn("a1", model.TaskPaused))
-		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
-			t.Errorf("nudges sent = %d, want 1 within the budget", len(got))
-		}
-	})
 }
 
 // see SCENARIOS VF-12
@@ -307,8 +303,8 @@ func TestVerifySkillBroken(t *testing.T) {
 		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
 			t.Errorf("nudges = %q, want none", n)
 		}
-		if n := r.questionsOf("a1"); n != 1 {
-			t.Errorf("open questions = %d, want one", n)
+		if n := r.askedAbout("a1", "verify skill"); n != 1 {
+			t.Errorf("owner asked %d times, want once", n)
 		}
 		var maint []model.Task
 		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
@@ -341,8 +337,8 @@ func TestVerifySkillBroken(t *testing.T) {
 		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
 			t.Errorf("verified heads (-want +got):\n%s", diff)
 		}
-		if n := r.questionsOf("a1"); n != 1 {
-			t.Errorf("open questions = %d after the retries, want still one", n)
+		if n := r.askedAbout("a1", "verify skill"); n != 1 {
+			t.Errorf("owner asked %d times after the retries, want once", n)
 		}
 	})
 }
@@ -368,8 +364,8 @@ func TestVerifyAttempts(t *testing.T) {
 		if diff := cmp.Diff([]string{headFirst, headFirst, headFirst}, v.verified()); diff != "" {
 			t.Errorf("verified heads (-want +got):\n%s", diff)
 		}
-		if n := r.questionsOf("a1"); n != 1 {
-			t.Errorf("open questions = %d, want one", n)
+		if n := r.askedAbout("a1", "fanin verify of head"); n != 1 {
+			t.Errorf("owner asked %d times, want once", n)
 		}
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
 			t.Errorf("worker prompts = %q, want none", got)

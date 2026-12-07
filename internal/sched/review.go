@@ -290,13 +290,20 @@ func (s *Scheduler) armRegate(ctx context.Context, p config.Project, id model.Ta
 // (SCENARIOS OC-21). Without Hygiene the review starts at once.
 func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 	head string) error {
+	return s.catchUpThen(ctx, p, run, task, pr, head, model.LeaseReview, s.review)
+}
+
+// catchUpThen is catchUpThenReview for any background run: start runs once the branch is current, unless a lease of
+// kind is held.
+func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
+	head string, kind model.LeaseKind, start func(context.Context, config.Project, model.Run, int, string) error) error {
 	if s.d.Hygiene == nil || s.d.Gates == nil {
-		return s.review(ctx, p, run, pr, head)
+		return start(ctx, p, run, pr, head)
 	}
 	if s.catchingUp[run.TaskID] {
 		return nil
 	}
-	if reviewing, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || reviewing {
+	if running, err := s.hasLease(ctx, run.TaskID, kind); err != nil || running {
 		return err
 	}
 	ref := "#" + strconv.Itoa(pr)
@@ -329,10 +336,10 @@ func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run
 			case cur.HeadSHA != head:
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 			default:
-				err = s.review(ctx, p, run, pr, head)
+				err = start(ctx, p, run, pr, head)
 			}
 			if err != nil {
-				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its review: %w", run.TaskID, err))
+				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
 			}
 		})
 	})
