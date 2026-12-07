@@ -243,6 +243,25 @@ fix lane, the slots), never in a client.
 - `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
   before UI-11; a detail that does not parse is passed on as it is.
 
+## Verify evidence (SCENARIOS VF-37, VF-38)
+
+Owner auth only. fanind reads `runs/<run>/evidence/` below the store directory (`Config.RunsDir`; without it both
+routes answer 500); [verify](verify.md#evidence) defines the layout.
+
+- `GET /api/v1/tasks/{id}/evidence` is `wire.EvidenceList`: `task_id`, `current_head` (the task's latest gate verdict
+  head) and `runs`, newest first. Each `wire.EvidenceRun` has `run`, `number`, `head` (from the manifest), `verdict`
+  and `reasons` (from `verify.json`), `stale` (the head is not the current head; false without a current head),
+  `files` and `error`. A file has `name`, `kind`, `feature`, `bytes`, `sha256`, `content_type` and `url`. A run
+  without a manifest is left out; an unreadable manifest or `verify.json` keeps the run with `error` naming it.
+  An unknown task is 404.
+- `GET /api/v1/tasks/{id}/evidence/{run}/{name}` serves one file. `name` is one path segment, so send a `/` in it as
+  `%2F`. The run must belong to the task; the name is looked up in the manifest by exact match and is never joined
+  from the request. A name the manifest does not list, a local-path escape or a symlink is 404; an extension outside
+  png, jpg, jpeg, txt, log and json is 415; a file over `MaxEvidenceFileBytes` (8 MiB) is 413 `too_large`. The file
+  is read through `os.Root`, so no symlink leaves the run directory. The answer carries `Content-Disposition: inline`,
+  `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`.
+- The forge never gets evidence: the `fanin/verify` status has the generic description and a link to fanin (VF-39).
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; the header wins, as it is the browser's own
