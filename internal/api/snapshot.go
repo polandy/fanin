@@ -127,8 +127,12 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 		if err != nil {
 			return wire.Snapshot{}, err
 		}
+		pending, err := pendingTasks(ctx, src, rec)
+		if err != nil {
+			return wire.Snapshot{}, err
+		}
 		snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed,
-			Behind: deploy.Behind(snap.Commit, rec)}
+			Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
 	}
 	projects := map[string]bool{}
 	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
@@ -362,6 +366,30 @@ func workerDecisions(ctx context.Context, s *Server) ([]wire.Decision, error) {
 	}
 	for _, d := range ds {
 		out = append(out, decisionDTO(d))
+	}
+	return out, nil
+}
+
+// pendingTasks lists the merged, undeployed tasks of rec with the runs of each that are not over; the task may
+// be done, so its runs are read apart from the open tasks' (SCENARIOS DP-16).
+func pendingTasks(ctx context.Context, src Source, rec deploy.State) ([]wire.PendingTask, error) {
+	out := []wire.PendingTask{}
+	ids := make([]model.TaskID, 0, len(rec.Pending))
+	for _, p := range rec.Pending {
+		ids = append(ids, model.TaskID(p.Task))
+	}
+	runs, err := src.RunsOf(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read runs of the pending merged tasks: %w", err)
+	}
+	for _, p := range rec.Pending {
+		live := []string{}
+		for _, r := range runs[model.TaskID(p.Task)] {
+			if !r.State.Terminal() {
+				live = append(live, string(r.ID))
+			}
+		}
+		out = append(out, wire.PendingTask{Task: p.Task, Commit: p.Commit, LiveRuns: live})
 	}
 	return out, nil
 }

@@ -39,11 +39,17 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	}
 	switch args[0] {
 	case deployMerged, deployDeployed:
-		if len(args) != 3 {
-			return cli.Usagef("deploy %s needs the state dir and the commit: fanin deploy %s <state dir> <commit>",
-				args[0], args[0])
+		if len(args) != 3 && (len(args) != 4 || args[0] != deployMerged) {
+			return cli.Usagef("deploy %s needs the state dir and the commit: fanin deploy %s <state dir> <commit>"+
+				" (merged takes the merged task's id as a last argument)", args[0], args[0])
 		}
-		if err := deploy.Mark(args[1], args[2], args[0] == deployDeployed); err != nil {
+		var err error
+		if args[0] == deployMerged {
+			err = deploy.MarkMerged(args[1], args[2], strings.Join(args[3:], ""))
+		} else {
+			err = deploy.Mark(args[1], args[2], true)
+		}
+		if err != nil {
 			return fmt.Errorf("deploy %s: %w", args[0], err)
 		}
 		out.Println("recorded " + args[0] + " " + args[2])
@@ -86,6 +92,13 @@ func phases(snap wire.Snapshot) deploy.Phases {
 	for _, r := range snap.Runs {
 		if r.State == string(model.RunStarting) {
 			p.Starting = append(p.Starting, deploy.Run{ID: r.ID, TaskID: r.TaskID})
+		}
+	}
+	if snap.Deploy != nil {
+		for _, t := range snap.Deploy.Pending {
+			for _, r := range t.LiveRuns {
+				p.Undeployed = append(p.Undeployed, deploy.Run{ID: r, TaskID: t.Task})
+			}
 		}
 	}
 	return p
