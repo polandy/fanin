@@ -71,7 +71,10 @@ func (s *Service) WidenScope(ctx context.Context, id model.TaskID, globs []strin
 		if err := widenTx(ctx, tx, id, globs, ScopeWidenedDetail, strings.TrimSpace(reason), "", s.guardsOf); err != nil {
 			return err
 		}
-		return closeCoveredScopeQuestions(ctx, tx, id)
+		if err := closeCoveredScopeQuestions(ctx, tx, id); err != nil {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskScopeAdd)
 	}); err != nil {
 		return fmt.Errorf("owner: widen the scope of task %q: %w", id, err)
 	}

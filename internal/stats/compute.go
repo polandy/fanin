@@ -39,6 +39,17 @@ func computeCI(rows []CIRow, sc Scope) Value {
 	return Value{Value: mean(vals), Samples: len(vals), Coverage: ratio(len(vals), len(vals))}
 }
 
+// computeInterventions counts the owner interventions in the scope; none is a count of zero.
+func computeInterventions(rows []InterventionRow, sc Scope) Value {
+	n := 0
+	for _, r := range rows {
+		if sc.has(r.At) {
+			n++
+		}
+	}
+	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
+}
+
 // computeSlots weights each slot hour by the part of it inside the scope.
 func computeSlots(rows []SlotHour, sc Scope) Value {
 	from, to := sc.Span()

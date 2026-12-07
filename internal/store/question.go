@@ -77,12 +77,27 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	if to == "" {
 		to = string(q.TaskID)
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
+	if _, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAnswered, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
 		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer),
 		Attrs:  model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())},
+	}); err != nil || by != model.AnsweredByOwner || answersRecommendation(q, answer) {
+		return err
+	}
+	_, err = t.AppendEvent(ctx, model.Event{
+		Type: model.EventOwnerIntervened, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
+		Attrs: model.Attrs{model.AttrKind: model.InterventionAnswerOffRecommendation},
 	})
 	return err
+}
+
+// answersRecommendation reports whether answer is the recommended option's label, with or without typed text.
+func answersRecommendation(q model.OwnerQuestion, answer string) bool {
+	if q.Recommended < 0 || q.Recommended >= len(q.Options) {
+		return false
+	}
+	label := q.Options[q.Recommended].Label
+	return answer == label || strings.HasPrefix(answer, label+": ")
 }
 
 // CloseTaskQuestions answers every open question of a task of kind with answer, oldest first, as fanin's own

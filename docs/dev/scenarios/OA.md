@@ -461,3 +461,16 @@ These scenarios cover how owner answers reach workers and what the owner session
   flags a stopped task without an open question after every step.
 - Source: owner task fanin-685 (fanin-680 sat in `needs_owner` for hours without a question). Test:
   `internal/sched/owner_invariant_test.go`, `internal/sched/shape_oc_test.go`. Mark: CHANGES.
+
+**OA-52**
+- Given: the owner runs a workaround: hold add, hold lift, hold fix, task resume, task cancel with a replacement,
+  task scope --add, task expedite, or answers a question with something other than its recommended option.
+- Then: the command's transaction also logs one `owner_intervened` event with a kind key (`hold_add`, `hold_lift`,
+  `hold_fix`, `task_resume`, `task_cancel_replace`, `task_scope_add`, `task_expedite`, `answer_off_recommendation`)
+  and the task id (the fix task for a hold). A refused command, a cancel without a replacement, an answer that
+  matches the recommendation and any answer or step by fanin (`answered_by` fanin, auto answers, pane answers) log
+  none. The stats measure `owner_interventions` counts them, broken down by project or kind, in the stats API and in
+  `fanin stats breakdown`.
+- Source: owner task fanin-644. Test: `internal/owner/intervention_test.go`, `internal/store/question_test.go`, `internal/store/statsquery_test.go`,
+  `internal/stats/interventions_test.go`, `internal/api/stats_interventions_test.go`, `cmd/fanin/cmd_stats_test.go`.
+  Mark: CHANGES.

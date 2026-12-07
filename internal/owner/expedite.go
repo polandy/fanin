@@ -69,5 +69,8 @@ func expediteTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason strin
 	}
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskExpedited, Project: task.Project, TaskID: id,
 		Detail: model.ExpediteDetail + reason})
-	return model.FixMatch{}, err
+	if err != nil {
+		return model.FixMatch{}, err
+	}
+	return model.FixMatch{}, intervene(ctx, tx, task.Project, id, model.InterventionTaskExpedite)
 }
