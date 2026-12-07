@@ -40,7 +40,8 @@ func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Ru
 
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
 // named, the failing tests and first assertion lines ride along, and a test failure inside the task's paths
-// recommends resume instead of cancel; the question is never auto-answered (SCENARIOS GH-53).
+// recommends resume instead of cancel; the detail is capped at model.FieldCap, assertions cut first, and the
+// question is never auto-answered (SCENARIOS GH-53).
 func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
@@ -65,7 +66,7 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 	if ownTestFailure(d, task.AllowedPaths) {
 		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
 	}
-	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(strings.Join(parts, "; ")))
+	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(model.CapField(strings.Join(parts, "; "))))
 }
 
 // assertionLines are the assertion lines of every job of d that name no failing test, in job order.
