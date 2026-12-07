@@ -1,0 +1,64 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+)
+
+func TestAskOwnerSetsRetryable(t *testing.T) {
+	permanent := errors.New("forge: 403 forbidden")
+	transient := fmt.Errorf("forge: read: %w", forge.ErrNetwork)
+	cases := []struct {
+		name string
+		ask  func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error
+		want bool
+	}{
+		{"blocked_worker", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
+			return s.askOwner(ctx, p, run, BlockedDetail+"w: branch identity")
+		}, false},
+		{"permanent_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
+			return s.askOwnerErr(ctx, p, run, permanent, GateErrorDetail+"#1: "+permanent.Error())
+		}, false},
+		{"transient_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
+			return s.askOwnerErr(ctx, p, run, transient, GateErrorDetail+"#1: "+transient.Error())
+		}, true},
+		{"unclassified_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
+			return s.askOwnerErr(ctx, p, run, errors.New("boom"), GateErrorDetail+"#1: boom")
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run("OA-25_"+c.name, func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.withOwner()
+			h.start()
+			h.addTask(ownerTask("a1"))
+			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+			run := h.run(RunID("a1", 1))
+			var err error
+			h.onLoop(func(ctx context.Context) { err = c.ask(h.s, ctx, h.alpha(), run) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := h.stuckQuestion("a1")
+			if q.Retryable != c.want {
+				t.Errorf("Retryable = %v, want %v", q.Retryable, c.want)
+			}
+			if got := q.Options[q.Recommended].Label; !c.want && got != owner.StuckCancel {
+				t.Errorf("recommendation = %q, want %q for a question no retry helps", got, owner.StuckCancel)
+			}
+		})
+	}
+	t.Run("OA-25_a_spent_budget_is_not_retryable", func(t *testing.T) {
+		h := autoHarness(t, true)
+		if q := h.pausedWithQuestion(ownerTask("a1")); q.Retryable {
+			t.Errorf("budget question Retryable = true, want false")
+		}
+	})
+}

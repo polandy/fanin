@@ -809,7 +809,10 @@ every open question. On start the loop runs `CloseStale` once for every task of 
 Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
-(OA-25); any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+(OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
+Every `askOwner` site sets the flag: `askOwnerErr` derives it from `forge.Transient(err)`, every other site asks a
+non-retryable question, and the `task_state` into the wait carries the `retryable` attr that the stuck question
+copies. Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its

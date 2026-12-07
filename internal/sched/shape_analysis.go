@@ -133,13 +133,20 @@ func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run mod
 
 // askOwner moves the task to needs_owner with detail; without an owner channel it sends detail as a note, else the
 // stuck question's note carries it (OA-16). A failed note is recorded and never undoes the move.
+// The question is not retryable: a retry would end the same way.
 func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error {
 	return s.askOwnerWith(ctx, p, run, fixedDetail(detail))
 }
 
 // askOwnerWith is askOwner whose detail build writes first in the move's transaction.
 func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
-	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, build)
+	return s.askOwnerRetry(ctx, p, run, false, build)
+}
+
+// askOwnerRetry is askOwnerWith whose question says whether a retry can help (OA-25).
+func (s *Scheduler) askOwnerRetry(ctx context.Context, p config.Project, run model.Run, retryable bool,
+	build detailTx) error {
+	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, retryable, build)
 	if err != nil {
 		return err
 	}
@@ -193,7 +200,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	if head != nil {
 		r = &headReader{Reader: r, head: head}
