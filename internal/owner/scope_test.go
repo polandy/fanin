@@ -15,7 +15,7 @@ import (
 
 // docsAll and scopeBase are the globs the widen tests use.
 const (
-	docsDir = "docs/"
+	docsDir   = "docs/"
 	docsAll   = "docs/**"
 	scopeBase = "internal/scope/"
 )

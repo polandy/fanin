@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	scopeDir   = "internal/scope/"
-	readmeFile = "README.md"
+	scopeDir        = "internal/scope/"
+	readmeFile      = "README.md"
 	pushRefusedText = "push refused: outside allowed_paths"
 )
 
