@@ -237,7 +237,7 @@ func TestStorageMaintenancePass(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer reader.Close()
+		t.Cleanup(func() { _ = reader.Close() })
 		rtx, err := reader.BeginTx(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
