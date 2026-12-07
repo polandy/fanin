@@ -31,6 +31,8 @@ type Decider interface {
 // DecisionReview is the owner's review of the recorded decisions (internal/owner).
 type DecisionReview interface {
 	Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error)
+	// RecentDecisions returns the newest limit decisions and every open one, with the count of all.
+	RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error)
 	ConfirmDecision(ctx context.Context, id string) error
 	OverturnDecision(ctx context.Context, id, text string) (owner.Overturn, error)
 }

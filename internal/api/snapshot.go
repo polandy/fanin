@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -29,7 +31,12 @@ func registerSnapshot(r *Registry) {
 					"the store could not be read: read last event: "+err.Error())
 				return
 			}
-			snap, err := buildSnapshot(s, r, seq)
+			window, err := doneWindow(r)
+			if err != nil {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
+				return
+			}
+			snap, err := buildSnapshot(s, r, seq, window)
 			if err != nil {
 				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -60,175 +67,289 @@ func snapshotETag(body []byte) string {
 	return `"` + hex.EncodeToString(sum[:etagBytes]) + `"`
 }
 
-func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error) {
-	ctx, src := r.Context(), s.Source()
-	tasks, err := src.OpenTasks(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read tasks: %w", err)
+// Snapshot bounds: done tasks finished within DefaultDoneSince (overridden by ?done_since=), at most DoneLimit of them,
+// and the newest DecisionLimit worker decisions plus every open one.
+const (
+	DefaultDoneSince = 7 * 24 * time.Hour
+	DoneLimit        = 200
+	DecisionLimit    = 50
+)
+
+// doneWindow reads ?done_since= as a positive duration; absent it is DefaultDoneSince.
+func doneWindow(r *http.Request) (time.Duration, error) {
+	raw := r.URL.Query().Get("done_since")
+	if raw == "" {
+		return DefaultDoneSince, nil
 	}
-	questions, err := src.OpenQuestions(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read questions: %w", err)
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("done_since %q is not a positive duration; use e.g. 72h", raw)
 	}
-	done, err := src.DoneTasks(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read done tasks: %w", err)
-	}
-	holds, err := src.AllHolds(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read holds: %w", err)
-	}
-	locks, err := src.Locks(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read locks: %w", err)
-	}
-	latest, err := src.LatestEvents(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read latest events: %w", err)
-	}
-	totals, err := src.TokenTotals(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read token totals: %w", err)
-	}
-	pauses, err := src.Pauses(ctx)
-	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read the project pause flags: %w", err)
-	}
-	decisions, err := workerDecisions(ctx, s)
+	return d, nil
+}
+
+// snapFacts is what one snapshot reads from the store before it shapes any section.
+type snapFacts struct {
+	tasks       []model.Task
+	questions   []model.OwnerQuestion
+	done        []model.Task
+	doneIDs     map[model.TaskID]bool
+	doneOmitted int
+	holds       []model.Hold
+	locks       []model.Lock
+	latest      []model.Event
+	pauses      []store.Pause
+	runs        map[model.TaskID][]model.Run
+	nudges      map[model.RunID]map[string]int
+	verdicts    map[model.TaskID]model.Event
+}
+
+// taskIndex is what the open tasks and their runs say about the rest of the snapshot.
+type taskIndex struct {
+	projects map[string]bool
+	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
+	used map[string]int
+	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
+	live map[string]bool
+	// unparsed are the waiting reasons of the tasks whose latest gate verdict could not be read.
+	unparsed map[string]string
+	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
+	open map[string][]model.OpenPR
+	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
+	slots   map[string]int
+	started map[model.TaskID]bool
+}
+
+func buildSnapshot(s *Server, r *http.Request, seq int64, window time.Duration) (wire.Snapshot, error) {
+	ctx := r.Context()
+	f, err := s.readFacts(ctx, window)
 	if err != nil {
 		return wire.Snapshot{}, err
 	}
+	snap := newSnapshot(s, seq)
+	snap.DoneOmitted = f.doneOmitted
+	if err := s.headSection(ctx, &snap); err != nil {
+		return wire.Snapshot{}, err
+	}
+	idx, err := s.taskSection(ctx, &snap, f)
+	if err != nil {
+		return wire.Snapshot{}, err
+	}
+	if err := s.recordSection(ctx, &snap, f, idx); err != nil {
+		return wire.Snapshot{}, err
+	}
+	if err := s.projectSection(ctx, &snap, f, idx); err != nil {
+		return wire.Snapshot{}, err
+	}
+	return snap, s.hostSection(ctx, &snap, idx)
+}
+
+// newSnapshot is an empty snapshot whose lists encode as [], never null.
+func newSnapshot(s *Server, seq int64) wire.Snapshot {
 	snap := wire.Snapshot{
-		WorkerDecisions: decisions,
-		Version:         version.Version,
-		Commit:          version.CommitID(),
-		Tasks:           []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
+		Version: version.Version,
+		Commit:  version.CommitID(),
+		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
-		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, WorkerDecisions: []wire.Decision{},
+		Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}
 	if s.cfg.ForgeLimits != nil {
 		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
 	}
+	return snap
+}
+
+// readFacts reads the store sections of the snapshot; the runs, nudges and verdicts of all open tasks take one query each.
+func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts, error) {
+	src := s.Source()
+	var f snapFacts
+	var err error
+	if f.tasks, err = src.OpenTasks(ctx); err != nil {
+		return f, fmt.Errorf("read tasks: %w", err)
+	}
+	if f.questions, err = src.OpenQuestions(ctx); err != nil {
+		return f, fmt.Errorf("read questions: %w", err)
+	}
+	if f.done, f.doneOmitted, err = src.DoneSince(ctx, s.Clock().Now().Add(-window), DoneLimit); err != nil {
+		return f, fmt.Errorf("read done tasks: %w", err)
+	}
+	if f.holds, err = src.AllHolds(ctx); err != nil {
+		return f, fmt.Errorf("read holds: %w", err)
+	}
+	if f.locks, err = src.Locks(ctx); err != nil {
+		return f, fmt.Errorf("read locks: %w", err)
+	}
+	if f.latest, err = src.LatestEvents(ctx); err != nil {
+		return f, fmt.Errorf("read latest events: %w", err)
+	}
+	if f.pauses, err = src.Pauses(ctx); err != nil {
+		return f, fmt.Errorf("read the project pause flags: %w", err)
+	}
+	ids := make([]model.TaskID, 0, len(f.tasks))
+	for _, t := range f.tasks {
+		ids = append(ids, t.ID)
+	}
+	if f.runs, err = src.RunsOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("read runs of the open tasks: %w", err)
+	}
+	if f.nudges, err = src.NudgeCountsOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("count the nudges of the open tasks: %w", err)
+	}
+	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
+	}
+	f.doneIDs, err = s.doneWaits(ctx, f)
+	return f, err
+}
+
+// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
+func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
+	out := make(map[model.TaskID]bool, len(f.done))
+	for _, t := range f.done {
+		out[t.ID] = true
+	}
+	var missing []model.TaskID
+	for _, t := range f.tasks {
+		for _, id := range t.After {
+			if !out[id] {
+				missing = append(missing, id)
+			}
+		}
+	}
+	older, err := s.Source().DoneIDsOf(ctx, missing)
+	if err != nil {
+		return nil, fmt.Errorf("read which waits are done: %w", err)
+	}
+	for id := range older {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// headSection sets the drains, leases, milestones and the deploy record.
+func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
+	src := s.Source()
 	deployDrain, on, err := src.DeployDrain(ctx)
 	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read the deploy drain: %w", err)
+		return fmt.Errorf("read the deploy drain: %w", err)
 	}
 	if on {
 		snap.Drain.Deploy = &wire.DeployDrain{Since: deployDrain.Since, Until: deployDrain.Until}
 	}
 	leases, err := src.Leases(ctx)
 	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read leases: %w", err)
+		return fmt.Errorf("read leases: %w", err)
 	}
 	for _, l := range leases {
 		snap.Leases = append(snap.Leases, wire.Lease{Project: l.Project, TaskID: string(l.TaskID), Kind: string(l.Kind),
 			Subject: l.Subject, TakenAt: l.TakenAt, ExpiresAt: l.ExpiresAt})
 	}
 	if snap.Milestones, err = snapshotMilestones(ctx, s); err != nil {
-		return wire.Snapshot{}, err
+		return err
 	}
-	if s.cfg.StateDir != "" {
-		rec, err := deploy.Read(s.cfg.StateDir)
-		if err != nil {
-			return wire.Snapshot{}, err
-		}
-		pending, err := pendingTasks(ctx, src, rec)
-		if err != nil {
-			return wire.Snapshot{}, err
-		}
-		snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed,
-			Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
+	if s.cfg.StateDir == "" {
+		return nil
 	}
-	projects := map[string]bool{}
-	// used counts the unfinished runs per worker host (SCENARIOS UI-9).
-	used := map[string]int{}
-	// live are the holders a lock may name and still be held: open tasks and their unfinished runs.
-	live := map[string]bool{}
-	// unparsed are the waiting reasons of the tasks whose latest gate verdict could not be read.
-	unparsed := map[string]string{}
-	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
-	open := map[string][]model.OpenPR{}
-	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
-	slots := map[string]int{}
-	started := map[model.TaskID]bool{}
-	ids := make([]model.TaskID, 0, len(tasks))
-	for _, t := range tasks {
-		ids = append(ids, t.ID)
-	}
-	runsByTask, err := src.RunsOf(ctx, ids)
+	rec, err := deploy.Read(s.cfg.StateDir)
 	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("read runs of the open tasks: %w", err)
+		return err
 	}
-	nudges, err := src.NudgeCountsOf(ctx, ids)
+	pending, err := pendingTasks(ctx, src, rec)
 	if err != nil {
-		return wire.Snapshot{}, fmt.Errorf("count the nudges of the open tasks: %w", err)
+		return err
 	}
-	for _, t := range tasks {
+	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed,
+		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
+	return nil
+}
+
+// taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
+func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFacts) (taskIndex, error) {
+	idx := taskIndex{projects: map[string]bool{}, used: map[string]int{}, live: map[string]bool{},
+		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, slots: map[string]int{},
+		started: map[model.TaskID]bool{}}
+	for _, t := range f.tasks {
 		dto := taskDTO(t)
+		dto.Prompt = ""
 		s.resolveAfter(ctx, t, &dto)
-		reason, err := s.withVerdict(ctx, t, &dto)
-		if err != nil {
-			return wire.Snapshot{}, err
-		}
-		if reason != "" {
-			unparsed[dto.ID] = reason
+		if ev, ok := f.verdicts[t.ID]; ok {
+			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
+				idx.unparsed[dto.ID] = reason
+			}
 		}
 		snap.Tasks = append(snap.Tasks, dto)
-		projects[t.Project] = true
-		live[string(t.ID)] = true
-		runs := runsByTask[t.ID]
+		idx.projects[t.Project] = true
+		idx.live[string(t.ID)] = true
+		runs := f.runs[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
-			open[t.Project] = append(open[t.Project], o)
+			idx.open[t.Project] = append(idx.open[t.Project], o)
 		}
-		started[t.ID] = len(runs) > 0
+		idx.started[t.ID] = len(runs) > 0
 		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
-			slots[t.Project]++
+			idx.slots[t.Project]++
 		}
 		for _, run := range runs {
 			rd := runDTO(run, t, s.cfg.Kinds)
-			rd.Nudges = nudges[run.ID]
+			rd.Nudges = f.nudges[run.ID]
 			snap.Runs = append(snap.Runs, rd)
 			if !run.State.Terminal() {
-				live[string(run.ID)] = true
+				idx.live[string(run.ID)] = true
 				if run.Worker.Host != "" {
-					used[run.Worker.Host]++
+					idx.used[run.Worker.Host]++
 				}
 			}
 		}
 	}
-	for _, q := range questions {
+	return idx, nil
+}
+
+// recordSection lists the questions, holds, locks, latest events, token sums and worker decisions.
+func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapFacts, idx taskIndex) error {
+	src := s.Source()
+	for _, q := range f.questions {
 		snap.Questions = append(snap.Questions, questionDTO(q))
-		projects[q.Project] = true
+		idx.projects[q.Project] = true
 	}
-	for _, h := range holds {
+	for _, h := range f.holds {
 		snap.Holds = append(snap.Holds, holdDTO(h))
-		projects[h.Project] = true
+		idx.projects[h.Project] = true
 	}
 	now := s.Clock().Now()
-	for _, l := range locks {
+	for _, l := range f.locks {
 		snap.Locks = append(snap.Locks, wire.Lock{Project: l.Project, Holder: l.Holder, AcquiredAt: l.AcquiredAt,
-			ExpiresAt: l.ExpiresAt, Stale: l.Expired(now) || !live[l.Holder]})
-		projects[l.Project] = true
+			ExpiresAt: l.ExpiresAt, Stale: l.Expired(now) || !idx.live[l.Holder]})
+		idx.projects[l.Project] = true
 	}
-	for _, ev := range latest {
+	for _, ev := range f.latest {
 		snap.Latest = append(snap.Latest, eventDTO(ev))
 		if ev.Project != "" {
-			projects[ev.Project] = true
+			idx.projects[ev.Project] = true
 		}
+	}
+	totals, err := src.TokenTotals(ctx)
+	if err != nil {
+		return fmt.Errorf("read token totals: %w", err)
 	}
 	for _, g := range totals {
 		snap.Tokens = append(snap.Tokens, tokenDTO(g))
 	}
 	if snap.TaskTokens, err = taskTokens(ctx, src); err != nil {
-		return wire.Snapshot{}, err
+		return err
 	}
-	snap.Projects = projectOrder(s.Projects(), projects)
-	lane := classify(tasks, holds, open)
+	snap.WorkerDecisions, snap.WorkerDecisionsTotal, err = workerDecisions(ctx, s)
+	return err
+}
+
+// projectSection derives the per-project info, the waiting reasons, the board, the stages and merged_today.
+func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snapFacts, idx taskIndex) error {
+	snap.Projects = projectOrder(s.Projects(), idx.projects)
+	lane := classify(f.tasks, f.holds, idx.open)
 	for _, p := range snap.Projects {
-		info := projectInfo(p, pauseOf(pauses, p), s.cfg.ProjectInfo)
-		info.SlotsUsed = slots[p]
+		info := projectInfo(p, pauseOf(f.pauses, p), s.cfg.ProjectInfo)
+		info.SlotsUsed = idx.slots[p]
 		for _, o := range lane[p] {
 			switch o.Class {
 			case model.ClassActive:
@@ -239,25 +360,33 @@ func buildSnapshot(s *Server, r *http.Request, seq int64) (wire.Snapshot, error)
 		}
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
-	setWaiting(&snap, waitFacts{tasks: tasks, done: done, skips: pileUps(tasks, holds, open, snap.ProjectInfo, true),
-		questions: questions, started: started})
-	snap.Board, err = buildBoard(ctx, src, snap, done, unparsed, pileUps(tasks, holds, open, snap.ProjectInfo, false))
+	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
+		skips: pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, true), questions: f.questions, started: idx.started})
+	var err error
+	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
+		pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, false))
 	if err != nil {
-		return wire.Snapshot{}, err
+		return err
 	}
 	for i := range snap.ProjectInfo {
 		snap.ProjectInfo[i].SlotsNote = slotsNote(snap.ProjectInfo[i], snap.Tasks)
 	}
-	setStages(&snap)
-	snap.MergedToday = mergedToday(done, now)
-	if s.cfg.Fleet != nil {
-		hosts, err := s.cfg.Fleet.Hosts(ctx)
-		if err != nil {
-			return wire.Snapshot{}, fmt.Errorf("read hosts: %w", err)
-		}
-		snap.Hosts = s.hostLoad(hostsDTO(hosts), used, now)
+	setStages(snap)
+	snap.MergedToday = mergedToday(f.done, s.Clock().Now())
+	return nil
+}
+
+// hostSection lists the fleet's hosts with their load; a daemon without a fleet lists none.
+func (s *Server) hostSection(ctx context.Context, snap *wire.Snapshot, idx taskIndex) error {
+	if s.cfg.Fleet == nil {
+		return nil
 	}
-	return snap, nil
+	hosts, err := s.cfg.Fleet.Hosts(ctx)
+	if err != nil {
+		return fmt.Errorf("read hosts: %w", err)
+	}
+	snap.Hosts = s.hostLoad(hostsDTO(hosts), idx.used, s.Clock().Now())
+	return nil
 }
 
 // projectOrder lists the configured projects in order, then every other project in seen, sorted.
@@ -350,20 +479,21 @@ func eventDTO(ev model.Event) wire.Event {
 		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev), Actor: ev.Actor}
 }
 
-// workerDecisions reads every recorded worker decision; a daemon without the review has none.
-func workerDecisions(ctx context.Context, s *Server) ([]wire.Decision, error) {
+// workerDecisions reads the newest DecisionLimit worker decisions and every open one, with the count of all; a
+// daemon without the review has none.
+func workerDecisions(ctx context.Context, s *Server) ([]wire.Decision, int, error) {
 	out := []wire.Decision{}
 	if s.cfg.Decisions == nil {
-		return out, nil
+		return out, 0, nil
 	}
-	ds, err := s.cfg.Decisions.Decisions(ctx, false)
+	ds, total, err := s.cfg.Decisions.RecentDecisions(ctx, DecisionLimit)
 	if err != nil {
-		return nil, fmt.Errorf("read worker decisions: %w", err)
+		return nil, 0, fmt.Errorf("read worker decisions: %w", err)
 	}
 	for _, d := range ds {
 		out = append(out, decisionDTO(d))
 	}
-	return out, nil
+	return out, total, nil
 }
 
 // pendingTasks lists the merged, undeployed tasks of rec with the runs of each that are not over; the task may

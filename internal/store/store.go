@@ -88,6 +88,9 @@ func WithWriteHook(hook func(n int, op string) error) Option {
 	return func(c *openConfig) { c.writeHook = hook }
 }
 
+// Queries counts the read queries the store has run; a test reads it before and after a call to bound the call's queries.
+func (s *Store) Queries() int64 { return s.cache.queries.Load() }
+
 // WriteHooked reports whether opts set a write hook.
 func WriteHooked(opts ...Option) bool {
 	var cfg openConfig

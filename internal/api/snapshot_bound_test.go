@@ -130,64 +130,66 @@ func TestAC7SnapshotQueryCount(t *testing.T) {
 				if err := tx.SetTaskState(ctx, id, model.TaskRunning, ""); err != nil {
 					return err
 				}
-				return tx.CreateRun(ctx, model.Run{ID: model.RunID(string(id) + "-1"), TaskID: id, Number: 1, Slot: 1, State: model.RunWorking})
+				return tx.CreateRun(ctx, model.Run{ID: model.RunID(string(id) + "-1"), TaskID: id, Number: 1, Slot: i + 1, State: model.RunWorking})
 			})
 		}
 		before := e.st.Queries()
 		snapshot(t, e)
 		return e.st.Queries() - before
 	}
-	one, fifty := count(1), count(50)
-	if one == 0 || one != fifty {
-		t.Errorf("snapshot queries = %d for 1 open task, %d for 50; want the same non-zero number", one, fifty)
-	}
+	t.Run("AC-7_1_and_50_open_tasks_run_the_same_queries", func(t *testing.T) {
+		one, fifty := count(1), count(50)
+		if one == 0 || one != fifty {
+			t.Errorf("snapshot queries = %d for 1 open task, %d for 50; want the same non-zero number", one, fifty)
+		}
+	})
 }
 
-// failingSource fails the read named by fail with errSection.
-type failingSource struct {
+// sectionFailSource fails the read named by fail with errSection.
+type sectionFailSource struct {
 	Source
 	fail string
 }
 
-func (f failingSource) err(name string) error {
+func (f sectionFailSource) err(name string) error {
 	if f.fail == name {
 		return errors.New(errSection)
 	}
 	return nil
 }
 
-func (f failingSource) DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error) {
+func (f sectionFailSource) DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error) {
 	if err := f.err("DoneSince"); err != nil {
 		return nil, 0, err
 	}
 	return f.Source.DoneSince(ctx, since, limit)
 }
 
-func (f failingSource) RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error) {
+func (f sectionFailSource) RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error) {
 	if err := f.err("RunsOf"); err != nil {
 		return nil, err
 	}
 	return f.Source.RunsOf(ctx, ids)
 }
 
-func (f failingSource) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
+func (f sectionFailSource) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
 	if err := f.err("LatestVerdictsOf"); err != nil {
 		return nil, err
 	}
 	return f.Source.LatestVerdictsOf(ctx, ids)
 }
 
-func (f failingSource) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
+func (f sectionFailSource) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
 	if err := f.err("TokenTotals"); err != nil {
 		return nil, err
 	}
 	return f.Source.TokenTotals(ctx)
 }
 
-// failingDecisions fails the bounded decision read.
-type failingDecisions struct{ DecisionReview }
+// sectionFailDecisions fails the bounded decision read.
+type sectionFailDecisions struct{ DecisionReview }
 
-func (failingDecisions) RecentDecisions(context.Context, int) ([]model.Decision, int, error) {
+func (sectionFailDecisions) RecentDecisions(context.Context, int) ([]model.Decision, int, error) {
 	return nil, 0, errors.New(errSection)
 }
 
@@ -196,9 +198,9 @@ func TestAC8SnapshotFailsWhole(t *testing.T) {
 	for _, name := range []string{"DoneSince", "RunsOf", "LatestVerdictsOf", "TokenTotals", "RecentDecisions"} {
 		t.Run("AC-8_"+name, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) {
-				c.Source = failingSource{Source: c.Source, fail: name}
+				c.Source = sectionFailSource{Source: c.Source, fail: name}
 				if name == "RecentDecisions" {
-					c.Decisions = failingDecisions{}
+					c.Decisions = sectionFailDecisions{}
 				}
 			})
 			seedTasks(t, e, "t1")
@@ -215,41 +217,43 @@ func TestAC8SnapshotFailsWhole(t *testing.T) {
 
 // AC-9: the snapshot lists the newest DecisionLimit decisions and every open one, with the total count.
 func TestAC9SnapshotDecisionCap(t *testing.T) {
-	var svc *owner.Service
-	e := newEnvConfig(t, func(c *Config) {
-		svc = owner.New(c.Source.(*store.Store), &recordingDeliverer{}, nil)
-		c.Decisions = svc
-	})
-	total := DecisionLimit + 10
-	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t1", Shape: model.ShapePR}); err != nil {
-			return err
-		}
-		for i := range total {
-			id, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Project: projAlpha, Question: fmt.Sprintf("q%d", i),
-				Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 1, Why: "w"})
-			if err != nil {
+	t.Run("AC-9_newest_decisions_plus_every_open_one", func(t *testing.T) {
+		var svc *owner.Service
+		e := newEnvConfig(t, func(c *Config) {
+			svc = owner.New(c.Source.(*store.Store), &recordingDeliverer{}, nil)
+			c.Decisions = svc
+		})
+		total := DecisionLimit + 10
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t1", Shape: model.ShapePR}); err != nil {
 				return err
 			}
-			if i > 0 {
-				// the oldest stays open; the others are confirmed
-				if err := tx.ResolveDecision(ctx, id, model.DecisionConfirmed, "", ""); err != nil {
+			for i := range total {
+				id, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Project: projAlpha, Question: fmt.Sprintf("q%d", i),
+					Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 1, Why: "w"})
+				if err != nil {
 					return err
 				}
+				if i > 0 {
+					// the oldest stays open; the others are confirmed
+					if err := tx.ResolveDecision(ctx, id, model.DecisionConfirmed, "", ""); err != nil {
+						return err
+					}
+				}
 			}
+			return nil
+		})
+		snap := snapshot(t, e)
+		if snap.WorkerDecisionsTotal != total {
+			t.Errorf("worker_decisions_total = %d, want %d", snap.WorkerDecisionsTotal, total)
 		}
-		return nil
+		if len(snap.WorkerDecisions) != DecisionLimit+1 {
+			t.Errorf("worker_decisions = %d, want %d: the newest %d plus the one old open decision", len(snap.WorkerDecisions), DecisionLimit+1, DecisionLimit)
+		}
+		if len(snap.WorkerDecisions) == 0 || snap.WorkerDecisions[0].Question != "q0" || snap.WorkerDecisions[0].State != string(model.DecisionOpen) {
+			t.Errorf("first decision = %+v, want the open q0", snap.WorkerDecisions)
+		}
 	})
-	snap := snapshot(t, e)
-	if snap.WorkerDecisionsTotal != total {
-		t.Errorf("worker_decisions_total = %d, want %d", snap.WorkerDecisionsTotal, total)
-	}
-	if len(snap.WorkerDecisions) != DecisionLimit+1 {
-		t.Errorf("worker_decisions = %d, want %d: the newest %d plus the one old open decision", len(snap.WorkerDecisions), DecisionLimit+1, DecisionLimit)
-	}
-	if len(snap.WorkerDecisions) == 0 || snap.WorkerDecisions[0].Question != "q0" || snap.WorkerDecisions[0].State != string(model.DecisionOpen) {
-		t.Errorf("first decision = %+v, want the open q0", snap.WorkerDecisions)
-	}
 }
 
 // UI-R26: the snapshot carries no task text; the task read keeps it.
