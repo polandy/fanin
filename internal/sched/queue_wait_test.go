@@ -1,11 +1,13 @@
 package sched
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // twoProjectGating is gatingConfig(2) plus a second fanin project gamma with one slot.
@@ -83,6 +85,55 @@ func TestQueueWaiting(t *testing.T) {
 			if d := cmp.Diff(want, h.queueKinds(id)); d != "" {
 				t.Errorf("queue_waiting kinds of %s (-want +got):\n%s", id, d)
 			}
+		}
+	})
+	t.Run("SF-31_a_restart_records_no_wait_again", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		h.restart()
+		h.quiet()
+		h.quiet()
+		want := []string{string(model.WaitSlotsBusy)}
+		if d := cmp.Diff(want, h.queueKinds("a2")); d != "" {
+			t.Errorf("queue_waiting kinds after the restart (-want +got):\n%s", d)
+		}
+	})
+	t.Run("SF-31_a_kind_that_changes_and_returns_records_three", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		h.setHold(model.HoldStop, "")
+		h.quiet()
+		h.liftHolds()
+		h.quiet()
+		h.quiet()
+		want := []string{string(model.WaitSlotsBusy), string(model.WaitHold), string(model.WaitSlotsBusy)}
+		if d := cmp.Diff(want, h.queueKinds("a2")); d != "" {
+			t.Errorf("queue_waiting kinds (-want +got):\n%s", d)
+		}
+	})
+	t.Run("SF-31_a_task_that_leaves_the_queue_loses_its_stored_kind", func(t *testing.T) {
+		h := gatingConfig(2)(t)
+		h.start()
+		h.startOwner("a1")
+		h.addTask(ownerTask("a2"))
+		h.quiet()
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a2", model.TaskCanceled, "dropped")
+		})
+		h.quiet()
+		h.quiet()
+		kinds, err := h.st.QueueWaits(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(kinds) != 0 {
+			t.Errorf("stored wait kinds = %v, want none", kinds)
 		}
 	})
 }
