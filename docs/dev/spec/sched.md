@@ -831,7 +831,10 @@ Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of pr
 (OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
 Every `askOwner` site sets the flag: `askOwnerErr` derives it from `forge.Transient(err)`, every other site asks a
 non-retryable question, and the `task_state` into the wait carries the `retryable` attr that the stuck question
-copies. Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first
+assertion lines of the failed log and names a failed diagnosis run, capped at `model.FieldCap` characters with the
+assertion lines cut first, and a test failure inside the task's
+`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its

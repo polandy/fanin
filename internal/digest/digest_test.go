@@ -30,7 +30,7 @@ func TestParse(t *testing.T) {
 		wantJobs  []string
 	}{
 		{"go_test_names_the_package_and_skips_subtests", "gotest.log",
-			[]string{"github.com/polandy/fanin/internal/gate.TestGate", "github.com/polandy/fanin/internal/sched.TestSched"},
+			gotestTests,
 			[]string{testJob, "lint / golangci-lint"}},
 		{"pytest_summary_lines", "pytest.log",
 			[]string{"tests/test_api.py::test_login", "tests/test_api.py::TestX::test_y"}, []string{"e2e / pytest"}},

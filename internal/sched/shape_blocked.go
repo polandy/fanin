@@ -81,7 +81,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
 		})
 		return err

@@ -148,7 +148,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-21**
 - Given: a RED from CI whose failed run log fanind can read.
 - Then: fanind parses the log in Go into a digest of at most 4 KB: per failing step the job, the step, the failing
-  test identifiers (`go test`, pytest and Playwright output) and the last lines of the step's log. The fix nudge
+  test identifiers (`go test`, pytest, Playwright, phpunit and jest output), their assertion lines (GH-52) and the
+  last lines of the step's log. The fix nudge
   carries the digest instead of a raw log tail. Each failing test is also reported once per task to the
   suspect-test table (BR-2), so a test that fails in two unrelated tasks queues one fix task without a model. A log
   that cannot be read gives a digest that says so, with the cause; the nudge still goes out.
@@ -272,7 +273,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: no run starts on that head. When the failed checks are red on the base branch too, a ci hold opens on one fix
   task (an existing `fix red CI on <base>: <checks>` task, else a new one) and the task pauses until that fix merges.
   A check the base passes is the diff's own: one more fix round with the log digest, and a second repeat goes to the
-  owner. An unreadable base goes to the owner, never to a verdict. The decision is one `gate_verdict` event with
+  owner with the failing tests (GH-53). An unreadable base goes to the owner, never to a verdict. The decision is one `gate_verdict` event with
   `repeat` set and the failed checks in `red`; a new head is no repeat (GH-33 judges the same cause there).
 - Dedupe: queueing a `fix red CI on <base>: <checks>` task while an open task of the project fixes the same checks is
   refused with a pointer to that task.
@@ -284,7 +285,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: no fix nudge. The task gets exactly one run on the project's `model_rules.upgrade` model (the AW-39 diagnosis
   run) with the failure analysis in its handover, recorded as `worker_nudged` `diagnosis` and
   `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, pauses the task
-  with an owner question and one `breaker_opened` `paused: <checks>`; the question is never auto-answered. A red with
+  with an owner question and one `breaker_opened` `paused: <checks>`; the question is never auto-answered and carries
+  the failing tests (GH-53). A red with
   other failed checks takes the normal nudge path.
 - Source: owner addition 2026-12-06. Test: `internal/sched/breaker_test.go`. Mark: CHANGES.
 
@@ -431,3 +433,28 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   task whose latest verdict still cannot be parsed reads the gate again instead of stalling; the new verdict replaces it.
 - Source: owner task fanin-645 (2026-12-06). Test: `internal/model/verdict_test.go`, `internal/store/verdict_detail_test.go`,
   `internal/sched/gate_go_test.go`. Mark: CHANGES.
+
+**GH-52**
+- Given: a red CI run whose failed log comes from phpunit, jest or `go test`.
+- Then: the digest names each failing test (phpunit `Class::method`, jest `describe › test`, `go test`
+  `pkg.TestName`), the test files the log names, and the assertion lines that say why: the message and the
+  expected/actual diff of each failure (phpunit `-`/`+` lines and `Failed asserting …`, jest `Expected:`/`Received:`,
+  `go test` `file_test.go:N: …`). Summary lines, coverage noise and code frames are left out. The lines are bounded:
+  at most `digest.MaxAssertLines` (40) per step and `digest.AssertBlockLines` (10) per failure, each cut at
+  `digest.MaxLine`, and the whole digest stays within `digest.MaxBytes` (4 KB), the first failures first. A digest
+  without a step renders nothing.
+- Source: owner task fanin-690 (2026-12-07). Test: `internal/digest/assertions_test.go`. Mark: CHANGES (GH-21).
+
+**GH-53**
+- Given: a PR task whose CI stays red on the same cause after a fix round and a diagnosis run (GH-33), or on the same
+  head after a fix round (GH-32).
+- Then: the fix round, the diagnosis run's handover (section `Failed CI log`) and the run resumed from the owner
+  question carry the GH-52 digest of the failed log. The owner question names the first failing tests
+  (`failing: …`) and their first assertion lines (`assertion: …`). A diagnosis run whose first report is on the head
+  from before the diagnosis and states no blocker is named: `the diagnosis run failed: it reported without a push or
+  a stated blocker`. When every failed step names failing tests in test files inside the task's `allowed_paths` (a
+  task without a scope owns every test), the question recommends `resume`; otherwise (a timeout, a check without
+  test names, a file outside the scope, an unreadable log) it keeps today's recommendation, `cancel`. The question is
+  never auto-answered; no gate check is loosened and a red head is never merged.
+- Source: owner task fanin-690 (2026-12-07). Test: `internal/sched/breaker_failures_test.go`. Mark: CHANGES (GH-32,
+  GH-33).

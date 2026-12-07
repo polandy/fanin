@@ -154,11 +154,11 @@ func (t *Tx) SetTaskStateAt(ctx context.Context, id model.TaskID, rev int64, to 
 	if err != nil {
 		return err
 	}
-	return t.setTaskState(ctx, task, rev, to, detail, false)
+	return t.setTaskState(ctx, task, rev, to, detail, nil)
 }
 
 func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string,
-	retryable bool) error {
+	attrs model.Attrs) error {
 	id := task.ID
 	if task.Revision != rev {
 		return &StaleRevisionError{Task: id, Expected: rev, Actual: task.Revision}
@@ -177,10 +177,6 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	}
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
-	}
-	var attrs model.Attrs
-	if retryable {
-		attrs = model.Attrs{model.AttrRetryable: model.AttrTrue}
 	}
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail, From: task.State, To: to,

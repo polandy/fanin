@@ -48,6 +48,9 @@ type Handover struct {
 	Review string
 	// FailedStep is the verify step that failed last, unless a later verify passed.
 	FailedStep string
+	// Failures is the digest of the PR's failed CI log: failing tests and their assertion lines; "" leaves the
+	// section out.
+	Failures string
 }
 
 // Markdown renders the handover in the fixed format of docs/dev/spec/handover.md.
@@ -71,6 +74,9 @@ func (h Handover) Markdown() string {
 	review := NoReview
 	if r := strings.TrimRight(h.Review, "\n"); strings.TrimSpace(r) != "" {
 		review = strings.TrimSuffix(block(r), "\n")
+	}
+	if f := strings.TrimRight(h.Failures, "\n"); strings.TrimSpace(f) != "" {
+		fmt.Fprintf(&b, "### Failed CI log\n\n%s\n", block(f))
 	}
 	fmt.Fprintf(&b, "### Review findings\n\n%s\n\n", review)
 	fmt.Fprintf(&b, "### Last failing step\n\n%s\n\n", or(h.FailedStep, NoFailedStep))

@@ -143,23 +143,6 @@ func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run mode
 	return s.askOwnerRetry(ctx, p, run, false, build)
 }
 
-// askOwnerRetry is askOwnerWith whose question says whether a retry can help (OA-25).
-func (s *Scheduler) askOwnerRetry(ctx context.Context, p config.Project, run model.Run, retryable bool,
-	build detailTx) error {
-	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, retryable, build)
-	if err != nil {
-		return err
-	}
-	if s.d.Owner != nil {
-		return nil
-	}
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail, Priority: notify.PriorityHigh,
-		Key: notify.TaskKey(run.TaskID), State: notify.StateNeedsOwner}
-	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
-	return nil
-}
-
 // note sends n and records notified or notify_failed.
 func (s *Scheduler) note(ctx context.Context, log *slog.Logger, run model.Run, n notify.Note) {
 	ev := model.Event{Type: model.EventNotified, Project: n.Project, TaskID: n.TaskID, RunID: run.ID, Detail: n.Text}
