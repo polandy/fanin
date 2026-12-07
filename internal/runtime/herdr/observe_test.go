@@ -299,7 +299,7 @@ func TestObserveResume(t *testing.T) {
 	})
 
 	t.Run("AW-8_submitted_nudge_starts_work_without_answered_in_pane", func(t *testing.T) {
-		o := observe(t, herdr.StatusIdle, screen(reply, unsentText, footer), func(p *paneFake) {
+		o := observe(t, herdr.StatusIdle, screen(reply, pasted, footer), func(p *paneFake) {
 			p.onEnter = func(p *paneFake) { p.status, p.text = herdr.StatusWorking, workingPane(1, 0) }
 		})
 		o.tick(1)
