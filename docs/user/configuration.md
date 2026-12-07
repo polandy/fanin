@@ -528,7 +528,29 @@ Anything that can connect from those addresses acts as the owner, so:
 
 - list only the proxy's own address; `0.0.0.0/0` and `::/0` are refused;
 - make the proxy set or overwrite `user_header` on every request and drop a client's own copy of it;
-- keep `listen` unreachable for other hosts on that address.
+- keep `listen` unreachable for other hosts on that address;
+- on a shared proxy host, also set a shared secret (below).
+
+### Proxy secret
+
+Other processes on the proxy host can connect from the same address. A shared secret narrows trust to the proxy
+itself:
+
+```yaml
+trusted_proxy:
+  cidrs: [192.0.2.10/32]
+  user_header: Remote-User
+  secret_header: X-Proxy-Secret   # a fixed header only the proxy adds
+  secret_env: FANIN_PROXY_SECRET  # the variable that holds the secret
+```
+
+Both keys go together. Export a long random value in `FANIN_PROXY_SECRET` (the same file as the owner token, see
+[Install](install.md#secrets)); `fanind` refuses to start when the variable is empty. Then make the proxy add
+`X-Proxy-Secret: <that value>` to every request it forwards, for example with a request-header middleware or a
+`proxy_set_header` / `header_up` directive, and drop a client's own copy of that header. A command without a token is
+accepted only when the address, the user header and the secret all match (constant-time compare); a missing or wrong
+secret is a 401 and a log line naming the header, never the value. The owner token, worker and webhook calls are
+unchanged.
 
 Without the block, commands need the token or an [OIDC sign-in](#web-sign-in-oidc).
 

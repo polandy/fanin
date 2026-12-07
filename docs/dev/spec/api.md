@@ -64,7 +64,10 @@ authenticates the user stand in for the owner token on owner routes. A command w
 accepted when both hold:
 
 - the TCP peer (`RemoteAddr`) lies in one of the prefixes; `X-Forwarded-For` and `X-Real-IP` are never read;
-- the configured user header is non-empty after trimming.
+- the configured user header is non-empty after trimming;
+- with `SecretHeader`/`Secret` set (`trusted_proxy.secret_header` + `secret_env`), that header equals the secret
+  (`crypto/subtle.ConstantTimeCompare`). A missing or wrong secret is a 401, logged as `api: trusted proxy secret
+  refused` with the header name and `missing`/`wrong`, never the value (PA-6). `New` refuses one of the two alone.
 
 The rest stays: a wrong bearer token is a 401 even with the header, a browser call whose `Sec-Fetch-Site` is present
 and not `same-origin` is a 403 `forbidden` (no other site can ride the proxy's login), and webhook headers are a 403.
