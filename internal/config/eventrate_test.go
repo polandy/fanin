@@ -23,7 +23,7 @@ func TestEventRateConfig(t *testing.T) {
 		"zero_max":     "event_rate:\n  max_per_type: 0\n",
 		"negative_max": "event_rate:\n  max_per_type: -5\n",
 		"bad_window":   "event_rate:\n  window: soon\n",
-		"unknown_key":  "event_rate:\n  per_second: 3\n",
+		"other_key":    "event_rate:\n  per_second: 3\n",
 	} {
 		t.Run("OB-25_rejects_"+name, func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yml})))

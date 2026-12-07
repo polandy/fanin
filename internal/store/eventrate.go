@@ -59,19 +59,15 @@ func (s *Store) EventRates(ctx context.Context, since time.Time) ([]EventRate, e
 	if err != nil {
 		return nil, fmt.Errorf("store: count events since %s: %w", since.Format(time.RFC3339), err)
 	}
-	defer rows.Close()
-	var out []EventRate
-	for rows.Next() {
+	out, err := scanAll(rows, func(sc scanner) (EventRate, error) {
 		var r EventRate
 		var typ string
-		if err := rows.Scan(&typ, &r.Count); err != nil {
-			return nil, fmt.Errorf("store: scan event counts: %w", err)
-		}
+		err := sc.Scan(&typ, &r.Count)
 		r.Type = model.EventType(typ)
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read event counts: %w", err)
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: count events since %s: %w", since.Format(time.RFC3339), err)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {
