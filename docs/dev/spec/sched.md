@@ -142,6 +142,9 @@ comes first: it keeps even the tasks the limits let through.
   - A failed pick spawns with an empty hint, so the worker chooses its own task (PK-4).
 - The model follows `config.WorkerModel`: the owner's model, then the project's, then the picked one, then the
   kind's default. A kind without models gets none (PK-5).
+- A pause with an expiry (`resume_at`) ends in the `pauses` loop phase: once the clock reaches it the scheduler
+  runs `AutoResume` (`project_resumed`, detail `auto`) and un-stops the project; the next wake is armed for the
+  earliest `resume_at`. A manual resume deletes the row and so the expiry; a restart reads it from the store (FP-13..FP-15).
 - A pending pause is consumed before the picker and again in the spawn transaction. The project then starts no
   worker until `project_resumed`. The stop is stored: the consumed flag keeps its `project_pauses` row with
   `consumed_at`, and `Run` restores every such project as stopped on start, so a daemon restart spawns no worker
