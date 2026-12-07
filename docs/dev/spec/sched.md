@@ -356,10 +356,13 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
 
-### Blocked reasons (BR-1 to BR-5)
+### Blocked reasons (BR-1 to BR-8)
 
 `fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:
 
+- Predecessor not on main (BR-8): a blocked result whose text holds `predecessor not on main`, while the task's text
+  or the report names a still open task of the project (`model.NamedPredecessors`), asks no question: the run ends
+  canceled and the task is queued again with an `after` edge on it (`task_resumed`: `parked after <id>: <text>`).
 - `needs_decision`, `needs_secret` (and a stored result without a reason): the task moves to `needs_owner` with
   `blocked <agent>: <text>` and the owner gets the stuck question, or a note without an owner channel
   (`Deps.Notify`; `notified` or `notify_failed` is recorded). The pane stays open. These are the only classes
