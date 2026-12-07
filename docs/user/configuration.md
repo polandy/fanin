@@ -288,8 +288,7 @@ explore:
 `launch` and `cleanup` take a list of arguments or one string, split on whitespace (no shell). The load fails, naming
 the key, the value and the fix, for an unknown key, an unknown `tool`, a missing `tool`, `launch` or `cleanup`, a
 `schedule` that is not a daily time, a bad duration, a `time_limit` above `max_time_limit`, a `specs` path that is
-absolute or leaves the checkout, and a `deny_urls` entry that is no regexp. See the
-[explore spec](../dev/spec/explore.md).
+absolute or leaves the checkout, and a `deny_urls` entry that is no regexp.
 
 ## Quality
 
