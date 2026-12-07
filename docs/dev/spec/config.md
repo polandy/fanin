@@ -66,6 +66,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `prices` | list of `{model, from, input, cache_write, cache_read, output}` | none | dated USD per million tokens; `from` is a UTC day (`YYYY-MM-DD`), each model once per day, all four kinds ≥ 0; the row's USD-eq uses the latest entry not after its booking day; an unpriced model has no USD-eq, see [observability](observability.md#model-names-dated-prices-and-backfill-scenarios-ob-12-to-ob-14) |
 | `trusted_proxy.cidrs` | list of CIDRs, ≥ 1 | none | addresses of a reverse proxy that authenticates the user; a prefix of length 0 is refused (`proxy-cidr`), see [api](api.md#trusted-proxy-scenarios-pa-1pa-5) |
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
+| `trusted_proxy.secret_header` | header name | none | set together with `secret_env`; a fixed header the proxy adds with a shared secret (PA-6) |
+| `trusted_proxy.secret_env` | env var name | none | set together with `secret_header`; the variable holding the secret, empty at start is a `fanind` error |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
