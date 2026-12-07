@@ -16,7 +16,7 @@ import (
 const minSubjectWord = 4
 
 // genericWords are subject words too common to show that a reason is about the task.
-var genericWords = []string{"follow", "task", "item", "done", "with", "from", "that", "this", "when", "into", "have",
+var genericWords = []string{"follow", "task", "item", "with", "from", "that", "this", "when", "into", "have",
 	"does", "must", "only"}
 
 // subjectOf is what a nothing reason of run should be about: an owner task's title, else the picked hint.
