@@ -30,6 +30,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
+| `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the
 snapshot; bind `listen` to a trusted interface. A scrape token follows once UI-R06 lands.
@@ -168,6 +169,11 @@ notice (high priority, key `event-rate/<type>`) naming the type, the count and t
 one `event_rate_exceeded` event (no project, detail the same text). The type is noticed again only after its count
 fell back to the threshold or below. An unreadable count is an error in the log, never a verdict. `fanin doctor`
 shows the same per-type counts for the last hour next to the database size.
+
+The alarm only reports; the store's event write budget cuts the writer off (see
+[store](store.md#event-write-budget-scenarios-sq-22-to-sq-25)). Each `event_suppressed` raises the same owner notice
+from the scheduler, high priority with the key `event-rate/<suppressed type>` and the same dedup state, so a burst
+the watcher already reported is not reported twice.
 
 ## Telemetry and liveness (scenarios OB-15 to OB-17)
 

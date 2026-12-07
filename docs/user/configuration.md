@@ -81,6 +81,10 @@ notice through the notify channel naming the type, the count and the top project
 `event_rate_exceeded` event. The notice comes again only after the type fell back to the limit. A normal day stays
 far below the default. Restart `fanind` after a change. `fanin doctor` lists the events of the last hour per type and
 the database size.
+Besides this alarm, the store cuts the writer off by itself, with no key to set: past 120 events of one observation
+type (such as `progress` or `queue_waiting`) for one task within a minute, it drops the rest, records one
+`event_suppressed` per type, task and minute, and sends the same notice. Events that carry state, such as
+`task_state`, `merged` or a hold, are never dropped.
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
