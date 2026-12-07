@@ -1,0 +1,78 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+)
+
+// The wrappers keep every optional forge interface the gate asserts on its reader.
+var (
+	_ forge.Patches    = (*ciTap)(nil)
+	_ forge.FileReader = (*ciTap)(nil)
+	_ forge.BaseSync   = (*ciTap)(nil)
+	_ forge.AddedFiles = (*ciTap)(nil)
+	_ forge.Patches    = (*headReader)(nil)
+	_ forge.FileReader = (*headReader)(nil)
+	_ forge.BaseSync   = (*headReader)(nil)
+	_ forge.AddedFiles = (*headReader)(nil)
+)
+
+// baseAhead reads what base has beyond head through r; a forge that cannot compare is an error wrapping gate.ErrUnreadable.
+func baseAhead(ctx context.Context, r gate.Reader, repo, base, head string) (forge.BaseDiff, error) {
+	bs, ok := r.(forge.BaseSync)
+	if !ok {
+		return forge.BaseDiff{}, fmt.Errorf("%w: the forge of %s cannot compare a head with its base", gate.ErrUnreadable, repo)
+	}
+	return bs.BaseAhead(ctx, repo, base, head)
+}
+
+// updateBranch merges the base into the PR branch through r; a forge that cannot is an error wrapping gate.ErrUnreadable.
+func updateBranch(ctx context.Context, r gate.Reader, repo string, n int, head string) error {
+	bs, ok := r.(forge.BaseSync)
+	if !ok {
+		return fmt.Errorf("%w: the forge of %s cannot update a branch", gate.ErrUnreadable, repo)
+	}
+	return bs.UpdateBranch(ctx, repo, n, head)
+}
+
+// addedFiles lists the paths the PR adds through r; a forge that cannot is an error wrapping gate.ErrUnreadable.
+func addedFiles(ctx context.Context, r gate.Reader, repo string, n int) ([]string, error) {
+	af, ok := r.(forge.AddedFiles)
+	if !ok {
+		return nil, fmt.Errorf("%w: the forge of %s cannot list the files a PR adds", gate.ErrUnreadable, repo)
+	}
+	return af.AddedFiles(ctx, repo, n)
+}
+
+// BaseAhead forwards the base compare, so the series guard still sees a forge that offers it.
+func (c *ciTap) BaseAhead(ctx context.Context, repo, base, head string) (forge.BaseDiff, error) {
+	return baseAhead(ctx, c.Reader, repo, base, head)
+}
+
+// UpdateBranch forwards the branch update that goes with the base compare.
+func (c *ciTap) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+	return updateBranch(ctx, c.Reader, repo, n, head)
+}
+
+// AddedFiles forwards the added-path read of the series guard.
+func (c *ciTap) AddedFiles(ctx context.Context, repo string, n int) ([]string, error) {
+	return addedFiles(ctx, c.Reader, repo, n)
+}
+
+// BaseAhead forwards the base compare, so the series guard still sees a forge that offers it.
+func (h *headReader) BaseAhead(ctx context.Context, repo, base, head string) (forge.BaseDiff, error) {
+	return baseAhead(ctx, h.Reader, repo, base, head)
+}
+
+// UpdateBranch forwards the branch update that goes with the base compare.
+func (h *headReader) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+	return updateBranch(ctx, h.Reader, repo, n, head)
+}
+
+// AddedFiles forwards the added-path read of the series guard.
+func (h *headReader) AddedFiles(ctx context.Context, repo string, n int) ([]string, error) {
+	return addedFiles(ctx, h.Reader, repo, n)
+}

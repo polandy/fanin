@@ -14,7 +14,8 @@ func seriesGuard(ctx context.Context, r Reader, t Target, res Result, head strin
 	bs, ok := r.(forge.BaseSync)
 	af, ok2 := r.(forge.AddedFiles)
 	if !ok || !ok2 {
-		return Result{}, fmt.Errorf("%w: forge %s of %s cannot compare a head with %s; clear its series",
+		return Result{}, fmt.Errorf("%w: forge %s of %s cannot compare a head with %s; "+
+			"its reader must implement forge.BaseSync and forge.AddedFiles (a wrapper must forward them)",
 			ErrUnreadable, t.Kind, t.Repo, t.Base)
 	}
 	diff, err := bs.BaseAhead(ctx, t.Repo, t.Base, head)
