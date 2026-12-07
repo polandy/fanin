@@ -65,6 +65,8 @@ type Job struct {
 	Files []string
 	// Excerpt is the last lines of the step's log; the panic line and the running tests for a timeout.
 	Excerpt string
+	// FirstError is the first error line of the step's log, normalised by NormaliseError; empty when none reads as one.
+	FirstError string
 }
 
 // Label is "job / step", the job alone, or empty for a log without job columns.
@@ -209,6 +211,7 @@ func (g *group) timeoutLine(msg string) bool {
 
 func (g *group) finish() Job {
 	lines := g.lines
+	g.job.FirstError = firstError(lines)
 	if g.job.Kind == KindTimeout {
 		for _, h := range g.hung {
 			g.job.Hung = append(g.job.Hung, h)

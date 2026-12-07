@@ -482,10 +482,13 @@ handover asks for the root cause first. It needs an upgrade model that differs f
 worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
 task's one use; later runs take the task's stored model again.
 
-Red-cause breaker (GH-33): a CI red whose sorted failed checks equal those of the task's previous red CI verdict is
-not nudged. The first repeat starts the diagnosis run above with the failure in its handover and records
+Red-cause breaker (GH-33): a CI red whose red cause equals that of the task's previous red CI verdict is
+not nudged. The cause key lists the sorted failed checks, each with its failing step and normalised first error line
+read from the failed CI log (`digest.Job.FirstError`); the gate verdict stores it in `cause`, and a check or a
+verdict without it keeps the plain check name. The first repeat starts the diagnosis run above with the failure in its handover and records
 `breaker_opened` (`diagnosis: <checks>`); a further repeat, or a repeat the diagnosis run cannot start for, records
-`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered. Other failed checks nudge as usual.
+`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
+cause nudges as usual.
 
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
