@@ -138,8 +138,7 @@ const (
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope,
-	NudgeKindVerify}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify}
 
 // StallReason says why a run moved to stalled.
 type StallReason string

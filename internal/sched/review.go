@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -282,67 +281,6 @@ func (s *Scheduler) armRegate(ctx context.Context, p config.Project, id model.Ta
 	if err != nil {
 		return fmt.Errorf("sched: arm the re-gate of %s after its review: %w", id, err)
 	}
-	return nil
-}
-
-// catchUpThenReview merges the base into the branch when it is behind, in the background, before the review: a
-// merge is a new head whose CI must finish first, so the review waits for it and reviews the merged head once
-// (SCENARIOS OC-21). Without Hygiene the review starts at once.
-func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string) error {
-	return s.catchUpThen(ctx, p, run, task, pr, head, model.LeaseReview, s.review)
-}
-
-// catchUpThen is catchUpThenReview for any background run: start runs once the branch is current, unless a lease of
-// kind is held.
-func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string, kind model.LeaseKind, start func(context.Context, config.Project, model.Run, int, string) error) error {
-	if s.d.Hygiene == nil || s.d.Gates == nil {
-		return start(ctx, p, run, pr, head)
-	}
-	if s.catchingUp[run.TaskID] {
-		return nil
-	}
-	if running, err := s.hasLease(ctx, run.TaskID, kind); err != nil || running {
-		return err
-	}
-	ref := "#" + strconv.Itoa(pr)
-	r, target, err := s.d.Gates.For(ctx, p, pr)
-	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
-	}
-	s.catchingUp[run.TaskID] = true
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
-		cur, err := r.PR(ctx, target.Repo, target.Number)
-		var rep hygiene.Report
-		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
-		}
-		s.post(ctx, func(ctx context.Context) {
-			delete(s.catchingUp, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
-				return
-			}
-			switch {
-			case err != nil:
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
-			case rep.Merged:
-				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
-			case rep.Conflict:
-				log.InfoContext(ctx, ReviewCatchUpConflict, "pr", pr, "head", head)
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.WatchInterval))
-			case cur.HeadSHA != head:
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
-			default:
-				err = start(ctx, p, run, pr, head)
-			}
-			if err != nil {
-				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
-			}
-		})
-	})
 	return nil
 }
 

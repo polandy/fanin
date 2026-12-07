@@ -30,3 +30,11 @@ func (s *Scheduler) goVerify(ctx context.Context, j mergeJob, res gate.Result) e
 	}
 	return s.catchUpThen(ctx, j.p, j.run, task, j.pr, res.Head, model.LeaseVerify, s.verify)
 }
+
+// goBackground starts the verify of a head that needs one, else its review, for a go's re-gate.
+func (s *Scheduler) goBackground(ctx context.Context, j mergeJob, res gate.Result) error {
+	if s.verifiable(j.run.TaskID, res) {
+		return s.goVerify(ctx, j, res)
+	}
+	return s.goReview(ctx, j, res)
+}
