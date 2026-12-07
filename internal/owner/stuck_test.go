@@ -761,3 +761,59 @@ func TestAnswerStuckNote(t *testing.T) {
 		}
 	})
 }
+
+// recommendedOf asks t1's stuck question and returns the label of its recommended option.
+func (e *env) recommendedOf(t *testing.T) string {
+	t.Helper()
+	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
+	}
+	qs := e.openOf(t, taskID)
+	if len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
+		t.Fatalf("open questions = %+v, want one stuck question", qs)
+	}
+	return qs[0].Options[qs[0].Recommended].Label
+}
+
+// see SCENARIOS OA-54
+func TestStuckRecommendation(t *testing.T) {
+	const parked = "parked on the arbiter's ruling: B1"
+	t.Run("OA-54_a_task_nothing_waits_on_and_no_retry_helps_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, parked, model.TaskPaused)
+		if got := e.recommendedOf(t); got != StuckCancel {
+			t.Errorf("recommended = %q, want %q", got, StuckCancel)
+		}
+	})
+	t.Run("OA-54_a_task_open_tasks_wait_on_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.dependent(t)
+		e.to(t, parked, model.TaskPaused)
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+	t.Run("OA-54_right_after_the_owner_accepted_a_blocker_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, parked, model.TaskPaused)
+		var id string
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			var err error
+			id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID,
+				Kind: model.QuestionBlocker, AllowText: true, Question: "alpha: the review of PR #42 needs your decision",
+				Options: []model.Option{{Label: model.BlockerFix}, {Label: model.BlockerAccept}}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: id}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+}

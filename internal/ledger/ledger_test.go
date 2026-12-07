@@ -152,3 +152,22 @@ func TestApplyLateFindings(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-50
+func TestApplyOwnerAccepted(t *testing.T) {
+	t.Run("OC-50_a_blocker_the_owner_accepted_stays_accepted_when_a_review_reports_it_open", func(t *testing.T) {
+		prev := []model.Blocker{blk("B1", model.BlockerMustFix, model.BlockerAccepted), open("B2")}
+		out := ledger.Apply(prev, model.BlockerProgress{Rounds: 1}, []model.Blocker{open("B1"), done("B2")})
+		want := []model.BlockerStatus{model.BlockerAccepted, model.BlockerDone}
+		var got []model.BlockerStatus
+		for _, b := range out.Ledger {
+			got = append(got, b.Status)
+		}
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("statuses (-want +got):\n%s", d)
+		}
+		if out.Escalate != ledger.EscalationNone || out.Counted {
+			t.Errorf("outcome = %+v, want no escalation and no counted round", out)
+		}
+	})
+}
