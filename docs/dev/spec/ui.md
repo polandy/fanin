@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/api/web` (static files) and `internal/api/web_routes.go` (embed and routes).
 Direction: [concept](../concept.md), owner UI. Data: [api](api.md). Scenarios: UI-12 to UI-16, UI-R07 and UI-R15 (pipeline, confirmation, waiting reasons), ST-2 (board), UI-7 and UI-8 (board stages and failed list), ST-3 and UI-9 (hosts), UI-1 and UI-2 (render check).
-Planned: the start splash ([web-splash](web-splash.md)); the terminal client is [tui](tui.md).
+The start splash is [web-splash](web-splash.md) (UI-R25); the terminal client is [tui](tui.md).
 
 ## Delivery
 
@@ -334,6 +334,8 @@ by searching the source.
 `scripts/render/stats.test.js` (UI-R20): the nav, the route and title, range and project in the URL, the headline, throughput and flow, loading, empty and error states, the phone Today section at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/stats-drill.test.js` (UI-R21): the five cards and their breakdowns, the health lines, every number a drill link, the drawer (rows, sum, focus, Escape, close), host and empty, loading and error states, an unknown measure, the drill page at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/hosts.test.js` (UI-23): two hosts, an unreachable one, capacity 0, no workers, no hosts (tab hidden, empty state).
+`scripts/render/splash-controller.test.js` (UI-R25, `make ui-unit`): the splash state machine with a manual clock.
+`scripts/render/splash.test.js` (UI-R25): the end frame in light, dark and on the phone read pixel by pixel, reduced motion, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).
