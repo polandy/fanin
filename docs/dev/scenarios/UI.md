@@ -330,6 +330,19 @@
   `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
 
 **UI-R19**
+- The open worker decisions are counted where the owner looks. `openDecisions(snap)` (the worker decisions in state
+  `open`) feeds the desktop nav link, the phone Decisions tab and the heading of `#decisions`. With a count above zero
+  the nav link reads "Decisions" and a `.badge` (`aria-hidden`) with the count, and carries `aria-label="Decisions, N
+  open"`; at zero there is no badge element and no aria-label. A live snapshot changes the badge in place: the nav node
+  and its focus stay. On a phone (1099 px and below) the tab bar is Now, Projects, Decisions, Hosts (only with host
+  data), never more than 5 tabs; the Decisions tab (`#decisions`) has the same badge, and `#projects` holds no
+  decision cards. Every tab is at least 44 px high and 64 px wide at 390 px with four tabs, its label one line of at
+  least 12 px, and the tab bar does not overflow. The badge text has at least 4.5:1 contrast in the light and the dark
+  scheme.
+- Source: the owner's task fanin-522 of 2026-12-06. Test: `scripts/render/decisions.test.js` (1440x900, 390x844 and
+  820x1180, contrast computed in both schemes), `scripts/render/phone.test.js`. Mark: CHANGES (new).
+
+**UI-R19**
 - The desktop pipeline (from 1100 px) has an insight strip between the header and the canvas: `<section class="insight"
   aria-label="Summary">`, one row 44 px high, gap 8 px, outside the canvas so it neither scrolls sideways nor zooms.
   Its buttons, in this order: "<n> need you" (owner tone, opens the review like the header button), "<n> being fixed"
@@ -533,3 +546,15 @@
   1440x900, 1024x768 and 390x844.
 - Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
   `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
+
+**UI-R23**
+- The web UI has a "New task" form (`#new`; the link "New task" in the header, behind "⋯" on the phone) that queues a task
+  through `POST /api/v1/tasks` without the CLI: project (the snapshot's projects), shape (`pr` sends `task`, `analyze`,
+  `plan`), the task text, priority (`normal` or `high`) and optional after-ids (a field with the snapshot's task ids as
+  suggestions; Enter or a comma makes a chip). The page holds no token (UI-R06): the request carries the session cookie,
+  which the queue route takes as the owner. A success shows "Task <id> queued" and opens `#task/<id>`. A refusal stays
+  on the form with every input kept and shows the API's message at the field it names: an unknown project at the
+  project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
+  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
+- Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
+  Mark: CHANGES (new).

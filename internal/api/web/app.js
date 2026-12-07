@@ -12,6 +12,7 @@ import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
+import { renderNewTask } from './newtask.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -23,7 +24,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs', 'new'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
@@ -39,11 +40,11 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
 const APP_TITLE = 'fanin';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
-  answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
+  tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
   pause: 'Project paused', lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
 };
 
@@ -102,7 +103,7 @@ function notice(msg) {
 let doneTimer = 0;
 
 // confirmed says briefly that an action went through.
-function confirmed(msg) {
+export function confirmed(msg) {
   const n = document.getElementById('done');
   n.textContent = msg;
   n.hidden = false;
@@ -229,10 +230,12 @@ export async function readError(resp) {
   return { code, msg };
 }
 
-// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
-export async function post(path, body, errorKey) {
-  const fail = (msg, retryable) => {
-    if (errorKey) {
+// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
+// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar.
+export async function post(path, body, errorKey, hooks = {}) {
+  const fail = (msg, retryable, status = 0, code = '') => {
+    if (hooks.onFail) hooks.onFail({ status, code, msg });
+    else if (errorKey) {
       answerErrors.set(errorKey, { msg, retry: retryable ? () => post(path, body, errorKey) : null });
       render();
     } else notice(msg);
@@ -249,8 +252,10 @@ export async function post(path, body, errorKey) {
   if (resp.ok) {
     notice('');
     answerErrors.delete(errorKey);
+    const data = hooks.onOk ? await resp.json().catch(() => null) : null;
     confirmed(DONE_TEXT[path.split('/').pop()] || 'Done');
     await refresh();
+    if (hooks.onOk) hooks.onOk(data);
     return true;
   }
   if (resp.status === 401) {
@@ -258,7 +263,7 @@ export async function post(path, body, errorKey) {
     if (signIn({ path, body: body || {}, errorKey })) return false;
   }
   const { code, msg } = await readError(resp);
-  fail(errorKey ? msg : 'Not done: ' + msg, resp.status >= 500);
+  fail(errorKey || hooks.onFail ? msg : 'Not done: ' + msg, resp.status >= 500, resp.status, code);
   if (code === 'stale') await refresh();
   return false;
 }
@@ -526,10 +531,13 @@ export function render() {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  const newLink = document.getElementById('new-link');
+  if (r.view === 'new') newLink.setAttribute('aria-current', 'page'); else newLink.removeAttribute('aria-current');
   main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
+  renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);
@@ -541,7 +549,8 @@ export function render() {
 }
 
 // DECISION_STATE_COLOR keys each decision state to its pill colour.
-const DECISION_STATE_COLOR = { open: 'owner', confirmed: 'done', overturned: 'paused' };
+const DECISION_OPEN = 'open';
+const DECISION_STATE_COLOR = { [DECISION_OPEN]: 'owner', confirmed: 'done', overturned: 'paused' };
 
 const statePill = (word, color) => el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, word);
 
@@ -574,13 +583,34 @@ function decisionCard(d) {
     el('p', { class: 'dwhy' }, 'Why: ' + d.why),
     d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
     d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null,
-    d.state === 'open' ? decisionReview(d) : null);
+    d.state === DECISION_OPEN ? decisionReview(d) : null);
 }
 
-// renderProjects is the pipeline; on a phone the worker decisions follow the project cards.
+// renderProjects is the pipeline; the worker decisions have their own view.
 function renderProjects() {
   const out = renderPipeline();
-  return pipePhone() && (snap.worker_decisions || []).length ? [...out, ...renderDecisions()] : out;
+  return out;
+}
+
+// openDecisions is the number of worker decisions waiting for the owner; the nav, the tab bar and the heading all use it.
+export function openDecisions(s) {
+  return (s.worker_decisions || []).filter((d) => d.state === DECISION_OPEN).length;
+}
+
+// renderDecisionCount puts the open count into the nav link and the tab in place: no badge and no aria-label at zero.
+function renderDecisionCount() {
+  const n = openDecisions(snap);
+  for (const id of ['nav-decisions', 'tab-decisions']) {
+    const a = document.getElementById(id);
+    const badge = a.querySelector('.badge');
+    if (n === 0) {
+      badge?.remove();
+      a.removeAttribute('aria-label');
+      continue;
+    }
+    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').after(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
+    a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
+  }
 }
 
 // reviewedOpen keeps the Reviewed fold as the owner left it across live re-renders.
@@ -589,13 +619,13 @@ let reviewedOpen = false;
 // renderDecisions lists the open decisions of every project, important then oldest first, and the reviewed ones folded, newest first.
 function renderDecisions() {
   const ds = snap.worker_decisions || [];
-  const opened = ds.filter((d) => d.state === 'open')
+  const opened = ds.filter((d) => d.state === DECISION_OPEN)
     .sort((a, b) => (b.important === true) - (a.important === true) || Date.parse(a.decided_at) - Date.parse(b.decided_at));
   const resolved = (d) => Date.parse(d.resolved_at || d.decided_at);
-  const reviewed = ds.filter((d) => d.state !== 'open').sort((a, b) => resolved(b) - resolved(a));
+  const reviewed = ds.filter((d) => d.state !== DECISION_OPEN).sort((a, b) => resolved(b) - resolved(a));
   const out = [
-    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(opened.length))),
-    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + opened.length + ')'),
+    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
+    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
       opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
