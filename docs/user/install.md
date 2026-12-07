@@ -153,7 +153,18 @@ fanind posts it on every PR head it gates, success for a task without a scope. A
 `fanin`, installs `fanin` and `fanind` (each renamed into place from a temp file; the previous ones stay as
 `fanin.prev` and `fanind.prev`), restarts the unit and waits until `GET /api/v1/health` reports the new version. If
 it does not within the timeout, the script puts the previous binaries back, restarts again and exits 1. A failed
-build or an invalid config installs nothing. The daemon need not be idle: a restart changes no task.
+build or an invalid config installs nothing. Two more checks follow a healthy restart, and a failure of either rolls
+back the same way, exits 1 and names the check:
+
+- **PATH check:** the new `fanin doctor` must not fail a `daemon-path` row, that is every tool fanind runs must
+  resolve on the PATH of the unit.
+- **Worker adoption check:** every run that was `starting`, `working`, `stalled` or `reported` before the restart
+  (read from `GET /api/v1/snapshot`) must be live again within the health timeout. A failed or missing run fails
+  the check. With no live run before the restart it prints that it was skipped.
+
+The rollback waits until health reports the previous version. If it does not, the script exits with a message that
+names the unit and tells you to fix it by hand. A good upgrade keeps `fanin.prev` and `fanind.prev` as the rollback
+of the next one. The daemon need not be idle: a restart changes no task.
 
 ```sh
 scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:7420 \
@@ -224,7 +235,7 @@ commit stamped (not built by `make build`) logs `self-deploy is off` and trigger
 
 Before the swap `upgrade.sh` builds the commit, validates the config, runs the new `fanin doctor` and, when
 `FANIN_SMOKE` names one executable (a script, no arguments), that spawn smoke check (it gets the new build in
-`FANIN_NEW_BIN_DIR`); any failure installs and restarts nothing. After the restart a missing health version restores
+`FANIN_NEW_BIN_DIR`); any failure installs and restarts nothing. After the restart a missing health version, a failed PATH check or a live run that is not adopted restores
 the previous binaries. `deploy-self.sh` skips a merge, and does not record it as the merged head so `BEHIND` stays
 quiet, that changes none of `FANIN_DEPLOY_PATHS` (default `cmd internal pkg web go.mod go.sum Makefile`) since the
 deployed commit, and runs `FANIN_DEPLOY_EVENT_CMD deployed <commit>` after a deploy to report it.
