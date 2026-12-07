@@ -240,7 +240,7 @@ type Scheduler struct {
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[changedKey][]string{},
-		stopped: map[string]bool{}, done: make(chan func(context.Context)),
+		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		queueKinds: map[model.TaskID]model.WaitKind{},
@@ -307,9 +307,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
-	s.drainStart, s.drainStop = s.d.Drain.Started(), s.d.Drain.Stopping()
 	for {
-		changed := s.d.Store.Changed()
+		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
 		s.step(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
@@ -330,6 +329,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			return nil
 		case <-changed:
 		case <-wake:
+		case <-resumed:
 		case <-s.drainStart:
 			s.stopAndDrain(ctx)
 		case <-s.drainStop:

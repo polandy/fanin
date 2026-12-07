@@ -48,9 +48,9 @@ func (h *harness) checkStuck(q model.OwnerQuestion, want []string, text string) 
 	if got := labels(q); !slices.Equal(got, want) {
 		h.t.Errorf("options = %q, want %q", got, want)
 	}
-	if q.RunID != "" || q.AllowText || q.Recommended != 0 {
-		h.t.Errorf("question = run %q, text %t, recommended %d; want no run, no text, the first option", q.RunID,
-			q.AllowText, q.Recommended)
+	if q.RunID != "" || q.AllowText || q.Recommended != h.wantRecommended(q) {
+		h.t.Errorf("question = run %q, text %t, recommended %d; want no run, no text, %d", q.RunID,
+			q.AllowText, q.Recommended, h.wantRecommended(q))
 	}
 	if !strings.Contains(q.Question, text) {
 		h.t.Errorf("question = %q, want it to name %q", q.Question, text)
@@ -307,4 +307,20 @@ func (h *harness) checkReleased(id model.TaskID) {
 	if n != 1 {
 		h.t.Errorf("release decisions of %s = %d, want exactly one", id, n)
 	}
+}
+
+// wantRecommended is the index a stuck question recommends: cancel when no retry can help (OA-25), else the first.
+func (h *harness) wantRecommended(q model.OwnerQuestion) int {
+	if q.Retryable || len(q.Options) == 0 {
+		return 0
+	}
+	if first := q.Options[0].Label; first != owner.StuckResume && first != owner.StuckRetryGate {
+		return 0
+	}
+	for i, o := range q.Options {
+		if o.Label == owner.StuckCancel {
+			return i
+		}
+	}
+	return 0
 }

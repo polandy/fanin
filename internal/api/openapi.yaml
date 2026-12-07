@@ -268,6 +268,25 @@ paths:
                 $ref: '#/components/schemas/Ack'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/drain/cancel:
+    post:
+      summary: End a drain
+      description: fanind starts new work again; reviews, gate reads, spawns and the commands that start work run as before. A no-op 200 when fanind does not drain; 409 during a stop, which cannot be canceled.
+      operationId: post_drain_cancel
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/reap:
     post:
       summary: Ask for a reaper pass now
@@ -309,9 +328,10 @@ paths:
     post:
       summary: Add a task
       operationId: post_tasks
-      x-fanin-auth: owner
+      x-fanin-auth: queue
       security:
         - ownerToken: []
+        - queueToken: []
       requestBody:
         required: true
         content:
@@ -1738,6 +1758,10 @@ components:
       type: http
       scheme: bearer
       description: The owner token of fanind. Every GET except health and whoami needs it too, or the signed-in session cookie; behind a configured trusted proxy the user header replaces it.
+    queueToken:
+      type: http
+      scheme: bearer
+      description: The queue token of fanind (queue_token_env). It adds tasks (POST /api/v1/tasks) and calls no other endpoint.
     runToken:
       type: http
       scheme: bearer

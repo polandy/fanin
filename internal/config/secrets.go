@@ -3,9 +3,9 @@ package config
 import "slices"
 
 // SecretEnvNames are the sorted, distinct names of the environment variables the config says hold a secret: the
-// owner token, the forge tokens, the webhook secrets and the notify credentials. An empty name adds nothing.
+// owner and queue tokens, the forge tokens, the webhook secrets and the notify credentials. An empty name adds nothing.
 func (c Config) SecretEnvNames() []string {
-	names := []string{c.OwnerTokenEnv, c.Notify.WebhookHeaderEnv, c.Notify.NtfyTokenEnv}
+	names := []string{c.OwnerTokenEnv, c.QueueTokenEnv, c.Notify.WebhookHeaderEnv, c.Notify.NtfyTokenEnv}
 	for _, f := range c.Forges {
 		names = append(names, f.TokenEnv)
 	}

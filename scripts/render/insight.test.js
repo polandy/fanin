@@ -123,9 +123,9 @@ test('UI-R19 the insight strip against a stub daemon', async (t) => {
     await desktop(async ({ page }) => {
       assert.strictEqual(await page.locator('#pipe .node[data-id="dead"]').count(), 0, 'the task starts folded');
       await page.locator('.insight .ins[data-key="watch"]').click();
-      const node = page.locator('#pipe .node.sel[data-id="dead"]');
+      const node = page.locator('#pipe :is(.node, .qrow).sel[data-id="dead"]');
       await node.waitFor();
-      assert.ok(inViewport(await box(page, '#pipe .node.sel[data-id="dead"]'), WIDE));
+      assert.ok(inViewport(await box(page, '#pipe :is(.node, .qrow).sel[data-id="dead"]'), WIDE));
     });
   });
 

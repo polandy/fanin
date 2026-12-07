@@ -313,3 +313,85 @@ test('UI-R04 an edge between columns keeps its side-to-side path', () => {
   assert.deepStrictEqual(startOf(d), [pos.get('b').x, pos.get('b').y + 35]);
   assert.deepStrictEqual(endOf(d), [pos.get('a').x + pos.get('a').w, pos.get('a').y + 35]);
 });
+
+test('UI-R12 an empty column collapses to a stub and the columns right of it move left', () => {
+  const tasks = [task('q', 'p', 'queued', [], 0), task('r', 'p', 'running', [], 1), task('g', 'p', 'gating', ['r'], 2)];
+  const L = Pipeline.layout(snapOf(['p'], tasks, [board('p', 2, ['d1'])]));
+  assert.strictEqual(Pipeline.STUB_W, 56);
+  assert.deepStrictEqual(L.cols.map((c) => c.w), [252, 56, 214, 214, 56, 150]);
+  assert.deepStrictEqual(L.cols.map((c) => !!c.stub), [false, true, false, false, true, false]);
+  assert.strictEqual(L.W, 942);
+  for (const n of L.nodes) {
+    const col = L.cols.find((c) => c.key === n.col);
+    assert.ok(n.x >= col.x && n.x + n.w <= col.x + col.w, `${n.id} is inside ${n.col}`);
+  }
+  const owned = Pipeline.layout(snapOf(['p'], [...tasks, task('o', 'p', 'needs_owner', [], 3)], [board('p', 2, ['d1'])]));
+  assert.strictEqual(owned.cols.find((c) => c.key === 'owner').w, 214);
+  assert.strictEqual(nodeOf(owned, 'r').x - nodeOf(L, 'r').x, 158);
+  assert.strictEqual(owned.W, 942 + 158);
+});
+
+test('UI-R12 queued and done are no stubs while they hold only a fold', () => {
+  const tasks = Array.from({ length: Pipeline.QUEUED_FOLD_MIN + 1 }, (_, i) => task('q' + i, 'p', 'queued', [], i));
+  const L = Pipeline.layout(snapOf(['p'], tasks, [board('p', 3)]));
+  assert.ok(L.nodes.every((n) => n.fold), 'only folds are placed');
+  assert.deepStrictEqual(L.cols.map((c) => c.w), [252, 56, 56, 56, 56, 150]);
+});
+
+// UI-R23: an open queue of more than five tasks is a block of compact rows, grouped by waiting cause, below the lane's graph.
+const waits = (t, kind) => ({ ...t, waiting: kind ? { kind, short: kind } : undefined });
+const queue30 = () => {
+  const ready = Array.from({ length: 10 }, (_, i) => task('ready' + i, 'p', 'queued', [], 20 + i));
+  const pr = Array.from({ length: 12 }, (_, i) => waits(task('pr' + i, 'p', 'queued', [], 40 + i), 'active_pr'));
+  const chained = [['a1', ['r'], 0], ['b1', ['r'], 1], ['a2', ['a1'], 2], ['b2', ['b1'], 3], ['a3', ['a2'], 4], ['b3', ['b2'], 5],
+    ['a4', ['a3'], 6], ['b4', ['b2'], 7]].map(([id, after, c]) => waits(task(id, 'p', 'queued', after, c), 'predecessor'));
+  return [task('r', 'p', 'running', [], 0), ...chained, ...pr, ...ready];
+};
+const QWIDTH = 720; // two queue columns of 340 px with their gap
+
+test('UI-R23 the open queue groups ready, PR limit, chains in order, chain members adjacent, lane height from the rows', () => {
+  const L = Pipeline.layout(snapOf(['p'], queue30()), { queuedOpen: new Set(['p']), width: QWIDTH });
+  const q = L.lanes[0].queue;
+  assert.strictEqual(q.cols, 2);
+  assert.deepStrictEqual(q.groups.map((g) => [g.key, g.label, g.count]),
+    [['ready', 'ready', 10], ['active_pr', 'wait on PR limit', 12], ['predecessor', 'in chains', 8]]);
+  const chain = q.groups[2].ids;
+  assert.deepStrictEqual(chain, ['a1', 'a2', 'a3', 'a4', 'b1', 'b2', 'b3', 'b4'], 'each task right after its predecessor');
+  assert.deepStrictEqual(chain.map((id) => nodeOf(L, id).depth), [0, 1, 2, 3, 0, 1, 2, 2]);
+  const rows = L.nodes.filter((n) => n.qrow);
+  assert.strictEqual(rows.length, 30);
+  assert.ok(rows.every((n) => n.col === 'queued' && n.w === Pipeline.QCOL_W));
+  assert.strictEqual(nodeOf(L, 'r').row, 0);
+  const first = Pipeline.LANE_HEAD + Pipeline.ROW_H;
+  assert.strictEqual(L.lanes[0].h, first + 3 * Pipeline.QROW_H + Math.ceil(30 / 2) * Pipeline.QROW_H + Pipeline.LANE_PAD);
+  assert.strictEqual(q.y, L.lanes[0].y + first, 'the block sits below the lane row');
+  assert.ok(rows.every((n) => n.y >= q.y && n.y + Pipeline.QROW_H <= q.y + q.h && n.x >= q.x && n.x + n.w <= q.x + q.w), 'rows inside the block');
+  const pr0 = nodeOf(L, 'pr0');
+  assert.strictEqual(pr0.y, q.groups[1].y + Pipeline.QROW_H, 'a group starts under its header');
+  assert.strictEqual(nodeOf(L, 'pr6').x, pr0.x + Pipeline.QCOL_W + Pipeline.QCOL_GAP, 'rows fill a column, then the next');
+});
+
+test('UI-R23 other waiting kinds follow the chains alphabetically', () => {
+  const tasks = [waits(task('h', 'p', 'queued', [], 0), 'hold'), waits(task('b', 'p', 'queued', [], 1), 'budget'),
+    waits(task('c', 'p', 'queued', [], 2), 'predecessor'), waits(task('w', 'p', 'queued', [], 3), 'active_pr'),
+    task('x', 'p', 'queued', [], 4), task('y', 'p', 'queued', [], 5)];
+  const L = Pipeline.layout(snapOf(['p'], tasks), { queuedOpen: new Set(['p']), width: QWIDTH });
+  assert.deepStrictEqual(L.lanes[0].queue.groups.map((g) => g.key), ['ready', 'active_pr', 'predecessor', 'budget', 'hold']);
+});
+
+test('UI-R23 edges of compact rows are marked so the view draws them only for the selected task', () => {
+  const L = Pipeline.layout(snapOf(['p'], queue30()), { queuedOpen: new Set(['p']), width: QWIDTH });
+  assert.ok(L.edges.length > 0);
+  assert.ok(L.edges.every((e) => e.q), 'every edge touches a compact row');
+  assert.ok(L.edges.some((e) => e.from === 'a1' && e.to === 'r'));
+});
+
+test('UI-R23 five queued tasks keep their full nodes; a folded queue has no rows', () => {
+  const five = Array.from({ length: 5 }, (_, i) => task('q' + i, 'p', 'queued', [], i));
+  const L = Pipeline.layout(snapOf(['p'], five), { queuedOpen: new Set(['p']), width: QWIDTH });
+  assert.ok(!L.nodes.some((n) => n.qrow));
+  assert.strictEqual(L.lanes[0].queue, null);
+  const folded = Pipeline.layout(snapOf(['p'], queue30()), { width: QWIDTH });
+  assert.ok(!folded.nodes.some((n) => n.qrow));
+  assert.strictEqual(folded.lanes[0].queue, null);
+});

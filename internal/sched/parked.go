@@ -68,16 +68,34 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 	}
 	for _, t := range tasks {
 		if t.FixLane && slices.Contains(fixParks, t.State) && !asked[t.ID] && !s.keptWaiting(ctx, t.ID, tasks) {
-			text, err := s.fixParkText(ctx, p, t)
-			if err != nil {
-				return err
-			}
-			if err := s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID)); err != nil {
+			if err := s.askFixPark(ctx, p, t); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// askFixPark asks the owner about the parked fix-lane task t, read again first: a task resumed since the pass began
+// is not asked about, and a pause already asked about (same revision) is not asked twice.
+func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Task) error {
+	cur, err := s.d.Store.Task(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s before asking about its park: %w", t.ID, err)
+	}
+	if !slices.Contains(fixParks, cur.State) {
+		return nil
+	}
+	asked, err := s.askedAt(ctx, cur)
+	if err != nil || asked {
+		return err
+	}
+	t = cur
+	text, err := s.fixParkText(ctx, p, t)
+	if err != nil {
+		return err
+	}
+	return s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID))
 }
 
 // keptWaiting reports whether the owner's newest parked answer for task is Keep waiting and the task is unchanged
@@ -101,6 +119,17 @@ func (s *Scheduler) keptWaiting(ctx context.Context, task model.TaskID, tasks []
 	return false
 }
 
+// askedAt reports whether a parked question was already asked for t at its current revision.
+func (s *Scheduler) askedAt(ctx context.Context, t model.Task) (bool, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, t.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the parked questions of %s: %w", t.ID, err)
+	}
+	return slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool {
+		return q.Kind == model.QuestionParked && q.TaskRevision == t.Revision
+	}), nil
+}
+
 // askedCeiling reports whether an open parked question belongs to no fix-lane task, so it is the ceiling's.
 func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool) bool {
 	for id := range asked {
@@ -112,14 +141,18 @@ func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool
 }
 
 func (s *Scheduler) askParked(ctx context.Context, p config.Project, task model.TaskID, text, act string) error {
-	q := model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: p.Name, Kind: model.QuestionParked, Question: text,
-		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
-		Recommended: 1}
-	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+	if _, err := s.d.Owner.AskNote(ctx, parkedQuestion(p.Name, task, text, act)); err != nil {
 		return fmt.Errorf("sched: ask the owner about the parked PRs of %s: %w", p.Name, err)
 	}
 	s.logFor(p.Name, task, "").WarnContext(ctx, "sched: parked PRs asked about", "question", text)
 	return nil
+}
+
+// parkedQuestion builds the parked-PR question; its text recommends the act option, so that option is recommended.
+func parkedQuestion(project string, task model.TaskID, text, act string) model.OwnerQuestion {
+	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Question: text,
+		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
+		Recommended: recommendAct}
 }
 
 // ownerParked returns the parked PRs only the owner unparks that have no open question of their own; a hold or a

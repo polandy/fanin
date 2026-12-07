@@ -94,7 +94,7 @@ func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run mo
 			b.Acceptance))
 	}
 	text := fmt.Sprintf("%s: the review of PR #%d needs your decision:\n%s", p.Name, pr, strings.Join(lines, "\n"))
-	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, func(ctx context.Context, tx *store.Tx) (string, error) {
+	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionBlocker,
 			AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
 		return BlockerParkedDetail + openIDs(decisions), err

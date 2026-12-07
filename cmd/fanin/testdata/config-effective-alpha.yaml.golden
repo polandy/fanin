@@ -7,6 +7,9 @@ daemon:
   owner_token:
     env: FANIN_OWNER_TOKEN # fanin.yaml:7
     set: false # environment
+  queue_token:
+    env: FANIN_QUEUE_TOKEN # fanin.yaml:8
+    set: false # environment
   telemetry_retention: 336h0m0s # default
 project: alpha # projects/alpha.yaml
 settings:
@@ -18,7 +21,7 @@ settings:
   worker_kind: claude # default
   worker_runtime: herdr # default
   model: sonnet # projects/alpha.yaml:6
-  review_skill: /pr-review # fanin.yaml:9
+  review_skill: /pr-review # fanin.yaml:10
   review_model: sonnet # default
   review_kind: claude # default
   arbiter: recommend # default
@@ -32,7 +35,7 @@ settings:
     fix_rounds_per_run: 2 # projects/alpha.yaml:9
     rollover_pct: 75 # default
     max_tokens_per_run: 3000000 # default
-    max_runs_per_task: 3 # fanin.yaml:11
+    max_runs_per_task: 3 # fanin.yaml:12
   merge:
     lock_wait: 1h0m0s # default
     lock_lease: 10m0s # default

@@ -21,6 +21,10 @@ export let pipeTasks = new Map();
 // setPipeTasks is the one writer of pipeTasks, the tasks by id the views last drew.
 export function setPipeTasks(m) { pipeTasks = m; }
 
+// pipeOnSelect runs after each selection change; the pipeline view draws the selected compact row's edges with it.
+let pipeOnSelect = () => {};
+export function setPipeOnSelect(fn) { pipeOnSelect = fn; }
+
 export const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // pipeSelect opens the drawer on a node. The view is saved once, on open; the node scrolls into the uncovered part.
@@ -45,7 +49,7 @@ function pipeFocus(target) {
 // pipeFocusNode gives focus back to the node of id, or to the main content when the node is gone or not shown.
 function pipeFocusNode(id) {
   const sel = '[data-id="' + CSS.escape(id) + '"]';
-  const node = document.querySelector('.node' + sel + ', .mrow' + sel + ' .mgo');
+  const node = document.querySelector('.node' + sel + ', .qrow' + sel + ', .mrow' + sel + ' .mgo');
   pipeFocus(node && node.getClientRects().length ? node : main);
 }
 
@@ -68,11 +72,11 @@ function pipeClose() {
 }
 
 // pipeReveal scrolls by the smallest amount that uncovers the node: the page for the viewport, the graph for the drawer.
-function pipeReveal(id) {
+export function pipeReveal(id) {
   const pipe = document.getElementById('pipe');
   const drawer = document.getElementById('drawer');
-  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"]');
-  if (!node) return;
+  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"], .qrow[data-id="' + CSS.escape(id) + '"]');
+  if (!node || !drawer) return;
   const behavior = pipeReduceMotion() ? 'auto' : 'smooth';
   const pr = pipe.getBoundingClientRect();
   const nr = node.getBoundingClientRect();
@@ -210,9 +214,10 @@ export function renderDrawer() {
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);
-  for (const n of document.querySelectorAll('.node.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
-  const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"], .mrow[data-id="' + CSS.escape(pipeSel) + '"]');
+  for (const n of document.querySelectorAll('.node.sel, .qrow.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
+  const node = t && document.querySelector(['.node', '.qrow', '.mrow'].map((c) => c + '[data-id="' + CSS.escape(pipeSel) + '"]').join(', '));
   if (node) node.classList.add('sel');
+  pipeOnSelect();
   const fresh = pipeShow(drawer, !!t);
   document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
   if (!t) { drawer.replaceChildren(); return; }

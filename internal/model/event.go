@@ -61,7 +61,10 @@ const (
 	EventClashDetected EventType = "clash_detected"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
-	EventAutoAnswered   EventType = "auto_answered"
+	EventAutoAnswered EventType = "auto_answered"
+	// EventAutoRefused records a stuck question fanin left to the owner because no retry can clear its cause; the
+	// detail names the task and the question (SCENARIOS OA-25).
+	EventAutoRefused    EventType = "auto_refused"
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"
 	EventReviewTimedOut EventType = "review_timed_out"
@@ -111,6 +114,9 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
+	// and its detail names the revision (SCENARIOS PL-6).
+	EventPlanRequeued EventType = "plan_requeued"
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
@@ -163,12 +169,12 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
-	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
+	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected, EventFixDuplicate,
+	EventClashDetected, EventFixDuplicate, EventPlanRequeued,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

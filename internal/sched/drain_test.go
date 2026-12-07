@@ -208,3 +208,37 @@ func TestDrainDeadlineBeforeStart(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS DP-13
+func TestDrainCancelStartsWorkAgain(t *testing.T) {
+	t.Run("DP-13_a_queued_task_spawns_once_the_drain_is_canceled", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.drainSw.Start()
+		h.start()
+		h.unchecked.Store(true)
+		h.addTask(ownerTask("a1"))
+		h.until(func() bool { return len(h.daemonEvents(model.EventDrainStarted)) == 1 })
+		h.quiet()
+		if runs := h.runs("a1"); len(runs) != 0 {
+			t.Fatalf("runs in drain = %d, want 0", len(runs))
+		}
+		if _, err := h.drainSw.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		h.until(func() bool { return len(h.runs("a1")) == 1 })
+	})
+	t.Run("DP-13_a_second_drain_after_a_cancel_records_drain_started_again", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.start()
+		h.drainSw.Start()
+		h.until(func() bool { return len(h.daemonEvents(model.EventDrainStarted)) == 1 })
+		if _, err := h.drainSw.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		h.quiet()
+		h.drainSw.Start()
+		h.until(func() bool { return len(h.daemonEvents(model.EventDrainStarted)) == 2 })
+	})
+}

@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
@@ -33,6 +35,7 @@ const (
 	PlanDroppedDetail = "plan revision %d dropped by the owner"
 	planUsageWhat     = "plan"
 	planLeftDetail    = "plan task left queued during its plan run; plan dropped"
+	planRequeueDetail = "plan run for revision %d ended by fanind's stop (%v); task stays queued"
 )
 
 // ErrNoPlanner is a plan task on a scheduler without a planner or owner channel; it fails closed (SCENARIOS PL-2).
@@ -153,8 +156,15 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		s.fail(ctx, err)
 		return
 	}
+	if perr != nil && s.requeuePlan(ctx, p, id, rev, perr) {
+		return
+	}
 	if perr == nil {
-		_, perr = s.planRequests(p, task, res.Plan)
+		_, perr = s.planRequests(p, task, res.Plan, nil)
+	}
+	var done []string
+	if perr == nil {
+		done, perr = checkExternalAfter(ctx, s.d.Store.Task, p.Name, res.Plan)
 	}
 	var raw string
 	if perr == nil {
@@ -165,7 +175,7 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 		return
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Kind: model.QuestionPlan, AllowText: true,
-		Question: plan.Question(p.Name, string(id), rev, res.Plan),
+		Question: plan.Question(p.Name, string(id), rev, res.Plan) + doneAfterNote(done),
 		Options: []model.Option{
 			{Label: PlanApprove, Description: fmt.Sprintf("queue the %d tasks of this revision", len(res.Plan.Tasks))},
 			{Label: PlanDrop, Description: "end the plan and queue nothing"},
@@ -185,13 +195,45 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 	}
 }
 
+// requeuePlan records that a plan run ended because fanind stops and reports whether it did; the task is still
+// queued, so the next start runs revision rev again with the owner's answer. A refused write is logged and the
+// run fails the task as any other (SCENARIOS PL-6).
+func (s *Scheduler) requeuePlan(ctx context.Context, p config.Project, id model.TaskID, rev int, perr error) bool {
+	select {
+	case <-s.d.Drain.Stopping():
+	default:
+		return false
+	}
+	detail := fmt.Sprintf(planRequeueDetail, rev, perr)
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPlanRequeued, Project: p.Name, TaskID: id,
+			Detail: detail})
+		return err
+	})
+	log := s.logFor(p.Name, id, "")
+	if err != nil {
+		log.ErrorContext(ctx, "sched: cannot requeue a plan task after its stopped run", "err", err)
+		return false
+	}
+	log.InfoContext(ctx, "sched: "+detail)
+	return true
+}
+
 // planRequests turns the plan's tasks into owner tasks "<plan task>-<key>" of the plan task's project and worker
-// kind, each checked against the config (SCENARIOS PL-4).
-func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan) ([]intake.TaskRequest, error) {
+// kind, each checked against the config (SCENARIOS PL-4). An after on an ID of done is already met and dropped (PL-7).
+func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan, done []string) ([]intake.TaskRequest, error) {
 	reqs := make([]intake.TaskRequest, 0, len(pl.Tasks))
 	for _, t := range pl.Tasks {
+		ext := pl.External(t)
 		after := make([]model.TaskID, 0, len(t.After))
 		for _, a := range t.After {
+			if slices.Contains(ext, a) {
+				if slices.Contains(done, a) {
+					continue
+				}
+				after = append(after, model.TaskID(a))
+				continue
+			}
 			after = append(after, planTaskID(task.ID, a))
 		}
 		r := intake.TaskRequest{ID: planTaskID(task.ID, t.Key), Project: p.Name, Task: t.Title + "\n\n" + t.TaskPrompt(),
@@ -204,6 +246,49 @@ func (s *Scheduler) planRequests(p config.Project, task model.Task, pl plan.Plan
 	return reqs, nil
 }
 
+// doneAfterNote is the line of the plan question that names the dropped after edges on done tasks.
+func doneAfterNote(done []string) string {
+	if len(done) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, id := range done {
+		fmt.Fprintf(&b, "\nNote: existing task %q is done, so waiting on it is dropped.", id)
+	}
+	return b.String()
+}
+
+// checkExternalAfter refuses a plan whose After names an existing task that is unknown, of another project, failed
+// or canceled (SCENARIOS PL-7) and returns the IDs of done ones, which are met; get reads a task, in the
+// transaction on approve.
+func checkExternalAfter(ctx context.Context, get func(context.Context, model.TaskID) (model.Task, error), project string,
+	pl plan.Plan) ([]string, error) {
+	var done []string
+	for _, t := range pl.Tasks {
+		for _, a := range pl.External(t) {
+			d, err := get(ctx, model.TaskID(a))
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				return nil, fmt.Errorf("%w: task %q is after %q, which is no earlier task of the plan and no existing task; "+
+					"name a plan key or the ID of an open task", plan.ErrBadPlan, t.Key, a)
+			case err != nil:
+				return nil, fmt.Errorf("sched: read task %s named by plan task %q: %w", a, t.Key, err)
+			case d.Project != project:
+				return nil, fmt.Errorf("%w: task %q is after %q, which belongs to project %s, not %s; a plan waits only on "+
+					"its own project", plan.ErrBadPlan, t.Key, a, d.Project, project)
+			case d.State == model.TaskDone:
+				if !slices.Contains(done, a) {
+					done = append(done, a)
+				}
+			case d.State.Terminal(), d.State == model.TaskFailed:
+				return nil, fmt.Errorf("%w: task %q is after %q, which is %s; wait only on an open task or ask for a revision",
+					plan.ErrBadPlan, t.Key, a, d.State)
+			}
+		}
+	}
+	return done, nil
+}
+
 func planTaskID(plan model.TaskID, key string) model.TaskID {
 	return model.TaskID(string(plan) + "-" + key)
 }
@@ -213,12 +298,17 @@ func planTaskID(plan model.TaskID, key string) model.TaskID {
 func (s *Scheduler) approvePlan(ctx context.Context, p config.Project, task model.Task, latest store.Plan) error {
 	pl, err := plan.Decode(latest.JSON)
 	var reqs []intake.TaskRequest
-	if err == nil {
-		reqs, err = s.planRequests(p, task, pl)
-	}
-	detail := fmt.Sprintf(PlanApprovedDetail, latest.Revision, len(reqs))
+	var detail string
 	if err == nil {
 		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			done, err := checkExternalAfter(ctx, tx.Task, p.Name, pl)
+			if err != nil {
+				return err
+			}
+			if reqs, err = s.planRequests(p, task, pl, done); err != nil {
+				return err
+			}
+			detail = fmt.Sprintf(PlanApprovedDetail, latest.Revision, len(reqs))
 			for _, r := range reqs {
 				if _, err := intake.Queue(ctx, tx, s.d.Config, r); err != nil {
 					return err

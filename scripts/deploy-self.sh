@@ -5,7 +5,8 @@
 #   record  fetch the repo and record origin/main as the merged head; quick, safe as a post-merge hook.
 #   deploy  record the merged head, drain fanind (`fanin drain`: no new work starts), wait until `fanin deploy ready`
 #           names no phase a restart would cut off (a review, gate read, pre-go check, picker, plan, merge, hook,
-#           verify run or spawn in flight), run upgrade.sh on exactly that commit and record it as deployed. Live workers, timers, open questions and gates survive the restart. Prints one line per step.
+#           verify run or spawn in flight), run upgrade.sh on exactly that commit and record it as deployed. Any exit after the drain but a finished deploy
+#           runs `fanin drain --cancel`, so a failed deploy leaves fanind taking work. Live workers, timers, open questions and gates survive the restart. Prints one line per step.
 # Environment: FANIN_REPO (default: the repo holding this script), FANIN_STATE_DIR (the daemon's state directory,
 # required), FANIN_REF (default origin/main), FANIN_URL, FANIN_BIN_DIR and FANIN_CONFIG (as upgrade.sh),
 # FANIN_DEPLOY_PATHS (paths whose change needs a deploy; default the daemon, the web UI and the build files),
@@ -27,6 +28,19 @@ idle_interval=${FANIN_IDLE_INTERVAL:-5}
 read -ra deploy_paths <<<"${FANIN_DEPLOY_PATHS:-cmd internal pkg web go.mod go.sum Makefile}"
 case $idle_timeout$idle_interval in *[!0-9]*) die "FANIN_IDLE_TIMEOUT and FANIN_IDLE_INTERVAL are whole seconds" ;; esac
 
+# After a drain, any exit but a finished deploy ends the drain again, keeping the exit code.
+drained=0
+undrain() {
+  local status=$?
+  trap - EXIT
+  if [ "$drained" -eq 1 ]; then
+    "$cli" drain --cancel >&2 ||
+      echo "deploy-self: fanind is still draining; run \`fanin drain --cancel\` by hand" >&2
+  fi
+  exit "$status"
+}
+trap undrain EXIT
+
 skip_status=10 # record_merged's status for a merge that needs no deploy
 
 record_merged() {
@@ -46,7 +60,7 @@ case $1 in
   deploy)
     record_merged || { [ $? -eq "$skip_status" ] && exit 0; exit 1; }
     # An older fanin lacks drain; deploy ready alone still guards the restart.
-    "$cli" drain || echo "deploy-self: drain failed; waiting on deploy ready alone" >&2
+    if "$cli" drain; then drained=1; else echo "deploy-self: drain failed; waiting on deploy ready alone" >&2; fi
     waited=0
     echo "deploy-self: waiting until fanind is ready for a restart"
     until why=$("$cli" deploy ready 2>&1); do
@@ -57,6 +71,7 @@ case $1 in
     done
     echo "deploy-self: deploying $head"
     "$(dirname "$0")/upgrade.sh" "$head"
+    drained=0 # upgrade.sh restarted fanind, which ends the drain
     "$cli" deploy deployed "$state_dir" "$head"
     echo "deploy-self: deployed $head"
     [ -z "${FANIN_DEPLOY_EVENT_CMD:-}" ] || "$FANIN_DEPLOY_EVENT_CMD" deployed "$head" ||

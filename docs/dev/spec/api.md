@@ -12,7 +12,7 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   An unknown path is a JSON 404 too.
 - An unreadable store is a 500 `internal`, never an empty answer.
 - Every route is in `docs/dev/openapi.yaml` with its auth tier in `x-fanin-auth`: `public` (no credentials), `read`
-  (a GET, needs the owner), `owner` or `run` (a command and its token) or `webhook` (signature); see
+  (a GET, needs the owner), `owner`, `queue` or `run` (a command and its token) or `webhook` (signature); see
   [OpenAPI spec](#openapi-spec).
 
 ## Owner token
@@ -25,6 +25,10 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
     `X-Gitlab-*`, `X-Hub-Signature*`): 403 `forbidden`. A webhook proves itself by its signature on its own intake
     route, never as the owner.
   - The body is capped at `api.MaxBodyBytes` (1 MiB).
+- A route with `Auth: api.AuthQueue` (only `POST /api/v1/tasks`) takes the queue token (`queue_token_env`, actor `queue`)
+  or anything `AuthOwner` takes. The queue token is compared in constant time and never logged. An unset queue token
+  matches nothing, not even an empty bearer: only the owner token works. The queue token on any other command
+  route, or on a GET, is a wrong token: 401 (SCENARIOS AC-4, AC-5). The webhook-header 403 and the body cap apply.
 - A route with `Auth: api.AuthRun` takes a worker's run token instead: the middleware only requires a non-empty
   bearer, and the handler checks it against the run inside the store transaction (see
   [worker contract](worker-contract.md)). The webhook-header 403 and the body cap apply as above.
@@ -119,6 +123,7 @@ none of the existing ones.
 | `POST /api/v1/tasks/{id}/expedite` with `force` | `wire.ReasonRequest.force` enters the lane although an open lane task fixes the same cause; without it a match answers 200 with a `wire.Ack` whose `detail` names the open task (`duplicate of fix task <id>: ...`) and the task stays queued with `duplicate_of` (`wire.Task.duplicate_of`); `wire.TaskRequest.force` does the same for `fix_for` on `POST /api/v1/tasks` (SCENARIOS CH-39) |
 | `POST /api/v1/tasks/{id}/promote` | optional body `wire.ReasonRequest`; `wire.Ack`; moves a backlog task to queued; 409 `conflict` when the task is not in the backlog, 404 when unknown (SCENARIOS CH-14) |
 | `POST /api/v1/tasks/{id}/drop` | optional body `wire.ReasonRequest`; `wire.Ack`; cancels a backlog task; 409 `conflict` when it is not in the backlog, 404 when unknown (SCENARIOS CH-15) |
+| `POST /api/v1/drain/cancel` | `wire.Ack`; ends the drain `POST /api/v1/drain` started, so activities, spawns and the work-starting routes run again; a no-op 200 (`not draining; nothing to cancel`) when fanind does not drain; 409 `conflict` during a stop; 500 without `Config.Drain` (SCENARIOS DP-13) |
 | `POST /api/v1/drain` | `wire.Ack`; fanind drains without stopping: no new activity or spawn, and the routes marked `Route.StartsWork` (`POST /api/v1/tasks`, task `go`, `resume`, `promote`, project `resume`, `verify/init`) and `POST /api/v1/runs/{id}/verify` answer 503 `draining` until fanind restarts; a second call is a no-op 200; 500 without `Config.Drain` (SCENARIOS RP-20, DP-7) |
 | `POST /api/v1/config/reload` | `wire.Ack` whose detail lists the changed keys by class; 400 `bad_request` for a config the validator refuses, 409 `conflict` for one the scheduler or a consumer refuses (live tasks, a restart needed), 500 without `Config.Reload` or for a reload applied but not recorded ([config](config.md#runtime-reload), SCENARIOS CR-1 to CR-5, CR-10) |
 | `POST /api/v1/webhooks/{name}` | signature, no token; `wire.WebhookResult` `{outcome, task}`: 201 `queued`, 200 `duplicate` or `ignored`, 202 `deploying` or `head_seen` (a branch push handed to the scheduler). 401 bad signature (nothing queued), 404 unknown webhook, 400 unreadable payload, 503 `busy` release queue, 413 too large |

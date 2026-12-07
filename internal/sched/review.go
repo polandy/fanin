@@ -300,7 +300,7 @@ func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	s.catchingUp[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
