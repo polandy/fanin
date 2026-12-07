@@ -38,6 +38,8 @@ type cacheConnector struct {
 	driver.Connector
 	// prepares counts the statements its connections prepared and kept.
 	prepares atomic.Int64
+	// queries counts the queries its connections ran.
+	queries atomic.Int64
 }
 
 // Connect opens a driver connection and wraps it with a statement cache.
@@ -101,6 +103,7 @@ func multiStatement(query string) bool {
 
 // QueryContext runs query through its kept statement; the statement stays busy until the rows close.
 func (c *cacheConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.owner.queries.Add(1)
 	s, err := c.stmt(ctx, query)
 	if err != nil {
 		return nil, err

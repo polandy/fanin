@@ -12,8 +12,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// DefaultSeries is the series of a project without clash_series: ADR files numbered `adr/NNNN-`.
-var DefaultSeries = []string{`adr/(\d{4})-`}
+// DefaultSeries is the series of a project without clash_series: ADR files numbered `adr/NNNN-` and store
+// migrations numbered `migrations/NNNN_` (SCENARIOS MG-30).
+var DefaultSeries = []string{`adr/(\d{4})-`, `migrations/(\d{4})_`}
 
 // ErrSeries is a clash_series entry that is no regexp with exactly one capture group.
 var ErrSeries = errors.New("clash: invalid series pattern")

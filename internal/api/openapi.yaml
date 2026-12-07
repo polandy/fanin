@@ -53,10 +53,18 @@ paths:
       summary: Everything open right now
       description: >-
         The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
-        and no body.
+        and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted
+        counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the
+        newest 50 decisions plus every open one.
       operationId: get_snapshot
       x-fanin-auth: read
       parameters:
+        - name: done_since
+          in: query
+          required: false
+          description: 'How far back done tasks count, a positive Go duration such as 72h; default 168h (7 days).'
+          schema:
+            type: string
         - name: If-None-Match
           in: header
           required: false
@@ -75,6 +83,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Snapshot'
+        '400':
+          $ref: '#/components/responses/Error400'
         '304':
           description: The client's snapshot is current; no body.
         '500':
@@ -2921,9 +2931,11 @@ components:
       type: object
       description: >-
         Question is an owner question; it is open while AnsweredAt is zero.
-      required: [id, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
+      required: [id, state, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
       properties:
         id:
+          type: string
+        state:
           type: string
         task_id:
           type: string
@@ -3076,7 +3088,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
       properties:
         version:
           type: string
@@ -3112,6 +3124,12 @@ components:
           description: 'WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).'
           items:
             $ref: '#/components/schemas/Decision'
+        worker_decisions_total:
+          type: integer
+          description: 'WorkerDecisionsTotal counts every recorded decision; worker_decisions lists the newest 50 and every open one.'
+        done_omitted:
+          type: integer
+          description: 'DoneOmitted counts the done tasks left out: finished before done_since or beyond the cap of 200.'
         locks:
           type: array
           items:
@@ -3195,6 +3213,7 @@ components:
           type: string
         prompt:
           type: string
+          description: 'The task text; the snapshot leaves it empty, GET /api/v1/tasks/{id} carries it.'
         shape:
           type: string
         state:

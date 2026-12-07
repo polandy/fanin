@@ -603,3 +603,9 @@
 - Source: owner's choice P1 of 2026-12-03. Test: `scripts/render/splash-controller.test.js` (every transition with a manual
   clock), `scripts/render/splash.test.js` (the end frame in light, dark and on the phone with pixel reads, reduced motion,
   CLS, fuse). Mark: CHANGES (new).
+
+**UI-R26**
+- The snapshot's tasks carry an empty `prompt`; the task page reads the text from `GET /api/v1/tasks/{id}` when it
+  opens, so the polled snapshot holds no task text.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestUIR26SnapshotDropsPrompts`),
+  `scripts/render/taskpage.test.js` (the folded task text). Mark: CHANGES (new).

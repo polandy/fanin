@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -200,6 +201,18 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	return nil
 }
 
+// scopeQuestionOpen reports whether run has a scope question the owner has not answered; its blocked report waits
+// for the answer (SCENARIOS SC-15).
+func (s *Scheduler) scopeQuestionOpen(ctx context.Context, run model.Run) (bool, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the questions of %s: %w", run.TaskID, err)
+	}
+	return slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool {
+		return q.Kind == model.QuestionScope && q.RunID == run.ID && q.Answer == ""
+	}), nil
+}
+
 // scopeAnswered goes on after an owner's answer to fanind's scope question on a reported run: leave as is gates
 // the PR with fanin/scope red, a widening of a blocked run nudges it on (SCENARIOS SC-6).
 func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev model.Event) error {
@@ -217,7 +230,10 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 			break
 		}
 	}
-	if q == nil || q.Kind != model.QuestionScope || q.AnsweredBy != model.AnsweredByOwner {
+	if q == nil || q.Kind != model.QuestionScope {
+		return nil
+	}
+	if q.AnsweredBy != model.AnsweredByOwner && (q.AnsweredBy != model.AnsweredByFanin || q.Answer != model.ScopeWiden) {
 		return nil
 	}
 	task, err := s.d.Store.Task(ctx, ev.TaskID)

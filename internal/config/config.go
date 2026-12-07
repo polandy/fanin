@@ -268,6 +268,8 @@ type Project struct {
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
 	// Explore is the opt-in scheduled exploration run; nil means the project has none (SCENARIOS EX-1).
 	Explore *Explore `yaml:"explore,omitempty"`
+	// FormalVerify is the formal verification run's block; a project key only, never under defaults (FV-2).
+	FormalVerify FormalVerify `yaml:"formal_verify"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
 	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
@@ -288,7 +290,7 @@ type Project struct {
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
-	// open PRs may not both add; none means the default adr/NNNN- (SCENARIOS CH-31).
+	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
 	ClashSeries []string `yaml:"clash_series,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
@@ -306,12 +308,6 @@ type Milestones struct {
 	Acceptance string `yaml:"acceptance"`
 	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
 	Release string `yaml:"release,omitempty"`
-}
-
-// Permissions are a project's rules for the permission prompts of its workers.
-type Permissions struct {
-	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
-	Allow []string `yaml:"allow"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

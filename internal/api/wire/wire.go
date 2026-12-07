@@ -71,9 +71,10 @@ type ForgeToken struct {
 
 // Task is one task of a project.
 type Task struct {
-	ID        string `json:"id"`
-	Project   string `json:"project"`
-	Title     string `json:"title"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	// Prompt is the task text; the snapshot leaves it empty, GET /api/v1/tasks/{id} carries it.
 	Prompt    string `json:"prompt"`
 	Shape     string `json:"shape"`
 	State     string `json:"state"`
@@ -199,9 +200,19 @@ type Option struct {
 	FreeText bool `json:"free_text,omitempty"`
 }
 
+// Question states.
+const (
+	// QuestionOpen is a question the owner has not answered.
+	QuestionOpen = "open"
+	// QuestionAnswered is a question that is closed, by an answer or by fanin.
+	QuestionAnswered = "answered"
+)
+
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID        string   `json:"id"`
+	ID string `json:"id"`
+	// State is QuestionOpen or QuestionAnswered.
+	State     string   `json:"state"`
 	TaskID    string   `json:"task_id"`
 	RunID     string   `json:"run_id"`
 	Project   string   `json:"project"`
@@ -262,6 +273,10 @@ type Snapshot struct {
 	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
 	// (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
+	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.
+	WorkerDecisionsTotal int `json:"worker_decisions_total"`
+	// DoneOmitted counts the done tasks the snapshot left out: finished before done_since or beyond the cap.
+	DoneOmitted int `json:"done_omitted"`
 	// MergedToday are the tasks done on the clock's current day, newest first (SCENARIOS UI-R13).
 	MergedToday []MergedTask `json:"merged_today"`
 	// Board is the owner board, one entry per project in Projects order.

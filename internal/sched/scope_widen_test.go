@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	scopeDir   = "internal/scope/"
-	readmeFile = "README.md"
+	scopeDir        = "internal/scope/"
+	readmeFile      = "README.md"
+	pushRefusedText = "push refused: outside allowed_paths"
 )
 
 var (
@@ -389,7 +390,7 @@ func (r *mergeRig) pushRefused(files []string) model.Run {
 	r.start()
 	run := r.startScoped("a1", widenBase)
 	r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
-		Text: "push refused: outside allowed_paths", WidenPaths: files})
+		Text: pushRefusedText, WidenPaths: files})
 	return run
 }
 
@@ -517,6 +518,7 @@ func TestScopeWidenFailsClosed(t *testing.T) {
 		{"SC-8_a_scope_question", func() error { return s.scopeAsked(t.Context(), p, ev) }},
 		{"SC-6_an_answered_scope_question", func() error { return s.scopeAnswered(t.Context(), p, ev) }},
 		{"SC-8_a_nudge_on", func() error { return s.nudgeOn(t.Context(), p, run, prompt.NudgeScopeWidened, readmeFile) }},
+		{"SC-17_the_open_scope_question_of_a_run", func() error { _, err := s.scopeQuestionOpen(t.Context(), run); return err }},
 		{"SC-7_the_held_PR", func() error { _, err := s.heldPR(t.Context(), task); return err }},
 		{"SC-7_the_latest_run", func() error { _, err := s.latestRun(t.Context(), "a1"); return err }},
 	}
@@ -600,6 +602,86 @@ func TestScopeWidenCap(t *testing.T) {
 		}
 		if d := cmp.Diff(distinctDirs(scope.MaxPaths), r.task("a1").AllowedPaths); d != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+}
+
+// workerScopeQuestion starts task a1 and has its run ask a scope question on files, as fanin_ask does.
+func (r *mergeRig) workerScopeQuestion(svc interface {
+	AskRun(context.Context, model.OwnerQuestion) (string, error)
+}, files []string) model.Run {
+	r.t.Helper()
+	r.start()
+	run := r.startScoped("a1", widenBase)
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+		Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: files,
+		Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
+		r.t.Fatal(err)
+	}
+	return run
+}
+
+// see SCENARIOS SC-17
+func TestScopeBlockedBeforeWidening(t *testing.T) {
+	t.Run("SC-17_a_blocked_report_while_the_scope_question_is_open_resumes_once_it_is_widened", func(t *testing.T) {
+		r, _ := widenRig(t, mergeConfig(), nil)
+		svc := r.withOwner()
+		run := r.workerScopeQuestion(svc, plainFiles)
+		q := r.scopeQuestion("a1")
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "files outside allowed_paths", WidenPaths: plainFiles})
+		r.drained()
+		answer(t, svc, "a1", q, "1")
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.drained()
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run state = %s, want %s", got, model.RunWorking)
+		}
+		if d := cmp.Diff(append(slices.Clone(widenBase), plainFiles...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		open, err := r.st.OpenTaskQuestion(t.Context(), "a1")
+		if err == nil {
+			t.Errorf("open question %+v, want none", open)
+		}
+	})
+
+	t.Run("SC-17_a_blocked_report_without_paths_is_held_too", func(t *testing.T) {
+		r, _ := widenRig(t, mergeConfig(), nil)
+		svc := r.withOwner()
+		run := r.workerScopeQuestion(svc, plainFiles)
+		q := r.scopeQuestion("a1")
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "files outside allowed_paths"})
+		r.drained()
+		answer(t, svc, "a1", q, "1")
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.drained()
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run state = %s, want %s", got, model.RunWorking)
+		}
+	})
+
+	t.Run("SC-17_a_blocked_report_whose_paths_the_scope_covers_nudges_without_a_stuck_question", func(t *testing.T) {
+		r, _ := widenRig(t, mergeConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", append(slices.Clone(widenBase), plainFiles...))
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: pushRefusedText, WidenPaths: plainFiles})
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.drained()
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
 		}
 	})
 }

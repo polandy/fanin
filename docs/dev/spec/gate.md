@@ -208,10 +208,16 @@ replacement (a wait cycle) rolls the transaction back and the scope question sta
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
-reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
+reached while a required check was never posted, GH-20) or `series` (MG-30). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
+
+## Never merge a stale head (SCENARIOS MG-29, MG-30)
+
+fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
+newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
+before CI: "renumber X after merging main".
 
 ## Owner paths (SCENARIOS QL-16)
 

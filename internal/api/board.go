@@ -16,18 +16,18 @@ const boardDoneShown = 4
 // boardFailedShown is how many of the newest failed tasks the failed list shows (SCENARIOS UI-8).
 const boardFailedShown = 4
 
-// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done;
+// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap, the done tasks of the window and the ids of every done task an open one waits on;
 // unparsed holds the waiting reason of each task whose gate verdict could not be read, capped that of each queued
 // task behind its project's open PR (SCENARIOS CH-8).
-func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
+func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task, doneIDs map[model.TaskID]bool,
 	unparsed map[string]string, capped map[string]model.Skip) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
 	}
-	isDone := map[string]bool{}
-	for _, t := range done {
-		isDone[string(t.ID)] = true
+	isDone := make(map[string]bool, len(doneIDs))
+	for id := range doneIDs {
+		isDone[string(id)] = true
 	}
 	question := map[string]string{}
 	for _, q := range snap.Questions {

@@ -92,6 +92,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`VB`](scenarios/VB.md): 49. deps module
 - [`EX`](scenarios/EX.md): 50. Explore
 - [`AF`](scenarios/AF.md): 51. Analysis file result
+- [`FV`](scenarios/FV.md): 52. Formal verification
 
 ## Adding a scenario
 
