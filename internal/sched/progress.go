@@ -15,13 +15,6 @@ import (
 // ReconcileEvery is how often the reconciliation pass checks that every open task has a driver (SCENARIOS WD-8).
 const ReconcileEvery = 60 * time.Second
 
-// ReconcileMaxDefer is the longest a due pass waits for unread store events before it runs on a drained snapshot
-// (SCENARIOS WD-8).
-const ReconcileMaxDefer = 3 * ReconcileEvery
-
-// reconcileDeferredRan is the line of a pass that ran after a deferral.
-const reconcileDeferredRan = "sched: reconcile ran after deferral"
-
 // The reasons of a reconciled event (SCENARIOS WD-8).
 const (
 	ReconcileUnwatched     = "live run not observed: observed again"
@@ -78,9 +71,12 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: reconcile: read the event cursor: %w", err)
 	}
-	if seq != s.cursor {
-		return nil
+	if run := seq == s.cursor; !run {
+		if run, pr, err = s.deferReconcile(ctx, now, pr); !run {
+			return err
+		}
 	}
+	s.logDeferral(ctx, now)
 	if err := s.reapWorkers(ctx); err != nil {
 		return err
 	}

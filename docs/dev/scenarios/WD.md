@@ -54,7 +54,7 @@ These scenarios cover how a hung loop is detected and killed.
   with the reason. A live run nobody observes is observed again. A working run without its stall or timeout timer
   gets it armed. A gating task without a gate read gets one at once, also when its latest run has no result. A stopped task without a question gets the
   stuck question. A timer or question the task no longer needs is closed. A gating task whose ready verdict waits
-  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
+  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. A pass that is due while store events are unread waits for them, at most `ReconcileMaxDefer` (3 × 60 s); then it drains the events read so far and runs on a snapshot taken after that, with the same guards (busy turns, leases, armed timers), and logs `sched: reconcile ran after deferral` with the deferred duration; `fanin_reconcile_deferrals_total` counts each deferral. An unreadable store is a
   failed step, repairs nothing, and is retried. The scheduler test harness checks the same invariant after every
   settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
   run, or an open question names no open task. It also fails with `timer <kind> fired without progress` when a
