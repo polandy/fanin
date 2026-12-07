@@ -257,7 +257,7 @@ test('UI-R24 the compare card: marker and window pick, pills, before/after with 
     assert.deepStrictEqual(lastRead(daemon, 'compare').params, { marker: '2', window: '7d' }, 'the newest marker is the default');
     assert.deepStrictEqual(await page.locator('.stats-pill').allInnerTexts(), ['1 h before', '1 h after']);
     const row = (m) => page.locator('.stats-compare-table tr[data-metric=' + m + ']').innerText().then((x) => x.replace(/\s+/g, ' ').trim());
-    assert.match(await row('cycle_time_p50'), /Cycle time p50 60 min n=30 30 min n=28 -50%/);
+    assert.match(await row('cycle_time_p50'), /Cycle time p50 1 h n=30 30 min n=28 -50%/);
     assert.match(await row('tokens_per_merge'), /≈ \$2\.50.*≈ \$2\.52.*within noise/);
     assert.match(await row('zero_touch_ratio'), /n=4.*n=3 too few runs/);
     assert.match(await page.locator('.stats-compare-mix').innerText(), /p 4\/3/);
