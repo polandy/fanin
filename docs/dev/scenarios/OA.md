@@ -58,9 +58,9 @@ These scenarios cover how owner answers reach workers and what the owner session
   `task_revision`). An answer may name both (`question_id`, `revision`; `fanin answer --question --revision`, the
   `fanin_answer` arguments, and always from the web UI).
 - An answer that names a closed question (answered in the pane, superseded by a newer dialog), a question that
-  is not the task's newest open one, an unknown question, or a revision the task has moved on from is refused
+  is no longer open, an unknown question, or a revision the task has moved on from is refused
   with 409 `stale` and a message that says to read the question again. Nothing is delivered or recorded; the UI
-  refreshes its inbox. An answer that names neither still takes the newest open question.
+  refreshes its inbox. An answer that names no question takes the task's only open question; with several it is refused (OA-53).
 - Source: watcher (an answer typed in the pane while the owner answered the old question). Test: —. Mark: CHANGES.
 
 **OA-10**
@@ -292,16 +292,13 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-31**
 - Given: a task with two open questions at once, an older permission question and the dialog the permitted call
   opened (same task revision).
-- Then: the API takes an answer only for the newest open question; one that names the older question is refused
-  with 409 `stale` ("not its newest open one") and nothing is sent. The web UI shows the older question as
-  superseded without answer buttons (the API stays strict, so a stale click can never reach the worker). When the
-  dialog is answered, the run's open permission questions close with it (`answered_by` fanin, "superseded by a newer
-  question"), so no question is left at an old revision.
+- Then: an answer that names the older question is delivered for that question (OA-53); answering the dialog
+  no longer closes the permission question, which stays open for its own answer. The web UI shows every open
+  question of a task with its own answer buttons and always sends `question_id`.
 - A refusal of an answer from the web UI (409 or any other error) is shown at the question with the server message
   until the owner dismisses it; the snapshot refresh that follows a `stale` answer does not clear it. A command
   error that has no question (lift, go, cancel) stays in the banner with a Dismiss button.
-- Source: owner, seen live 2026-12-03. Test: `internal/owner/owner_test.go` (`TestOA31...`),
-  `internal/api/owner_routes_test.go`, `scripts/render/drawer.test.js`. Mark: CHANGES.
+- Source: owner, seen live 2026-12-03. Test: `internal/api/owner_routes_test.go`, `scripts/render/drawer.test.js`. Mark: CHANGES.
 
 **OA-32**
 - Given: a queued or paused task, an owner token.
@@ -474,3 +471,13 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner task fanin-644. Test: `internal/owner/intervention_test.go`, `internal/store/question_test.go`, `internal/store/statsquery_test.go`,
   `internal/stats/interventions_test.go`, `internal/api/stats_interventions_test.go`, `cmd/fanin/cmd_stats_test.go`.
   Mark: CHANGES.
+
+**OA-53**
+- Given: a task with two open questions (a permission prompt and the worker's dialog).
+- Then: `fanin answer <task> <n>` (CLI, `POST /api/v1/tasks/{id}/answer`, `fanin_answer`) without `--question` is
+  refused with 409 `conflict`; the error lists each open question's ID, kind and options and names `--question`.
+  Nothing is delivered or recorded and both questions stay open. With `--question ID` only that question is
+  delivered and closed; the other stays open and the task stays `needs_owner` until none is left. No answer closes
+  another open question as a side effect. With exactly one open question the answer needs no ID, as before.
+- Source: owner, a Deny for a permission prompt landed as "Changes needed" on a mockup approval. Test:
+  `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.

@@ -111,6 +111,8 @@ type Task struct {
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
+	ResultURL string `json:"result_url,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
 	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).

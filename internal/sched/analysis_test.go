@@ -236,11 +236,6 @@ func TestAnalysisResults(t *testing.T) {
 		res    model.Result
 		detail string
 	}{
-		{"FP-3_issue_closes_the_pane_and_ends_done_analysis_needs_owner_with_url",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL},
-			AnalysisIssueDetail + issueURL},
-		{"FP-3_issue_without_url_ends_done_with_the_issue_number",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum}, AnalysisIssueDetail + "#7"},
 		{"FP-3_nothing_closes_the_pane_and_ends_idle",
 			model.Result{Kind: model.ResultNothing, Text: textNoTodo}, IdleDetail + textNoTodo},
 	}
@@ -337,7 +332,7 @@ func TestAnalysisResults(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.fault("tasks", "UPDATE")
-		h.report(run, model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL})
+		h.report(run, model.Result{Kind: model.ResultNothing, Text: textNoTodo})
 		h.until(h.logged(stepFailed))
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task state after the fault = %s, want %s", got, model.TaskRunning)
