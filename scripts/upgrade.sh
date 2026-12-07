@@ -2,7 +2,8 @@
 # Usage: upgrade.sh [flags] REF
 # Builds REF in a throwaway worktree, validates the installed config with the new binary, installs fanin and
 # fanind atomically (previous ones stay as NAME.prev), restarts the unit and waits for the health endpoint to
-# report the new version; on a miss it restores the previous binaries. The daemon need not be idle.
+# report the new version, then checks the unit's PATH (the new doctor's daemon-path rows) and that every run live
+# before the restart is live again; a miss in any of them restores the previous binaries. The daemon need not be idle.
 # Flags (each falls back to the environment variable, then to the default):
 #   --repo DIR      $FANIN_REPO         git repository to build from (default: the one holding this script)
 #   --bin-dir DIR   $FANIN_BIN_DIR      where fanin and fanind are installed (required)
@@ -73,6 +74,22 @@ if [ -n "$smoke" ]; then
   FANIN_NEW_BIN_DIR=$wt/bin "$smoke" >&2 || die "smoke check of $ref failed; nothing was installed"
 fi
 
+# live runs before the restart; an unreachable daemon has none to adopt, an unreadable snapshot is an error
+live_before=()
+live_runs() { # live_runs: ids of runs in a live state, one per line, from the snapshot on stdin
+  sed 's/{"id":"/\n&/g' | sed -n 's/^{"id":"\([^"]*\)".*"state":"\(starting\|working\|stalled\|reported\)".*/\1/p'
+}
+health_version() {
+  curl -fsS "$url/api/v1/health" 2>/dev/null | sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p'
+}
+adoption_skip=
+if [ -n "$(health_version || true)" ]; then
+  snap=$(curl -fsS "$url/api/v1/snapshot") || die "cannot read $url/api/v1/snapshot to list the live runs; fix the URL or the daemon, nothing was installed"
+  mapfile -t live_before < <(live_runs <<<"$snap")
+else
+  adoption_skip="fanind is not reachable at $url"
+fi
+
 # stage next to the target so the rename stays on one filesystem, then rename
 for b in "${BINARIES[@]}"; do
   cp "$wt/bin/$b" "$bin_dir/.$b.new"
@@ -91,15 +108,10 @@ echo "upgrade: installed $want in $bin_dir"
 
 restart() { "${systemctl_words[@]}" restart "$unit"; }
 
-health_version() {
-  curl -fsS "$url/api/v1/health" 2>/dev/null | sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p'
-}
-
-wait_for() { # wait_for VERSION
-  local waited=0 got
+poll() { # poll CMD ARGS...: run until it succeeds or the health timeout passes
+  local waited=0
   while :; do
-    got=$(health_version || true)
-    [ "$got" = "$1" ] && return 0
+    "$@" && return 0
     [ "$waited" -lt "$timeout" ] || return 1
     sleep "$interval"
     waited=$((waited + interval))
@@ -107,15 +119,68 @@ wait_for() { # wait_for VERSION
   done
 }
 
-if restart && wait_for "$want"; then
-  echo "upgrade: $unit reports $want"
-  exit 0
+# shellcheck disable=SC2329 # called through poll
+reports() { [ "$(health_version || true)" = "$1" ]; }
+wait_for() { poll reports "$1"; } # wait_for VERSION
+
+# path_check: the new doctor's daemon-path rows (the unit's PATH) must not FAIL; no output is an error
+path_check() {
+  local rows
+  rows=$("$bin_dir/fanin" --config "$config" doctor 2>&1) || true
+  [ -n "$rows" ] || { echo "upgrade: the new fanin doctor printed nothing" >&2; return 1; }
+  if awk '$1 == "daemon-path" && $3 == "FAIL"' <<<"$rows" | grep -q .; then
+    awk '$1 == "daemon-path" && $3 == "FAIL"' <<<"$rows" >&2
+    return 1
+  fi
+}
+
+# unadopted: names the runs live before the restart that are not live now
+unadopted=
+# shellcheck disable=SC2329 # called through poll
+adopted() {
+  local snap now id missing=()
+  snap=$(curl -fsS "$url/api/v1/snapshot" 2>/dev/null) || { unadopted="the snapshot is unreadable"; return 1; }
+  now=$(live_runs <<<"$snap")
+  for id in "${live_before[@]}"; do
+    grep -qxF "$id" <<<"$now" || missing+=("$id")
+  done
+  [ ${#missing[@]} -eq 0 ] && return 0
+  unadopted="${missing[*]}"
+  return 1
+}
+
+# rollback CHECK: restore the previous binaries, restart and wait for their version; never returns
+rollback() {
+  echo "upgrade: $1; rolling back" >&2
+  for b in "${had_prev[@]}"; do mv -f "$bin_dir/$b.prev" "$bin_dir/$b"; done
+  if [ ${#had_prev[@]} -eq 0 ]; then
+    die "no previous binaries in $bin_dir to roll back to; fix $unit by hand"
+  fi
+  local prev
+  prev=$("$bin_dir/fanin" version | awk '{print $2}')
+  restart || die "rolled back the binaries in $bin_dir but restarting $unit failed; fix $unit by hand"
+  wait_for "$prev" || die "rolled back to $prev in $bin_dir but $unit does not report it within ${timeout}s; fix $unit by hand"
+  die "upgrade to $want failed ($1) and $bin_dir is back on the previous binaries"
+}
+
+if ! { restart && wait_for "$want"; }; then
+  rollback "$unit did not report $want within ${timeout}s"
+fi
+echo "upgrade: $unit reports $want"
+
+if path_check; then
+  echo "upgrade: PATH check passed"
+else
+  rollback "PATH check failed: the new fanin doctor fails a daemon-path row for unit $unit; fix the unit's PATH"
 fi
 
-echo "upgrade: $unit did not report $want within ${timeout}s; rolling back" >&2
-for b in "${had_prev[@]}"; do mv -f "$bin_dir/$b.prev" "$bin_dir/$b"; done
-if [ ${#had_prev[@]} -eq 0 ]; then
-  die "no previous binaries in $bin_dir to roll back to; fix $unit by hand"
+if [ -n "$adoption_skip" ]; then
+  echo "upgrade: worker adoption check skipped ($adoption_skip)"
+elif [ ${#live_before[@]} -eq 0 ]; then
+  echo "upgrade: worker adoption check skipped (no live run before the restart)"
+elif poll adopted; then
+  echo "upgrade: worker adoption check passed (${#live_before[@]} live runs adopted)"
+else
+  rollback "worker adoption check failed: not live again after the restart: $unadopted"
 fi
-restart || die "rolled back the binaries in $bin_dir but restarting $unit failed; restart it by hand"
-die "upgrade to $want failed and $bin_dir is back on the previous binaries"
+exit 0
