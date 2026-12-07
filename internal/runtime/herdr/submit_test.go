@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
+	"github.com/polandy/fanin/internal/safego"
 )
 
 // pasted is claude's input line for the long prompt herdr pasted.
@@ -83,4 +84,56 @@ func TestStartConfirmsSubmit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// promptOn runs Prompt against fake, serving every wait, and returns the waits and the error.
+func promptOn(t *testing.T, fake *paneFake) ([]time.Duration, error) {
+	t.Helper()
+	clk := &signalClock{Manual: clock.NewManual(start), waits: make(chan time.Duration)}
+	rt := herdr.New(fake, clk, logger, herdr.DefaultConfig())
+	done := make(chan error, 1)
+	safego.Go(context.Background(), logger, func(ctx context.Context) { done <- rt.Prompt(ctx, want, nudge) })
+	var waits []time.Duration
+	for {
+		select {
+		case d := <-clk.waits:
+			waits = append(waits, d)
+			clk.Advance(d)
+		case err := <-done:
+			return waits, err
+		}
+	}
+}
+
+func TestPromptConfirmsSubmit(t *testing.T) {
+	t.Run("SP-30_a_dropped_enter_of_a_message_is_retried_without_a_second_paste", func(t *testing.T) {
+		fake := &paneFake{status: herdr.StatusIdle, text: screen("", "", footer)}
+		fake.onPrompt = func(p *paneFake) { p.text = screen("", pasted, footer) }
+		fake.onEnter = func(p *paneFake) { p.status, p.text = herdr.StatusWorking, screen("✻ Working…", "", footer) }
+
+		waits, err := promptOn(t, fake)
+		if err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		if fake.prompts != 1 || fake.enters != 1 {
+			t.Errorf("prompts = %d, enters = %d; want one paste and one retried Enter", fake.prompts, fake.enters)
+		}
+		if len(waits) != 1 {
+			t.Errorf("waits = %v, want one check interval", waits)
+		}
+	})
+
+	t.Run("SP-30_a_message_never_submitted_is_a_send_error", func(t *testing.T) {
+		fake := &paneFake{status: herdr.StatusIdle, text: screen("", "", footer)}
+		fake.onPrompt = func(p *paneFake) { p.text = screen("", pasted, footer) }
+
+		_, err := promptOn(t, fake)
+		if !errors.Is(err, runtime.ErrNotSubmitted) {
+			t.Fatalf("err = %v, want ErrNotSubmitted", err)
+		}
+		mustContain(t, err, agent, pane, "status "+herdr.StatusIdle)
+		if fake.prompts != 1 || fake.enters != herdr.DefaultUnsentEnters {
+			t.Errorf("prompts = %d, enters = %d; want 1 and %d", fake.prompts, fake.enters, herdr.DefaultUnsentEnters)
+		}
+	})
 }

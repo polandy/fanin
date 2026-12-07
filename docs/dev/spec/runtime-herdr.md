@@ -8,7 +8,7 @@ adapter. Every herdr call goes through `runtime.Runner`, every wait through the 
 | Method | Does |
 |---|---|
 | `Start(ctx, RunSpec) (RunHandle, error)` | workspace, tab, agent start, prompt; returns once the agent works |
-| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13) |
+| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13); text left in the box gets Enter only, and text still there after `UnsentEnters` Enters is `ErrNotSubmitted` (SP-30) |
 | `Observe(ctx, RunHandle) (<-chan RunEvent, error)` | polls herdr and the pane and streams `RunEvent`s (see Observe) |
 | `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7); asks `agent get` first: a gone agent, or one in another pane, counts as closed and an unknown status is an error (WD-23) |
 
@@ -19,7 +19,7 @@ are slot names without a lane (C-SLOTS). `RunHandle` names host, agent, workspac
 
 Errors are sentinels in `internal/runtime`, matched with `errors.Is`: `ErrInvalidSpec`, `ErrOddAnswer`,
 `ErrStartFailed`, `ErrAgentTaken`, `ErrTrustDialog`, `ErrPromptRefused`, `ErrNotWorking`, `ErrStatusUnknown`,
-`ErrUnreachable`.
+`ErrUnreachable`, `ErrNotSubmitted`.
 Each wraps herdr's `*runtime.ExitError` where there is one, and names the agent, pane and tab.
 
 ## herdr commands

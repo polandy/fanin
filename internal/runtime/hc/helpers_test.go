@@ -101,9 +101,10 @@ const (
 	noRecords  = `{}`
 	oneRecord  = `{"a1":{"app":"claude-code","state":"working"}}`
 	workingRun = `{"app":"claude-code","state":"working"}`
-	// sentReply and enterWorking are hc's answers to a send and to an Enter that starts a turn.
+	// sentReply, enterWorking and enterIdle are hc's answers to a send and to an Enter that does or does not start a turn.
 	sentReply    = `{"started":true}`
 	enterWorking = `{"status":"working","turn":2}`
+	enterIdle    = `{"status":"idle","turn":1}`
 )
 
 // signalClock is a Manual clock that reports every wait it is asked for.

@@ -101,6 +101,7 @@ func TestObserveBackground(t *testing.T) {
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: screen(reply, "please continue", footer)})
 		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
 		w := f.observe(t)
@@ -120,7 +121,7 @@ func TestObserveBackground(t *testing.T) {
 		unsent := screen(reply, "please continue", footer)
 		for range cfg.UnsentEnters {
 			f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: unsent})
-			f.runner.Expect(enterArgv, testutil.Reply{Stdout: `{"status":"idle","turn":1}`})
+			f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterIdle})
 		}
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: unsent})
 		w := f.observe(t)
@@ -140,6 +141,7 @@ func TestObserveBackground(t *testing.T) {
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", root("done")))
