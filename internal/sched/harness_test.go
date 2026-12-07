@@ -218,7 +218,8 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
+	st, err := store.Open(t.Context(), path, clk, store.WithoutSync(),
+		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

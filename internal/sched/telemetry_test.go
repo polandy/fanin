@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -222,6 +223,45 @@ func TestTelemetryRetention(t *testing.T) {
 		h.until(func() bool { return len(h.telemetryKinds("a1")) == 0 })
 		if got := len(h.telemetryDaily()); got != 1 {
 			t.Errorf("daily sums after the retry = %d, want 1", got)
+		}
+	})
+}
+
+// see SCENARIOS SQ-29
+func TestStorageMaintenancePass(t *testing.T) {
+	t.Run("SQ-29_a_busy_checkpoint_is_logged_and_retried_after_the_retry_interval", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.until(h.logged(storageMaintained))
+		reader, err := sql.Open("sqlite", "file:"+h.path+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		rtx, err := reader.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := rtx.QueryRowContext(t.Context(), "SELECT count(*) FROM events").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		h.quiet()
+		passes := strings.Count(h.logs.String(), storageMaintained)
+		h.advance(RetentionEvery)
+		h.until(h.logged(walCheckpointBusy))
+		if got := strings.Count(h.logs.String(), storageMaintained); got != passes {
+			t.Errorf("maintenance lines = %d, want %d while a reader holds the WAL", got, passes)
+		}
+		if err := rtx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		h.advance(RetentionRetry)
+		h.until(func() bool { return strings.Count(h.logs.String(), storageMaintained) > passes })
+		for _, attr := range []string{"wal_before", "wal_after", "pages_freed"} {
+			if !strings.Contains(h.logs.String(), attr) {
+				t.Errorf("logs lack %q", attr)
+			}
 		}
 	})
 }
