@@ -209,6 +209,16 @@ function drawQueueEdges() {
 }
 setPipeOnSelect(drawQueueEdges);
 
+// pipeIdleRow lists the projects without a lane as chips after the last lane.
+function pipeIdleRow(idle, y) {
+  const chips = idle.map((name) => {
+    const info = snap.project_info.find((p) => p.name === name) || { name };
+    return el('span', { class: 'idle-chip', title: info.max_parallel > 0 ? '0 of ' + info.max_parallel + ' slots' : null },
+      el('span', { class: 'dot', style: 'background:var(--pal-' + (info.color || 'blue') + ')' }), name);
+  });
+  return el('div', { class: 'idle-projects', style: 'top:' + y + 'px;height:' + Pipeline.COMPACT_H + 'px' }, 'Idle:', ...chips);
+}
+
 export function renderPipeline() {
   if (pipePhone()) return renderPipelinePhone();
   const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set, width: pipeWidth() });
@@ -236,6 +246,7 @@ export function renderPipeline() {
       if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId));
     }
   }
+  if (L.idle.length) canvas.append(pipeIdleRow(L.idle, L.idleY));
   const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
   const defs = pipeSvg('defs');
   for (const k of ['', 'hot', 'dead']) {
