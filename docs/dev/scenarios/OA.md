@@ -293,8 +293,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: a task with two open questions at once, an older permission question and the dialog the permitted call
   opened (same task revision).
 - Then: an answer that names the older question is delivered for that question (OA-53); answering the dialog
-  no longer closes the permission question, which stays open for its own answer. The web UI still shows the older
-  question as superseded without answer buttons.
+  no longer closes the permission question, which stays open for its own answer. The web UI shows every open
+  question of a task with its own answer buttons and always sends `question_id`.
 - A refusal of an answer from the web UI (409 or any other error) is shown at the question with the server message
   until the owner dismisses it; the snapshot refresh that follows a `stale` answer does not clear it. A command
   error that has no question (lift, go, cancel) stays in the banner with a Dismiss button.
