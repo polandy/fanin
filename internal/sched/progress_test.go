@@ -152,9 +152,14 @@ func TestReconcile(t *testing.T) {
 		})
 		h.quiet() // the loop asks once per state event; answering before it is done gets a re-ask, not a reconcile
 		q := h.stuckQuestion("a1")
+		h.unchecked.Store(true)
+		h.fault("owner_questions", "INSERT") // the re-ask on the answer fails (OA-51), so the pass asks
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			return tx.AnswerQuestion(ctx, q.ID, q.Options[0].Label, model.AnsweredByOwner)
 		})
+		h.quiet()
+		h.clearFault("owner_questions", "INSERT")
+		h.unchecked.Store(false)
 		h.advance(ReconcileEvery)
 		h.reconciled("a1", ReconcileNoQuestion)
 		if got := h.stuckQuestion("a1"); got.ID == q.ID {
