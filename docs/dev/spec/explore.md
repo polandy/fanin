@@ -1,6 +1,6 @@
 # Scheduled exploration runs (Bombadil pilot)
 
-Status: design only, nothing is built. Decision: [ADR-0012](../adr/0012-explore-bombadil.md). Scenarios: EX-1 to
+Status: design; slice 1 config block (EX-1) is built, the rest is not. Decision: [ADR-0012](../adr/0012-explore-bombadil.md). Scenarios: EX-1 to
 EX-24 ([`scenarios/EX.md`](../scenarios/EX.md)); until the slices below land they are open marks in
 `scripts/scenario-open.txt`.
 
@@ -62,7 +62,7 @@ explore:
 |---|---|---|---|
 | `tool` | enum | required | `bombadil`; an unknown tool names the key, the value and the allowed ones |
 | `specs` | list of repo-relative paths | `[]` | each must exist at the base head; the tool adapter maps them to its spec argument |
-| `schedule` | 5-field cron | `0 2 * * *` | same parser as the `module:<name>` timers |
+| `schedule` | daily cron `M H * * *` | `0 2 * * *` | a time of day; other cron forms are refused at load |
 | `time_limit` | duration | `20m` | maps to the tool's time limit; hard cap `max_time_limit` |
 | `launch` | command | required | argv list or one string run through `runtime.Runner` in the checkout; see below |
 | `cleanup` | command | required | same form |
@@ -193,6 +193,6 @@ it does so through the evidence the verify agent reads, never through the gate.
 
 ## Coverage gaps today
 
-All of EX-1 to EX-24 have no test; each is an open mark in `scripts/scenario-open.txt` and is removed with the slice
+EX-1 has a test; EX-2 to EX-24 have none and each is an open mark in `scripts/scenario-open.txt` and is removed with the slice
 that tests it. Open pilot questions that are no scenario yet: Chromium inside the Playwright container (3d), the
 real exit code of a tool error (2f), and the replay rate that decides the gate rule.

@@ -62,6 +62,117 @@
         "model": {"description": "model of the verify agent; empty means the worker's", "type": "string", "minLength": 1}
       }
     },
+    "explore": {
+      "description": "opt-in scheduled exploration run against a fresh seeded instance of the app (SCENARIOS EX-1)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "launch",
+        "cleanup"
+      ],
+      "properties": {
+        "tool": {
+          "description": "the exploration tool adapter",
+          "enum": [
+            "bombadil"
+          ]
+        },
+        "specs": {
+          "description": "spec files, repo-relative; empty means the tool's default properties",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "schedule": {
+          "description": "daily start as a cron `M H * * *` on the injected clock",
+          "type": "string",
+          "pattern": "^\\S+ \\S+ \\* \\* \\*$",
+          "default": "0 2 * * *"
+        },
+        "time_limit": {
+          "description": "time bound of one run",
+          "$ref": "settings.schema.json#/$defs/duration",
+          "default": "20m"
+        },
+        "launch": {
+          "description": "command that prints the base URL of a fresh instance: an argv list or one string",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "cleanup": {
+          "description": "command that removes the instance: an argv list or one string",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "launch_timeout": {
+          "description": "how long launch may take to answer",
+          "$ref": "settings.schema.json#/$defs/duration",
+          "default": "5m"
+        },
+        "deny_urls": {
+          "description": "regexes a launch URL may not match",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "confirm": {
+          "description": "replay a new finding on a second fresh instance",
+          "type": "boolean",
+          "default": true
+        },
+        "keep_days": {
+          "description": "days a finding's trace is kept after last_seen",
+          "type": "integer",
+          "minimum": 1,
+          "default": 30
+        },
+        "keep_bytes": {
+          "description": "per-host cap for kept traces, such as 2GiB",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(KiB|MiB|GiB|TiB)$",
+          "default": "2GiB"
+        },
+        "max_time_limit": {
+          "description": "cap for time_limit",
+          "$ref": "settings.schema.json#/$defs/duration",
+          "default": "2h"
+        }
+      }
+    },
     "formal_verify": {
       "description": "the formal verification run: a fresh agent checks each area's models against the code (SCENARIOS FV-1)",
       "type": "object",

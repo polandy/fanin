@@ -264,6 +264,8 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// Explore is the opt-in scheduled exploration run; nil means the project has none (SCENARIOS EX-1).
+	Explore *Explore `yaml:"explore,omitempty"`
 	// FormalVerify is the formal verification run's block; a project key only, never under defaults (FV-2).
 	FormalVerify FormalVerify `yaml:"formal_verify"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
@@ -300,19 +302,6 @@ type Milestones struct {
 	Acceptance string `yaml:"acceptance"`
 	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
 	Release string `yaml:"release,omitempty"`
-}
-
-// VerifyRun is a project's verify_run block with the schema defaults applied.
-type VerifyRun struct {
-	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
-	Skill string `yaml:"skill"`
-	// RequiredFor are the globs a PR's changed files must match for a verify run to be required.
-	RequiredFor []string `yaml:"required_for"`
-	// Host is the host the run starts on; always local (SCENARIOS VF-3).
-	Host    string   `yaml:"host"`
-	Timeout Duration `yaml:"timeout"`
-	// Model is the verify agent's model; empty means the worker's.
-	Model string `yaml:"model,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

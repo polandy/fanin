@@ -35,6 +35,8 @@ const (
 	verifyRunPointer = "/properties/verify_run"
 	// formalVerifyPointer locates the formal_verify block inside schemaProject.
 	formalVerifyPointer = "/properties/formal_verify"
+	// explorePointer locates the explore block inside schemaProject.
+	explorePointer = "/properties/explore"
 	// qualityPointer locates the quality block inside schemaProject.
 	qualityPointer = "/properties/quality"
 	// schemaBase makes schema locations absolute so they never resolve against the working directory.
