@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -109,6 +110,22 @@ func (s *Scheduler) alsoReview(ctx context.Context, p config.Project, run model.
 // reviewHint is the review comment's text for the review nudge; an unreadable review is warned about and the gate's
 // reasons stand in.
 func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, why string) string {
+	text := s.reviewText(ctx, p, run, pr, why)
+	list, _, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: blocker ledger unreadable; nudging without the checklist",
+			"pr", pr, "err", err)
+		return text
+	}
+	checklist := blockerChecklist(list)
+	if checklist == "" {
+		return text
+	}
+	return checklist + "\n\nLatest review comment: " + text
+}
+
+// reviewText is the latest review comment, or the gate reasons why when it is unreadable.
+func (s *Scheduler) reviewText(ctx context.Context, p config.Project, run model.Run, pr int, why string) string {
 	if s.d.ReviewText == nil {
 		return why
 	}
@@ -119,6 +136,22 @@ func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.
 		return why
 	}
 	return text
+}
+
+// blockerChecklist lists every open blocker of every round of the ledger as one checklist; "" when none is open.
+func blockerChecklist(list []model.Blocker) string {
+	var b strings.Builder
+	for _, bl := range list {
+		if !bl.Open() {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString("Open findings of every review round, fix them all in one go:")
+		}
+		fmt.Fprintf(&b, "\n- [ ] %s (%s): %s (evidence: %s; done when: %s)", bl.ID, bl.Class, bl.Summary, bl.Evidence,
+			bl.Acceptance)
+	}
+	return b.String()
 }
 
 // openBlockers is the Blockers section of the latest review for the owner's pause detail, "" when unreadable or absent.
