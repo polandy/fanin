@@ -222,22 +222,42 @@ export function renderDrawer() {
   document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
   if (!t) { drawer.replaceChildren(); return; }
   const had = drawer.contains(document.activeElement);
+  const keep = had && drawerKeep(drawer);
   const ps = Pipeline.pillState(t, pipeTasks);
-  const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
+  const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.branch].filter(Boolean);
+  const id = t.id + (t.revision ? ' · rev ' + t.revision : '');
   drawer.replaceChildren(
     el('div', { class: 'dh' },
       el('div', { class: 'handle' }),
-      el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×'),
+      el('span', { class: 'tid', title: t.id }, id),
+      el('button', { class: 'dclose', 'aria-label': 'Close task details', onclick: pipeClose }, '×'),
       el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),
-      el('div', { class: 'dmetaline' },
+      el('div', { class: 'chips' },
         el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-        el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : ''))),
-      el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
+        el('span', { class: 'chip' }, t.project),
+        t.pr ? (t.pr_url ? el('a', { class: 'chip', href: t.pr_url, target: '_blank', rel: 'noopener' }, 'PR #' + t.pr) : el('span', { class: 'chip' }, 'PR #' + t.pr)) : null,
+        chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
     el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
+  if (keep) drawerRestore(drawer, keep);
   if (fresh || (had && !drawer.contains(document.activeElement))) pipeFocus(document.getElementById('drawer-title'));
+}
+
+// drawerKeep notes the scroll position and the child-index path of the focused element, so a live re-render restores both.
+function drawerKeep(drawer) {
+  const path = [];
+  for (let n = document.activeElement; n && n !== drawer; n = n.parentElement) path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+  return { path, tag: document.activeElement.tagName, top: drawer.scrollTop };
+}
+
+// drawerRestore puts the scroll back and focuses the element at the same path when it is still the same kind.
+function drawerRestore(drawer, keep) {
+  drawer.scrollTop = keep.top;
+  let n = drawer;
+  for (const i of keep.path) n = n && n.children[i];
+  if (n && n.tagName === keep.tag) pipeFocus(n);
 }
 
 // pipeShow opens the drawer dialog beside the graph on the desktop and as a modal sheet on the phone; it reports
@@ -246,6 +266,7 @@ function pipeShow(drawer, open) {
   const modal = pipePhone();
   if (drawer.open && (!open || drawer.matches(':modal') !== modal)) drawer.close();
   if (!open || drawer.open) return false;
+  drawer.setAttribute('aria-modal', modal ? 'true' : 'false');
   if (modal) drawer.showModal(); else drawer.show();
   return true;
 }
