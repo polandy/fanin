@@ -1,9 +1,11 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -86,26 +88,32 @@ func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.Capaci
 	return out, nil
 }
 
-// updateSlots recomputes slot_hourly and slot_class_hourly from the first hour a change since seq can touch up to the time of the last
-// event, inside the stats transaction, never before the compaction mark. Tasks are the ones just re-derived. It
-// returns the hour it recomputed from; false when there was nothing to compute.
-func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model.TaskID) (time.Time, bool, error) {
-	var prevNs, horizonNs int64
-	if err := tx.QueryRowContext(ctx, `SELECT slot_horizon FROM stats_state WHERE id = 1`).Scan(&prevNs); err != nil {
-		return time.Time{}, false, fmt.Errorf("store: read the slot horizon: %w", err)
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq <= ?`, upTo).Scan(&horizonNs); err != nil {
-		return time.Time{}, false, fmt.Errorf("store: read the last event time: %w", err)
+// slotPlan is the slot_hourly and slot_class_hourly rows from the hour from up to the horizon.
+type slotPlan struct {
+	from, horizon time.Time
+	hours         []stats.SlotHour
+	classes       []stats.ClassHour
+}
+
+// planSlots recomputes the slot hours from the first hour a change since seq can touch up to the time of the last
+// event, never before the compaction mark, with the plan's tasks in place of their stored rows; nil when there is
+// nothing to compute.
+func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPlan, error) {
+	upTo, prevNs := p.newLast, p.mark.horizon
+	var horizonNs int64
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq <= ?`, upTo).Scan(&horizonNs); err != nil {
+		return nil, fmt.Errorf("store: read the last event time: %w", err)
 	}
 	horizon := fromDB(max(prevNs, horizonNs))
 	if horizon.IsZero() {
-		return time.Time{}, false, nil
+		return nil, nil
 	}
-	changes, err := capacityChanges(ctx, tx, upTo)
+	changes, err := capacityChanges(ctx, q, upTo)
 	if err != nil {
-		return time.Time{}, false, err
+		return nil, err
 	}
 	stats.SortChanges(changes)
+	written := p.written()
 	since := horizon
 	if seq == 0 {
 		since = time.Time{}
@@ -114,36 +122,31 @@ func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model
 			since = prev
 		}
 		var firstNs int64
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM events WHERE type = ? AND seq > ? AND seq <= ?`,
+		if err := q.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM events WHERE type = ? AND seq > ? AND seq <= ?`,
 			string(model.EventCapacityChanged), seq, upTo).Scan(&firstNs); err != nil {
-			return time.Time{}, false, fmt.Errorf("store: read the new capacity events: %w", err)
+			return nil, fmt.Errorf("store: read the new capacity events: %w", err)
 		}
 		if first := fromDB(firstNs); !first.IsZero() && first.Before(since) {
 			since = first
 		}
-		for _, id := range tasks {
-			var started int64
-			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(started_at), 0) FROM run_facts WHERE task_id = ? AND started_at > 0`,
-				string(id)).Scan(&started); err != nil {
-				return time.Time{}, false, fmt.Errorf("store: read the run starts of task %q: %w", id, err)
+		for _, d := range p.tasks {
+			started, err := firstRunStart(ctx, q, d.id, written[d.id])
+			if err != nil {
+				return nil, err
 			}
 			if st := fromDB(started); !st.IsZero() && st.Before(since) {
 				since = st
 			}
 		}
 	}
-	var compactedNs int64
-	if err := tx.QueryRowContext(ctx, `SELECT compacted_to FROM stats_state WHERE id = 1`).Scan(&compactedNs); err != nil {
-		return time.Time{}, false, fmt.Errorf("store: read the compaction mark: %w", err)
-	}
-	hourStart := maxTime(since.Truncate(time.Hour), fromDB(compactedNs))
-	live, err := runSpans(ctx, tx, hourStart)
+	hourStart := maxTime(since.Truncate(time.Hour), fromDB(p.mark.compacts))
+	live, err := runSpans(ctx, q, hourStart, written)
 	if err != nil {
-		return time.Time{}, false, err
+		return nil, err
 	}
-	held, err := heldSpans(ctx, tx, hourStart)
+	held, err := heldSpans(ctx, q, hourStart, written)
 	if err != nil {
-		return time.Time{}, false, err
+		return nil, err
 	}
 	var onHost []stats.RunSpan
 	classes := make([]stats.ClassSpan, 0, len(held))
@@ -153,44 +156,117 @@ func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model
 		}
 		classes = append(classes, h.ClassSpan)
 	}
-	for _, table := range []string{"slot_hourly", "slot_class_hourly"} {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE hour >= ?`, toDB(hourStart)); err != nil {
-			return time.Time{}, false, fmt.Errorf("store: clear the %s rows: %w", table, err)
+	return &slotPlan{from: hourStart, horizon: horizon, hours: stats.SlotHours(changes, onHost, live, hourStart, horizon),
+		classes: stats.ClassHours(classes, hourStart, horizon)}, nil
+}
+
+// firstRunStart is the earliest run start of a task, from d when the plan replaces its rows; 0 when none started.
+func firstRunStart(ctx context.Context, q querier, id model.TaskID, d *derivedTask) (int64, error) {
+	if d == nil {
+		var started int64
+		if err := q.QueryRowContext(ctx, `SELECT COALESCE(MIN(started_at), 0) FROM run_facts WHERE task_id = ? AND started_at > 0`,
+			string(id)).Scan(&started); err != nil {
+			return 0, fmt.Errorf("store: read the run starts of task %q: %w", id, err)
+		}
+		return started, nil
+	}
+	var first int64
+	for _, r := range d.runs {
+		if st := toDB(r.StartedAt); st > 0 && (first == 0 || st < first) {
+			first = st
 		}
 	}
-	for _, r := range stats.SlotHours(changes, onHost, live, hourStart, horizon) {
+	return first, nil
+}
+
+// writeSlots replaces the slot rows from the plan's first hour on and moves the slot horizon; nil writes nothing.
+func writeSlots(ctx context.Context, tx *sql.Tx, sp *slotPlan) error {
+	if sp == nil {
+		return nil
+	}
+	for _, table := range []string{"slot_hourly", "slot_class_hourly"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE hour >= ?`, toDB(sp.from)); err != nil {
+			return fmt.Errorf("store: clear the %s rows: %w", table, err)
+		}
+	}
+	for _, r := range sp.hours {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO slot_hourly (hour, host, busy_seconds, available_seconds,
 			unreachable_seconds, peak_workers) VALUES (?, ?, ?, ?, ?, ?)`, toDB(r.Hour), r.Host, r.Busy, r.Available,
 			r.Unreachable, r.Peak); err != nil {
-			return time.Time{}, false, fmt.Errorf("store: write the slot hour %s of host %q: %w", r.Hour.Format(time.RFC3339), r.Host, err)
+			return fmt.Errorf("store: write the slot hour %s of host %q: %w", r.Hour.Format(time.RFC3339), r.Host, err)
 		}
 	}
-	for _, r := range stats.ClassHours(classes, hourStart, horizon) {
+	for _, r := range sp.classes {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO slot_class_hourly (hour, project, class, busy_seconds)
 			VALUES (?, ?, ?, ?)`, toDB(r.Hour), r.Project, string(r.Class), r.Busy); err != nil {
-			return time.Time{}, false, fmt.Errorf("store: write the %s slot hour %s of project %q: %w", r.Class,
+			return fmt.Errorf("store: write the %s slot hour %s of project %q: %w", r.Class,
 				r.Hour.Format(time.RFC3339), r.Project, err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE stats_state SET slot_horizon = ? WHERE id = 1`, toDB(horizon)); err != nil {
-		return time.Time{}, false, fmt.Errorf("store: move the slot horizon: %w", err)
+	if _, err := tx.ExecContext(ctx, `UPDATE stats_state SET slot_horizon = ? WHERE id = 1`, toDB(sp.horizon)); err != nil {
+		return fmt.Errorf("store: move the slot horizon: %w", err)
 	}
-	return hourStart, true, nil
+	return nil
 }
 
-// runSpans reads the runs that end at or after from, or have not ended.
-func runSpans(ctx context.Context, tx *sql.Tx, from time.Time) ([]stats.RunSpan, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT host, started_at, ended_at FROM run_facts WHERE host != '' AND started_at > 0
-		AND (ended_at = 0 OR ended_at >= ?) ORDER BY started_at, run_id`, toDB(from))
+// spanAt orders spans by start, then run, as the stored reads do.
+type spanAt struct {
+	start int64
+	run   string
+}
+
+func (a spanAt) compare(b spanAt) int {
+	return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.run, b.run))
+}
+
+// endsFrom says whether a span that ends at end (0 while open) reaches from.
+func endsFrom(end, from int64) bool { return end == 0 || end >= from }
+
+// runSpans reads the runs that end at or after from, or have not ended, with the runs of written in place of
+// their stored rows.
+func runSpans(ctx context.Context, q querier, from time.Time, written map[model.TaskID]*derivedTask) ([]stats.RunSpan, error) {
+	type row struct {
+		at   spanAt
+		task model.TaskID
+		span stats.RunSpan
+	}
+	rows, err := q.QueryContext(ctx, `SELECT task_id, run_id, host, started_at, ended_at FROM run_facts WHERE host != ''
+		AND started_at > 0 AND (ended_at = 0 OR ended_at >= ?) ORDER BY started_at, run_id`, toDB(from))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the runs for the slot hours: %w", err)
 	}
-	return scanAll(rows, func(sc scanner) (stats.RunSpan, error) {
-		var host string
-		var st, en int64
-		err := sc.Scan(&host, &st, &en)
-		return stats.RunSpan{Host: host, Start: fromDB(st), End: fromDB(en)}, err
+	stored, err := scanAll(rows, func(sc scanner) (row, error) {
+		var r row
+		var task string
+		var en int64
+		err := sc.Scan(&task, &r.at.run, &r.span.Host, &r.at.start, &en)
+		r.task, r.span.Start, r.span.End = model.TaskID(task), fromDB(r.at.start), fromDB(en)
+		return r, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	all := make([]row, 0, len(stored))
+	for _, r := range stored {
+		if written[r.task] == nil {
+			all = append(all, r)
+		}
+	}
+	for _, d := range written {
+		for _, rf := range d.runs {
+			st, en := toDB(rf.StartedAt), toDB(rf.EndedAt)
+			if rf.Host != "" && st > 0 && endsFrom(en, toDB(from)) {
+				all = append(all, row{at: spanAt{st, string(rf.RunID)}, span: stats.RunSpan{Host: rf.Host,
+					Start: fromDB(st), End: fromDB(en)}})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b row) int { return a.at.compare(b.at) })
+	out := make([]stats.RunSpan, len(all))
+	for i, r := range all {
+		out[i] = r.span
+	}
+	return out, nil
 }
 
 // heldSpan is a slot span with the host it was held on.
@@ -199,25 +275,60 @@ type heldSpan struct {
 	host string
 }
 
-// heldSpans reads the slot spans that end at or after from, or are still held (SCENARIOS SF-32).
-func heldSpans(ctx context.Context, tx *sql.Tx, from time.Time) ([]heldSpan, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT project, host, class, started_at, ended_at FROM slot_spans
+// heldSpans reads the slot spans that end at or after from, or are still held (SCENARIOS SF-32), with the spans of
+// written in place of their stored rows.
+func heldSpans(ctx context.Context, q querier, from time.Time, written map[model.TaskID]*derivedTask) ([]heldSpan, error) {
+	type row struct {
+		at   spanAt
+		task model.TaskID
+		span heldSpan
+	}
+	rows, err := q.QueryContext(ctx, `SELECT task_id, run_id, project, host, class, started_at, ended_at FROM slot_spans
 		WHERE ended_at = 0 OR ended_at >= ? ORDER BY started_at, run_id`, toDB(from))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the slot spans: %w", err)
 	}
-	return scanAll(rows, func(sc scanner) (heldSpan, error) {
+	stored, err := scanAll(rows, func(sc scanner) (row, error) {
 		var (
-			h      heldSpan
-			class  string
-			st, en int64
+			r           row
+			task, class string
+			en          int64
 		)
-		if err := sc.Scan(&h.Project, &h.host, &class, &st, &en); err != nil {
-			return h, err
+		if err := sc.Scan(&task, &r.at.run, &r.span.Project, &r.span.host, &class, &r.at.start, &en); err != nil {
+			return r, err
 		}
-		h.Class, h.Start, h.End = stats.SlotClass(class), fromDB(st), fromDB(en)
-		return h, nil
+		r.task = model.TaskID(task)
+		r.span.Class, r.span.Start, r.span.End = stats.SlotClass(class), fromDB(r.at.start), fromDB(en)
+		return r, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	all := make([]row, 0, len(stored))
+	for _, r := range stored {
+		if written[r.task] == nil {
+			all = append(all, r)
+		}
+	}
+	for _, d := range written {
+		for _, rf := range d.runs {
+			for _, sp := range rf.Spans {
+				st, en := toDB(sp.Start), toDB(sp.End)
+				if !endsFrom(en, toDB(from)) {
+					continue
+				}
+				h := heldSpan{host: rf.Host}
+				h.Project, h.Class, h.Start, h.End = rf.Project, sp.Class, fromDB(st), fromDB(en)
+				all = append(all, row{at: spanAt{st, string(rf.RunID)}, span: h})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b row) int { return a.at.compare(b.at) })
+	out := make([]heldSpan, len(all))
+	for i, r := range all {
+		out[i] = r.span
+	}
+	return out, nil
 }
 
 // SlotClassHourly returns the held slot-seconds of the hours from the hour of from up to to, by hour, project and

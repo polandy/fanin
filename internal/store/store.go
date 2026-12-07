@@ -40,13 +40,17 @@ var (
 	ErrMigration = errors.New("store: migration failed")
 	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
 	ErrSchemaMismatch = errors.New("store: schema version mismatch")
+	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
+	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
 )
 
 // Store is an open fanin database. It is safe for concurrent use.
 type Store struct {
-	db    *sql.DB
-	cache *cacheConnector
-	clock clock.Clock
+	db *sql.DB
+	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
+	reader *sql.DB
+	cache  *cacheConnector
+	clock  clock.Clock
 	// readOnly is set by ReadOnly; Backup reads it.
 	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
@@ -129,9 +133,19 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	reader := db
+	if !cfg.readOnly {
+		rc, err := sqlite.NewConnector(fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=query_only(1)",
+			path, BusyTimeout.Milliseconds()))
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("store: open the reader of %s: %w", path, err), db.Close())
+		}
+		reader = sql.OpenDB(rc)
+		reader.SetMaxOpenConns(1)
+	}
+	s := &Store{db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
-		return nil, errors.Join(err, db.Close())
+		return nil, errors.Join(err, s.Close())
 	}
 	return s, nil
 }
@@ -163,7 +177,11 @@ func (s *Store) OnLockWait(fn func()) { s.waiting = fn }
 
 // Close closes the database.
 func (s *Store) Close() error {
-	if err := s.db.Close(); err != nil {
+	var rerr error
+	if s.reader != s.db {
+		rerr = s.reader.Close()
+	}
+	if err := errors.Join(s.db.Close(), rerr); err != nil {
 		return fmt.Errorf("store: close: %w", err)
 	}
 	return nil

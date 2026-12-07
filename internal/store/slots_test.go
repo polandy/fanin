@@ -260,7 +260,7 @@ func TestSlotSpansSF32Failures(t *testing.T) {
 		{"unwritable_slot_spans", `CREATE TRIGGER deny BEFORE INSERT ON slot_spans BEGIN SELECT RAISE(FAIL, 'denied'); END`,
 			"write the slot span"},
 		{"no_slot_class_hourly", `DROP TABLE slot_class_hourly`, "slot_class_hourly"},
-		{"no_slot_hourly", `DROP TABLE slot_hourly`, "clear the slot_hourly rows"},
+		{"no_slot_hourly", `DROP TABLE slot_hourly`, "the slot_hourly rows"},
 	} {
 		t.Run("SF-32_"+tc.name, func(t *testing.T) {
 			s, advance := slotRig(t)
