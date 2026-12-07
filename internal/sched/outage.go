@@ -29,6 +29,8 @@ const (
 	OutageDegradedLog = "sched: forge CI outage, the forge is not operational yet"
 	// OutageLiftedLog is logged when the forge reported operational and the failed runs were rerun.
 	OutageLiftedLog = "sched: forge CI outage over, runs rerun and merge hold lifted"
+	// OutageOrphaned is why the reconcile pass lifts an outage hold no gating task polls for any more.
+	OutageOrphaned = "no gating task waits on the forge CI outage any more"
 )
 
 // ForgeOutages reads the forge's public status and reruns the workflow runs an outage kept from starting (GH-56).
@@ -245,4 +247,44 @@ func outageEv(project string, id model.TaskID, step model.OutageStep, head, deta
 	return model.Event{Type: model.EventForgeOutage, Project: project, TaskID: id, At: at,
 		Detail: string(step) + ": " + detail,
 		Attrs:  model.Attrs{model.AttrOutageStep: string(step), model.AttrHead: head}}
+}
+
+// liftOrphanOutages lifts each forge outage merge hold of a scheduled project that no gating task polls for any
+// more, such as after a cancel (SCENARIOS GH-56).
+func (s *Scheduler) liftOrphanOutages(ctx context.Context, pr progress) error {
+	polled := map[string]bool{}
+	for _, t := range pr.tasks {
+		if t.State == model.TaskGating && hasTimer(pr.timers[t.ID], t.ID, TimerForgeOutage) {
+			polled[t.Project] = true
+		}
+	}
+	hs, err := s.d.Store.AllHolds(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: reconcile: read the holds: %w", err)
+	}
+	var lifted []model.Hold
+	for _, h := range hs {
+		if _, ok := s.project(h.Project); ok && !polled[h.Project] && h.Kind == model.HoldMerge &&
+			strings.HasPrefix(h.Reason, OutageHoldReason) {
+			lifted = append(lifted, h)
+		}
+	}
+	if len(lifted) == 0 {
+		return nil
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		for _, h := range lifted {
+			if err := tx.LiftHoldBecause(ctx, h.ID, OutageOrphaned); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("sched: reconcile: lift the forge outage holds no task polls for: %w", err)
+	}
+	for _, h := range lifted {
+		s.logFor(h.Project, "", "").InfoContext(ctx, OutageOrphaned, "hold", h.ID)
+	}
+	return nil
 }

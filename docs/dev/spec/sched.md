@@ -631,7 +631,8 @@ and logs `forge_outage` `held`. Workers keep starting. Each firing reads the sta
 (`gate.github.status_url`, component `gate.github.status_component`): not operational or unreadable logs `degraded`
 and polls again. Operational reruns the head's `startup_failure` runs once (`gh run rerun`), logs `rerun`, lifts the
 hold, disarms the timer, logs `lifted` and reads the gate afresh. A `startup_failure` on the head already rerun logs
-`persisted` and is a broken gate (GH-20). Without `Deps.Outages` the outage is a broken gate at once.
+`persisted` and is a broken gate (GH-20). Without `Deps.Outages` the outage is a broken gate at once. The
+reconciliation pass lifts an outage hold that no gating task polls for any more (the task was cancelled).
 
 ## Opencode delivery (OC-1, OC-2, OC-6, OC-18, OC-19, CF-4)
 

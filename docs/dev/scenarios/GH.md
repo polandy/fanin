@@ -488,7 +488,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   keeps the hold and polls again. Operational reruns the head's failed runs once, lifts the hold and reads the gate
   afresh. A `startup_failure` on the same head after that one rerun is a broken gate: the `stop` hold and the owner
   question of GH-20. Each step is a `forge_outage` event (`held`, `degraded`, `rerun`, `lifted`, `persisted`). Without
-  a status reader the outage is a broken gate.
+  a status reader the outage is a broken gate. A task that leaves gating during the outage (a cancel) leaves no
+  merge hold: the reconciliation pass lifts it.
 - Source: owner task fanin-733 (a GitHub Actions outage set a stop hold the owner had to lift by hand). Test:
   `internal/forge/health_test.go`, `internal/forge/github/workflows_test.go`, `internal/gate/outage_test.go`,
   `internal/sched/outage_test.go`, `cmd/fanind/outage_test.go`. Mark: NEW.
