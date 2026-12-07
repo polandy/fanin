@@ -7,8 +7,10 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // HygieneFailedDetail leads the question of a PR whose title or branch could not be repaired.
@@ -38,6 +40,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
+		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
 		if err == nil && rep.Changed() {
 			next, err = r.PR(ctx, target.Repo, target.Number)
@@ -46,7 +49,9 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
-			if err == nil {
+			if outside {
+				err = s.mergedOutsideHook(ctx, p, run, pr)
+			} else if err == nil {
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
 				err = s.scopeOrGate(ctx, p, run, task, pr, next)
@@ -70,4 +75,23 @@ func (s *Scheduler) scopeOrGate(ctx context.Context, p config.Project, run model
 		return s.startGate(ctx, p, run, pr, &head)
 	}
 	return s.scopeHead(ctx, p, run, task, pr, head)
+}
+
+// mergedAfterFail reports whether the forge shows the PR merged after a failed repair: the merge deleted the head
+// branch the fetch wanted. An unreadable PR is no verdict, so the failure stands.
+func (s *Scheduler) mergedAfterFail(ctx context.Context, r gate.Reader, target gate.Target) bool {
+	pr, err := r.PR(ctx, target.Repo, target.Number)
+	return err == nil && pr.State == forge.StateMerged
+}
+
+// mergedOutsideHook ends the task of a PR merged outside fanind through the merge path, so the record, the post-merge
+// hook and the clean-up are the ones of fanind's own merge (SCENARIOS PH-5).
+func (s *Scheduler) mergedOutsideHook(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, MergedOutsideDetail+strconv.Itoa(pr))
+	})
+	if err != nil {
+		return fmt.Errorf("sched: gate the outside merge of %s: %w", run.TaskID, err)
+	}
+	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: model.ShapePR, resume: resumeMerge, outside: true})
 }

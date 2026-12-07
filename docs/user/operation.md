@@ -275,7 +275,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   details.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
-- `done`: finished. This is terminal.
+- `done`: finished. This is terminal. A PR you merge yourself, outside fanind, also ends `done` with
+  `merged outside fanind: #<n>`: the gate notices it, and so does the PR hygiene that fails on the head branch your
+  merge deleted. Only that hygiene path runs the post-merge hook; a merged PR never needs `Unpark` or `Keep waiting`.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task

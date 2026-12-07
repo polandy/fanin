@@ -49,3 +49,10 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 - Then: hygiene fetches again and repeats the sync once; a retry that finds the base already in the remote head is
   no error, and a second refusal is `ErrPush` (PH-4).
 - Source: owner, honeycomb #526 (2026-12-04). Test: `internal/hygiene/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-8**
+- Given: a hygiene repair fails (typically the fetch: the owner merged the PR and the forge deleted the head branch).
+- Then: fanind reads the PR once more. A merged PR ends the task like fanind's own merge, with `merged outside
+  fanind: #<n>` (a `merged` event, the PR head as `head`, the post-merge hook once, clean-up); no owner question is
+  asked. A closed unmerged or unreadable PR keeps PH-4: one `PR hygiene #<n>: …` question.
+- Source: owner, 2026-12-07. Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
