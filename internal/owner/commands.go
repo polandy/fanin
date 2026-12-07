@@ -64,7 +64,14 @@ func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, answer s
 // LiftHold lifts one active hold (see SCENARIOS MG-4).
 func (s *Service) LiftHold(ctx context.Context, id string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.LiftHold(ctx, id)
+		hold, _, err := holdOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := tx.LiftHold(ctx, id); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, hold.Project, hold.FixTask, model.InterventionHoldLift)
 	}); err != nil {
 		return fmt.Errorf("owner: lift hold %q: %w", id, err)
 	}
@@ -126,8 +133,10 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 					ErrBadFixTask, fix, h.ID, h.ID)
 			}
 		}
-		id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix})
-		return err
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix}); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, project, fix, model.InterventionHoldAdd)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
@@ -163,7 +172,10 @@ func (s *Service) SetCIHoldFix(ctx context.Context, id string, fix model.TaskID)
 				return fmt.Errorf("%w: task %q is already the fix task of ci hold %s", ErrBadFixTask, fix, h.ID)
 			}
 		}
-		return tx.SetHoldFix(ctx, id, fix)
+		if err := tx.SetHoldFix(ctx, id, fix); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, hold.Project, fix, model.InterventionHoldFix)
 	})
 	if err != nil {
 		return fmt.Errorf("owner: set the fix task of hold %q: %w", id, err)

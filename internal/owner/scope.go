@@ -31,7 +31,10 @@ const (
 // scope_widened; the scheduler then posts fanin/scope again on the task's PR head (see SCENARIOS SC-3).
 func (s *Service) WidenScope(ctx context.Context, id model.TaskID, globs []string, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return widenScopeTx(ctx, tx, id, globs, strings.TrimSpace(reason))
+		if err := widenScopeTx(ctx, tx, id, globs, strings.TrimSpace(reason)); err != nil {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskScopeAdd)
 	}); err != nil {
 		return fmt.Errorf("owner: widen the scope of task %q: %w", id, err)
 	}
