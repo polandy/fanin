@@ -52,7 +52,7 @@ record_merged() {
     echo "deploy-self: nothing to deploy, $head changes none of ${deploy_paths[*]} since $deployed"
     return "$skip_status"
   fi
-  "$cli" deploy merged "$state_dir" "$head"
+  "$cli" deploy merged "$state_dir" "$head" ${FANIN_TASK_ID:+"$FANIN_TASK_ID"}
 }
 
 case $1 in

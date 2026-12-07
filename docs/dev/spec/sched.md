@@ -662,7 +662,7 @@ runs at a time:
   <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and runs the hook once more
   with attempt 2, or ends the task as failed (see Restart, RP-26).
 - The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT`, `FANIN_PR`,
-  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_HOOK_RUN_ID`
+  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_TASK_ID`, `FANIN_HOOK_RUN_ID`
   (`<task id>-<merge sha short>`) and `FANIN_HOOK_ATTEMPT` (1 or 2), and no lane variable (MG-21). A hook must be
   safe to run twice for one run id; `hook.retry: false` opts a project out of the retry. An empty
   `post_merge_hook` runs nothing and holds nothing.

@@ -192,6 +192,7 @@ The hook gets these variables on top of fanind's environment:
 | `FANIN_PROJECT` | the project name |
 | `FANIN_PR` | the merged PR number |
 | `FANIN_MERGE_SHA` | the PR head the merge merged |
+| `FANIN_TASK_ID` | the id of the merged task |
 | `FANIN_HOOK_RUN_ID` | `<task id>-<merge sha, 7 characters>`, the same for every attempt of one merge |
 | `FANIN_HOOK_ATTEMPT` | `1`, or `2` on the retry after a restart |
 
