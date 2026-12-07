@@ -68,7 +68,9 @@ new work, and arms the poll at once when a slot frees. The first `awaitSlot` of 
 `a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
 derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
-`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
+`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The last recorded kind is the `queue_wait` row of the task: the store upserts it and appends the event in one
+transaction only when the kind differs, and deletes the row once the task leaves `queued`. A pass over one project
+never touches another's rows, and a restart records nothing again. The fix lane returns through the extra slot. The counts come
 from the stored task and run states, so a restart keeps them (CH-11). Lanes are gone: neither the
 agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
