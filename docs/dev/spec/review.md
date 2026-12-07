@@ -205,7 +205,12 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
   progress per PR and queues a task for each follow-up blocker, an owner task that spawns with its own prompt and
   never runs the todo picker (OC-45). An owner-decision blocker pauses the task (a parked
-  PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
+  PR, its run kept) and asks one `blocker` question with the options `Fix it in this PR` and `Accept as it is` (a
+  follow-up is a free-text answer to queue by hand); the project keeps running. The answer ends the park
+  (`sched.blockerAnswered`, OC-50): `Accept as it is` marks the parked blockers `accepted` (sticky; `ledger.Apply`
+  never reopens one and the delta review's ledger leaves them out), and any answer gates the same PR again. On an
+  unchanged head fanind posts `fanin/review` success through `PRReviewer.Accept` instead of a second review; a new
+  head is reviewed with the answer as a waiver. A failed post goes to `needs_owner` as a gate error. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
   The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open
   blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
@@ -231,7 +236,8 @@ blocker, names an unknown one, downgrades a critical one or confirms without a t
   handover (rollover reason `arbiter`, the upgrade model where it fits, within `max_runs_per_task`); 2nd ruling a
   split when `independent` and two or more blockers stand (all but the first become follow-up tasks), then a fresh
   worker; otherwise the PR parks (`TaskPaused`) and the owner gets a `blocker` question with the confirmed points,
-  the acceptance tests and a recommendation. Each ruling resets the stall count.
+  the acceptance tests and a recommendation. Each ruling resets the stall count. The owner's answer to that question
+  is handled as for an owner-decision blocker (OC-50); an accepted blocker never reaches the arbiter again.
 - **Fail closed.** An arbiter that fails or answers unreadably is no verdict: the stall detail gets the error and the
   task goes to `needs_owner`.
 

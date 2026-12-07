@@ -260,6 +260,19 @@ func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run
 // toOwnerWith is toOwner whose detail build writes first in the move's transaction; it returns that detail.
 func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	attrs model.Attrs, build detailTx) (string, error) {
+	return s.moveToOwner(ctx, p, run, state, attrs, build, false)
+}
+
+// parkKeeping pauses the run's task like toOwnerWith but keeps the reported run and its pane, so an answer gates
+// the same PR again (SCENARIOS OC-29, OC-50); a paused task holds no slot.
+func (s *Scheduler) parkKeeping(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
+	_, err := s.moveToOwner(ctx, p, run, model.TaskPaused, nil, build, true)
+	return err
+}
+
+// moveToOwner is toOwnerWith; keep leaves a paused task's run and pane alone.
+func (s *Scheduler) moveToOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
+	attrs model.Attrs, build detailTx, keep bool) (string, error) {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return "", err
@@ -280,7 +293,7 @@ func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model
 		if err := tx.SetTaskStateAttrs(ctx, run.TaskID, state, detail, attrs); err != nil {
 			return err
 		}
-		if state == model.TaskPaused {
+		if state == model.TaskPaused && !keep {
 			if err := endRun(ctx, tx, run.ID, detail); err != nil {
 				return err
 			}
@@ -296,7 +309,7 @@ func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model
 		return "", fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
-	if state == model.TaskPaused && run.Worker.Pane != "" {
+	if state == model.TaskPaused && !keep && run.Worker.Pane != "" {
 		s.closePane(ctx, p, run)
 	}
 	return detail, nil

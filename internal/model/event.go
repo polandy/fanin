@@ -150,12 +150,15 @@ const (
 	// EventQueueWaiting records the dominant reason a queued task waits when it changes; its attr kind is a WaitKind
 	// (SCENARIOS SF-31).
 	EventQueueWaiting EventType = "queue_waiting"
+	// EventRateExceeded records that one event type passed the configured rate, so it has no project; its detail
+	// names the type, the count and the top source (SCENARIOS OB-25).
+	EventRateExceeded EventType = "event_rate_exceeded"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded
+		t == EventDrainEnded || t == EventRateExceeded
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -192,7 +195,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded,
+	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

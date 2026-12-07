@@ -291,11 +291,19 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				labels = append(labels, StuckReleaseDependents)
 			}
 		}
+		keep := waiters > 0
+		if !keep {
+			if keep, err = acceptedBlocker(ctx, tx, task.ID); err != nil {
+				return q, false, err
+			}
+		}
 		switch {
 		case resume && task.State == model.TaskNeedsOwner:
 			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
 		case strings.Contains(q.Question, MissingScopeMarker):
 			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
+		case !q.Retryable && keep:
+			// open tasks wait on it, or the owner just accepted its blockers: resume, never cancel (OA-54)
 		case !q.Retryable:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}
@@ -364,3 +372,16 @@ const (
 	MockupChanges = "request changes"
 	MockupReject  = "reject"
 )
+
+// acceptedBlocker reports whether the newest answered question of task is a blocker question the owner accepted.
+func acceptedBlocker(ctx context.Context, tx *store.Tx, task model.TaskID) (bool, error) {
+	q, err := tx.LastAnsweredQuestion(ctx, task)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return q.Kind == model.QuestionBlocker && q.AnsweredBy == model.AnsweredByOwner && q.Answer == model.BlockerAccept,
+		nil
+}

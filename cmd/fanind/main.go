@@ -24,6 +24,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
@@ -192,6 +193,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := startNtfy(ctx, notifier, st, log, d); err != nil {
 		return err
 	}
+	safego.Go(ctx, log, eventrate.New(st, notifier, d.clock, cfg.EventRate, log).Run)
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)
 	svc.SetGuardPaths(func(project string) []string {
