@@ -696,7 +696,7 @@ session is told its branch, base and open PR.
   `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
   `fanin_merge_retries_total{reason}` (a pre-go check or merge retried after an expired lease or a store error;
   restarts at 0 with the daemon),
-  `fanin_tasks_without_driver`, `fanin_nudges_avoided_total` (restarts at 0 with the daemon) and
+  `fanin_tasks_without_driver`, `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
   `fanin_oldest_gate_episode_seconds`, `fanin_stalled_projects` and `fanin_stall_alarms_total`;
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment

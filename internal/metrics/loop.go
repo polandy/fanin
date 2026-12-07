@@ -13,6 +13,7 @@ import (
 type Loop struct {
 	noDriver  atomic.Int64
 	avoided   atomic.Int64
+	deferred  atomic.Int64
 	gateSince atomic.Int64
 	stalled   atomic.Int64
 	alarms    atomic.Int64
@@ -110,6 +111,21 @@ func (l *Loop) NoDriver() int {
 		return 0
 	}
 	return int(l.noDriver.Load())
+}
+
+// ReconcileDeferred counts a reconciliation pass that waited for unread store events.
+func (l *Loop) ReconcileDeferred() {
+	if l != nil {
+		l.deferred.Add(1)
+	}
+}
+
+// ReconcileDeferrals is the number of deferred passes since the process started.
+func (l *Loop) ReconcileDeferrals() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.deferred.Load()
 }
 
 // NudgeAvoided counts a nudge the loop withheld because the budget was spent.
