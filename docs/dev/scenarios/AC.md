@@ -63,4 +63,4 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Given: `internal/api/gen` and a spec edited without `make gen`.
 - Then: `make gen-check` (part of `make ci`) regenerates the client into a scratch file, passes on the committed one
   and exits 1 with a diff when the spec changed.
-- Source: issue #289. Test: `scripts/test-checks.sh`, `internal/api/apibreaking_integration_test.go`. Mark: CHANGES (new).
+- Source: issue #289. Test: `scripts/test-checks.sh`, `internal/api/gen/gen_integration_test.go`. Mark: CHANGES (new).
