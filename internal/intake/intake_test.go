@@ -449,3 +449,33 @@ func testCH7OpenPRDefaultsToHigh(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS SC-13
+func TestEnqueueBracketScopeSC13(t *testing.T) {
+	const file = "src/routes/(app)/contacts/[id]/+page.svelte"
+	cfg := testConfig()
+	cfg.Projects[0].Host = config.HostLocal
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"),
+		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := New(cfg, st).WithTracked(func(context.Context, config.Project) ([]string, error) {
+		return []string{file, "README.md"}, nil
+	})
+	add := func(glob string) error {
+		_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "fix " + glob, Model: modelOpus,
+			AllowedPaths: []string{glob}})
+		return err
+	}
+	err = add("src/routes/(app)/contacts/[id]/**")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `src/routes/(app)/contacts/\[id\]/**`) {
+		t.Fatalf("unescaped: err = %v; want ErrInvalid showing the escaped form", err)
+	}
+	for _, ok := range []string{`src/routes/(app)/contacts/\[id\]/**`, "internal/**", "README.md"} {
+		if err := add(ok); err != nil {
+			t.Errorf("Enqueue(%q) = %v; want nil", ok, err)
+		}
+	}
+}
