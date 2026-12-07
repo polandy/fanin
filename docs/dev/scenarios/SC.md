@@ -123,3 +123,11 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A store error during the replacement rolls back the replacement, the cancel and the answer together; it is an
   error, never a verdict.
 - Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-17**
+- A `blocked` report of a run with an open scope question waits for the answer (the question stays open, the task is
+  not parked): `Widen allowed_paths`, by the owner or by `fanin task scope --add`, nudges the worker on with
+  `nudge-scope-widened`; `Leave as is` goes to the stuck question. A `blocked` report whose `widen_paths` the scope
+  already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
+  question lists carry `state` (`open` or `answered`) on every question.
+- Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).

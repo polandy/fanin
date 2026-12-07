@@ -1,0 +1,47 @@
+## 51. Formal verification
+
+Formal verification runs ([spec](../spec/formal.md), [ADR-0013](../adr/0013-formal-verification-skills.md)). A scenario is active with the slice that tests it; until then it is in `scripts/scenario-open.txt`.
+
+**FV-1**
+- Config: `formal_verify` defaults. A project with the block absent, empty or set loads with `timeout` 20m unless it sets one.
+- Source: issue #178. Test: `TestLoadFormalVerifyFV1`.
+
+**FV-2**
+- Config: bad blocks are refused and `config effective` prints the block. An unknown key under `formal_verify`, a bad or zero `timeout`, or `formal_verify` under `defaults` fails the load naming the key; `config effective` prints `formal_verify` with its defaults.
+- Source: issue #178. Test: `TestLoadFormalVerifyRefusedFV2`.
+
+**FV-3**
+- `coverage.md` frontmatter is strict. Every key (`property`, `statement`, `harm`, `tool`, `tool_version`, `command`, `bounds`, `assumptions`, `files`, `functions`, `sync_commit`) is required; an unknown key, an unknown `tool` or a missing key is an error naming the key and the file.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-4**
+- The `formal` section of `result.json` is strict. Outcomes are `pass|violation|model_error|stale|skill_broken`; an unknown outcome or field, or a `violation` without a `counterexample` list, is unreadable.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-5**
+- A `violation` fails the gate with the counterexample in the failure text and the worker nudge.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-6**
+- `model_error` and `stale` open the task `maintain-formal-verification` once per area and block the merge with cause `formal_maintenance` until that task is resolved.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-7**
+- An unreadable, missing or unparseable formal answer fails closed: an error, never `pass`, and never `formal_maintenance`.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-8**
+- `sync_commit` moves forward only in a run that confirmed the model matches the code and only through the maintenance or setup PR; fanind never edits it, and a diff that moves it otherwise is refused.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-9**
+- Bootstrap exemption. A PR whose changed files all lie under `.claude/skills/formal-verify-*/` is not verified and gets success `bootstrap`; one that also touches another file is verified.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-10**
+- A run past `formal_verify.timeout` is killed and is `skill_broken` with the reason, never a pass.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-11**
+- Findings stay findings. A change that weakens a property or a model to turn a violation into a pass, or leaves a model element without a `files`/`functions` citation, is refused.
+- Source: issue #178. Test: —. Mark: CHANGES (formal).

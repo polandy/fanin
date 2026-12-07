@@ -37,6 +37,11 @@ func (s *Service) Decisions(ctx context.Context, openOnly bool) ([]model.Decisio
 	return s.store.Decisions(ctx, openOnly)
 }
 
+// RecentDecisions returns the newest limit decisions and every open one, with the count of all.
+func (s *Service) RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error) {
+	return s.store.RecentDecisions(ctx, limit)
+}
+
 // ConfirmDecision marks the open decision id confirmed; a resolved one is ErrDecisionResolved (SCENARIOS OA-42).
 func (s *Service) ConfirmDecision(ctx context.Context, id string) error {
 	s.answering.Lock()

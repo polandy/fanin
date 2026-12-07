@@ -27,23 +27,27 @@ func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) 
 		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
 	for _, e := range slices.Backward(events) {
-		if e.Type != model.EventGateVerdict {
-			continue
+		if e.Type == model.EventGateVerdict {
+			return s.applyVerdict(ctx, t, dto, e), nil
 		}
-		v, err := model.ParseGateVerdict(e.Detail, e.At)
-		if err != nil {
-			s.logUnparsed(ctx, e, err)
-			dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
-			return unparsedReason + err.Error(), nil
-		}
-		dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
-			Head: v.Head, Summary: v.Summary, Reviewer: v.Reviewer, At: v.At}
-		if s.cfg.PRLinks != nil {
-			dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)
-		}
-		return "", nil
 	}
 	return "", nil
+}
+
+// applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.
+func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task, e model.Event) string {
+	v, err := model.ParseGateVerdict(e.Detail, e.At)
+	if err != nil {
+		s.logUnparsed(ctx, e, err)
+		dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
+		return unparsedReason + err.Error()
+	}
+	dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
+		Head: v.Head, Summary: v.Summary, Reviewer: v.Reviewer, At: v.At}
+	if s.cfg.PRLinks != nil {
+		dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)
+	}
+	return ""
 }
 
 // logUnparsed logs the unreadable verdict e unless it was logged before.

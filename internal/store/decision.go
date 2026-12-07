@@ -96,6 +96,25 @@ func (s *Store) Decisions(ctx context.Context, openOnly bool) ([]model.Decision,
 	return scanAll(rows, scanDecision)
 }
 
+// RecentDecisions returns the newest limit decisions and every open one, in Decisions order, with the count of all.
+func (s *Store) RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE state = ? OR rowid IN (
+		SELECT rowid FROM decisions ORDER BY decided_at DESC, rowid DESC LIMIT ?) ORDER BY important DESC, decided_at, rowid`,
+		string(model.DecisionOpen), limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("store: read recent decisions: %w", err)
+	}
+	ds, err := scanAll(rows, scanDecision)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM decisions`).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("store: count decisions: %w", err)
+	}
+	return ds, total, nil
+}
+
 func scanDecision(sc scanner) (model.Decision, error) {
 	var (
 		d                               model.Decision
