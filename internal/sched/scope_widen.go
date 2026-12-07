@@ -22,6 +22,10 @@ const (
 	// ScopeAskText is the scope question fanind raises when its rule refuses a widening: project, task, the
 	// files and the failed rule (SCENARIOS SC-5).
 	ScopeAskText = "%s %s: fanin/scope is red on %s, which fanind does not add itself: %s. Widen allowed_paths?"
+	// ScopeOverflowText is the stuck question raised when no compaction brings allowed_paths plus the files under
+	// the cap, so no widen option could succeed: project, task, the files and the overflow (SCENARIOS SC-11).
+	ScopeOverflowText = "%s %s: fanin/scope is red on %s, and %s even compacted into globs. Replace allowed_paths " +
+		"with broader globs (fanin task scope) or split the task."
 	// widenWhyGate says why fanind widened at the gate: the PR.
 	widenWhyGate = "fanin/scope red on #%d"
 	// widenWhyBlocked says why fanind widened on a blocked report: the PR.
@@ -92,6 +96,12 @@ func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.
 		return nil
 	}
 	text := fmt.Sprintf(ScopeAskText, p.Name, run.TaskID, strings.Join(files, ", "), refusal)
+	if fits, err := s.widenFits(ctx, p, run.TaskID, files); err != nil {
+		return err
+	} else if !fits {
+		text = fmt.Sprintf(ScopeOverflowText, p.Name, run.TaskID, strings.Join(files, ", "), scope.RefusedEntryCap)
+		return s.askOwner(ctx, p, run, text)
+	}
 	if s.d.Owner == nil {
 		return s.askOwner(ctx, p, run, text)
 	}
@@ -119,6 +129,20 @@ func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.
 	}
 	log.InfoContext(ctx, "sched: scope question raised", "paths", files, "rule", refusal)
 	return nil
+}
+
+// widenFits reports whether allowed_paths of the task plus files stay within the cap after compaction.
+func (s *Scheduler) widenFits(ctx context.Context, p config.Project, id model.TaskID, files []string) (bool, error) {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read task %s to check its scope: %w", id, err)
+	}
+	var guard []string
+	if p.Quality != nil {
+		guard = p.Quality.GuardPaths
+	}
+	_, err = scope.Merge(task.AllowedPaths, files, guard)
+	return err == nil, nil
 }
 
 // nudgeOn sets a reported run working again, arms its timers and nudges it with name and hint.

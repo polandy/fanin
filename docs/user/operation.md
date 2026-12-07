@@ -156,7 +156,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high tasks.
 - `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
-  `allowed_paths`, up to 20 in all. An invalid glob or a finished task is refused. fanind logs `scope_widened` and posts
+  `allowed_paths`, up to 20 in all: past 20, fanind folds exact files of one directory into globs (`x.go` + `x_test.go` → `x*.go`, then `dir/*.ext`), never over a guard path, workflow or `scripts/check-*`, and refuses only what still does not fit. An invalid glob or a finished task is refused. A scope question the new list covers closes and its task resumes by itself. fanind logs `scope_widened` and posts
   `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
   question. A worker's scope question (`Widen allowed_paths`) does the same with the paths it names.
 - `task expedite` starts a queued or paused task at once through the fix lane (owner token needed, `--reason`
