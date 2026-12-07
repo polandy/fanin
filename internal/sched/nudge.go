@@ -256,6 +256,12 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: nudge failed", "agent", run.Worker.Agent,
 		"err", cause)
 	timers, err := s.taskTimers(ctx, run.TaskID)
+	resume := false
+	if err == nil && autoResumable(cause) {
+		var spent bool
+		spent, err = s.autoResumeSpent(ctx, run.TaskID)
+		resume = !spent
+	}
 	if err == nil {
 		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			cur, err := tx.Run(ctx, run.ID)
@@ -283,6 +289,11 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 			} else if task.State.CanTransition(model.TaskFailed) == nil {
 				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail); err != nil {
 					return err
+				}
+				if resume {
+					if err := s.armAutoResume(ctx, tx, p.Name, run.TaskID); err != nil {
+						return err
+					}
 				}
 			}
 			return disarm(ctx, tx, timers)
