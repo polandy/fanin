@@ -13,22 +13,24 @@ import (
 )
 
 const (
-	comparePath = "GET /api/v1/repos/acme/widget/compare/" + headSHA + "..." + baseBranch
-	updatePath  = "POST /api/v1/repos/acme/widget/pulls/42/update"
+	baseComparePath = "GET /api/v1/repos/acme/widget/compare/" + headSHA + "..." + baseBranch
+	updatePath      = "POST /api/v1/repos/acme/widget/pulls/42/update"
+	keyCommits      = "commits"
+	keyTotal        = "total_commits"
 )
 
 func TestBaseAhead(t *testing.T) {
 	t.Run("MG-29_a_server_error_is_an_error", func(t *testing.T) {
 		f := newFake(t)
-		f.on(comparePath, raw(http.StatusInternalServerError, "boom"))
+		f.on(baseComparePath, raw(http.StatusInternalServerError, "boom"))
 		if _, err := f.client(t).BaseAhead(context.Background(), repo, baseBranch, headSHA); err == nil {
 			t.Error("err = nil, want an error")
 		}
 	})
 	t.Run("MG-29_MG-30_counts_the_base_commits_and_lists_the_paths_they_add", func(t *testing.T) {
 		f := newFake(t)
-		f.on(comparePath, reply(http.StatusOK, map[string]any{"total_commits": 2, "commits": []map[string]any{
-			{keySHA: "c1", "files": []map[string]any{{keyFilename: "m/0061_a.sql", keyStatus: "added"}}},
+		f.on(baseComparePath, reply(http.StatusOK, map[string]any{keyTotal: 2, keyCommits: []map[string]any{
+			{keySHA: "c1", "files": []map[string]any{{keyFilename: "m/0061_a.sql", keyStatus: forge.StatusAdded}}},
 			{keySHA: "c2", "files": []map[string]any{{keyFilename: "x.go", keyStatus: "modified"}}},
 		}}))
 		got, err := f.client(t).BaseAhead(context.Background(), repo, baseBranch, headSHA)

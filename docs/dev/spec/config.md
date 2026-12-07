@@ -131,7 +131,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches CI screenshots ([review spec](review.md), OC-10) |
-| `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
+| `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
 | `review_skip_paths` | list of patterns | none | a PR whose files all match is ready without a review run ([review spec](review.md), OC-17) |
 | `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]` (UI-4, UI-5) |
 

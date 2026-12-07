@@ -825,7 +825,7 @@ Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lif
 ## Clashes (CH-30 to CH-37)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
-default `adr/(\d{4})-`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
+default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
 nil turns the check off) reads what each open PR adds (`forge.AddedFiles`, so a file a PR only modifies never
 counts), the files of `origin/<base>`, and posts `fanin/clash`.
 
