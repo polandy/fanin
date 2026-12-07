@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +64,7 @@ func TestDeployRecord(t *testing.T) {
 		}
 	}
 	got, err := deploy.Read(dir)
-	if err != nil || got != (deploy.State{Merged: "abc1", Deployed: "abc0"}) {
+	if err != nil || got.Merged != "abc1" || got.Deployed != "abc0" || len(got.Pending) != 0 {
 		t.Fatalf("record = %+v, %v", got, err)
 	}
 	if code, _, _ := runArgs(t, defaultRegistry, nil, "deploy", "merged", dir, "main"); code == cli.ExitOK {
@@ -178,5 +179,58 @@ func TestDeployReadyUnreachable(t *testing.T) {
 	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "deploy", "ready")
 	if code == cli.ExitOK || out != "" || !strings.Contains(errOut, "read the snapshot") {
 		t.Fatalf("unreachable: exit %d, out %q, stderr %q", code, out, errOut)
+	}
+}
+
+// see SCENARIOS DP-16: deploy ready names the live run of a pending merged task, even when the task is done, and is
+// ready once the run ended, for a task that is not pending, and after a deploy cleared the list; a corrupt record
+// is an error, never ready.
+func TestDP16DeployReadyPendingTask(t *testing.T) {
+	dir := t.TempDir()
+	st, _, url := startDaemonIn(t, dir)
+	env := map[string]string{envURL: url, envToken: statusToken}
+	ctx := context.Background()
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		for _, id := range []model.TaskID{"m1", "m2"} {
+			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			for _, state := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge, model.TaskDone} {
+				if err := tx.SetTaskState(ctx, id, state, ""); err != nil {
+					return err
+				}
+			}
+		}
+		if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "m1", Number: 1, State: model.RunWorking}); err != nil {
+			return err
+		}
+		return tx.CreateRun(ctx, model.Run{ID: "r2", TaskID: "m2", Number: 1, State: model.RunWorking})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("task not pending: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+	if code, _, errOut := runArgs(t, defaultRegistry, nil, "deploy", "merged", dir, "abc1", "m1"); code != cli.ExitOK {
+		t.Fatalf("deploy merged: exit %d, stderr %s", code, errOut)
+	}
+	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	want := "run r1 of merged task m1 is still live; its fix is not deployed"
+	if code == cli.ExitOK || !strings.Contains(errOut, want) || strings.Contains(errOut, "r2") {
+		t.Fatalf("pending m1: exit %d, stderr %q, want only %q", code, errOut, want)
+	}
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunState(ctx, "r1", model.RunFailed, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+		t.Fatalf("run ended: exit %d, out %q, stderr %s", code, out, errOut)
+	}
+	if err := os.WriteFile(deploy.Path(dir), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runArgs(t, defaultRegistry, env, "deploy", "ready"); code == cli.ExitOK || out == readyLine {
+		t.Fatalf("corrupt record: exit %d, out %q, want an error", code, out)
 	}
 }
