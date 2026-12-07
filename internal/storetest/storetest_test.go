@@ -3,8 +3,11 @@ package storetest_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
@@ -62,6 +65,42 @@ func TestFaults(t *testing.T) {
 			if evs, err := again.Events(ctx, id); err != nil || len(evs) != 0 {
 				t.Errorf("events of %s after the crash = %v, %v; want none", id, evs, err)
 			}
+		}
+	})
+}
+
+// see SCENARIOS SQ-22
+func TestWriteCount(t *testing.T) {
+	t.Run("SQ-22_counts_the_transactions_rows_events_and_signal_of_a_write", func(t *testing.T) {
+		clk := clock.NewManual(time.Unix(0, 0))
+		path := storetest.Path(t)
+		wc := storetest.NewWriteCount(t, path)
+		st := storetest.OpenFile(t, path, clk, wc.Hook)
+		wc.Mark(t, st)
+		if got := wc.Since(t); !got.Empty() {
+			t.Fatalf("Since with no write = %s, want nothing", got)
+		}
+		err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "p", Shape: model.ShapePR})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := wc.Since(t)
+		want := storetest.Writes{Ops: map[string]int{"Transition(task_created)": 1},
+			Rows: map[string]int{"events": 1, "tasks": 1}, Events: map[model.EventType]int{model.EventTaskCreated: 1},
+			Signalled: true}
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("Since (-want +got):\n%s", d)
+		}
+		for _, name := range []string{"task_created=1", "tasks=1", "Transition(task_created)=1"} {
+			if !strings.Contains(got.String(), name) {
+				t.Errorf("String() = %q, want it to name %s", got, name)
+			}
+		}
+		wc.Mark(t, st)
+		if got := wc.Since(t); !got.Empty() {
+			t.Errorf("Since a fresh Mark = %s, want nothing", got)
 		}
 	})
 }
