@@ -517,6 +517,7 @@ func TestScopeWidenFailsClosed(t *testing.T) {
 		{"SC-8_a_scope_question", func() error { return s.scopeAsked(t.Context(), p, ev) }},
 		{"SC-6_an_answered_scope_question", func() error { return s.scopeAnswered(t.Context(), p, ev) }},
 		{"SC-8_a_nudge_on", func() error { return s.nudgeOn(t.Context(), p, run, prompt.NudgeScopeWidened, readmeFile) }},
+		{"SC-17_the_open_scope_question_of_a_run", func() error { _, err := s.scopeQuestionOpen(t.Context(), run); return err }},
 		{"SC-7_the_held_PR", func() error { _, err := s.heldPR(t.Context(), task); return err }},
 		{"SC-7_the_latest_run", func() error { _, err := s.latestRun(t.Context(), "a1"); return err }},
 	}
@@ -660,6 +661,26 @@ func TestScopeBlockedBeforeWidening(t *testing.T) {
 		r.drained()
 		if got := r.run(run.ID).State; got != model.RunWorking {
 			t.Errorf("run state = %s, want %s", got, model.RunWorking)
+		}
+	})
+
+	t.Run("SC-17_a_blocked_report_whose_paths_the_scope_covers_nudges_without_a_stuck_question", func(t *testing.T) {
+		r, _ := widenRig(t, mergeConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", append(slices.Clone(widenBase), plainFiles...))
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "push refused: outside allowed_paths", WidenPaths: plainFiles})
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.drained()
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
 		}
 	})
 }
