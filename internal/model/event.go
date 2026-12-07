@@ -158,6 +158,10 @@ const (
 	ProgressHook = "hook"
 	// ProgressStopRefused is a stop the hook refused because the run has no result; the worker goes on.
 	ProgressStopRefused = "hook: stop refused, no result"
+	// ProgressStallSparedPrefix leads the detail of the progress event a spared stall writes; the reason follows.
+	ProgressStallSparedPrefix = "stall spared: "
+	// ProgressStallSparedBG is the detail when the run's own background work, its pane output growing, spared it.
+	ProgressStallSparedBG = ProgressStallSparedPrefix + "bg"
 )
 
 // The details of a worker_stopped event: the turn ended with or without a result, or the session ended.
