@@ -1,4 +1,4 @@
-## 52. Formal verification
+## 51. Formal verification
 
 Formal verification runs ([spec](../spec/formal.md), [ADR-0013](../adr/0013-formal-verification-skills.md)). A scenario is active with the slice that tests it; until then it is in `scripts/scenario-open.txt`.
 
