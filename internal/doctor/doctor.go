@@ -143,6 +143,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.daemonPath(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
+		dr.tokenScope(ctx, p)
 		dr.protection(ctx, p)
 		dr.models(ctx, p)
 		dr.hc(ctx, p)

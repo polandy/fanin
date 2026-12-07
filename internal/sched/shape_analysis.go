@@ -214,7 +214,12 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	s.busy[run.TaskID] = turnRunning
 	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	scopes := !s.scopeChecked[run.TaskID]
+	s.scopeChecked[run.TaskID] = true
 	s.goCounted(actx, log, func(ctx context.Context) {
+		if scopes {
+			s.checkTokenScope(ctx, p, run, r, target)
+		}
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
