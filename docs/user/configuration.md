@@ -265,6 +265,32 @@ load with the key, the value and the fix. `fanin config effective <project>` sho
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 
+## Explore
+
+`explore` is opt-in, per project, never under `defaults`. Without it nothing changes.
+
+```yaml
+explore:
+  tool: bombadil                 # required; the only tool
+  launch: scripts/explore-up.sh  # required; prints the base URL of a fresh seeded instance
+  cleanup: scripts/explore-down.sh  # required; removes the instance
+  specs: [explore/login.ts]      # repo-relative spec files; default [] (the tool's default properties)
+  schedule: "0 2 * * *"          # daily start as "M H * * *"; default 02:00
+  time_limit: 20m                # per run; default 20m, at most max_time_limit
+  max_time_limit: 2h             # default 2h, at most 24h
+  launch_timeout: 5m             # default 5m
+  deny_urls: []                  # regexes a launch URL may not match
+  confirm: true                  # replay a new finding on a second instance
+  keep_days: 30                  # days a finding's trace is kept
+  keep_bytes: 2GiB               # per-host cap for kept traces
+```
+
+`launch` and `cleanup` take a list of arguments or one string, split on whitespace (no shell). The load fails, naming
+the key, the value and the fix, for an unknown key, an unknown `tool`, a missing `tool`, `launch` or `cleanup`, a
+`schedule` that is not a daily time, a bad duration, a `time_limit` above `max_time_limit`, a `specs` path that is
+absolute or leaves the checkout, and a `deny_urls` entry that is no regexp. See the
+[explore spec](../dev/spec/explore.md).
+
 ## Quality
 
 `quality` is opt-in. Without it nothing changes. The checks live in your repo and run without fanin; fanin knows the
@@ -361,6 +387,7 @@ Project-only keys (not allowed under `defaults`):
 | `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
+| `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
 | `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
 | `milestones` | map | none | opt-in increments: `acceptance` (required) is the instructions of the acceptance run, `release` (optional) those of the release task after your approval; without `release` an approved milestone closes. Without the block the project has no milestones (see [Milestones](operation.md#milestones)) |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
@@ -557,7 +584,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 | When | Keys |
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;

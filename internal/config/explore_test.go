@@ -70,7 +70,7 @@ func TestLoadExploreRefusedEX1(t *testing.T) {
 		{"EX-1_empty_launch", strings.Replace(exploreYAML, "scripts/explore-up.sh", "[]", 1), []string{"/explore/launch"}},
 		{"EX-1_bad_time", exploreYAML + "  schedule: \"25:00\"\n", []string{"/explore/schedule", "25:00"}},
 		{"EX-1_bad_cron_hour", exploreYAML + "  schedule: \"0 24 * * *\"\n", []string{"/explore/schedule", ruleExploreSchedule}},
-		{"EX-1_not_daily", exploreYAML + "  schedule: \"0 2 * * 1\"\n", []string{"/explore/schedule", ruleExploreSchedule}},
+		{"EX-1_not_daily", exploreYAML + "  schedule: \"0 2 * * 1\"\n", []string{"/explore/schedule", "0 2 * * 1"}},
 		{"EX-1_bad_duration", exploreYAML + "  time_limit: soon\n", []string{"/explore/time_limit", "soon"}},
 		{"EX-1_time_limit_over_cap", exploreYAML + "  time_limit: 3h\n", []string{"/explore/time_limit", ruleExploreTimeLimit}},
 		{"EX-1_max_over_ceiling", exploreYAML + "  max_time_limit: 48h\n", []string{"/explore/max_time_limit", ruleExploreTimeLimit}},
