@@ -1023,6 +1023,9 @@ nothing of the following, because every piece of it is a store row or a terminal
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
 drains and then ends `Run`.
 
+- `drain.Cancel` (`POST /api/v1/drain/cancel`, `fanin drain --cancel`; DP-13) ends a drain that `Start` began and
+  answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
+  `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
 - In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
   head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
