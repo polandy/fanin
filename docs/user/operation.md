@@ -215,7 +215,11 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
   A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
-  push again.
+  push again. When every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
+  of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that
+  replacement and reason `scope owned by <tasks>` and closes its question. It does so only for a task without PR or
+  pushed branch, not `high` priority, without a `release`, `secrets`, `deletion` or `deploy` label, and never for a
+  guard path, workflow file or a file on the worker deny list; every other case stays your question.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
