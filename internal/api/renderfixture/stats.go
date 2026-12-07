@@ -2,6 +2,7 @@ package renderfixture
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/polandy/fanin/internal/stats"
@@ -43,4 +44,31 @@ func (r statsReader) StatsData(_ context.Context, from, to time.Time) (stats.Dat
 // StatsWatermark reports the fixture's facts as current and its slot hours as reaching the fixture's now.
 func (r statsReader) StatsWatermark(context.Context) (stats.Watermark, error) {
 	return stats.Watermark{FactsVersion: stats.FactsVersion, SlotHorizon: r.f.Now}, nil
+}
+
+// errMarkerReadOnly is what the fixture answers to a marker command: the owner commands change nothing here.
+var errMarkerReadOnly = errors.New("renderfixture: the marker store is read-only; the fixture changes nothing")
+
+// markerReader lists the fixture's markers (SCENARIOS UI-R20); the commands are not wired.
+type markerReader struct{ f *Fixture }
+
+// StatsMarkers keeps the markers of (from, to].
+func (r markerReader) StatsMarkers(_ context.Context, from, to time.Time) ([]stats.Marker, error) {
+	var out []stats.Marker
+	for _, m := range r.f.Markers {
+		if within(m.At, from, to) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// AddStatsMarker refuses: the fixture is read-only.
+func (markerReader) AddStatsMarker(context.Context, stats.Marker) (stats.Marker, error) {
+	return stats.Marker{}, errMarkerReadOnly
+}
+
+// StatsMarker refuses: the fixture is read-only.
+func (markerReader) StatsMarker(context.Context, int64) (stats.Marker, error) {
+	return stats.Marker{}, errMarkerReadOnly
 }
