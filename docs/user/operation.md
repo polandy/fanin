@@ -122,8 +122,8 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
   suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
-  question naming the chain it blocks. If main's CI went red on its own (no ci hold exists), open one with
-  `fanin hold add ci --project <p> --fix <task>`.
+  question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
+  minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -321,6 +321,10 @@ A `ci` hold comes from a failed check on the base branch's head and names its fi
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when
 its checks are green and cancels a fix task that has not started. A cancelled or superseded run never opens one.
 When you cancel the fix task while the base is still red, fanind asks whether to keep the hold or lift it.
+A base that goes red on its own, with no merge, gets the same hold: every 5 minutes fanind reads the base head of
+each project that has no ci hold and opens one on a red head, with the same fix task a merge would get. It opens
+none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
+head. If the base cannot be read, you get one note per project until a read works again, and no hold.
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
 ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
 that was not expedited (e.g. `task add --fix-for`) waits for the lift.
