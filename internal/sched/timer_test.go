@@ -270,6 +270,25 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-29_a_spared_stall_is_one_progress_event_with_the_reason", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].StallAfter = config.Duration(30 * time.Minute)
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, background())
+		h.advance(15 * time.Minute)
+		h.send(run.Worker.Agent, grewBackground())
+		h.advance(15 * time.Minute)
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Fatalf("run = %s with %d stalls at 30 min, want working with none", got.State, got.Budget.Stalls)
+		}
+		if diff := cmp.Diff([]string{model.ProgressStallSparedBG}, h.events("a1", model.EventProgress)); diff != "" {
+			t.Errorf("progress events at 30 min (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("AW-29_silent_background_output_stalls_after_stall_after_and_names_what_it_saw", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
