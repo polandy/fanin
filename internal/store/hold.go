@@ -222,8 +222,14 @@ func (s *Store) MergeHoldThrough(ctx context.Context, project string, task model
 // unless task is its fix task. ok is false when the worker may start (see SCENARIOS MG-8, MG-9).
 func (s *Store) DispatchHold(ctx context.Context, project string, task model.TaskID) (hold model.Hold, ok bool,
 	err error) {
+	return s.DispatchHoldThrough(ctx, project, task, false)
+}
+
+// DispatchHoldThrough is DispatchHold that ignores every ci hold when ciThrough is set (see SCENARIOS MG-8).
+func (s *Store) DispatchHoldThrough(ctx context.Context, project string, task model.TaskID, ciThrough bool) (
+	hold model.Hold, ok bool, err error) {
 	return s.firstHold(ctx, project, func(h model.Hold) bool {
-		return h.Kind == model.HoldStop || h.Kind == model.HoldCI && h.FixTask != task
+		return h.Kind == model.HoldStop || h.Kind == model.HoldCI && !ciThrough && h.FixTask != task
 	})
 }
 

@@ -49,6 +49,8 @@ const (
 	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
 	// (SCENARIOS CH-39).
 	EventFixDuplicate EventType = "fix_duplicate"
+	// EventHoldPassed records an expedited fix-lane task starting past a ci hold, once per task (SCENARIOS MG-8).
+	EventHoldPassed EventType = "hold_passed"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
 	EventScopeWidened   EventType = "scope_widened"
 	EventGateRetried    EventType = "gate_retried"
@@ -174,7 +176,7 @@ var AllEventTypes = []EventType{
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected, EventFixDuplicate, EventPlanRequeued,
+	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

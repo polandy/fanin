@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
@@ -25,6 +26,55 @@ func (s *Scheduler) consumePause(ctx context.Context, p config.Project) (bool, e
 		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
 	}
 	return paused, nil
+}
+
+// HoldPassedDetail leads the detail of hold_passed; the ci hold's id follows (SCENARIOS MG-8).
+const HoldPassedDetail = "expedited fix lane task starts past ci hold "
+
+// dispatchHold is the hold that keeps a fresh worker from task t: an expedited fix-lane task passes every ci hold, and
+// its first pass is logged and recorded (SCENARIOS MG-8). The caller names the project in an error.
+func (s *Scheduler) dispatchHold(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
+	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+	if err != nil {
+		return model.Hold{}, false, err
+	}
+	if !held || h.Kind != model.HoldCI || !t.FixLane {
+		return h, held, nil
+	}
+	if _, err := s.d.Store.LastTaskEvent(ctx, t.ID, model.EventTaskExpedited); errors.Is(err, store.ErrNotFound) {
+		return h, true, nil
+	} else if err != nil {
+		return model.Hold{}, false, fmt.Errorf("sched: read the expedite of %s: %w", t.ID, err)
+	}
+	stop, stopped, err := s.d.Store.DispatchHoldThrough(ctx, p.Name, t.ID, true)
+	if err != nil {
+		return model.Hold{}, false, err
+	}
+	if stopped {
+		return stop, true, nil
+	}
+	return model.Hold{}, false, s.notePassed(ctx, p, t.ID, h)
+}
+
+// notePassed appends hold_passed for task id past ci hold h and logs it, once per task.
+func (s *Scheduler) notePassed(ctx context.Context, p config.Project, id model.TaskID, h model.Hold) error {
+	added := false
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.LastTaskEvent(ctx, id, model.EventHoldPassed); !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		added = true
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventHoldPassed, Project: p.Name, TaskID: id,
+			Detail: HoldPassedDetail + h.ID})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record task %s passing hold %s: %w", id, h.ID, err)
+	}
+	if added {
+		s.logFor(p.Name, id, "").InfoContext(ctx, "sched: "+HoldPassedDetail+h.ID, "hold", h.ID, "reason", h.Reason)
+	}
+	return nil
 }
 
 // heldDetail is the log line of a task hold h keeps from a fresh worker.

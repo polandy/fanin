@@ -256,7 +256,7 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		if busy {
 			continue
 		}
-		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		_, held, err := s.dispatchHold(ctx, p, t)
 		if err != nil {
 			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 		}
