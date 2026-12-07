@@ -131,7 +131,7 @@ func (s *Scheduler) compact(ctx context.Context, p config.Project, run model.Run
 		"context_pct", run.Budget.ContextPct)
 	h := handle(p.Name, run)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		err := s.d.Runtime.Prompt(ctx, h, CompactCommand)
+		err := promptSubmitted(ctx, s.d.Runtime, log, h, CompactCommand)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)

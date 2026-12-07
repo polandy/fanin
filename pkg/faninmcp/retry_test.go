@@ -49,7 +49,7 @@ func retryClient(t *testing.T, rt *refusingTransport, clk *instantClock) *Client
 
 func TestClientRetriesAnUnreachableDaemon(t *testing.T) {
 	for _, errno := range []error{syscall.ECONNREFUSED, syscall.ECONNRESET} {
-		t.Run("AW-44_succeeds_after_refused_attempts_"+errno.Error(), func(t *testing.T) {
+		t.Run("AW-46_succeeds_after_refused_attempts_"+errno.Error(), func(t *testing.T) {
 			rt := &refusingTransport{refuse: 4, err: errno}
 			clk := &instantClock{}
 			c := retryClient(t, rt, clk)
@@ -61,7 +61,7 @@ func TestClientRetriesAnUnreachableDaemon(t *testing.T) {
 			}
 		})
 	}
-	t.Run("AW-45_gives_up_after_the_budget_naming_the_address", func(t *testing.T) {
+	t.Run("AW-47_gives_up_after_the_budget_naming_the_address", func(t *testing.T) {
 		rt := &refusingTransport{refuse: 1 << 30, err: syscall.ECONNREFUSED}
 		clk := &instantClock{}
 		c := retryClient(t, rt, clk)
@@ -80,7 +80,7 @@ func TestClientRetriesAnUnreachableDaemon(t *testing.T) {
 			t.Errorf("waited %v in total, want the budget %v", total, RetryBudget)
 		}
 	})
-	t.Run("AW-45_any_other_transport_error_is_not_retried", func(t *testing.T) {
+	t.Run("AW-47_any_other_transport_error_is_not_retried", func(t *testing.T) {
 		rt := &refusingTransport{err: syscall.EPIPE}
 		clk := &instantClock{}
 		c := retryClient(t, rt, clk)

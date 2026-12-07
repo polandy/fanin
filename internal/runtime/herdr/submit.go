@@ -40,10 +40,41 @@ func (r *Runtime) awaitWorking(ctx context.Context, h runtime.RunHandle, spec ru
 				runtime.ErrNotWorking, h.Agent, h.Pane, r.cfg.WorkChecks, st.Status)
 		}
 		if !unsent && emptyInput[kind(spec)].MatchString(text) {
-			if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
+			if err := r.paste(ctx, h, spec.Prompt); err != nil {
 				return err
 			}
 		} else if err := r.enter(ctx, h); err != nil {
+			return err
+		}
+	}
+}
+
+// confirm checks that a sent message left the input box; text still in it gets Enter only, up to UnsentEnters
+// times, never a second paste (SCENARIOS SP-30).
+func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle) error {
+	for enters := 0; ; enters++ {
+		if enters > 0 {
+			if err := r.wait(ctx, r.cfg.WorkCheckInterval); err != nil {
+				return err
+			}
+		}
+		text, err := r.readPane(ctx, h.Host, h.Pane, InputLines)
+		if err != nil {
+			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of pane %s is unreadable: %w",
+				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
+		}
+		if !screen.UnsentInput(text) {
+			return nil
+		}
+		if enters == r.cfg.UnsentEnters {
+			status := StatusUnknown
+			if st, err := r.agentState(ctx, h.Host, h.Agent); err == nil {
+				status = st.Status
+			}
+			return fmt.Errorf("%w: the prompt to %s of task %s stayed in the input box of pane %s after %d Enters "+
+				"(status %s); look at the pane", runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, enters, status)
+		}
+		if err := r.enter(ctx, h); err != nil {
 			return err
 		}
 	}

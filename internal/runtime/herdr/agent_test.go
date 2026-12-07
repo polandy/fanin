@@ -3,9 +3,11 @@ package herdr_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
@@ -34,6 +36,7 @@ func TestPrompt(t *testing.T) {
 	t.Run("AW-13_delivered_nudge", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(hd("agent", "prompt", agent, nudge), testutil.Reply{})
+		f.runner.Expect(hd("pane", "read", pane, "--lines", fmt.Sprint(herdr.InputLines)), testutil.Reply{Stdout: "done\n❯ \n"})
 		if err := f.rt.Prompt(context.Background(), want, nudge); err != nil {
 			t.Fatalf("Prompt: %v", err)
 		}

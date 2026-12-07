@@ -35,7 +35,8 @@ func (s *Scheduler) noteDuplicate(ctx context.Context, p config.Project, ev mode
 	if n == 0 || (runs[n-1].State != model.RunWorking && runs[n-1].State != model.RunStalled) {
 		return nil
 	}
-	if err := s.d.Runtime.Prompt(ctx, handle(p.Name, runs[n-1]), DupNoteHeader+dup.Prompt); err != nil {
+	if err := promptSubmitted(ctx, s.d.Runtime, s.logFor(p.Name, dup.DuplicateOf, runs[n-1].ID), handle(p.Name, runs[n-1]),
+		DupNoteHeader+dup.Prompt); err != nil {
 		s.logFor(p.Name, dup.DuplicateOf, runs[n-1].ID).WarnContext(ctx, "sched: cannot note the duplicate fix task to the worker",
 			"duplicate", dup.ID, "err", err)
 	}

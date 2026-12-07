@@ -377,13 +377,28 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: owner addition 2026-12-06 (fanin-638). Test: `internal/owner/tool_test.go`. Mark: CHANGES (C-LOOP)
 
 **AW-44**
+- Given: an idle or stalled worker whose screen tail shows fanin's text still in the input box (`❯ [Pasted text #1 +21
+  lines]`), including after a fanind restart, when the observer no longer knows what it sent.
+- Then: the scheduler presses Enter, keeps the run and logs `unsent message submitted`; the run is never classified
+  as stopped without a result nor blocked for it. At most one such Enter per watch until the worker works again; a
+  failed Enter, or text still unsent at the next idle, takes today's handling (AW-8, AW-10, AW-11).
+- Source: fanin-693. Test: `internal/sched/unsent_test.go`. Mark: NEW.
+
+**AW-45**
+- Given: a message fanin sends to a running worker (nudge, fix round, compact, owner answer) that the runtime reports
+  unsent (`ErrNotSubmitted`, HC-22, SP-30).
+- Then: the scheduler presses Enter once more, never a second send, logs `unsent message submitted` and keeps the
+  run, instead of waiting for a stall. A failed Enter is the send's error, wrapping both causes.
+- Source: fanin-693. Test: `internal/sched/unsent_test.go`. Mark: NEW.
+
+**AW-46**
 - Given: a worker tool or hook call (`fanin_report`, `fanin_verify`, the guard and heartbeat hooks) finds the daemon
   refusing (`ECONNREFUSED`) or resetting the connection.
 - Then: the client retries with a doubling backoff (1 s up to 15 s) and succeeds once fanind answers; any other
   transport error is not retried.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
 
-**AW-45**
+**AW-47**
 - Given: the daemon stays unreachable for the whole retry budget (2 minutes of waits).
 - Then: the call fails with `faninmcp: fanind unreachable`, naming the daemon address and that every connection was
   refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to

@@ -49,7 +49,7 @@ func workerServer(g Globals) (*mcp.Server, error) {
 	return srv, nil
 }
 
-// workerClient is the worker's daemon client; it waits out a refused connection (a daemon restart, AW-44).
+// workerClient is the worker's daemon client; it waits out a refused connection (a daemon restart, AW-46).
 func workerClient(baseURL, run, token string) (*faninmcp.Client, error) {
 	c, err := faninmcp.NewClient(baseURL, run, token, nil)
 	if err != nil {
