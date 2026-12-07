@@ -252,7 +252,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	proxy, err := trustedProxy(cfg)
+	proxy, err := trustedProxy(cfg, d.getenv)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
