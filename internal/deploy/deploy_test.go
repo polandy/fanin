@@ -29,7 +29,7 @@ func TestMarkKeepsTheOtherField(t *testing.T) {
 // see SCENARIOS DP-1: a missing record is empty, a corrupt one an error, a bad commit is refused.
 func TestReadFailures(t *testing.T) {
 	dir := t.TempDir()
-	if s, err := Read(dir); err != nil || s != (State{}) {
+	if s, err := Read(dir); err != nil || len(s.Pending) != 0 || s.Merged != "" || s.Deployed != "" {
 		t.Fatalf("missing: %+v, %v", s, err)
 	}
 	if err := os.WriteFile(Path(dir), []byte("{"), 0o644); err != nil {
@@ -60,5 +60,56 @@ func TestBehind(t *testing.T) {
 				t.Fatalf("Behind(%q, %+v) = %v, want %v", c.running, c.s, got, c.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS DP-16: the merge of a task records it as pending once, with its newest merge commit; recording a
+// deploy clears every pending task and keeps the commits; a corrupt record is an error.
+const (
+	c1 = "aaa1"
+	c2 = "aaa2"
+	c3 = "aaa3"
+	c4 = "aaa4"
+)
+
+func TestDP16PendingMergedTasks(t *testing.T) {
+	dir := t.TempDir()
+	steps := []struct {
+		name string
+		do   func() error
+		want State
+	}{
+		{"t1 merged", func() error { return MarkMerged(dir, c1, "t1") },
+			State{Merged: c1, Pending: []Pending{{Task: "t1", Commit: c1}}}},
+		{"t2 merged", func() error { return MarkMerged(dir, c2, "t2") },
+			State{Merged: c2, Pending: []Pending{{Task: "t1", Commit: c1}, {Task: "t2", Commit: c2}}}},
+		{"t1 merged again", func() error { return MarkMerged(dir, c3, "t1") },
+			State{Merged: c3, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
+		{"no task", func() error { return MarkMerged(dir, c4, "") },
+			State{Merged: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
+		{"deployed", func() error { return Mark(dir, c4, true) }, State{Merged: c4, Deployed: c4}},
+	}
+	for _, c := range steps {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.do(); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Read(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(c.want, got); diff != "" {
+				t.Fatalf("state (-want +got):\n%s", diff)
+			}
+		})
+	}
+	if err := os.WriteFile(Path(dir), []byte(`{"pending":[`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkMerged(dir, "aaa5", "t3"); err == nil {
+		t.Error("MarkMerged on a corrupt record succeeded")
+	}
+	if err := MarkMerged(t.TempDir(), "main", "t3"); !errors.Is(err, ErrBadCommit) {
+		t.Errorf("MarkMerged(main) = %v, want ErrBadCommit", err)
 	}
 }

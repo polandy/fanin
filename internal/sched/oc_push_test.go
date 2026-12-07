@@ -26,10 +26,12 @@ type fakePRForge struct {
 }
 
 func (f *fakePRForge) ListOpen(_ context.Context, _ string) ([]forge.PR, error) {
+	offLoop("PRForge.ListOpen")
 	return f.open, f.listErr
 }
 
 func (f *fakePRForge) Open(_ context.Context, req forge.OpenRequest) (int, error) {
+	offLoop("PRForge.Open")
 	f.opened = append(f.opened, req)
 	return prNumber, nil
 }

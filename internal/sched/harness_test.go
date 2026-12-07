@@ -266,7 +266,7 @@ func (h *harness) start() {
 		h.t.Fatal(err)
 	}
 	h.s = s
-	go func() { h.done <- h.s.Run(ctx) }()
+	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
 }
 

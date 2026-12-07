@@ -4,22 +4,40 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 )
 
-// ErrLiveTasks is a reload that would drop or adopt a project while it has tasks that are no longer queued.
-var ErrLiveTasks = errors.New("sched: project has live tasks")
+// The reconfigure errors.
+var (
+	// ErrLiveTasks is a reload that would drop or adopt a project while it has tasks that are no longer queued.
+	ErrLiveTasks = errors.New("sched: project has live tasks")
+	// ErrLoopBusy is a reload the loop did not take within ReloadWait; nothing changed (SCENARIOS CR-11).
+	ErrLoopBusy = errors.New("sched: scheduler busy, reload not applied")
+)
+
+// ReloadWait is how long Reconfigure waits for the loop to take a config when Deps.ReloadWait is zero.
+const ReloadWait = 30 * time.Second
 
 // Reconfigure hands cfg to the loop and answers once it took or refused it (SCENARIOS CR-5 to CR-9). A refused
-// config leaves the scheduler as it was. A ctx that ends before the loop takes cfg returns its error; once the
-// loop has it, the answer is the loop's, so the caller and the scheduler never disagree about the config.
+// config leaves the scheduler as it was. A ctx that ends, or a loop that does not take cfg within the reload wait
+// (ErrLoopBusy, CR-11), returns before anything changed; once the loop has cfg, the answer is the loop's, so the
+// caller and the scheduler never disagree about the config.
 func (s *Scheduler) Reconfigure(ctx context.Context, cfg config.Config) error {
+	wait := s.d.ReloadWait
+	if wait <= 0 {
+		wait = ReloadWait
+	}
 	res := make(chan error, 1)
-	if !s.post(ctx, func(ctx context.Context) { res <- s.reconfigure(ctx, cfg) }) {
+	switch s.postWithin(ctx, s.d.Clock.After(wait), func(ctx context.Context) { res <- s.reconfigure(ctx, cfg) }) {
+	case postTaken:
+		return <-res
+	case postExpired:
+		return fmt.Errorf("%w: the loop took no config within %s; try fanin config reload again", ErrLoopBusy, wait)
+	default:
 		return fmt.Errorf("sched: reconfigure: %w", ctx.Err())
 	}
-	return <-res
 }
 
 // reconfigure runs on the loop: it checks every project that enters or leaves, then swaps the config whole.

@@ -174,3 +174,17 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   not draining. A failed cancel is printed with the fix (run `fanin drain --cancel` by hand) and the script exits
   with the original code. A failed drain arms no cancel. No event and no retry: DP-8 to DP-11 own those.
 - Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-16**
+- Given: a merged task of the daemon's own project whose fix no deploy has built yet (pending), and a run of it that
+  is not in a terminal state.
+- Then: the post-merge record (`scripts/deploy-self.sh record`, which passes the hook's `FANIN_TASK_ID`, MG-21;
+  `fanin deploy merged <state dir> <commit> <task id>`) adds the task and its merge commit to the deploy record's
+  `pending` list, once per task; recording a deploy clears the whole list. `fanin deploy ready` names `run <r> of
+  merged task <t> is still live; its fix is not deployed` for every live run of a pending task (wait class
+  `activity`), also when the task is done. It is ready once those runs ended. A live run of any other task does
+  not block: it survives the restart and is adopted (DP-9, RP-1 to RP-7). An unreadable record is an error, never
+  ready. A drained self-deploy waits on it like on any other blocker: its `deploy_waiting` event names the run
+  (`reason` `activity`). The snapshot's `deploy.pending` lists each pending task with its commit and `live_runs`.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `internal/deploy/blockers_test.go`,
+  `internal/selfdeploy/selfdeploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).

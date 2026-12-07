@@ -47,6 +47,7 @@ type fakeNotifier struct {
 }
 
 func (f *fakeNotifier) Notify(_ context.Context, n notify.Note) error {
+	offLoop("Notifier.Notify")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, n)
@@ -78,10 +79,12 @@ type fakeForge struct {
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	offLoop("Forge.Patches")
 	return f.patches, nil
 }
 
 func (f *fakeForge) File(_ context.Context, _, _, p string) ([]byte, error) {
+	offLoop("Forge.File")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	body, ok := f.contents[p]
@@ -92,6 +95,7 @@ func (f *fakeForge) File(_ context.Context, _, _, p string) ([]byte, error) {
 }
 
 func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
+	offLoop("Forge.PR")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if pr, ok := f.byNum[n]; ok {
@@ -111,6 +115,7 @@ func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 }
 
 func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
+	offLoop("Forge.Files")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.filesRead++
@@ -157,6 +162,7 @@ type fakeGates struct {
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
+	offLoop("Gates.For")
 	if f.err != nil {
 		return nil, gate.Target{}, f.err
 	}

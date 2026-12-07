@@ -232,6 +232,36 @@ printf 'path %s/%s/y\n' /home bob > "$pd/a.txt"
 expect pass "private-data --staged without --all ignores an unstaged change" pdcheck --staged
 expect fail "private-data --staged --all rejects a tracked change" pdcheck --staged --all
 
+# check-private-data --history: the publishable history (HEAD and origin/*), not other local branches
+ph="$tmp/ph"
+git init -q -b main "$ph"
+phgit() { git -C "$ph" -c user.name=t -c user.email=t@t "$@"; }
+phcheck() { bash -c "cd '$ph' && '$root/scripts/check-private-data.sh' $*"; }
+printf 'clean\n' > "$ph/a.txt"
+phgit add a.txt
+phgit commit -q -m base
+phgit checkout -q -b other
+printf 'path %s/%s/x\n' /home bob > "$ph/b.txt"
+phgit add b.txt
+phgit commit -q -m "feat: private on another local branch"
+phgit checkout -q main
+expect pass "private-data --history ignores a private line on another local branch" phcheck --history
+expect fail "private-data --history --all-refs rejects a private line on another local branch" phcheck --history --all-refs
+phgit merge -q --no-ff other -m "merge other"
+expect fail "private-data --history rejects a private line on HEAD" phcheck --history
+phgit reset -q --hard HEAD~1
+phgit update-ref refs/remotes/origin/pub other
+expect fail "private-data --history rejects a private line on a remote-tracking ref" phcheck --history
+phgit update-ref -d refs/remotes/origin/pub
+printf 'at %s/%s/work/x/x/file:1\n' /home runner > "$ph/c.txt"
+phgit add c.txt
+phgit commit -q -m "test: runner path"
+expect pass "private-data --history allows the GitHub runner work path" phcheck --history
+printf 'at %s/%s/x\n' /home alice > "$ph/d.txt"
+phgit add d.txt
+phgit commit -q -m "test: other home"
+expect fail "private-data --history rejects another home path" phcheck --history
+
 # claude-shared: one source, per-project overlay, drift check
 cs=scripts/testdata/claude-shared
 csrender() { scripts/claude-shared.sh "$@"; }

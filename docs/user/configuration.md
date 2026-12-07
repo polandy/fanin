@@ -192,6 +192,7 @@ The hook gets these variables on top of fanind's environment:
 | `FANIN_PROJECT` | the project name |
 | `FANIN_PR` | the merged PR number |
 | `FANIN_MERGE_SHA` | the PR head the merge merged |
+| `FANIN_TASK_ID` | the id of the merged task |
 | `FANIN_HOOK_RUN_ID` | `<task id>-<merge sha, 7 characters>`, the same for every attempt of one merge |
 | `FANIN_HOOK_ATTEMPT` | `1`, or `2` on the retry after a restart |
 
@@ -568,6 +569,10 @@ gating or waiting on you; otherwise the reload is refused and nothing changes. I
 and are picked up when the project returns. A new `loop: fanin` project must use a forge that `fanind` already
 serves and run on the local host; a `fanind` started without any `loop: fanin` project needs a restart to drive
 one.
+
+If the scheduler is busy and does not take the new config within 30 seconds, the reload is refused with
+`scheduler busy, reload not applied` and nothing changes; run `fanin config reload` again. The log line
+`sched: slow loop step` names the phase that held the scheduler.
 
 ## Check the config
 

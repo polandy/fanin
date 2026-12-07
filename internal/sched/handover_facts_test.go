@@ -46,6 +46,7 @@ type savedWork struct {
 }
 
 func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch, message string) (string, error) {
+	offLoop("BranchWork.Save")
 	stopped := f.rt.stops()
 	if f.during != nil {
 		f.during()
@@ -57,6 +58,7 @@ func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch,
 }
 
 func (f *fakeBranchWork) Log(context.Context, config.Project, string) (BranchLog, error) {
+	offLoop("BranchWork.Log")
 	return f.log, f.logErr
 }
 
@@ -73,6 +75,7 @@ type fakePRViews struct {
 }
 
 func (f *fakePRViews) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	offLoop("PRViews.PRView")
 	return f.pr, f.err
 }
 

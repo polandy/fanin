@@ -37,6 +37,14 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   may be applied twice when the stop falls between its effect and the cursor write; every handler is idempotent
   (state guards and leases). A project without a stored cursor (the first start, a new project) starts at the
   last event.
+- **Loop goroutine (CH-41, WD-26).** The loop makes no forge, `gh`, git or `hc` call for the overlap rank; it
+  reads the cache that background reads fill. Calls still made inline, each a follow-up to move off the loop the
+  same way: `PRGates.For` and the gate reader's `PR`, the red-verdict reads (`ReviewText`, `FailedLog`,
+  `BaseChecks`), `BusyProbe.Busy`, `WorkerRuntime.Observe`/`Prompt`/`Stop`, the reaper's `Worktrees.Remove`/
+  `DeleteBranch`/`RemoveDetached` and `Notifier.Notify`. The test fakes fail any other adapter call made on the
+  loop goroutine (`internal/sched/loopguard_test.go`).
+- **Slow step (OB-24).** Each step phase and each posted result is timed on the injected clock; one that takes
+  `SlowStep` (5 s) or longer logs `sched: slow loop step` at warn with `phase` and `took`.
 - **Poison event (FP-11).** An event whose handler fails `EventAttempts` (5) times in a row is quarantined: an
   `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
   owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
@@ -71,8 +79,10 @@ the slots may be the very runs the hold blocks, and they free no slot until it i
 set), then owner tasks, then tasks whose `allowed_paths` match no changed file of an active PR of the project, then the
 oldest (SCENARIOS CH-6, CH-7, CH-25). The overlap rank (`internal/sched/overlap.go`) defers a task, never skips it: it starts when
 nothing else of its class is ready. The fix lane, a task continuing a PR and a task without `allowed_paths` never
-overlap. The changed files come from the forge per active PR, cached per head (the forge seam behind `PRs` lists them); an
-unreadable answer logs a warning and ranks as without the rule. A task's `after` waits bind whatever its priority, since only ready tasks
+overlap. The rank reads only the loop's cache of each active PR's changed files (CH-41): a background read (the
+forge seam behind `PRs` lists them) posts them back, requested at most once per `OverlapRefresh` (1 min) per PR and
+never awaited. An entry that is missing, older than `OverlapFresh` (5 min) or failed ranks as without the rule; a
+failed read logs a warning once. A task's `after` waits bind whatever its priority, since only ready tasks
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
@@ -272,6 +282,9 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
+An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -662,7 +675,7 @@ runs at a time:
   <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and runs the hook once more
   with attempt 2, or ends the task as failed (see Restart, RP-26).
 - The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT`, `FANIN_PR`,
-  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_HOOK_RUN_ID`
+  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_TASK_ID`, `FANIN_HOOK_RUN_ID`
   (`<task id>-<merge sha short>`) and `FANIN_HOOK_ATTEMPT` (1 or 2), and no lane variable (MG-21). A hook must be
   safe to run twice for one run id; `hook.retry: false` opts a project out of the retry. An empty
   `post_merge_hook` runs nothing and holds nothing.
@@ -963,11 +976,12 @@ left to the resource reaper, which skips a pane whose close is in flight and mar
 successful stop, so no pane is closed twice. A failed close is retried at the next pass. The active run of a running
 task is never touched.
 
-## Reconfigure (CR-5 to CR-8)
+## Reconfigure (CR-5 to CR-8, CR-11)
 
 `Reconfigure(ctx, cfg)` posts the new config onto the loop and answers once the loop took or refused it, so the
 scheduler's state is still touched by `Run`'s goroutine only. A `ctx` that ends before the loop takes the config
-returns its error and changes nothing; once the loop has it, the caller waits for the loop's answer, so the
+returns its error and changes nothing; so does a loop that takes no config within `Deps.ReloadWait` (default
+`ReloadWait`, 30 s, on the injected clock), refused as `ErrLoopBusy` "scheduler busy, reload not applied" (CR-11); once the loop has it, the caller waits for the loop's answer, so the
 reload and the scheduler never disagree about the config. On the loop:
 
 - every project that leaves or enters must be idle: no task past `queued`, no slot taken and no picker in flight.

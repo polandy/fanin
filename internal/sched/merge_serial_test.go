@@ -85,6 +85,7 @@ type fakeMerger struct {
 }
 
 func (f *fakeMerger) Merge(_ context.Context, _ config.Project, pr int, head string) error {
+	offLoop("Merger.Merge")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)
@@ -127,6 +128,7 @@ type fakeHookRunner struct {
 }
 
 func (f *fakeHookRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	offLoop("HookRunner.Run")
 	f.mu.Lock()
 	f.cmds = append(f.cmds, cmd)
 	err, hold := f.err, f.hold
@@ -177,6 +179,7 @@ type fakeBaseCI struct {
 }
 
 func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) (forge.BranchHead, error) {
+	offLoop("BaseCI.BaseChecks")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
@@ -389,7 +392,7 @@ func TestMerge(t *testing.T) {
 		}
 		want := []runtime.Cmd{{Argv: []string{hook.Shell, hook.ShellFlag, hookCmd}, Dir: stateDir, Timeout: hookLimit,
 			Env: []string{hook.EnvProject + "=" + projAlpha, hook.EnvPR + "=42", hook.EnvMergeSHA + "=" + headFirst,
-				hook.EnvHookRunID + "=a1-abc123", hook.EnvHookAttempt + "=1"}}}
+				hook.EnvHookRunID + "=a1-abc123", hook.EnvTaskID + "=a1", hook.EnvHookAttempt + "=1"}}}
 		if diff := cmp.Diff(want, r.hr.calls()); diff != "" {
 			t.Errorf("hook runs (-want +got):\n%s", diff)
 		}
