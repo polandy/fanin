@@ -44,6 +44,8 @@ const (
 	StuckRedirect = "redirect"
 	// MergeConflictMarker leads the detail of a task whose merge the forge kept refusing as not mergeable: resume, not retry gate, helps.
 	MergeConflictMarker = "merge conflict persists: "
+	// MissingScopeMarker leads the detail of a task whose merge the forge refused for a missing token scope: the work is fine, the owner merges it and marks it done (MG-27).
+	MissingScopeMarker = "merge refused, token scope missing: "
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -292,6 +294,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		switch {
 		case resume && task.State == model.TaskNeedsOwner:
 			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
+		case strings.Contains(q.Question, MissingScopeMarker):
+			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
 		case !q.Retryable:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}

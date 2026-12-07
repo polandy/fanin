@@ -10,7 +10,11 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 )
 
-const workflowFile = ".github/workflows/ci.yml"
+const (
+	workflowFile  = ".github/workflows/ci.yml"
+	scopeWorkflow = forge.ScopeWorkflow
+	scopeRepo     = "repo"
+)
 
 func TestMergeMissingScope(t *testing.T) {
 	t.Run("MG-27_a_merge_refused_for_a_missing_scope_recommends_merging_it_yourself_then_mark_done", func(t *testing.T) {
@@ -25,7 +29,7 @@ func TestMergeMissingScope(t *testing.T) {
 		if got := q.Options[q.Recommended].Label; got != owner.StuckMarkDone {
 			t.Errorf("recommended = %q, want %q", got, owner.StuckMarkDone)
 		}
-		for _, want := range []string{"workflow", "merge it yourself", "mark done"} {
+		for _, want := range []string{scopeWorkflow, "merge it yourself", "mark done"} {
 			if !strings.Contains(q.Question, want) {
 				t.Errorf("question = %q, want it to say %q", q.Question, want)
 			}
@@ -43,7 +47,7 @@ func TestGateStartMissingScope(t *testing.T) {
 	scopeNotes := func(r *mergeRig) []string {
 		var out []string
 		for _, n := range r.nt.sent() {
-			if strings.Contains(n.Text, "workflow") {
+			if strings.Contains(n.Text, scopeWorkflow) {
 				out = append(out, n.Text)
 			}
 		}
@@ -52,7 +56,7 @@ func TestGateStartMissingScope(t *testing.T) {
 	t.Run("MG-28_a_PR_touching_workflows_with_a_token_lacking_the_scope_says_so_once_at_gate_start", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), greenPR())
 		r.f.files = []string{workflowFile, "main.go"}
-		r.f.scopes = forge.TokenScopeInfo{Known: true, Scopes: []string{"repo"}}
+		r.f.scopes = forge.TokenScopeInfo{Known: true, Scopes: []string{scopeRepo}}
 		r.start()
 		r.ready("a1", prNumber)
 		r.quiet()
@@ -60,7 +64,7 @@ func TestGateStartMissingScope(t *testing.T) {
 		if len(got) != 1 {
 			t.Fatalf("scope notes = %q, want exactly one", got)
 		}
-		for _, want := range []string{"workflow", "refresh", workflowFile} {
+		for _, want := range []string{scopeWorkflow, "refresh", workflowFile} {
 			if !strings.Contains(got[0], want) {
 				t.Errorf("note = %q, want it to name %q", got[0], want)
 			}
@@ -71,8 +75,8 @@ func TestGateStartMissingScope(t *testing.T) {
 			files  []string
 			scopes forge.TokenScopeInfo
 		}{
-			"scope present":  {[]string{workflowFile}, forge.TokenScopeInfo{Known: true, Scopes: []string{"repo", "workflow"}}},
-			"other files":    {[]string{"main.go"}, forge.TokenScopeInfo{Known: true, Scopes: []string{"repo"}}},
+			"scope present":  {[]string{workflowFile}, forge.TokenScopeInfo{Known: true, Scopes: []string{scopeRepo, scopeWorkflow}}},
+			"other files":    {[]string{"main.go"}, forge.TokenScopeInfo{Known: true, Scopes: []string{scopeRepo}}},
 			"unknown scopes": {[]string{workflowFile}, forge.TokenScopeInfo{}},
 		} {
 			t.Run(name, func(t *testing.T) {

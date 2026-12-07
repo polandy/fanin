@@ -45,6 +45,8 @@ var (
 	headMovedMarkers = []string{"Head branch was modified"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
 	mergePolicyMarkers = []string{"base branch policy prohibits the merge"}
+	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
+	tokenScopeMarkers = []string{"without `workflow` scope"}
 	// notMergeableMarkers are gh's answers to a PR that no longer merges cleanly into its base.
 	notMergeableMarkers = []string{"cannot be cleanly created", "is not mergeable"}
 	notFoundMarkers     = []string{
@@ -134,6 +136,9 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
 	case containsAny(tail, mergePolicyMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
+	case containsAny(tail, tokenScopeMarkers):
+		return nil, fmt.Errorf("%w: %s: exit %d: %s; refresh the token with the workflow scope", forge.ErrTokenScope,
+			op, exit.Code, tail)
 	case containsAny(tail, notMergeableMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s; merge the base into the branch and push", forge.ErrNotMergeable, op, exit.Code, tail)
 	case containsAny(tail, notFoundMarkers):

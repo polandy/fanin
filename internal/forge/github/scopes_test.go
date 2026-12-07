@@ -51,7 +51,7 @@ func TestTokenScopes(t *testing.T) {
 	})
 	t.Run("GH-54_an_unreadable_scope_call_is_an_error_not_a_verdict", func(t *testing.T) {
 		c, r := newClient(t)
-		r.Expect(scopesArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 401: Bad credentials"})
+		r.Expect(scopesArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 401: Bad credentials (scopes)"})
 		if _, err := c.TokenScopes(context.Background()); !errors.Is(err, forge.ErrAuth) {
 			t.Errorf("err = %v, want ErrAuth", err)
 		}
