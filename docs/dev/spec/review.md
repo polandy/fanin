@@ -200,7 +200,8 @@ attempt as for the findings.
   open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
-  progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
+  progress per PR and queues a task for each follow-up blocker, an owner task that spawns with its own prompt and
+  never runs the todo picker (OC-45). An owner-decision blocker pauses the task (a parked
   PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
   The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open

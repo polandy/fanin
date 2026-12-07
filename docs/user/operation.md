@@ -418,7 +418,7 @@ an entry to the project's `permissions.allow`; see [configuration](configuration
 ## Stuck and spent workers
 
 A worker that stalls gets one nudge; at the next stall fanin ends the run and starts a fresh one. A worker idle
-while its own background shell, task or monitor runs is not stalled, for up to 180 min. The fresh
+while its own background shell, task or monitor runs is not stalled as long as the pane output keeps changing; output silent for `stall_after` is a stall, so a project with long silent commands raises `stall_after` in its project file. The fresh
 run's prompt carries a handover: state, open items, branch, last errors and the pane tail. A spent budget
 (`budgets` in the config) does the same, and so does a run still working `worker_max_wall` after its start. A worker that stops without a result is waited for while a background
 shell runs, then nudged to continue, then to push. After that its task is needs-owner, with the unpushed commits
@@ -473,6 +473,10 @@ leases of the process before it, except what a review or post-merge hook left be
 
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
+
+A PR task whose worker reports `nothing` ends idle. When the reason names none of the words of the task's title
+(or picked item), the task also gets a `nothing_off_topic` event: check that the worker looked at the right task.
+A follow-up task a review queued works on its own prompt, never on an item picked from the todo file.
 
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.

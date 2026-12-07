@@ -114,7 +114,10 @@ func (o *observer) settle(ctx context.Context) error {
 			o.fp, o.changedBeat = screen.Fingerprint(text), o.beat
 			return nil
 		}
-		if kind == screen.FooterShell {
+		if fp := screen.Fingerprint(text); fp != o.fp {
+			o.fp, o.changedBeat = fp, o.beat
+			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground, Grew: true})
+		} else if kind == screen.FooterShell {
 			o.shellStall(ctx, text)
 		}
 		return nil
