@@ -159,11 +159,16 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
   Mark: CHANGES (new).
 
+**UI-R04b**
+- The drawer head is a grid: row 1 the task id (one line, ellipsis, full id as tooltip) and the 44x44 px close button
+  "Close task details" at the top right, row 2 the title, row 3 the chips (state pill, project, PR link). The drawer
+  takes focus on open, Esc closes it and returns focus to the opener, a live re-render keeps the focused control and the
+  drawer scroll, the selected node is not covered, and the width is 400 px from 1200 px and 360 px below.
+- Source: the UX review of 2026-12-05. Test: `scripts/render/drawer.test.js`. Mark: CHANGES (new).
+
 **UI-R04**
 - Layout fixes. The sticky rule applies to the page header only (`body > header`), so the drawer head is no second
-  banner. The drawer head lays out explicitly: the title on the full first line, the meta line below it (state pill at the
-  start, then the task id), the 44x44 px close button at the top right; an id of 30 characters stays on one line with an
-  ellipsis. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
+  banner. The drawer head layout is UI-R04b. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
   bottom of its predecessor (`Pipeline.edgePath`, the layout hands over `sameCol`). Render checks: no edge ends outside
   its node, a folded queue draws none to a hidden task, and no more than three edge ends lie within 8 px of one point.
 - Source: the owner-approved web UI review of 2026-12-02 (D3, D2) and the UX review of 2026-12-05. Test:
@@ -528,3 +533,15 @@
   1440x900, 1024x768 and 390x844.
 - Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
   `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
+
+**UI-R23**
+- The web UI has a "New task" form (`#new`; the link "New task" in the header, behind "⋯" on the phone) that queues a task
+  through `POST /api/v1/tasks` without the CLI: project (the snapshot's projects), shape (`pr` sends `task`, `analyze`,
+  `plan`), the task text, priority (`normal` or `high`) and optional after-ids (a field with the snapshot's task ids as
+  suggestions; Enter or a comma makes a chip). The page holds no token (UI-R06): the request carries the session cookie,
+  which the queue route takes as the owner. A success shows "Task <id> queued" and opens `#task/<id>`. A refusal stays
+  on the form with every input kept and shows the API's message at the field it names: an unknown project at the
+  project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
+  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
+- Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
+  Mark: CHANGES (new).

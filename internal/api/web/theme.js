@@ -44,6 +44,6 @@ export function themeInit() {
     if (ev.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); more.focus(); }
   });
   document.addEventListener('click', (ev) => {
-    if (!ev.target.closest('.more')) setMenu(false);
+    if (!ev.target.closest('.more') || ev.target.closest('.menu-link')) setMenu(false);
   });
 }
