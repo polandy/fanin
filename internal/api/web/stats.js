@@ -64,6 +64,12 @@ const STATS_FLOW = [
 // statsCache holds the read per range and project: {at, loading, data, error}; drillCache the drill-down per measure too.
 const statsCache = new Map();
 const drillCache = new Map();
+const compareCache = new Map();
+// compareChoice is the marker and window the compare card shows; no marker means the newest.
+const compareChoice = { marker: null, window: '7d' };
+const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d'];
+// COMPARE_NOISE is the relative change below which a before/after difference is read as noise.
+const COMPARE_NOISE = 0.05;
 // drillFrom is the hash a link of this page opened the drill-down from; closing goes back there when it is the view.
 let drillFrom = null;
 // drillShown is the drill-down on screen, drillReturn the measure whose link gets focus once it closes.
@@ -359,6 +365,58 @@ function moreCards(d, f) {
     healthCard(d.health || {}));
 }
 
+const compareHours = (c, side) => el('span', { class: 'stats-pill', 'data-side': side },
+  Math.round(c.span_seconds / SECONDS_PER_MINUTE / MINUTES_PER_HOUR * 10) / 10 + ' h ' + side);
+
+function compareChange(m) {
+  if (m.too_little_data) return el('span', { class: 'muted' }, 'too few runs');
+  if (m.change == null) return el('span', { class: 'muted' }, NO_SAMPLE);
+  if (Math.abs(m.change) < COMPARE_NOISE) return el('span', { class: 'muted' }, 'within noise');
+  const better = (m.change < 0) === m.lower_is_better;
+  return el('span', { class: 'stats-change ' + (better ? 'better' : 'worse') }, (m.change > 0 ? '+' : '') + Math.round(m.change * PERCENT) + '%');
+}
+
+const compareSide = (m, side) => el('td', {}, side.value == null ? NO_SAMPLE : fmtNumber(m.unit, side.value),
+  side.usd_eq != null && side.value != null ? el('small', {}, ' ' + fmtUSD(side.usd_eq)) : null,
+  el('small', { class: 'muted' }, ' n=' + side.samples));
+
+function compareTable(c) {
+  return el('table', { class: 'stats-compare-table' },
+    el('thead', {}, el('tr', {}, ['Metric', 'Before', 'After', 'Change'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('tbody', {}, c.metrics.map((m) => el('tr', { 'data-metric': m.metric, 'data-small': String(m.too_little_data) },
+      el('th', { scope: 'row' }, STATS_LABEL[m.metric] || m.metric), compareSide(m, m.before), compareSide(m, m.after),
+      el('td', {}, compareChange(m))))));
+}
+
+const compareMix = (c) => (c.projects || []).length
+  ? el('p', { class: 'stats-hint muted stats-compare-mix' }, 'Finished tasks before / after: ' +
+    c.projects.map((p) => p.project + ' ' + p.before + '/' + p.after).join(', '))
+  : null;
+
+// compareCard compares the windows before and after a change marker; it reads on its own, so a failure stays in the card.
+function compareCard(f) {
+  const title = 'Compare before and after a change';
+  const hint = 'Equal windows before and after the marker, with the number of runs behind each side.';
+  const list = cachedRead(compareCache, 'markers', () => statsRead('markers', {}));
+  if (list.error) return statsCard('stats-compare', title, hint, el('p', { class: 'muted stats-none' }, list.error));
+  if (!list.data) return statsCard('stats-compare', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the markers…'));
+  const markers = list.data.markers || [];
+  if (!markers.length) return statsCard('stats-compare', title, hint, el('p', { class: 'muted stats-none' }, 'No change marker yet: a new fanin version, a config change or a manual marker adds one.'));
+  const newest = markers[markers.length - 1];
+  const chosen = markers.find((m) => m.id === compareChoice.marker) || newest;
+  const pick = el('select', { 'aria-label': 'Change marker', onchange: (ev) => { compareChoice.marker = Number(ev.target.value); render(); } },
+    markers.slice().reverse().map((m) => el('option', { value: String(m.id), selected: m.id === chosen.id }, new Date(m.at).toLocaleString() + ' · ' + m.label)));
+  const win = el('select', { 'aria-label': 'Compare window', onchange: (ev) => { compareChoice.window = ev.target.value; render(); } },
+    COMPARE_WINDOWS.map((w) => el('option', { value: w, selected: w === compareChoice.window }, w)));
+  const key = chosen.id + '\u0000' + compareChoice.window + '\u0000' + f.project;
+  const c = cachedRead(compareCache, key, () => statsRead('compare', { marker: chosen.id, window: compareChoice.window, ...(f.project ? { project: f.project } : {}) }));
+  let result = el('p', { class: 'muted stats-none' }, 'Loading the comparison…');
+  if (c.error) result = el('p', { class: 'muted stats-none', role: 'alert' }, c.error);
+  else if (c.data) result = [el('div', { class: 'stats-compare-pills' }, compareHours(c.data, 'before'), compareHours(c.data, 'after')),
+    compareTable(c.data), compareMix(c.data)];
+  return statsCard('stats-compare', title, hint, el('div', { class: 'stats-compare-pick' }, pick, win), result);
+}
+
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
 const statsEmpty = (s) => (s.metrics || []).every((m) => STATS_IGNORED_FOR_EMPTY.includes(m.metric) || !m.samples);
 
@@ -404,6 +462,7 @@ function body(c, f) {
     el('div', { class: 'stats-kpis' }, STATS_KPIS.map((k) => kpiCard(k, s, f))),
     el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, f), flowCard(s, f)),
     moreCards(c.data, f),
+    compareCard(f),
   ];
 }
 

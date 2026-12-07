@@ -17,6 +17,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const markerParam = "marker"
+
 const (
 	routeMarkers = "stats/markers"
 	routeCompare = "stats/compare"
@@ -31,6 +33,9 @@ type fakeMarkers struct {
 func (f *fakeMarkers) AddStatsMarker(_ context.Context, m stats.Marker) (stats.Marker, error) {
 	if f.err != nil {
 		return stats.Marker{}, f.err
+	}
+	if strings.TrimSpace(m.Label) == "" {
+		return stats.Marker{}, store.ErrInvalid
 	}
 	m.ID = int64(len(f.list) + 1)
 	if m.At.IsZero() {
@@ -65,7 +70,7 @@ func markerEnv(t *testing.T, f *fakeStatsReader, mk *fakeMarkers) *env {
 	})
 }
 
-func post(t *testing.T, e *env, path, token, body string) reply {
+func postMarker(t *testing.T, e *env, path, token, body string) reply {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.srv.URL+apiPrefix+path, strings.NewReader(body))
 	if err != nil {
@@ -91,13 +96,13 @@ func post(t *testing.T, e *env, path, token, body string) reply {
 func TestStatsMarkerRoutesSF37(t *testing.T) {
 	mk := &fakeMarkers{}
 	e := markerEnv(t, statsFixture(), mk)
-	if r := post(t, e, routeMarkers, "", `{"label":"x"}`); r.StatusCode != http.StatusUnauthorized {
+	if r := postMarker(t, e, routeMarkers, "", `{"label":"x"}`); r.StatusCode != http.StatusUnauthorized {
 		t.Errorf("POST without token = %d; want 401", r.StatusCode)
 	}
 	if len(mk.list) != 0 {
 		t.Fatal("an unauthorised POST wrote a marker")
 	}
-	r := post(t, e, routeMarkers, ownerToken, `{"label":"soft task cap"}`)
+	r := postMarker(t, e, routeMarkers, ownerToken, `{"label":"soft task cap"}`)
 	if r.StatusCode != http.StatusOK && r.StatusCode != http.StatusCreated {
 		t.Fatalf("POST = %d %s", r.StatusCode, r.Body)
 	}
@@ -106,7 +111,7 @@ func TestStatsMarkerRoutesSF37(t *testing.T) {
 		t.Errorf("created = %+v, %v", created, err)
 	}
 	for _, bad := range []string{`{"label":""}`, `{"label":"x","kind":"deploy"}`, `{"label":"x","at":"yesterday"}`, `not json`} {
-		if r := post(t, e, routeMarkers, ownerToken, bad); r.StatusCode != http.StatusBadRequest {
+		if r := postMarker(t, e, routeMarkers, ownerToken, bad); r.StatusCode != http.StatusBadRequest {
 			t.Errorf("POST %s = %d; want 400", bad, r.StatusCode)
 		}
 	}
@@ -120,7 +125,7 @@ func TestStatsMarkerRoutesSF37(t *testing.T) {
 func TestStatsMarkerRoutesFailSF37(t *testing.T) {
 	mk := &fakeMarkers{err: context.DeadlineExceeded}
 	e := markerEnv(t, statsFixture(), mk)
-	if r := post(t, e, routeMarkers, ownerToken, `{"label":"x"}`); r.StatusCode != http.StatusInternalServerError {
+	if r := postMarker(t, e, routeMarkers, ownerToken, `{"label":"x"}`); r.StatusCode != http.StatusInternalServerError {
 		t.Errorf("POST on a failing store = %d; want 500", r.StatusCode)
 	}
 	if r := statsGet(t, e, "markers", url.Values{}, nil); r.StatusCode != http.StatusInternalServerError {
@@ -138,7 +143,7 @@ func TestStatsCompareSF38(t *testing.T) {
 	mk := &fakeMarkers{list: []stats.Marker{{ID: 1, At: t0.Add(-35 * time.Minute), Kind: stats.MarkerRelease, Label: "fanind v2"}}}
 	e := markerEnv(t, statsFixture(), mk)
 	var out wire.StatsCompare
-	r := statsGet(t, e, "compare", url.Values{"marker": {"1"}, "window": {"1h"}}, &out)
+	r := statsGet(t, e, "compare", url.Values{markerParam: {"1"}, "window": {"1h"}}, &out)
 	if r.StatusCode != http.StatusOK {
 		t.Fatalf("GET = %d %s", r.StatusCode, r.Body)
 	}
@@ -177,10 +182,10 @@ func TestStatsCompareBadSF38(t *testing.T) {
 		want int
 	}{
 		"no marker":      {url.Values{}, http.StatusBadRequest},
-		"bad marker":     {url.Values{"marker": {"x"}}, http.StatusBadRequest},
-		"unknown marker": {url.Values{"marker": {"9"}}, http.StatusNotFound},
-		"bad window":     {url.Values{"marker": {"1"}, "window": {"3d"}}, http.StatusBadRequest},
-		"future marker":  {url.Values{"marker": {"2"}}, http.StatusBadRequest},
+		"bad marker":     {url.Values{markerParam: {"x"}}, http.StatusBadRequest},
+		"unknown marker": {url.Values{markerParam: {"9"}}, http.StatusNotFound},
+		"bad window":     {url.Values{markerParam: {"1"}, "window": {"3d"}}, http.StatusBadRequest},
+		"future marker":  {url.Values{markerParam: {"2"}}, http.StatusBadRequest},
 	} {
 		if r := statsGet(t, e, "compare", tc.q, nil); r.StatusCode != tc.want {
 			t.Errorf("%s: status = %d %s; want %d", name, r.StatusCode, r.Body, tc.want)
@@ -190,7 +195,7 @@ func TestStatsCompareBadSF38(t *testing.T) {
 		t.Errorf("a refused request read the stats: %v", f.windows)
 	}
 	f.err = context.DeadlineExceeded
-	if r := statsGet(t, e, "compare", url.Values{"marker": {"1"}}, nil); r.StatusCode != http.StatusInternalServerError {
+	if r := statsGet(t, e, "compare", url.Values{markerParam: {"1"}}, nil); r.StatusCode != http.StatusInternalServerError {
 		t.Errorf("unreadable store = %d; want 500", r.StatusCode)
 	}
 }

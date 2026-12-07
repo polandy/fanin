@@ -155,6 +155,7 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  markers: () => ({ markers: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {

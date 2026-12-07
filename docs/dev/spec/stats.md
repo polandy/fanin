@@ -158,7 +158,26 @@ ledger rows without a task form one row without an ID, and slot utilisation, pea
 none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
-store is a 500. Period comparison markers (M12) build on these routes.
+store is a 500. Change markers and the before/after compare build on these routes, see below.
+
+## Change markers and compare (metrics M12)
+
+`stats_markers` (migration 0057) keeps `at`, `kind` (`release`, `config`, `manual`), `label` and a `ref`; it has no
+retention. `GET /api/v1/stats/markers` lists them oldest first (all up to now, or those in `range`);
+`POST /api/v1/stats/markers` (owner only, `{at?, kind?, label}`, time defaults to now, kind to `manual`) adds one and
+answers 201. `GET /api/v1/stats/series` carries the markers of its range in `markers`.
+
+- **Release.** fanind start records `fanind <version> (<commit>)` unless the newest release marker has the same `ref`;
+  a return to an older build is a new marker.
+- **Config.** A reload that applied a behaviour key records `config: <keys>` (cut at 200 characters); a failure is
+  logged, never a failed reload. Behaviour keys are every applied key but `stats`, `metrics`, `prices`,
+  `telemetry_retention` and colours.
+- **Compare.** `GET /api/v1/stats/compare?marker=<id>&window=7d[&project=]` (window 1h, 12h, 24h, 2d, 7d, 30d) takes
+  two windows of the same length that meet at the marker: `(at-span, at]` and `(at, at+span]`. A marker younger than
+  the span shrinks both sides to its age; a marker at or after now is a 400, an unknown one a 404. Per measure it
+  returns both values with their sample sizes, the relative `change` and `too_little_data` when either side has
+  fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
+  project on each side.
 
 ## Targets, regression and the service level expectation (metrics M08)
 

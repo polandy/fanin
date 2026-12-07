@@ -29,6 +29,27 @@ const fullStats = (route, params) => {
   return route === 'summary' ? full(params.range, params.project || '') : H.emptyStats(route, params);
 };
 
+const MARKERS = [
+  { id: 1, at: H.at(-3 * 24 * 3600), kind: 'release', label: 'fanind 1.0 (abc)' },
+  { id: 2, at: H.at(-3600), kind: 'manual', label: 'new review prompt' },
+];
+const side = (value, samples, usd_eq = null) => ({ value, samples, usd_eq });
+const compareOf = (marker, window) => ({
+  marker, window, span_seconds: 3600, project: '', min_sample: 20,
+  before: { from: H.at(-7200), to: H.at(-3600) }, after: { from: H.at(-3600), to: H.at(0) },
+  metrics: [
+    { metric: 'cycle_time_p50', unit: 'seconds', lower_is_better: true, before: side(3600, 30), after: side(1800, 28), change: -0.5, too_little_data: false },
+    { metric: 'tokens_per_merge', unit: 'tokens', lower_is_better: true, before: side(1000000, 30, 2.5), after: side(1010000, 28, 2.52), change: 0.01, too_little_data: false },
+    { metric: 'zero_touch_ratio', unit: 'ratio', lower_is_better: false, before: side(0.5, 4), after: side(0.25, 3), change: null, too_little_data: true },
+  ],
+  projects: [{ project: 'p', before: 4, after: 3 }],
+});
+const markerStats = (route, params) => {
+  if (route === 'markers') return { markers: MARKERS };
+  if (route === 'compare') return compareOf(MARKERS.find((m) => String(m.id) === params.marker), params.window);
+  return fullStats(route, params);
+};
+
 const snap = (over = {}) => () => H.snapshotOf({
   projects: PROJECTS,
   merged_today: [{ id: 'm1', project: 'p', title: 'Shipped one', merged_at: H.at(-60) }, { id: 'm2', project: 'z', title: 'Shipped two', merged_at: H.at(-30) }],
@@ -228,4 +249,34 @@ test('UI-R20 light and dark: the headline stays readable', async (t) => {
       });
     }
   }
+});
+
+test('UI-R24 the compare card: marker and window pick, pills, before/after with n, change, noise and too few runs', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: markerStats });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-compare-table', ...DESKTOP }, async ({ page, errors }) => {
+    assert.deepStrictEqual(lastRead(daemon, 'compare').params, { marker: '2', window: '7d' }, 'the newest marker is the default');
+    assert.deepStrictEqual(await page.locator('.stats-pill').allInnerTexts(), ['1 h before', '1 h after']);
+    const row = (m) => page.locator('.stats-compare-table tr[data-metric=' + m + ']').innerText().then((x) => x.replace(/\s+/g, ' ').trim());
+    assert.match(await row('cycle_time_p50'), /Cycle time p50 60 min n=30 30 min n=28 -50%/);
+    assert.match(await row('tokens_per_merge'), /≈ \$2\.50.*≈ \$2\.52.*within noise/);
+    assert.match(await row('zero_touch_ratio'), /n=4.*n=3 too few runs/);
+    assert.match(await page.locator('.stats-compare-mix').innerText(), /p 4\/3/);
+    await page.locator('select[aria-label="Change marker"]').selectOption('1');
+    await page.locator('select[aria-label="Compare window"]').selectOption('24h');
+    await page.waitForFunction(() => document.querySelector('.stats-compare-table'));
+    assert.deepStrictEqual(lastRead(daemon, 'compare').params, { marker: '1', window: '24h' });
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R24 the compare card without a marker says so, and a failed read stays inside the card', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-compare', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-compare').innerText(), /No change marker yet/);
+  });
+  const failing = await setup(t, { stats: (route, params) => (route === 'markers' ? { status: 500, body: { error: 'down' } } : fullStats(route, params)) });
+  await H.withPage(failing.browser, failing.daemon.base, { hash: '#stats', ready: '.stats-compare .stats-none', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-compare').innerText(), /could not be read/);
+    assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
+  });
 });

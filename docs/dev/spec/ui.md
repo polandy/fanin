@@ -97,6 +97,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+- **Compare card (UI-R24).** Last card: marker select (newest first), window select (default 7d), the pills "N h before"
+  and "N h after", and a grid Metric | Before | After | Change from `GET /api/v1/stats/compare` with `n=` per side,
+  USD for tokens, "within noise" under 5% (`COMPARE_NOISE`) and "too few runs" on `too_little_data`; a change in the
+  better direction is green, the worse red. It has its own cache and failure: an unreadable answer shows its cause in the card only.
 - **Drill-down (UI-R21).** Every number of a measure (headline cards, throughput total, flow values, card lines) is a
   link to `#stats/<measure>?range=<r>&project=<name>`. It reads `tasks?metric=<m>` with the range and project (kept
   60 s) and lists the tasks behind the number, worst first: task (a link to `#task/<id>`; a ledger row without a task

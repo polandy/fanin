@@ -11,6 +11,11 @@ import (
 	"github.com/polandy/fanin/internal/stats"
 )
 
+const (
+	refV1 = "v1 abc"
+	refV2 = "v2 def"
+)
+
 // TestStatsMarkersSF37: see SCENARIOS SF-37. A marker without a time takes the store clock; the list is a window
 // (from, to] oldest first; an unknown kind or an empty label is refused; an unknown ID is ErrNotFound.
 func TestStatsMarkersSF37(t *testing.T) {
@@ -61,7 +66,7 @@ func TestEnsureReleaseMarkerSF39(t *testing.T) {
 	for i, step := range []struct {
 		ref  string
 		want bool
-	}{{"v1 abc", true}, {"v1 abc", false}, {"v2 def", true}, {"v1 abc", true}} {
+	}{{refV1, true}, {refV1, false}, {refV2, true}, {refV1, true}} {
 		clk.Advance(time.Minute)
 		added, err := s.EnsureReleaseMarker(ctx, step.ref, "fanind "+step.ref)
 		if err != nil || added != step.want {

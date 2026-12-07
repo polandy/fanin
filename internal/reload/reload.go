@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -135,6 +136,9 @@ func (s *Service) Reload(ctx context.Context) (Result, error) {
 			s.Log.WarnContext(ctx, "config reloaded, but a follow-up of the new config failed", "err", err)
 		}
 	}
+	if err := s.markChange(ctx, res.Applied); err != nil {
+		s.Log.WarnContext(ctx, "config reloaded, but its stats marker failed", "err", err)
+	}
 	detail := res.Detail()
 	s.Log.InfoContext(ctx, "config reloaded", "detail", detail)
 	err = s.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -146,3 +150,44 @@ func (s *Service) Reload(ctx context.Context) (Result, error) {
 	}
 	return res, nil
 }
+
+// notBehaviour are the keys that only shape what stats and metrics show or cost; changing them is no change to compare.
+var notBehaviour = []string{"stats", "metrics", "prices", "telemetry_retention"}
+
+// behaviourKey reports whether a changed key steers what fanin does (SCENARIOS SF-40).
+func behaviourKey(key string) bool {
+	if strings.HasSuffix(key, ".color") {
+		return false
+	}
+	for _, k := range notBehaviour {
+		if key == k {
+			return false
+		}
+	}
+	return true
+}
+
+// markChange records one config marker naming the applied keys that steer behaviour; none makes no marker.
+func (s *Service) markChange(ctx context.Context, applied []config.Change) error {
+	var keys []string
+	for _, c := range applied {
+		if behaviourKey(c.Key) {
+			keys = append(keys, c.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	label := markerLabel + strings.Join(keys, ", ")
+	if len(label) > stats.MaxMarkerLabel {
+		label = label[:stats.MaxMarkerLabel-len(markerEllipsis)] + markerEllipsis
+	}
+	_, err := s.Store.AddStatsMarker(ctx, stats.Marker{Kind: stats.MarkerConfig, Label: label})
+	return err
+}
+
+// The pieces of a config marker's label.
+const (
+	markerLabel    = "config: "
+	markerEllipsis = "..."
+)
