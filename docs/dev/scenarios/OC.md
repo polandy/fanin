@@ -330,3 +330,18 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: `breakdown` by project and `summary` answer the four measures, and the Stats view shows them per project in
   its Arbiter card. Nothing writes the `arbiter` setting from them.
 - Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
+
+**OC-45**
+- Given: a follow-up task a review round queued (OC-28).
+- Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
+  evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
+- Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
+  Test: `internal/store/blockers_test.go`, `internal/store/followup_migration_test.go`,
+  `internal/sched/followup_test.go`. Mark: CHANGES. Migration 0059 makes a follow-up queued before the fix an owner task.
+
+**OC-46**
+- Given: a PR task whose worker reports `nothing` with a reason that names none of the task's subject words (the
+  title of an owner task, else the picked hint).
+- Then: the task still ends idle, and gets a `nothing_off_topic` event naming the subject, plus a warning log. A
+  reason that names a subject word logs neither.
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES.
