@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -70,5 +71,47 @@ func TestRecordEventRateExceededOB25(t *testing.T) {
 	}
 	if len(evs) != 1 || evs[0].Type != model.EventRateExceeded || evs[0].Project != "" || evs[0].Detail != "queue_waiting: 5000 in 10m" {
 		t.Errorf("events = %+v; want one event_rate_exceeded", evs)
+	}
+}
+
+// TestEventRatesEmptyOB25: see SCENARIOS OB-25. An empty log has no rates and no top source.
+func TestEventRatesEmptyOB25(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newStore(t)
+	got, err := s.EventRates(ctx, clk.Now())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("EventRates = %v, %v; want none", got, err)
+	}
+	if _, err := s.TopEventSource(ctx, model.EventProgress, clk.Now()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("TopEventSource = %v; want ErrNotFound", err)
+	}
+}
+
+// TestEventRatesBeyondNewestOB25: see SCENARIOS OB-25. A window that starts after the newest event counts nothing.
+func TestEventRatesBeyondNewestOB25(t *testing.T) {
+	s, clk := newStore(t)
+	createTasks(t, s, "t1")
+	appendProgress(t, s, "t1", 3)
+	got, err := s.EventRates(context.Background(), clk.Now().Add(time.Hour))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("EventRates = %v, %v; want none", got, err)
+	}
+}
+
+// TestEventRatesClosedStoreOB25: see SCENARIOS OB-25. A store that cannot be read is an error, never an empty count.
+func TestEventRatesClosedStoreOB25(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newStore(t)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EventRates(ctx, clk.Now()); err == nil {
+		t.Error("EventRates on a closed store = nil error")
+	}
+	if _, err := s.TopEventSource(ctx, model.EventProgress, clk.Now()); err == nil {
+		t.Error("TopEventSource on a closed store = nil error")
+	}
+	if err := s.RecordEventRateExceeded(ctx, "x"); err == nil {
+		t.Error("RecordEventRateExceeded on a closed store = nil error")
 	}
 }
