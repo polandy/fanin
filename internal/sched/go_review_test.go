@@ -1,0 +1,104 @@
+package sched
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// goReviewRig is a review rig under merge.policy go whose PR a1 is ready without a ready head, as a gate that
+// stalled before its review leaves it; its forge then answers at, its reviewer posts posts in turn and the review
+// text reads as text.
+func goReviewRig(t *testing.T, text string, at forge.PR, posts ...forge.PR) (*mergeRig, *fakeReviewer) {
+	t.Helper()
+	cfg := mergeConfig()
+	cfg.Projects[0].Merge.Policy = config.MergePolicyGo
+	r, rv := reviewRig(t, cfg, greenAt(headFirst), posts...)
+	if text != "" {
+		r.reviewText = &fakeReviewText{text: text}
+	}
+	r.start()
+	r.readyPR()
+	r.quiet()
+	r.stop()
+	r.dropReadyHead("a1")
+	r.restartWith(func(*fakeRuntime) {})
+	r.quiet()
+	r.f.answer(at)
+	return r, rv
+}
+
+// blockersText is the review comment of a Not ready review with the blocker b1.
+const blockersText = "Blockers\n- b1: fix b1"
+
+// see SCENARIOS OC-41
+func TestGoReview(t *testing.T) {
+	t.Run("OC-41_a_go_on_a_green_head_without_a_review_starts_the_review_and_nudges_nobody", func(t *testing.T) {
+		r, rv := goReviewRig(t, "", noReviewPR(headFirst))
+		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
+		defer close(rv.hold)
+		r.goMerge("a1")
+		r.until(func() bool {
+			return len(rv.reviewed()) > 0 || len(r.events("a1", model.EventWorkerNudged)) > 0
+		})
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+		if logs := r.logs.String(); !strings.Contains(logs, GoReviews) {
+			t.Errorf("log lacks %q:\n%s", GoReviews, logs)
+		}
+	})
+
+	t.Run("OC-41_a_ready_review_after_the_go_merges_without_another_go", func(t *testing.T) {
+		r, rv := goReviewRig(t, "", noReviewPR(headFirst), greenAt(headFirst))
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+
+	t.Run("OC-41_a_not_ready_review_after_the_go_nudges_its_blockers_and_merges_nothing", func(t *testing.T) {
+		r, rv := goReviewRig(t, blockersText, noReviewPR(headFirst), headed(reviewRedPR(), headFirst))
+		rv.verdict = model.ReviewNotReady
+		rv.blockers = [][]model.Blocker{{openBlocker("b1", model.BlockerMustFix)}}
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventWorkerNudged))
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 1 {
+			t.Errorf("nudges = %q, want one", n)
+		}
+		run := r.run(RunID("a1", 1))
+		if text := r.nudgedWith(run, 1); !strings.Contains(text, "fix b1") {
+			t.Errorf("nudge = %q, want the blocker b1", text)
+		}
+		r.noMerge()
+	})
+
+	t.Run("OC-41_a_go_on_a_not_ready_review_still_nudges_the_worker", func(t *testing.T) {
+		r, rv := goReviewRig(t, "", reviewRedPR())
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventWorkerNudged))
+		run := r.run(RunID("a1", 1))
+		if text := r.nudgedWith(run, 1); !strings.Contains(text, reviewNote) {
+			t.Errorf("nudge = %q, want the review note", text)
+		}
+		if got := rv.reviewed(); len(got) != 0 {
+			t.Errorf("reviewed heads = %v, want none", got)
+		}
+		r.noMerge()
+	})
+}

@@ -477,7 +477,9 @@ A redirect queues the task with the text as its `task_resumed` reason, which the
 one the question names no longer count.
 
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
-go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. Under `merge.policy:
+go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
+head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
+the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
 ## PR head trigger (GH-39 to GH-43)
