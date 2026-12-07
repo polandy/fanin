@@ -157,8 +157,8 @@ type Scheduler struct {
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
 	// stopped are the projects a consumed pause holds until they are resumed.
-	stopped map[string]bool
-	retryAt time.Time
+	stopped                map[string]bool
+	retryAt, deferredSince time.Time
 	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
 	reconcileAt time.Time
 	// retentionAt is when the next telemetry retention pass runs; zero runs it at the first step (SCENARIOS OB-17).

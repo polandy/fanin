@@ -68,6 +68,11 @@ These scenarios cover how merges are serialised and what happens after one.
     except by the named ci-fix worker.
   - The ci-fix worker starts even when every slot is used, e.g. by a working run and a green PR the hold keeps
     from merging: it takes one slot past `max_parallel`.
+  - An expedited fix-lane task (`fanin task expedite`: `tasks.fix_lane` and a `task_expedited` event) starts
+    while the hold stands, so the daemon's own repairs never queue behind it; the scheduler logs the pass and
+    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge stays held until the hold lifts,
+    `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
+    other task wait as before.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A ci hold marks its fix task as fix lane for good (`tasks.fix_lane`, also for `hold add ci --fix` and `hold
     fix`): a lifted hold (e.g. a green base) leaves the running fix in the lane, and the lift nudges every live
@@ -107,6 +112,7 @@ These scenarios cover how merges are serialised and what happens after one.
     #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
   Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
+  `internal/sched/hold_expedite_test.go`,
   `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (C-STORE).

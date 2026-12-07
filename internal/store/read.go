@@ -260,6 +260,17 @@ func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.
 	return scanAll(rows, scanEvent)
 }
 
+// LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
+func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
+	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
+		to_state, actor, attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(task),
+		string(typ)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(task))
+	}
+	return ev, nil
+}
+
 // LastProjectEvent returns the newest event of type typ of project; none is ErrNotFound.
 func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.EventType) (model.Event, error) {
 	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,

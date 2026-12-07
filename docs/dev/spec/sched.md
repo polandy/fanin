@@ -84,7 +84,9 @@ forge seam behind `PRs` lists them) posts them back, requested at most once per 
 never awaited. An entry that is missing, older than `OverlapFresh` (5 min) or failed ranks as without the rule; a
 failed read logs a warning once. A task's `after` waits bind whatever its priority, since only ready tasks
 are ranked. It skips a task that a picker holds and a task
-that a hold blocks. A ci hold lets its fix task through.
+that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
+(`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
+`hold_passed` once per task. Its merge stays under `MergeHold` (MG-8).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
@@ -837,7 +839,9 @@ The reactor is edge-triggered: a lost event or a cut-off turn can leave an open 
 A level-triggered pass guards against that: it runs at the first step and every `ReconcileEvery` (60 s, on the
 injected clock). It is plain Go over store rows: no LLM call, no worker nudge. It reads the open tasks, their
 runs, the armed timers and the open questions. It skips the step while store events are unread, so it never acts
-on a view the reactor has not applied yet. Every repair records `reconciled` with the reason as its detail, in one
+on a view the reactor has not applied yet; after `ReconcileMaxDefer` (3 × `ReconcileEvery`) of skips it reads the rows again, after
+the events the step already handled, and runs, so a busy daemon is still reconciled (logged as `sched: reconcile ran
+after deferral`, counted by `fanin_reconcile_deferrals_total`). Every repair records `reconciled` with the reason as its detail, in one
 transaction with the repair where the repair is a store write:
 
 - A latest run that is working, stalled or reported, has a stored pane, and is not observed: observed again
