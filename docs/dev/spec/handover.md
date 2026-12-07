@@ -91,6 +91,12 @@ not start over.
 - PR #<n>: <state>, head <sha>
 - <check>: <state>
 
+### Failed CI log
+
+```text
+<the digest of the PR's failed CI log>
+```
+
 ### Review findings
 
 ```text
@@ -126,6 +132,9 @@ verify step `<step>`: <fail|timeout>
   `No commit past the base branch.`; a run without a worktree (opencode) has none.
 - **Pull request** is the task's PR with its state, short head and every check. Without a PR it says `No pull
   request recorded.`
+- **Failed CI log** is the GH-21 digest of the PR's failed CI log: failing tests, their assertion lines and the
+  last lines of each step. Only a diagnosis run's handover and the run resumed from a repeated-red question that
+  recommended `resume` carry it (GH-53); every other handover leaves the section out.
 - **Review findings** is the text of the review when its check is red, else `No open review findings.`
 - **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
   cleared by a later `verify: pass`. Without one it says `No failed verify step since the last green one.`

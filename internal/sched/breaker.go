@@ -77,7 +77,7 @@ func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run
 	if err := s.openBreaker(ctx, p, run, BreakerPausedDetail+key); err != nil {
 		return false, err
 	}
-	return true, s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, BreakerAsk, key))
+	return true, s.askRepeatedRed(ctx, p, run, pr, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, BreakerAsk, key))
 }
 
 // sameAsLastRed reports whether the latest red CI verdict of evs failed exactly the checks of key on another head
