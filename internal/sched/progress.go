@@ -56,7 +56,8 @@ type progress struct {
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
-// questions no task needs, once per ReconcileEvery; it waits while store events are unread (SCENARIOS WD-8).
+// questions no task needs, once per ReconcileEvery; it waits while store events are unread, at most
+// ReconcileMaxDefer, then drains the events read so far and runs (SCENARIOS WD-8).
 func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	now := s.d.Clock.Now()
 	if now.Before(s.reconcileAt) {
@@ -70,9 +71,12 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: reconcile: read the event cursor: %w", err)
 	}
-	if seq != s.cursor {
-		return nil
+	if run := seq == s.cursor; !run {
+		if run, pr, err = s.deferReconcile(ctx, now, pr); !run {
+			return err
+		}
 	}
+	s.logDeferral(ctx, now)
 	if err := s.reapWorkers(ctx); err != nil {
 		return err
 	}

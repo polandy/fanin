@@ -166,6 +166,8 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	}
 	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
+	fmt.Fprintf(w, "# HELP fanin_reconcile_deferrals_total Reconciliation passes that waited for unread store events.\n"+
+		"# TYPE fanin_reconcile_deferrals_total counter\nfanin_reconcile_deferrals_total %d\n", o.loop.ReconcileDeferrals())
 	if o.facts != nil {
 		return writeFacts(ctx, w, o.facts, o)
 	}
