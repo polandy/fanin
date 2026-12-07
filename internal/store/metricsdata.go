@@ -55,7 +55,7 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 		what  string
 		query string
 	}{
-		{&d.Reviews, "reviews per verdict", `SELECT project, COALESCE(json_extract(attrs, '$.verdict'), ''), COUNT(*)
+		{&d.Reviews, "reviews per verdict", `SELECT project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.verdict') END, ''), COUNT(*)
 			FROM events WHERE type = '` + string(model.EventReviewResult) + `' GROUP BY 1, 2 ORDER BY 1, 2`},
 		{&d.CIRuns, "CI runs per conclusion", `SELECT project, conclusion, COUNT(*) FROM ci_runs GROUP BY 1, 2 ORDER BY 1, 2`},
 		{&d.CIFlakes, "CI flakes", `SELECT project, '', COUNT(*) FROM ci_runs WHERE flake != 0 GROUP BY 1 ORDER BY 1`},
