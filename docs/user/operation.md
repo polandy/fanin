@@ -478,7 +478,11 @@ A stop drains `fanind` instead of cutting the work it owns:
 
 `fanin drain` does steps 1 and 2 without stopping: it prints `drained` when nothing is in flight, else
 `draining; in flight:` and one line per activity (`review of task a1 is in flight`). `fanind` stays in drain until
-it restarts. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
+it restarts or the drain is ended: `fanin drain --cancel` makes it start new work again (held work resumes at once)
+and prints `drain canceled; new work starts again`; when `fanind` does not drain it prints `not draining; nothing to
+cancel` and exits 0. A stop cannot be canceled. `scripts/deploy-self.sh deploy` runs the cancel itself on any exit after
+its drain other than a finished deploy (a ready timeout, a failed build); if the cancel fails it prints
+``run `fanin drain --cancel` by hand`` and keeps the original exit code. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
 

@@ -298,13 +298,13 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 // owner's stuck question in the same transaction (OA-16).
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
-	_, err := s.toOwnerWith(ctx, p, run, state, fixedDetail(detail))
+	_, err := s.toOwnerWith(ctx, p, run, state, false, fixedDetail(detail))
 	return err
 }
 
 // toOwnerWith is toOwner whose detail build writes first in the move's transaction; it returns that detail.
 func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-	build detailTx) (string, error) {
+	retryable bool, build detailTx) (string, error) {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return "", err
@@ -322,7 +322,7 @@ func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model
 		if err := task.State.CanTransition(state); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, state, detail); err != nil {
+		if err := tx.SetTaskStateRetryable(ctx, run.TaskID, state, detail, retryable); err != nil {
 			return err
 		}
 		if state == model.TaskPaused {

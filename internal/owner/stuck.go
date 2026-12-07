@@ -247,6 +247,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
+			q.Retryable = ev.Attrs[model.AttrRetryable] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
 		}
@@ -282,6 +283,9 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			if facts.dependents = len(deps); facts.dependents > 0 {
 				labels = append(labels, StuckReleaseDependents)
 			}
+		}
+		if !q.Retryable {
+			rec = StuckCancel // a plain retry or resume ends the same way
 		}
 		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)
 		return q, true, nil

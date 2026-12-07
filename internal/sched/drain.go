@@ -36,6 +36,16 @@ func (s *Scheduler) refuseInDrain(ctx context.Context, p config.Project, id mode
 	return drain.ErrDraining
 }
 
+// armDrainStart watches for the next drain while fanind does not drain (also after a cancel, SCENARIOS DP-13) and
+// returns the channel that a cancel closes.
+func (s *Scheduler) armDrainStart() <-chan struct{} {
+	resumed := s.d.Drain.Resumed()
+	if !s.d.Drain.On() {
+		s.drainStart = s.d.Drain.Started()
+	}
+	return resumed
+}
+
 // startDrain records the drain_started event once; a failed write is logged, the drain goes on.
 func (s *Scheduler) startDrain(ctx context.Context) {
 	if s.drainStart == nil {

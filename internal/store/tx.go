@@ -145,11 +145,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 // SetTaskState moves a task to state to, if the model allows it, and appends task_state with both states and
 // detail.
 func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskState, detail string) error {
-	task, err := readTask(ctx, t.tx, id)
-	if err != nil {
-		return err
-	}
-	return t.setTaskState(ctx, task, task.Revision, to, detail)
+	return t.SetTaskStateRetryable(ctx, id, to, detail, false)
 }
 
 // SetTaskStateAt is SetTaskState at revision rev; a task written since is a *StaleRevisionError (OA-10).
@@ -158,10 +154,11 @@ func (t *Tx) SetTaskStateAt(ctx context.Context, id model.TaskID, rev int64, to 
 	if err != nil {
 		return err
 	}
-	return t.setTaskState(ctx, task, rev, to, detail)
+	return t.setTaskState(ctx, task, rev, to, detail, false)
 }
 
-func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string) error {
+func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string,
+	retryable bool) error {
 	id := task.ID
 	if task.Revision != rev {
 		return &StaleRevisionError{Task: id, Expected: rev, Actual: task.Revision}
@@ -181,8 +178,13 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
 	}
+	var attrs model.Attrs
+	if retryable {
+		attrs = model.Attrs{model.AttrRetryable: model.AttrTrue}
+	}
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail, From: task.State, To: to,
+		Attrs: attrs,
 	})
 	return err
 }

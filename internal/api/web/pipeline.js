@@ -53,6 +53,9 @@ const WHY_READY = 'ready';
 const WHY_OTHER = 'other';
 const WHY_MAX_GROUPS = 3;
 
+// whyLabel words a cause key for the fold reason line and the group heads of the open queue.
+export const whyLabel = (key) => WHY_LABELS[key] || key.replaceAll('_', ' ');
+
 // queuedWhy counts the tasks by cause, largest first; beyond WHY_MAX_GROUPS the smallest are summed as "other".
 export function queuedWhy(tasks) {
   const counts = new Map();
@@ -60,7 +63,7 @@ export function queuedWhy(tasks) {
     const key = t.waiting && t.waiting.kind ? t.waiting.kind : WHY_READY;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
-  const groups = [...counts].map(([key, count]) => ({ key, count, label: WHY_LABELS[key] || key.replaceAll('_', ' ') }))
+  const groups = [...counts].map(([key, count]) => ({ key, count, label: whyLabel(key) }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   if (groups.length <= WHY_MAX_GROUPS) return groups;
   const rest = groups.slice(WHY_MAX_GROUPS - 1).reduce((s, g) => s + g.count, 0);
@@ -95,6 +98,14 @@ export const Pipeline = (() => {
   const QUEUED_FOLD_ID = 'fold-queued:';
   const BACKLOG_STAGE = 'backlog';
   const BACKLOG_FOLD_ID = 'fold-backlog:';
+  // The open queue above QUEUED_FOLD_MIN tasks: compact rows in columns, grouped by cause in QUEUE_ORDER, other causes alphabetically.
+  const QROW_H = 28;
+  const QCOL_W = 340;
+  const QCOL_GAP = 16;
+  const QDEPTH_MAX = 3;
+  const QINDENT = 12;
+  const QUEUE_ORDER = [WHY_READY, 'active_pr', 'predecessor'];
+  const CHAIN_CAUSE = 'predecessor';
 
   // stageOf is the column the daemon put the task in (task.stage); the browser only reads it.
   const stageOf = (task) => task.stage || STAGES[0];
@@ -239,9 +250,61 @@ export const Pipeline = (() => {
     }
   }
 
+  // chainOrder lists a group's tasks oldest first, each right after its predecessor in the group, with its depth.
+  function chainOrder(tasks) {
+    const ids = new Set(tasks.map((t) => t.id));
+    const out = [];
+    const seen = new Set();
+    const visit = (t, depth) => {
+      seen.add(t.id);
+      out.push({ t, depth: Math.min(depth, QDEPTH_MAX) });
+      for (const c of tasks) if (!seen.has(c.id) && c.after.includes(t.id)) visit(c, depth + 1);
+    };
+    for (const t of tasks) if (!seen.has(t.id) && !t.after.some((a) => ids.has(a))) visit(t, 0);
+    for (const t of tasks) if (!seen.has(t.id)) visit(t, 0);
+    return out;
+  }
+
+  // queueGroups splits the queued tasks by waiting cause in QUEUE_ORDER; the chains group is in chain order.
+  function queueGroups(queued) {
+    const byAge = [...queued].sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id.localeCompare(b.id));
+    const byKey = new Map();
+    for (const t of byAge) {
+      const key = t.waiting && t.waiting.kind ? t.waiting.kind : WHY_READY;
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(t);
+    }
+    const rank = (k) => (QUEUE_ORDER.includes(k) ? QUEUE_ORDER.indexOf(k) : QUEUE_ORDER.length);
+    return [...byKey].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([key, tasks]) => {
+      const rows = key === CHAIN_CAUSE ? chainOrder(tasks) : tasks.map((t) => ({ t, depth: 0 }));
+      return { key, label: whyLabel(key), count: rows.length, ids: rows.map((r) => r.t.id), rows };
+    });
+  }
+
+  // placeQueue lays an open queue's groups out from y: a head row, then the rows top to bottom, column by column.
+  function placeQueue(lane, cols, y, nodes) {
+    const q = lane.queue;
+    q.cols = cols;
+    q.x = NODE_INSET;
+    q.y = y;
+    q.w = cols * QCOL_W + (cols - 1) * QCOL_GAP;
+    let at = y;
+    for (const g of q.groups) {
+      g.y = at;
+      at += QROW_H;
+      const perCol = Math.ceil(g.rows.length / cols);
+      g.rows.forEach(({ t, depth }, i) => nodes.push({ task: t, id: t.id, qrow: true, group: g.key, project: lane.project, col: 'queued', depth,
+        w: QCOL_W, x: q.x + Math.floor(i / perCol) * (QCOL_W + QCOL_GAP), y: at + (i % perCol) * QROW_H }));
+      at += perCol * QROW_H;
+      delete g.rows;
+    }
+    q.h = at - y;
+  }
+
   // layout turns a snapshot into lanes, nodes and edges. opts.doneOpen is the set of projects whose done tasks are
   // unfolded, opts.queuedOpen the projects whose queued column is unfolded (it folds above QUEUED_FOLD_MIN tasks)
   // and opts.idleOpen the projects without open work that are shown as a full lane instead of one compact row.
+  // opts.width is the visible width the columns of an open queue fit into (default: the canvas width).
   function layout(snap, opts) {
     const doneOpen = (opts && opts.doneOpen) || new Set();
     const queuedOpen = (opts && opts.queuedOpen) || new Set();
@@ -261,13 +324,13 @@ export const Pipeline = (() => {
       for (const m of snap.merged_today || []) if (m.project === project && m.merged_at > d.last) d.last = m.merged_at;
       if (all.length === 0 && backlog.length === 0 && d.count === 0 && !d.last) continue;
       if (all.length === 0 && backlog.length === 0 && !idleOpen.has(project)) {
-        lanes.push({ project, y, h: COMPACT_H, rows: 0, doneCount: d.count, doneOpen: false, compact: true, lastMerge: d.last });
+        lanes.push({ project, y, h: COMPACT_H, rows: 0, doneCount: d.count, doneOpen: false, compact: true, lastMerge: d.last, queue: null });
         y += COMPACT_H;
         continue;
       }
       const queued = all.filter((t) => stageOf(t) === 'queued');
       const queuedFolded = queued.length > QUEUED_FOLD_MIN && !queuedOpen.has(project);
-      const open = queuedFolded ? all.filter((t) => stageOf(t) !== 'queued') : all;
+      const open = queued.length > QUEUED_FOLD_MIN ? all.filter((t) => stageOf(t) !== 'queued') : all;
       if (queuedFolded) hiddenQueued += queued.length;
       const taken = new Set();
       const chains = chainsOf(open);
@@ -317,7 +380,8 @@ export const Pipeline = (() => {
             x: NODE_INSET, y: top + (i + 1) * ROW_H }));
         }
       }
-      lanes.push({ project, y, h, rows, doneCount: d.count, doneOpen: unfolded, compact: false, lastMerge: d.last });
+      const queue = queued.length > QUEUED_FOLD_MIN && !queuedFolded ? { groups: queueGroups(queued) } : null;
+      lanes.push({ project, y, h, rows, doneCount: d.count, doneOpen: unfolded, compact: false, lastMerge: d.last, queue });
       y += h;
     }
     // Node x is relative to its column until the widths are known: a column nobody occupies is a stub.
@@ -327,6 +391,22 @@ export const Pipeline = (() => {
     let W = 0;
     for (const c of COLUMNS) { colX[c.key] = W; colW[c.key] = used.has(c.key) ? c.w : STUB_W; W += colW[c.key]; }
     for (const n of nodes) n.x += colX[n.col];
+    // An open queue sits below its lane's rows; the lanes under it move down by its height.
+    const span = (opts && opts.width) || W;
+    const qcols = Math.max(1, Math.floor((span - 2 * NODE_INSET + QCOL_GAP) / (QCOL_W + QCOL_GAP)));
+    let shift = 0;
+    for (const lane of lanes) {
+      if (shift) {
+        lane.y += shift;
+        for (const n of nodes) if (n.project === lane.project) n.y += shift;
+      }
+      if (!lane.queue) continue;
+      placeQueue(lane, qcols, lane.y + LANE_HEAD + lane.rows * ROW_H, nodes);
+      lane.h += lane.queue.h;
+      shift += lane.queue.h;
+      W = Math.max(W, lane.queue.x + lane.queue.w + NODE_INSET);
+    }
+    y += shift;
     const placed = new Set(nodes.filter((n) => !n.fold).map((n) => n.id));
     const edges = [];
     for (const n of nodes) {
@@ -338,7 +418,8 @@ export const Pipeline = (() => {
         let cls = '';
         if (DEAD_STATES.includes(up.state)) cls = 'dead';
         else if (isStuck(up)) cls = 'hot';
-        edges.push({ from: n.id, to: a, cls, sameCol: n.col === upNode.col });
+        const q = !!(n.qrow || upNode.qrow);
+        edges.push({ from: n.id, to: a, cls, q, sameCol: n.col === upNode.col && !q });
       }
     }
     const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key], w: colW[c.key], stub: !used.has(c.key),
@@ -373,7 +454,7 @@ export const Pipeline = (() => {
     return Math.floor(min / 1440) + ' d ago';
   }
 
-  return { agoLabel, COLUMNS, STAGES, STUB_W, NODE_W, DONE_W, ROW_H, LANE_HEAD, COMPACT_H, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
+  return { agoLabel, COLUMNS, STAGES, STUB_W, NODE_W, DONE_W, ROW_H, LANE_HEAD, LANE_PAD, COMPACT_H, QROW_H, QCOL_W, QCOL_GAP, QINDENT, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
     RED_KINDS, edgePath, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 

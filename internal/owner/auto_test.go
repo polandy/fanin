@@ -145,7 +145,7 @@ func TestAutoAnswerRefused(t *testing.T) {
 				if err := tx.SetTaskState(ctx, nextID, model.TaskRunning, ""); err != nil {
 					return err
 				}
-				return tx.SetTaskState(ctx, nextID, model.TaskPaused, "")
+				return tx.SetTaskStateRetryable(ctx, nextID, model.TaskPaused, "", e.retryable)
 			})
 			if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
 				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
@@ -196,6 +196,29 @@ func TestAutoAnswerRefused(t *testing.T) {
 		}
 		if got := e.events(t, model.EventAutoAnswered); len(got) != AutoAnswerLimit {
 			t.Errorf("auto_answered events = %v, want %d", got, AutoAnswerLimit)
+		}
+	})
+}
+
+func TestAutoAnswerNeedsRetryable(t *testing.T) {
+	t.Run("OA-25_a_question_no_retry_helps_recommends_cancel_and_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, "run budget spent", model.TaskPaused)
+		qid := e.stuckOf(t)
+		q, err := e.st.Question(context.Background(), qid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q.Retryable || q.Options[q.Recommended].Label != StuckCancel {
+			t.Errorf("question retryable %v recommends %q, want false and %q", q.Retryable,
+				q.Options[q.Recommended].Label, StuckCancel)
+		}
+		if err := e.svc.AutoAnswer(context.Background(), qid); !errors.Is(err, ErrAutoRefused) {
+			t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
+		}
+		if got := e.state(t); got != model.TaskPaused {
+			t.Errorf("task = %s, want it still %s", got, model.TaskPaused)
 		}
 	})
 }

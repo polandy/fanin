@@ -243,11 +243,16 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
   `keep ci hold`); a stuck question of a `failed` task; a task with `priority: high` or a label `release`,
-  `high-impact`, `secrets`, `deletion` or `deploy`; or a task fanind already answered twice.
+  `high-impact`, `secrets`, `deletion` or `deploy`; a task fanind already answered twice; or a question no retry
+  can help (`Question.Retryable` false: a spent run budget, a spawn failure, a branch identity block, a worktree in
+  use, a history rewrite, a blocked worker; only a transient forge read error is retryable).
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
-  scheduler does not offer it again; the refusal is logged.
-- Source: owner addition 2026-12-02. Test: `internal/owner/auto_test.go`, `internal/sched/auto_answer_test.go`.
-  Mark: CHANGES.
+  scheduler does not offer it again; the refusal is logged, and for a non-retryable question `auto_refused` is
+  recorded once. The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
+  task is never run again with the same input. A routine retryable question in the same pass is still answered.
+  Every `askOwner` site sets the flag (a table test over the sites asserts it).
+- Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
+  `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
 
 **OA-26**
 - Given: a project with `auto_answer: false`.

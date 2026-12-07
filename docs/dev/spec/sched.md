@@ -809,7 +809,10 @@ every open question. On start the loop runs `CloseStale` once for every task of 
 Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
-(OA-25); any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+(OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
+Every `askOwner` site sets the flag: `askOwnerErr` derives it from `forge.Transient(err)`, every other site asks a
+non-retryable question, and the `task_state` into the wait carries the `retryable` attr that the stuck question
+copies. Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
@@ -1020,6 +1023,9 @@ nothing of the following, because every piece of it is a store row or a terminal
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
 drains and then ends `Run`.
 
+- `drain.Cancel` (`POST /api/v1/drain/cancel`, `fanin drain --cancel`; DP-13) ends a drain that `Start` began and
+  answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
+  `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
 - In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
   head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
@@ -1116,6 +1122,10 @@ the open tasks of scheduled projects and re-derives each task from the store and
   starts it again at once.
 - `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
   was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
+- `gating` with no armed gate timer that no case above resumes (a gate state without a phase, a standing go
+  without a timer): the gate is read now, on the task's last PR and its current head, never waiting again on a
+  stored `WaitEnds`; the line `sched: gate resumed` names the stored state found. Every gating task leaves resume
+  with an armed gate timer, a hold, a merge in progress, a go, or a gate turn started (SP-18).
 - `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
   while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
   cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.

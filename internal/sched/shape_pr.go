@@ -93,7 +93,7 @@ func (s *Scheduler) checkHead(ctx context.Context, p config.Project, run model.R
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -312,7 +312,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if n >= ConflictNudges {
 			stale, err := s.staleConflict(ctx, p, run, pr)
 			if err != nil {
-				return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+				return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 			}
 			if stale {
 				return s.repoll(ctx, p, run, pr, paused+"; conflict not confirmed")
