@@ -71,8 +71,17 @@ func (r *Runtime) readPane(ctx context.Context, host, pane string, lines int) (s
 	return string(out), nil
 }
 
-// Prompt sends text to the run's agent; a refusal is an error at once, never retried (SCENARIOS SP-5, AW-13).
+// Prompt sends text to the run's agent; a refusal is an error at once, never retried (SCENARIOS SP-5, AW-13). The
+// sent text must then leave the input box (SP-30).
 func (r *Runtime) Prompt(ctx context.Context, h runtime.RunHandle, text string) error {
+	if err := r.paste(ctx, h, text); err != nil {
+		return err
+	}
+	return r.confirm(ctx, h)
+}
+
+// paste hands text to the agent's input box without checking that it left it.
+func (r *Runtime) paste(ctx context.Context, h runtime.RunHandle, text string) error {
 	if _, err := r.herdr(ctx, h.Host, "agent", "prompt", h.Agent, text); err != nil {
 		return fmt.Errorf("%w: prompt to %s (pane %s) failed: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, err)
 	}

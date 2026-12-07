@@ -30,6 +30,8 @@ const (
 	AttrKind = "kind"
 	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
 	AttrRetryable = "retryable"
+	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
+	AttrResume = "resume"
 	// AttrQuestion is the ID of the question a question_asked event opened.
 	AttrQuestion = "question"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
@@ -315,7 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
-	EventTaskState:    {AttrRetryable: {values: []string{AttrTrue}}},
+	EventTaskState:    {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},

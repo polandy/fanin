@@ -47,7 +47,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	if err != nil {
 		return reloadParts{}, nil, err
 	}
-	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime})
+	svc.SetDeliverer(sched.OwnerDelivery{Store: st, Runtime: sd.Runtime, Log: log})
 	sd.Owner = svc
 	sd.Milestones = ms
 	sd.Stats = loop

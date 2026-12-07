@@ -297,7 +297,7 @@ func (s *Scheduler) nudgeCIFixed(ctx context.Context, p config.Project, except m
 		return nil, nil, fmt.Errorf("render %s: %w", prompt.NudgeCIFixed, err)
 	}
 	for _, r := range runs {
-		if err := s.d.Runtime.Prompt(ctx, handle(p.Name, r), text); err != nil {
+		if err := promptSubmitted(ctx, s.d.Runtime, s.logFor(p.Name, r.TaskID, r.ID), handle(p.Name, r), text); err != nil {
 			lost = append(lost, fmt.Sprintf("%s%s failed: %v", NudgeFailedDetail, r.Worker.Agent, err))
 			continue
 		}

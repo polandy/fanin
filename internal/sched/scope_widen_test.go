@@ -87,6 +87,12 @@ func (r *mergeRig) scopeQuestion(id model.TaskID) model.OwnerQuestion {
 // and rule.
 func (r *mergeRig) checkRefused(id model.TaskID, files []string, rule scope.Refusal) model.OwnerQuestion {
 	r.t.Helper()
+	return r.checkRefusedFrom(id, widenBase, files, rule)
+}
+
+// checkRefusedFrom is checkRefused for a task whose allowed_paths are base.
+func (r *mergeRig) checkRefusedFrom(id model.TaskID, base, files []string, rule scope.Refusal) model.OwnerQuestion {
+	r.t.Helper()
 	q := r.scopeQuestion(id)
 	r.drained()
 	if d := cmp.Diff(files, q.WidenPaths); d != "" {
@@ -106,7 +112,7 @@ func (r *mergeRig) checkRefused(id model.TaskID, files []string, rule scope.Refu
 	if got := r.events(id, model.EventScopeWidened); len(got) != 0 {
 		r.t.Errorf("scope_widened %q, want none", got)
 	}
-	if d := cmp.Diff(widenBase, r.task(id).AllowedPaths); d != "" {
+	if d := cmp.Diff(base, r.task(id).AllowedPaths); d != "" {
 		r.t.Errorf("allowed_paths (-want +got):\n%s", d)
 	}
 	return q
@@ -521,4 +527,79 @@ func TestScopeWidenFailsClosed(t *testing.T) {
 			}
 		})
 	}
+}
+
+// distinctDirs returns n files each in a directory of its own, so none can be compacted.
+func distinctDirs(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "pkg" + strconv.Itoa(i) + "/f.go"
+	}
+	return out
+}
+
+// see SCENARIOS SC-10
+func TestScopeWidenCap(t *testing.T) {
+	pkgFiles := []string{"cmd/a.go", "cmd/b.go", "cmd/c.go"}
+
+	t.Run("SC-10_fanind_widens_over_the_entry_cap_with_a_compacted_list", func(t *testing.T) {
+		r, _ := widenRig(t, widenConfig(), pkgFiles)
+		r.start()
+		run := r.startScoped("a1", distinctDirs(19))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if d := cmp.Diff(append(distinctDirs(19), "cmd/*.go"), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+	})
+
+	t.Run("SC-10_the_widen_option_of_a_scope_question_over_the_cap_succeeds_when_it_compacts", func(t *testing.T) {
+		cfg := widenConfig()
+		cfg.Projects[0].ScopeAutoWiden = false
+		r, _ := widenRig(t, cfg, pkgFiles)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", distinctDirs(19))
+		r.report(run, donePR)
+		q := r.checkRefusedFrom("a1", distinctDirs(19), pkgFiles, scope.RefusedOff)
+		answer(t, svc, "a1", q, "1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if d := cmp.Diff(append(distinctDirs(19), "cmd/*.go"), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-11_a_widen_that_cannot_compact_under_the_cap_offers_no_widen_option", func(t *testing.T) {
+		cfg := widenConfig()
+		cfg.Projects[0].ScopeAutoWiden = false
+		r, _ := widenRig(t, cfg, plainFiles)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", distinctDirs(scope.MaxPaths))
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.drained()
+		qs, err := r.st.OpenQuestions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) != 1 || qs[0].TaskID != "a1" || qs[0].Kind == model.QuestionScope || len(qs[0].WidenPaths) != 0 {
+			t.Fatalf("open questions %+v, want one non-scope question without widen paths", qs)
+		}
+		for _, o := range qs[0].Options {
+			if o.Label == model.ScopeWiden {
+				t.Errorf("option %q offered, want no widen option", o.Label)
+			}
+		}
+		if !strings.Contains(qs[0].Question, string(scope.RefusedEntryCap)) {
+			t.Errorf("question %q, want it to state the overflow %q", qs[0].Question, scope.RefusedEntryCap)
+		}
+		if d := cmp.Diff(distinctDirs(scope.MaxPaths), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
 }

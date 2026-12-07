@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -21,6 +22,12 @@ const (
 	VerifyRedNudges = 1
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
+	// RestartResumeDetail leads the task_resumed detail of a task whose env_broken block fell in a daemon restart (BR-7).
+	RestartResumeDetail = "resumed: env_broken during a daemon restart: "
+	// RestartResumes is how many env_broken blocks of one task a daemon restart explains; the next pauses it (BR-7).
+	RestartResumes = 1
+	// restartScanPage is how many events one read of the restart scan takes.
+	restartScanPage = 1000
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
@@ -33,6 +40,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	res model.Result) error {
 	switch res.Reason {
 	case model.ReasonEnvBroken:
+		if resumed, err := s.restartResume(ctx, p, task, run, res); resumed || err != nil {
+			return err
+		}
 		return s.toOwner(ctx, p, run, model.TaskPaused,
 			PausedDetail+run.Worker.Agent+": "+string(res.Reason)+": "+res.Text)
 	case model.ReasonVerifyRedOutsideDiff:
@@ -46,6 +56,75 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 			return err
 		}
 		return s.blockAnalysis(ctx, p, run, res.Text)
+	}
+}
+
+// restartResume queues the task again, once, when its env_broken block fell in a daemon restart: fanind recorded a
+// drain since the run started (BR-7). It reports whether it did.
+func (s *Scheduler) restartResume(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	res model.Result) (bool, error) {
+	evs, err := s.d.Store.Events(ctx, task.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == model.EventTaskResumed && strings.HasPrefix(ev.Detail, RestartResumeDetail) {
+			n++
+		}
+	}
+	if n >= RestartResumes {
+		return false, nil
+	}
+	restarted, err := s.restartedSince(ctx, run.StartedAt)
+	if err != nil || !restarted {
+		return false, err
+	}
+	detail := RestartResumeDetail + run.Worker.Agent + ": " + res.Text
+	timers, err := s.taskTimers(ctx, task.ID)
+	if err != nil {
+		return false, err
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetTaskState(ctx, task.ID, model.TaskQueued, detail); err != nil {
+			return err
+		}
+		if err := endRun(ctx, tx, run.ID, detail); err != nil {
+			return err
+		}
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name, TaskID: task.ID,
+			RunID: run.ID, Detail: detail}); err != nil {
+			return err
+		}
+		return disarm(ctx, tx, timers)
+	})
+	if err != nil {
+		return false, fmt.Errorf("sched: queue %s again after a daemon restart: %w", task.ID, err)
+	}
+	s.logFor(p.Name, task.ID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
+	if run.Worker.Pane != "" {
+		s.closePane(ctx, p, run)
+	}
+	return true, nil
+}
+
+// restartedSince reports whether a drain_started event was recorded at or after since.
+func (s *Scheduler) restartedSince(ctx context.Context, since time.Time) (bool, error) {
+	var after int64
+	for {
+		evs, err := s.d.Store.EventsAfter(ctx, after, restartScanPage)
+		if err != nil {
+			return false, fmt.Errorf("sched: read the daemon events: %w", err)
+		}
+		for _, ev := range evs {
+			if ev.Type == model.EventDrainStarted && !ev.At.Before(since) {
+				return true, nil
+			}
+		}
+		if len(evs) < restartScanPage {
+			return false, nil
+		}
+		after = evs[len(evs)-1].Seq
 	}
 }
 
@@ -81,7 +160,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
 		})
 		return err

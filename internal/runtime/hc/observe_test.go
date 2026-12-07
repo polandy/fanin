@@ -118,6 +118,7 @@ func TestObserveStatus(t *testing.T) {
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", workingRun))
 		w.expect(t, runtime.RunEventWorking)

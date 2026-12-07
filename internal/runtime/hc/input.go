@@ -2,10 +2,12 @@ package hc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/screen"
 )
 
 // refusedPrompt are the hc kinds that say the terminal did not take a prompt (SCENARIOS SP-5, AW-13, HC-7).
@@ -19,32 +21,84 @@ var refusedKey = []string{kindFinished, kindNotFound}
 
 // Prompt sends text to the run's terminal, never with --force. hc wants a read of the screen before each send, so
 // the read comes first; a send that fails without a verdict is retried once after a fresh read (HC-7, HC-8, HC-20).
+// The sent text must then leave the input box (HC-22).
 func (r *Runtime) Prompt(ctx context.Context, h runtime.RunHandle, text string) error {
-	return r.deliver(ctx, h, text, false)
+	out, err := r.deliver(ctx, h, text, false)
+	if err != nil {
+		return err
+	}
+	return r.confirm(ctx, h, out)
 }
 
-// deliver is Prompt; read says the caller just read the screen, so the first send needs no read of its own.
-func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string, read bool) error {
+// deliver sends text and returns hc's answer; read says the caller just read the screen, so the first send needs
+// no read of its own.
+func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string, read bool) ([]byte, error) {
 	var last error
 	for attempt := 0; attempt < promptAttempts; attempt++ {
 		if !read || attempt > 0 {
 			if _, err := r.readScreen(ctx, h.Pane, InputLines); err != nil {
-				return r.promptFailed(h, err)
+				return nil, r.promptFailed(h, err)
 			}
 		}
-		_, err := r.hc(ctx, "send", "--json", h.Pane, text)
+		out, err := r.hc(ctx, "send", "--json", h.Pane, text)
 		if err == nil {
 			r.notePrompt(h)
-			return nil
+			return out, nil
 		}
 		if k := hcKind(err); slices.Contains(refusedPrompt, k) {
-			return r.promptRefused(h, k, err)
+			return nil, r.promptRefused(h, k, err)
 		}
 		last = err
 	}
-	return fmt.Errorf("%w: prompt to %s (terminal %s) failed twice after reading the screen; check the terminal: %w",
+	return nil, fmt.Errorf("%w: prompt to %s (terminal %s) failed twice after reading the screen; check the terminal: %w",
 		runtime.ErrUnreachable, h.Agent, h.Pane, last)
 }
+
+// confirm checks that the sent text left the input box; text still in it gets Enter only, up to UnsentEnters times,
+// never a second send (HC-22).
+func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, sent []byte) error {
+	status := answerStatus(sent)
+	for enters := 0; ; enters++ {
+		if enters > 0 {
+			if err := r.wait(ctx, r.cfg.WorkCheckInterval); err != nil {
+				return err
+			}
+		}
+		text, err := r.readScreen(ctx, h.Pane, InputLines)
+		if err != nil {
+			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of terminal %s is unreadable: %w",
+				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
+		}
+		if !screen.UnsentInput(text) {
+			return nil
+		}
+		if enters == r.cfg.UnsentEnters {
+			return fmt.Errorf("%w: the prompt to %s of task %s stayed in the input box of terminal %s after %d Enters "+
+				"(status %s); look at the terminal", runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, enters, status)
+		}
+		out, err := r.press(ctx, h, KeyEnter)
+		if err != nil {
+			return err
+		}
+		if s := answerStatus(out); s != "" {
+			status = s
+		}
+	}
+}
+
+// answerStatus is the status word of hc's answer to a send or a key, or statusUnreported.
+func answerStatus(out []byte) string {
+	var a struct {
+		Status string `json:"status"`
+	}
+	if json.Unmarshal(out, &a) != nil || a.Status == "" {
+		return statusUnreported
+	}
+	return a.Status
+}
+
+// statusUnreported stands for the status of an hc answer that names none.
+const statusUnreported = "unreported"
 
 // promptRefused wraps hc's refusal kind; a terminal that is not found is also ErrTerminalGone (HC-21).
 func (r *Runtime) promptRefused(h runtime.RunHandle, kind string, err error) error {
@@ -66,18 +120,25 @@ func (r *Runtime) promptFailed(h runtime.RunHandle, err error) error {
 
 // Press sends key to the run's terminal, as fanin input like a prompt; hc lets keys through to a dialog (OA-1, OA-3).
 func (r *Runtime) Press(ctx context.Context, h runtime.RunHandle, key string) error {
-	if _, err := r.hc(ctx, "keys", "--json", h.Pane, key); err != nil {
+	_, err := r.press(ctx, h, key)
+	return err
+}
+
+// press is Press returning hc's answer.
+func (r *Runtime) press(ctx context.Context, h runtime.RunHandle, key string) ([]byte, error) {
+	out, err := r.hc(ctx, "keys", "--json", h.Pane, key)
+	if err != nil {
 		switch k := hcKind(err); {
 		case slices.Contains(refusedKey, k):
-			return fmt.Errorf("%w: hc refused key %s to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, key, h.Agent, h.Pane, k, err)
+			return nil, fmt.Errorf("%w: hc refused key %s to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, key, h.Agent, h.Pane, k, err)
 		case k == kindInvalidParams:
-			return fmt.Errorf("%w: hc refused key %q to %s (terminal %s); send an option number or %s: %w",
+			return nil, fmt.Errorf("%w: hc refused key %q to %s (terminal %s); send an option number or %s: %w",
 				runtime.ErrInvalidSpec, key, h.Agent, h.Pane, KeyEnter, err)
 		}
-		return fmt.Errorf("%w: key %s to %s (terminal %s) failed: %w", runtime.ErrUnreachable, key, h.Agent, h.Pane, err)
+		return nil, fmt.Errorf("%w: key %s to %s (terminal %s) failed: %w", runtime.ErrUnreachable, key, h.Agent, h.Pane, err)
 	}
 	r.notePrompt(h)
-	return nil
+	return out, nil
 }
 
 // Type submits text into the run's open dialog text field with `send --force`, the one forced send (OA-21).

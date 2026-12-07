@@ -30,6 +30,8 @@ var (
 	ErrPromptRefused = errors.New("runtime: prompt refused")
 	// ErrTerminalGone is returned with ErrPromptRefused when the worker's terminal no longer exists.
 	ErrTerminalGone = errors.New("runtime: terminal gone")
+	// ErrNotSubmitted is returned when a sent text stays in the agent's input box after the Enter retries.
+	ErrNotSubmitted = errors.New("runtime: message not submitted")
 	// ErrNotWorking is returned when the agent did not start working after the prompt.
 	ErrNotWorking = errors.New("runtime: agent not working")
 	// ErrStatusUnknown is returned when the runtime cannot say whether the agent lives.
@@ -125,6 +127,9 @@ const (
 	// RunEventUnreachable is the last event when the runtime cannot be read or driven; Err says why.
 	RunEventUnreachable RunEventType = "unreachable"
 )
+
+// KeyEnter is the key every runtime's Press takes as Enter.
+const KeyEnter = "enter"
 
 // StallReason says why a run looks stalled.
 type StallReason string

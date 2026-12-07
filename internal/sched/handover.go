@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
@@ -155,10 +156,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		"reason", reason)
 	s.unwatch(run.ID)
 	old := handle(p.Name, run)
-	pr := task.PR
-	if res := run.Result; pr == 0 && res != nil && res.Kind == model.ResultDonePR {
-		pr = res.PR
-	}
+	pr := reportedPROf(task, run)
 	s.closing[run.ID] = true
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		stopErr := s.d.Runtime.Stop(ctx, old)
@@ -170,6 +168,9 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 			s.saveWork(ctx, p, run, tree.Path, &ho)
 		}
 		s.branchFacts(ctx, p, hasTree, pr, &ho)
+		if o.failures && pr != 0 {
+			ho.Failures = s.ciDigest(ctx, p, run, pr).Render(digest.MaxBytes)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, run.ID)
 			if stopErr == nil {
@@ -387,6 +388,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	ho, err := s.handover(ctx, last, reason)
 	if err != nil {
 		return continued{}, err
+	}
+	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
+		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)
 	}
 	s.logFor(p.Name, task.ID, last.ID).InfoContext(ctx, "sched: continuing the last run", "reason", reason)
 	return continued{ok: true, last: last, handover: ho}, nil

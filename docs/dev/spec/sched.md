@@ -282,6 +282,9 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
+An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -352,6 +355,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   that ask the owner to decide.
 - `env_broken`: the task is paused with `paused <agent>: env_broken: <text>`, the run ends canceled and its pane
   is closed. Like every stopped task it gets the OA-13 stuck question (resume, cancel), no decision question.
+- `env_broken` in a daemon restart (BR-7): when fanind recorded a `drain_started` at or after the run's start, the
+  first such block of a task is not paused: the run ends canceled and the task is queued again with a
+  `task_resumed` event (`resumed: env_broken during a daemon restart: ...`). The second pauses as above.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
@@ -828,7 +834,10 @@ Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of pr
 (OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
 Every `askOwner` site sets the flag: `askOwnerErr` derives it from `forge.Transient(err)`, every other site asks a
 non-retryable question, and the `task_state` into the wait carries the `retryable` attr that the stuck question
-copies. Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first
+assertion lines of the failed log and names a failed diagnosis run, capped at `model.FieldCap` characters with the
+assertion lines cut first, and a test failure inside the task's
+`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
