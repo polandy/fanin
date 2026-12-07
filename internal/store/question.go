@@ -109,7 +109,7 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 func (t *Tx) askedFromArbiter(ctx context.Context, id string) (bool, error) {
 	var n int
 	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type = ?
-		AND json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ?`,
+		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ? END`,
 		string(model.EventQuestionAsked), id, model.AttrTrue).Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("store: read whether question %q came from an arbiter ruling: %w", id, err)
