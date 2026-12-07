@@ -24,10 +24,12 @@ type fakeBaseLog struct {
 }
 
 func (f *fakeBaseLog) FailedLog(context.Context, config.Project, int) (string, error) {
+	offLoop("BaseLog.FailedLog")
 	return "", errors.New("no pr log in this fake")
 }
 
 func (f *fakeBaseLog) FailedLogOn(_ context.Context, _ config.Project, sha string) (string, error) {
+	offLoop("BaseLog.FailedLogOn")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asks = append(f.asks, sha)

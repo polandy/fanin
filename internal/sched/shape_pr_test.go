@@ -495,6 +495,7 @@ type fakeFailLog struct {
 }
 
 func (f *fakeFailLog) FailedLog(_ context.Context, _ config.Project, pr int) (string, error) {
+	offLoop("FailLog.FailedLog")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asks = append(f.asks, pr)
@@ -508,6 +509,7 @@ type fakeReviewText struct {
 }
 
 func (f *fakeReviewText) ReviewText(context.Context, config.Project, int) (string, error) {
+	offLoop("ReviewText.ReviewText")
 	return f.text, f.err
 }
 

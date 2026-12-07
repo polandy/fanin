@@ -3,8 +3,14 @@ package sched
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -206,6 +212,64 @@ func TestReconfigure(t *testing.T) {
 		h.quiet()
 		if !h.scheduled(projAlpha) {
 			t.Error("alpha left the scheduler after a cancelled reload")
+		}
+	})
+}
+
+// signalClock signals each After it arms, so a test fires a deadline only once it is waited on.
+type signalClock struct {
+	*clock.Manual
+	armed chan time.Duration
+}
+
+func (c signalClock) After(d time.Duration) <-chan time.Time {
+	ch := c.Manual.After(d)
+	c.armed <- d
+	return ch
+}
+
+func TestReconfigureBusy(t *testing.T) {
+	t.Run("CR-11_a_loop_that_takes_no_config_within_the_wait_refuses_the_reload", func(t *testing.T) {
+		clk := signalClock{Manual: clock.NewManual(epoch), armed: make(chan time.Duration, 1)}
+		s, err := New(Deps{Config: testConfig(), Clock: clk, ReloadWait: time.Minute, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := slices.Clone(s.projects)
+		next := testConfig()
+		next.Projects = nil
+		res := make(chan error, 1)
+		go func() { res <- s.Reconfigure(t.Context(), next) }()
+		if d := <-clk.armed; d != time.Minute {
+			t.Fatalf("reload wait = %s, want the configured minute", d)
+		}
+		clk.Advance(time.Minute)
+		if err := <-res; !errors.Is(err, ErrLoopBusy) {
+			t.Fatalf("Reconfigure = %v, want ErrLoopBusy", err)
+		}
+		if diff := cmp.Diff(before, s.projects); diff != "" {
+			t.Errorf("projects changed by a refused reload (-want +got):\n%s", diff)
+		}
+		if n := s.background.Load(); n != 0 {
+			t.Errorf("background = %d, want 0 after the refused reload", n)
+		}
+	})
+
+	t.Run("CR-11_a_zero_wait_is_the_default", func(t *testing.T) {
+		clk := signalClock{Manual: clock.NewManual(epoch), armed: make(chan time.Duration, 1)}
+		s, err := New(Deps{Config: testConfig(), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		res := make(chan error, 1)
+		go func() { res <- s.Reconfigure(ctx, testConfig()) }()
+		if d := <-clk.armed; d != ReloadWait {
+			t.Errorf("reload wait = %s, want ReloadWait", d)
+		}
+		cancel()
+		if err := <-res; !errors.Is(err, context.Canceled) {
+			t.Errorf("Reconfigure = %v, want context.Canceled", err)
 		}
 	})
 }
