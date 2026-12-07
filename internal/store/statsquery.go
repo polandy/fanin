@@ -38,6 +38,14 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, 
 	if d.CI, err = scanAll(rows, scanCIRow); err != nil {
 		return stats.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
+	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(json_extract(attrs, '$.kind'), ''), at FROM events
+		WHERE type = ? AND at > ? AND at <= ? ORDER BY seq`, string(model.EventOwnerIntervened), toDB(from), toDB(to))
+	if err != nil {
+		return stats.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
+	}
+	if d.Interventions, err = scanAll(rows, scanInterventionRow); err != nil {
+		return stats.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
+	}
 	if d.Slots, err = s.SlotHourly(ctx, from, to); err != nil {
 		return stats.Data{}, err
 	}
@@ -90,4 +98,17 @@ func (s *Store) StatsWatermark(ctx context.Context) (stats.Watermark, error) {
 	}
 	w.CompactedTo, w.SlotHorizon = fromDB(compacted), fromDB(horizon)
 	return w, nil
+}
+
+func scanInterventionRow(sc scanner) (stats.InterventionRow, error) {
+	var (
+		r  stats.InterventionRow
+		id string
+		at int64
+	)
+	if err := sc.Scan(&id, &r.Project, &r.Kind, &at); err != nil {
+		return stats.InterventionRow{}, err
+	}
+	r.TaskID, r.At = model.TaskID(id), fromDB(at)
+	return r, nil
 }

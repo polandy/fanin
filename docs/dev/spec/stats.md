@@ -149,11 +149,14 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `conflict_nudges_per_merge` | count | merged: mean conflict nudges |
 | `slot_occupancy` | slots | mean slots held over the window: held slot-seconds over its seconds |
 | `peak_workers` | count | most runs alive on one host at once in an hour of the window |
+| `owner_interventions` | count | `owner_intervened` events in the window, read from the event log at query time (OA-52); lower is better, no target |
 
 `project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
-that waited that kind). `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
+that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
+`answer_off_recommendation`, see [owner](owner.md)). `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
+[--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,

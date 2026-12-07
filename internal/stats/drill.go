@@ -60,6 +60,11 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).CI = append(part(r.Project).CI, r)
 			}
 		}
+		for _, r := range d.Interventions {
+			if sc.has(r.At) {
+				part(r.Project).Interventions = append(part(r.Project).Interventions, r)
+			}
+		}
 	case DimModel:
 		for _, r := range d.Tokens {
 			if sc.has(r.At) {
@@ -81,7 +86,14 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 			}
 		}
 	case DimKind:
-		return byKind(d.Tasks, sc)
+		if m != MeasureOwnerInterventions {
+			return byKind(d.Tasks, sc)
+		}
+		for _, r := range d.Interventions {
+			if sc.has(r.At) {
+				part(r.Kind).Interventions = append(part(r.Kind).Interventions, r)
+			}
+		}
 	}
 	if by == DimProject {
 		from, to := sc.Span()
@@ -132,6 +144,8 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.CI) > 0
 	case m == MeasureSlotOccupancy:
 		return len(p.Classes) > 0
+	case m == MeasureOwnerInterventions:
+		return len(p.Interventions) > 0
 	}
 	return len(p.Slots) > 0
 }
@@ -177,6 +191,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 	for _, r := range d.CI {
 		k := key{r.TaskID, r.Project}
 		part(k).CI = append(part(k).CI, r)
+	}
+	for _, r := range d.Interventions {
+		k := key{r.TaskID, r.Project}
+		part(k).Interventions = append(part(k).Interventions, r)
 	}
 	var out []Contribution
 	for k, p := range parts {
