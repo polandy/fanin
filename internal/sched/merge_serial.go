@@ -341,6 +341,8 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.clashTell(ctx, j.p, end.clashed, true)
+	case end.red != nil && s.reviewable(j.run.TaskID, *end.red):
+		err = s.goReview(ctx, j, *end.red)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
 		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)

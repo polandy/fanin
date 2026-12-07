@@ -299,3 +299,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: the review runs on that head without waiting for CI; a head that moved away from the gated one still
   reviews nothing and counts no attempt (OC-13).
 - Source: arch review E09 (#560). Test: `internal/review/review_test.go`. Mark: CHANGES.
+
+**OC-41**
+- Given: the owner's go on a gating PR whose head has green CI and no `fanin/review` that fanin has not reviewed,
+  as a gate that stalled before its review leaves it.
+- Then: the go's re-gate starts fanin's review of that head (logged `sched: go re-gate starts the fanin review`) and
+  nudges the worker for nothing; the go stands, so a ready review merges without another go and a not ready one
+  nudges its blockers. A review that is there and not ready still nudges as before. The worker is never sent back
+  for a missing review, so no re-report on an unchanged head is kept as a late result.
+- Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
+  Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
